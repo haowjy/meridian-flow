@@ -16,6 +16,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
+import { Markdown } from "@/rich-content/Markdown";
 import { CommentComposer } from "./CommentComposer";
 
 export type CommentCardReply = {
@@ -186,7 +187,10 @@ export function CommentCard({
   const interactive = Boolean(onClick);
   const handleCardClick = interactive
     ? (event: MouseEvent<HTMLElement>) => {
-        if (event.target instanceof Element && event.target.closest("button, textarea, input, a")) {
+        if (
+          event.target instanceof Element &&
+          event.target.closest('button, textarea, input, a, [role="link"]')
+        ) {
           return;
         }
         onClick?.();
@@ -474,7 +478,7 @@ function CommentBody({
   onMore?: () => void;
   className?: string;
 }) {
-  const ref = useRef<HTMLParagraphElement | null>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
   const [overflows, setOverflows] = useState(false);
 
   useLayoutEffect(() => {
@@ -483,26 +487,38 @@ function CommentBody({
       setOverflows(false);
       return;
     }
+    // Collapsed shows only the first block of the rendered Markdown root (the wrapper's only child), clamped to one line.
+    const prose = element.firstElementChild;
+    const first = prose?.firstElementChild;
+    if (!prose || !first) return;
     const measure = () =>
-      setOverflows(/\n/.test(text.trim()) || element.scrollWidth > element.clientWidth + 1);
+      setOverflows(prose.childElementCount > 1 || first.scrollHeight > first.clientHeight + 1);
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    observer.observe(first);
     measure();
     return () => observer.disconnect();
   }, [collapsed, text]);
 
-  const textClass = cn("text-foreground", compact ? "text-xs leading-relaxed" : "text-sm");
-  if (!collapsed) return <p className={cn("whitespace-pre-wrap", textClass, className)}>{text}</p>;
+  const markdown = (
+    <Markdown
+      breaks
+      variant={compact ? "compact" : undefined}
+      className={cn(collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden")}
+    >
+      {text}
+    </Markdown>
+  );
+  if (!collapsed) return <div className={className}>{markdown}</div>;
   return (
     <div className={cn("flex min-w-0 items-baseline gap-1", className)}>
-      <p ref={ref} className={cn("min-w-0 flex-1 truncate", textClass)}>
-        {text.replace(/\s+/g, " ")}
-      </p>
+      <div ref={ref} className="min-w-0 flex-1">
+        {markdown}
+      </div>
       {overflows && onMore ? (
         <button
           type="button"
           onClick={onMore}
-          className="shrink-0 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="shrink-0 text-xs leading-[inherit] text-muted-foreground transition-colors hover:text-foreground"
         >
           <Trans>more</Trans>
         </button>

@@ -1,7 +1,7 @@
 import { stringify } from "yaml";
 import { readFrontmatter, splitFrontmatter } from "../frontmatter.js";
 import { formatMarkdownLink } from "../markdown/marks/link.js";
-import { markdownParser } from "../markdown-parse.js";
+import { markdownParser, markdownPlainText as plainText } from "../markdown-parse.js";
 import type { MarkupCodec, ParsedContent } from "../types.js";
 
 export type CommentFrontmatter = {
@@ -96,24 +96,6 @@ type TextNode = {
 
 const REPLY_DATE =
   /^\s*[·•∙⋅‧–—-]\s*(\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?)(?:\s*·\s*(?:(authorThreadId):\s*)?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}))?\s*$/i;
-
-function plainText(node: TextNode): string {
-  switch (node.type) {
-    case "html":
-      return "";
-    case "break":
-      return " ";
-    case "root":
-    case "blockquote":
-    case "list":
-    case "listItem":
-    case "table":
-    case "tableRow":
-      return node.children?.map(plainText).join(" ") ?? "";
-    default:
-      return node.value ?? node.alt ?? node.children?.map(plainText).join("") ?? "";
-  }
-}
 
 /** End offset of an opening `On [chapter](…):` paragraph, which the service writes and readers skip. */
 function chapterLinkHeaderEnd(block: MarkdownBlock | undefined): number | undefined {

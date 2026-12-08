@@ -58,3 +58,29 @@ type LabelNode = {
 function labelOf(node: LabelNode): string {
   return node.value ?? node.alt ?? node.children?.map(labelOf).join("") ?? "";
 }
+
+type PlainTextNode = {
+  type: string;
+  value?: string;
+  alt?: string | null;
+  children?: readonly PlainTextNode[];
+};
+
+/** The words of a parsed Markdown node, without markup; block children join with a space. */
+export function markdownPlainText(node: PlainTextNode): string {
+  switch (node.type) {
+    case "html":
+      return "";
+    case "break":
+      return " ";
+    case "root":
+    case "blockquote":
+    case "list":
+    case "listItem":
+    case "table":
+    case "tableRow":
+      return node.children?.map(markdownPlainText).join(" ") ?? "";
+    default:
+      return node.value ?? node.alt ?? node.children?.map(markdownPlainText).join("") ?? "";
+  }
+}

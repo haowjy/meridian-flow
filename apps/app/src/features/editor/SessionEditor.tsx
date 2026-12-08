@@ -50,6 +50,7 @@ import {
   EditorCommentsLayer,
   useEditorComments,
 } from "./comments";
+import { CommentLinkProvider } from "./comments/CommentLinkProvider";
 import {
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
@@ -506,97 +507,104 @@ function ActiveSessionEditorView({
           data-hide-internal-links={!showInternalLinksInProse || undefined}
           data-hide-comments={!showCommentsInProse || undefined}
         >
-          <EditorCanvas
-            editor={editor}
-            active={active}
-            commentMargin={editorComments.rightColumnOpen}
-            hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
-            notices={
-              <>
-                <SchemaNotices fence={snapshot.schemaFence} />
-                {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
-              </>
-            }
-            lead={editor && lead ? lead(editor, effectiveEditable) : null}
-            toolbar={
-              showToolbar ? (
-                <DocumentToolbar
-                  editor={editor}
-                  editable={effectiveEditable}
-                  schemaType={identity.schemaType}
-                  onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
-                  uploadAvailable={Boolean(projectId)}
-                  viewMode={
-                    identity.schemaType === "document" ? editorComments.viewMode : undefined
-                  }
-                  onViewModeChange={
-                    identity.schemaType === "document" ? editorComments.setViewMode : undefined
-                  }
-                />
-              ) : undefined
-            }
-            commentsBar={
-              showRightColumnBar ? (
-                <EditorCommentsBar
-                  showComments={showCommentsToggle}
-                  showReferences={showReferencesToggle}
-                  openCommentCount={editorComments.openCount}
-                  hasPassageComments={editorComments.hasOpenPassageComments}
-                  referenceCount={chapterReferences.counts.all}
-                  rightColumnMode={editorComments.rightColumnMode}
-                  onToggleComments={editorComments.toggleMargin}
-                  onToggleReferences={editorComments.toggleReferences}
-                  onPrefetchReferences={prefetchReferences}
-                  onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
-                />
-              ) : null
-            }
-            referencesPanel={
-              editorComments.rightColumnMode === "references" && editor && active ? (
-                <EditorReferencesPanel
-                  editor={editor}
-                  scrollRef={scrollContainerRef}
-                  references={chapterReferences.references}
-                  counts={chapterReferences.counts}
-                />
-              ) : null
-            }
-            chapterComments={
-              editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
-                <ChapterCommentsSection
-                  ref={chapterCommentsRef}
-                  scope={editorComments.scope}
-                  openChapterComments={editorComments.openChapterComments}
-                  resolvedComments={editorComments.resolvedComments}
-                  anchoredCommentIds={editorComments.anchoredCommentIds}
-                  canComment={editorComments.canComment}
-                  onDeleted={editorComments.setDeleted}
-                  onSelectAnchoredComment={selectAnchoredComment}
-                />
-              ) : null
-            }
-            commentsOverlay={
-              editorComments.hasCommentSurface &&
-              showCommentsInProse &&
-              projectId &&
-              editor &&
-              active ? (
-                <EditorCommentsLayer
-                  editor={editor}
-                  scrollRef={scrollContainerRef}
-                  scope={editorComments.scope}
-                  onDeleted={editorComments.setDeleted}
-                  comments={editorComments.comments}
-                  marginOpen={editorComments.commentsMarginOpen}
-                  onUnfoldMargin={editorComments.unfoldMargin}
-                  canComment={editorComments.canComment}
-                  composer={editorComments.composer}
-                  onCloseComposer={editorComments.closeComposer}
-                />
-              ) : null
-            }
-            scrollRef={scrollContainerRef}
-          />
+          <CommentLinkProvider
+            documentId={documentId}
+            holderUri={holderUri}
+            index={linkableDocuments}
+            active={active && editorComments.hasCommentSurface}
+          >
+            <EditorCanvas
+              editor={editor}
+              active={active}
+              commentMargin={editorComments.rightColumnOpen}
+              hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
+              notices={
+                <>
+                  <SchemaNotices fence={snapshot.schemaFence} />
+                  {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
+                </>
+              }
+              lead={editor && lead ? lead(editor, effectiveEditable) : null}
+              toolbar={
+                showToolbar ? (
+                  <DocumentToolbar
+                    editor={editor}
+                    editable={effectiveEditable}
+                    schemaType={identity.schemaType}
+                    onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
+                    uploadAvailable={Boolean(projectId)}
+                    viewMode={
+                      identity.schemaType === "document" ? editorComments.viewMode : undefined
+                    }
+                    onViewModeChange={
+                      identity.schemaType === "document" ? editorComments.setViewMode : undefined
+                    }
+                  />
+                ) : undefined
+              }
+              commentsBar={
+                showRightColumnBar ? (
+                  <EditorCommentsBar
+                    showComments={showCommentsToggle}
+                    showReferences={showReferencesToggle}
+                    openCommentCount={editorComments.openCount}
+                    hasPassageComments={editorComments.hasOpenPassageComments}
+                    referenceCount={chapterReferences.counts.all}
+                    rightColumnMode={editorComments.rightColumnMode}
+                    onToggleComments={editorComments.toggleMargin}
+                    onToggleReferences={editorComments.toggleReferences}
+                    onPrefetchReferences={prefetchReferences}
+                    onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
+                  />
+                ) : null
+              }
+              referencesPanel={
+                editorComments.rightColumnMode === "references" && editor && active ? (
+                  <EditorReferencesPanel
+                    editor={editor}
+                    scrollRef={scrollContainerRef}
+                    references={chapterReferences.references}
+                    counts={chapterReferences.counts}
+                  />
+                ) : null
+              }
+              chapterComments={
+                editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
+                  <ChapterCommentsSection
+                    ref={chapterCommentsRef}
+                    scope={editorComments.scope}
+                    openChapterComments={editorComments.openChapterComments}
+                    resolvedComments={editorComments.resolvedComments}
+                    anchoredCommentIds={editorComments.anchoredCommentIds}
+                    canComment={editorComments.canComment}
+                    onDeleted={editorComments.setDeleted}
+                    onSelectAnchoredComment={selectAnchoredComment}
+                  />
+                ) : null
+              }
+              commentsOverlay={
+                editorComments.hasCommentSurface &&
+                showCommentsInProse &&
+                projectId &&
+                editor &&
+                active ? (
+                  <EditorCommentsLayer
+                    editor={editor}
+                    scrollRef={scrollContainerRef}
+                    scope={editorComments.scope}
+                    onDeleted={editorComments.setDeleted}
+                    comments={editorComments.comments}
+                    marginOpen={editorComments.commentsMarginOpen}
+                    onUnfoldMargin={editorComments.unfoldMargin}
+                    canComment={editorComments.canComment}
+                    composer={editorComments.composer}
+                    onCloseComposer={editorComments.closeComposer}
+                  />
+                ) : null
+              }
+              scrollRef={scrollContainerRef}
+            />
+          </CommentLinkProvider>
           {active && editorComments.deleted ? (
             <div className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-3">
               <ActionNotice
