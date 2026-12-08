@@ -129,5 +129,7 @@ export const commands = pgTable(
     outcome: jsonb("outcome").$type<CommandOutcome>().notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("commands_thread").on(table.threadId)],
+  (table) => [
+    index("commands_thread").on(table.threadId).where(sql`${table.threadId} IS NOT NULL`),
+  ],
 );

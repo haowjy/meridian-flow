@@ -538,54 +538,11 @@
           "method": "btree",
           "with": {}
         },
-        "event_journal_event_id_unique": {
-          "name": "event_journal_event_id_unique",
-          "columns": [
-            {
-              "expression": "(\"payload\"->>'eventId')",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"event_journal\".\"payload\"->>'eventId' IS NOT NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "event_journal_thread_seq": {
-          "name": "event_journal_thread_seq",
-          "columns": [
-            {
-              "expression": "thread_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "event_journal_turn_id": {
           "name": "event_journal_turn_id",
           "columns": [
             {
               "expression": "turn_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -830,33 +787,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "model_responses_provider_model_created": {
-          "name": "model_responses_provider_model_created",
-          "columns": [
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "model",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1110,7 +1040,23 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "thread_documents_document_idx": {
+          "name": "thread_documents_document_idx",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "thread_documents_thread_id_threads_id_fk": {
           "name": "thread_documents_thread_id_threads_id_fk",
@@ -2115,21 +2061,6 @@
         }
       },
       "indexes": {
-        "thread_works_thread_idx": {
-          "name": "thread_works_thread_idx",
-          "columns": [
-            {
-              "expression": "thread_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "thread_works_work_idx": {
           "name": "thread_works_work_idx",
           "columns": [
@@ -4121,6 +4052,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"commands\".\"thread_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4955,6 +4887,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"documents\".\"project_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4970,6 +4903,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"documents\".\"user_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5156,12 +5090,6 @@
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "md5(\"path\")",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
             }
           ],
           "isUnique": false,
@@ -5181,6 +5109,55 @@
             }
           ],
           "isUnique": false,
+          "where": "\"link_ahead_refs\".\"settled_document_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "link_ahead_refs_project_idx": {
+          "name": "link_ahead_refs_project_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"link_ahead_refs\".\"project_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "link_ahead_refs_user_idx": {
+          "name": "link_ahead_refs_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"link_ahead_refs\".\"user_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "link_ahead_refs_work_idx": {
+          "name": "link_ahead_refs_work_idx",
+          "columns": [
+            {
+              "expression": "work_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"link_ahead_refs\".\"work_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -5866,22 +5843,6 @@
           "method": "btree",
           "with": {}
         },
-        "works_created_by_active": {
-          "name": "works_created_by_active",
-          "columns": [
-            {
-              "expression": "created_by_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"works\".\"deleted_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "works_project_handle": {
           "name": "works_project_handle",
           "columns": [
@@ -6187,6 +6148,22 @@
           "method": "btree",
           "with": {}
         },
+        "document_edits_thread_idx": {
+          "name": "document_edits_thread_idx",
+          "columns": [
+            {
+              "expression": "thread_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"document_edits\".\"thread_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "document_edits_turn_idx": {
           "name": "document_edits_turn_idx",
           "columns": [
@@ -6198,21 +6175,7 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "document_edits_action_idx": {
-          "name": "document_edits_action_idx",
-          "columns": [
-            {
-              "expression": "action_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
+          "where": "\"document_edits\".\"turn_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6228,6 +6191,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"document_edits\".\"command_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6562,6 +6526,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"tree_edit_receipts\".\"turn_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6577,6 +6542,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"tree_edit_receipts\".\"command_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6592,6 +6558,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"tree_edit_receipts\".\"reverses\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -6740,6 +6707,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"drafts\".\"work_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8129,6 +8097,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "thread_shown_links_document_idx": {
+          "name": "thread_shown_links_document_idx",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -8484,6 +8467,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"output_targets\".\"published_snapshot_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8770,6 +8754,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"play_sessions\".\"player_user_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9142,6 +9127,21 @@
               "expression": "opened_at",
               "isExpression": false,
               "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "user_recent_documents_document_idx": {
+          "name": "user_recent_documents_document_idx",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
               "nulls": "last"
             }
           ],
@@ -10010,6 +10010,27 @@
           "method": "btree",
           "with": {}
         },
+        "draft_tree_nodes_id_list": {
+          "name": "draft_tree_nodes_id_list",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "list_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "draft_tree_nodes_walk": {
           "name": "draft_tree_nodes_walk",
           "columns": [
@@ -10033,45 +10054,6 @@
             },
             {
               "expression": "segment",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "draft_tree_nodes_siblings": {
-          "name": "draft_tree_nodes_siblings",
-          "columns": [
-            {
-              "expression": "draft_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "list_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "\"rank\" COLLATE \"C\"",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -10157,7 +10139,23 @@
           "notNull": true
         }
       },
-      "indexes": {},
+      "indexes": {
+        "tree_node_ids_list": {
+          "name": "tree_node_ids_list",
+          "columns": [
+            {
+              "expression": "list_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "tree_node_ids_list_id_tree_lists_id_fk": {
           "name": "tree_node_ids_list_id_tree_lists_id_fk",
@@ -10351,70 +10349,6 @@
               "asc": true,
               "nulls": "last"
             },
-            {
-              "expression": "list_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tree_nodes_siblings": {
-          "name": "tree_nodes_siblings",
-          "columns": [
-            {
-              "expression": "list_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "\"rank\" COLLATE \"C\"",
-              "asc": true,
-              "isExpression": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"tree_nodes\".\"trash_record\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tree_nodes_parent": {
-          "name": "tree_nodes_parent",
-          "columns": [
-            {
-              "expression": "parent_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "tree_nodes_list": {
-          "name": "tree_nodes_list",
-          "columns": [
             {
               "expression": "list_id",
               "isExpression": false,

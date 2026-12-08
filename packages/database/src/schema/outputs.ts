@@ -53,7 +53,9 @@ export const outputTargets = pgTable(
   },
   (table) => [
     index("output_targets_space").on(table.spaceId),
-    index("output_targets_published_snapshot").on(table.publishedSnapshotId),
+    index("output_targets_published_snapshot")
+      .on(table.publishedSnapshotId)
+      .where(sql`${table.publishedSnapshotId} IS NOT NULL`),
     uniqueIndex("output_targets_active_slug")
       .on(table.slug)
       .where(sql`${table.slug} IS NOT NULL AND ${table.revokedAt} IS NULL`),
@@ -160,7 +162,9 @@ export const playSessions = pgTable(
     ),
     index("play_sessions_target").on(table.outputTargetId),
     index("play_sessions_snapshot").on(table.snapshotId),
-    index("play_sessions_player").on(table.playerUserId),
+    index("play_sessions_player")
+      .on(table.playerUserId)
+      .where(sql`${table.playerUserId} IS NOT NULL`),
   ],
 );
 
