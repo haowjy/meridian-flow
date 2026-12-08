@@ -44,6 +44,7 @@ export function createProductionImportOrganizer(deps: {
   eventSink: EventSink;
   documents: CollabDomain;
   reveal: ContextImportReveal;
+  attachImportedComments?(commentIds: readonly DocumentId[]): Promise<void>;
 }): ImportOrganizer {
   return createImportOrganizer({
     repository: createDrizzleImportRepository(deps.db),
@@ -57,6 +58,7 @@ export function createProductionImportOrganizer(deps: {
       return createDrizzleContextImportRead(deps.db, record.projectId);
     },
     reveal: deps.reveal,
+    ...(deps.attachImportedComments ? { attachImportedComments: deps.attachImportedComments } : {}),
     previewFailed: (reason) =>
       emitEvent(deps.eventSink, {
         level: "warn",

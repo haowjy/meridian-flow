@@ -99,12 +99,38 @@ break-only paragraph won't round-trip.
 
 Adjacent overlapping emphasis runs need distinct delimiters rather than fused
 punctuation. Recheck strike edge encoding when `mdast-util-to-markdown`
-changes: it follows that package's private attention encoding. Code spans
-remain the innermost mark; formatting and links wrap them. Comments do not
-create wire runs.
+changes: it follows that package's private attention encoding. Code spans remain the innermost mark; formatting and links wrap them. The
+`comment` mark has no Markdown wire spelling (chapters serialize as clean
+prose); comment passages live in the `comment_<id>` Loro style and export
+refreshes each comment file's front matter quote from it.
 
 ## Links
 
 Wiki syntax is literal to ordinary codecs; the scanner is for ingress and the
-export codec preserves literal wiki spans. Frontmatter splitting preserves raw
-property text and body. Accepted wire syntax does not authorize a filename.
+export codec preserves literal wiki spans. Accepted wire syntax does not authorize a filename.
+
+## Front matter
+
+Only a leading fenced block is front matter. Markdown and MDX leave its YAML
+opaque, including malformed YAML. Fence lines use canonical Markdown spelling;
+the codec preserves property text, not BOMs or spaces on the fence lines.
+A blank body is supplied by the room when needed, not by the codec: tools also
+parse front matter on its own when reconstructing a block from a transcript.
+
+## Comment Markdown
+
+A comment's chapter link is the first `kind: "link"` occurrence in its
+first body paragraph (`firstBodyParagraphLink` / `firstBodyParagraphLinkIndex`
+in `link-occurrences.ts`, shared by the comment reader and link-row
+derivation). `parseCommentMarkdown` strips the opening paragraph from
+`body` and `preview` only when it is solely the `On [<label>](<href>):`
+wrapper. Passage quotes over 400 UTF-16 chars are bounded to first 200 +
+` … ` + last 200 with full length in `quoteLength`.
+
+Replies are separate top-level quotes. A reply's bold author and date must stand in
+their own first paragraph; a similar quote nested in prose is not a reply. Use
+`parseCommentReplyForAppend` when writing to a room: parsing a standalone quote
+does not set the boundary that separates it from a previous or concurrent reply.
+Patch a readable YAML mapping in place and leave the
+Markdown body untouched; leave an unreadable mapping as written rather than
+replacing the writer's fields with defaults.

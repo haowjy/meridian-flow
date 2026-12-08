@@ -12,6 +12,7 @@ export {
   discardBlocks,
   type PressChanges,
   type PressOptions,
+  selectChanges,
 } from "./changes.js";
 export {
   type CommitAuthor,

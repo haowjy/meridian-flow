@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useCallback } from "react";
 import { endUndoStep } from "@/core/editor/editor-history";
-import { FIELD_WRITE_META } from "@/core/editor/extensions/frontmatter-fold";
+import { FIELD_WRITE_META } from "@/core/editor/extensions/source-prefix-fold";
 import { loadedMars } from "@/lib/mars-schema";
 import {
   type DefinitionKind,

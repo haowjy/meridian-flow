@@ -1,4 +1,5 @@
 import type { DocumentId, DraftId, UserId } from "@meridian/contracts";
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import { type ContextSiblingPosition, renderFilename } from "@meridian/contracts/protocol";
 import { LIVE, userActor } from "@meridian/project-tree";
 import { runAfterDrizzleCommit } from "../../../../shared/drizzle-transaction.js";
@@ -17,6 +18,7 @@ import type {
   CopyOutcome,
   CopyPlan,
   CopySourceEntry,
+  CopySourceFile,
   PlannedCopyFile,
   PlannedCopyNode,
 } from "../../ports/context-copy.js";
@@ -35,11 +37,67 @@ export function planCopyTree(
   deps: CopyTreeDeps,
   input: { dir: readonly string[]; roots: readonly CopySourceEntry[] },
 ): CopyPlan {
-  return treePlan(input.dir, planLevel(deps, [...input.dir], input.roots));
+  const explicit = new Set<string>();
+  const owners = new Map<string, string>();
+  const index = (roots: readonly CopySourceEntry[]) => {
+    for (const root of roots) {
+      if (root.kind === "folder") index(root.children);
+      else {
+        explicit.add(root.documentId);
+        for (const comment of root.ownedComments ?? [])
+          owners.set(comment.documentId, root.documentId);
+      }
+    }
+  };
+  index(input.roots);
+  const collect = (
+    roots: readonly CopySourceEntry[],
+    top: boolean,
+  ): {
+    roots: CopySourceEntry[];
+    comments: CopySourceFile[];
+  } => {
+    const entries = roots.map(
+      (root): CopySourceEntry =>
+        root.kind === "folder"
+          ? { ...root, children: collect(root.children, false).roots }
+          : { ...root, commentOwnerId: owners.get(root.documentId) ?? root.commentOwnerId },
+    );
+    const comments = roots.flatMap((root) =>
+      root.kind === "file"
+        ? (root.ownedComments ?? []).filter((comment) => !explicit.has(comment.documentId))
+        : [],
+    );
+    if (!comments.length) return { roots: entries, comments };
+    const folder = entries.find((root) => root.kind === "folder" && root.name === COMMENT_FOLDER);
+    if (folder?.kind === "folder") folder.children.push(...comments);
+    else if (top) return { roots: entries, comments };
+    else
+      entries.push({
+        kind: "folder",
+        name: COMMENT_FOLDER,
+        folderId: crypto.randomUUID(),
+        path: "",
+        uri: "",
+        implicit: true,
+        children: comments,
+      });
+    return { roots: entries, comments: [] };
+  };
+  const ready = collect(input.roots, true);
+  const roots = planLevel(deps, [...input.dir], ready.roots);
+  const comments = planLevel(deps, [...input.dir, COMMENT_FOLDER], ready.comments).filter(
+    (node): node is PlannedCopyFile => node.kind === "file",
+  );
+  return treePlan(input.dir, roots, comments);
 }
 
-function treePlan(dir: readonly string[], planned: readonly PlannedCopyNode[]): CopyPlan {
-  const nodes = flatten(planned);
+function treePlan(
+  dir: readonly string[],
+  planned: readonly PlannedCopyNode[],
+  comments: readonly PlannedCopyFile[],
+): CopyPlan {
+  const nodes = [...flatten(planned), ...comments];
   const identity = createCopyIdentityMap({
     documents: nodes.flatMap((node) =>
       node.kind === "file"
@@ -54,7 +112,7 @@ function treePlan(dir: readonly string[], planned: readonly PlannedCopyNode[]): 
         : [],
     ),
     folders: nodes.flatMap((node) =>
-      node.kind === "folder"
+      node.kind === "folder" && !node.source.implicit
         ? [
             {
               sourceFolderId: node.source.folderId,
@@ -69,6 +127,7 @@ function treePlan(dir: readonly string[], planned: readonly PlannedCopyNode[]): 
   return {
     dir,
     roots: planned,
+    comments,
     map: identity,
     documents: nodes.filter(
       (node): node is PlannedCopyFile => node.kind === "file" && node.source.fileType === null,
@@ -89,23 +148,42 @@ export async function insertPlannedTrees(
     documentSync: Pick<EffectiveDocumentReader, "writeWorkCreatedContent">;
   },
 ): Promise<Result<CopyOutcome, AdapterFault>> {
+  const trees: Parameters<SourceTree["insertTree"]>[1]["trees"][number][] = [];
+  const bound = new Map<string, CopiedContent>();
+  const documents = inputs.flatMap(({ plan }) => [...plan.documents]);
+  for (const { plan, contents, parent } of inputs) {
+    const add = (roots: readonly PlannedCopyNode[], sidecars: boolean) => {
+      const tree = toNewTree(roots, contents);
+      if (!tree.ok) return tree;
+      const dir = sidecars ? [...plan.dir, COMMENT_FOLDER] : plan.dir;
+      const into =
+        parent && sidecars
+          ? { ...parent, createFolders: [...parent.createFolders, COMMENT_FOLDER] }
+          : parent;
+      trees.push({ dir, ...(into ? { parent: into } : {}), roots: tree.value.roots });
+      for (const [id, content] of tree.value.contents) bound.set(id, content);
+      return tree;
+    };
+    const tree = add(plan.roots, false);
+    if (!tree.ok) return tree;
+    if (plan.comments?.length) {
+      const comments = add(plan.comments, true);
+      if (!comments.ok) return comments;
+    }
+  }
+  const entries = (landed: ReadonlyMap<string, string>) =>
+    inputs.flatMap(({ plan }) => entriesOf([...plan.roots, ...(plan.comments ?? [])], landed));
   if (draft) {
     const { draftId } = draft;
-    const { plan, contents, parent } = inputs[0];
-    const tree = toNewTree(plan.roots, contents);
-    if (!tree.ok) return tree;
     try {
       const inserted = await deps.writes.insertTree(
         { view: viewOfDraft(draftId), actor: userActor(deps.userId) },
-        {
-          trees: [{ dir: plan.dir, ...(parent ? { parent } : {}), roots: tree.value.roots }],
-          ...(position ? { position: position } : {}),
-        },
+        { trees, ...(position ? { position } : {}) },
       );
       if (!inserted.ok) return inserted;
       await draft.documentSync.writeWorkCreatedContent(
         draftId,
-        [...tree.value.contents].flatMap(([documentId, content]) =>
+        [...bound].flatMap(([documentId, content]) =>
           content.content
             ? [{ documentId: documentId as DocumentId, content: content.content }]
             : [],
@@ -114,26 +192,13 @@ export async function insertPlannedTrees(
       );
       return Ok({
         kind: "copied",
-        entries: entriesOf(plan.roots, inserted.value.landed),
+        entries: entries(inserted.value.landed),
         folders: inserted.value.folders,
       });
     } catch (error) {
       if (error instanceof NodeIdRefusedError) return Err({ code: "conflict" });
       throw error;
     }
-  }
-  const trees: {
-    dir: readonly string[];
-    parent?: { folderId: string; createFolders: readonly string[] };
-    roots: readonly NewNode[];
-  }[] = [];
-  const states = new Map<string, Uint8Array | null>();
-  const documents = inputs.flatMap(({ plan }) => [...plan.documents]);
-  for (const { plan, contents, parent } of inputs) {
-    const tree = toNewTree(plan.roots, contents);
-    if (!tree.ok) return tree;
-    trees.push({ dir: plan.dir, ...(parent ? { parent } : {}), roots: tree.value.roots });
-    for (const [id, content] of tree.value.contents) states.set(id, content.state);
   }
   let refusal: AdapterFault | null = null;
   let landed: ReadonlyMap<string, string> = new Map();
@@ -161,7 +226,7 @@ export async function insertPlannedTrees(
         deps.documentSync.installSeeds(
           documentIds.map((documentId) => ({
             documentId,
-            state: states.get(documentId) ?? null,
+            state: bound.get(documentId)?.state ?? null,
           })),
         ),
     });
@@ -181,7 +246,7 @@ export async function insertPlannedTrees(
   });
   return Ok({
     kind: "copied",
-    entries: inputs.flatMap(({ plan }) => entriesOf(plan.roots, landed)),
+    entries: entries(landed),
     folders,
   });
 }
@@ -259,13 +324,17 @@ function entriesOf(
   return nodes.flatMap((node): CopyCreatedEntry[] =>
     node.kind === "folder"
       ? [
-          {
-            kind: "folder",
-            id: node.id,
-            path: landed.get(node.id) ?? node.path,
-            name: node.name,
-            copiedFrom: node.source.folderId,
-          },
+          ...(node.source.implicit
+            ? []
+            : [
+                {
+                  kind: "folder" as const,
+                  id: node.id,
+                  path: landed.get(node.id) ?? node.path,
+                  name: node.name,
+                  copiedFrom: node.source.folderId,
+                },
+              ]),
           ...entriesOf(node.children, landed),
         ]
       : [

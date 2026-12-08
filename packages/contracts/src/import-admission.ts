@@ -1,3 +1,4 @@
+import { COMMENT_FOLDER } from "./address.js";
 import { EXPORT_MARKER_FILENAME } from "./export-marker.js";
 import type { ImportSkipReason } from "./imports.js";
 
@@ -20,6 +21,14 @@ export function overFileBudget(readable: number, unreadable: number): boolean {
 
 const NEVER_SENT_NAMES = new Set([".DS_Store", "Thumbs.db", "desktop.ini"]);
 
+function isAdmittedCommentPath(segments: readonly string[]): boolean {
+  if (!segments.includes(COMMENT_FOLDER)) return false;
+  if (segments.some((segment) => segment.startsWith(".") && segment !== COMMENT_FOLDER))
+    return false;
+  const last = segments.at(-1) ?? "";
+  return last === COMMENT_FOLDER || /\.md$/i.test(last);
+}
+
 export function importPathDisposition(path: string): "omit" | ImportSkipReason | null {
   const segments = path.split("/");
   if (
@@ -29,8 +38,10 @@ export function importPathDisposition(path: string): "omit" | ImportSkipReason |
     segments.some((segment) => NEVER_SENT_NAMES.has(segment))
   )
     return "omit";
-  if (segments.some((segment) => segment.startsWith(".")))
+  if (segments.some((segment) => segment.startsWith("."))) {
+    if (isAdmittedCommentPath(segments)) return null;
     return segments[0] === ".trash" ? "trash" : "hidden";
+  }
   if (/\.(canvas|base)$/i.test(path)) return "obsidian_canvas";
   return null;
 }

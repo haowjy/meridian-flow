@@ -1,4 +1,4 @@
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { classifyDocumentKind, hiddenEntry } from "@meridian/contracts";
 import type { OutputTargetSummary, SnapshotNavNode } from "@meridian/contracts/outputs";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -23,6 +23,7 @@ import { createError } from "nitro/h3";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import { getSpaceRole, type ProjectRepository } from "../projects/index.js";
 import type { TreeListStore } from "../tree/index.js";
+import type { SnapshotLinkTarget } from "./snapshot-link-scope.js";
 
 export type OutputSource = {
   db: Database;
@@ -30,10 +31,13 @@ export type OutputSource = {
   tree: Pick<TreeListStore, "readSince">;
 };
 
-type Entry = { id: string; title: string; segment: string; filetype: string | null } & (
-  | { kind: "asset" | "document" | "mount" }
-  | { kind: "folder"; children: Entry[] }
-);
+type Entry = {
+  id: string;
+  title: string;
+  segment: string;
+  path: string;
+  filetype: string | null;
+} & ({ kind: "asset" | "document" | "mount" } | { kind: "folder"; children: Entry[] });
 
 const unavailable = () =>
   createError({ statusCode: 422, message: "An included mount is no longer attached" });
@@ -95,24 +99,36 @@ export async function captureSnapshotInventory(
     if (!node && mountsByNode.has(id)) throw unavailable();
   }
 
+  const linkTargets = new Map<DocumentId, SnapshotLinkTarget>();
   function walk(
     projection: TreeProjection,
     parent: string,
+    parentPath: string,
     included: boolean,
     mountsAllowed: boolean,
   ): Entry[] {
     return childrenOf(projection, parent).flatMap((node): Entry[] => {
-      if (node.purged || (parent === ROOT && !visibleMountedPath(segmentOf(node)))) return [];
-      const take = included || selected.has(node.id);
+      if (node.purged) return [];
+      const segment = segmentOf(node);
+      const path = parentPath ? `${parentPath}/${segment}` : segment;
+
+      const take = !hiddenEntry(path) && (included || selected.has(node.id));
       const entry = {
         id: node.id,
         title: node.name,
-        segment: segmentOf(node),
+        segment,
+        path,
         filetype: node.filetype ?? null,
       };
       if (node.kind === "folder") {
-        const children = walk(projection, node.id, take, mountsAllowed);
+        const children = walk(projection, node.id, path, take, mountsAllowed);
         return take || children.length ? [{ ...entry, kind: "folder", children }] : [];
+      }
+      if (node.kind === "document" || node.kind === "file") {
+        const kind = classifyDocumentKind(path);
+        linkTargets.set(node.id as DocumentId, {
+          kind: kind === "note" ? "note" : "unpublished",
+        });
       }
       if (!take) return [];
       if (node.kind === "mount") {
@@ -126,7 +142,7 @@ export async function captureSnapshotInventory(
   }
 
   const pickedMounts = new Map<DocumentId, ProjectId>();
-  const rootNodes = walk(root.projection, ROOT, false, true);
+  const rootNodes = walk(root.projection, ROOT, "", false, true);
 
   await requireReadableMounts(source, actor, pickedMounts.values());
   const worlds = new Map(
@@ -138,11 +154,17 @@ export async function captureSnapshotInventory(
     [];
   const placed = new Map<
     DocumentId,
-    { kind: "asset" | "document"; title: string; sourceSpaceId: ProjectId; filetype: string | null }
+    {
+      kind: "asset" | "document";
+      title: string;
+      path: string;
+      sourceSpaceId: ProjectId;
+      filetype: string | null;
+    }
   >();
   function toNav(nodes: Entry[], owner: ProjectId): SnapshotNavNode[] {
     return nodes.map((node) => {
-      const { title, segment, kind } = node;
+      const { title, segment, path, kind } = node;
       if (kind === "folder") return { title, segment, kind, children: toNav(node.children, owner) };
       const id = node.id as DocumentId;
       if (kind === "mount") {
@@ -159,12 +181,13 @@ export async function captureSnapshotInventory(
           title,
           segment,
           kind,
-          children: toNav(walk(world.projection, ROOT, true, false), target),
+          children: toNav(walk(world.projection, ROOT, "", true, false), target),
         };
       }
       placed.set(id, {
         kind,
         title,
+        path,
         sourceSpaceId: owner,
         filetype: kind === "document" ? node.filetype : null,
       });
@@ -201,31 +224,29 @@ export async function captureSnapshotInventory(
       storageUrl: row.storageUrl,
     };
   });
-  const documentKeys = new Map(
-    files.filter((file) => !file.storageUrl).map((file) => [file.sourceDocumentId, file.itemKey]),
+  for (const file of files)
+    linkTargets.set(file.sourceDocumentId, { kind: file.kind, key: file.itemKey });
+  const targetIds = [...linkTargets].flatMap(([id, target]) =>
+    target.kind === "unpublished" ? [] : [id],
   );
-  const assetKeys = new Map(
-    files.filter((file) => file.storageUrl).map((file) => [file.sourceDocumentId, file.itemKey]),
-  );
-  const includedIds = [...placed.keys()];
-  const aliases = includedIds.length
+  const aliases = targetIds.length
     ? await tx.execute<{ old_id: DocumentId; item_id: DocumentId }>(sql`
     WITH RECURSIVE aliases(old_id, item_id) AS (
-      SELECT id, id FROM ${documents} WHERE ${inArray(documents.id, includedIds)}
+      SELECT id, id FROM ${documents} WHERE ${inArray(documents.id, targetIds)}
       UNION
       SELECT ${documentSuccessions.oldDocumentId}, aliases.item_id
       FROM ${documentSuccessions}
       JOIN aliases ON ${documentSuccessions.newDocumentId} = aliases.old_id
-      WHERE NOT (${inArray(documentSuccessions.oldDocumentId, includedIds)})
+      WHERE NOT (${inArray(documentSuccessions.oldDocumentId, targetIds)})
     )
     SELECT old_id, item_id FROM aliases WHERE old_id <> item_id
   `)
     : [];
   for (const { old_id, item_id } of aliases) {
-    if (assetKeys.has(item_id)) assetKeys.set(old_id, item_id);
-    else documentKeys.set(old_id, item_id);
+    const target = linkTargets.get(item_id);
+    if (target) linkTargets.set(old_id, target);
   }
-  const linkIds = [...includedIds, ...aliases.map((alias) => alias.old_id)];
+  const linkIds = [...targetIds, ...aliases.map((alias) => alias.old_id)];
   const aheads = linkIds.length
     ? await tx
         .select({ id: linkAheadRefs.aheadId, documentId: linkAheadRefs.settledDocumentId })
@@ -234,8 +255,7 @@ export async function captureSnapshotInventory(
     : [];
   return {
     files,
-    documentKeys,
-    assetKeys,
+    linkTargets,
     settledAheads: new Map(
       aheads.flatMap(({ id, documentId }) => (documentId ? [[id, documentId]] : [])),
     ),

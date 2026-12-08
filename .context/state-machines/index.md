@@ -66,6 +66,7 @@ have it:
 | Account lifetime | Whether the signed-in account's features, its document sessions among them, take new work | [client/account](../../apps/app/src/client/account/.context/state-machines.md) |
 | Tree list connection | One tab's view of its list's connection | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
+| Comment margin fold | Whether passage comments show as margin cards, folded markers, or no margin | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md#comment-margin-fold) |
 | Upload store | One file being sent from the editor or composer, plus server-status checks for foreign tokens | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
 | Foreign upload status | What an editor learns about an upload token owned elsewhere | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md#foreign-token-server-check) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
@@ -77,6 +78,7 @@ have it:
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
+| Writing comment attachment | Whether chapter text in the selected view links to the comment | [comments](../../apps/server/server/domains/comments/.context/CONTEXT.md) |
 | A press's Undo | One Apply or Discard, shared between its result notice and the editor | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
 | A reply’s Undo and Redo | The card names one Undo across Live and drafts; the stored command ID lets reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-replys-undo-and-redo) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |

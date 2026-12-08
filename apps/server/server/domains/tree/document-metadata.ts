@@ -1,4 +1,5 @@
 import { readStoredDocumentProperties, type StoredDocumentProperties } from "@meridian/contracts";
+
 export function documentAliases(metadata: unknown): string[] {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return [];
   const aliases = (metadata as { aliases?: unknown }).aliases;

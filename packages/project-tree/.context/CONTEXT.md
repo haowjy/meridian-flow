@@ -27,6 +27,10 @@ Code-side invariants:
   authoritative on replay: never recompute purge coverage, and never equate
   absence from Trash with a delete being undone (a delete can stand while hiding
   nothing and later return to Trash).
+- A server-authored supplemental delete names an original delete by `attachedTo`
+  and names the owner in `node`. It takes the named members without requiring
+  them to sit under the delete root. Its members share the original delete's
+  Restore and purge; the supplemental record does not open a second Trash entry.
 - Undo's preview (`undoReports`) and write (`takeBackAll`) must use the same
   ordered steps. Never append a trial record and retract it: other replicas can
   read append-only history. After changing Live, reevaluate the Work view

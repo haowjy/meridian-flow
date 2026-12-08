@@ -54,7 +54,11 @@ export function openLinkForm(editor: Editor | null): boolean {
   return true;
 }
 
-export function followLinkFrom(editor: Editor, key: LinkKey): LinkFollowResult {
+export function followLinkFrom(
+  editor: Editor,
+  key: LinkKey,
+  options?: { background?: boolean },
+): LinkFollowResult {
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
     const upload = uploads.of(pending.documentId);
@@ -68,7 +72,10 @@ export function followLinkFrom(editor: Editor, key: LinkKey): LinkFollowResult {
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
   if (!surface || (answer?.state === "gone" && !goneLinkDocumentId(answer, key)))
     return "unavailable";
-  return followLink({ target: classifyLinkTarget(key.href), ref: key.ref }, surface.navigator);
+  return followLink(
+    { target: classifyLinkTarget(key.href), ref: key.ref, background: options?.background },
+    surface.navigator,
+  );
 }
 
 function followLinkAtSelection(editor: Editor | null): boolean {
@@ -98,6 +105,9 @@ export const LinkSurfaceExtension = Extension.create({
     const editor = this.editor;
     const { surface, resolution } = this.storage;
 
+    const isChipLink = (attrs: { readonly [attribute: string]: unknown }): boolean =>
+      chipLinkTarget(attrs.href) !== null;
+
     // What the current press started from: where the pointer was, and where
     // the writer's selection was before ProseMirror moved it. The selection is
     // an anchor rather than two numbers — a press and its click are two events,
@@ -108,23 +118,28 @@ export const LinkSurfaceExtension = Extension.create({
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
       const anchor = anchorIn(view, event.target);
       if (!anchor) return false;
-      event.preventDefault();
 
       const started = press;
       press = null;
+      const swept = started?.origin
+        ? pastSlop(event.clientX - started.origin.x, event.clientY - started.origin.y)
+        : false;
+
+      event.preventDefault();
+
       const intent = linkClickIntent({
         button,
         altKey: event.altKey,
         shiftKey: event.shiftKey,
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
-        swept: started?.origin
-          ? pastSlop(event.clientX - started.origin.x, event.clientY - started.origin.y)
-          : false,
+        swept,
       });
       if (intent.action === "place-caret") return false;
 
-      const followed = followLinkFrom(editor, linkKeyOf(view, anchor));
+      const followed = followLinkFrom(editor, linkKeyOf(view, anchor), {
+        background: intent.background,
+      });
       if (followed === "unavailable") return button === MIDDLE_BUTTON;
 
       restoreSelection(view, started?.selection);
@@ -261,11 +276,11 @@ export const LinkSurfaceExtension = Extension.create({
 
           if (selection.empty) {
             const pos = selection.from;
-            const inside = internalLinkContaining(newState, pos);
+            const inside = internalLinkContaining(newState, pos, isChipLink);
             if (!inside) {
               if (
                 newState.storedMarks?.some(
-                  (mark) => mark.type === linkType && chipLinkTarget(mark.attrs.href) !== null,
+                  (mark) => mark.type === linkType && isChipLink(mark.attrs),
                 )
               ) {
                 return newState.tr.removeStoredMark(linkType);
@@ -278,8 +293,8 @@ export const LinkSurfaceExtension = Extension.create({
               .removeStoredMark(linkType);
           }
 
-          const anchorInside = internalLinkContaining(newState, selection.anchor);
-          const headInside = internalLinkContaining(newState, selection.head);
+          const anchorInside = internalLinkContaining(newState, selection.anchor, isChipLink);
+          const headInside = internalLinkContaining(newState, selection.head, isChipLink);
           if (!anchorInside && !headInside) return null;
           const nextAnchor = anchorInside
             ? selection.anchor <= selection.head
@@ -307,8 +322,7 @@ export const LinkSurfaceExtension = Extension.create({
             state.doc.nodesBetween(from, to, (node, pos) => {
               if (!node.isText) return;
               const mark = node.marks.find(
-                (candidate) =>
-                  candidate.type === linkType && chipLinkTarget(candidate.attrs.href) !== null,
+                (candidate) => candidate.type === linkType && isChipLink(candidate.attrs),
               );
               if (!mark) return;
               const start = Math.max(from, pos);
@@ -327,8 +341,8 @@ export const LinkSurfaceExtension = Extension.create({
             const pos = selection.from;
             const adjacent =
               event.key === "Backspace"
-                ? internalLinkAt(view.state, pos - 1)
-                : internalLinkAt(view.state, pos + 1);
+                ? internalLinkAt(view.state, pos - 1, isChipLink)
+                : internalLinkAt(view.state, pos + 1, isChipLink);
             if (!adjacent) return false;
             if (event.key === "Backspace" && adjacent.to !== pos) return false;
             if (event.key === "Delete" && adjacent.from !== pos) return false;
@@ -459,13 +473,21 @@ function snapOutOfLink(
   return nearest;
 }
 
-function internalLinkAt(state: EditorState, pos: number): LinkSelection | null {
+function internalLinkAt(
+  state: EditorState,
+  pos: number,
+  isChip: (attrs: { readonly [attribute: string]: unknown }) => boolean,
+): LinkSelection | null {
   const link = linkAt(state, pos);
-  return link && chipLinkTarget(link.attributes.href) !== null ? link : null;
+  return link && isChip(link.attributes) ? link : null;
 }
 
-function internalLinkContaining(state: EditorState, pos: number): LinkSelection | null {
-  const link = internalLinkAt(state, pos);
+function internalLinkContaining(
+  state: EditorState,
+  pos: number,
+  isChip: (attrs: { readonly [attribute: string]: unknown }) => boolean,
+): LinkSelection | null {
+  const link = internalLinkAt(state, pos, isChip);
   return link && link.from < pos && pos < link.to ? link : null;
 }
 

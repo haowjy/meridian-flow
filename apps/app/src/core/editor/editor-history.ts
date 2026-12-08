@@ -9,7 +9,7 @@ import {
 } from "@meridian/loro-prosemirror";
 import type { Editor } from "@tiptap/core";
 import { type EditorState, TextSelection } from "@tiptap/pm/state";
-import { foldedBody } from "./extensions/frontmatter-fold";
+import { foldedBody } from "./extensions/source-prefix-fold";
 
 const HISTORY_META = "meridian-editor-history";
 

@@ -1,6 +1,7 @@
 export const threadQueryKeys = {
   all: ["threads"] as const,
   thread: (threadId: string) => ["threads", threadId] as const,
+  presence: (threadId: string) => ["threads", threadId, "presence"] as const,
   snapshot: (threadId: string) => ["threads", threadId, "snapshot"] as const,
   agent: (threadId: string | null) => ["threads", threadId, "agent"] as const,
   swapPreview: (threadId: string) => ["threads", threadId, "swap-preview"] as const,

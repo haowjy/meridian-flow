@@ -7,10 +7,11 @@ export const linkMarkCodec: MarkCodec<LinkAst> = {
   name: "link",
 
   serialize(children, attrs, ctx) {
-    const { href } = ctx.links.spellLink({
+    const { href, unwrap } = ctx.links.spellLink({
       href: String(attrs.href ?? ""),
       ref: storedLinkRef(attrs.ref),
     });
+    if (unwrap) return children;
     return [
       {
         type: "link",

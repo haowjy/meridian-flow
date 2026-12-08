@@ -56,8 +56,9 @@ Capture content and location stamps **before** reading Live; certify under the o
 only if both still match. Every committed Live save bumps `content_seq`, even if the room
 was read while that save was pending. Compaction does not.
 A formatting-only change still affects the hash; a new extractor or a move alone does
-not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when block row
-contents change. A sweep must skip newer extractors during deploy overlap, because
+not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when certified
+outputs change, including when a new output needs existing rooms to be swept. A sweep
+must skip newer extractors during deploy overlap, because
 certification cannot replace them.
 
 Binaries have no text room and must not be derived: certifying an empty room would
@@ -65,7 +66,8 @@ zero their size. The storage check is on the document, not Live placement, becau
 a draft-only document has no Live row. Only `BlockText` authorizes use of derived text:
 grep requires a fresh cut and no fork in the selected draft, otherwise it reads the room;
 word counts omit stale rooms. Derivation and room-copy grep share the block projection so
-their matches agree. Code text uses the same single-block binding as the editor and model.
+their matches agree. Front matter stays searchable as raw YAML but does not count as
+prose. Code text uses the same single-block binding as the editor and model.
 
 ## Links
 
@@ -74,7 +76,9 @@ hashing. Moves do not edit stored links. Bind writes in the selected tree and re
 their ahead refs on the write connection; the derivation sweep can repair a missing
 registration. A path to a draft-only file uses an ahead ref so Discard can leave it waiting.
 `document_links` reflects a certified Live cut, not authority; do not surface backlinks
-from it without a view check. See [ContextFS binding](../../context/.context/CONTEXT.md#links-arrivals-and-addresses).
+from it without a view check. A backlinks view must classify the resolved
+source path: include notes under `.context/` and exclude comments under
+`.comments/` without dropping their stored links. See [ContextFS binding](../../context/.context/CONTEXT.md#links-arrivals-and-addresses).
 
 ## Shutdown
 

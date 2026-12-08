@@ -32,7 +32,6 @@ import {
   type PeerId,
   RoomDocs,
   type RoomVersion,
-  type ShapeSchema,
   STRUCTURE_KEY,
 } from "@meridian/document-model";
 import {
@@ -42,8 +41,10 @@ import {
   type RoomOrigin,
   savedAtLoad,
 } from "@meridian/document-model/rooms";
+import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
+import type { Schema } from "prosemirror-model";
 import { processDetachedWork } from "../../../shared/detached-work.js";
 import {
   holdsFrontiers,
@@ -140,6 +141,8 @@ interface InFlightLoad {
 }
 
 type Row = { docKey: DocKey; snapshot: Uint8Array; frontiers: StoredFrontiers };
+const snapshotsOf = (rows: readonly Row[]) =>
+  new Map(rows.map(({ docKey, snapshot }) => [docKey, snapshot]));
 type Written = { bytes: number; docs: number; stored: RoomVersion };
 const NOTHING_WRITTEN: Written = { bytes: 0, docs: 0, stored: new Map() };
 type ForkRoom = Extract<DocumentRoom, { kind: "fork" }>;
@@ -199,10 +202,10 @@ function writerWrote(docs: RoomDocs, changes: readonly { blocks: readonly string
 
 export function createPostgresDocumentRooms(input: {
   db: Database;
-  shape: ShapeSchema;
+  schema: Schema;
   eventSink: EventSink;
   schemaVersion: number;
-  onLiveSaved?(documentId: DocumentId): void;
+  onSaved?(room: DocumentRoom): void;
   collectAheadRefs?(
     docs: RoomDocs,
     changed: ReadonlySet<DocKey>,
@@ -216,7 +219,8 @@ export function createPostgresDocumentRooms(input: {
   onForkDeleted?(room: ForkRoom): Promise<void>;
   bounds?: Partial<RoomBounds>;
 }): PostgresDocumentRooms {
-  const { db, shape, eventSink, schemaVersion } = input;
+  const { db, schema, eventSink, schemaVersion } = input;
+  const shape = shapeSchemaOf(schema);
   const bounds = { ...DEFAULT_ROOM_BOUNDS, ...input.bounds };
   const rooms = new Map<string, Loaded>();
   const loading = new Map<string, InFlightLoad>();
@@ -254,12 +258,7 @@ export function createPostgresDocumentRooms(input: {
     peer: PeerID,
   ): Promise<RoomDocs> {
     const rows = await readRows(tx, loroRoomName(room));
-    const docs = RoomDocs.load(
-      shape,
-      peer,
-      new Map(rows.map((row) => [row.docKey, row.snapshot])),
-      live,
-    );
+    const docs = RoomDocs.load(shape, peer, snapshotsOf(rows), live);
     docs.forward();
     return docs;
   }
@@ -354,7 +353,7 @@ export function createPostgresDocumentRooms(input: {
           const docs = RoomDocs.load(
             shape,
             freshServerPeerId(),
-            new Map(rows.map((row) => [row.docKey, row.snapshot])),
+            snapshotsOf(rows),
             live?.docs ?? null,
           );
           // Stamp all waiting callers' holds before registering so no eviction can free this
@@ -580,7 +579,7 @@ export function createPostgresDocumentRooms(input: {
     if (lacking.length === 0) return null;
     const rows = await readRows(tx, name, lacking);
     const before = docs.version();
-    const { changed } = docs.importBatch(new Map(rows.map((row) => [row.docKey, row.snapshot])));
+    const { changed } = docs.importBatch(snapshotsOf(rows));
     if (changed.length === 0) return null;
     const held: RoomVersion = new Map(
       rows.flatMap((row) => {
@@ -641,7 +640,7 @@ export function createPostgresDocumentRooms(input: {
         ...(room.kind === "live" ? { contentSeq: sql`${documents.contentSeq} + 1` } : {}),
       })
       .where(eq(documents.id, room.documentId));
-    if (room.kind === "live") runAfterDrizzleCommit(() => input.onLiveSaved?.(room.documentId));
+    runAfterDrizzleCommit(() => input.onSaved?.(room));
     return { bytes, docs: rows.length, stored };
   }
 

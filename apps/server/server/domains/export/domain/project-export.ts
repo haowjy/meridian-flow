@@ -5,10 +5,12 @@ import {
   type ExportOutsideArea,
   type ProjectExportOptions,
   type ProjectExportPreview,
+  parseLinkRef,
   readStoredDocumentProperties,
   type UserId,
 } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
+import { type PassageQuote, updateCommentFrontmatter } from "@meridian/markup/comments";
 import { portableName } from "../../../shared/zip-paths.js";
 import { streamZipEntries, type ZipEntry, zipTooLarge } from "../../../shared/zip-stream.js";
 import { exportFilename } from "../../context/index.js";
@@ -102,16 +104,32 @@ export function createProjectExport(deps: {
       );
       if (!result.ok)
         throw new ExportReadError("document_unavailable", "Document could not be read for export");
-      return { text: result.value, excludedLinks, outsideCounts };
+      return {
+        text: result.value,
+        excludedLinks,
+        outsideCounts,
+        commentQuotes: result.commentQuotes,
+        chapterRef: result.chapterRef ?? null,
+      };
     }
-    async function read(documentId: string): Promise<{
+    function chapterIdOf(ref: string | null): string | undefined {
+      const parsed = parseLinkRef(ref);
+      if (parsed?.kind === "doc") return parsed.documentId;
+      if (parsed?.kind === "ahead") return settlements.get(parsed.aheadId);
+      return undefined;
+    }
+    async function read(
+      documentId: string,
+      liveQuotesByChapter?: Map<string, ReadonlyMap<string, PassageQuote>>,
+    ): Promise<{
       chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
       filename: string;
       excludedLinks: number;
     }> {
       const document = lookup(documentId);
+      const exportPath = paths.get(documentId);
       const filename =
-        paths.get(documentId)?.split("/").at(-1) ??
+        exportPath?.split("/").at(-1) ??
         exportFilename(document.name, document.extension, document.fileType);
       if (document.storageUrl) {
         const key = objectStoreKeyFromStorageUrl(document.storageUrl);
@@ -124,16 +142,39 @@ export function createProjectExport(deps: {
           );
         return { chunks: result.value.stream, filename, excludedLinks: 0 };
       }
-      const { text, excludedLinks } = await spell(document);
+      const { text, excludedLinks, commentQuotes, chapterRef } = await spell(document);
+      if (commentQuotes?.size && liveQuotesByChapter) {
+        liveQuotesByChapter.set(document.id, commentQuotes);
+      }
       const properties = readStoredDocumentProperties(document.metadata);
       const frontmatter =
         document.fileType === "markdown" && properties
           ? `---\n${properties.text}${properties.text.endsWith("\n") ? "" : "\n"}---\n`
           : "";
+      let content = frontmatter + text;
+      if (
+        document.fileType === "markdown" &&
+        exportPath &&
+        isReservedCommentPath(exportPath) &&
+        liveQuotesByChapter?.size
+      ) {
+        const ownerChapterId = chapterIdOf(chapterRef);
+        const liveQuote = ownerChapterId
+          ? liveQuotesByChapter.get(ownerChapterId)?.get(document.id)
+          : undefined;
+        if (liveQuote) {
+          content = updateCommentFrontmatter(content, {
+            quote: liveQuote.quote,
+            prefix: liveQuote.prefix ?? null,
+            suffix: liveQuote.suffix ?? null,
+            quoteLength: liveQuote.quoteLength ?? null,
+          });
+        }
+      }
       return {
         filename,
         excludedLinks,
-        chunks: [new TextEncoder().encode(frontmatter + text)],
+        chunks: [new TextEncoder().encode(content)],
       };
     }
     function stream(projectName: string) {
@@ -143,10 +184,17 @@ export function createProjectExport(deps: {
         (async function* (): AsyncGenerator<ZipEntry> {
           let excludedLinks = 0;
           const missing: string[] = [];
-          for (const [id, path] of paths) {
+          const liveQuotesByChapter = new Map<string, ReadonlyMap<string, PassageQuote>>();
+          const ordinaryEntries: Array<[string, string]> = [];
+          const commentEntries: Array<[string, string]> = [];
+          for (const entry of paths) {
+            if (isReservedCommentPath(entry[1])) commentEntries.push(entry);
+            else ordinaryEntries.push(entry);
+          }
+          for (const [id, path] of [...ordinaryEntries, ...commentEntries]) {
             let opened: Awaited<ReturnType<typeof read>>;
             try {
-              opened = await read(id);
+              opened = await read(id, liveQuotesByChapter);
             } catch (error) {
               if (!(error instanceof ExportReadError && error.code === "not_found")) throw error;
               missing.push(path);

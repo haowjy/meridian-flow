@@ -14,11 +14,55 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 One editor binds one room. Keep visible outcomes in the chrome registry;
 project-aware runtimes supply ports rather than their own surfaces.
-The toolbar shares the prose edge; identity chrome is pane-wide.
+The toolbar and identity chrome are pane-wide.
 The prose DOM owns its gutter and the past-the-end reserve, so clicks on
 the reserve still reach the same caret logic. Measured chrome is clipped by
 the manuscript pane; viewport coordinates belong to pointer input and Radix
 point anchors. A missing anchor removes the surface, not a zero rectangle.
+
+## Comments and the gutter
+
+Comment marks and cards share hover and selection through the mounted
+link surface. Don't subscribe geometry to that state. Measure the
+ProseMirror layout and link identities instead. When a document has open
+passage comments, `editor-column.ts` sets `data-comments-margin` to
+`open` or `folded` on the scroll pane; there is never sideways scroll.
+When `open`, prose shifts left to reserve the margin beside it (and
+narrows on narrow panes rather than overflowing, reserving
+`clamp(9.5rem, 38cqi, 19rem)` so prose stays at a readable minimum width
+with zero overlap). When `folded`, a thin strip of passage markers sits
+beside full-width prose; clicking a marker unfolds the margin with that
+card active, and the toolbar comment icon folds and unfolds it. The
+remembered open/folded choice (per device) applies only in panes wide
+enough for prose plus margin (`>= 800px`); narrower panes (such as Chat's
+side editor or a 1024px window with the sidebar open) always start folded
+and keep any manual unfold local to that pane. Only explicit fold/unfold
+actions resize the prose; placing the caret in a highlighted passage while
+folded must not unfold the margin. In change review, the Apply and Discard
+controls take the first slot beyond the prose edge and comment cards sit
+beyond them. Whole-chapter comments and comments whose passage was deleted
+(quoting their words) render below the last line of prose in the chapter
+comments section, after `.ProseMirror`'s `pb-24` bottom inset (short chapters
+still fill the first screen via `min-h-full`), under a "Comments" heading with
+Filter (Open/Resolved/All) and Sort (Newest/Oldest) icon buttons and a framed
+"Comment on this chapter" box at the top. Local
+deletion of marked text in ProseMirror immediately moves an anchored comment into that
+section (and Undo returns it to the margin) without waiting for the server
+`comments-hint` wake; classification waits until the chapter room has hydrated so
+anchored comments never flash below the text. Add comment with an empty cursor
+comments on the word under it; on an empty line it focuses that box. Add comment
+on any selected passage always starts a new thread, even over existing comments
+or links. The
+new-comment box registers an editor chrome layer, so the right-click menu
+closing behind it doesn't hand the caret back to the prose (which blurred
+the empty box and closed it). In-progress comment, chapter, and reply
+drafts live in `comment-drafts.ts` so switching Write ↔ Chat never drops
+typed text, and all three composers share `CommentComposer` (Enter sends,
+Shift+Enter grows the box, Escape leaves the box and closes only when
+empty). The toolbar count shows open threads only. Refresh the comment list
+from server `comments-hint` wakes, not from local DOM edits: edits precede
+the save, while anchor geometry and local attachment still track ProseMirror
+edits.
 
 ## Scope and catalogs
 
@@ -29,6 +73,14 @@ A draft holder can be known by its review row before Live lists it. Keep
 scope out of mount identity: moving a holder must not lose its editor or Undo.
 Completion reads the resolver's catalog through live getters, so locale
 and catalog changes don't remount the editor.
+
+## Note attachment
+
+Opening Attach note never writes a file. Picking and creating both use the
+chapter's Live or Draft tree, even when the sidebar shows a different
+version. A new Draft note opens with its known Draft item key; waiting for
+the change list to discover it would send the writer to a note that doesn't
+exist in Live.
 
 ## Review and paint continuity
 

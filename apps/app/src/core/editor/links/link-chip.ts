@@ -1,5 +1,10 @@
 import { t } from "@lingui/core/macro";
-import { parseToolAddress, resolveHref } from "@meridian/contracts/address";
+import {
+  type Address,
+  classifyDocumentKind,
+  parseToolAddress,
+  resolveHref,
+} from "@meridian/contracts/address";
 import {
   PROJECT_CONTEXT_TREE_SCHEMES,
   type ProjectContextTreeScheme,
@@ -18,7 +23,7 @@ import {
   linkTargetHref,
 } from "./link-target";
 
-export type LinkChipIcon = ProjectContextTreeScheme | "file" | "folder";
+export type LinkChipIcon = ProjectContextTreeScheme | "file" | "folder" | "note";
 
 export type LinkChip = { state: "filled" | "dashed" | "draft"; icon: LinkChipIcon };
 
@@ -31,6 +36,7 @@ export const LINK_CHIP_ICONS: readonly LinkChipIcon[] = [
   ...PROJECT_CONTEXT_TREE_SCHEMES,
   "file",
   "folder",
+  "note",
 ];
 
 export function linkChip(
@@ -40,10 +46,9 @@ export function linkChip(
 ): LinkChip | null {
   if (target.kind === "external") return null;
   if (entry?.state === "document") {
-    const address = parseToolAddress(entry.document.uri);
     return {
       state: entry.draft ? "draft" : "filled",
-      icon: (address && sourcePathOf(address)?.scheme) ?? "file",
+      icon: documentIcon(parseToolAddress(entry.document.uri), entry.document.path),
     };
   }
   if (entry?.state === "folder") return { state: "filled", icon: "folder" };
@@ -52,7 +57,8 @@ export function linkChip(
       state: entry?.state === "gone" ? "dashed" : "filled",
       icon: "folder",
     };
-  const icon = targetFamily(target, baseUri) ?? "file";
+  const holder = baseUri ? parseToolAddress(baseUri) : null;
+  const icon = documentIcon(resolveHref(linkTargetHref(target), holder) ?? holder, null);
   const reachesNothing = entry?.state === "missing" || entry?.state === "gone";
   return { state: reachesNothing ? "dashed" : "filled", icon };
 }
@@ -61,13 +67,10 @@ export function referenceChip(
   reference: { kind: "document" | "folder"; uri: string },
   available = true,
 ): LinkChip {
-  const address = parseToolAddress(reference.uri);
   return {
     state: available ? "filled" : "dashed",
     icon:
-      reference.kind === "folder"
-        ? "folder"
-        : ((address && sourcePathOf(address)?.scheme) ?? "file"),
+      reference.kind === "folder" ? "folder" : documentIcon(parseToolAddress(reference.uri), null),
   };
 }
 
@@ -78,10 +81,16 @@ export function linkChipAttributes(chip: LinkChip): {
   return { "data-link-chip": chip.state, "data-link-chip-icon": chip.icon };
 }
 
-function targetFamily(target: LinkTarget, baseUri: string | null): ProjectContextTreeScheme | null {
-  const holder = baseUri ? parseToolAddress(baseUri) : null;
-  const address = resolveHref(linkTargetHref(target), holder) ?? holder;
-  return (address && sourcePathOf(address)?.scheme) ?? null;
+/**
+ * The icon says what kind of thing the link opens: a note, a page, or a page in
+ * a non-Space area (whose area icon it keeps). The Space's own files take the page icon,
+ * not the Space's folder icon, so a chapter link never looks like a folder.
+ */
+function documentIcon(address: Address | null, fallbackPath: string | null): LinkChipIcon {
+  const source = address && sourcePathOf(address);
+  const path = source?.path ?? fallbackPath;
+  if (path && classifyDocumentKind(path) === "note") return "note";
+  return !source || source.scheme === "space" ? "file" : source.scheme;
 }
 
 function fileFacts(name: string, mimeType: string, sizeBytes: number | null): string | null {

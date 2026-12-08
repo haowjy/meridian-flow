@@ -107,6 +107,8 @@ export function createInMemoryCollabDomain(
       },
     },
     documents: {
+      editMarkdownRoom: runtime.markdownDocuments.editMarkdownRoom,
+      readMarkdownRoom: runtime.markdownDocuments.readRoom,
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
       readSourceText: runtime.markdownDocuments.readSourceText,

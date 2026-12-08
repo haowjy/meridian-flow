@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { ListLine } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
-import { type TreeEntry, type TreeView, withoutSystemPaths } from "@/core/project-tree/tree-view";
+import { type TreeEntry, type TreeView, withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { cn } from "@/lib/utils";
 
 const SPACE_SCHEMES = ["space"] as const;
@@ -146,7 +146,7 @@ export function OutputContentTab({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
 
   const spaceTree = useMemo(
-    () => (trees.space.tree ? withoutSystemPaths(trees.space.tree) : null),
+    () => (trees.space.tree ? withoutHiddenEntries(trees.space.tree) : null),
     [trees.space.tree],
   );
 
@@ -289,7 +289,7 @@ export function OutputContentTab({
       ) : null}
 
       {trees.space.isError ? (
-        <InlineErrorRow message={t`Couldn't load space files.`} />
+        <InlineErrorRow message={t`Couldn't load files.`} />
       ) : mountsError ? (
         <InlineErrorRow
           message={t`Couldn't load attached spaces.`}

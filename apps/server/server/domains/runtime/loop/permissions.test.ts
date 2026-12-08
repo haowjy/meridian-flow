@@ -95,6 +95,7 @@ __mergedSuite("tool-policy.test.ts", () => {
   const PRIMARY_DEFAULT = [
     "ask_user",
     "bash",
+    "comment",
     "delete",
     "edit",
     "move",

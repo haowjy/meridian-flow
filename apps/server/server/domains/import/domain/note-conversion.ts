@@ -31,10 +31,13 @@ export function convertNote(
     index: ImportLinkIndex;
     attachmentFolder: string;
     aheadFolder: string;
+    keepFrontmatter?: boolean;
   },
 ): ConvertedNote {
   const scan = scanWikilinks(text);
-  const frontmatter = scan.findings.find((finding) => finding.kind === "frontmatter");
+  const frontmatter = options.keepFrontmatter
+    ? undefined
+    : scan.findings.find((finding) => finding.kind === "frontmatter");
   const properties: StoredDocumentProperties | null = frontmatter
     ? { format: "yaml", text: frontmatter.text }
     : null;

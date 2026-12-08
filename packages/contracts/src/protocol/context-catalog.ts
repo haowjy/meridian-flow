@@ -96,11 +96,14 @@ export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
 
 export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: ProjectId };
 
+export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?: DraftId };
+
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
   | ChatUploadsHint
   | AgentFilesHint
-  | McpConnectionsHint;
+  | McpConnectionsHint
+  | CommentsHint;
 
 export type ChatUploadsHint = { type: "chat-uploads-hint"; projectId: string };

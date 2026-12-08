@@ -5,7 +5,9 @@
 Other Works appear as drillable `authority` rows until opened; the host (not
 the browser) retains their trees, so keep cold-source containers reachable
 while loading. Complete URI segments through `onCompleteSegment` rather than
-display labels so canonical addresses survive renames.
+display labels so canonical addresses survive renames. The reference browser
+admits notes under `.context/` but omits comments and their folders. Do not use
+the files sidebar's dot-entry filter here.
 
 ## Menu lifecycle
 

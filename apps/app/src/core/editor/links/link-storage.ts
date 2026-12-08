@@ -6,7 +6,10 @@ import type { LinkSurface } from "./link-surface";
 
 export const LINK_SURFACE_NAME = "meridianLinkSurface";
 
-export type MountedLinks = { resolution: LinkAnswerCache; requester: LinkRequester };
+export type MountedLinks = {
+  resolution: LinkAnswerCache;
+  requester: LinkRequester;
+};
 
 export type LinkSurfaceStorage = MountedLinks & { surface: LinkSurface };
 

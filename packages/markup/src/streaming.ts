@@ -1,6 +1,7 @@
 import type { Node as PMNode } from "prosemirror-model";
 import remend from "remend";
 
+import { splitFrontmatter } from "./frontmatter.js";
 import { markdownSyntax } from "./markdown/syntax.js";
 import { sourceRange } from "./presentation-source-map.js";
 import type { MarkdownStreamOptions, MarkdownStreamResult } from "./types.js";
@@ -85,8 +86,9 @@ export function markdownOpenCode(blocks: readonly PMNode[], source: string): PMN
   if (!last || !endsInCode(last) || (!source.includes("```") && !source.includes("~~~"))) {
     return null;
   }
-  const openIndex = markdownSyntax(source).code.findIndex(
-    (region) => region.fenced && !region.closed && region.to === source.length,
+  const body = blocks[0]?.type.name === "frontmatter" ? splitFrontmatter(source).body : source;
+  const openIndex = markdownSyntax(body).code.findIndex(
+    (region) => region.fenced && !region.closed && region.to === body.length,
   );
   return openIndex === -1 ? null : (codeNodes(blocks)[openIndex] ?? null);
 }
