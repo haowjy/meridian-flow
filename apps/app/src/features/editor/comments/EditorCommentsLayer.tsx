@@ -1,4 +1,4 @@
-import { plural, t } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
 import {
@@ -16,12 +16,7 @@ import { CommentComposer } from "@/components/comments/CommentComposer";
 import { getCommentDisplay, innermostCommentAt } from "@/core/editor/comments";
 import { cn } from "@/lib/utils";
 import { useChromeLayer } from "../chrome";
-import {
-  COMMENT_FOLDED_MARKER_GAP,
-  COMMENT_FOLDED_MARKER_WIDTH,
-  type CommentMarginState,
-  commentColumnMetrics,
-} from "../editor-column";
+import { type CommentMarginState, commentColumnMetrics } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
 import { type NewCommentDraft, updateNewCommentDraftBody } from "./comment-drafts";
 import type { CapturedCommentSelection } from "./selection-range";
@@ -29,8 +24,6 @@ import { COMMENT_ANCHOR, useCommentAnchors } from "./useCommentAnchors";
 
 const CARD_VERTICAL_GAP = 10;
 const ESTIMATED_CARD_HEIGHT = 128;
-const MARKER_HEIGHT = 22;
-const MARKER_VERTICAL_GAP = 6;
 const COMPOSER_WIDTH = 288;
 const NEW_COMMENT_ID = "new-comment";
 
@@ -161,7 +154,6 @@ export function EditorCommentsLayer({
   );
 
   const showOpenMargin = marginState === "open" && proseRight > 0;
-  const showFoldedMargin = marginState === "folded" && proseRight > 0;
 
   // Scroll a newly opened card into view once the open margin renders it.
   useEffect(() => {
@@ -210,13 +202,6 @@ export function EditorCommentsLayer({
     containerWidth > 0
       ? Math.min(gutterRight + columnGap, Math.max(0, containerWidth - cardWidth - rightPad))
       : gutterRight + columnGap;
-  const markerLeft =
-    containerWidth > 0
-      ? Math.min(
-          gutterRight + COMMENT_FOLDED_MARKER_GAP,
-          Math.max(0, containerWidth - COMMENT_FOLDED_MARKER_WIDTH - 6),
-        )
-      : gutterRight + COMMENT_FOLDED_MARKER_GAP;
 
   let nextTop = 16;
   let composerTop = 0;
@@ -322,44 +307,6 @@ export function EditorCommentsLayer({
               />
             </div>
           ))
-        : null}
-
-      {showFoldedMargin
-        ? marginAnchors.map(({ id: commentId, top: anchorTop }) => {
-            const item = commentById.get(commentId);
-            if (!item) return null;
-            const top = Math.max(anchorTop, nextTop);
-            nextTop = top + MARKER_HEIGHT + MARKER_VERTICAL_GAP;
-            const messageCount = 1 + item.replies.length;
-            const isActive = activeCommentId === commentId || hoveredCommentId === commentId;
-            return (
-              <button
-                key={commentId}
-                type="button"
-                data-margin-marker={commentId}
-                aria-label={plural(messageCount, {
-                  one: "# comment on this passage",
-                  other: "# comments on this passage",
-                })}
-                style={{ top, left: markerLeft }}
-                onClick={() => {
-                  pendingScrollIdRef.current = commentId;
-                  display?.setActiveCommentId(commentId);
-                  onUnfoldMargin();
-                }}
-                onMouseEnter={() => display?.setHoveredCommentId(commentId)}
-                onMouseLeave={() => display?.setHoveredCommentId(null)}
-                className={cn(
-                  "pointer-events-auto absolute inline-flex h-[22px] min-w-[24px] cursor-pointer items-center justify-center rounded-full border bg-card px-1.5 text-[11px] font-medium tabular-nums shadow-raise transition-[top,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-focus",
-                  isActive
-                    ? "border-foreground/25 text-foreground shadow-float"
-                    : "border-border-subtle text-muted-foreground hover:border-border hover:text-foreground",
-                )}
-              >
-                {messageCount}
-              </button>
-            );
-          })
         : null}
 
       {/* One mount for the new-comment box in both margin states, so folding never drops a draft. */}

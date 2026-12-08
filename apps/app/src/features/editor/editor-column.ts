@@ -77,8 +77,6 @@ export const COMMENT_MARGIN_FIT_WIDTH =
   COMMENT_COLUMN_GAP +
   COMMENT_COLUMN_WIDTH +
   COMMENT_COLUMN_RIGHT_PAD;
-export const COMMENT_FOLDED_MARKER_WIDTH = 28;
-export const COMMENT_FOLDED_MARKER_GAP = 8;
 
 const COMMENT_NARROW_RESERVE_MIN = 152;
 const COMMENT_NARROW_RESERVE_MAX =
@@ -123,7 +121,6 @@ export const editorColumnChrome =
 export const editorProseHorizontalInset = cn(
   "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
   "[--prose-max:43.75rem]",
-  "[[data-comments-margin=folded]_&]:[--prose-trail:2.5rem] @2xl:[[data-comments-margin=folded]_&]:[--prose-trail:3.5rem] @3xl:[[data-comments-margin=folded]_&]:[--prose-trail:4rem]",
   "pl-[max(var(--prose-lead),calc((100%-var(--prose-max))/2))]",
   "pr-[max(var(--prose-trail),calc((100%-var(--prose-max))/2))]",
   "[[data-comments-margin=open]_&]:[--comment-reserve:clamp(9.5rem,38cqi,19rem)]",
