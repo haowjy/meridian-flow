@@ -4,7 +4,15 @@ import type { SpacePropertySuggestions } from "@meridian/contracts";
 import type { JsonValue } from "@meridian/contracts/threads";
 import type { Editor } from "@tiptap/core";
 import { Plus, X } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Switch } from "@/components/ui/switch";
 import {
   defaultValueForNewProperty,
@@ -56,7 +64,7 @@ export function PropertiesForm({
   allowRename = true,
   suggestions,
   reservedKeys,
-  addRequested = 0,
+  consumeAddRequest,
   addLabel,
   firstFocusRef,
   onCancelEmptyAdd,
@@ -73,7 +81,7 @@ export function PropertiesForm({
   allowRename?: boolean;
   suggestions?: SpacePropertySuggestions;
   reservedKeys?: ReadonlySet<string>;
-  addRequested?: number;
+  consumeAddRequest?: () => void;
   addLabel?: string;
   firstFocusRef?: (el: HTMLElement | null) => void;
   onCancelEmptyAdd?: () => void;
@@ -90,7 +98,6 @@ export function PropertiesForm({
   const addButtonRef = useRef<HTMLButtonElement | null>(null);
   const newKeyInputRef = useRef<HTMLInputElement | null>(null);
   const valueRefs = useRef(new Map<string, HTMLElement>());
-  const lastAddRequestRef = useRef(0);
   const phoneSheet = usePhoneSheet();
   const listSuggestions = useMemo(
     () => new Map(suggestions?.listValues),
@@ -105,9 +112,7 @@ export function PropertiesForm({
     return keys;
   }, [entries, reservedKeys]);
 
-  useEffect(() => {
-    if (addRequested === lastAddRequestRef.current) return;
-    lastAddRequestRef.current = addRequested;
+  const startAdd = useCallback(() => {
     if (!editable || held) return;
     setNewKey("");
     if (phoneSheet && (suggestions?.keys.length ?? 0) > 0) {
@@ -116,7 +121,13 @@ export function PropertiesForm({
       setAdding(true);
       requestAnimationFrame(() => newKeyInputRef.current?.focus());
     }
-  }, [addRequested, editable, held, phoneSheet, suggestions?.keys.length]);
+  }, [editable, held, phoneSheet, suggestions?.keys.length]);
+
+  useEffect(() => {
+    if (!consumeAddRequest) return;
+    consumeAddRequest();
+    startAdd();
+  }, [consumeAddRequest, startAdd]);
 
   useEffect(() => {
     if (!pendingFocusKey) return;
@@ -150,17 +161,6 @@ export function PropertiesForm({
     setNewKey("");
     setPendingFocusKey(trimmed);
     return true;
-  };
-
-  const startAdd = () => {
-    if (!editable || held) return;
-    setNewKey("");
-    if (phoneSheet && (suggestions?.keys.length ?? 0) > 0) {
-      setMobileAddSheet(true);
-      return;
-    }
-    setAdding(true);
-    requestAnimationFrame(() => newKeyInputRef.current?.focus());
   };
 
   return (

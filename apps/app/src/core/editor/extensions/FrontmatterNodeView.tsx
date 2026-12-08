@@ -56,7 +56,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
 
   const startAddingOnMount = node.textContent.trim() === "" && uiState.addToken > 0;
   const [open, setOpen] = useState(startAddingOnMount);
-  const [addRequested, setAddRequested] = useState(startAddingOnMount ? 1 : 0);
+  const [addRequested, setAddRequested] = useState(startAddingOnMount);
   const [focusFirstToken, setFocusFirstToken] = useState(0);
   const firstFocusRef = useRef<HTMLElement | null>(null);
   const lastOpenTokenRef = useRef(uiState.openToken);
@@ -96,7 +96,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
     if (uiState.addToken !== lastAddTokenRef.current) {
       lastAddTokenRef.current = uiState.addToken;
       setOpen(true);
-      setAddRequested((current) => current + 1);
+      setAddRequested(true);
     }
   }, [uiState.addToken]);
 
@@ -216,7 +216,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
               editable={editable}
               allowRename={true}
               suggestions={suggestions}
-              addRequested={addRequested}
+              consumeAddRequest={addRequested ? () => setAddRequested(false) : undefined}
               firstFocusRef={(el) => {
                 firstFocusRef.current = el;
               }}
