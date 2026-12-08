@@ -521,6 +521,8 @@ function ActiveSessionEditorView({
                   schemaType={identity.schemaType}
                   onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
                   uploadAvailable={Boolean(projectId)}
+                  viewMode={identity.schemaType === "document" ? viewMode : undefined}
+                  onViewModeChange={identity.schemaType === "document" ? setViewMode : undefined}
                 />
               ) : undefined
             }

@@ -11,6 +11,8 @@ import {
   ChevronDown,
   Code,
   Ellipsis,
+  Eye,
+  EyeOff,
   Heading,
   ImageUp,
   Italic,
@@ -31,7 +33,14 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { openLinkForm } from "@/core/editor/links";
 import {
   EditorMenu,
@@ -42,6 +51,7 @@ import {
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "@/features/editor/chrome";
+import type { EditorViewMode } from "@/features/editor/comments";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
 import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
@@ -70,6 +80,8 @@ export type DocumentToolbarProps = {
   schemaType?: TrackedSchemaType;
   onUploadFigure?: () => void;
   uploadAvailable?: boolean;
+  viewMode?: EditorViewMode;
+  onViewModeChange?: (mode: EditorViewMode) => void;
 };
 
 const TOOLBAR_CONTROL_IDS: readonly ToolbarControlId[] = [
@@ -126,6 +138,8 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   schemaType = "document",
   onUploadFigure,
   uploadAvailable = true,
+  viewMode,
+  onViewModeChange,
 }: DocumentToolbarProps) {
   useLingui();
   const selectToolbarState = useCallback(
@@ -549,11 +563,94 @@ export const DocumentToolbar = memo(function DocumentToolbar({
               <Ellipsis aria-hidden />
             </Button>
           </span>
+          {viewMode && onViewModeChange ? (
+            <ToolbarViewModePicker viewMode={viewMode} onViewModeChange={onViewModeChange} />
+          ) : null}
         </div>
       </div>
     </TooltipProvider>
   );
 });
+
+function ToolbarViewModePicker({
+  viewMode,
+  onViewModeChange,
+}: {
+  viewMode: EditorViewMode;
+  onViewModeChange: (mode: EditorViewMode) => void;
+}) {
+  const label = viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
+  const tooltip =
+    viewMode === "clean"
+      ? t`View: Clean prose — plain reader text; web links stay visible`
+      : viewMode === "review"
+        ? t`View: Review — comments without references`
+        : t`View: Writing — shows references and comments`;
+
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                aria-label={tooltip}
+                className={cn(
+                  "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+                  viewMode !== "writing" && "font-medium text-foreground",
+                )}
+              >
+                {viewMode === "clean" ? (
+                  <EyeOff className="size-3.5" aria-hidden />
+                ) : (
+                  <Eye className="size-3.5" aria-hidden />
+                )}
+                <span className="hidden @xl:inline">{label}</span>
+                <ChevronDown className="size-3 opacity-60" aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent>{tooltip}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="start" className="w-60">
+          <DropdownMenuRadioGroup
+            value={viewMode}
+            onValueChange={(value) => onViewModeChange(value as EditorViewMode)}
+          >
+            <DropdownMenuRadioItem value="writing" className="items-start py-1.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-medium text-foreground">{t`Writing`}</span>
+                <span className="text-[11px] leading-snug text-muted-foreground">
+                  {t`Shows references and comments`}
+                </span>
+              </div>
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="review" className="items-start py-1.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-medium text-foreground">{t`Review`}</span>
+                <span className="text-[11px] leading-snug text-muted-foreground">
+                  {t`Comments without references`}
+                </span>
+              </div>
+            </DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="clean" className="items-start py-1.5">
+              <div className="flex flex-col gap-0.5">
+                <span className="text-xs font-medium text-foreground">{t`Clean prose`}</span>
+                <span className="text-[11px] leading-snug text-muted-foreground">
+                  {t`Plain reader text; web links stay visible`}
+                </span>
+              </div>
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
 
 function ToolbarControl({
   id,
