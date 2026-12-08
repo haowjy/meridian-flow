@@ -163,16 +163,15 @@ export function CommentComposer({
       data-multiline={multiline ? "" : undefined}
       onKeyDownCapture={handleKeyDownCapture}
       onKeyDown={(event) => event.stopPropagation()}
-      className={cn("flex items-end gap-1.5", className)}
+      onMouseDown={(event) => {
+        // The frame's padding and gaps put the caret at the end, as a click on blank text would.
+        if (!editor || (event.target as Element).closest(".ProseMirror, button")) return;
+        event.preventDefault();
+        editor.commands.focus("end", { scrollIntoView: false });
+      }}
+      className={cn("flex cursor-text items-end gap-1.5", className)}
     >
       <div className="relative min-w-0 flex-1">
-        <ComposerExpandButton
-          editor={editor}
-          expanded={expanded}
-          multiline={multiline}
-          onExpandedChange={setExpanded}
-          className="-top-0.5 -right-1"
-        />
         <EditorContent
           editor={editor}
           data-placeholder={editorEmpty ? placeholder : undefined}
@@ -180,16 +179,25 @@ export function CommentComposer({
         />
       </div>
       {editor ? <AtReferenceMenu editor={editor} /> : null}
-      <IconButton
-        size="xs"
-        label={submitLabel}
-        disabled={disabled || !hasContent}
-        className="mb-0.5"
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => void submit()}
-      >
-        <ArrowUp className="size-3.5" aria-hidden />
-      </IconButton>
+      <div className="flex flex-col items-center justify-between gap-1 self-stretch">
+        <ComposerExpandButton
+          editor={editor}
+          expanded={expanded}
+          multiline={multiline}
+          onExpandedChange={setExpanded}
+          size="xs"
+        />
+        <IconButton
+          size="xs"
+          label={submitLabel}
+          disabled={disabled || !hasContent}
+          className="mt-auto mb-0.5"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => void submit()}
+        >
+          <ArrowUp className="size-3.5" aria-hidden />
+        </IconButton>
+      </div>
     </div>
   );
 }

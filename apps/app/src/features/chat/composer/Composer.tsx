@@ -495,6 +495,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               expanded={expanded}
               multiline={multiline}
               onExpandedChange={setExpanded}
+              className="absolute top-0.5 right-0.5 z-10"
             />
             <EditorContent
               editor={editor}

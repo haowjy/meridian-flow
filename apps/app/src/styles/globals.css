@@ -442,8 +442,8 @@
   max-height: min(62vh, 36rem);
 }
 
-:is([data-composer], [data-comment-composer])[data-multiline] .composer-input,
-:is([data-composer], [data-comment-composer])[data-expanded] .composer-input {
+[data-composer][data-multiline] .composer-input,
+[data-composer][data-expanded] .composer-input {
   padding-right: 2rem;
 }
 

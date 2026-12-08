@@ -293,12 +293,14 @@ export function ComposerExpandButton({
   expanded,
   multiline,
   onExpandedChange,
+  size = "sm",
   className,
 }: {
   editor: Editor | null;
   expanded: boolean;
   multiline: boolean;
   onExpandedChange: (expanded: boolean) => void;
+  size?: "xs" | "sm";
   className?: string;
 }) {
   if (!multiline && !expanded) return null;
@@ -306,8 +308,8 @@ export function ComposerExpandButton({
     <IconButton
       type="button"
       variant="ghost"
-      size="sm"
-      className={cn("absolute top-0.5 right-0.5 z-10 text-muted-foreground", className)}
+      size={size}
+      className={cn("text-muted-foreground", className)}
       label={expanded ? t`Collapse message box` : t`Expand message box`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
