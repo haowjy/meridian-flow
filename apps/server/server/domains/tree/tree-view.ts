@@ -428,17 +428,24 @@ export function createTreeReader(db: Database): TreeReader {
       rows.map((row) => row.folderId),
       view,
     );
-    return new Map(
+    const found = new Map(
       rows.map((row) => {
         const path =
           chainPrefix(row.folderId === null ? [] : (chains.get(row.folderId) ?? [])) + row.segment;
         return [row.id, toDocument(row, path)] as const;
       }),
     );
+    // Postgres matches UUIDs in any case; key the result by the spelling each caller passed.
+    return new Map(
+      valid.flatMap((id) => {
+        const document = found.get(id.toLowerCase() as DocumentId);
+        return document ? [[id, document] as const] : [];
+      }),
+    );
   }
 
   async function findById(view: TreeView, id: DocumentId) {
-    const document = (await findByIds(view, [id])).get(id.toLowerCase() as DocumentId);
+    const document = (await findByIds(view, [id])).get(id);
     return document ? ({ kind: "found", document } as const) : ({ kind: "not_found" } as const);
   }
 
