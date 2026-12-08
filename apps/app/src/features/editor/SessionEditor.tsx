@@ -496,7 +496,7 @@ function ActiveSessionEditorView({
             editor={editor}
             active={active}
             commentMargin={editorComments.frameMarginState}
-            hasChapterComments={editorComments.hasChapterCommentsSection}
+            hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
             notices={
               <>
                 <SchemaNotices fence={snapshot.schemaFence} />
@@ -547,7 +547,7 @@ function ActiveSessionEditorView({
               ) : null
             }
             chapterComments={
-              editorComments.hasChapterCommentsSection && editor ? (
+              editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
                 <ChapterCommentsSection
                   ref={chapterCommentsRef}
                   scope={editorComments.scope}

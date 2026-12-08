@@ -93,8 +93,7 @@ export function useCommentMarginState(
         ? "comments"
         : null;
 
-  const rightColumnMode: RightColumnMode =
-    rawRightColumnMode === "comments" && !commentsVisible ? null : rawRightColumnMode;
+  const rightColumnMode: RightColumnMode = viewMode === "clean" ? null : rawRightColumnMode;
 
   const frameMarginState: CommentMarginState =
     rightColumnMode !== null
@@ -157,12 +156,15 @@ export function useCommentMarginState(
   const toggleReferences = useCallback(() => {
     if (rightColumnMode === "references") {
       foldRightColumn();
-    } else if (fits) {
-      setWideReferencesOpen(true);
     } else {
-      setNarrowMode("references");
+      ensureCommentsVisible();
+      if (fits) {
+        setWideReferencesOpen(true);
+      } else {
+        setNarrowMode("references");
+      }
     }
-  }, [fits, foldRightColumn, rightColumnMode]);
+  }, [ensureCommentsVisible, fits, foldRightColumn, rightColumnMode]);
 
   return {
     viewMode,
