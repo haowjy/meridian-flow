@@ -455,6 +455,14 @@ function ActiveSessionEditorView({
   const showRightColumnBar = Boolean(
     projectId && (editorComments.hasCommentSurface || hasLinksSurface),
   );
+  const [showInternalLinksInProse, setShowInternalLinksInProse] = useState(true);
+  const [showCommentsInProse, setShowCommentsInProse] = useState(true);
+  const effectiveCommentMargin =
+    editorComments.rightColumnMode === "links"
+      ? editorComments.frameMarginState
+      : showCommentsInProse
+        ? editorComments.frameMarginState
+        : "none";
 
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
@@ -481,11 +489,15 @@ function ActiveSessionEditorView({
       holderUri={holderUri}
     >
       <EditorCommentActionsProvider value={editorComments.actions}>
-        <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
+        <section
+          className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
+          data-hide-internal-links={!showInternalLinksInProse || undefined}
+          data-hide-comments={!showCommentsInProse || undefined}
+        >
           <EditorCanvas
             editor={editor}
             active={active}
-            commentMargin={editorComments.frameMarginState}
+            commentMargin={effectiveCommentMargin}
             hasChapterComments={editorComments.hasChapterCommentsSection}
             notices={
               <>
@@ -514,6 +526,14 @@ function ActiveSessionEditorView({
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   linkCount={chapterLinks.counts.all}
                   rightColumnMode={editorComments.rightColumnMode}
+                  showInternalLinksInProse={showInternalLinksInProse}
+                  showCommentsInProse={showCommentsInProse}
+                  onToggleInternalLinksInProse={() => setShowInternalLinksInProse((prev) => !prev)}
+                  onToggleCommentsInProse={() => setShowCommentsInProse((prev) => !prev)}
+                  onSetCleanProse={(clean) => {
+                    setShowInternalLinksInProse(!clean);
+                    setShowCommentsInProse(!clean);
+                  }}
                   onToggleComments={editorComments.toggleMargin}
                   onToggleLinks={editorComments.toggleLinks}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
@@ -545,7 +565,11 @@ function ActiveSessionEditorView({
               ) : null
             }
             commentsOverlay={
-              editorComments.hasCommentSurface && projectId && editor && active ? (
+              editorComments.hasCommentSurface &&
+              showCommentsInProse &&
+              projectId &&
+              editor &&
+              active ? (
                 <EditorCommentsLayer
                   editor={editor}
                   scrollRef={scrollContainerRef}

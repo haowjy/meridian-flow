@@ -29,11 +29,15 @@ const HOVER_CLOSE_DELAY_MS = 150;
 export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarget | null }) {
   const surface = useLinkSurface(editor);
   const suppressed = useChromeSuppressed(editor);
-  const [heldHint, setHeldHint] = useState<LinkHintTarget | null>(hint);
+  const internalLinksHidden =
+    !editor.isDestroyed && Boolean(editor.view.dom.closest('[data-hide-internal-links="true"]'));
+  const effectiveHint =
+    hint && internalLinksHidden && hint.target.kind !== "external" ? null : hint;
+  const [heldHint, setHeldHint] = useState<LinkHintTarget | null>(effectiveHint);
   const pointerInCardRef = useRef(false);
   const closeTimerRef = useRef<number | null>(null);
-  const latestHintRef = useRef(hint);
-  latestHintRef.current = hint;
+  const latestHintRef = useRef(effectiveHint);
+  latestHintRef.current = effectiveHint;
 
   const cancelClose = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -59,15 +63,15 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
       setHeldHint(null);
       return;
     }
-    if (hint) {
+    if (effectiveHint) {
       cancelClose();
-      setHeldHint(hint);
+      setHeldHint(effectiveHint);
       return;
     }
     if (!pointerInCardRef.current) {
       scheduleClose();
     }
-  }, [hint, suppressed, cancelClose, scheduleClose]);
+  }, [effectiveHint, suppressed, cancelClose, scheduleClose]);
 
   useEffect(() => cancelClose, [cancelClose]);
 

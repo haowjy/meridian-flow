@@ -526,6 +526,30 @@
   box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-focus) 45%, transparent);
 }
 
+/* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
+  display: inline;
+  padding: 0;
+  margin-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: inherit;
+}
+
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
+  display: none;
+}
+
+/* Clean prose / view mode: hide passage comment highlights. */
+.meridian-editor-shell[data-hide-comments="true"]
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
+  background-color: transparent;
+}
+
 .meridian-collab-selection {
   background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
 }
