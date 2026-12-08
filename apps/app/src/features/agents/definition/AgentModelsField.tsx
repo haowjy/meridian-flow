@@ -14,6 +14,11 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { DisclosureMark } from "@/components/ui/marks";
 import {
+  type ActionMenuItem,
+  ResponsiveActionMenu,
+  ResponsivePicker,
+} from "@/components/ui/responsive-menu";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -26,7 +31,6 @@ import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
-import { type ActionMenuItem, ResponsiveActionMenu, ResponsivePicker } from "./DefinitionMenu";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";

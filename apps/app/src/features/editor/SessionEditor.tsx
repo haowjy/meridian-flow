@@ -25,6 +25,7 @@ import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton"
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
 import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
+import { ResponsiveActionMenu } from "@/components/ui/responsive-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getCommentDisplay } from "@/core/editor/comments";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
@@ -38,7 +39,6 @@ import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounte
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
 import { useReadingPosition } from "@/core/editor/use-reading-position";
 import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { ResponsiveActionMenu } from "@/features/agents/definition/DefinitionMenu";
 import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
