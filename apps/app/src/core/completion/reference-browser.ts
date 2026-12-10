@@ -43,6 +43,8 @@ export type ReferenceCatalogPort = {
   subscribe: (listener: () => void) => () => void;
   status: (sourceId: string) => "loading" | "ready" | "error";
   read: (sourceId: string) => ReferenceSourceView | null;
+  /** Each note's current aliases, by document id. */
+  aliases: () => ReadonlyMap<string, readonly string[]>;
 };
 
 export type ReferenceWork = { sourceId: string; name: string; handle: WorkHandle };
@@ -237,6 +239,7 @@ export function createReferenceBrowserController(
     const ranked = rankReferenceRows(candidates, search, {
       ...options.priors,
       kinds: referenceKinds,
+      aliases: options.catalog.aliases(),
     });
     const ahead =
       options.linkAhead && location.kind === "root" && !parsed && !queriedContainer

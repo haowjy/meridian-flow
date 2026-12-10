@@ -50,6 +50,8 @@ export type AtReferenceMenu = SuggestionMenu<
   import("@/core/completion").ReferenceBrowserMeta
 >;
 
+const NO_ALIASES: ReadonlyMap<string, readonly string[]> = new Map();
+
 function insertReference(editor: import("@tiptap/core").Editor, range: Range, node: PMNode) {
   return editor.chain().focus().insertContentAt(range, node).unsetMark("link").run();
 }
@@ -75,6 +77,7 @@ const lane = createSuggestionLane<
         subscribe: (listener) => catalog()?.port.subscribe(listener) ?? (() => {}),
         status: (scope) => catalog()?.port.status(scope) ?? "loading",
         read: (scope) => catalog()?.port.read(scope) ?? null,
+        aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
       },
       openContext: () => catalog()?.openContext() ?? null,
       label: () => catalog()?.label ?? "References",

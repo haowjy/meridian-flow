@@ -23,6 +23,7 @@ function mount(): Editor {
             subscribe: () => () => {},
             status: () => "ready",
             read: () => null,
+            aliases: () => new Map(),
           },
           resolveReference: () => null,
           referenceNode: editorReferenceNode,

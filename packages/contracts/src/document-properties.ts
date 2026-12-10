@@ -8,7 +8,9 @@ export type DocumentProperties = {
   text: string;
 };
 
-export type SpacePropertySuggestions = {
+/** What the browser knows about a Space's properties: names and list values to suggest, and each note's aliases. */
+export type SpaceProperties = {
   keys: string[];
   listValues: Array<[key: string, values: string[]]>;
+  aliases: Array<[documentId: string, aliases: string[]]>;
 };

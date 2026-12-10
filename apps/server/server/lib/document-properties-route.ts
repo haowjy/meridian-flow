@@ -1,5 +1,6 @@
-import type { DocumentProperties, SpacePropertySuggestions } from "@meridian/contracts";
+import type { DocumentProperties, SpaceProperties } from "@meridian/contracts";
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
+import { aliasesFromProperties } from "@meridian/markup/frontmatter";
 import { createError } from "nitro/h3";
 import type { CollabDomain } from "../domains/collab/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
@@ -15,7 +16,7 @@ export interface DocumentPropertiesRouteDeps {
   documentSync: Pick<CollabDomain, "readMarkdownRoom">;
 }
 
-export interface SpacePropertySuggestionsRouteDeps {
+export interface SpacePropertiesRouteDeps {
   fileAccess: Pick<FileAccess, "listAccess">;
   projectRepo: Pick<ProjectRepository, "findForMember">;
   documentSync: Pick<CollabDomain, "readListProperties">;
@@ -23,17 +24,19 @@ export interface SpacePropertySuggestionsRouteDeps {
 
 const MAX_SUGGESTED_KEYS = 200;
 const MAX_SUGGESTED_VALUES_PER_KEY = 100;
+// Offered in every Space, after the names its notes already use.
+const BUILT_IN_KEYS = ["tags", "aliases"];
 
-export async function readSpacePropertySuggestionsForRoute(
-  deps: SpacePropertySuggestionsRouteDeps,
+export async function readSpacePropertiesForRoute(
+  deps: SpacePropertiesRouteDeps,
   input: { userId: string; projectId: string },
-): Promise<SpacePropertySuggestions> {
+): Promise<SpaceProperties> {
   await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
   const rows = await deps.documentSync.readListProperties({
     kind: "project",
     projectId: input.projectId,
   });
-  if (rows.length === 0) return { keys: [], listValues: [] };
+  if (rows.length === 0) return { keys: [...BUILT_IN_KEYS], listValues: [], aliases: [] };
 
   const access = await deps.fileAccess.listAccess(
     { accountId: input.userId as UserId },
@@ -42,9 +45,12 @@ export async function readSpacePropertySuggestionsForRoute(
 
   const keyCounts = new Map<string, number>();
   const valueCounts = new Map<string, Map<string, number>>();
+  const aliases: SpaceProperties["aliases"] = [];
 
   for (const row of rows) {
     if (!access.has(row.id)) continue;
+    const named = aliasesFromProperties(row.properties);
+    if (named.length > 0) aliases.push([row.id, named]);
     for (const [key, value] of Object.entries(row.properties)) {
       if (!key) continue;
       keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
@@ -68,8 +74,9 @@ export async function readSpacePropertySuggestionsForRoute(
       .slice(0, limit)
       .map(([name]) => name);
 
-  const keys = rankByFrequency(keyCounts.entries(), MAX_SUGGESTED_KEYS);
-  const listValues: SpacePropertySuggestions["listValues"] = [];
+  const used = rankByFrequency(keyCounts.entries(), MAX_SUGGESTED_KEYS);
+  const keys = [...used, ...BUILT_IN_KEYS.filter((key) => !keyCounts.has(key))];
+  const listValues: SpaceProperties["listValues"] = [];
   for (const key of keys) {
     const counts = valueCounts.get(key);
     if (counts && counts.size > 0) {
@@ -77,7 +84,7 @@ export async function readSpacePropertySuggestionsForRoute(
     }
   }
 
-  return { keys, listValues };
+  return { keys, listValues, aliases };
 }
 
 export async function readDocumentPropertiesForRoute(

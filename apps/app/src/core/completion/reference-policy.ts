@@ -63,6 +63,8 @@ export type ReferenceRow =
       suffix?: string;
       location: string;
       fileKind: "document" | "asset";
+      /** The note's alias the query matched; the inserted link reads as this. */
+      alias?: string;
       action: ReferenceSelectAction;
     }
   | {
@@ -133,6 +135,8 @@ export type ReferenceKind = "document" | "asset" | "folder";
 
 export type ReferencePolicyOptions = ReferenceRankingPriors & {
   kinds?: readonly ReferenceKind[];
+  /** Each note's aliases, by document id. */
+  aliases?: ReadonlyMap<string, readonly string[]>;
 };
 
 type RankedRow = {
@@ -219,15 +223,29 @@ export function rankReferenceRows(
 
   rows.forEach((row, order) => {
     if (row.kind === "file" && kinds && !kinds.has(row.fileKind)) return;
+    const documentId = row.kind === "file" ? row.action.reference.documentId : null;
     const match = bestNameMatch(
       row.label,
-      row.kind === "file" || row.kind === "folder-mention" ? [] : row.matchAliases,
+      row.kind === "file"
+        ? (options.aliases?.get(row.action.reference.documentId) ?? [])
+        : row.kind === "folder-mention"
+          ? []
+          : row.matchAliases,
       needle,
     );
     if (!match) return;
-    const documentId = row.kind === "file" ? row.action.reference.documentId : null;
     ranked.push({
-      row,
+      row:
+        row.kind === "file" && match.matchedAlias !== null
+          ? {
+              ...row,
+              alias: match.matchedAlias,
+              action: {
+                ...row.action,
+                reference: { ...row.action.reference, label: match.matchedAlias },
+              },
+            }
+          : row,
       tier: match.tier,
       primary: match.matchedAlias === null ? 0 : 1,
       open: documentId && options.openDocumentIds?.has(documentId) ? 0 : 1,

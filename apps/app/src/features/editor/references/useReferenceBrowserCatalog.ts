@@ -5,12 +5,15 @@ import {
   sourceAddress,
   splitExtension,
 } from "@meridian/contracts/protocol";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
 import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
 import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjectTree";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
+import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import { useWorks } from "@/client/query/useWorks";
 import {
   type ReferenceSourceView,
@@ -31,6 +34,7 @@ export function useReferenceBrowserCatalog(
   chatThreadId?: string | null,
 ): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
+  const queryClient = useQueryClient();
   const projectPending = useIsProjectPendingCreation(projectId);
   const scratchList = useMemo(
     () => scratchListOf({ workId, rootThreadId }),
@@ -45,6 +49,8 @@ export function useReferenceBrowserCatalog(
     () => new Map<string, string>(works?.map((work) => [work.id, nameOf(work)])),
     [works, nameOf],
   );
+  const properties = useSpaceProperties(projectId);
+  const aliases = useMemo(() => new Map(properties.aliases), [properties.aliases]);
 
   const warmSources = useMemo(
     () => [
@@ -67,12 +73,12 @@ export function useReferenceBrowserCatalog(
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works });
+  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works, aliases });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat, works };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works]);
+  }, [trees, workNames, warmSources, workRows, flat, works, aliases]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -125,10 +131,14 @@ export function useReferenceBrowserCatalog(
         }
         return null;
       },
-      openContext: () => ({
-        warmSources: latest.current.warmSources,
-        works: latest.current.workRows,
-      }),
+      openContext: () => {
+        // An alias edited a moment ago in this tab: the port re-ranks when the fetch lands.
+        void queryClient.refetchQueries({
+          queryKey: projectQueryKeys.properties(projectId),
+          stale: true,
+        });
+        return { warmSources: latest.current.warmSources, works: latest.current.workRows };
+      },
       port: {
         subscribe: (listener) => {
           listeners.current.add(listener);
@@ -141,9 +151,10 @@ export function useReferenceBrowserCatalog(
               ? "ready"
               : "loading",
         read,
+        aliases: () => latest.current.aliases,
       },
     };
-  }, [accountId, label, projectId, projectPending]);
+  }, [accountId, label, projectId, projectPending, queryClient]);
 }
 
 function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null {
