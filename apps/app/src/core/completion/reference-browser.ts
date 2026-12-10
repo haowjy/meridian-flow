@@ -524,8 +524,8 @@ function findActiveContainer(
   type RootCandidate = {
     segment: string;
     row: ContainerRow;
-    view: ReferenceSourceView | null;
-    dirId: string | null;
+    view: ReferenceSourceView;
+    dirId: string;
   };
   const rootCandidates: RootCandidate[] = [];
 
@@ -575,43 +575,30 @@ function findActiveContainer(
     }
   }
 
-  for (const work of works) {
-    if (catalog.read(work.sourceId)) continue;
-    const row = rowForWork(work, catalog, roots);
-    rootCandidates.push({
-      segment: row.label,
-      row,
-      view: null,
-      dirId: null,
-    });
-  }
-
   const rootMatch = matchSegment(rootCandidates, firstSegment);
   if (!rootMatch) return null;
 
   let currentRow = rootMatch.row;
   let pos = firstSlash + 1;
 
-  if (rootMatch.view && rootMatch.dirId) {
-    const view = rootMatch.view;
-    let dirId = rootMatch.dirId;
-    while (true) {
-      const nextSlash = pathQuery.indexOf("/", pos);
-      if (nextSlash <= pos) break;
-      const segment = pathQuery.slice(pos, nextSlash);
-      const childDirs = view.tree.children(dirId).flatMap((entry) => {
-        if (entry.kind !== "dir" || !listed(entry)) return [];
-        const row = rowForEntry(view, entry, roots);
-        return row?.kind === "folder"
-          ? [{ segment: dirSegment(entry), row, dirId: entry.entryId }]
-          : [];
-      });
-      const childMatch = matchSegment(childDirs, segment);
-      if (!childMatch) break;
-      currentRow = childMatch.row;
-      dirId = childMatch.dirId;
-      pos = nextSlash + 1;
-    }
+  const view = rootMatch.view;
+  let dirId = rootMatch.dirId;
+  while (true) {
+    const nextSlash = pathQuery.indexOf("/", pos);
+    if (nextSlash <= pos) break;
+    const segment = pathQuery.slice(pos, nextSlash);
+    const childDirs = view.tree.children(dirId).flatMap((entry) => {
+      if (entry.kind !== "dir" || !listed(entry)) return [];
+      const row = rowForEntry(view, entry, roots);
+      return row?.kind === "folder"
+        ? [{ segment: dirSegment(entry), row, dirId: entry.entryId }]
+        : [];
+    });
+    const childMatch = matchSegment(childDirs, segment);
+    if (!childMatch) break;
+    currentRow = childMatch.row;
+    dirId = childMatch.dirId;
+    pos = nextSlash + 1;
   }
 
   return { container: currentRow, remainder: pathQuery.slice(pos) };
@@ -653,13 +640,13 @@ function rootRows(
   }
   for (const work of works) {
     const view = catalog.read(work.sourceId);
+    if (!view) continue;
     if (
-      view &&
       catalog.status(work.sourceId) === "ready" &&
       populatedContainers(view, catalog, kinds).size === 0
     )
       continue;
-    rows.push(rowForWork(work, catalog, roots));
+    rows.push(rowForWork(work, view, roots));
   }
   return rows;
 }
@@ -822,10 +809,9 @@ function populatedContainers(
 
 function rowForWork(
   work: ReferenceWork,
-  catalog: ReferenceCatalogPort,
+  view: ReferenceSourceView,
   roots: ContainerRoots,
 ): Extract<ReferenceRow, { kind: "authority" }> {
-  const view = catalog.read(work.sourceId);
   const label = roots.sourceRoots.get(work.sourceId) ?? work.name;
   return {
     kind: "authority",
@@ -838,7 +824,7 @@ function rowForWork(
       type: "navigate",
       writerPath: withTrailingSlash(label),
       sourceId: work.sourceId,
-      ...(view ? { containerId: view.tree.root.entryId } : {}),
+      containerId: view.tree.root.entryId,
     },
   };
 }

@@ -6,7 +6,9 @@ Loaded Works appear as `authority` rows pointing at their scratch root, so one o
 files; only Works whose scratch tree is already loaded in the session are offered. Every container
 gets a unique `writerPath` by construction: Space folders keep their bare name, and colliding
 built-in areas or Works take a distinguishing spelling (Work handle or `areaMarker` for Unfiled)
-shown as their menu label so every row round-trips through the text. Typed paths match against
+shown as their menu label so a row round-trips through the text. Known exceptions, left as rare
+names: a Work named with `/` or named `~` can route to a Space path, and a folder name containing
+` @` closes the menu (the matcher reads a new trigger). Typed paths match against
 containers only (without traversing files or unrelated subtrees), segment-by-segment after
 stripping an optional leading `@` and `/`: exact case wins, falling back to case-insensitive only
 when unambiguous. `containerReference` is published only when the typed path names a linkable
