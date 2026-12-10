@@ -2,9 +2,11 @@ import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
 import {
   type Address,
+  hiddenEntry,
   parseToolAddress,
   resolveHref,
   sameMount,
+  searchableProsePath,
 } from "@meridian/contracts/address";
 import {
   type ProjectContextTreeScheme,
@@ -463,11 +465,18 @@ function appendDescendants(
   populated: ReadonlySet<string> | null,
 ): void {
   for (const entry of view.tree.children(parentId)) {
-    const row = rowForEntry(view, entry);
+    const row = listed(entry) ? rowForEntry(view, entry) : null;
     if (row && (entry.kind === "file" || !populated || populated.has(entry.entryId)))
       rows.push(row);
-    if (entry.kind === "dir") appendDescendants(rows, view, entry.entryId, populated);
+    // Nothing under a dot folder other than `.context` can be listed.
+    if (entry.kind === "dir" && searchableProsePath(entry.path))
+      appendDescendants(rows, view, entry.entryId, populated);
   }
+}
+
+/** Writer search's rule: dot folders stay out, except notes in `.context`. */
+function listed(entry: TreeFile | TreeDirectory): boolean {
+  return entry.kind === "file" ? searchableProsePath(entry.path) : !hiddenEntry(entry.path);
 }
 
 function drilledRows(
@@ -483,7 +492,7 @@ function drilledRows(
     return sourceRow && populated.has(view.tree.root.entryId) ? [sourceRow] : [];
   }
   return view.tree.children(location.containerId).flatMap((entry) => {
-    if (entry.kind !== "file" && !populated.has(entry.entryId)) return [];
+    if (!listed(entry) || (entry.kind !== "file" && !populated.has(entry.entryId))) return [];
     const row = rowForEntry(view, entry);
     return row ? [row] : [];
   });
@@ -551,15 +560,17 @@ function populatedContainers(
   const folders = foldersMentionable(kinds);
   for (const id of ids) {
     const entry = tree.entry(id);
+    // Browsing never shows hidden entries, so they can't make a folder worth opening.
+    if (!entry || hiddenEntry(entry.path)) continue;
     let parentId: string | undefined;
-    if (entry?.kind === "dir") {
+    if (entry.kind === "dir") {
       if (!folders || !folderReferenceForEntry(entry, source)) continue;
       parentId = entry.entryId;
-    } else if (entry?.kind === "file") {
+    } else {
       const row = referenceRowForFile(entry, source);
       if (!row || (kinds && !kinds.includes(row.fileKind))) continue;
       parentId = entry.parentId;
-    } else continue;
+    }
     while (parentId && !populated.has(parentId)) {
       populated.add(parentId);
       const parent = tree.entry(parentId);

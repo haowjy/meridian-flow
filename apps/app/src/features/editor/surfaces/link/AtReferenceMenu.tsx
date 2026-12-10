@@ -1,9 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
-import { ChevronLeft, FilePlus2, FileText, Folder, Image } from "lucide-react";
+import { ChevronLeft, FilePlus2, FileText, Folder, Image, StickyNote } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
@@ -149,7 +149,14 @@ function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): st
 }
 
 function ReferenceIcon({ row }: { row: Exclude<ReferenceRow, { kind: "folder-mention" }> }) {
-  if (row.kind === "file")
-    return row.fileKind === "asset" ? <Image aria-hidden /> : <FileText aria-hidden />;
+  if (row.kind === "file") {
+    if (row.fileKind === "asset") return <Image aria-hidden />;
+    const path = parseToolAddress(row.action.reference.uri)?.path ?? "";
+    return classifyDocumentKind(path) === "note" ? (
+      <StickyNote aria-hidden />
+    ) : (
+      <FileText aria-hidden />
+    );
+  }
   return <Folder aria-hidden />;
 }
