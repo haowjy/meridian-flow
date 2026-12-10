@@ -50,10 +50,10 @@ export type PropertiesFormHandle = {
 };
 
 const ROW_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill focus:border-focus focus:bg-ink-fill disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10";
+  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill focus:border-focus focus:bg-ink-fill disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10 aria-invalid:border-warning-ink aria-invalid:focus:border-warning-ink aria-invalid:[--focus-ring-color:var(--color-warning-ink)]";
 
 const KEY_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus:border-focus focus:bg-ink-fill focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10";
+  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus:border-focus focus:bg-ink-fill focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10 aria-invalid:border-warning-ink aria-invalid:focus:border-warning-ink aria-invalid:[--focus-ring-color:var(--color-warning-ink)]";
 
 function parseNumberInput(raw: string): number | null {
   const trimmed = raw.trim();
@@ -379,11 +379,7 @@ function NewPropertyRow({
               event.stopPropagation();
             }
           }}
-          className={cn(
-            KEY_INPUT_CLASS,
-            "border-border-subtle bg-ink-fill text-foreground",
-            duplicate && "border-warning-ink/70 focus:border-warning-ink",
-          )}
+          className={cn(KEY_INPUT_CLASS, "border-border-subtle bg-ink-fill text-foreground")}
         />
       </div>
       <span
@@ -704,10 +700,7 @@ function PropertyKeyInput({
           event.stopPropagation();
         }
       }}
-      className={cn(
-        KEY_INPUT_CLASS,
-        isDuplicate && "border-warning-ink/70 focus:border-warning-ink text-warning-ink",
-      )}
+      className={KEY_INPUT_CLASS}
     />
   );
 }
@@ -905,11 +898,7 @@ function PropertyNumberInput({
       }}
       onBlur={commit}
       onKeyDown={handleKeyDown}
-      className={cn(
-        ROW_INPUT_CLASS,
-        "tabular-nums",
-        invalid && "border-warning-ink/70 focus:border-warning-ink",
-      )}
+      className={cn(ROW_INPUT_CLASS, "tabular-nums")}
     />
   );
 }
