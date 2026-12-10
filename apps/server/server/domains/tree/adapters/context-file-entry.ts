@@ -86,7 +86,6 @@ export function mapAuthoritativeFile(input: {
     sourceId: document.listId,
     parentId: document.folderId ?? document.listId,
     name: filename,
-    aliases: [],
     path,
     uri: sourceAddress(
       scheme,

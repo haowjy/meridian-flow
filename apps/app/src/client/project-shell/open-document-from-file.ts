@@ -81,7 +81,6 @@ export function treeFileFromCatalogEntry(entry: CatalogFileEntry): TreeFile {
     documentId: entry.entryId,
     name: entry.name,
     extension: entry.extension,
-    aliases: entry.aliases,
     path: `/${entry.path.join("/")}`,
     uri: entry.uri,
     provisionalName: entry.provisionalName,

@@ -11,7 +11,6 @@ export type ImportRevealNode = {
   | {
       kind: "document";
       filetype: string;
-      aliases: string[];
       aheadMints: readonly AheadMint[];
     }
   | {

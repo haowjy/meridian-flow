@@ -357,7 +357,6 @@ function toTrash(
             rank: node.rank,
             ...(node.filetype ? { filetype: node.filetype } : {}),
             ...(node.provisional ? { provisional: true as const } : {}),
-            ...(node.aliases ? { aliases: node.aliases } : {}),
             ...(node.blob ? { blob: node.blob } : {}),
           },
           { carries: create.carries ?? create.id, fromDraft: draft },

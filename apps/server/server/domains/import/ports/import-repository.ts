@@ -37,7 +37,6 @@ export interface ImportRecord {
   finalSweepAt: Date | null;
 }
 export interface EntryAhead {
-  aliases?: string[];
   aheadMints: AheadMint[];
 }
 export interface ImportEntrySelection {

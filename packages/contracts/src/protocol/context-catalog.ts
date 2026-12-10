@@ -40,7 +40,6 @@ type CatalogFileEntryBase = {
   sourceId: TreeListId;
   parentId: TreeListId | FolderId;
   name: string;
-  aliases: readonly string[];
   path: readonly string[];
   uri: string;
   provisionalName: boolean;
