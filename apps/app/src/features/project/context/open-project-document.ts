@@ -353,7 +353,7 @@ export function ProjectDocumentNavigationProvider({
   treesRef.current = trees;
   const locatable = useRef(new Set<() => void>());
   useEffect(() => {
-    if (!trees.ready) return;
+    if (!trees.ready || !trees.isCurrent()) return;
     const waiting = [...locatable.current];
     locatable.current.clear();
     for (const resolve of waiting) resolve();
@@ -375,7 +375,7 @@ export function ProjectDocumentNavigationProvider({
         },
         whenLocatable: (signal) =>
           new Promise<void>((resolve, reject) => {
-            if (treesRef.current.ready) return resolve();
+            if (treesRef.current.ready && treesRef.current.isCurrent()) return resolve();
             const abort = () => {
               locatable.current.delete(located);
               reject(signal.reason);

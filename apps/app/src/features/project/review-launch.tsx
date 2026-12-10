@@ -226,6 +226,7 @@ export type CreatedDocument = {
   documentId: string;
   contextLocation: TreeLocation;
   documentName?: string;
+  opener?: string;
 };
 
 export function useOpenCreatedDocument(
@@ -243,6 +244,7 @@ export function useOpenCreatedDocument(
         itemKey: draftItemKey(shown as DraftId, document.documentId as DocumentId),
         contextLocation: document.contextLocation,
         documentName: document.documentName,
+        ...(document.opener ? { opener: document.opener } : {}),
         draftOnly: true,
         made: true,
       });

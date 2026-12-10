@@ -25,8 +25,8 @@ import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
 import { type EditorScope, useEditorScope } from "../../editor-scope";
 
-export function useEditorLinkDestination(openerDocumentId?: string): LinkDestination {
-  const { projectId, workId, draftId, mountAlias } = useEditorScope();
+export function useEditorLinkDestination(): LinkDestination {
+  const { projectId, documentId, workId, draftId, mountAlias } = useEditorScope();
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenProjectDocument(
     (mountAlias ? consumingProject : projectId) ?? undefined,
@@ -45,7 +45,7 @@ export function useEditorLinkDestination(openerDocumentId?: string): LinkDestina
     [openDocument, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null, mountAlias);
-  const opener = openerDocumentId ? documentTabKey(openerDocumentId) : undefined;
+  const opener = documentId ? documentTabKey(documentId) : undefined;
   return useCallback<LinkDestination>(
     (document) => place(opener ? { ...document, opener } : document, openLive, workId),
     [place, openLive, workId, opener],
@@ -68,7 +68,7 @@ export function ProjectLinkRuntime({
   const { projectId, workId, rootThreadId, draftId } = useEditorScope();
   const resolution = useMemo(() => getLinkAnswerCache(editor), [editor]);
   const surface = useMemo(() => getLinkSurface(editor), [editor]);
-  const open = useEditorLinkDestination(documentId);
+  const open = useEditorLinkDestination();
   const openFolder = useOptionalOpenProjectFolder();
   const startDrag = useReferenceDragStart();
 

@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
-import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import {
   Check,
@@ -18,9 +17,6 @@ import {
 } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useState } from "react";
 
-import { fetchDocumentProperties } from "@/client/api/document-properties-api";
-import { getProjectDocumentRead } from "@/client/api/projects-api";
-import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { IconButton } from "@/components/ui/icon-button";
 import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
 import {
@@ -39,12 +35,8 @@ import { writeClipboardRichText, writeClipboardText } from "@/features/editor/cl
 import { useEditorScope } from "@/features/editor/editor-scope";
 import { cn } from "@/lib/utils";
 
+import { DocumentPreview } from "./DocumentPreviewContent";
 import { resolveMissingLinkCreation } from "./link-location";
-import {
-  formatPreviewProperties,
-  parseFrontmatterProperties,
-  parseMarkdownPreview,
-} from "./markdown-preview";
 import { useCreateAndOpenDocument } from "./useCreateAndOpenDocument";
 import { useLinkSurface } from "./useLinkSurface";
 
@@ -79,7 +71,6 @@ export function LinkPreviewCard({
   const chrome = getEditorChrome(editor);
   const { projectId, draftId, holderUri } = useEditorScope();
   const { createAndOpen, version } = useCreateAndOpenDocument(projectId, draftId);
-  const allTrees = useProjectTrees(projectId ?? "", { version });
   const [copied, setCopied] = useState(false);
 
   const href = linkTargetHref(target);
@@ -89,28 +80,7 @@ export function LinkPreviewCard({
   const isMissing = resolution?.state === "missing";
   const isGone = resolution?.state === "gone";
   const isNote = isDocument && classifyDocumentKind(resolution.document.path) === "note";
-
   const documentId = isDocument ? resolution.document.documentId : null;
-  const fetchEnabled = Boolean(visible && isDocument && projectId && documentId);
-  const hasStoredProperties = Boolean(
-    documentId && allTrees.find(documentId)?.file.hasProperties === true,
-  );
-
-  const readQuery = useQuery({
-    queryKey: ["link-preview", "read", projectId, documentId],
-    queryFn: ({ signal }) => getProjectDocumentRead(projectId ?? "", documentId ?? "", { signal }),
-    enabled: fetchEnabled,
-    staleTime: 60_000,
-    retry: false,
-  });
-
-  const propertiesQuery = useQuery({
-    queryKey: ["link-preview", "properties", projectId, documentId],
-    queryFn: ({ signal }) => fetchDocumentProperties(projectId ?? "", documentId ?? "", signal),
-    enabled: fetchEnabled && hasStoredProperties,
-    staleTime: 60_000,
-    retry: false,
-  });
 
   useEffect(() => {
     if (!copied) return;
@@ -123,14 +93,6 @@ export function LinkPreviewCard({
     : isFolder
       ? resolution.folder.title
       : linkTargetLabel(target);
-
-  const storedProperties = formatPreviewProperties(propertiesQuery.data, 4);
-  const readMarkdown =
-    readQuery.data && "content" in readQuery.data && typeof readQuery.data.content === "string"
-      ? readQuery.data.content
-      : "";
-  const properties =
-    storedProperties.length > 0 ? storedProperties : parseFrontmatterProperties(readMarkdown, 4);
 
   const creation = isMissing ? resolveMissingLinkCreation(href, holderUri) : null;
 
@@ -175,7 +137,10 @@ export function LinkPreviewCard({
 
   const handleCreate = () => {
     if (!creation) return;
-    if (createAndOpen(creation)) onClose?.();
+    if (!createAndOpen(creation)) {
+      followLinkFrom(editor, { ref: refValue, href });
+    }
+    onClose?.();
   };
 
   const KindIcon = isExternal
@@ -275,29 +240,13 @@ export function LinkPreviewCard({
       </div>
 
       {/* Rich miniature Markdown preview (existing Note or Document only) */}
-      {isDocument ? (
-        <>
-          <div className="meridian-link-preview__frame">
-            <MiniatureMarkdownPreview
-              loading={readQuery.isPending}
-              error={readQuery.isError}
-              data={readQuery.data}
-            />
-          </div>
-          {properties.length > 0 ? (
-            <div className="flex flex-wrap gap-1 pt-0.5">
-              {properties.map((prop) => (
-                <span
-                  key={prop.key}
-                  className="inline-flex max-w-full items-baseline gap-1 truncate rounded bg-ink-fill px-1.5 py-0.5 text-[10.5px] leading-tight text-muted-foreground"
-                >
-                  <span className="font-medium text-foreground/80">{prop.key}:</span>
-                  <span className="truncate">{prop.value}</span>
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </>
+      {isDocument && projectId && documentId ? (
+        <DocumentPreview
+          projectId={projectId}
+          documentId={documentId}
+          version={version}
+          enabled={visible}
+        />
       ) : null}
 
       {/* Compact status note for Missing / Gone targets */}
@@ -307,85 +256,6 @@ export function LinkPreviewCard({
       {isGone ? (
         <div className="text-[11px] text-muted-foreground">{t`No longer available`}</div>
       ) : null}
-    </div>
-  );
-}
-
-function MiniatureMarkdownPreview({
-  loading,
-  error,
-  data,
-}: {
-  loading: boolean;
-  error: boolean;
-  data: Awaited<ReturnType<typeof getProjectDocumentRead>> | undefined;
-}) {
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-1.5 py-0.5" aria-busy="true">
-        <div className="h-2.5 w-2/5 animate-pulse rounded bg-ink-fill" />
-        <div className="h-2 w-full animate-pulse rounded bg-ink-fill" />
-        <div className="h-2 w-4/5 animate-pulse rounded bg-ink-fill" />
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return <div className="text-[11px] text-muted-foreground">{t`Preview unavailable`}</div>;
-  }
-
-  if (data.kind === "binary") {
-    if (data.fileType === "image") {
-      return <img src={data.url} alt="" className="max-h-24 w-full rounded-sm object-contain" />;
-    }
-    return <div className="text-[11px] text-muted-foreground">{data.mimeType}</div>;
-  }
-
-  const blocks = parseMarkdownPreview(data.content);
-  if (blocks.length === 0) {
-    return <div className="text-[11px] italic text-muted-foreground">{t`Empty document`}</div>;
-  }
-
-  return (
-    <div className="meridian-link-preview__doc">
-      {blocks.map((block, index) => {
-        if (block.kind === "heading") {
-          return (
-            <div
-              key={`${block.kind}-${index}`}
-              className={cn(
-                "truncate font-semibold text-foreground",
-                block.level === 1 && "text-[11.5px] leading-snug",
-                block.level === 2 && "mt-0.5 text-[11px] leading-snug",
-                block.level === 3 && "mt-0.5 text-[10.5px] leading-snug text-foreground/85",
-              )}
-            >
-              {block.text}
-            </div>
-          );
-        }
-        if (block.kind === "list-item") {
-          return (
-            <div
-              key={`${block.kind}-${index}`}
-              className="flex items-baseline gap-1 text-[10.5px] leading-snug text-muted-foreground"
-            >
-              <span className="shrink-0 opacity-60" aria-hidden>
-                –
-              </span>
-              <span className="line-clamp-1">{block.text}</span>
-            </div>
-          );
-        }
-        return (
-          <p
-            key={`${block.kind}-${index}`}
-            className="line-clamp-2 text-[10.5px] leading-snug text-muted-foreground"
-          >
-            {block.text}
-          </p>
-        );
-      })}
     </div>
   );
 }

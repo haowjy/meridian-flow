@@ -1,4 +1,6 @@
+import { documentTabKey } from "@/client/project-shell/main-tabs";
 import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
+import { useEditorScope } from "@/features/editor/editor-scope";
 import {
   type LinkCreationTarget,
   useCreateLinkedDocument,
@@ -11,6 +13,8 @@ export function useCreateAndOpenDocument(
   projectId: string | null | undefined,
   draftId: string | null | undefined,
 ) {
+  const { documentId } = useEditorScope();
+  const opener = documentId ? documentTabKey(documentId) : undefined;
   const open = useEditorLinkDestination();
   const openCreated = useOpenCreatedDocument(draftId ?? null);
   const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
@@ -22,6 +26,7 @@ export function useCreateAndOpenDocument(
         documentId: made.node,
         contextLocation: { scheme: target.scheme, path: made.path },
         documentName: target.name,
+        opener,
       },
       async () => {
         await open({ documentId: made.node, focus: true });

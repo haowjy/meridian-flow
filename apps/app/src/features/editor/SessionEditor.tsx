@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import {
@@ -70,6 +71,7 @@ import { SyncStatus } from "./SyncStatus";
 import { FileDropRuntime } from "./surfaces/files";
 import { ImageIngressRuntime } from "./surfaces/images";
 import { ProjectLinkRuntime } from "./surfaces/link";
+import { prefetchDocumentPreviewRead } from "./surfaces/link/DocumentPreviewContent";
 import { documentSlashCatalog } from "./surfaces/slash";
 import { DocumentToolbar } from "./surfaces/toolbar";
 import { WordCount } from "./WordCount";
@@ -234,11 +236,12 @@ function ActiveSessionEditorView({
   const scope = useMemo<EditorScope>(
     () => ({
       projectId: projectId ?? null,
+      documentId,
       workId: linkWorkId,
       rootThreadId: linkRootThreadId,
       draftId,
     }),
-    [projectId, linkWorkId, linkRootThreadId, draftId],
+    [projectId, documentId, linkWorkId, linkRootThreadId, draftId],
   );
 
   // A fence has to withdraw the catalog, not just the surface's editability:
@@ -250,7 +253,7 @@ function ActiveSessionEditorView({
   }, [effectiveEditable, identity.schemaType]);
 
   const linkableDocuments = useLinkableDocuments(
-    active ? scope : { projectId: null, workId: null },
+    active ? scope : { projectId: null, documentId: null, workId: null },
   );
   const indexedHolderUri = useMemo(
     () =>
@@ -475,9 +478,22 @@ function ActiveSessionEditorView({
     [editor],
   );
 
+  const queryClient = useQueryClient();
+  const prefetchReferences = useCallback(() => {
+    if (!projectId) return;
+    let prefetched = 0;
+    for (const item of chapterReferences.references) {
+      if (item.resolution?.state !== "document" || !item.documentId) continue;
+      prefetchDocumentPreviewRead(queryClient, projectId, item.documentId);
+      prefetched += 1;
+      if (prefetched >= 8) break;
+    }
+  }, [chapterReferences.references, projectId, queryClient]);
+
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
+      documentId={documentId}
       mountAlias={mountAlias}
       draftId={draftId}
       workId={scope.workId}
@@ -530,6 +546,7 @@ function ActiveSessionEditorView({
                   rightColumnMode={editorComments.rightColumnMode}
                   onToggleComments={editorComments.toggleMargin}
                   onToggleReferences={editorComments.toggleReferences}
+                  onPrefetchReferences={prefetchReferences}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
                 />
               ) : null

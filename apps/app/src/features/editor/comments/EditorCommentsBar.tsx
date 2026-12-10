@@ -13,6 +13,7 @@ type EditorCommentsBarProps = {
   rightColumnMode: RightColumnMode;
   onToggleComments: () => void;
   onToggleReferences: () => void;
+  onPrefetchReferences?: () => void;
   onJumpToChapterComments: () => void;
 };
 
@@ -30,6 +31,7 @@ export function EditorCommentsBar({
   rightColumnMode,
   onToggleComments,
   onToggleReferences,
+  onPrefetchReferences,
   onJumpToChapterComments,
 }: EditorCommentsBarProps) {
   if (!showComments && !showReferences) return null;
@@ -84,6 +86,8 @@ export function EditorCommentsBar({
                 aria-label={referencesTooltip}
                 aria-pressed={referencesActive}
                 onClick={onToggleReferences}
+                onPointerEnter={onPrefetchReferences}
+                onFocus={onPrefetchReferences}
                 className={cn(toggleButtonClass, referencesActive && activeUnderlineClass)}
               >
                 <Link2 className="size-3.5" aria-hidden />
