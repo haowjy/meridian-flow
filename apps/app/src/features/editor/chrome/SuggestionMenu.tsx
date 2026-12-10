@@ -135,7 +135,11 @@ export function SuggestionMenu({
           event.preventDefault();
         }
       }}
-      className={cn(dropdownPanelClass, "meridian-suggestion-menu-shell min-w-64 p-0", className)}
+      className={cn(
+        dropdownPanelClass,
+        "meridian-suggestion-menu-shell min-w-64 p-0 data-[state=closed]:animate-none",
+        className,
+      )}
     >
       {header ? (
         <div className="border-border-subtle border-b px-2 py-1.5 text-muted-foreground text-xs">
@@ -184,7 +188,7 @@ export function SuggestionMenu({
           );
         })}
       </div>
-      {rows.length === 0 && empty ? <div className="p-1.5">{empty}</div> : null}
+      {shown && rows.length === 0 && empty ? <div className="p-1.5">{empty}</div> : null}
     </EditorPopover>
   );
 }

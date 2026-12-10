@@ -86,10 +86,14 @@ export function EditorPopover({
   measure.current = anchorRect ?? (() => (at ? new DOMRect(at.x, at.y, 0, 0) : null));
 
   const placed = useRef<DOMRect | null>(null);
+  const wasOpen = useRef(false);
   const here = open ? measure.current() : null;
-  if (!open) placed.current = null;
-  else if (here) placed.current = here;
+  if (open) {
+    if (isMeasuredRect(here)) placed.current = here;
+    else if (!wasOpen.current) placed.current = null;
+  }
   const mounted = open && (Boolean(trigger) || placed.current !== null);
+  wasOpen.current = mounted;
 
   // Radix carries its own Escape listener, so the kernel must not also
   // dismiss this one; `scope` is what lets a layer opened inside it — a
@@ -112,7 +116,11 @@ export function EditorPopover({
   const virtualRef = useMemo<{ current: EditorPopoverAnchor }>(
     () => ({
       current: {
-        getBoundingClientRect: () => measure.current() ?? placed.current ?? new DOMRect(),
+        getBoundingClientRect: () => {
+          const live = measure.current();
+          if (isMeasuredRect(live)) return live;
+          return placed.current ?? new DOMRect();
+        },
         contextElement,
       },
     }),
@@ -142,6 +150,10 @@ export function EditorPopover({
       </PopoverContent>
     </Popover>
   );
+}
+
+function isMeasuredRect(rect: DOMRect | null): rect is DOMRect {
+  return rect !== null && (rect.width > 0 || rect.height > 0 || rect.top !== 0 || rect.left !== 0);
 }
 
 function preventFocusIn(event: Event) {

@@ -203,12 +203,22 @@ function UnifiedLinkPicker({
 
   const fieldId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const moveCaretToEnd = useRef(false);
 
   useEffect(() => {
     const input = searchInputRef.current;
     input?.focus();
     if (draft.existing) input?.select();
   }, [draft.existing]);
+
+  useEffect(() => {
+    if (!moveCaretToEnd.current) return;
+    moveCaretToEnd.current = false;
+    const input = searchInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(query.length, query.length);
+  }, [query]);
 
   const externalUrl = useMemo(() => externalUrlCandidate(query), [query]);
 
@@ -228,6 +238,7 @@ function UnifiedLinkPicker({
       },
       label: () => catalog.label,
       onCompleteSegment: ({ prefix }) => {
+        moveCaretToEnd.current = true;
         setQuery(prefix);
         setQueryEdited(true);
         setActiveIndex(-1);

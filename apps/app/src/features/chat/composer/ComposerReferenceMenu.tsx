@@ -225,6 +225,7 @@ function ReferenceReplacement({
   const id = useId();
   const [input, setInput] = useState<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
+  const moveCaretToEnd = useRef(false);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
   const driver = useMemo(
@@ -233,7 +234,10 @@ function ReferenceReplacement({
         catalog: catalog.port,
         openContext: catalog.openContext,
         label: () => catalog.label,
-        onCompleteSegment: ({ prefix }) => setQuery(prefix),
+        onCompleteSegment: ({ prefix }) => {
+          moveCaretToEnd.current = true;
+          setQuery(prefix);
+        },
         onSelect: ({ row }) => selectRef.current(pickedRowAttrs(row)),
       }),
     [catalog],
@@ -256,6 +260,8 @@ function ReferenceReplacement({
     return transport.destroy;
   }, [editor, input, driver, id]);
   useEffect(() => {
+    if (!moveCaretToEnd.current) return;
+    moveCaretToEnd.current = false;
     if (!input) return;
     input.setSelectionRange(query.length, query.length);
     input.dispatchEvent(new Event("select"));
