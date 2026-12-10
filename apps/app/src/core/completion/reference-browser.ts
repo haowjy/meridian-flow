@@ -375,6 +375,10 @@ export function createReferenceBrowserController(
       identity = lifecycle.open(session());
       unsubscribe = options.catalog.subscribe(() => {
         if (!identity) return;
+        if (location?.kind === "root") {
+          const next = options.openContext();
+          if (next) location = { kind: "root", warmSources: next.warmSources, works: next.works };
+        }
         loadFailed = false;
         publish(identity, "preserve-active");
       });
