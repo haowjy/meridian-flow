@@ -1,14 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Bot, Check, Reply, Trash2 } from "lucide-react";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -16,7 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
-import { CommentComposer } from "./CommentComposer";
+import { Markdown } from "@/rich-content/Markdown";
 
 export type CommentCardReply = {
   id?: string;
@@ -51,9 +44,8 @@ export type CommentCardProps = {
   isPending?: boolean;
   /** The reply line's draft lives with the caller so it survives a remount (fold, Write ↔ Chat). */
   reply?: {
-    draft: string;
-    onDraftChange: (draft: string) => void;
-    onSubmit: (body: string) => Promise<void> | void;
+    hasDraft: boolean;
+    render: (props: { autoFocus: boolean; onClose: () => void; className: string }) => ReactNode;
   };
   onToggleStatus?: () => void;
   onDelete?: () => void;
@@ -120,14 +112,7 @@ export function CommentCard({
   onMouseLeave,
   className,
 }: CommentCardProps) {
-  const replyDraft = reply?.draft ?? "";
   const [replyOpen, setReplyOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    if (replyOpen) replyInputRef.current?.focus();
-  }, [replyOpen]);
 
   const timeLabel = formatCommentTime(createdAt, now);
   const compact = layout !== "card";
@@ -135,7 +120,7 @@ export function CommentCard({
   const margin = layout === "margin";
   // A selected margin card always offers its reply line (Notion); rows open it from Reply
   // (or stay open while a reply draft is in progress).
-  const showReplyBox = replyOpen || Boolean(replyDraft.trim()) || (margin && active);
+  const showReplyBox = replyOpen || Boolean(reply?.hasDraft) || (margin && active);
   // At rest a margin or row comment shows one line ending in "more" (Notion); a
   // selected margin card, or a row the writer expanded, shows everything.
   const [expanded, setExpanded] = useState(false);
@@ -144,51 +129,34 @@ export function CommentCard({
   const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
-  const submitReply = async () => {
-    const trimmed = replyDraft.trim();
-    if (!trimmed || !reply || submitting) return;
-    setSubmitting(true);
-    try {
-      await reply.onSubmit(trimmed);
-      reply.onDraftChange("");
-      setReplyOpen(false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const replyComposer = (
+  const replyComposer = reply ? (
     <div className="flex items-start gap-2">
       <span className="hidden @[180px]/comment:inline-flex">
-        <Avatar className={framed ? "mt-1" : "mt-1.5"}>{viewerInitials ?? "?"}</Avatar>
+        <Avatar className={framed ? "mt-1.5" : "mt-2"}>{viewerInitials ?? "?"}</Avatar>
       </span>
-      <CommentComposer
-        ref={replyInputRef}
-        value={replyDraft}
-        onChange={(next) => reply?.onDraftChange(next)}
-        onSubmit={submitReply}
-        onCloseEmpty={() => {
-          setReplyOpen(false);
-          replyInputRef.current?.blur();
-        }}
-        onDismissEmpty={() => setReplyOpen(false)}
-        placeholder={t`Reply…`}
-        submitLabel={t`Reply`}
-        disabled={submitting}
-        className={cn(
+      {reply.render({
+        autoFocus: replyOpen,
+        onClose: () => setReplyOpen(false),
+        className: cn(
           "min-w-0 flex-1 rounded-lg border border-border-subtle transition-colors focus-within:border-border",
           framed ? "bg-paper px-2.5 py-1" : "bg-card px-3 py-1.5",
-        )}
-      />
+        ),
+      })}
     </div>
-  );
+  ) : null;
 
   const interactive = Boolean(onClick);
   const handleCardClick = interactive
     ? (event: MouseEvent<HTMLElement>) => {
-        if (event.target instanceof Element && event.target.closest("button, textarea, input, a")) {
+        if (
+          !(event.target instanceof Element) ||
+          !event.currentTarget.contains(event.target) ||
+          event.target.closest('button, a, [role="link"], [data-comment-composer]')
+        ) {
           return;
         }
+        // Releasing a drag that selected comment text is a click; keep the selection instead.
+        if (!window.getSelection()?.isCollapsed) return;
         onClick?.();
       }
     : undefined;
@@ -228,7 +196,6 @@ export function CommentCard({
         </div>
         <CommentBody
           text={reply.body}
-          compact={compact}
           collapsed={collapsed}
           onMore={expandBody}
           className={cn(compact && ROW_INDENT)}
@@ -263,7 +230,7 @@ export function CommentCard({
               "rounded-lg border bg-card",
               compact ? "gap-2 p-3" : "gap-2.5 bg-background p-4",
               active ? "border-foreground/25 shadow-float" : "border-border-subtle",
-              interactive && "cursor-pointer hover:border-border",
+              interactive && "hover:border-border",
             ),
         className,
       )}
@@ -362,7 +329,6 @@ export function CommentCard({
               ) : null}
               <CommentBody
                 text={body}
-                compact={compact}
                 collapsed={collapsed}
                 onMore={expandBody}
                 className={cn(compact && ROW_INDENT)}
@@ -387,7 +353,6 @@ export function CommentCard({
           {quote ? <CommentQuote quote={quote} label={quoteLabel} compact={false} /> : null}
           <CommentBody
             text={body}
-            compact={compact}
             collapsed={collapsed}
             onMore={expandBody}
             className={cn(compact && ROW_INDENT)}
@@ -463,18 +428,16 @@ function CommentQuote({
 
 function CommentBody({
   text,
-  compact,
   collapsed,
   onMore,
   className,
 }: {
   text: string;
-  compact: boolean;
   collapsed: boolean;
   onMore?: () => void;
   className?: string;
 }) {
-  const ref = useRef<HTMLParagraphElement | null>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
   const [overflows, setOverflows] = useState(false);
 
   useLayoutEffect(() => {
@@ -483,26 +446,41 @@ function CommentBody({
       setOverflows(false);
       return;
     }
+    // Collapsed shows only the first block of the rendered Markdown root (the wrapper's only child), clamped to one line.
+    const prose = element.firstElementChild;
+    const first = prose?.firstElementChild;
+    if (!prose || !first) {
+      setOverflows(false);
+      return;
+    }
     const measure = () =>
-      setOverflows(/\n/.test(text.trim()) || element.scrollWidth > element.clientWidth + 1);
+      setOverflows(prose.childElementCount > 1 || first.scrollHeight > first.clientHeight + 1);
     const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    observer.observe(first);
     measure();
     return () => observer.disconnect();
   }, [collapsed, text]);
 
-  const textClass = cn("text-foreground", compact ? "text-xs leading-relaxed" : "text-sm");
-  if (!collapsed) return <p className={cn("whitespace-pre-wrap", textClass, className)}>{text}</p>;
+  const markdown = (
+    <Markdown
+      breaks
+      variant="compact"
+      className={cn(collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden")}
+    >
+      {text}
+    </Markdown>
+  );
+  if (!collapsed) return <div className={className}>{markdown}</div>;
   return (
     <div className={cn("flex min-w-0 items-baseline gap-1", className)}>
-      <p ref={ref} className={cn("min-w-0 flex-1 truncate", textClass)}>
-        {text.replace(/\s+/g, " ")}
-      </p>
+      <div ref={ref} className="min-w-0 flex-1">
+        {markdown}
+      </div>
       {overflows && onMore ? (
         <button
           type="button"
           onClick={onMore}
-          className="shrink-0 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          className="shrink-0 text-xs leading-[inherit] text-muted-foreground transition-colors hover:text-foreground"
         >
           <Trans>more</Trans>
         </button>

@@ -150,7 +150,7 @@ it("moves the shown failed row and box ahead of New chat with a reload-safe note
   expect(reloaded.initialDraft).toEqual(f.target.initialDraft);
   const blank = fixture();
   blank.source.updateDraft({
-    text: "",
+    hasContent: false,
     snapshot: serializeComposerDraft(plainComposerDoc("")).draft,
   });
   await cleanDeletedChat("owner", "chat", "project", "deleted", blank.ports);
@@ -158,7 +158,7 @@ it("moves the shown failed row and box ahead of New chat with a reload-safe note
   const empty = fixture();
   for (const row of empty.records()) empty.ports.retire(row.recordId);
   empty.source.updateDraft({
-    text: "",
+    hasContent: false,
     snapshot: serializeComposerDraft(plainComposerDoc("")).draft,
   });
   await cleanDeletedChat("owner", "chat", "project", "deleted", empty.ports);
@@ -267,7 +267,7 @@ it("restored chat's fresh box moves on a second deletion even at the same revisi
   await cleanDeletedChat("owner", "chat", "project", "deleted", f.ports);
   f.target.handoff();
   f.source.updateDraft({
-    text: "Fresh words",
+    hasContent: true,
     snapshot: { ...f.snapshot("Fresh words"), revision: 2 },
   });
   await cleanDeletedChat("owner", "chat", "project", "deleted", f.ports);
@@ -417,7 +417,7 @@ it("Undo of an own delete moves the words back, unless New chat was typed in sin
   );
   const moved = g.target.initialDraft;
   if (!moved) throw new Error("Missing move");
-  g.target.updateDraft({ text: "More", snapshot: { ...moved, revision: moved.revision + 1 } });
+  g.target.updateDraft({ hasContent: true, snapshot: { ...moved, revision: moved.revision + 1 } });
   restoreOwnDeletedChatWords("owner", "chat", async () => true, g.ports.draft);
   expect(g.target.notices).toHaveLength(1);
   expect(g.source.initialDraft).toBeNull();

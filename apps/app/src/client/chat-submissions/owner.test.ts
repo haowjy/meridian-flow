@@ -397,7 +397,7 @@ it("a refused Retry rewrite retains an actionable row but does not authorize Edi
 it("a chat send during creation hands off its chat draft even if projection throws", async () => {
   const envelope = serializeComposerDraft(plainComposerDoc("Second"));
   const source = composerSessionDraft(account, { kind: "chat", id: "thread_1" });
-  source.updateDraft({ snapshot: envelope.draft, text: envelope.text });
+  source.updateDraft({ snapshot: envelope.draft, hasContent: true });
   const scenario = new ThreadRunScenario();
   const actions = scenario.store.getState();
   const mounted = await mount(scenario);

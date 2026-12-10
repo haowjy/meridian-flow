@@ -10,14 +10,20 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ComposerDraftSnapshot } from "@/client/chat-submissions/composer-document";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { CommentComposer } from "@/components/comments/CommentComposer";
 import { getCommentDisplay, innermostCommentAt } from "@/core/editor/comments";
 import { cn } from "@/lib/utils";
 import { useChromeLayer } from "../chrome";
+import { CommentComposer, type CommentComposerHandle } from "./CommentComposer";
 import { CommentThreadCard } from "./CommentThreadCard";
-import { type NewCommentDraft, updateNewCommentDraftBody } from "./comment-drafts";
+import {
+  commentDraftScopeKey,
+  type NewCommentDraft,
+  settleNewCommentDraft,
+  updateNewCommentDraft,
+} from "./comment-drafts";
 import type { CapturedCommentSelection } from "./selection-range";
 import { COMMENT_ANCHOR, useCommentAnchors } from "./useCommentAnchors";
 
@@ -351,31 +357,33 @@ function NewCommentCard({
   onDismiss: () => void;
   onDone: (commentId: string) => void;
 }) {
-  const { body, selection } = draft;
+  const { draft: commentDraft, selection } = draft;
   const addMutation = useAddComment(scope);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [focused, setFocused] = useState(() => !body);
+  const composerRef = useRef<CommentComposerHandle | null>(null);
+  const [focused, setFocused] = useState(() => !commentDraft);
   // While focused, an open layer keeps the right-click menu closing behind this box from handing the caret
-  // back to the prose. Closed once blurred, so Escape elsewhere doesn't discard a kept draft.
+  // back to the prose. `dismissal: "self"` lets the comment composer's own Escape chain run first
+  // (closing an open `@` menu before closing or blurring the box).
   useChromeLayer(editor, {
     id: "comment-composer",
     open: focused,
+    dismissal: "self",
     close: () => {
-      if (!body.trim()) onClose();
-      else textareaRef.current?.blur();
+      if (!commentDraft) onClose();
+      else composerRef.current?.blur();
     },
   });
 
-  const submit = async () => {
-    const trimmed = body.trim();
-    if (!trimmed || addMutation.isPending) return;
+  const submit = async (body: string, submitted: ComposerDraftSnapshot): Promise<void> => {
     try {
       const result = await addMutation.mutateAsync({
-        body: trimmed,
+        body,
         ...(selection.range ? { range: selection.range } : {}),
         ...(selection.passage ? { passage: selection.passage } : {}),
       });
-      onDone(result.comment.commentDocumentId);
+      if (settleNewCommentDraft(scope, submitted)) {
+        onDone(result.comment.commentDocumentId);
+      }
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,
@@ -392,9 +400,10 @@ function NewCommentCard({
       className="rounded-lg border border-border-subtle bg-card py-1.5 pr-1.5 pl-3 shadow-float"
     >
       <CommentComposer
-        ref={textareaRef}
-        value={body}
-        onChange={(next) => updateNewCommentDraftBody(scope, next)}
+        key={commentDraftScopeKey(scope)}
+        ref={composerRef}
+        draft={commentDraft}
+        onDraftChange={(next) => updateNewCommentDraft(scope, next)}
         onSubmit={submit}
         onCloseEmpty={onClose}
         onDismissEmpty={onDismiss}
@@ -403,7 +412,7 @@ function NewCommentCard({
         placeholder={t`Add a comment…`}
         submitLabel={t`Comment`}
         disabled={addMutation.isPending}
-        autoFocus={!body}
+        autoFocus={!commentDraft}
         className="gap-1"
       />
     </div>

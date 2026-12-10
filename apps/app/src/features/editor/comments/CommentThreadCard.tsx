@@ -16,7 +16,8 @@ import { CommentCard, type CommentCardLayout } from "@/components/comments/Comme
 import { initialsFromName } from "@/features/account/initials";
 import { useSourceThread } from "@/features/chat/derivation/SourceChatLink";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
-import { setReplyDraft, useReplyDraft } from "./comment-drafts";
+import { CommentComposer } from "./CommentComposer";
+import { setReplyDraft, settleReplyDraft, useReplyDraft } from "./comment-drafts";
 
 function CommentAuthorLink({ name, threadId }: { name: string; threadId: string }) {
   const { trashed } = useSourceThread(threadId, null);
@@ -126,16 +127,17 @@ export function CommentThreadCard({
   const viewerInitials = initialsFromName(user?.firstName, user?.lastName, user?.email);
   const replyDraft = useReplyDraft(item.commentDocumentId);
 
-  const handleReply = async (body: string) => {
+  const handleReply = async (body: string): Promise<boolean> => {
     try {
       await replyMutation.mutateAsync({ commentId: item.commentDocumentId, body });
+      return true;
     } catch (error) {
       notifyFailure({
         key: `comment-reply:${item.commentDocumentId}`,
         title: t`Couldn't reply`,
         detail: error,
       });
-      throw error;
+      return false;
     }
   };
 
@@ -202,9 +204,26 @@ export function CommentThreadCard({
       reply={
         canComment
           ? {
-              draft: replyDraft,
-              onDraftChange: (draft) => setReplyDraft(item.commentDocumentId, draft),
-              onSubmit: handleReply,
+              hasDraft: Boolean(replyDraft),
+              render: ({ autoFocus, onClose, className: boxClassName }) => (
+                <CommentComposer
+                  draft={replyDraft}
+                  onDraftChange={(draft) => setReplyDraft(item.commentDocumentId, draft)}
+                  onSubmit={async (body, submitted) => {
+                    const ok = await handleReply(body);
+                    if (ok && settleReplyDraft(item.commentDocumentId, submitted)) {
+                      onClose();
+                    }
+                  }}
+                  onCloseEmpty={onClose}
+                  onDismissEmpty={onClose}
+                  placeholder={t`Reply…`}
+                  submitLabel={t`Reply`}
+                  disabled={replyMutation.isPending}
+                  autoFocus={autoFocus}
+                  className={boxClassName}
+                />
+              ),
             }
           : undefined
       }

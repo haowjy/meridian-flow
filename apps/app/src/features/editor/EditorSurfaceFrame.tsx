@@ -12,7 +12,6 @@ export type EditorSurfaceFrameProps = {
   toolbarTrailing?: ReactNode;
   commentMargin?: boolean;
   children: ReactNode;
-  textCursor?: boolean;
   scrollClassName?: string;
   scrollRef?: Ref<HTMLDivElement>;
   onScroll?: UIEventHandler<HTMLDivElement>;
@@ -27,7 +26,6 @@ export function EditorSurfaceFrame({
   toolbarTrailing,
   commentMargin = false,
   children,
-  textCursor,
   scrollClassName,
   scrollRef,
   onScroll,
@@ -70,7 +68,6 @@ export function EditorSurfaceFrame({
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
-          textCursor && "cursor-text",
           scrollClassName,
         )}
         data-stable-layout-scroll

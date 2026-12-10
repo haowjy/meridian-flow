@@ -50,6 +50,7 @@ import {
   EditorCommentsLayer,
   useEditorComments,
 } from "./comments";
+import { CommentSurfaceProvider } from "./comments/CommentSurfaceProvider";
 import {
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
@@ -490,6 +491,35 @@ function ActiveSessionEditorView({
     }
   }, [chapterReferences.references, projectId, queryClient]);
 
+  const chapterComments =
+    editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
+      <ChapterCommentsSection
+        ref={chapterCommentsRef}
+        scope={editorComments.scope}
+        openChapterComments={editorComments.openChapterComments}
+        resolvedComments={editorComments.resolvedComments}
+        anchoredCommentIds={editorComments.anchoredCommentIds}
+        canComment={editorComments.canComment}
+        onDeleted={editorComments.setDeleted}
+        onSelectAnchoredComment={selectAnchoredComment}
+      />
+    ) : null;
+  const commentsOverlay =
+    editorComments.hasCommentSurface && showCommentsInProse && projectId && editor && active ? (
+      <EditorCommentsLayer
+        editor={editor}
+        scrollRef={scrollContainerRef}
+        scope={editorComments.scope}
+        onDeleted={editorComments.setDeleted}
+        comments={editorComments.comments}
+        marginOpen={editorComments.commentsMarginOpen}
+        onUnfoldMargin={editorComments.unfoldMargin}
+        canComment={editorComments.canComment}
+        composer={editorComments.composer}
+        onCloseComposer={editorComments.closeComposer}
+      />
+    ) : null;
+
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
@@ -561,38 +591,17 @@ function ActiveSessionEditorView({
                 />
               ) : null
             }
-            chapterComments={
-              editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
-                <ChapterCommentsSection
-                  ref={chapterCommentsRef}
-                  scope={editorComments.scope}
-                  openChapterComments={editorComments.openChapterComments}
-                  resolvedComments={editorComments.resolvedComments}
-                  anchoredCommentIds={editorComments.anchoredCommentIds}
-                  canComment={editorComments.canComment}
-                  onDeleted={editorComments.setDeleted}
-                  onSelectAnchoredComment={selectAnchoredComment}
-                />
-              ) : null
-            }
-            commentsOverlay={
-              editorComments.hasCommentSurface &&
-              showCommentsInProse &&
-              projectId &&
-              editor &&
-              active ? (
-                <EditorCommentsLayer
-                  editor={editor}
-                  scrollRef={scrollContainerRef}
-                  scope={editorComments.scope}
-                  onDeleted={editorComments.setDeleted}
-                  comments={editorComments.comments}
-                  marginOpen={editorComments.commentsMarginOpen}
-                  onUnfoldMargin={editorComments.unfoldMargin}
-                  canComment={editorComments.canComment}
-                  composer={editorComments.composer}
-                  onCloseComposer={editorComments.closeComposer}
-                />
+            comments={
+              chapterComments || commentsOverlay ? (
+                <CommentSurfaceProvider
+                  holderUri={holderUri}
+                  index={linkableDocuments}
+                  referenceCatalog={sharedReferenceCatalog}
+                  active={active && editorComments.hasCommentSurface}
+                >
+                  {chapterComments}
+                  {commentsOverlay}
+                </CommentSurfaceProvider>
               ) : null
             }
             scrollRef={scrollContainerRef}
@@ -665,8 +674,7 @@ function EditorCanvas({
   toolbar,
   commentsBar,
   referencesPanel,
-  chapterComments,
-  commentsOverlay,
+  comments,
   scrollRef,
   onScroll,
 }: {
@@ -679,8 +687,7 @@ function EditorCanvas({
   toolbar?: ReactNode;
   commentsBar?: ReactNode;
   referencesPanel?: ReactNode;
-  chapterComments?: ReactNode;
-  commentsOverlay?: ReactNode;
+  comments?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
@@ -711,7 +718,6 @@ function EditorCanvas({
         ) : null
       }
       commentMargin={commentMargin}
-      textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
@@ -730,8 +736,7 @@ function EditorCanvas({
       ) : (
         <DelayedContentSkeleton />
       )}
-      {chapterComments}
-      {commentsOverlay}
+      {comments}
     </EditorSurfaceFrame>
   );
 }

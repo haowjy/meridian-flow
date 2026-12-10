@@ -186,7 +186,7 @@ export const editorProseScrollPastEnd = "pb-24";
  */
 export function editorProseClass(toolbar: "docked" | "none"): string {
   return cn(
-    "prose-tokens document-prose min-h-full shrink-0",
+    "prose-tokens document-prose min-h-full shrink-0 cursor-text",
     editorProseHorizontalInset,
     editorProseScrollPastEnd,
     toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",

@@ -7,9 +7,14 @@ import type {
 import type { AuthoritativeReference } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 
+/**
+ * Respells reference atoms as their documents are renamed or moved. Document atoms restored
+ * from `pruneRestoredFrom` are deleted once the catalog shows them gone: chat admission would
+ * refuse them. A host that stores Markdown passes `null` and keeps the writer's link.
+ */
 export function useLiveReferences(
   editor: Editor | null,
-  draft: ComposerDraftSnapshot | null | undefined,
+  pruneRestoredFrom: ComposerDraftSnapshot | null | undefined,
   catalog: ReferenceBrowserCatalog | null,
 ) {
   useEffect(() => {
@@ -21,7 +26,7 @@ export function useLiveReferences(
         restored.add(JSON.stringify(reference));
       node.content?.forEach(walk);
     };
-    if (draft) walk(draft.doc);
+    if (pruneRestoredFrom) walk(pruneRestoredFrom.doc);
     const sync = () => {
       if (editor.isDestroyed) return;
       const synced = catalog.port.status("") === "ready";
@@ -69,7 +74,7 @@ export function useLiveReferences(
       stop();
       editor.off("update", schedule);
     };
-  }, [catalog, draft, editor]);
+  }, [catalog, pruneRestoredFrom, editor]);
 }
 
 function respelled(

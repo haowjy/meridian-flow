@@ -86,7 +86,7 @@ export function TranscriptReference({
       : null;
   const syntax = !exact && target ? target : null;
   const syntaxFollowable = Boolean(syntax && navigation?.canFollow(syntax));
-  const unfollowable = Boolean(navigation && syntax && !syntaxFollowable);
+  const unfollowable = Boolean(syntax && !syntaxFollowable);
   const answer = useLinkAnswer(
     syntax && !unfollowable ? navigation : undefined,
     syntax ? linkTargetHref(syntax) : null,
@@ -121,7 +121,7 @@ export function TranscriptReference({
   if (unfollowable) return <span title={targetHref}>{label}</span>;
   const chip = exact
     ? referenceChip({ kind: exact.kind, uri: uri ?? "" }, resolution?.available ?? true)
-    : syntax && linkChip(syntax, answer);
+    : syntax && linkChip(syntax, answer, navigation?.resolution?.baseUri ?? null);
   const missing =
     chip?.state === "draft"
       ? t`In a draft`
