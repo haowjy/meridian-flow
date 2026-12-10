@@ -50,10 +50,10 @@ export type PropertiesFormHandle = {
 };
 
 const ROW_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground/60 transition-colors hover:border-border-subtle focus:border-border focus:bg-card disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10";
+  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground/60 transition-colors hover:bg-ink-fill focus:border-border focus:bg-ink-fill disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10";
 
 const KEY_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground/60 transition-colors hover:border-border-subtle hover:text-foreground focus:border-border focus:bg-card focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10";
+  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground/60 transition-colors hover:bg-ink-fill hover:text-foreground focus:border-border focus:bg-ink-fill focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10";
 
 function parseNumberInput(raw: string): number | null {
   const trimmed = raw.trim();
@@ -381,7 +381,7 @@ function NewPropertyRow({
           }}
           className={cn(
             KEY_INPUT_CLASS,
-            "border-border-subtle bg-card text-foreground",
+            "border-border-subtle bg-ink-fill text-foreground",
             duplicate && "border-warning-ink/70",
           )}
         />
@@ -580,7 +580,7 @@ function PropertyRow({
             <button
               type="button"
               onClick={() => onRevealKey(fieldKey)}
-              className="focus-ring flex w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-transparent px-1.5 py-1 text-left font-mono text-xs text-muted-foreground transition-colors hover:border-border-subtle hover:text-foreground max-md:min-h-10 coarse:min-h-10"
+              className="focus-ring flex w-full min-w-0 items-center justify-between gap-2 rounded-sm border border-transparent px-1.5 py-1 text-left font-mono text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground max-md:min-h-10 coarse:min-h-10"
             >
               <span className="truncate">{JSON.stringify(value)}</span>
               <span className="shrink-0 font-sans text-[0.6875rem] underline decoration-border underline-offset-2">

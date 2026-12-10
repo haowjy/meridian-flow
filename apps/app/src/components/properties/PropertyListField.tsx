@@ -159,7 +159,7 @@ export function PropertyListField({
                 event.stopPropagation();
               }
             }}
-            className="focus-ring h-6 min-w-16 flex-1 rounded-sm border border-transparent bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 hover:border-border-subtle focus:border-border focus:bg-card"
+            className="focus-ring h-6 min-w-16 flex-1 rounded-sm border border-transparent bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 hover:bg-ink-fill focus:border-border focus:bg-ink-fill"
           />
         )
       ) : null}
