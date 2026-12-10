@@ -13,13 +13,14 @@
  * The text column sits where a centered 43.75rem wrapper with these insets put it:
  *
  *   pane (container)   leading (handle side)   trailing
- *   < @2xl (42rem)     48                       32 (40 when margin folded)
+ *   < @2xl (42rem)     48                       32
  *   @2xl – @3xl        56                       56
  *   >= @3xl (48rem)    64                       64
  *
- * When a document has open passage comments, the scroll pane carries
- * `data-comments-margin="open"` or `data-comments-margin="folded"`. There is
- * never sideways scroll:
+ * When the right margin is open (Comments or References), the scroll pane
+ * carries `data-comments-margin="open"`. When closed/folded, the attribute is
+ * omitted and prose returns to pure centered paper. There is never sideways
+ * scroll:
  * - `open`: the prose stays centered whenever the trailing space already fits
  *   `--comment-reserve` (`clamp(9.5rem, 38cqi, 19rem)`, reaching the full
  *   `19rem` = 32px gap + 256px card + 16px pad at `COMMENT_MARGIN_FIT_WIDTH` /
@@ -29,9 +30,6 @@
  *   trailing space falls short does the prose shift left by that shortfall
  *   (stopping at the 3rem leading gutter, then narrowing smoothly with zero
  *   overlap).
- * - `folded`: the margin collapses to a thin strip of passage markers beside
- *   the prose, and the prose takes the width back (at `< @2xl`, trailing bumps
- *   from 32px to 40px so markers sit clear of the text without overflowing).
  * - The remembered open/folded choice applies only in panes that fit the margin
  *   (`>= COMMENT_MARGIN_FIT_WIDTH`, 800px = 3rem lead + 28rem prose + 19rem
  *   margin). Narrower panes always start folded and track unfold locally.
@@ -63,8 +61,6 @@
 
 import { cn } from "@/lib/utils";
 
-export type CommentMarginState = "none" | "folded" | "open";
-
 export const COMMENT_COLUMN_WIDTH = 256;
 export const COMMENT_COLUMN_MAX_WIDTH = 360;
 export const COMMENT_COLUMN_GAP = 32;
@@ -77,8 +73,6 @@ export const COMMENT_MARGIN_FIT_WIDTH =
   COMMENT_COLUMN_GAP +
   COMMENT_COLUMN_WIDTH +
   COMMENT_COLUMN_RIGHT_PAD;
-export const COMMENT_FOLDED_MARKER_WIDTH = 28;
-export const COMMENT_FOLDED_MARKER_GAP = 8;
 
 const COMMENT_NARROW_RESERVE_MIN = 152;
 const COMMENT_NARROW_RESERVE_MAX =
@@ -112,6 +106,37 @@ export function commentColumnMetrics(
   };
 }
 
+export type RightColumnGeometry = {
+  containerWidth: number;
+  proseRight: number;
+  gutterRight: number;
+  left: number;
+  width: number;
+};
+
+/**
+ * Measures the prose column's trailing edge and the right margin's horizontal
+ * placement inside the editor scroll container. Shared by Comments and
+ * References so toggling between them never jumps or changes width.
+ */
+export function measureRightColumn(scroll: HTMLElement, prose: HTMLElement): RightColumnGeometry {
+  const { left: scrollLeftRect } = scroll.getBoundingClientRect();
+  const x = scroll.scrollLeft - scrollLeftRect - scroll.clientLeft;
+  const padRight = Number.parseFloat(getComputedStyle(prose).paddingRight) || 0;
+  const proseRight = prose.getBoundingClientRect().right + x - padRight;
+  let gutterRight = proseRight;
+  for (const control of prose.querySelectorAll(".meridian-review-pair")) {
+    gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right + x);
+  }
+  const containerWidth = scroll.clientWidth;
+  const { gap, width, rightPad } = commentColumnMetrics(containerWidth, gutterRight);
+  const left =
+    containerWidth > 0
+      ? Math.min(gutterRight + gap, Math.max(0, containerWidth - width - rightPad))
+      : gutterRight + gap;
+  return { containerWidth, proseRight, gutterRight, left, width };
+}
+
 export const editorColumnChrome =
   "mx-auto w-full max-w-[51.75rem] px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
 
@@ -123,7 +148,6 @@ export const editorColumnChrome =
 export const editorProseHorizontalInset = cn(
   "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
   "[--prose-max:43.75rem]",
-  "[[data-comments-margin=folded]_&]:[--prose-trail:2.5rem] @2xl:[[data-comments-margin=folded]_&]:[--prose-trail:3.5rem] @3xl:[[data-comments-margin=folded]_&]:[--prose-trail:4rem]",
   "pl-[max(var(--prose-lead),calc((100%-var(--prose-max))/2))]",
   "pr-[max(var(--prose-trail),calc((100%-var(--prose-max))/2))]",
   "[[data-comments-margin=open]_&]:[--comment-reserve:clamp(9.5rem,38cqi,19rem)]",
@@ -162,7 +186,7 @@ export const editorProseScrollPastEnd = "pb-24";
  */
 export function editorProseClass(toolbar: "docked" | "none"): string {
   return cn(
-    "prose-tokens document-prose min-h-full shrink-0",
+    "prose-tokens document-prose min-h-full shrink-0 cursor-text",
     editorProseHorizontalInset,
     editorProseScrollPastEnd,
     toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",

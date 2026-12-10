@@ -1,7 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
 
-import { NotePickerSurface } from "./comments/NotePicker";
 import { BLOCK_MOVEMENT_SURFACE_ID, BlockMovementSurface } from "./surfaces/blocks";
 import { FormattingMenu } from "./surfaces/formatting";
 import { ImageIngressOverlay } from "./surfaces/images";
@@ -25,7 +24,6 @@ export const EDITOR_CHROME_SURFACES: readonly EditorChromeSurface[] = [
     id: BLOCK_MOVEMENT_SURFACE_ID,
     render: ({ editor }) => <BlockMovementSurface editor={editor} />,
   },
-  { id: "note-picker", render: ({ editor }) => <NotePickerSurface editor={editor} /> },
   { id: "link", render: ({ editor }) => <LinkSurfaces editor={editor} /> },
   { id: "at-reference-menu", render: (props) => <AtReferenceMenu {...props} /> },
   {

@@ -16,11 +16,6 @@ export type Lane<K extends MainTabKind = MainTabKind> = Readonly<{
   selected: string | null;
 }>;
 
-export type ForwardTarget = Readonly<{
-  tab: TabOf<"document">;
-  index: number;
-}>;
-
 export type MainTabs = Readonly<{ [K in MainTabKind]: Lane<K> }>;
 
 const EMPTY_LANE = { tabs: [], selected: null } as const;
@@ -100,7 +95,6 @@ function record(accountId: string, projectId: string) {
 const recordKey = (accountId: string, projectId: string) => `${accountId}:${projectId}`;
 const cache = new Map<string, MainTabs>();
 const listeners = new Map<string, Set<() => void>>();
-const forwardTargets = new Map<string, ForwardTarget>();
 
 function notify(accountId: string, projectId: string): void {
   for (const listener of listeners.get(recordKey(accountId, projectId)) ?? []) listener();
@@ -114,14 +108,6 @@ export function readMainTabs(accountId: string, projectId: string): MainTabs {
     cache.set(key, tabs);
   }
   return tabs;
-}
-
-export function readMainTabForward(accountId: string, projectId: string): ForwardTarget | null {
-  return forwardTargets.get(recordKey(accountId, projectId)) ?? null;
-}
-
-export function clearMainTabForward(accountId: string, projectId: string): void {
-  if (forwardTargets.delete(recordKey(accountId, projectId))) notify(accountId, projectId);
 }
 
 function write(accountId: string, projectId: string, next: MainTabs): void {
@@ -138,13 +124,7 @@ function writeLane<K extends MainTabKind>(
   projectId: string,
   kind: K,
   lane: Lane<K>,
-  forward?: "keep" | ForwardTarget,
 ): void {
-  if (kind === "document") {
-    const key = recordKey(accountId, projectId);
-    if (forward === undefined) forwardTargets.delete(key);
-    else if (forward !== "keep") forwardTargets.set(key, forward);
-  }
   write(accountId, projectId, { ...readMainTabs(accountId, projectId), [kind]: lane });
 }
 
@@ -194,15 +174,8 @@ export function arriveMainTab(
   const at = current.tabs.findIndex((member) => mainTabKey(member) === key);
   if (at >= 0) {
     const tabs = refreshed(current.tabs, at, tab);
-    const unchangedSelection = current.selected === key;
-    if (tabs === current.tabs && unchangedSelection) return;
-    writeLane(
-      accountId,
-      projectId,
-      tab.kind,
-      { tabs, selected: key },
-      unchangedSelection ? "keep" : undefined,
-    );
+    if (current.selected === key && tabs === current.tabs) return;
+    writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
     return;
   }
   const openerKey =
@@ -230,7 +203,6 @@ export function openBackgroundMainTab(
   if (at >= 0) {
     const tabs = refreshed(current.tabs, at, tab);
     if (tabs !== current.tabs) writeLane(accountId, projectId, "document", { ...current, tabs });
-    else clearMainTabForward(accountId, projectId);
     return;
   }
   const anchorKey = openerKey ?? current.selected ?? undefined;
@@ -257,8 +229,7 @@ export function refreshMainTab(accountId: string, projectId: string, tab: MainTa
   const at = current.tabs.findIndex((member) => mainTabKey(member) === mainTabKey(tab));
   if (at < 0) return;
   const tabs = refreshed(current.tabs, at, tab);
-  if (tabs !== current.tabs)
-    writeLane(accountId, projectId, tab.kind, { ...current, tabs }, "keep");
+  if (tabs !== current.tabs) writeLane(accountId, projectId, tab.kind, { ...current, tabs });
 }
 
 function refreshed<T extends MainTab>(tabs: readonly T[], at: number, tab: T): readonly T[] {
@@ -297,59 +268,9 @@ export function closeMainTab(
   return next;
 }
 
-export function goBackMainTab(
-  accountId: string,
-  projectId: string,
-  mainKey: string | null,
-  drawn: readonly TabOf<"document">[],
-): TabOf<"document"> | null {
-  if (!mainKey) return null;
-  const current = readMainTabs(accountId, projectId).document;
-  const at = current.tabs.findIndex((member) => mainTabKey(member) === mainKey);
-  if (at < 0) return null;
-  const closing = current.tabs[at] as TabOf<"document">;
-  const openerKey = closing.opener;
-  if (!openerKey) return null;
-  const openerTab = drawn.find((member) => mainTabKey(member) === openerKey);
-  if (!openerTab) return null;
-  const remaining = clearRemovedOpeners(
-    current.tabs.filter((member) => mainTabKey(member) !== mainKey),
-    new Set([mainKey]),
-  );
-  writeLane(
-    accountId,
-    projectId,
-    "document",
-    { tabs: remaining, selected: openerKey },
-    { tab: closing, index: at },
-  );
-  return openerTab;
-}
-
-export function goForwardMainTab(accountId: string, projectId: string): TabOf<"document"> | null {
-  const entry = forwardTargets.get(recordKey(accountId, projectId));
-  if (!entry) return null;
-  const current = readMainTabs(accountId, projectId).document;
-  const targetKey = mainTabKey(entry.tab);
-  const existing = current.tabs.findIndex((member) => mainTabKey(member) === targetKey);
-  if (existing >= 0) {
-    writeLane(accountId, projectId, "document", { tabs: current.tabs, selected: targetKey });
-    return current.tabs[existing] ?? entry.tab;
-  }
-  const openerKey = entry.tab.opener;
-  const openerExists =
-    openerKey !== undefined && current.tabs.some((member) => mainTabKey(member) === openerKey);
-  const reopened = openerExists ? entry.tab : withOpener(entry.tab, undefined);
-  const tabs = [...current.tabs];
-  tabs.splice(Math.min(entry.index, tabs.length), 0, reopened);
-  writeLane(accountId, projectId, "document", { tabs, selected: targetKey });
-  return reopened;
-}
-
 export function closeAllMainTabs(accountId: string, projectId: string, kind: MainTabKind): void {
   if (readMainTabs(accountId, projectId)[kind].tabs.length > 0)
     writeLane(accountId, projectId, kind, EMPTY_LANE);
-  else if (kind === "document") clearMainTabForward(accountId, projectId);
 }
 
 function dropTabs<K extends MainTabKind>(
@@ -365,18 +286,12 @@ function dropTabs<K extends MainTabKind>(
     if (gone(tab)) removed.add(mainTabKey(tab));
     else kept.push(tab);
   }
-  const forward =
-    kind === "document" ? forwardTargets.get(recordKey(accountId, projectId)) : undefined;
-  const dropForward = forward !== undefined && gone(forward.tab as TabOf<K>);
-  if (removed.size === 0) {
-    if (dropForward) clearMainTabForward(accountId, projectId);
-    return;
-  }
+  if (removed.size === 0) return;
   const tabs = clearRemovedOpeners(kept, removed);
   const selected = tabs.some((tab) => mainTabKey(tab) === current.selected)
     ? current.selected
     : null;
-  writeLane(accountId, projectId, kind, { tabs, selected }, dropForward ? undefined : "keep");
+  writeLane(accountId, projectId, kind, { tabs, selected });
 }
 
 export function dropMainTabDocuments(
@@ -408,13 +323,5 @@ export function useMainTabs(accountId: string, projectId: string): MainTabs {
     (listener) => subscribe(accountId, projectId, listener),
     () => readMainTabs(accountId, projectId),
     () => EMPTY,
-  );
-}
-
-export function useMainTabForward(accountId: string, projectId: string): ForwardTarget | null {
-  return useSyncExternalStore(
-    (listener) => subscribe(accountId, projectId, listener),
-    () => readMainTabForward(accountId, projectId),
-    () => null,
   );
 }

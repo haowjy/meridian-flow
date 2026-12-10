@@ -7,16 +7,11 @@ import { useDocumentComments, useRestoreComment } from "@/client/query/useCommen
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { commentIdsInDoc } from "@/core/editor/comments";
-import { resolveLinkDraft } from "@/core/editor/links";
 import type { ChapterCommentsHandle } from "./ChapterCommentsSection";
-import type { EditorCommentActions, NotePickerRequest } from "./comment-actions-context";
+import type { EditorCommentActions } from "./comment-actions-context";
 import { showCommentDraftHighlight } from "./comment-draft-highlight";
 import { setNewCommentDraft, useNewCommentDraft } from "./comment-drafts";
-import {
-  captureCommentSelection,
-  noteFolderForHolder,
-  selectWordAtCursor,
-} from "./selection-range";
+import { captureCommentSelection, selectWordAtCursor } from "./selection-range";
 import { useCommentMarginState } from "./useCommentMarginState";
 
 const EMPTY_COMMENTS: readonly WritingCommentThread[] = [];
@@ -30,10 +25,10 @@ export function useEditorComments({
   documentId,
   draftId,
   holderUri,
-  editable,
   active,
   roomHydrated,
   schemaType,
+  hasReferences,
 }: {
   editor: Editor | null;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -42,10 +37,10 @@ export function useEditorComments({
   documentId: string;
   draftId: string | null;
   holderUri: string | null;
-  editable: boolean;
   active: boolean;
   roomHydrated: boolean;
   schemaType: string;
+  hasReferences: boolean;
 }) {
   const scope = useMemo(
     () => ({ projectId: projectId ?? "", documentId, draftId }),
@@ -55,8 +50,6 @@ export function useEditorComments({
   const hasCommentSurface = isDocument && classifyDocumentKind(holderUri ?? "") !== "comment";
   const { canCommentSpace } = useSpaceRole(scope.projectId);
   const canComment = hasCommentSurface && canCommentSpace;
-  const noteFolder = useMemo(() => noteFolderForHolder(holderUri), [holderUri]);
-  const canAttachNote = isDocument && editable && noteFolder !== null;
   const comments = useDocumentComments(scope, hasCommentSurface && active);
   const restore = useRestoreComment(scope);
   const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
@@ -111,28 +104,48 @@ export function useEditorComments({
     hasCommentSurface &&
     Boolean(projectId) &&
     (canComment || openChapterComments.length > 0 || resolvedComments.length > 0);
+  const hasOpenPassageComments =
+    hasCommentSurface && roomHydrated && (openAnchoredComments.length > 0 || composer !== null);
 
-  const { marginState, unfoldMargin, toggleMargin } = useCommentMarginState(
-    scrollRef,
-    hasCommentSurface && roomHydrated && (openAnchoredComments.length > 0 || composer !== null),
-  );
-
-  const [notePicker, setNotePicker] = useState<NotePickerRequest | null>(null);
-  const closeNotePicker = useCallback(() => setNotePicker(null), []);
+  const {
+    viewMode,
+    setViewMode,
+    commentsVisible,
+    ensureCommentsVisible,
+    rightColumnMode,
+    rightColumnOpen,
+    commentsMarginOpen,
+    unfoldMargin,
+    toggleMargin,
+    toggleReferences,
+  } = useCommentMarginState(scrollRef, hasOpenPassageComments, hasReferences);
 
   const openCommentComposer = useCallback(() => {
     if (!canComment || !editor || editor.isDestroyed) return;
     if (editor.state.selection.empty && !selectWordAtCursor(editor)) {
+      ensureCommentsVisible();
       chapterCommentsRef.current?.focusComposer();
       return;
     }
-    if (composer) return;
+    if (composer) {
+      unfoldMargin();
+      return;
+    }
     setNewCommentDraft(scope, {
       selection: captureCommentSelection(editor, scrollRef.current),
-      body: "",
+      draft: null,
     });
     unfoldMargin();
-  }, [canComment, chapterCommentsRef, composer, editor, scope, scrollRef, unfoldMargin]);
+  }, [
+    canComment,
+    chapterCommentsRef,
+    composer,
+    editor,
+    ensureCommentsVisible,
+    scope,
+    scrollRef,
+    unfoldMargin,
+  ]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !composer) return;
@@ -140,13 +153,6 @@ export function useEditorComments({
     if (to <= from || to > editor.state.doc.content.size) return;
     return showCommentDraftHighlight(editor, from, to);
   }, [editor, composer]);
-
-  const attachNote = useCallback(() => {
-    if (!canAttachNote || !editor || editor.isDestroyed || !noteFolder) return;
-    const draft = resolveLinkDraft(editor);
-    const { left, bottom } = editor.view.coordsAtPos(draft.from);
-    setNotePicker({ draft, at: { x: left, y: bottom }, folder: noteFolder });
-  }, [canAttachNote, editor, noteFolder]);
 
   // Keyboard shortcut: Cmd+Opt+M (macOS) / Ctrl+Alt+M (Windows/Linux) opens comment composer.
   useEffect(() => {
@@ -172,20 +178,12 @@ export function useEditorComments({
     setDeleted(null);
   }, [scope]);
 
-  useEffect(() => {
-    closeNotePicker();
-  }, [active, closeNotePicker, holderUri, scope]);
-
   const actions = useMemo<EditorCommentActions>(
     () => ({
       canComment,
-      canAttachNote,
       openCommentComposer,
-      attachNote,
-      notePicker,
-      closeNotePicker,
     }),
-    [canComment, canAttachNote, openCommentComposer, attachNote, notePicker, closeNotePicker],
+    [canComment, openCommentComposer],
   );
 
   return {
@@ -208,13 +206,20 @@ export function useEditorComments({
     },
     hasCommentSurface,
     hasChapterCommentsSection,
+    hasOpenPassageComments,
     openCount: openComments.length,
     openChapterComments,
     resolvedComments,
     anchoredCommentIds,
-    marginState,
+    viewMode,
+    setViewMode,
+    commentsVisible,
+    rightColumnMode,
+    rightColumnOpen,
+    commentsMarginOpen,
     unfoldMargin,
     toggleMargin,
+    toggleReferences,
     canComment,
     comments,
     composer,

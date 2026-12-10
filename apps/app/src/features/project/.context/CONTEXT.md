@@ -27,13 +27,14 @@ layout, not the grid columns, which would reflow prose every frame.
 
 The main pane’s browser address leads; tabs and the side pane’s saved item for
 each kind follow it. Browser Back and Forward follow the URL history and may reopen
-a closed tab. Editor toolbar Back and Forward (`Mod+[` / `Mod+]`) are separate: in
-Write mode, a document tab opened from an editor link remembers its opener tab
-(Cmd/Ctrl-click opens it in the background after earlier siblings from the same
-opener), and Back closes that tab back to its opener while remembering it for
-Forward until any other navigation clears it; in Chat mode, the tabless side
-document keeps its own Back/Forward history (see [pane placement](pane-state-machine.md)).
-In both panes, Back survives a reload and Forward stays in memory only. Closing the
+a closed tab. Editor toolbar Back and Forward (`Mod+[` / `Mod+]`) are separate: each
+project keeps one shared 50-entry document history shared by Write mode’s main pane
+and Chat mode’s side panel (see [pane placement](pane-state-machine.md)). Stepping Back
+or Forward never closes open tabs, reopens a closed document into main when needed,
+and survives swapping a document between the side panel and main; Back survives a
+reload and Forward stays in memory only. A tab's `opener` is kept strictly for `×`
+close-tab return order (and Cmd/Ctrl-click opens it in the background after earlier
+siblings from the same opener). Closing the
 current tab prefers its opener if still open, then its right neighbor, then its left,
 then the lane's empty page. A deleted document's address can stay visible without a
 tab record. While pointer-closing tabs, hold their width until the pointer leaves,

@@ -26,6 +26,8 @@ export type ProjectTrees = {
   ready: boolean;
   isComplete: boolean;
   isError: boolean;
+  /** True when every source session's live snapshot matches the snapshot this render built from. */
+  isCurrent(): boolean;
   sources: readonly TreeMount[];
   tree(sourceId: string): TreeView | null;
   find(documentId: string): DocumentPlace | null;
@@ -35,6 +37,7 @@ const WAITING: ProjectTrees = {
   ready: false,
   isComplete: false,
   isError: false,
+  isCurrent: () => false,
   sources: [],
   tree: () => null,
   find: () => null,
@@ -73,8 +76,18 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
       const inProject = { snapshot: projectSnapshot, projection: projectSession.replay(view) };
       const inAccount = { snapshot: accountSnapshot, projection: accountSession.replay() };
       const entries = [
-        { session: projectSession, projection: inProject.projection, scheme: "space" as const },
-        { session: accountSession, projection: inAccount.projection, scheme: "home" as const },
+        {
+          session: projectSession,
+          replayView: view as TreeVersion["view"] | undefined,
+          projection: inProject.projection,
+          scheme: "space" as const,
+        },
+        {
+          session: accountSession,
+          replayView: undefined as TreeVersion["view"] | undefined,
+          projection: inAccount.projection,
+          scheme: "home" as const,
+        },
         ...(registry?.scratchSessions() ?? []).flatMap((session) => {
           const list = session.list;
           if (
@@ -88,9 +101,18 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
             !threads?.some((thread) => thread.rootThreadId === list.rootThreadId)
           )
             return [];
-          return [{ session, projection: session.replay(), scheme: "scratch" as const }];
+          return [
+            {
+              session,
+              replayView: undefined as TreeVersion["view"] | undefined,
+              projection: session.replay(),
+              scheme: "scratch" as const,
+            },
+          ];
         }),
-      ].map(({ session, scheme, projection }) => ({
+      ].map(({ session, replayView, scheme, projection }) => ({
+        session,
+        replayView,
         mount: { list: session.list, scheme, id: treeRootId(session.list) },
         projection,
       }));
@@ -123,6 +145,8 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
         ready: true,
         isComplete: [inProject, inAccount].every(({ snapshot }) => listIsReadable(snapshot.status)),
         isError: [inProject, inAccount].some(({ snapshot }) => snapshot.status === "denied"),
+        isCurrent: () =>
+          entries.every((entry) => entry.session.replay(entry.replayView) === entry.projection),
         sources: entries.map((entry) => entry.mount),
         tree: (sourceId) => {
           const entry = entries.find((candidate) => candidate.mount.id === sourceId);

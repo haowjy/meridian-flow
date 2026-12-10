@@ -116,7 +116,12 @@ export const LinkSurfaceExtension = Extension.create({
     let releaseHover: (() => void) | null = null;
 
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
-      const anchor = anchorIn(view, event.target);
+      const rawAnchor = rawAnchorIn(view, event.target);
+      if (rawAnchor && isHiddenInternalAnchor(view, rawAnchor)) {
+        event.preventDefault();
+        return false;
+      }
+      const anchor = rawAnchor;
       if (!anchor) return false;
 
       const started = press;
@@ -251,8 +256,15 @@ export const LinkSurfaceExtension = Extension.create({
           };
           view.dom.addEventListener("dragstart", announceDrag);
 
+          const onSelectionChange = () => nudgeCaretOutsideChip(view);
+          view.dom.ownerDocument.addEventListener("selectionchange", onSelectionChange);
+
           return {
+            update(currentView) {
+              nudgeCaretOutsideChip(currentView);
+            },
             destroy() {
+              view.dom.ownerDocument.removeEventListener("selectionchange", onSelectionChange);
               view.dom.removeEventListener("dragstart", announceDrag);
               editor.off("transaction", followDocument);
               releaseHover?.();
@@ -401,10 +413,23 @@ function selectedLinkEntry(
   return null;
 }
 
-function anchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
+function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
   if (!(node instanceof Element)) return null;
   const anchor = node.closest("a");
   return anchor instanceof HTMLElement && view.dom.contains(anchor) ? anchor : null;
+}
+
+function isHiddenInternalAnchor(view: EditorView, anchor: HTMLElement): boolean {
+  return (
+    anchor.hasAttribute("data-link-chip") &&
+    Boolean(view.dom.closest('[data-hide-internal-links="true"]'))
+  );
+}
+
+function anchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
+  const anchor = rawAnchorIn(view, node);
+  if (!anchor || isHiddenInternalAnchor(view, anchor)) return null;
+  return anchor;
 }
 
 function menuTarget(state: EditorState, link: LinkSelection): LinkMenuTarget {
@@ -458,6 +483,70 @@ function restoreSelection(view: EditorView, selection: EditorAnchor | undefined)
   // `between` lands on the nearest valid text position rather than throwing,
   // which matters when a peer reshaped the block during the press.
   view.dispatch(view.state.tr.setSelection(TextSelection.between($from, $to)));
+}
+
+function nudgeCaretOutsideChip(view: EditorView): void {
+  if (!view.hasFocus() || !view.state.selection.empty) return;
+  const domSel = view.dom.ownerDocument.getSelection();
+  if (!domSel || !domSel.isCollapsed || !domSel.anchorNode) return;
+  if (!view.dom.contains(domSel.anchorNode)) return;
+
+  const anchorEl =
+    domSel.anchorNode.nodeType === Node.ELEMENT_NODE
+      ? (domSel.anchorNode as Element)
+      : domSel.anchorNode.parentElement;
+  const chip = anchorEl?.closest("a[data-link-chip]");
+  if (!chip || !anchorIn(view, chip)) return;
+
+  const parent = chip.parentNode;
+  if (!parent) return;
+
+  const atEnd =
+    (domSel.anchorNode === chip && domSel.anchorOffset === chip.childNodes.length) ||
+    (domSel.anchorNode.nodeType === Node.TEXT_NODE &&
+      domSel.anchorOffset === (domSel.anchorNode.nodeValue?.length ?? 0) &&
+      isLastTextIn(domSel.anchorNode, chip));
+  if (atEnd) {
+    if (chip.nextSibling?.nodeType === Node.TEXT_NODE) {
+      domSel.collapse(chip.nextSibling, 0);
+    } else {
+      const idx = Array.prototype.indexOf.call(parent.childNodes, chip);
+      if (idx >= 0) domSel.collapse(parent, idx + 1);
+    }
+    return;
+  }
+
+  const atStart =
+    (domSel.anchorNode === chip && domSel.anchorOffset === 0) ||
+    (domSel.anchorNode.nodeType === Node.TEXT_NODE &&
+      domSel.anchorOffset === 0 &&
+      isFirstTextIn(domSel.anchorNode, chip));
+  if (atStart) {
+    if (chip.previousSibling?.nodeType === Node.TEXT_NODE) {
+      domSel.collapse(chip.previousSibling, chip.previousSibling.nodeValue?.length ?? 0);
+    } else {
+      const idx = Array.prototype.indexOf.call(parent.childNodes, chip);
+      if (idx >= 0) domSel.collapse(parent, idx);
+    }
+  }
+}
+
+function isFirstTextIn(node: Node, container: Node): boolean {
+  let current: Node | null = node;
+  while (current && current !== container) {
+    if (current.previousSibling) return false;
+    current = current.parentNode;
+  }
+  return current === container;
+}
+
+function isLastTextIn(node: Node, container: Node): boolean {
+  let current: Node | null = node;
+  while (current && current !== container) {
+    if (current.nextSibling) return false;
+    current = current.parentNode;
+  }
+  return current === container;
 }
 
 function snapOutOfLink(

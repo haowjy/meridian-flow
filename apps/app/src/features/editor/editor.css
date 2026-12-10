@@ -454,8 +454,39 @@
   border-radius: var(--radius-sm);
 }
 
-/* Keep link chips on their own opaque paper surface and edge above comment highlights. */
-.meridian-editor
+/* Omit inline icons inside prose reference pills so sentences read smoothly; kind icons remain in the References panel, hover preview, and picker. */
+.meridian-editor .ProseMirror [data-link-chip]::before {
+  display: none;
+}
+
+/* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
+  display: inline;
+  padding: 0;
+  margin-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: inherit;
+  cursor: text;
+}
+
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
+  display: none;
+}
+
+/* Clean prose / view mode: hide passage comment highlights. */
+.meridian-editor-shell[data-hide-comments="true"]
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
+  background-color: transparent;
+}
+
+/* Keep link chips on their own opaque paper surface and edge above comment highlights
+   only while both internal chips and comment highlights are visible. */
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
   [data-link-chip] {
@@ -463,14 +494,14 @@
   box-shadow: 0 2px 0 0 color-mix(in oklch, var(--color-comment-bg-active) 65%, transparent);
 }
 
-.meridian-editor
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
   [data-link-chip="filled"]:not([data-link-upload="failed"]) {
   border-color: var(--color-border-subtle);
 }
 
-.meridian-editor
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(
     span[data-comment-id][data-comment-state="open"]:is(
@@ -483,14 +514,14 @@
   box-shadow: 0 2px 0 0 var(--color-comment-bg-active);
 }
 
-.meridian-editor
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
   [data-link-chip="dashed"] {
   background-color: var(--color-paper);
 }
 
-.meridian-editor
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
   :is([data-link-chip][role="link"], [data-link-chip][aria-haspopup="menu"], a[data-link-chip]):not(
@@ -499,7 +530,7 @@
   background-color: color-mix(in oklab, var(--color-foreground) 10%, var(--color-paper));
 }
 
-.meridian-editor
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
   :is(
@@ -510,7 +541,7 @@
   background-color: color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper));
 }
 
-.meridian-editor
+.meridian-editor-shell:not([data-hide-internal-links="true"]):not([data-hide-comments="true"])
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
   :is(

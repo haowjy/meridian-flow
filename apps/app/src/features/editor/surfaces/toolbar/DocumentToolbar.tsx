@@ -11,6 +11,8 @@ import {
   ChevronDown,
   Code,
   Ellipsis,
+  Eye,
+  EyeOff,
   Heading,
   ImageUp,
   Italic,
@@ -42,6 +44,7 @@ import {
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "@/features/editor/chrome";
+import type { EditorViewMode } from "@/features/editor/comments/useCommentMarginState";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
 import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
@@ -70,6 +73,8 @@ export type DocumentToolbarProps = {
   schemaType?: TrackedSchemaType;
   onUploadFigure?: () => void;
   uploadAvailable?: boolean;
+  viewMode?: EditorViewMode;
+  onViewModeChange?: (mode: EditorViewMode) => void;
 };
 
 const TOOLBAR_CONTROL_IDS: readonly ToolbarControlId[] = [
@@ -126,6 +131,8 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   schemaType = "document",
   onUploadFigure,
   uploadAvailable = true,
+  viewMode,
+  onViewModeChange,
 }: DocumentToolbarProps) {
   useLingui();
   const selectToolbarState = useCallback(
@@ -153,7 +160,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     if (editor && !editor.isDestroyed) command(editor);
   };
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const viewPickerRef = useRef<HTMLSpanElement | null>(null);
   const dividerRef = useRef<HTMLSpanElement | null>(null);
   const moreProbeRef = useRef<HTMLSpanElement | null>(null);
   const slotRefs = useRef(new Map<ToolbarControlId, HTMLSpanElement>());
@@ -161,16 +170,19 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   const [moreOpen, setMoreOpen] = useState(false);
 
   const measure = useCallback(() => {
+    const container = containerRef.current;
     const root = rootRef.current;
     const divider = dividerRef.current;
     const probe = moreProbeRef.current;
-    if (!root || !divider || !probe || root.clientWidth <= 0) return;
+    if (!container || !root || !divider || !probe || container.clientWidth <= 0) return;
     const gap = Number.parseFloat(getComputedStyle(root).columnGap) || 0;
+    const viewWidth = viewPickerRef.current?.getBoundingClientRect().width ?? 0;
+    const available = Math.max(0, container.clientWidth - (viewWidth > 0 ? viewWidth + gap : 0));
     const controlWidths = TOOLBAR_CONTROL_IDS.map(
       (id) => slotRefs.current.get(id)?.getBoundingClientRect().width ?? 0,
     );
     const next = computeVisibleCount({
-      available: root.clientWidth,
+      available,
       gap,
       dividerWidth: divider.getBoundingClientRect().width,
       moreWidth: probe.getBoundingClientRect().width,
@@ -183,8 +195,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
-    if (rootRef.current) observer.observe(rootRef.current);
+    if (containerRef.current) observer.observe(containerRef.current);
     if (moreProbeRef.current) observer.observe(moreProbeRef.current);
+    if (viewPickerRef.current) observer.observe(viewPickerRef.current);
     return () => observer.disconnect();
   }, [measure]);
 
@@ -494,12 +507,13 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   return (
     <TooltipProvider delayDuration={400}>
       <div
+        ref={containerRef}
         className="flex min-w-0 flex-1 items-center gap-1"
         role="toolbar"
         aria-label={t`Editor formatting toolbar`}
       >
-        {/* Formatting controls overflow into More; the comment controls after them always stay. */}
-        <div ref={rootRef} className="relative flex min-w-0 flex-1 items-center gap-1">
+        {/* Formatting controls overflow into More; View sits right beside them and never enters More. */}
+        <div ref={rootRef} className="relative flex min-w-0 items-center gap-1">
           {TOOLBAR_CONTROL_IDS.map((id, index) => {
             const hidden = index >= visibleCount;
             return (
@@ -550,10 +564,118 @@ export const DocumentToolbar = memo(function DocumentToolbar({
             </Button>
           </span>
         </div>
+        {viewMode && onViewModeChange ? (
+          <span ref={viewPickerRef} className="inline-flex shrink-0">
+            <ToolbarViewModePicker
+              editor={editor}
+              viewMode={viewMode}
+              onViewModeChange={onViewModeChange}
+            />
+          </span>
+        ) : null}
       </div>
     </TooltipProvider>
   );
 });
+
+function ToolbarViewModePicker({
+  editor,
+  viewMode,
+  onViewModeChange,
+}: {
+  editor: Editor | null;
+  viewMode: EditorViewMode;
+  onViewModeChange: (mode: EditorViewMode) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const label = viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
+  const tooltip =
+    viewMode === "clean"
+      ? t`View: Clean prose. Plain reader text; web links stay visible.`
+      : viewMode === "review"
+        ? t`View: Review. Comments without references.`
+        : t`View: Writing. Shows references and comments.`;
+
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+      <EditorMenu
+        editor={editor}
+        id="toolbar-view-mode"
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        className="w-60"
+        trigger={<ViewModeTrigger viewMode={viewMode} label={label} tooltip={tooltip} />}
+      >
+        <EditorMenuRadioGroup
+          value={viewMode}
+          onValueChange={(value) => onViewModeChange(value as EditorViewMode)}
+        >
+          <EditorMenuRadioItem value="writing" className="items-start py-1.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">{t`Writing`}</span>
+              <span className="text-[11px] leading-snug text-muted-foreground">
+                {t`Shows references and comments`}
+              </span>
+            </div>
+          </EditorMenuRadioItem>
+          <EditorMenuRadioItem value="review" className="items-start py-1.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">{t`Review`}</span>
+              <span className="text-[11px] leading-snug text-muted-foreground">
+                {t`Comments without references`}
+              </span>
+            </div>
+          </EditorMenuRadioItem>
+          <EditorMenuRadioItem value="clean" className="items-start py-1.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">{t`Clean prose`}</span>
+              <span className="text-[11px] leading-snug text-muted-foreground">
+                {t`Plain reader text; web links stay visible`}
+              </span>
+            </div>
+          </EditorMenuRadioItem>
+        </EditorMenuRadioGroup>
+      </EditorMenu>
+    </div>
+  );
+}
+
+function ViewModeTrigger({
+  viewMode,
+  label,
+  tooltip,
+  ...rest
+}: ComponentProps<"button"> & {
+  viewMode: EditorViewMode;
+  label: string;
+  tooltip: string;
+}) {
+  return (
+    <ToolbarControlTooltip label={tooltip}>
+      <Button
+        {...rest}
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={tooltip}
+        className={cn(
+          "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+          viewMode !== "writing" && "font-medium text-foreground",
+        )}
+      >
+        {viewMode === "clean" ? (
+          <EyeOff className="size-3.5" aria-hidden />
+        ) : (
+          <Eye className="size-3.5" aria-hidden />
+        )}
+        <span className="hidden @xl:inline">{label}</span>
+        <ChevronDown className="size-3 opacity-60" aria-hidden />
+      </Button>
+    </ToolbarControlTooltip>
+  );
+}
 
 function ToolbarControl({
   id,

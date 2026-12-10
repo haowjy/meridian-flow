@@ -5,7 +5,6 @@ import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useOptionalPresentedDocuments } from "@/client/account/account-context";
-import { mainTabKey } from "@/client/project-shell/main-tabs";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import type { MountedPlace } from "@/client/project-shell/presented-documents";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
@@ -275,12 +274,7 @@ function DesktopDocumentChrome({
     <>
       {place === "main" && openRoute ? (
         <DocumentToolbarLeadingPortal>
-          <TabHistoryButtons
-            projectId={projectId}
-            open={openRoute}
-            mainKey={mainTabKey({ kind: "document", document })}
-            active={onScreen}
-          />
+          <TabHistoryButtons projectId={projectId} open={openRoute} active={onScreen} />
         </DocumentToolbarLeadingPortal>
       ) : place === "side" ? (
         <DocumentToolbarLeadingPortal>

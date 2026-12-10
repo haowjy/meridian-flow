@@ -1,7 +1,7 @@
 import type { ReactNode, Ref, UIEventHandler } from "react";
 
 import { cn } from "@/lib/utils";
-import { type CommentMarginState, editorColumnChrome } from "./editor-column";
+import { editorColumnChrome } from "./editor-column";
 
 export type EditorSurfaceFrameProps = {
   notices?: ReactNode;
@@ -10,9 +10,8 @@ export type EditorSurfaceFrameProps = {
   toolbarHeld?: ReactNode;
   toolbarTone?: "default" | "review" | null;
   toolbarTrailing?: ReactNode;
-  commentMargin?: CommentMarginState;
+  commentMargin?: boolean;
   children: ReactNode;
-  textCursor?: boolean;
   scrollClassName?: string;
   scrollRef?: Ref<HTMLDivElement>;
   onScroll?: UIEventHandler<HTMLDivElement>;
@@ -25,9 +24,8 @@ export function EditorSurfaceFrame({
   toolbarHeld,
   toolbarTone,
   toolbarTrailing,
-  commentMargin = "none",
+  commentMargin = false,
   children,
-  textCursor,
   scrollClassName,
   scrollRef,
   onScroll,
@@ -67,10 +65,9 @@ export function EditorSurfaceFrame({
       ) : null}
       <div
         ref={scrollRef}
-        data-comments-margin={commentMargin !== "none" ? commentMargin : undefined}
+        data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
-          textCursor && "cursor-text",
           scrollClassName,
         )}
         data-stable-layout-scroll

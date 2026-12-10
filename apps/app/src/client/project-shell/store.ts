@@ -12,15 +12,15 @@ export type ShownDocument = {
   changeId?: string;
 };
 
-const MAX_SIDE_DOCUMENT_HISTORY = 50;
+const MAX_DOCUMENT_HISTORY = 50;
 
-export type SideDocumentHistory = Readonly<{
+export type DocumentHistory = Readonly<{
   entries: readonly ShownDocument[];
   index: number;
   showing: boolean;
 }>;
 
-const EMPTY_SIDE_HISTORY: SideDocumentHistory = { entries: [], index: -1, showing: false };
+const EMPTY_DOCUMENT_HISTORY: DocumentHistory = { entries: [], index: -1, showing: false };
 
 function parseShownDocument(value: unknown): ShownDocument | undefined {
   if (!isRecord(value) || typeof value.documentId !== "string" || !value.documentId)
@@ -37,7 +37,7 @@ function parseShownDocument(value: unknown): ShownDocument | undefined {
   };
 }
 
-function parseSideDocumentHistory(value: unknown): SideDocumentHistory | undefined {
+function parseDocumentHistory(value: unknown): DocumentHistory | undefined {
   if (!isRecord(value) || !Array.isArray(value.entries)) return undefined;
   const entries: ShownDocument[] = [];
   for (const raw of value.entries) {
@@ -45,10 +45,10 @@ function parseSideDocumentHistory(value: unknown): SideDocumentHistory | undefin
     if (parsed) entries.push(parsed);
   }
   const trimmed =
-    entries.length > MAX_SIDE_DOCUMENT_HISTORY
-      ? entries.slice(entries.length - MAX_SIDE_DOCUMENT_HISTORY)
+    entries.length > MAX_DOCUMENT_HISTORY
+      ? entries.slice(entries.length - MAX_DOCUMENT_HISTORY)
       : entries;
-  if (trimmed.length === 0) return EMPTY_SIDE_HISTORY;
+  if (trimmed.length === 0) return EMPTY_DOCUMENT_HISTORY;
   const rawIndex =
     typeof value.index === "number" && Number.isInteger(value.index) ? value.index : -1;
   const offset = entries.length - trimmed.length;
@@ -57,8 +57,8 @@ function parseSideDocumentHistory(value: unknown): SideDocumentHistory | undefin
   return { entries: trimmed, index, showing };
 }
 
-function sideDocumentHistoryRecord(accountId: string, projectId: string) {
-  return browserRecord<SideDocumentHistory>(
+function documentHistoryRecord(accountId: string, projectId: string) {
+  return browserRecord<DocumentHistory>(
     "session",
     {
       key: `meridian:side-document-history:v1:${accountId}:${projectId}`,
@@ -66,11 +66,11 @@ function sideDocumentHistoryRecord(accountId: string, projectId: string) {
       accountId,
       scope: projectId,
     },
-    parseSideDocumentHistory,
+    parseDocumentHistory,
   );
 }
 
-function sideDocumentSeedRecord(accountId: string, projectId: string) {
+function documentSeedRecord(accountId: string, projectId: string) {
   return browserRecord<ShownDocument>(
     "local",
     {
@@ -83,9 +83,9 @@ function sideDocumentSeedRecord(accountId: string, projectId: string) {
   );
 }
 
-const sideDocumentHistoryCache = new Map<string, SideDocumentHistory>();
+const documentHistoryCache = new Map<string, DocumentHistory>();
 
-function currentDocumentOf(history: SideDocumentHistory): ShownDocument | null {
+function currentDocumentOf(history: DocumentHistory): ShownDocument | null {
   return history.showing && history.index >= 0 ? (history.entries[history.index] ?? null) : null;
 }
 
@@ -100,37 +100,33 @@ function sameShownDocument(a: ShownDocument | null, b: ShownDocument | null): bo
   );
 }
 
-function readSideDocumentHistory(accountId: string, projectId: string): SideDocumentHistory {
+function readDocumentHistory(accountId: string, projectId: string): DocumentHistory {
   const key = recordKey(accountId, projectId);
-  const cached = sideDocumentHistoryCache.get(key);
+  const cached = documentHistoryCache.get(key);
   if (cached) return cached;
-  const stored = sideDocumentHistoryRecord(accountId, projectId).read();
+  const stored = documentHistoryRecord(accountId, projectId).read();
   if (stored) {
-    sideDocumentHistoryCache.set(key, stored);
+    documentHistoryCache.set(key, stored);
     return stored;
   }
-  const seeded = sideDocumentSeedRecord(accountId, projectId).read() ?? null;
-  const initial: SideDocumentHistory = seeded
+  const seeded = documentSeedRecord(accountId, projectId).read() ?? null;
+  const initial: DocumentHistory = seeded
     ? { entries: [seeded], index: 0, showing: true }
-    : EMPTY_SIDE_HISTORY;
-  sideDocumentHistoryCache.set(key, initial);
+    : EMPTY_DOCUMENT_HISTORY;
+  documentHistoryCache.set(key, initial);
   return initial;
 }
 
-function writeSideDocumentHistory(
-  accountId: string,
-  projectId: string,
-  next: SideDocumentHistory,
-): void {
+function writeDocumentHistory(accountId: string, projectId: string, next: DocumentHistory): void {
   const key = recordKey(accountId, projectId);
-  sideDocumentHistoryCache.set(key, next);
-  // Forward stays in memory only (matching main tabs); Back survives reload.
-  const persisted: SideDocumentHistory | undefined =
+  documentHistoryCache.set(key, next);
+  // Forward stays in memory only; Back survives reload.
+  const persisted: DocumentHistory | undefined =
     next.entries.length > 0 && next.index >= 0
       ? { entries: next.entries.slice(0, next.index + 1), index: next.index, showing: next.showing }
       : undefined;
-  sideDocumentHistoryRecord(accountId, projectId).write(persisted);
-  sideDocumentSeedRecord(accountId, projectId).write(currentDocumentOf(next) ?? undefined);
+  documentHistoryRecord(accountId, projectId).write(persisted);
+  documentSeedRecord(accountId, projectId).write(currentDocumentOf(next) ?? undefined);
   notify(accountId, projectId);
 }
 
@@ -214,48 +210,19 @@ export function writeShownWorkDraft(
   notify(accountId, projectId);
 }
 
-export function resetSideDocument(
-  accountId: string,
-  projectId: string,
-  document: ShownDocument | null,
-): void {
-  const state = readSideDocumentHistory(accountId, projectId);
-  if (!document) {
-    if (state.entries.length === 0 && !state.showing) return;
-    writeSideDocumentHistory(accountId, projectId, EMPTY_SIDE_HISTORY);
-    return;
-  }
-  const current = currentDocumentOf(state);
-  if (current && current.documentId === document.documentId) {
-    if (sameShownDocument(current, document)) return;
-    const entries = state.entries.map((entry, i) => (i === state.index ? document : entry));
-    writeSideDocumentHistory(accountId, projectId, {
-      entries,
-      index: state.index,
-      showing: true,
-    });
-    return;
-  }
-  writeSideDocumentHistory(accountId, projectId, {
-    entries: [document],
-    index: 0,
-    showing: true,
-  });
-}
-
-export function navigateSideDocument(
+export function navigateDocument(
   accountId: string,
   projectId: string,
   document: ShownDocument,
 ): void {
-  const state = readSideDocumentHistory(accountId, projectId);
+  const state = readDocumentHistory(accountId, projectId);
   const at = state.index >= 0 ? (state.entries[state.index] ?? null) : null;
   if (at && at.documentId === document.documentId) {
     if (state.showing && sameShownDocument(at, document)) return;
     const entries = sameShownDocument(at, document)
       ? state.entries
       : state.entries.map((entry, i) => (i === state.index ? document : entry));
-    writeSideDocumentHistory(accountId, projectId, {
+    writeDocumentHistory(accountId, projectId, {
       entries,
       index: state.index,
       showing: true,
@@ -265,10 +232,10 @@ export function navigateSideDocument(
   const kept = state.index >= 0 ? state.entries.slice(0, state.index + 1) : [];
   const appended = [...kept, document];
   const entries =
-    appended.length > MAX_SIDE_DOCUMENT_HISTORY
-      ? appended.slice(appended.length - MAX_SIDE_DOCUMENT_HISTORY)
+    appended.length > MAX_DOCUMENT_HISTORY
+      ? appended.slice(appended.length - MAX_DOCUMENT_HISTORY)
       : appended;
-  writeSideDocumentHistory(accountId, projectId, {
+  writeDocumentHistory(accountId, projectId, {
     entries,
     index: entries.length - 1,
     showing: true,
@@ -276,33 +243,37 @@ export function navigateSideDocument(
 }
 
 export function hideSideDocument(accountId: string, projectId: string): void {
-  const state = readSideDocumentHistory(accountId, projectId);
+  const state = readDocumentHistory(accountId, projectId);
   if (!state.showing) return;
-  writeSideDocumentHistory(accountId, projectId, {
+  writeDocumentHistory(accountId, projectId, {
     entries: state.entries,
     index: state.index,
     showing: false,
   });
 }
 
-export function goBackSideDocument(accountId: string, projectId: string): void {
-  const state = readSideDocumentHistory(accountId, projectId);
-  if (!state.showing || state.index <= 0) return;
-  writeSideDocumentHistory(accountId, projectId, {
+export function goBackDocument(accountId: string, projectId: string): ShownDocument | null {
+  const state = readDocumentHistory(accountId, projectId);
+  if (!state.showing || state.index <= 0) return null;
+  const nextIndex = state.index - 1;
+  writeDocumentHistory(accountId, projectId, {
     entries: state.entries,
-    index: state.index - 1,
+    index: nextIndex,
     showing: true,
   });
+  return state.entries[nextIndex] ?? null;
 }
 
-export function goForwardSideDocument(accountId: string, projectId: string): void {
-  const state = readSideDocumentHistory(accountId, projectId);
-  if (!state.showing || state.index < 0 || state.index >= state.entries.length - 1) return;
-  writeSideDocumentHistory(accountId, projectId, {
+export function goForwardDocument(accountId: string, projectId: string): ShownDocument | null {
+  const state = readDocumentHistory(accountId, projectId);
+  if (!state.showing || state.index < 0 || state.index >= state.entries.length - 1) return null;
+  const nextIndex = state.index + 1;
+  writeDocumentHistory(accountId, projectId, {
     entries: state.entries,
-    index: state.index + 1,
+    index: nextIndex,
     showing: true,
   });
+  return state.entries[nextIndex] ?? null;
 }
 
 export function readLastShownChat(accountId: string, projectId: string): string | null {
@@ -357,19 +328,19 @@ export function useShownWorkDraft(accountId: string, projectId: string): ShownWo
 export function useLastShownDocument(accountId: string, projectId: string): ShownDocument | null {
   return useSyncExternalStore(
     (listener) => subscribe(accountId, projectId, listener),
-    () => currentDocumentOf(readSideDocumentHistory(accountId, projectId)),
+    () => currentDocumentOf(readDocumentHistory(accountId, projectId)),
     () => null,
   );
 }
 
-export function useSideDocumentHistory(
+export function useDocumentHistory(
   accountId: string,
   projectId: string,
 ): { canGoBack: boolean; canGoForward: boolean } {
   const history = useSyncExternalStore(
     (listener) => subscribe(accountId, projectId, listener),
-    () => readSideDocumentHistory(accountId, projectId),
-    () => EMPTY_SIDE_HISTORY,
+    () => readDocumentHistory(accountId, projectId),
+    () => EMPTY_DOCUMENT_HISTORY,
   );
   return {
     canGoBack: history.showing && history.index > 0,

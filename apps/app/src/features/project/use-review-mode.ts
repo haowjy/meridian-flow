@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { navigateSideDocument, useLastShownDocument } from "@/client/project-shell/store";
+import { navigateDocument, useLastShownDocument } from "@/client/project-shell/store";
 import type { ReviewMode } from "@/features/draft-review/review-mode";
 import { useOptionalPanePlace } from "./pane-place";
 import type { MainReviewControls } from "./routing/main-review";
@@ -58,7 +58,7 @@ export function useHostReviewMode(
     };
     if (controls) return { ...base, ...controls, retarget: controls.retarget };
     const write = (next: { review?: string; changeId?: string }) =>
-      navigateSideDocument(accountId, projectId, {
+      navigateDocument(accountId, projectId, {
         documentId,
         ...(slot?.workId ? { workId: slot.workId } : {}),
         ...next,

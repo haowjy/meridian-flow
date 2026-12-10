@@ -1,4 +1,4 @@
-import { plural, t } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
 import {
@@ -10,27 +10,25 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ComposerDraftSnapshot } from "@/client/chat-submissions/composer-document";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { CommentComposer } from "@/components/comments/CommentComposer";
 import { getCommentDisplay, innermostCommentAt } from "@/core/editor/comments";
 import { cn } from "@/lib/utils";
 import { useChromeLayer } from "../chrome";
-import {
-  COMMENT_FOLDED_MARKER_GAP,
-  COMMENT_FOLDED_MARKER_WIDTH,
-  type CommentMarginState,
-  commentColumnMetrics,
-} from "../editor-column";
+import { CommentComposer, type CommentComposerHandle } from "./CommentComposer";
 import { CommentThreadCard } from "./CommentThreadCard";
-import { type NewCommentDraft, updateNewCommentDraftBody } from "./comment-drafts";
+import {
+  commentDraftScopeKey,
+  type NewCommentDraft,
+  settleNewCommentDraft,
+  updateNewCommentDraft,
+} from "./comment-drafts";
 import type { CapturedCommentSelection } from "./selection-range";
 import { COMMENT_ANCHOR, useCommentAnchors } from "./useCommentAnchors";
 
 const CARD_VERTICAL_GAP = 10;
 const ESTIMATED_CARD_HEIGHT = 128;
-const MARKER_HEIGHT = 22;
-const MARKER_VERTICAL_GAP = 6;
 const COMPOSER_WIDTH = 288;
 const NEW_COMMENT_ID = "new-comment";
 
@@ -43,7 +41,7 @@ type EditorCommentsLayerProps = {
   scope: CommentScope;
   onDeleted: (receipt: RemoveCommentResult) => void;
   comments: readonly WritingCommentThread[];
-  marginState: CommentMarginState;
+  marginOpen: boolean;
   onUnfoldMargin: () => void;
   canComment: boolean;
   composer: NewCommentDraft | null;
@@ -56,7 +54,7 @@ export function EditorCommentsLayer({
   scope,
   onDeleted,
   comments,
-  marginState,
+  marginOpen,
   onUnfoldMargin,
   canComment,
   composer,
@@ -76,11 +74,14 @@ export function EditorCommentsLayer({
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
   const layerRef = useRef<HTMLElement>(null);
   const pendingScrollIdRef = useRef<string | null>(null);
-  const { containerWidth, proseRight, gutterRight, anchors } = useCommentAnchors(
-    editor,
-    scrollRef,
-    marginState,
-  );
+  const {
+    containerWidth,
+    proseRight,
+    gutterRight,
+    left: marginLeft,
+    width: cardWidth,
+    anchors,
+  } = useCommentAnchors(editor, scrollRef, marginOpen);
 
   const commentById = useMemo(
     () => new Map(comments.map((item) => [item.commentDocumentId, item])),
@@ -95,13 +96,13 @@ export function EditorCommentsLayer({
     return display?.registerClickHandler((commentId) => {
       if (commentById.get(commentId)?.status !== "open") return;
       display.setActiveCommentId(commentId);
-      if (marginState === "open") {
+      if (marginOpen) {
         layerRef.current
           ?.querySelector(`[data-margin-comment="${CSS.escape(commentId)}"]`)
           ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
       }
     });
-  }, [display, commentById, marginState]);
+  }, [display, commentById, marginOpen]);
 
   useEffect(() => {
     if (!display) return;
@@ -160,8 +161,7 @@ export function EditorCommentsLayer({
     [marginAnchors, composerCoords],
   );
 
-  const showOpenMargin = marginState === "open" && proseRight > 0;
-  const showFoldedMargin = marginState === "folded" && proseRight > 0;
+  const showOpenMargin = marginOpen && proseRight > 0;
 
   // Scroll a newly opened card into view once the open margin renders it.
   useEffect(() => {
@@ -200,23 +200,6 @@ export function EditorCommentsLayer({
     }
     return () => observer.disconnect();
   }, [showOpenMargin, marginCardIds]);
-
-  const {
-    gap: columnGap,
-    width: cardWidth,
-    rightPad,
-  } = commentColumnMetrics(containerWidth, gutterRight);
-  const marginLeft =
-    containerWidth > 0
-      ? Math.min(gutterRight + columnGap, Math.max(0, containerWidth - cardWidth - rightPad))
-      : gutterRight + columnGap;
-  const markerLeft =
-    containerWidth > 0
-      ? Math.min(
-          gutterRight + COMMENT_FOLDED_MARKER_GAP,
-          Math.max(0, containerWidth - COMMENT_FOLDED_MARKER_WIDTH - 6),
-        )
-      : gutterRight + COMMENT_FOLDED_MARKER_GAP;
 
   let nextTop = 16;
   let composerTop = 0;
@@ -324,44 +307,6 @@ export function EditorCommentsLayer({
           ))
         : null}
 
-      {showFoldedMargin
-        ? marginAnchors.map(({ id: commentId, top: anchorTop }) => {
-            const item = commentById.get(commentId);
-            if (!item) return null;
-            const top = Math.max(anchorTop, nextTop);
-            nextTop = top + MARKER_HEIGHT + MARKER_VERTICAL_GAP;
-            const messageCount = 1 + item.replies.length;
-            const isActive = activeCommentId === commentId || hoveredCommentId === commentId;
-            return (
-              <button
-                key={commentId}
-                type="button"
-                data-margin-marker={commentId}
-                aria-label={plural(messageCount, {
-                  one: "# comment on this passage",
-                  other: "# comments on this passage",
-                })}
-                style={{ top, left: markerLeft }}
-                onClick={() => {
-                  pendingScrollIdRef.current = commentId;
-                  display?.setActiveCommentId(commentId);
-                  onUnfoldMargin();
-                }}
-                onMouseEnter={() => display?.setHoveredCommentId(commentId)}
-                onMouseLeave={() => display?.setHoveredCommentId(null)}
-                className={cn(
-                  "pointer-events-auto absolute inline-flex h-[22px] min-w-[24px] cursor-pointer items-center justify-center rounded-full border bg-card px-1.5 text-[11px] font-medium tabular-nums shadow-raise transition-[top,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-focus",
-                  isActive
-                    ? "border-foreground/25 text-foreground shadow-float"
-                    : "border-border-subtle text-muted-foreground hover:border-border hover:text-foreground",
-                )}
-              >
-                {messageCount}
-              </button>
-            );
-          })
-        : null}
-
       {/* One mount for the new-comment box in both margin states, so folding never drops a draft. */}
       {composer && composerCoords ? (
         <div
@@ -412,31 +357,33 @@ function NewCommentCard({
   onDismiss: () => void;
   onDone: (commentId: string) => void;
 }) {
-  const { body, selection } = draft;
+  const { draft: commentDraft, selection } = draft;
   const addMutation = useAddComment(scope);
-  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [focused, setFocused] = useState(() => !body);
+  const composerRef = useRef<CommentComposerHandle | null>(null);
+  const [focused, setFocused] = useState(() => !commentDraft);
   // While focused, an open layer keeps the right-click menu closing behind this box from handing the caret
-  // back to the prose. Closed once blurred, so Escape elsewhere doesn't discard a kept draft.
+  // back to the prose. `dismissal: "self"` lets the comment composer's own Escape chain run first
+  // (closing an open `@` menu before closing or blurring the box).
   useChromeLayer(editor, {
     id: "comment-composer",
     open: focused,
+    dismissal: "self",
     close: () => {
-      if (!body.trim()) onClose();
-      else textareaRef.current?.blur();
+      if (!commentDraft) onClose();
+      else composerRef.current?.blur();
     },
   });
 
-  const submit = async () => {
-    const trimmed = body.trim();
-    if (!trimmed || addMutation.isPending) return;
+  const submit = async (body: string, submitted: ComposerDraftSnapshot): Promise<void> => {
     try {
       const result = await addMutation.mutateAsync({
-        body: trimmed,
+        body,
         ...(selection.range ? { range: selection.range } : {}),
         ...(selection.passage ? { passage: selection.passage } : {}),
       });
-      onDone(result.comment.commentDocumentId);
+      if (settleNewCommentDraft(scope, submitted)) {
+        onDone(result.comment.commentDocumentId);
+      }
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,
@@ -453,9 +400,10 @@ function NewCommentCard({
       className="rounded-lg border border-border-subtle bg-card py-1.5 pr-1.5 pl-3 shadow-float"
     >
       <CommentComposer
-        ref={textareaRef}
-        value={body}
-        onChange={(next) => updateNewCommentDraftBody(scope, next)}
+        key={commentDraftScopeKey(scope)}
+        ref={composerRef}
+        draft={commentDraft}
+        onDraftChange={(next) => updateNewCommentDraft(scope, next)}
         onSubmit={submit}
         onCloseEmpty={onClose}
         onDismissEmpty={onDismiss}
@@ -464,7 +412,7 @@ function NewCommentCard({
         placeholder={t`Add a comment…`}
         submitLabel={t`Comment`}
         disabled={addMutation.isPending}
-        autoFocus={!body}
+        autoFocus={!commentDraft}
         className="gap-1"
       />
     </div>

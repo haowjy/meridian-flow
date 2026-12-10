@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
+import { useQueryClient } from "@tanstack/react-query";
 import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import {
@@ -28,7 +29,7 @@ import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/doc
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { getLinkSurface, isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
@@ -49,6 +50,7 @@ import {
   EditorCommentsLayer,
   useEditorComments,
 } from "./comments";
+import { CommentSurfaceProvider } from "./comments/CommentSurfaceProvider";
 import {
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
@@ -58,21 +60,19 @@ import {
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import {
-  type CommentMarginState,
-  editorColumnChrome,
-  editorColumnFill,
-  editorProseClass,
-} from "./editor-column";
+import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
+import { EditorReferencesPanel } from "./references/EditorReferencesPanel";
+import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
 import { SchemaNotices } from "./SchemaNotices";
 import { SyncStatus } from "./SyncStatus";
 import { FileDropRuntime } from "./surfaces/files";
 import { ImageIngressRuntime } from "./surfaces/images";
 import { ProjectLinkRuntime } from "./surfaces/link";
+import { prefetchDocumentPreviewRead } from "./surfaces/link/DocumentPreviewContent";
 import { documentSlashCatalog } from "./surfaces/slash";
 import { DocumentToolbar } from "./surfaces/toolbar";
 import { WordCount } from "./WordCount";
@@ -237,11 +237,12 @@ function ActiveSessionEditorView({
   const scope = useMemo<EditorScope>(
     () => ({
       projectId: projectId ?? null,
+      documentId,
       workId: linkWorkId,
       rootThreadId: linkRootThreadId,
       draftId,
     }),
-    [projectId, linkWorkId, linkRootThreadId, draftId],
+    [projectId, documentId, linkWorkId, linkRootThreadId, draftId],
   );
 
   // A fence has to withdraw the catalog, not just the surface's editability:
@@ -253,7 +254,7 @@ function ActiveSessionEditorView({
   }, [effectiveEditable, identity.schemaType]);
 
   const linkableDocuments = useLinkableDocuments(
-    active ? scope : { projectId: null, workId: null },
+    active ? scope : { projectId: null, documentId: null, workId: null },
   );
   const indexedHolderUri = useMemo(
     () =>
@@ -437,6 +438,13 @@ function ActiveSessionEditorView({
       snapshot.status === "detached" ||
       snapshot.status === "offline");
 
+  const chapterReferences = useChapterReferences(
+    editor,
+    active && identity.schemaType === "document",
+  );
+  const hasReferencesSurface =
+    identity.schemaType === "document" && chapterReferences.counts.all > 0;
+
   const editorComments = useEditorComments({
     editor,
     scrollRef: scrollContainerRef,
@@ -445,11 +453,23 @@ function ActiveSessionEditorView({
     documentId,
     draftId,
     holderUri,
-    editable: effectiveEditable,
     active,
     roomHydrated,
     schemaType: identity.schemaType,
+    hasReferences: hasReferencesSurface,
   });
+
+  const showInternalLinksInProse = editorComments.viewMode === "writing";
+  const showCommentsInProse = editorComments.commentsVisible;
+  const showCommentsToggle = editorComments.hasCommentSurface && showCommentsInProse;
+  const showReferencesToggle = hasReferencesSurface && showInternalLinksInProse;
+  const showRightColumnBar = Boolean(projectId && (showCommentsToggle || showReferencesToggle));
+
+  useEffect(() => {
+    if (!showInternalLinksInProse && editor && !editor.isDestroyed) {
+      getLinkSurface(editor)?.showHint(null);
+    }
+  }, [editor, showInternalLinksInProse]);
 
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
@@ -466,6 +486,47 @@ function ActiveSessionEditorView({
     [editor],
   );
 
+  const queryClient = useQueryClient();
+  const prefetchReferences = useCallback(() => {
+    if (!projectId) return;
+    let prefetched = 0;
+    for (const item of chapterReferences.references) {
+      if (item.resolution?.state !== "document" || !item.documentId) continue;
+      prefetchDocumentPreviewRead(queryClient, projectId, item.documentId);
+      prefetched += 1;
+      if (prefetched >= 8) break;
+    }
+  }, [chapterReferences.references, projectId, queryClient]);
+
+  const chapterComments =
+    editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
+      <ChapterCommentsSection
+        ref={chapterCommentsRef}
+        scope={editorComments.scope}
+        openChapterComments={editorComments.openChapterComments}
+        resolvedComments={editorComments.resolvedComments}
+        anchoredCommentIds={editorComments.anchoredCommentIds}
+        canComment={editorComments.canComment}
+        onDeleted={editorComments.setDeleted}
+        onSelectAnchoredComment={selectAnchoredComment}
+      />
+    ) : null;
+  const commentsOverlay =
+    editorComments.hasCommentSurface && showCommentsInProse && projectId && editor && active ? (
+      <EditorCommentsLayer
+        editor={editor}
+        scrollRef={scrollContainerRef}
+        scope={editorComments.scope}
+        onDeleted={editorComments.setDeleted}
+        comments={editorComments.comments}
+        marginOpen={editorComments.commentsMarginOpen}
+        onUnfoldMargin={editorComments.unfoldMargin}
+        canComment={editorComments.canComment}
+        composer={editorComments.composer}
+        onCloseComposer={editorComments.closeComposer}
+      />
+    ) : null;
+
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
@@ -474,14 +535,19 @@ function ActiveSessionEditorView({
       draftId={draftId}
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}
+      holderUri={holderUri}
     >
       <EditorCommentActionsProvider value={editorComments.actions}>
-        <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
+        <section
+          className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
+          data-hide-internal-links={!showInternalLinksInProse || undefined}
+          data-hide-comments={!showCommentsInProse || undefined}
+        >
           <EditorCanvas
             editor={editor}
             active={active}
-            commentMargin={editorComments.marginState}
-            hasChapterComments={editorComments.hasChapterCommentsSection}
+            commentMargin={editorComments.rightColumnOpen}
+            hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
             notices={
               <>
                 <SchemaNotices fence={snapshot.schemaFence} />
@@ -497,47 +563,52 @@ function ActiveSessionEditorView({
                   schemaType={identity.schemaType}
                   onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
                   uploadAvailable={Boolean(projectId)}
+                  viewMode={
+                    identity.schemaType === "document" ? editorComments.viewMode : undefined
+                  }
+                  onViewModeChange={
+                    identity.schemaType === "document" ? editorComments.setViewMode : undefined
+                  }
                 />
               ) : undefined
             }
             commentsBar={
-              editorComments.hasCommentSurface && projectId ? (
+              showRightColumnBar ? (
                 <EditorCommentsBar
-                  openCount={editorComments.openCount}
-                  marginState={editorComments.marginState}
-                  onToggleMargin={editorComments.toggleMargin}
+                  showComments={showCommentsToggle}
+                  showReferences={showReferencesToggle}
+                  openCommentCount={editorComments.openCount}
+                  hasPassageComments={editorComments.hasOpenPassageComments}
+                  referenceCount={chapterReferences.counts.all}
+                  rightColumnMode={editorComments.rightColumnMode}
+                  onToggleComments={editorComments.toggleMargin}
+                  onToggleReferences={editorComments.toggleReferences}
+                  onPrefetchReferences={prefetchReferences}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
                 />
               ) : null
             }
-            chapterComments={
-              editorComments.hasChapterCommentsSection && editor ? (
-                <ChapterCommentsSection
-                  ref={chapterCommentsRef}
-                  scope={editorComments.scope}
-                  openChapterComments={editorComments.openChapterComments}
-                  resolvedComments={editorComments.resolvedComments}
-                  anchoredCommentIds={editorComments.anchoredCommentIds}
-                  canComment={editorComments.canComment}
-                  onDeleted={editorComments.setDeleted}
-                  onSelectAnchoredComment={selectAnchoredComment}
+            referencesPanel={
+              editorComments.rightColumnMode === "references" && editor && active ? (
+                <EditorReferencesPanel
+                  editor={editor}
+                  scrollRef={scrollContainerRef}
+                  references={chapterReferences.references}
+                  counts={chapterReferences.counts}
                 />
               ) : null
             }
-            commentsOverlay={
-              editorComments.hasCommentSurface && projectId && editor && active ? (
-                <EditorCommentsLayer
-                  editor={editor}
-                  scrollRef={scrollContainerRef}
-                  scope={editorComments.scope}
-                  onDeleted={editorComments.setDeleted}
-                  comments={editorComments.comments}
-                  marginState={editorComments.marginState}
-                  onUnfoldMargin={editorComments.unfoldMargin}
-                  canComment={editorComments.canComment}
-                  composer={editorComments.composer}
-                  onCloseComposer={editorComments.closeComposer}
-                />
+            comments={
+              chapterComments || commentsOverlay ? (
+                <CommentSurfaceProvider
+                  holderUri={holderUri}
+                  index={linkableDocuments}
+                  referenceCatalog={sharedReferenceCatalog}
+                  active={active && editorComments.hasCommentSurface}
+                >
+                  {chapterComments}
+                  {commentsOverlay}
+                </CommentSurfaceProvider>
               ) : null
             }
             scrollRef={scrollContainerRef}
@@ -603,27 +674,27 @@ export function PendingEditorShell({
 function EditorCanvas({
   editor,
   active,
-  commentMargin = "none",
+  commentMargin = false,
   hasChapterComments = false,
   notices,
   lead,
   toolbar,
   commentsBar,
-  chapterComments,
-  commentsOverlay,
+  referencesPanel,
+  comments,
   scrollRef,
   onScroll,
 }: {
   editor: Editor | null;
   active: boolean;
-  commentMargin?: CommentMarginState;
+  commentMargin?: boolean;
   hasChapterComments?: boolean;
   notices?: ReactNode;
   lead?: ReactNode;
   toolbar?: ReactNode;
   commentsBar?: ReactNode;
-  chapterComments?: ReactNode;
-  commentsOverlay?: ReactNode;
+  referencesPanel?: ReactNode;
+  comments?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
@@ -654,11 +725,11 @@ function EditorCanvas({
         ) : null
       }
       commentMargin={commentMargin}
-      textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
     >
+      {referencesPanel}
       {editor && lead ? (
         <div className={cn(editorColumnChrome, "shrink-0 pt-5")}>{lead}</div>
       ) : null}
@@ -672,8 +743,7 @@ function EditorCanvas({
       ) : (
         <DelayedContentSkeleton />
       )}
-      {chapterComments}
-      {commentsOverlay}
+      {comments}
     </EditorSurfaceFrame>
   );
 }

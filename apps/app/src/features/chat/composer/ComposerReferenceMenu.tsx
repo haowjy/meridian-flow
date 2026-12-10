@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { closeHistory } from "@tiptap/pm/history";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
-import { type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type ComposerReferenceAttrs,
   composerReferenceContent,
@@ -46,7 +46,6 @@ export function ComposerReferenceMenu({
   readRuntime: () => ComposerReferenceRuntime;
 }) {
   const reference = node.attrs.reference as ComposerReferenceAttrs;
-  const trigger = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState<"destination" | "label" | null>(null);
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
@@ -67,7 +66,13 @@ export function ComposerReferenceMenu({
         : { kind: "file", id: reference.documentId },
     name: label,
   });
-  const focus = () => trigger.current?.focus();
+  // Closing the menu or popover puts the caret after the pill, as clicking the pill does, so
+  // Enter sends and typing continues.
+  const focus = () => {
+    const position = getPos();
+    if (position !== undefined && editor.isEditable)
+      editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
+  };
   const replace = (next: ComposerReferenceAttrs | null) => {
     const position = getPos();
     if (
@@ -99,7 +104,6 @@ export function ComposerReferenceMenu({
   const chipElement =
     reference.kind === "folder" ? (
       <button
-        ref={trigger as Ref<HTMLButtonElement>}
         type="button"
         data-composer-reference=""
         {...linkChipAttributes(referenceChip(reference))}
@@ -113,7 +117,6 @@ export function ComposerReferenceMenu({
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span
-        ref={trigger as Ref<HTMLSpanElement>}
         data-composer-reference=""
         {...linkChipAttributes(referenceChip(reference))}
         tabIndex={0}
@@ -139,7 +142,7 @@ export function ComposerReferenceMenu({
       </span>
     );
   return (
-    <NodeViewWrapper as="span" className="inline" contentEditable={false}>
+    <NodeViewWrapper as="span" className="inline-block align-baseline" contentEditable={false}>
       <Popover
         open={editing !== null}
         onOpenChange={(open) => {

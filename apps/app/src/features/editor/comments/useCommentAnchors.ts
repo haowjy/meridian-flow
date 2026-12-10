@@ -1,7 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useLayoutEffect, useState } from "react";
 import { commentRangesInDoc } from "@/core/editor/comments";
-import type { CommentMarginState } from "../editor-column";
+import { measureRightColumn } from "../editor-column";
 
 export const COMMENT_ANCHOR = 'span[data-comment-id][data-comment-state="open"]';
 
@@ -15,12 +15,14 @@ export type CommentAnchorPosition = {
 export function useCommentAnchors(
   editor: Editor,
   scrollRef: RefObject<HTMLDivElement | null>,
-  marginState: CommentMarginState,
+  marginOpen: boolean,
 ) {
   const [geometry, setGeometry] = useState({
     containerWidth: 0,
     proseRight: 0,
     gutterRight: 0,
+    left: 0,
+    width: 0,
     anchors: [] as CommentAnchorPosition[],
   });
 
@@ -32,10 +34,9 @@ export function useCommentAnchors(
 
     function measure() {
       if (!scroll || editor.isDestroyed) return;
-      const { left, top } = scroll.getBoundingClientRect();
-      const x = scroll.scrollLeft - left - scroll.clientLeft;
+      const { left: scrollLeftRect, top } = scroll.getBoundingClientRect();
+      const x = scroll.scrollLeft - scrollLeftRect - scroll.clientLeft;
       const y = scroll.scrollTop - top - scroll.clientTop;
-      const padRight = Number.parseFloat(getComputedStyle(prose).paddingRight) || 0;
       const ranges = commentRangesInDoc(editor.state.doc);
       const seen = new Set<string>();
       const anchors: CommentAnchorPosition[] = [];
@@ -66,16 +67,11 @@ export function useCommentAnchors(
         }
         return leftAnchor.top - rightAnchor.top || leftAnchor.id.localeCompare(rightAnchor.id);
       });
-      const proseRight = prose.getBoundingClientRect().right + x - padRight;
-      let gutterRight = proseRight;
-      for (const control of prose.querySelectorAll(".meridian-review-pair")) {
-        gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right + x);
-      }
-      const containerWidth = scroll.clientWidth;
+      const column = measureRightColumn(scroll, prose);
       setGeometry((prev) =>
-        sameGeometry(prev, containerWidth, proseRight, gutterRight, anchors)
+        sameGeometry(prev, column.containerWidth, column.proseRight, column.gutterRight, anchors)
           ? prev
-          : { containerWidth, proseRight, gutterRight, anchors },
+          : { ...column, anchors },
       );
     }
 
@@ -98,8 +94,8 @@ export function useCommentAnchors(
       if (transaction.docChanged) schedule();
     };
     editor.on("transaction", transaction);
-    // Re-measure when the margin folds or unfolds even if the ProseMirror DOM did not mutate.
-    void marginState;
+    // Re-measure when the margin opens or closes even if the ProseMirror DOM did not mutate.
+    void marginOpen;
     measure();
     return () => {
       editor.off("transaction", transaction);
@@ -107,7 +103,7 @@ export function useCommentAnchors(
       marks.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [editor, scrollRef, marginState]);
+  }, [editor, scrollRef, marginOpen]);
 
   return geometry;
 }
