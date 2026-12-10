@@ -207,6 +207,47 @@ export function parseSubmittedReferences(value: unknown): SubmittedReference[] {
   return [...parsed.values()];
 }
 
+function isSingleLinkDestination(dest: string): boolean {
+  if (!dest) return false;
+  if (dest.startsWith("<") && dest.endsWith(">")) {
+    for (let i = 1; i < dest.length - 1; i++) {
+      if (dest[i] === "\\") {
+        i += 1;
+        continue;
+      }
+      if (dest[i] === "<" || dest[i] === ">" || dest[i] === "\r" || dest[i] === "\n") return false;
+    }
+    return true;
+  }
+  let depth = 0;
+  for (const ch of dest) {
+    if (/\s/.test(ch)) return false;
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+function referenceLabelText(text: string): string {
+  if (!text.startsWith("[") || !text.endsWith(")")) return text;
+  for (let i = 1; i < text.length - 1; i++) {
+    if (text[i] === "\\") {
+      i += 1;
+      continue;
+    }
+    if (text[i] === "]") {
+      if (text[i + 1] !== "(") return text;
+      const label = text.slice(1, i);
+      const dest = text.slice(i + 2, -1);
+      return label.length > 0 && isSingleLinkDestination(dest) ? label : text;
+    }
+  }
+  return text;
+}
+
 function requalifyLinkText(text: string, kind: LinkAddressKind, from: string, to: string): string {
   const closing = (uri: string) =>
     `](${markdownLinkDestination(spellDocumentHref(null, { kind, uri }))})`;
@@ -399,8 +440,19 @@ export function createUserTurnAdmission(deps: {
         { projectId: projectId as never, documentIds, folderIds },
         { userId: input.actorUserId },
       );
+      const submittedUploadKeys = new Set(
+        references
+          .filter(
+            (
+              reference,
+            ): reference is Extract<SubmittedReference, { kind: "document"; purpose: "upload" }> =>
+              reference.kind === "document" && reference.purpose === "upload",
+          )
+          .map(referenceIdentity),
+      );
       const admittedReferences: AuthorizedReference[] = [];
       const admittedUris = new Map<string, string>();
+      const admittedUploadKeys = new Set<string>();
       for (const reference of references) {
         if (reference.kind === "folder") {
           const identity = availableFolders.get(reference.folderId);
@@ -427,6 +479,9 @@ export function createUserTurnAdmission(deps: {
         }
         const admittedUri = chatUpload ? identity.entry.uri : reference.uri;
         admittedUris.set(referenceIdentity(reference), admittedUri);
+        if (chatUpload) {
+          admittedUploadKeys.add(referenceIdentity({ ...reference, uri: admittedUri }));
+        }
         admittedReferences.push({
           ...reference,
           uri: admittedUri,
@@ -435,10 +490,16 @@ export function createUserTurnAdmission(deps: {
       }
       const admittedBlocks = blocks.flatMap((block): UserMessageBlock[] => {
         if (block.type === "text" || block.type === "skill") return [block];
-        const admittedUri = admittedUris.get(referenceIdentity(block));
+        const key = referenceIdentity(block);
+        const admittedUri = admittedUris.get(key);
         if (admittedUri === undefined) {
-          if (block.type === "image") throw attachmentFailed();
-          return block.type === "reference" ? [{ type: "text", text: block.text }] : [];
+          if (block.type === "image") {
+            if (submittedUploadKeys.has(key)) throw attachmentFailed();
+            return [];
+          }
+          return block.type === "reference"
+            ? [{ type: "text", text: referenceLabelText(block.text) }]
+            : [];
         }
         if (admittedUri === block.uri) return [block];
         return [
@@ -461,7 +522,10 @@ export function createUserTurnAdmission(deps: {
         if (!media.has(block.documentId))
           media.set(block.documentId, await deps.chatMedia.admit(input.threadId, block.documentId));
         const sent = media.get(block.documentId);
-        if (!sent) throw attachmentFailed();
+        if (!sent) {
+          if (admittedUploadKeys.has(referenceIdentity(block))) throw attachmentFailed();
+          continue;
+        }
         storedBlocks.push({ ...block, ...sent });
       }
       const admittedText = userMessageText(admittedBlocks);

@@ -355,7 +355,7 @@ describe("UserTurnAdmission", () => {
     });
     await moved.service.admit(folderInput);
     expect(moved.captured()).toMatchObject({
-      blocks: [{ type: "text", text: folderText }],
+      blocks: [{ type: "text", text: "Act 1" }],
       references: [],
     });
   });
@@ -387,8 +387,8 @@ describe("UserTurnAdmission", () => {
       await expect(h.service.admit(mentionsOnly)).resolves.toMatchObject({ kind: "accepted" });
       expect(h.captured()?.blocks).toEqual([
         { type: "text", text: "see " },
-        { type: "text", text: occurrenceText },
-        { type: "text", text: occurrenceText },
+        { type: "text", text: "map" },
+        { type: "text", text: "map" },
       ]);
       expect(h.captured()?.references).toEqual([]);
       expect(
@@ -397,7 +397,7 @@ describe("UserTurnAdmission", () => {
           ?.blocks.filter((block) => block.type === "text" || block.type === "reference")
           .map((block) => block.text)
           .join(""),
-      ).toBe(`see ${occurrenceText}${occurrenceText}`);
+      ).toBe("see mapmap");
       expect(h.availability.placed).toHaveBeenCalledTimes(1);
     },
   );
