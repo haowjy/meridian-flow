@@ -142,8 +142,14 @@ export function ReferenceSuggestionMenu({
 }
 
 function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): string {
-  if (row.kind !== "file") return row.location;
-  const parsed = parseToolAddress(row.action.reference.uri);
+  const uri =
+    row.kind === "file"
+      ? row.action.reference.uri
+      : row.kind === "folder"
+        ? row.action.prefix
+        : null;
+  if (!uri) return row.location;
+  const parsed = parseToolAddress(uri);
   const location = parsed && sourcePathOf(parsed);
   if (!location) return row.location;
   // Only the nearest folder the writer can see: the note icon already marks `.context`.

@@ -30,8 +30,9 @@ export function withRowNote(children: ReactNode, note: ReactNode, end?: ReactNod
   return (
     <>
       {children}
-      <span className="ml-auto flex shrink-0 items-center gap-2 pl-4">
-        {hasNote ? <LabelNote>{note}</LabelNote> : null}
+      {/* The note gives way before the row's own label does. */}
+      <span className="ml-auto flex min-w-0 max-w-1/2 shrink-0 items-center gap-2 pl-4">
+        {hasNote ? <LabelNote className="min-w-0 truncate">{note}</LabelNote> : null}
         {end}
       </span>
     </>
