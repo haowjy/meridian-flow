@@ -123,6 +123,8 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
   let identity: InternalSuggestionGeneration | null = null;
   let session: InternalSuggestionSession<TItem, TMeta> | null = null;
   let activeId: string | null = null;
+  // Only a highlight the writer moved survives a list update; otherwise it follows the top row.
+  let writerMoved = false;
   let snapshot: SuggestionMenuSnapshot<TItem, TMeta> = closedSuggestionMenu();
   let projectedIdentity: InternalSuggestionGeneration | null = null;
   const transitions: Array<() => void> = [];
@@ -191,6 +193,7 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
       const index = indexOf(rowId);
       if (rowId === activeId || !choosable(index)) return;
       activeId = rowId;
+      writerMoved = true;
       publish();
     },
     setActiveIndex(index) {
@@ -207,6 +210,7 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
         const item = session?.items[candidate];
         if (item === undefined || !choosable(candidate)) continue;
         activeId = session?.rowId(item) ?? null;
+        writerMoved = true;
         publish();
         return true;
       }
@@ -220,6 +224,7 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
         const item = session?.items[index];
         if (item === undefined || !choosable(index)) continue;
         activeId = session?.rowId(item) ?? null;
+        writerMoved = true;
         publish();
         return true;
       }
@@ -254,6 +259,7 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
         session = next;
         identity = opened;
         activeId = firstChoosableId();
+        writerMoved = false;
         publishSnapshot();
         if (replaced) callbacks.close?.(replaced);
         callbacks.open?.(opened, snapshot);
@@ -280,10 +286,10 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
       enqueue(() => {
         const previousActiveId = activeId;
         session = next;
-        activeId =
-          selection === "preserve-active" && choosable(indexOf(previousActiveId))
-            ? previousActiveId
-            : firstChoosableId();
+        const keep =
+          selection === "preserve-active" && writerMoved && choosable(indexOf(previousActiveId));
+        activeId = keep ? previousActiveId : firstChoosableId();
+        if (!keep) writerMoved = false;
         publishSnapshot();
         callbacks.update?.(candidate, snapshot);
         notify();
@@ -297,6 +303,7 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
         session = null;
         identity = null;
         activeId = null;
+        writerMoved = false;
         publishSnapshot();
         callbacks.close?.(candidate);
         notify();

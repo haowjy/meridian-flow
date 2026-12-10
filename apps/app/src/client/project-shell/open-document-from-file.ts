@@ -81,11 +81,9 @@ export function treeFileFromCatalogEntry(entry: CatalogFileEntry): TreeFile {
     documentId: entry.entryId,
     name: entry.name,
     extension: entry.extension,
-    aliases: entry.aliases,
     path: `/${entry.path.join("/")}`,
     uri: entry.uri,
     provisionalName: entry.provisionalName,
-    hasProperties: entry.hasProperties ?? false,
   };
   if (entry.editable)
     return { ...base, editable: true, filetype: entry.filetype, schemaType: entry.schemaType };
@@ -121,7 +119,6 @@ export function treeFileFromMountedLink(input: {
     path: fullPath,
     uri,
     provisionalName: false,
-    hasProperties: false,
   };
   if (input.file) {
     const filetype = filetypeForKnownPath(fullPath);

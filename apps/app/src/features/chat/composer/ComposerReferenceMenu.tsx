@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   type ComposerReferenceAttrs,
   composerReferenceContent,
-  pickedReferenceAttrs,
+  pickedRowAttrs,
 } from "@/client/chat-submissions/composer-document";
 import { Button } from "@/components/ui/button";
 import {
@@ -201,7 +201,9 @@ export function ComposerReferenceMenu({
               <ReferenceReplacement
                 editor={editor}
                 catalog={runtime.catalog}
-                onSelect={(next) => replace({ ...next, displayText: reference.displayText })}
+                onSelect={(next) =>
+                  replace({ ...next, displayText: reference.displayText ?? next.displayText })
+                }
               />
             ) : null}
           </PopoverContent>
@@ -232,10 +234,7 @@ function ReferenceReplacement({
         openContext: catalog.openContext,
         label: () => catalog.label,
         onCompleteSegment: ({ prefix }) => setQuery(prefix),
-        onSelect: ({ row }) =>
-          selectRef.current(
-            pickedReferenceAttrs(row.action.reference, row.kind === "file" ? row.fileKind : null),
-          ),
+        onSelect: ({ row }) => selectRef.current(pickedRowAttrs(row)),
       }),
     [catalog],
   );

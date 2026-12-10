@@ -22,7 +22,7 @@ import {
   composerDocHasContent,
   composerReferenceContent,
   composerSelection,
-  pickedReferenceAttrs,
+  pickedRowAttrs,
   plainComposerDoc,
   restoreComposerSelection,
   snapshotComposerDraft,
@@ -43,11 +43,7 @@ import { useLiveReferences } from "./useLiveReferences";
 const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
 function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
-  return schema.nodeFromJSON(
-    composerReferenceContent(
-      pickedReferenceAttrs(row.action.reference, row.kind === "file" ? row.fileKind : null),
-    ),
-  );
+  return schema.nodeFromJSON(composerReferenceContent(pickedRowAttrs(row)));
 }
 
 type UseComposerEditorOptions = {

@@ -40,11 +40,9 @@ type CatalogFileEntryBase = {
   sourceId: TreeListId;
   parentId: TreeListId | FolderId;
   name: string;
-  aliases: readonly string[];
   path: readonly string[];
   uri: string;
   provisionalName: boolean;
-  hasProperties?: boolean;
   rank?: string | null;
   joinedFrom?: readonly DocumentId[];
   upload?: { attachedAt: string; used: boolean; intakeId: string; locationRevision: string };

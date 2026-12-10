@@ -4,7 +4,6 @@ import {
   type DocumentFileType,
   type Filetype,
 } from "@meridian/contracts/protocol";
-import type { JsonObject } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
@@ -42,7 +41,6 @@ type DocumentRow = Pick<
   | "sizeBytes"
   | "hasPreview"
   | "updatedAt"
-  | "metadata"
   | "rank"
 >;
 
@@ -73,7 +71,6 @@ export function mapDocument(row: DocumentRow): ContextDocument {
     sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
     hasPreview: row.hasPreview,
     updatedAt: row.updatedAt.toISOString(),
-    metadata: row.metadata,
     rank: row.rank,
   };
 }
@@ -192,7 +189,6 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       mime_type: string | null;
       size_bytes: string | null;
       has_preview: boolean | null;
-      metadata: JsonObject | null;
       updated_at: string | Date | null;
     }>(sql`
       WITH RECURSIVE sub AS (
@@ -206,7 +202,7 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       )
       SELECT sub.id::text AS id, sub.kind, sub.parent_id::text AS parent_id, sub.name, sub.segment, sub.extension,
         sub.file_type, sub.rank, d.storage_url, d.mime_type, d.size_bytes::text AS size_bytes,
-        d.has_preview, d.metadata, d.updated_at
+        d.has_preview, d.updated_at
       FROM sub LEFT JOIN documents d ON d.id = sub.id`);
     const folders: ContextFolder[] = [];
     const documents: ContextDocument[] = [];
@@ -234,7 +230,6 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
           sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
           hasPreview: row.has_preview ?? false,
           updatedAt: new Date(row.updated_at ?? 0),
-          metadata: row.metadata ?? {},
           rank: row.rank,
         }),
       );

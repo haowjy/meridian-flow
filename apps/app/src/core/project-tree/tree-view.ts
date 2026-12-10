@@ -35,12 +35,10 @@ type TreeFileBase = {
   presence?: "draft";
   name: string;
   extension: string;
-  aliases?: readonly string[];
   suffix?: string;
   path: string;
   uri: string;
   provisionalName: boolean;
-  hasProperties: boolean;
 };
 
 export type TreeFile =
@@ -191,12 +189,10 @@ export function buildTreeView(input: {
             ...(isDraftOnly(node.id) ? { presence: "draft" as const } : {}),
             name: node.name,
             extension: entryExtension(node),
-            ...(node.aliases ? { aliases: node.aliases } : {}),
             ...(node.suffix ? { suffix: node.suffix } : {}),
             path,
             uri: uriOf(path),
             provisionalName: node.provisional,
-            hasProperties: node.hasProperties,
             ...classification(node),
           };
     entryCache.set(node.id, built);

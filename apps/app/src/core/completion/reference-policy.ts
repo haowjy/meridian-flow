@@ -63,8 +63,8 @@ export type ReferenceRow =
       suffix?: string;
       location: string;
       fileKind: "document" | "asset";
-      aliases: readonly string[];
-      matchedAlias: string | null;
+      /** The note's alias the query matched; the inserted link reads as this. */
+      alias?: string;
       action: ReferenceSelectAction;
     }
   | {
@@ -135,6 +135,8 @@ export type ReferenceKind = "document" | "asset" | "folder";
 
 export type ReferencePolicyOptions = ReferenceRankingPriors & {
   kinds?: readonly ReferenceKind[];
+  /** Each note's aliases, by document id. */
+  aliases?: ReadonlyMap<string, readonly string[]>;
 };
 
 type RankedRow = {
@@ -144,7 +146,6 @@ type RankedRow = {
   open: number;
   contextual: number;
   order: number;
-  matchedAlias: string | null;
 };
 
 export function authoritativeReferenceForFile(
@@ -190,8 +191,6 @@ export function referenceRowForFile(
     ...(file.suffix ? { suffix: file.suffix } : {}),
     location: locationOf(file.path),
     fileKind: file.editable ? "document" : "asset",
-    aliases: file.aliases ?? [],
-    matchedAlias: null,
     action: { type: "select", reference },
   };
 }
@@ -224,21 +223,28 @@ export function rankReferenceRows(
 
   rows.forEach((row, order) => {
     if (row.kind === "file" && kinds && !kinds.has(row.fileKind)) return;
+    const documentId = row.kind === "file" ? row.action.reference.documentId : null;
     const match = bestNameMatch(
       row.label,
-      row.kind === "file" ? row.aliases : row.kind === "folder-mention" ? [] : row.matchAliases,
+      row.kind === "file"
+        ? (options.aliases?.get(row.action.reference.documentId) ?? [])
+        : row.kind === "folder-mention"
+          ? []
+          : row.matchAliases,
       needle,
     );
     if (!match) return;
-    const documentId = row.kind === "file" ? row.action.reference.documentId : null;
     ranked.push({
-      row,
+      row:
+        row.kind === "file" && match.matchedAlias !== null
+          ? { ...row, alias: match.matchedAlias }
+          : row,
       tier: match.tier,
-      primary: match.matchedAlias === null ? 0 : 1,
+      // A note's alias is as good as its name; a Work or source matched by handle ranks below its name.
+      primary: match.matchedAlias === null || row.kind === "file" ? 0 : 1,
       open: documentId && options.openDocumentIds?.has(documentId) ? 0 : 1,
       contextual: documentId && options.contextualDocumentIds?.has(documentId) ? 0 : 1,
       order,
-      matchedAlias: match.matchedAlias,
     });
   });
 
@@ -257,9 +263,7 @@ export function rankReferenceRows(
     const identity = canonicalRowIdentity(match.row);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    result.push(
-      match.row.kind === "file" ? { ...match.row, matchedAlias: match.matchedAlias } : match.row,
-    );
+    result.push(match.row);
     if (result.length === limit) break;
   }
   return result;

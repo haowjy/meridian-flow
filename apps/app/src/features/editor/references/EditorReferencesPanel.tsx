@@ -347,7 +347,6 @@ function ReferencePanelCard({
             <DocumentPreview
               projectId={projectId}
               documentId={item.documentId}
-              version={version}
               frameClassName="pointer-events-none"
             />
           </div>

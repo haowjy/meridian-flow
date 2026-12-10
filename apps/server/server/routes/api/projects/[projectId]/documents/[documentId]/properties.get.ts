@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   return serializeTransport(
     await readDocumentPropertiesForRoute(app, {
       userId: user.userId,
-      projectId: getRouterParam(event, "projectId") ?? "",
+      projectId: requireRequestId(getRouterParam(event, "projectId"), "projectId"),
       documentId: requireRequestId(getRouterParam(event, "documentId"), "documentId"),
     }),
   );

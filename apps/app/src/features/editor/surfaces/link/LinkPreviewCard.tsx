@@ -241,12 +241,7 @@ export function LinkPreviewCard({
 
       {/* Rich miniature Markdown preview (existing Note or Document only) */}
       {isDocument && projectId && documentId ? (
-        <DocumentPreview
-          projectId={projectId}
-          documentId={documentId}
-          version={version}
-          enabled={visible}
-        />
+        <DocumentPreview projectId={projectId} documentId={documentId} enabled={visible} />
       ) : null}
 
       {/* Compact status note for Missing / Gone targets */}

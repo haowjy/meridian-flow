@@ -4,7 +4,6 @@ const ID = /^[0-9a-zA-Z_-]{1,64}$/;
 const LIST_PLACE = /^list:[0-9a-zA-Z_-]{1,64}$/;
 const TYPE = /^[0-9a-zA-Z_.+-]{1,64}$/;
 const MAX_CASCADE = 100_000;
-const MAX_ALIASES = 1_000;
 const BASE = ["id", "node", "actor", "draft", "type", "undoes"];
 const SERVER_BASE = ["carries", "appliedBy", "fromDraft", "restores", "restoredBy"];
 const FIELDS = new Map<string, readonly string[]>([
@@ -15,9 +14,13 @@ const FIELDS = new Map<string, readonly string[]>([
   ["restore", BASE],
 ]);
 const SERVER_FIELDS = new Map<string, readonly string[]>([
-  ["create", ["aliases", "hasProperties", "blob"]],
+  ["create", ["blob"]],
   ["purge", [...BASE, "delete", "nodes"]],
   ["delete", ["attachedTo"]],
+]);
+const RETIRED = new Map<string, readonly string[]>([
+  ["move", ["name"]],
+  ["create", ["hasProperties", "aliases"]],
 ]);
 
 export type ReadRecord = { ok: true; record: TreeRecord } | { ok: false; why: string };
@@ -44,9 +47,13 @@ function read(value: unknown): ReadRecord {
   const serverFields = kind === undefined ? undefined : SERVER_FIELDS.get(kind);
   if (!clientFields && !serverFields) return fail("unknown type");
   const allowed = [...(clientFields ?? []), ...SERVER_BASE, ...(serverFields ?? [])];
-  // Accept the retired arrival name on old moves but drop it from the replayed record
+  // Accept retired fields on old records but drop them from the replayed record
   for (const key of Object.keys(value))
-    if (!allowed.includes(key) && !(kind === "move" && key === "name") && value[key] !== undefined)
+    if (
+      !allowed.includes(key) &&
+      !RETIRED.get(kind as string)?.includes(key) &&
+      value[key] !== undefined
+    )
       return fail(`field ${key}`);
   const matches = (v: unknown, pattern: RegExp): v is string =>
     typeof v === "string" && pattern.test(v);
@@ -86,7 +93,7 @@ function read(value: unknown): ReadRecord {
   switch (kind) {
     case "create": {
       const { kind: nodeKind, parent, rank, filetype, provisional } = value;
-      const { aliases, hasProperties, blob } = value;
+      const { blob } = value;
       if (
         nodeKind !== "folder" &&
         nodeKind !== "document" &&
@@ -99,12 +106,7 @@ function read(value: unknown): ReadRecord {
       if (provisional !== undefined && provisional !== true) return fail("provisional");
       if (typeof value.name !== "string") return fail("create");
       if (!id(parent) || !isRank(rank)) return fail("create");
-      if (
-        (hasProperties !== undefined && hasProperties !== true) ||
-        (aliases !== undefined && !isAliases(aliases)) ||
-        (blob !== undefined && !isBlob(blob))
-      )
-        return fail("server field");
+      if (blob !== undefined && !isBlob(blob)) return fail("server field");
       return {
         ok: true,
         record: {
@@ -116,8 +118,6 @@ function read(value: unknown): ReadRecord {
           rank,
           ...(typeof filetype === "string" ? { filetype } : {}),
           ...(provisional === undefined ? {} : { provisional }),
-          ...(aliases === undefined ? {} : { aliases: [...aliases] }),
-          ...(hasProperties === undefined ? {} : { hasProperties }),
           ...(blob === undefined
             ? {}
             : { blob: { storageKey: blob.storageKey, mime: blob.mime, size: blob.size } }),
@@ -188,12 +188,6 @@ const isIds = (v: unknown, max: number): v is string[] =>
   Object.getPrototypeOf(v) === Array.prototype &&
   v.length <= max &&
   v.every((member) => typeof member === "string" && ID.test(member));
-
-const isAliases = (v: unknown): v is string[] =>
-  Array.isArray(v) &&
-  Object.getPrototypeOf(v) === Array.prototype &&
-  v.length <= MAX_ALIASES &&
-  v.every((alias) => typeof alias === "string" && alias.length <= 255);
 
 const isBlob = (v: unknown): v is BlobRef =>
   plainObject(v) &&

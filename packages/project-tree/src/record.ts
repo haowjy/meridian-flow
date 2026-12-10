@@ -51,8 +51,6 @@ export type CreateRecord = RecordBase & {
   rank: string;
   filetype?: string;
   provisional?: true;
-  aliases?: string[];
-  hasProperties?: true;
   blob?: BlobRef;
 };
 export type MoveRecord = RecordBase & {

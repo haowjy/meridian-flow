@@ -1,5 +1,5 @@
 import type { ObserveCut } from "@meridian/agent-edit/integration";
-import type { DraftId, LinkView, StoredDocumentProperties } from "@meridian/contracts";
+import type { DraftId, LinkView } from "@meridian/contracts";
 import type {
   ContextDestinationParent,
   ContextError,
@@ -130,13 +130,6 @@ interface BaseFileRef {
   sizeBytes?: number;
   updatedAt?: string;
   readonly?: boolean;
-  /**
-   * Imported frontmatter stored with the document; `copy` carries it to the copy.
-   * Host-only: the model never sees properties in v1 (#778). Copy
-   * inheriting metadata is not model visibility; no tool output may render this.
-   */
-  properties?: StoredDocumentProperties;
-  aliases?: string[];
 }
 
 export interface TrackedFileRef extends BaseFileRef {

@@ -2,15 +2,11 @@ import { t } from "@lingui/core/macro";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
-import { fetchDocumentProperties } from "@/client/api/document-properties-api";
 import { getProjectDocumentRead } from "@/client/api/projects-api";
-import { useProjectTrees } from "@/client/query/useProjectTrees";
-import type { TreeVersion } from "@/core/project-tree/tree-version";
 import { cn } from "@/lib/utils";
 
 import {
   type FormattedProperty,
-  formatPreviewProperties,
   parseFrontmatterProperties,
   parseMarkdownPreview,
 } from "./markdown-preview";
@@ -37,39 +33,24 @@ export function prefetchDocumentPreviewRead(
 export function DocumentPreview({
   projectId,
   documentId,
-  version,
   enabled = true,
   frameClassName,
 }: {
   projectId: string;
   documentId: string;
-  version?: TreeVersion;
   enabled?: boolean;
   frameClassName?: string;
 }) {
-  const allTrees = useProjectTrees(projectId, { version });
-  const hasStoredProperties = allTrees.find(documentId)?.file.hasProperties === true;
-
   const readQuery = useQuery({
     ...documentPreviewReadOptions(projectId, documentId),
     enabled,
   });
 
-  const propertiesQuery = useQuery({
-    queryKey: ["link-preview", "properties", projectId, documentId],
-    queryFn: ({ signal }) => fetchDocumentProperties(projectId, documentId, signal),
-    enabled: enabled && hasStoredProperties,
-    staleTime: PREVIEW_STALE_MS,
-    retry: false,
-  });
-
-  const storedProperties = formatPreviewProperties(propertiesQuery.data, 4);
   const readMarkdown =
     readQuery.data && "content" in readQuery.data && typeof readQuery.data.content === "string"
       ? readQuery.data.content
       : "";
-  const properties =
-    storedProperties.length > 0 ? storedProperties : parseFrontmatterProperties(readMarkdown, 4);
+  const properties = parseFrontmatterProperties(readMarkdown, 4);
 
   return (
     <>

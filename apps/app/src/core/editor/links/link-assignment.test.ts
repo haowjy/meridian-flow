@@ -105,8 +105,6 @@ it("assigns what each producer writes", () => {
           label: "Lin",
           location: "Characters",
           fileKind: "document",
-          aliases: [],
-          matchedAlias: null,
           action: {
             type: "select",
             reference: {

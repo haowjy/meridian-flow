@@ -159,9 +159,6 @@ if (!RUN) {
                       sourceId: THREAD,
                       parentId: THREAD,
                       name: "map.png",
-                      aliases: [],
-
-                      hasProperties: false,
                       path: ["map.png"],
                       provisionalName: false,
                     },

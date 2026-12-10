@@ -1,4 +1,3 @@
-import type { DocumentProperties } from "@meridian/contracts";
 import { markdownParser, markdownPlainText } from "@meridian/markup";
 import { readFrontmatter, splitFrontmatter } from "@meridian/markup/frontmatter";
 
@@ -41,14 +40,6 @@ export function parseFrontmatterProperties(markdown: string, maxEntries = 4): Fo
   const { frontmatter } = splitFrontmatter(markdown);
   const read = frontmatter ? readFrontmatter(frontmatter.text) : null;
   return read?.readable ? formatEntries(read.entries, maxEntries) : [];
-}
-
-export function formatPreviewProperties(
-  properties: DocumentProperties | undefined,
-  maxEntries = 4,
-): FormattedProperty[] {
-  if (!properties || properties.unreadable) return [];
-  return formatEntries(properties.entries, maxEntries);
 }
 
 function formatEntries(
