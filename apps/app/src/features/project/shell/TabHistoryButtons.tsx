@@ -4,67 +4,69 @@ import { useEffect, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import {
-  goBackMainTab,
-  goForwardMainTab,
-  useMainTabHistory,
-} from "@/client/project-shell/main-tabs";
-import {
-  goBackSideDocument,
-  goForwardSideDocument,
-  useSideDocumentHistory,
+  goBackDocument,
+  goForwardDocument,
+  type ShownDocument,
+  useDocumentHistory,
 } from "@/client/project-shell/store";
 import { IconButton } from "@/components/ui/icon-button";
 import { toolbarControlClass } from "@/features/editor/surfaces/toolbar/ToolbarButton";
 import { onApplePlatform, shortcutLabel } from "@/lib/shortcut-label";
+import { useOpenProjectDocument } from "../context/open-project-document";
 import type { OpenContextRoute } from "../routing/ProjectNavigationContext";
 import { useOpenInMain } from "../routing/use-open-document-in-editor";
 
 export function TabHistoryButtons({
   projectId,
   open,
-  mainKey,
   active,
 }: {
   projectId: string;
   open: OpenContextRoute;
-  mainKey: string;
   active: boolean;
 }) {
   const accountId = useAccountId();
   const { tabs } = useLiveTabs().lanes.document;
-  const { canGoBack, canGoForward } = useMainTabHistory(accountId, projectId, mainKey, tabs);
+  const { canGoBack, canGoForward } = useDocumentHistory(accountId, projectId);
   const openInMain = useOpenInMain(projectId, open);
+  const openProjectDocument = useOpenProjectDocument(projectId);
+
+  const openTarget = (target: ShownDocument | null) => {
+    if (!target) return;
+    const openTab = tabs.find((tab) => tab.document.documentId === target.documentId);
+    if (openTab) {
+      void openInMain(openTab.document, { replace: true });
+      return;
+    }
+    void openProjectDocument({
+      documentId: target.documentId,
+      ...(target.workId ? { workId: target.workId } : {}),
+      replace: true,
+    });
+  };
 
   return (
     <HistoryButtons
       active={active}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
-      backDisabledReason={t`No earlier tab to return to.`}
-      onBack={() => {
-        const target = goBackMainTab(accountId, projectId, mainKey, tabs);
-        if (target) void openInMain(target.document, { replace: true });
-      }}
-      onForward={() => {
-        const target = goForwardMainTab(accountId, projectId, mainKey, tabs);
-        if (target) void openInMain(target.document, { replace: true });
-      }}
+      onBack={() => openTarget(goBackDocument(accountId, projectId))}
+      onForward={() => openTarget(goForwardDocument(accountId, projectId))}
     />
   );
 }
 
 export function SideHistoryButtons({ projectId, active }: { projectId: string; active: boolean }) {
   const accountId = useAccountId();
-  const { canGoBack, canGoForward } = useSideDocumentHistory(accountId, projectId);
+  const { canGoBack, canGoForward } = useDocumentHistory(accountId, projectId);
 
   return (
     <HistoryButtons
       active={active}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
-      backDisabledReason={t`No earlier document to return to.`}
-      onBack={() => goBackSideDocument(accountId, projectId)}
-      onForward={() => goForwardSideDocument(accountId, projectId)}
+      onBack={() => void goBackDocument(accountId, projectId)}
+      onForward={() => void goForwardDocument(accountId, projectId)}
     />
   );
 }
@@ -73,14 +75,12 @@ function HistoryButtons({
   active,
   canGoBack,
   canGoForward,
-  backDisabledReason,
   onBack,
   onForward,
 }: {
   active: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
-  backDisabledReason: string;
   onBack: () => void;
   onForward: () => void;
 }) {
@@ -120,7 +120,7 @@ function HistoryButtons({
         label={t`Back`}
         shortcut={backShortcut}
         ariaKeyShortcuts={`${keyPrefix}+[`}
-        disabledReason={canGoBack ? null : backDisabledReason}
+        disabledReason={canGoBack ? null : t`No earlier document to return to.`}
         onPress={onBack}
       >
         <ArrowLeft aria-hidden />

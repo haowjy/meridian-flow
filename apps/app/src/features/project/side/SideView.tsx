@@ -17,7 +17,7 @@ import {
 } from "@/client/project-shell/document-views";
 import {
   hideSideDocument,
-  navigateSideDocument,
+  navigateDocument,
   useLastShownChat,
   useLastShownDocument,
   writeLastShownChat,
@@ -310,7 +310,7 @@ export function SideViewProvider({
           setDocumentView(accountId, projectId, item.documentId, {
             pin: { draftId: draft.draftId, itemKey: draft.itemKey },
           });
-        navigateSideDocument(accountId, projectId, {
+        navigateDocument(accountId, projectId, {
           documentId: item.documentId,
           ...(item.workId ? { workId: item.workId } : {}),
           ...(draft?.review ? { review: draft.review } : {}),

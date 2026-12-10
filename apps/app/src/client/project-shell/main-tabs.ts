@@ -16,17 +16,10 @@ export type Lane<K extends MainTabKind = MainTabKind> = Readonly<{
   selected: string | null;
 }>;
 
-export type MainDocumentHistory = Readonly<{
-  entries: readonly string[];
-  index: number;
-}>;
-
 export type MainTabs = Readonly<{ [K in MainTabKind]: Lane<K> }>;
 
-const MAX_MAIN_DOCUMENT_HISTORY = 50;
 const EMPTY_LANE = { tabs: [], selected: null } as const;
 const EMPTY: MainTabs = { document: EMPTY_LANE, chat: EMPTY_LANE };
-const EMPTY_MAIN_HISTORY: MainDocumentHistory = { entries: [], index: -1 };
 
 export function documentTabKey(documentId: string): string {
   return `document:${documentId}`;
@@ -99,40 +92,8 @@ function record(accountId: string, projectId: string) {
   );
 }
 
-function parseMainDocumentHistory(value: unknown): MainDocumentHistory | undefined {
-  if (!isRecord(value) || !Array.isArray(value.entries)) return undefined;
-  const entries: string[] = [];
-  for (const raw of value.entries) {
-    if (typeof raw === "string" && raw) entries.push(raw);
-  }
-  const trimmed =
-    entries.length > MAX_MAIN_DOCUMENT_HISTORY
-      ? entries.slice(entries.length - MAX_MAIN_DOCUMENT_HISTORY)
-      : entries;
-  if (trimmed.length === 0) return EMPTY_MAIN_HISTORY;
-  const rawIndex =
-    typeof value.index === "number" && Number.isInteger(value.index) ? value.index : -1;
-  const offset = entries.length - trimmed.length;
-  const index = Math.max(0, Math.min(rawIndex - offset, trimmed.length - 1));
-  return { entries: trimmed, index };
-}
-
-function mainDocumentHistoryRecord(accountId: string, projectId: string) {
-  return browserRecord<MainDocumentHistory>(
-    "session",
-    {
-      key: `meridian:main-document-history:v1:${accountId}:${projectId}`,
-      version: 1,
-      accountId,
-      scope: projectId,
-    },
-    parseMainDocumentHistory,
-  );
-}
-
 const recordKey = (accountId: string, projectId: string) => `${accountId}:${projectId}`;
 const cache = new Map<string, MainTabs>();
-const historyCache = new Map<string, MainDocumentHistory>();
 const listeners = new Map<string, Set<() => void>>();
 
 function notify(accountId: string, projectId: string): void {
@@ -147,78 +108,6 @@ export function readMainTabs(accountId: string, projectId: string): MainTabs {
     cache.set(key, tabs);
   }
   return tabs;
-}
-
-function readMainDocumentHistory(accountId: string, projectId: string): MainDocumentHistory {
-  const key = recordKey(accountId, projectId);
-  const cached = historyCache.get(key);
-  if (cached) return cached;
-  const stored = mainDocumentHistoryRecord(accountId, projectId).read();
-  if (stored) {
-    historyCache.set(key, stored);
-    return stored;
-  }
-  const selected = readMainTabs(accountId, projectId).document.selected;
-  const initial: MainDocumentHistory = selected
-    ? { entries: [selected], index: 0 }
-    : EMPTY_MAIN_HISTORY;
-  historyCache.set(key, initial);
-  return initial;
-}
-
-function writeMainDocumentHistory(
-  accountId: string,
-  projectId: string,
-  next: MainDocumentHistory,
-  shouldNotify = true,
-): void {
-  const key = recordKey(accountId, projectId);
-  historyCache.set(key, next);
-  // Forward stays in memory only (matching SideDocumentHistory); Back survives reload.
-  const persisted: MainDocumentHistory | undefined =
-    next.entries.length > 0 && next.index >= 0
-      ? { entries: next.entries.slice(0, next.index + 1), index: next.index }
-      : undefined;
-  mainDocumentHistoryRecord(accountId, projectId).write(persisted);
-  if (shouldNotify) notify(accountId, projectId);
-}
-
-function pushMainDocumentHistory(
-  accountId: string,
-  projectId: string,
-  tabKey: string,
-  shouldNotify = false,
-): boolean {
-  const state = readMainDocumentHistory(accountId, projectId);
-  if (state.index >= 0 && state.entries[state.index] === tabKey) return false;
-  const kept = state.index >= 0 ? state.entries.slice(0, state.index + 1) : [];
-  const appended = [...kept, tabKey];
-  const entries =
-    appended.length > MAX_MAIN_DOCUMENT_HISTORY
-      ? appended.slice(appended.length - MAX_MAIN_DOCUMENT_HISTORY)
-      : appended;
-  writeMainDocumentHistory(
-    accountId,
-    projectId,
-    { entries, index: entries.length - 1 },
-    shouldNotify,
-  );
-  return true;
-}
-
-function findHistoryTarget(
-  history: MainDocumentHistory,
-  direction: -1 | 1,
-  openKeys: ReadonlySet<string>,
-  currentKey: string | null,
-): { key: string; index: number } | null {
-  let i = history.index + direction;
-  while (i >= 0 && i < history.entries.length) {
-    const entry = history.entries[i];
-    if (entry && entry !== currentKey && openKeys.has(entry)) return { key: entry, index: i };
-    i += direction;
-  }
-  return null;
 }
 
 function write(accountId: string, projectId: string, next: MainTabs): void {
@@ -285,20 +174,7 @@ export function arriveMainTab(
   const at = current.tabs.findIndex((member) => mainTabKey(member) === key);
   if (at >= 0) {
     const tabs = refreshed(current.tabs, at, tab);
-    const unchangedSelection = current.selected === key;
-    if (unchangedSelection) {
-      const seeded =
-        tab.kind === "document" &&
-        readMainDocumentHistory(accountId, projectId).entries.length === 0 &&
-        pushMainDocumentHistory(accountId, projectId, key, false);
-      if (tabs === current.tabs) {
-        if (seeded) notify(accountId, projectId);
-        return;
-      }
-      writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
-      return;
-    }
-    if (tab.kind === "document") pushMainDocumentHistory(accountId, projectId, key);
+    if (current.selected === key && tabs === current.tabs) return;
     writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
     return;
   }
@@ -312,7 +188,6 @@ export function arriveMainTab(
   const after = current.tabs.findIndex((member) => mainTabKey(member) === current.selected);
   const tabs = [...current.tabs];
   tabs.splice(after >= 0 ? after + 1 : tabs.length, 0, inserted);
-  if (tab.kind === "document") pushMainDocumentHistory(accountId, projectId, key);
   writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
 }
 
@@ -393,56 +268,9 @@ export function closeMainTab(
   return next;
 }
 
-function stepMainTabHistory(
-  accountId: string,
-  projectId: string,
-  direction: -1 | 1,
-  mainKey: string | null,
-  drawn: readonly TabOf<"document">[],
-): TabOf<"document"> | null {
-  if (!mainKey) return null;
-  const openKeys = new Set(drawn.map(mainTabKey));
-  const history = readMainDocumentHistory(accountId, projectId);
-  const target = findHistoryTarget(history, direction, openKeys, mainKey);
-  if (!target) return null;
-  const targetTab = drawn.find((member) => mainTabKey(member) === target.key) ?? null;
-  if (!targetTab) return null;
-  const current = readMainTabs(accountId, projectId).document;
-  writeMainDocumentHistory(
-    accountId,
-    projectId,
-    { entries: history.entries, index: target.index },
-    false,
-  );
-  writeLane(accountId, projectId, "document", { tabs: current.tabs, selected: target.key });
-  return targetTab;
-}
-
-export function goBackMainTab(
-  accountId: string,
-  projectId: string,
-  mainKey: string | null,
-  drawn: readonly TabOf<"document">[],
-): TabOf<"document"> | null {
-  return stepMainTabHistory(accountId, projectId, -1, mainKey, drawn);
-}
-
-export function goForwardMainTab(
-  accountId: string,
-  projectId: string,
-  mainKey: string | null,
-  drawn: readonly TabOf<"document">[],
-): TabOf<"document"> | null {
-  return stepMainTabHistory(accountId, projectId, 1, mainKey, drawn);
-}
-
 export function closeAllMainTabs(accountId: string, projectId: string, kind: MainTabKind): void {
-  if (kind === "document") {
-    writeMainDocumentHistory(accountId, projectId, EMPTY_MAIN_HISTORY, false);
-  }
   if (readMainTabs(accountId, projectId)[kind].tabs.length > 0)
     writeLane(accountId, projectId, kind, EMPTY_LANE);
-  else if (kind === "document") notify(accountId, projectId);
 }
 
 function dropTabs<K extends MainTabKind>(
@@ -496,22 +324,4 @@ export function useMainTabs(accountId: string, projectId: string): MainTabs {
     () => readMainTabs(accountId, projectId),
     () => EMPTY,
   );
-}
-
-export function useMainTabHistory(
-  accountId: string,
-  projectId: string,
-  mainKey: string | null,
-  drawn: readonly TabOf<"document">[],
-): { canGoBack: boolean; canGoForward: boolean } {
-  const history = useSyncExternalStore(
-    (listener) => subscribe(accountId, projectId, listener),
-    () => readMainDocumentHistory(accountId, projectId),
-    () => EMPTY_MAIN_HISTORY,
-  );
-  const openKeys = new Set(drawn.map(mainTabKey));
-  return {
-    canGoBack: findHistoryTarget(history, -1, openKeys, mainKey) !== null,
-    canGoForward: findHistoryTarget(history, 1, openKeys, mainKey) !== null,
-  };
 }
