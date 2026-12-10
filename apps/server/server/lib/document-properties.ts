@@ -1,21 +1,21 @@
-import type { DocumentProperties, StoredDocumentProperties } from "@meridian/contracts";
+import type { DocumentProperties } from "@meridian/contracts";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { MAX_PROPERTIES_TEXT_LENGTH, readFrontmatter } from "@meridian/markup/frontmatter";
 import YAML from "yaml";
 
-export function parseDocumentProperties(stored: StoredDocumentProperties): DocumentProperties {
-  const read = readFrontmatter(stored.text);
-  if (!read.readable) return read.tooLarge ? tooLarge(stored.text) : unreadable(stored.text);
+export function parseDocumentProperties(text: string): DocumentProperties {
+  const read = readFrontmatter(text);
+  if (!read.readable) return read.tooLarge ? tooLarge(text) : unreadable(text);
   return {
     entries: read.entries.map(({ key, value, node }) => ({
       key,
       value,
-      source: isShownAsSource(value) ? sourceOf(stored.text, node, read.document) : null,
+      source: isShownAsSource(value) ? sourceOf(text, node, read.document) : null,
     })),
     aliases: read.aliases,
     unreadable: false,
     truncated: false,
-    text: stored.text,
+    text,
   };
 }
 

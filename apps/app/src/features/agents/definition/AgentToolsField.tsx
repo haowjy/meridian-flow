@@ -4,9 +4,9 @@ import { isAgentTool, TOOL_CATALOG } from "@meridian/contracts/agents";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ResponsivePicker } from "@/components/ui/responsive-menu";
 import { cn } from "@/lib/utils";
 import type { AnchoredFindings } from "./anchored-findings";
-import { ResponsivePicker } from "./DefinitionMenu";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";
@@ -114,13 +114,13 @@ export function AgentToolsField({
 
   const setRuleAction = (ruleKey: string, action: ToolAction) => {
     if (held || !editable) return;
-    const ok = write([{ path: ["tools", ruleKey], value: action }]);
+    const ok = write([{ kind: "set", path: ["tools", ruleKey], value: action }]);
     setUnaddressable(!ok);
   };
 
   const addRule = (ruleKey: string) => {
     if (held || !editable) return;
-    const ok = write([{ path: ["tools", ruleKey], value: "deny" }]);
+    const ok = write([{ kind: "set", path: ["tools", ruleKey], value: "deny" }]);
     setUnaddressable(!ok);
   };
 
@@ -129,8 +129,8 @@ export function AgentToolsField({
     const ok = write((latest) => {
       const current = readToolRules(latest);
       const remaining = current.filter(([key]) => key !== ruleKey);
-      if (remaining.length === 0) return [{ path: ["tools"], value: undefined }];
-      return [{ path: ["tools", ruleKey], value: undefined }];
+      if (remaining.length === 0) return [{ kind: "remove", path: ["tools"] }];
+      return [{ kind: "remove", path: ["tools", ruleKey] }];
     });
     setUnaddressable(!ok);
   };

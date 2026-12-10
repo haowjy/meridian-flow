@@ -1,6 +1,5 @@
-import type { StoredDocumentProperties } from "@meridian/contracts";
 import { formatMarkdownLink, mdxCodec } from "@meridian/markup";
-import { readFrontmatter } from "@meridian/markup/frontmatter";
+import { frontmatterAliases } from "@meridian/markup/frontmatter";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import { scanWikilinks, storedName } from "@meridian/markup/wikilinks";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
@@ -18,7 +17,6 @@ interface Destination {
   fragment: string;
 }
 export interface ConvertedNote {
-  properties: StoredDocumentProperties | null;
   aliases: string[];
   template: string;
   targets: Map<number, string>;
@@ -31,20 +29,11 @@ export function convertNote(
     index: ImportLinkIndex;
     attachmentFolder: string;
     aheadFolder: string;
-    keepFrontmatter?: boolean;
   },
 ): ConvertedNote {
   const scan = scanWikilinks(text);
-  const frontmatter = options.keepFrontmatter
-    ? undefined
-    : scan.findings.find((finding) => finding.kind === "frontmatter");
-  const properties: StoredDocumentProperties | null = frontmatter
-    ? { format: "yaml", text: frontmatter.text }
-    : null;
-  const parsed = frontmatter ? readFrontmatter(frontmatter.text) : null;
-  const edits: { from: number; to: number; text: string }[] = frontmatter
-    ? [{ from: 0, to: frontmatter.to, text: "" }]
-    : [];
+  const frontmatter = scan.findings.find((finding) => finding.kind === "frontmatter");
+  const edits: { from: number; to: number; text: string }[] = [];
   let nonce = "mfimport";
   while (scan.source.includes(nonce)) nonce += "x";
   const written: Destination[] = [];
@@ -113,8 +102,7 @@ export function convertNote(
     if (entry.targetId) targets.set(index, entry.targetId);
   });
   return {
-    properties,
-    aliases: parsed?.readable ? parsed.aliases : [],
+    aliases: frontmatter ? frontmatterAliases(frontmatter.text) : [],
     template,
     targets,
     destinations,

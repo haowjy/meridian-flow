@@ -40,7 +40,6 @@ function document(id: string, uri: string, extra: Partial<ExportDocument> = {}):
     workName: null,
     rootThreadId: null,
     chatTitle: null,
-    metadata: {},
     storageUrl: null,
     sizeBytes: null,
     ...extra,
@@ -57,9 +56,7 @@ function fixture() {
       storageUrl: "object://meridian/assets/map.png",
     }),
     document("x", "kb/x"),
-    document("chapter", "manuscript/Chapter", {
-      metadata: { properties: { format: "yaml", text: "aliases: [Gate]\n# kept\n" } },
-    }),
+    document("chapter", "manuscript/Chapter"),
     document("chat1", ".meridian/chats/c1/scratch/note", {
       path: "note",
       name: "note",
@@ -108,6 +105,7 @@ function fixture() {
     }),
   ];
   const blocks = [
+    schema.node("frontmatter", null, schema.text("aliases: [Gate]\n# kept")),
     schema.node("paragraph", null, [
       schema.text(
         "[[Not a link]] ![[Not an embed]] [ref] [^1] [^2](https://example.com) [[nested [trap](https://example.com)]] [[plain]](https://example.com) ",

@@ -49,7 +49,10 @@ The formatting handler moves the caret to the pointer synchronously,
 because Turn into reads the selection. The router is a capture-phase document
 listener because React node views swallow `contextmenu` before ProseMirror
 handlers run. Chrome portalled out of the editor has to spread
-`editorChromeAttributes(chrome)` or its right-clicks reach the browser.
+`editorChromeAttributes(chrome)` or its right-clicks reach the browser. A node view whose controls answer
+right-clicks themselves (the properties form) spreads `OWN_CONTEXT_MENU_ATTRIBUTES` instead: the
+router skips it, and hover stays with the prose. `editorChromeAttributes` would also hold the
+previous block's hover chrome open while the pointer is on it.
 
 A whole-table `CellSelection` silences `table` key scope while `object` scope
 takes over (see [object selection](../../objects/.context/CONTEXT.md)).

@@ -74,6 +74,12 @@ export function documentSlashCatalog(
         aliases: [t`picture`, t`photo`, t`upload`],
         hint: t`Upload or paste`,
       },
+      {
+        id: "property",
+        group: "insert",
+        label: t`Property`,
+        aliases: [t`properties`, t`tags`, t`frontmatter`, t`yaml`, t`metadata`],
+      },
     ],
   };
 }

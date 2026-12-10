@@ -44,7 +44,6 @@ type CatalogFileEntryBase = {
   path: readonly string[];
   uri: string;
   provisionalName: boolean;
-  hasProperties?: boolean;
   rank?: string | null;
   joinedFrom?: readonly DocumentId[];
   upload?: { attachedAt: string; used: boolean; intakeId: string; locationRevision: string };

@@ -28,7 +28,6 @@ export {
 export {
   type CopiedFrom,
   type DocumentCreationMetadata,
-  documentMetadataFacts,
 } from "./document-metadata.js";
 export {
   createDocumentLastAddress,

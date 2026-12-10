@@ -1,5 +1,6 @@
 :root[data-ui-theme="dark"],
 [data-ui-theme="dark"] {
+  color-scheme: dark;
   --color-background: oklch(0.235 0.006 60);
   --color-card: oklch(0.275 0.006 60);
   --color-chrome: oklch(0.195 0.006 60);

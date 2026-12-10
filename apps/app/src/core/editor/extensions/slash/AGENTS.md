@@ -16,7 +16,10 @@ shared suggestion mechanism. It owns no menu lifecycle or rendering.
   line the trigger is in, empty or not, by the same toggle command the toolbar and Turn into
   run. Any other entry converts an empty paragraph, keeping its id and place
   (`replaceBlock`); anywhere else it lands after the list the block is in, inside the
-  quotes around it (`afterList`), leaving the writer's sentence untouched.
+  quotes around it (`afterList`), leaving the writer's sentence untouched. Two entries don't land a
+  block where the trigger was: Image inserts inline at the caret, and Property opens the note's
+  properties at the top (`addPropertyToTransaction`), both in the same transaction as the
+  trigger's delete so one Undo takes them back.
 - Don't write a block conversion per entry, `insertPoint` for the target (a schema
   question, not a domain one), or `@tiptap/suggestion` here. A rule the spec can't
   express is a missing spec field, not a second plugin.

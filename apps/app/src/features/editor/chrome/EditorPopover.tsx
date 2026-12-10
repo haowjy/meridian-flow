@@ -57,7 +57,8 @@ export type EditorPopoverProps = {
   align?: ComponentProps<typeof PopoverContent>["align"];
   side?: ComponentProps<typeof PopoverContent>["side"];
   focusOnOpen?: "content" | "prose";
-  returnFocus?: () => void;
+  returnFocus?: false | (() => void);
+  onPointerDownOutside?: ComponentProps<typeof PopoverContent>["onPointerDownOutside"];
   className?: string;
   children: ReactNode;
 };
@@ -74,6 +75,7 @@ export function EditorPopover({
   side = "bottom",
   focusOnOpen = "content",
   returnFocus,
+  onPointerDownOutside,
   className,
   children,
 }: EditorPopoverProps) {
@@ -103,7 +105,7 @@ export function EditorPopover({
     open,
     close: () => onOpenChange(false),
     dismissal: "self",
-    returnFocus,
+    returnFocus: returnFocus === false ? undefined : returnFocus,
   });
 
   const contextElement = editor && !editor.isDestroyed ? editor.view.dom : undefined;
@@ -127,10 +129,12 @@ export function EditorPopover({
       <PopoverContent
         align={align}
         side={side}
+        collisionPadding={8}
         className={cn("w-auto", className)}
         onOpenAutoFocus={focusOnOpen === "prose" ? preventFocusIn : undefined}
-        onCloseAutoFocus={layer.onCloseAutoFocus}
+        onCloseAutoFocus={returnFocus === false ? preventFocusIn : layer.onCloseAutoFocus}
         onEscapeKeyDown={layer.onEscapeKeyDown}
+        onPointerDownOutside={onPointerDownOutside}
         // Focus alone is not a dismissal here; see the header.
         onFocusOutside={preventDismissal}
       >

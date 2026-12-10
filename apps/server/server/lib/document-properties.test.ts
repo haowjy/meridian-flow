@@ -2,7 +2,7 @@ import { MAX_PROPERTIES_TEXT_LENGTH } from "@meridian/markup/frontmatter";
 import { describe, expect, it } from "vitest";
 import { parseDocumentProperties } from "./document-properties.js";
 
-const parse = (text: string) => parseDocumentProperties({ format: "yaml", text });
+const parse = (text: string) => parseDocumentProperties(text);
 
 describe("parseDocumentProperties", () => {
   it("keeps keys in source order, including keys that look like integers", () => {

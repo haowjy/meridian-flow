@@ -19,7 +19,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { Result } from "../../../shared/result.js";
 import type { BoundWrite, CopyIdentityMap } from "../../collab/index.js";
-import type { CopiedFrom, DocumentCreationMetadata, TreeView } from "../../tree/index.js";
+import type { CopiedFrom, TreeView } from "../../tree/index.js";
 import type { AdapterFault } from "./context-adapter.js";
 
 export interface CopySourceFile {
@@ -35,7 +35,6 @@ export interface CopySourceFile {
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
-  metadata?: Pick<DocumentCreationMetadata, "properties" | "aliases">;
   copyId?: string;
   ownedComments?: CopySourceFile[];
   commentOwnerId?: string;

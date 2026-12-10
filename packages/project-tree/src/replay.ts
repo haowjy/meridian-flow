@@ -23,7 +23,6 @@ export type TreeNode = {
   filetype?: string;
   provisional: boolean;
   aliases?: string[];
-  hasProperties: boolean;
   trashed: boolean;
   keptByChild: boolean;
   purged: boolean;
@@ -105,7 +104,6 @@ type Working = {
   filetype?: string;
   provisional: boolean;
   aliases?: string[];
-  hasProperties: boolean;
   blob?: BlobRef;
   createdBy: Actor;
   lastChangedBy: Actor;
@@ -469,7 +467,6 @@ export function startReplay(
         ...(record.filetype ? { filetype: record.filetype } : {}),
         provisional: record.provisional === true,
         ...(record.aliases ? { aliases: record.aliases } : {}),
-        hasProperties: record.hasProperties === true,
         ...(record.blob ? { blob: record.blob } : {}),
         createdBy: record.actor,
         lastChangedBy: record.actor,
@@ -955,7 +952,6 @@ function derive(
       ...(node.filetype ? { filetype: node.filetype } : {}),
       provisional: node.provisional,
       ...(node.aliases ? { aliases: node.aliases } : {}),
-      hasProperties: node.hasProperties,
       trashed: node.purged || (state.deleted && !state.keptByChild),
       keptByChild: state.keptByChild,
       purged: node.purged,

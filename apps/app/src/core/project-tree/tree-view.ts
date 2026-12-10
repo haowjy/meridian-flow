@@ -40,7 +40,6 @@ type TreeFileBase = {
   path: string;
   uri: string;
   provisionalName: boolean;
-  hasProperties: boolean;
 };
 
 export type TreeFile =
@@ -196,7 +195,6 @@ export function buildTreeView(input: {
             path,
             uri: uriOf(path),
             provisionalName: node.provisional,
-            hasProperties: node.hasProperties,
             ...classification(node),
           };
     entryCache.set(node.id, built);

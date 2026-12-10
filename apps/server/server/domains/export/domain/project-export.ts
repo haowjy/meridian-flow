@@ -6,7 +6,6 @@ import {
   type ProjectExportOptions,
   type ProjectExportPreview,
   parseLinkRef,
-  readStoredDocumentProperties,
   type UserId,
 } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
@@ -146,12 +145,7 @@ export function createProjectExport(deps: {
       if (commentQuotes?.size && liveQuotesByChapter) {
         liveQuotesByChapter.set(document.id, commentQuotes);
       }
-      const properties = readStoredDocumentProperties(document.metadata);
-      const frontmatter =
-        document.fileType === "markdown" && properties
-          ? `---\n${properties.text}${properties.text.endsWith("\n") ? "" : "\n"}---\n`
-          : "";
-      let content = frontmatter + text;
+      let content = text;
       if (
         document.fileType === "markdown" &&
         exportPath &&

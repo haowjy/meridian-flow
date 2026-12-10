@@ -48,7 +48,6 @@ export function createDrizzleContextImportReveal(deps: {
                         kind: "document",
                         filetype: node.filetype,
                         ...(node.aliases.length > 0 ? { aliases: node.aliases } : {}),
-                        ...(node.properties ? { hasProperties: true as const } : {}),
                       },
               );
               if (node.kind === "folder") place(inside.get(node.id) ?? [], node.id);
@@ -75,34 +74,14 @@ export function createDrizzleContextImportReveal(deps: {
       });
 
       const tx = currentDrizzleDb(deps.db);
-      const facts = nodes.flatMap((node) => {
-        if (node.kind === "file")
-          return node.hasPreview ? [{ id: node.id, metadata: {}, hasPreview: true }] : [];
-        if (node.kind !== "document" || (!node.properties && node.aliases.length === 0)) return [];
-        return [
-          {
-            id: node.id,
-            metadata: {
-              ...(node.properties ? { properties: node.properties } : {}),
-              ...(node.aliases.length > 0 ? { aliases: node.aliases } : {}),
-            },
-            hasPreview: false,
-          },
-        ];
-      });
-      for (let offset = 0; offset < facts.length; offset += BATCH) {
-        const rows = facts
-          .slice(offset, offset + BATCH)
-          .map(
-            (fact) =>
-              sql`(${fact.id}::uuid, ${JSON.stringify(fact.metadata)}::jsonb, ${fact.hasPreview}::boolean)`,
-          );
+      const previewIds = nodes.flatMap((node) =>
+        node.kind === "file" && node.hasPreview ? [node.id] : [],
+      );
+      for (let offset = 0; offset < previewIds.length; offset += BATCH) {
+        const ids = previewIds.slice(offset, offset + BATCH).map((id) => sql`${id}::uuid`);
         await tx.execute(sql`
-          UPDATE documents d SET
-            metadata = CASE WHEN v.metadata = '{}'::jsonb THEN d.metadata ELSE v.metadata END,
-            has_preview = d.has_preview OR v.has_preview
-          FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, metadata, has_preview)
-          WHERE d.id = v.id`);
+          UPDATE documents SET has_preview = true
+          WHERE id IN (${sql.join(ids, sql`, `)})`);
       }
 
       const registrations: AheadRegistration[] = nodes.flatMap((node) =>

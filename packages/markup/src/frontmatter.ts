@@ -75,6 +75,16 @@ export function frontmatterAliases(text: string): string[] {
   return read.readable ? read.aliases : [];
 }
 
+export function aliasesFromProperties(
+  properties: Record<string, JsonValue> | null | undefined,
+): string[] {
+  const value = properties && Object.hasOwn(properties, "aliases") ? properties.aliases : undefined;
+  if (typeof value === "string") return [value];
+  return Array.isArray(value)
+    ? value.filter((alias): alias is string => typeof alias === "string")
+    : [];
+}
+
 function parseBounded(text: string): ReadFrontmatter | null {
   const document = YAML.parseDocument(text, { version: "1.2", schema: "core" });
   // Errors include duplicate keys, which stay as written instead of one silently winning.
@@ -93,7 +103,13 @@ function parseBounded(text: string): ReadFrontmatter | null {
     setOwn(properties, key, value);
     return { key, value, node: pair.value };
   });
-  return { readable: true, entries, aliases: aliasesOf(entries), properties, document };
+  return {
+    readable: true,
+    entries,
+    aliases: aliasesFromProperties(properties),
+    properties,
+    document,
+  };
 }
 
 function setOwn(target: Record<string, JsonValue>, key: string, value: JsonValue): void {
@@ -152,12 +168,4 @@ function scalarJson(value: unknown): JsonValue {
   if (typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   return checkText(String(value));
-}
-
-function aliasesOf(entries: readonly FrontmatterEntry[]): string[] {
-  const value = entries.find((entry) => entry.key === "aliases")?.value;
-  if (typeof value === "string") return [value];
-  return Array.isArray(value)
-    ? value.filter((alias): alias is string => typeof alias === "string")
-    : [];
 }

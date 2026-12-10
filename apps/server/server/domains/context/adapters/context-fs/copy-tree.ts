@@ -303,7 +303,6 @@ function toNewTree(
       filename,
       filetype: source.filetype,
       metadata: {
-        ...source.metadata,
         ...(content.copiedFrom ? { copiedFrom: content.copiedFrom } : {}),
       },
     });

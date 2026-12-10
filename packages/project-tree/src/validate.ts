@@ -15,9 +15,13 @@ const FIELDS = new Map<string, readonly string[]>([
   ["restore", BASE],
 ]);
 const SERVER_FIELDS = new Map<string, readonly string[]>([
-  ["create", ["aliases", "hasProperties", "blob"]],
+  ["create", ["aliases", "blob"]],
   ["purge", [...BASE, "delete", "nodes"]],
   ["delete", ["attachedTo"]],
+]);
+const RETIRED = new Map<string, readonly string[]>([
+  ["move", ["name"]],
+  ["create", ["hasProperties"]],
 ]);
 
 export type ReadRecord = { ok: true; record: TreeRecord } | { ok: false; why: string };
@@ -44,9 +48,13 @@ function read(value: unknown): ReadRecord {
   const serverFields = kind === undefined ? undefined : SERVER_FIELDS.get(kind);
   if (!clientFields && !serverFields) return fail("unknown type");
   const allowed = [...(clientFields ?? []), ...SERVER_BASE, ...(serverFields ?? [])];
-  // Accept the retired arrival name on old moves but drop it from the replayed record
+  // Accept retired fields on old records but drop them from the replayed record
   for (const key of Object.keys(value))
-    if (!allowed.includes(key) && !(kind === "move" && key === "name") && value[key] !== undefined)
+    if (
+      !allowed.includes(key) &&
+      !RETIRED.get(kind as string)?.includes(key) &&
+      value[key] !== undefined
+    )
       return fail(`field ${key}`);
   const matches = (v: unknown, pattern: RegExp): v is string =>
     typeof v === "string" && pattern.test(v);
@@ -86,7 +94,7 @@ function read(value: unknown): ReadRecord {
   switch (kind) {
     case "create": {
       const { kind: nodeKind, parent, rank, filetype, provisional } = value;
-      const { aliases, hasProperties, blob } = value;
+      const { aliases, blob } = value;
       if (
         nodeKind !== "folder" &&
         nodeKind !== "document" &&
@@ -99,11 +107,7 @@ function read(value: unknown): ReadRecord {
       if (provisional !== undefined && provisional !== true) return fail("provisional");
       if (typeof value.name !== "string") return fail("create");
       if (!id(parent) || !isRank(rank)) return fail("create");
-      if (
-        (hasProperties !== undefined && hasProperties !== true) ||
-        (aliases !== undefined && !isAliases(aliases)) ||
-        (blob !== undefined && !isBlob(blob))
-      )
+      if ((aliases !== undefined && !isAliases(aliases)) || (blob !== undefined && !isBlob(blob)))
         return fail("server field");
       return {
         ok: true,
@@ -117,7 +121,6 @@ function read(value: unknown): ReadRecord {
           ...(typeof filetype === "string" ? { filetype } : {}),
           ...(provisional === undefined ? {} : { provisional }),
           ...(aliases === undefined ? {} : { aliases: [...aliases] }),
-          ...(hasProperties === undefined ? {} : { hasProperties }),
           ...(blob === undefined
             ? {}
             : { blob: { storageKey: blob.storageKey, mime: blob.mime, size: blob.size } }),

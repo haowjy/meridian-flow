@@ -46,7 +46,6 @@ import {
   createDrizzleChatUploadsOwners,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
-  createDrizzleDocumentPropertiesReader,
   createDrizzleFigureDocumentRepository,
   createDrizzleLineageScratchLifecycle,
   createDrizzleLinkAheadRegistry,
@@ -62,7 +61,6 @@ import {
   createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
-  type DocumentPropertiesReader,
   type FigureAssetService,
   type ProjectContextAvailabilityPort,
   type ProjectWakeHub,
@@ -387,7 +385,6 @@ export type AppServices = {
   uploadIdentity: UploadIdentityPort;
   chatUploads: ChatUploads;
   figureAssets: FigureAssetService;
-  documentProperties: DocumentPropertiesReader;
   fileAccess: FileAccess;
   fileAccessChanges: FileAccessChanges;
   notices: NoticePort;
@@ -1413,7 +1410,6 @@ export async function createProductionApp(input: {
     uploadIdentity,
     chatUploads,
     figureAssets,
-    documentProperties: createDrizzleDocumentPropertiesReader(db),
     fileAccess,
     fileAccessChanges,
     notices,

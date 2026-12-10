@@ -1,15 +1,19 @@
 import type { Editor } from "@tiptap/core";
 import { type KeyboardEvent, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { endUndoStep, redoEditorHistory, undoEditorHistory } from "@/core/editor/editor-history";
-import type { ReadableDefinitionReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
 import { applyTextSplice, textSplice } from "./text-splice";
-import type { WriteField } from "./use-field-write";
 
 const isApplePlatform = () =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
 
-export function handleDefinitionUndoKeyDown(
+export function isEditorUndoKey(event: KeyboardEvent<HTMLElement>): boolean {
+  const key = event.key.toLowerCase();
+  const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
+  if (mod && key === "z") return true;
+  return !isApplePlatform() && event.ctrlKey && !event.metaKey && !event.altKey && key === "y";
+}
+
+export function handleEditorUndoKeyDown(
   editor: Editor,
   event: KeyboardEvent<HTMLElement>,
   composing: boolean,
@@ -47,7 +51,11 @@ function showValue(el: HTMLInputElement | HTMLTextAreaElement, next: string) {
   }
 }
 
-export function useSyncedTextField<El extends HTMLInputElement | HTMLTextAreaElement>({
+export function useSyncedTextField<
+  El extends HTMLInputElement | HTMLTextAreaElement,
+  TReading,
+  TChanges,
+>({
   editor,
   read,
   changes,
@@ -56,10 +64,10 @@ export function useSyncedTextField<El extends HTMLInputElement | HTMLTextAreaEle
   onUnaddressable,
 }: {
   editor: Editor;
-  read: (reading: ReadableDefinitionReading) => string;
-  changes: (latest: ReadableDefinitionReading, next: string) => FieldChange[];
+  read: (reading: TReading) => string;
+  changes: (latest: TReading, next: string) => TChanges;
   value: string;
-  write: WriteField;
+  write: (build: (latest: TReading) => TChanges, options?: { discrete?: boolean }) => boolean;
   onUnaddressable?: (unaddressable: boolean) => void;
 }) {
   const ref = useRef<El | null>(null);
@@ -135,7 +143,7 @@ export function useSyncedTextField<El extends HTMLInputElement | HTMLTextAreaEle
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<El>) => {
-      handleDefinitionUndoKeyDown(editor, event, composingRef.current);
+      handleEditorUndoKeyDown(editor, event, composingRef.current);
     },
     [editor],
   );

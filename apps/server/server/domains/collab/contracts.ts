@@ -324,6 +324,8 @@ export type EffectiveDocumentReader = {
     } & EffectiveReadVersion,
   ): Promise<Map<DocumentId, string>>;
   readStoredWordCounts(documentIds: DocumentId[]): Promise<Map<DocumentId, number>>;
+  readStoredProperties: import("./domain/ports/block-text.js").BlockText["properties"];
+  readListProperties: import("./domain/ports/block-text.js").BlockText["listProperties"];
   readCommentSummaries: import("./domain/ports/block-text.js").BlockText["commentSummaries"];
   readDraftMarkdown(input: {
     documentId: DocumentId;
