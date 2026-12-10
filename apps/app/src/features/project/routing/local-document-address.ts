@@ -124,7 +124,6 @@ function entryOf(file: TreeFile, sourceId: string, authority: ProjectContextAuth
     sourceId,
     parentId: file.parentId,
     name: file.name,
-    aliases: file.aliases ?? [],
     path: file.path.split("/").filter(Boolean),
     uri: file.uri,
     provisionalName: file.provisionalName,

@@ -218,10 +218,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           planned,
         });
         state = deps.documents.encodeSeed(bound.content, origin);
-        ahead = {
-          ...(converted.aliases.length ? { aliases: converted.aliases } : {}),
-          aheadMints: [...bound.aheadMints],
-        };
+        ahead = { aheadMints: [...bound.aheadMints] };
       }
       const stagedBytes = state.byteLength + Buffer.byteLength(JSON.stringify(ahead), "utf8");
       if (batch.length && bytes + stagedBytes > BUILD_BYTES) break;
@@ -283,7 +280,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           kind: "document",
           name: node.filename,
           filetype: node.filetype,
-          aliases: ahead.aliases ?? [],
           aheadMints: ahead.aheadMints,
         },
       ];

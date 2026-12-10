@@ -72,13 +72,12 @@ function links(note: ConvertedNote, uris: ReadonlyMap<string, string> = new Map(
 }
 
 describe("note conversion", () => {
-  it("keeps frontmatter verbatim, extracts aliases, binds all Chapter 1 occurrences including its image", () => {
+  it("keeps frontmatter verbatim, binds all Chapter 1 occurrences including its image", () => {
     const text = readFileSync(join(root, paths[0]), "utf8");
     const converted = convert(text);
     expect(splitFrontmatter(converted.template).frontmatter?.text).toBe(
       splitFrontmatter(text).frontmatter?.text,
     );
-    expect(converted.aliases).toEqual(["Gate Opening", "First Chapter"]);
     expect(splitFrontmatter(converted.template).body.trimStart()).toMatch(/^# Chapter 1: The Gate/);
     expect(links(converted).map((link) => [link.label, link.href])).toEqual([
       ["the protagonist", "kb/vault/Characters/Lin Feng"],
@@ -130,9 +129,8 @@ describe("note conversion", () => {
     expect(links(result).map((link) => link.label)).toEqual(["Lin"]);
     expect(codec.parse(result.template).blocks.at(-1)?.type.name).toBe("table");
   });
-  it("keeps unreadable YAML verbatim in the body and extracts no aliases", () => {
+  it("keeps unreadable YAML verbatim in the body", () => {
     const result = convert("---\naliases: [unterminated\n---\nBody");
-    expect(result.aliases).toEqual([]);
     expect(result.template).toBe("---\naliases: [unterminated\n---\nBody");
   });
   it("honors exact case, source folder, path depth, aliases, attachment folder and prose suffixes", () => {

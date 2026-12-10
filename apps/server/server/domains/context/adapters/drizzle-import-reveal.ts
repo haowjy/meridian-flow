@@ -43,12 +43,7 @@ export function createDrizzleContextImportReveal(deps: {
                   ? { ...base, kind: "folder" }
                   : node.kind === "file"
                     ? { ...base, kind: "file", blob: node.blob }
-                    : {
-                        ...base,
-                        kind: "document",
-                        filetype: node.filetype,
-                        ...(node.aliases.length > 0 ? { aliases: node.aliases } : {}),
-                      },
+                    : { ...base, kind: "document", filetype: node.filetype },
               );
               if (node.kind === "folder") place(inside.get(node.id) ?? [], node.id);
             }
