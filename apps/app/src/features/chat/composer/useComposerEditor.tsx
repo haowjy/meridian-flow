@@ -82,6 +82,14 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   onOpenReferenceRef.current = options.onOpenReference;
   const referenceCatalogRef = useRef(referenceCatalog);
   referenceCatalogRef.current = referenceCatalog;
+  const catalogSubscribers = useRef(new Set<() => void>());
+  useEffect(() => {
+    const notify = () => {
+      for (const listener of [...catalogSubscribers.current]) listener();
+    };
+    notify();
+    return referenceCatalog?.port.subscribe(notify);
+  }, [referenceCatalog]);
 
   const [hasContent, setHasContent] = useState(() =>
     initialDraft ? composerDocHasContent(initialDraft.doc) : false,
@@ -93,22 +101,25 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const [expanded, setExpanded] = useState(false);
   const [multiline, setMultiline] = useState(false);
 
-  const extensions = useMemo(
-    () => [
+  const extensions = useMemo(() => {
+    const subscribeCatalog = (listener: () => void) => {
+      catalogSubscribers.current.add(listener);
+      return () => {
+        catalogSubscribers.current.delete(listener);
+      };
+    };
+    const readRuntime = () => ({
+      onOpen: onOpenReferenceRef.current,
+      catalog: referenceCatalogRef.current,
+      subscribeCatalog,
+    });
+    return [
       StarterKit.configure({ hardBreak: {}, dropcursor: false }),
       ChromeKernelExtension,
       ComposerReferenceNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(
-            (nodeProps) => (
-              <ComposerReferenceMenu
-                {...nodeProps}
-                readRuntime={() => ({
-                  onOpen: onOpenReferenceRef.current,
-                  catalog: referenceCatalogRef.current,
-                })}
-              />
-            ),
+            (nodeProps) => <ComposerReferenceMenu {...nodeProps} readRuntime={readRuntime} />,
             { update: ({ oldNode, newNode }) => oldNode.eq(newNode) },
           ),
       }),
@@ -139,9 +150,8 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         ),
       }),
       ...(extraExtensions ?? []),
-    ],
-    [extraExtensions],
-  );
+    ];
+  }, [extraExtensions]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({

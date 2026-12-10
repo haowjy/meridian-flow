@@ -23,8 +23,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   draft it accepted.
 - Apply an initial draft snapshot once. Restored document and folder atoms stay even when
   their source isn't loaded or their target was deleted, so a writer's draft never loses
-  chips silently; a missing target shows as unavailable in its chip's menu for the writer
-  to change or remove. Confirmed uploads retain ownership; in-memory bytes don't persist.
+  chips silently; a missing target renders dashed in the composer and shows as unavailable
+  in its chip's menu for the writer to change or remove. Confirmed uploads retain ownership;
+  in-memory bytes don't persist.
 - A reference atom follows the project's list (`useLiveReferences`): a rename or move
   anywhere respells its name and address at once, outside Undo, so the chip shows the
   current name and admission, which drops a reference whose address is stale, admits it.

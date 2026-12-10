@@ -80,12 +80,14 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
       const entries = [
         {
           session: projectSession,
+          snapshot: projectSnapshot,
           replayView: view as TreeVersion["view"] | undefined,
           projection: inProject.projection,
           scheme: "space" as const,
         },
         {
           session: accountSession,
+          snapshot: accountSnapshot,
           replayView: undefined as TreeVersion["view"] | undefined,
           projection: inAccount.projection,
           scheme: "home" as const,
@@ -103,17 +105,20 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
             !threads?.some((thread) => thread.rootThreadId === list.rootThreadId)
           )
             return [];
+          const snapshot = session.getSnapshot();
           return [
             {
               session,
+              snapshot,
               replayView: undefined as TreeVersion["view"] | undefined,
               projection: session.replay(),
               scheme: "scratch" as const,
             },
           ];
         }),
-      ].map(({ session, replayView, scheme, projection }) => ({
+      ].map(({ session, snapshot, replayView, scheme, projection }) => ({
         session,
+        snapshot,
         replayView,
         mount: { list: session.list, scheme, id: treeRootId(session.list) },
         projection,
@@ -151,7 +156,10 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
           entries.every((entry) => entry.session.replay(entry.replayView) === entry.projection),
         isSourceComplete: (sourceId) => {
           const entry = entries.find((candidate) => candidate.mount.id === sourceId);
-          return entry ? listIsReadable(entry.session.getSnapshot().status) : false;
+          return (
+            entry !== undefined &&
+            (entry.snapshot.status === "synced" || entry.snapshot.status === "offline")
+          );
         },
         sources: entries.map((entry) => entry.mount),
         tree: (sourceId) => {

@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { closeHistory } from "@tiptap/pm/history";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   type ComposerReferenceAttrs,
   composerReferenceContent,
@@ -35,7 +35,10 @@ import { FolderMenu, useFolderMenuHost } from "@/features/project/context/Folder
 export type ComposerReferenceRuntime = {
   onOpen?: (reference: DocumentReference) => void;
   catalog: ReferenceBrowserCatalog | null;
+  subscribeCatalog?: (listener: () => void) => () => void;
 };
+
+const subscribeNone = () => () => {};
 
 export function ComposerReferenceMenu({
   editor,
@@ -47,7 +50,6 @@ export function ComposerReferenceMenu({
 }) {
   const reference = node.attrs.reference as ComposerReferenceAttrs;
   const [editing, setEditing] = useState<"destination" | "label" | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
   const parsed = parseToolAddress(reference.uri);
@@ -55,8 +57,26 @@ export function ComposerReferenceMenu({
     reference.displayText === undefined && parsed ? twinSuffix(parsed.path) : undefined;
   const spoken = suffix ? `${label}~${suffix}` : label;
   const runtime = readRuntime();
+  const unavailable = useSyncExternalStore(
+    runtime.subscribeCatalog ?? subscribeNone,
+    () => {
+      const current = readRuntime().catalog;
+      return (
+        reference.kind === "document" &&
+        !reference.upload &&
+        Boolean(
+          current?.isReferenceMissing?.({
+            kind: "file",
+            id: reference.documentId,
+            authority: reference.authority,
+          }),
+        )
+      );
+    },
+    () => false,
+  );
   const follow =
-    reference.kind === "document" && runtime.onOpen
+    reference.kind === "document" && !unavailable && runtime.onOpen
       ? () => readRuntime().onOpen?.(reference)
       : undefined;
   const folderHost = useFolderMenuHost();
@@ -119,10 +139,11 @@ export function ComposerReferenceMenu({
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span
         data-composer-reference=""
-        {...linkChipAttributes(referenceChip(reference))}
+        {...linkChipAttributes(referenceChip(reference, !unavailable))}
         tabIndex={0}
         role="link"
         aria-disabled={!follow}
+        aria-description={unavailable ? t`No longer available` : undefined}
         aria-label={spoken}
         {...drag}
         onClick={(event) => {
@@ -150,23 +171,7 @@ export function ComposerReferenceMenu({
           if (!open) setEditing(null);
         }}
       >
-        <ContextMenu
-          onOpenChange={(open) => {
-            if (!open) return;
-            const current = readRuntime().catalog;
-            setUnavailable(
-              reference.kind === "document" &&
-                !reference.upload &&
-                Boolean(
-                  current?.isReferenceMissing?.({
-                    kind: "file",
-                    id: reference.documentId,
-                    authority: reference.authority,
-                  }),
-                ),
-            );
-          }}
-        >
+        <ContextMenu>
           <PopoverAnchor asChild>
             <ContextMenuTrigger asChild>
               {reference.kind === "folder" && folderHost ? (
