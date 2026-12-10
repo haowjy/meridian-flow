@@ -2,9 +2,11 @@ import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
 import {
   type Address,
+  hiddenEntry,
   parseToolAddress,
   resolveHref,
   sameMount,
+  searchableProsePath,
 } from "@meridian/contracts/address";
 import {
   type ProjectContextTreeScheme,
@@ -463,11 +465,16 @@ function appendDescendants(
   populated: ReadonlySet<string> | null,
 ): void {
   for (const entry of view.tree.children(parentId)) {
-    const row = rowForEntry(view, entry);
+    const row = listed(entry) ? rowForEntry(view, entry) : null;
     if (row && (entry.kind === "file" || !populated || populated.has(entry.entryId)))
       rows.push(row);
     if (entry.kind === "dir") appendDescendants(rows, view, entry.entryId, populated);
   }
+}
+
+/** Writer search's rule: dot folders stay out, except notes in `.context`. */
+function listed(entry: TreeFile | TreeDirectory): boolean {
+  return entry.kind === "file" ? searchableProsePath(entry.path) : !hiddenEntry(entry.path);
 }
 
 function drilledRows(
@@ -483,7 +490,7 @@ function drilledRows(
     return sourceRow && populated.has(view.tree.root.entryId) ? [sourceRow] : [];
   }
   return view.tree.children(location.containerId).flatMap((entry) => {
-    if (entry.kind !== "file" && !populated.has(entry.entryId)) return [];
+    if (!listed(entry) || (entry.kind !== "file" && !populated.has(entry.entryId))) return [];
     const row = rowForEntry(view, entry);
     return row ? [row] : [];
   });
