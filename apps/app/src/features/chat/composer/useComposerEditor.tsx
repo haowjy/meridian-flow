@@ -10,6 +10,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -38,6 +39,8 @@ import { referenceDropOptions } from "@/features/project/context/entry-drag/refe
 import { cn } from "@/lib/utils";
 import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
 import { useLiveReferences } from "./useLiveReferences";
+
+const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
 function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
   return schema.nodeFromJSON(
@@ -97,8 +100,8 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const [expanded, setExpanded] = useState(false);
   const [multiline, setMultiline] = useState(false);
 
-  const editor = useEditor({
-    extensions: [
+  const extensions = useMemo(
+    () => [
       StarterKit.configure({ hardBreak: {}, dropcursor: false }),
       ChromeKernelExtension,
       ComposerReferenceNode.extend({
@@ -144,16 +147,26 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       }),
       ...(extraExtensions ?? []),
     ],
-    content: initialDraft?.doc ?? { type: "doc", content: [{ type: "paragraph" }] },
-    autofocus: autoFocus,
-    editable,
-    editorProps: {
+    [extraExtensions],
+  );
+
+  const editorProps = useMemo<EditorProps>(
+    () => ({
       handleDOMEvents,
       attributes: {
         "aria-label": ariaLabel,
         class: editorClassName,
       },
-    },
+    }),
+    [handleDOMEvents, ariaLabel, editorClassName],
+  );
+
+  const editor = useEditor({
+    extensions,
+    content: initialDraft?.doc ?? EMPTY_COMPOSER_DOC,
+    autofocus: autoFocus,
+    editable,
+    editorProps,
     onFocus: () => options.onFocus?.(),
     onBlur: () => options.onBlur?.(),
     onTransaction: ({ editor: current, transaction }) => {
@@ -254,11 +267,14 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         !editor ||
         event.button !== 0 ||
         !(event.target instanceof Element) ||
-        !event.currentTarget.contains(event.target) ||
-        event.target.closest(".ProseMirror, button, input, textarea, select, a, label, [role]")
+        !event.currentTarget.contains(event.target)
       ) {
         return;
       }
+      const hit = event.target.closest(
+        ".ProseMirror, button, input, textarea, select, a, label, [role]",
+      );
+      if (hit && event.currentTarget.contains(hit)) return;
       event.preventDefault();
       editor.commands.focus("end", { scrollIntoView: false });
     },

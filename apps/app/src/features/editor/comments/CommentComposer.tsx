@@ -21,8 +21,8 @@ export type CommentComposerHandle = {
 export type CommentComposerProps = {
   ref?: Ref<CommentComposerHandle>;
   /** Live stored draft from `comment-drafts.ts`; transitioning to `null` clears an unchanged remounted box. */
-  draft?: ComposerDraftSnapshot | null;
-  onDraftChange?: (draft: ComposerDraftSnapshot | null) => void;
+  draft: ComposerDraftSnapshot | null;
+  onDraftChange: (draft: ComposerDraftSnapshot | null) => void;
   /** Caller settles the stored draft on success via `comment-drafts.ts`. */
   onSubmit: (body: string, draft: ComposerDraftSnapshot) => Promise<void>;
   /** Escape on an empty box: close and return focus where appropriate. */
@@ -47,7 +47,7 @@ export type CommentComposerProps = {
  */
 export function CommentComposer({
   ref,
-  draft = null,
+  draft,
   onDraftChange,
   onSubmit,
   onCloseEmpty,
@@ -81,14 +81,12 @@ export function CommentComposer({
     initialDraft: draft,
     referenceCatalog,
     onOpenReference,
-    onDraftChange: (change) => onDraftChange?.(change.hasContent ? change.snapshot : null),
+    onDraftChange: (change) => onDraftChange(change.hasContent ? change.snapshot : null),
     ariaLabel: placeholder,
     editorClassName: "composer-input max-h-40 min-w-0 overflow-y-auto py-0.5 outline-none",
     autoFocus: false,
     editable: !disabled,
-    onFocus: () => {
-      onFocus?.();
-    },
+    onFocus,
     onSubmit: () => void submit(),
     onBlur: () => {
       onBlur?.();

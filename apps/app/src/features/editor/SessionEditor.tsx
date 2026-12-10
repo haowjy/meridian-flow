@@ -594,7 +594,6 @@ function ActiveSessionEditorView({
             comments={
               chapterComments || commentsOverlay ? (
                 <CommentSurfaceProvider
-                  documentId={documentId}
                   holderUri={holderUri}
                   index={linkableDocuments}
                   referenceCatalog={sharedReferenceCatalog}

@@ -449,7 +449,10 @@ function CommentBody({
     // Collapsed shows only the first block of the rendered Markdown root (the wrapper's only child), clamped to one line.
     const prose = element.firstElementChild;
     const first = prose?.firstElementChild;
-    if (!prose || !first) return;
+    if (!prose || !first) {
+      setOverflows(false);
+      return;
+    }
     const measure = () =>
       setOverflows(prose.childElementCount > 1 || first.scrollHeight > first.clientHeight + 1);
     const observer = new ResizeObserver(measure);

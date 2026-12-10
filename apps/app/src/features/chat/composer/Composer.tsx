@@ -3,6 +3,7 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protocol";
 import { imageCapable } from "@meridian/thread-client";
 import { TextSelection } from "@tiptap/pm/state";
+import type { EditorProps } from "@tiptap/pm/view";
 import { type Editor, EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
 import {
@@ -53,6 +54,33 @@ import {
 import { useComposerPlaceholder } from "./placeholders";
 import { type DroppedEntry, useFileDrop } from "./use-file-drop";
 import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
+
+const CHAT_HANDLE_DOM_EVENTS: EditorProps["handleDOMEvents"] = {
+  keydown: (_view, event) => {
+    const target = event.target;
+    if (
+      !(target instanceof HTMLButtonElement) ||
+      target.dataset.composerUpload !== "failed" ||
+      (event.key !== "Enter" && event.key !== " ")
+    )
+      return false;
+    // PreventDefault on Enter so ProseMirror's keymap doesn't eat the failed-upload button's action
+    event.preventDefault();
+    target.click();
+    return true;
+  },
+  click: (_view, event) => {
+    const target =
+      event.target instanceof Element
+        ? event.target.closest("[data-composer-upload=failed]")
+        : null;
+    if (!target) return false;
+    const intakeId = target.getAttribute("data-intake-id");
+    if (!intakeId) return false;
+    uploads.retry(intakeId);
+    return true;
+  },
+};
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -231,32 +259,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
     autoFocus: autoFocus ? undefined : false,
     extraExtensions: chatExtensions,
-    handleDOMEvents: {
-      keydown: (_view, event) => {
-        const target = event.target;
-        if (
-          !(target instanceof HTMLButtonElement) ||
-          target.dataset.composerUpload !== "failed" ||
-          (event.key !== "Enter" && event.key !== " ")
-        )
-          return false;
-        // PreventDefault on Enter so ProseMirror's keymap doesn't eat the failed-upload button's action
-        event.preventDefault();
-        target.click();
-        return true;
-      },
-      click: (_view, event) => {
-        const target =
-          event.target instanceof Element
-            ? event.target.closest("[data-composer-upload=failed]")
-            : null;
-        if (!target) return false;
-        const intakeId = target.getAttribute("data-intake-id");
-        if (!intakeId) return false;
-        uploads.retry(intakeId);
-        return true;
-      },
-    },
+    handleDOMEvents: CHAT_HANDLE_DOM_EVENTS,
   });
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {

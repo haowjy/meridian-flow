@@ -41,14 +41,12 @@ export function useCommentComposerRuntime(): CommentComposerRuntime {
  * holder document: the server would pin the base to that document and resolve from the chapter.
  */
 export function CommentSurfaceProvider({
-  documentId,
   holderUri,
   index,
   referenceCatalog = null,
   active,
   children,
 }: {
-  documentId: string;
   holderUri: string | null;
   index: LinkableDocumentIndex;
   referenceCatalog?: ReferenceBrowserCatalog | null;
@@ -78,7 +76,7 @@ export function CommentSurfaceProvider({
           : "pending",
     [active, baseUri, draftId, projectId, rootThreadId, workId],
   );
-  const open = useEditorLinkDestination(documentId);
+  const open = useEditorLinkDestination();
   const openFolder = useOptionalOpenProjectFolder();
   const { outcome, reporter } = useFollowOutcomeState();
   const [resolution] = useState(createLinkAnswerCache);
@@ -136,6 +134,7 @@ export function CommentSurfaceProvider({
           <LinkFollowDialog
             outcome={outcome}
             projectId={projectId ?? null}
+            scratchRootThreadId={rootThreadId}
             onClose={follower.dismiss}
             onRetry={follower.retry}
             onOpen={(document) => open(document)}

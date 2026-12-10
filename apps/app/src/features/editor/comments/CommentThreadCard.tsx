@@ -207,7 +207,6 @@ export function CommentThreadCard({
               hasDraft: Boolean(replyDraft),
               render: ({ autoFocus, onClose, className: boxClassName }) => (
                 <CommentComposer
-                  key={item.commentDocumentId}
                   draft={replyDraft}
                   onDraftChange={(draft) => setReplyDraft(item.commentDocumentId, draft)}
                   onSubmit={async (body, submitted) => {
