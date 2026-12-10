@@ -1,4 +1,4 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, UNFILED_ROOT } from "@meridian/contracts/address";
 import {
   classifyFiletype,
   readSegment,
@@ -25,7 +25,7 @@ import {
 } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import type { TreeFile } from "@/core/project-tree/tree-view";
-import { schemeLabel } from "@/lib/context-area";
+import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 
 export function useReferenceBrowserCatalog({
   projectId,
@@ -153,6 +153,7 @@ export function useReferenceBrowserCatalog({
       openContext: () => ({
         warmSources: latest.current.warmSources,
         works: latest.current.workRows,
+        unfiledLabel: areaOf("space", UNFILED_ROOT).area,
       }),
       port: {
         subscribe: (listener) => {

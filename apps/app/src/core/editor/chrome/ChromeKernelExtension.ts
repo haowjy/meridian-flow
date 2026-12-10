@@ -333,7 +333,6 @@ function performEscStep(
       // A Radix layer hears Escape through its own listener, and closing it
       // here as well would spend one key on two surfaces.
       if (reach === "chrome" && chrome.topLayerDismissal !== "kernel") return false;
-      if (chrome.retreatTopLayer()) return true;
       return chrome.closeTopLayer();
 
     case "select-object": {

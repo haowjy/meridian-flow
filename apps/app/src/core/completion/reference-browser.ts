@@ -2,9 +2,9 @@ import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
 import {
   type Address,
+  formatAddress,
   hiddenEntry,
   parseToolAddress,
-  resolveHref,
   sameMount,
   searchableProsePath,
   UNFILED_ROOT,
@@ -22,7 +22,6 @@ import {
   locationOf,
   normalizeReferenceName,
   type ReferenceKind,
-  type ReferenceNavigationAction,
   type ReferenceRow,
   type ReferenceSourceView,
   type ReferenceTerminalRow,
@@ -39,7 +38,6 @@ import {
 import type {
   InternalSuggestionGeneration,
   InternalSuggestionSession,
-  SuggestionChoiceAction,
 } from "./suggestion-menu-store";
 
 export type ReferenceCatalogPort = {
@@ -56,17 +54,13 @@ export type ReferenceCatalogPort = {
 export type ReferenceWork = { sourceId: string; name: string; handle: WorkHandle };
 
 export type ReferenceBrowserMeta = {
-  kind: "root" | "drilled";
-  generation: number;
-  triggerRange: { from: number; to: number };
-  completedPrefix: string;
   incomplete: boolean;
   loadFailed: boolean;
   containerLabel: string | null;
   containerScheme: ProjectContextTreeScheme | null;
   /** Every row is in one folder: the writer opened it or typed its path. */
   inFolder: boolean;
-  canBacktrack: boolean;
+  onBack: (() => void) | null;
 };
 
 export type LinkAheadRow = {
@@ -78,35 +72,19 @@ export type LinkAheadRow = {
 
 export type ReferenceMenuRow = ReferenceRow | LinkAheadRow;
 
-export type ReferenceBrowserState =
-  | { kind: "closed" }
-  | (ReferenceBrowserMeta & {
-      kind: "root";
-      query: string;
-      warmSources: readonly string[];
-      rows: readonly ReferenceMenuRow[];
-    })
-  | (ReferenceBrowserMeta & {
-      kind: "drilled";
-      query: string;
-      activeSource: string;
-      containerId?: string;
-      rows: readonly ReferenceMenuRow[];
-    });
-
 export type ReferenceBrowserOpenContext = Readonly<{
   warmSources: readonly string[];
   works: readonly ReferenceWork[];
   referenceKinds?: readonly ReferenceKind[];
+  unfiledLabel?: string;
 }>;
+
 export type ReferenceBrowserController = SuggestionDriver<
   never,
   ReferenceMenuRow,
   ReferenceBrowserMeta
-> & {
-  refresh: () => boolean;
-  state: () => ReferenceBrowserState;
-};
+>;
+
 export type ReferenceBrowserOptions = {
   catalog: ReferenceCatalogPort;
   openContext: () => ReferenceBrowserOpenContext | null;
@@ -117,60 +95,45 @@ export type ReferenceBrowserOptions = {
   onLinkAhead?: (input: { row: LinkAheadRow; triggerRange: SuggestionTriggerRange }) => void;
 };
 
-type RootLocation = {
-  kind: "root";
-  warmSources: readonly string[];
-  works: readonly ReferenceWork[];
-};
+type ContainerRow = Extract<ReferenceRow, { kind: "source" | "folder" | "authority" }>;
 
-type DrilledLocation = {
-  kind: "drilled";
-  activeSource: string;
-  containerId?: string;
-  label?: string;
-};
-
-type Location = RootLocation | DrilledLocation;
+const UNFILED_PATH = `/${UNFILED_ROOT}`;
 
 export function createReferenceBrowserController(
   options: ReferenceBrowserOptions,
 ): ReferenceBrowserController {
   const { menu, lifecycle } = createSuggestionDriverCore<ReferenceMenuRow, ReferenceBrowserMeta>();
   let identity: InternalSuggestionGeneration | null = null;
-  let location: Location | null = null;
-  let history: Location[] = [];
+  let openContext: ReferenceBrowserOpenContext | null = null;
   let query = "";
   let triggerRange = { from: 0, to: 0 };
-  let completedPrefix = "";
   let rows: readonly ReferenceMenuRow[] = [];
+  let searchText = "";
   let incomplete = false;
   let loadFailed = false;
-  let queriedContainer: Extract<ReferenceRow, { kind: "source" | "folder" }> | null = null;
-  let triggerPrefix = "";
-  let settled = false;
-  let awaitingSegmentEcho = false;
-  let unsubscribe: (() => void) | null = null;
+  let activeContainer: ContainerRow | null = null;
+  let containerLabel: string | null = null;
   let containerScheme: ProjectContextTreeScheme | null = null;
-  let hasSearch = false;
-  const typedQuery = () => (query.startsWith("@") ? query.slice(1) : query);
-  // The picker completes raw tree names, not escaped Markdown destinations.
-  const explicitUri = () => resolveHref(typedQuery().replace(/[%?#]/g, encodeURIComponent), null);
-  let referenceKinds: readonly ReferenceKind[] | undefined;
+  let inFolder = false;
+  let settled = false;
+  let unsubscribe: (() => void) | null = null;
+  let requestExit: (() => void) | null = null;
+  let anchorRect: () => DOMRect | null = () => null;
+  let lastText = "";
+
+  const goBack = (): void => {
+    if (!identity) return;
+    const prefix = parentPrefixOf(activeContainer, options.catalog);
+    options.onCompleteSegment({ prefix, triggerRange });
+  };
 
   const meta = (): ReferenceBrowserMeta => ({
-    kind: location?.kind === "drilled" ? "drilled" : "root",
-    generation: identity?.generation ?? 0,
-    triggerRange,
-    completedPrefix,
     incomplete,
     loadFailed,
-    containerLabel: hasSearch
-      ? null
-      : (queriedContainer?.label ??
-        (location?.kind === "drilled" ? (location.label ?? null) : null)),
-    containerScheme: hasSearch ? null : containerScheme,
-    inFolder: location?.kind === "drilled" || queriedContainer !== null,
-    canBacktrack: explicitUri() !== null || location?.kind === "drilled",
+    containerLabel,
+    containerScheme,
+    inFolder,
+    onBack: inFolder ? goBack : null,
   });
 
   const session = (): InternalSuggestionSession<ReferenceMenuRow, ReferenceBrowserMeta> => ({
@@ -178,92 +141,100 @@ export function createReferenceBrowserController(
     keepOpenWhenEmpty: true,
     rowId: (row) => row.rowId,
     defaultActive: (row) => row.kind !== "link-ahead",
-    query,
+    query: searchText,
     anchorRect,
     label: options.label(),
     meta: meta(),
     choose: chooseRow,
-    backtrack,
     dismiss,
   });
 
   const project = (): readonly ReferenceMenuRow[] => {
-    if (!location) return [];
-    const root = location.kind === "root" ? location : history[0];
-    const rootLocation = root?.kind === "root" ? root : null;
-    const sourceIds = rootLocation ? [...rootLocation.warmSources] : [];
-    const works = rootLocation?.works ?? [];
-    if (location.kind === "drilled" && !sourceIds.includes(location.activeSource))
-      sourceIds.push(location.activeSource);
-    const parsed = explicitUri();
-    const addressQuery = parsed?.normalized ?? "";
-    const prefixQuery =
-      typedQuery().endsWith("/") && !addressQuery.endsWith("/") ? `${addressQuery}/` : addressQuery;
-    const allRows = parsed ? rootRows(sourceIds, works, options.catalog, referenceKinds, true) : [];
-    queriedContainer =
-      allRows
-        .filter(
-          (row): row is Extract<ReferenceRow, { kind: "source" | "folder" }> =>
-            (row.kind === "source" || row.kind === "folder") &&
-            prefixQuery.startsWith(row.action.prefix),
-        )
-        .sort((a, b) => b.action.prefix.length - a.action.prefix.length)[0] ?? null;
-    const at = parsed && sourcePathOf(parsed);
-    containerScheme = at?.path === "" ? at.scheme : null;
-    const namespaceSource = parsed
-      ? namespaceSourceOf(parsed, sourceIds, works, options.catalog)
-      : undefined;
-    const targetSource =
-      queriedContainer?.action.sourceId ??
-      namespaceSource ??
-      (location.kind === "drilled" ? location.activeSource : undefined);
-    if (targetSource) {
-      incomplete = options.catalog.status(targetSource) === "loading";
-      loadFailed = options.catalog.status(targetSource) === "error" || loadFailed;
-      if (loadFailed) incomplete = false;
-    } else {
-      incomplete = sourceIds.some((id) => options.catalog.status(id) === "loading");
-      loadFailed = sourceIds.some((id) => options.catalog.status(id) === "error");
+    const context = options.openContext() ?? openContext;
+    if (!context) return [];
+    const { warmSources, works, referenceKinds, unfiledLabel } = context;
+
+    const withoutAt = query.startsWith("@") ? query.slice(1) : query;
+    const pathQuery = withoutAt.startsWith("/") ? withoutAt.slice(1) : withoutAt;
+
+    const containerSourceIds = [...warmSources];
+    for (const work of works) {
+      if (!containerSourceIds.includes(work.sourceId)) containerSourceIds.push(work.sourceId);
     }
-    const candidates = queriedContainer
+
+    activeContainer = pathQuery.includes("/")
+      ? (rootRows(containerSourceIds, works, options.catalog, referenceKinds, unfiledLabel, true)
+          .filter(
+            (row): row is ContainerRow =>
+              (row.kind === "source" || row.kind === "folder" || row.kind === "authority") &&
+              pathQuery.startsWith(row.action.prefix),
+          )
+          .sort((a, b) => b.action.prefix.length - a.action.prefix.length)[0] ?? null)
+      : null;
+
+    // Only non-space mounts whose tree hasn't loaded yet fall back to address parsing.
+    const fallbackAddress =
+      !activeContainer && pathQuery.includes("/") ? parseToolAddress(pathQuery) : null;
+    const unloadedNamespace =
+      fallbackAddress && fallbackAddress.mount.kind !== "space" ? fallbackAddress : null;
+    const namespaceSource = unloadedNamespace
+      ? namespaceSourceOf(unloadedNamespace, containerSourceIds, works, options.catalog)
+      : undefined;
+    const fallbackAt = unloadedNamespace ? sourcePathOf(unloadedNamespace) : null;
+
+    const targetSource = activeContainer?.action.sourceId ?? namespaceSource;
+    if (targetSource) {
+      const status = options.catalog.status(targetSource);
+      loadFailed = status === "error";
+      incomplete = status === "loading";
+    } else if (warmSources.length === 0) {
+      const status = options.catalog.status("");
+      loadFailed = status === "error";
+      incomplete = status === "loading";
+    } else {
+      loadFailed = warmSources.some((id) => options.catalog.status(id) === "error");
+      incomplete =
+        !loadFailed && warmSources.some((id) => options.catalog.status(id) === "loading");
+    }
+
+    const candidates = activeContainer
       ? drilledRows(
-          {
-            kind: "drilled",
-            activeSource: queriedContainer.action.sourceId,
-            containerId: queriedContainer.action.containerId,
-          },
+          activeContainer.action.sourceId,
+          activeContainer.action.containerId,
           options.catalog,
           referenceKinds,
+          unfiledLabel,
         )
       : namespaceSource
         ? []
-        : location.kind === "root"
-          ? rootRows(location.warmSources, location.works, options.catalog, referenceKinds)
-          : drilledRows(location, options.catalog, referenceKinds);
-    const search = queriedContainer
-      ? prefixQuery.slice(queriedContainer.action.prefix.length)
-      : query;
-    hasSearch = search.length > 0 && at?.path !== "";
-    const ranked = rankReferenceRows(candidates, search, {
+        : rootRows(warmSources, works, options.catalog, referenceKinds, unfiledLabel);
+
+    searchText = activeContainer
+      ? pathQuery.slice(activeContainer.action.prefix.length)
+      : pathQuery;
+    const hasSearch = searchText.length > 0 && fallbackAt?.path !== "";
+    inFolder = activeContainer !== null || namespaceSource !== undefined;
+    containerLabel = hasSearch ? null : (activeContainer?.label ?? null);
+    containerScheme =
+      !hasSearch && !activeContainer && fallbackAt?.path === "" ? fallbackAt.scheme : null;
+
+    const ranked = rankReferenceRows(candidates, searchText, {
       kinds: referenceKinds,
       aliases: options.catalog.aliases(),
       recentDocumentIds: options.catalog.recent(),
     });
     const ahead =
-      options.linkAhead && location.kind === "root" && !parsed && !queriedContainer
-        ? linkAheadRow(search, ranked, options.linkAhead)
-        : null;
-    const listed = queriedContainer
-      ? {
-          sourceId: queriedContainer.action.sourceId,
-          containerId: queriedContainer.action.containerId,
-        }
-      : location.kind === "drilled"
-        ? { sourceId: location.activeSource, containerId: location.containerId }
+      options.linkAhead && !activeContainer && !namespaceSource && !withoutAt.startsWith("/")
+        ? linkAheadRow(searchText, ranked, options.linkAhead)
         : null;
     const mention =
-      listed && !hasSearch && foldersMentionable(referenceKinds)
-        ? folderMentionRow(listed, options.catalog)
+      activeContainer && !hasSearch && foldersMentionable(referenceKinds)
+        ? folderMentionRow(
+            activeContainer.action.sourceId,
+            activeContainer.action.containerId,
+            options.catalog,
+            unfiledLabel,
+          )
         : null;
     return [...(mention ? [mention] : []), ...ranked, ...(ahead ? [ahead] : [])];
   };
@@ -282,22 +253,7 @@ export function createReferenceBrowserController(
     return identity;
   };
 
-  function navigate(action: ReferenceNavigationAction, label: string): void {
-    if (!location || !identity) return;
-    history.push(location);
-    location = {
-      kind: "drilled",
-      activeSource: action.sourceId,
-      label,
-      ...(action.containerId ? { containerId: action.containerId } : {}),
-    };
-    query = "";
-    loadFailed = false;
-    const candidate = advance();
-    if (candidate) publish(candidate, "reset");
-  }
-
-  function chooseRow(row: ReferenceMenuRow, action: SuggestionChoiceAction): void {
+  function chooseRow(row: ReferenceMenuRow): void {
     if (row.kind === "link-ahead") {
       if (settled || !identity) return;
       settled = true;
@@ -306,12 +262,7 @@ export function createReferenceBrowserController(
       return;
     }
     if (row.kind !== "file" && row.kind !== "folder-mention") {
-      navigate(row.action, row.label);
-      if (action === "tab") {
-        completedPrefix = row.action.prefix;
-        awaitingSegmentEcho = true;
-        options.onCompleteSegment({ prefix: row.action.prefix, triggerRange });
-      }
+      options.onCompleteSegment({ prefix: row.action.prefix, triggerRange });
       return;
     }
     if (settled || !identity) return;
@@ -320,42 +271,12 @@ export function createReferenceBrowserController(
     requestExit?.();
   }
 
-  function backtrack(): boolean {
-    if (!identity || !location) return false;
-    if (explicitUri()) {
-      location = history.find((entry) => entry.kind === "root") ?? location;
-      history = [];
-      query = "";
-      completedPrefix = "";
-      loadFailed = false;
-      const candidate = advance();
-      if (candidate) publish(candidate, "reset");
-      awaitingSegmentEcho = true;
-      options.onCompleteSegment({ prefix: triggerPrefix, triggerRange });
-      return true;
-    }
-    if (location.kind === "root") return false;
-    const previous = history.pop();
-    if (!previous) return false;
-    location = previous;
-    query = "";
-    incomplete = false;
-    loadFailed = false;
-    const candidate = advance();
-    if (!candidate) return false;
-    publish(candidate, "reset");
-    return true;
-  }
-
   function dismiss(): void {
     if (!identity || settled) return;
     settled = true;
     requestExit?.();
   }
 
-  let requestExit: (() => void) | null = null;
-  let anchorRect: () => DOMRect | null = () => null;
-  let lastText = "";
   return {
     menu,
     start(frame) {
@@ -366,25 +287,14 @@ export function createReferenceBrowserController(
       requestExit = frame.requestExit;
       anchorRect = frame.anchorRect;
       lastText = frame.text;
-      triggerPrefix = frame.text.slice(0, frame.text.length - frame.query.length);
-      loadFailed = false;
-      location = { kind: "root", warmSources: context.warmSources, works: context.works };
-      history = [];
+      openContext = context;
       query = frame.query;
       triggerRange = frame.triggerRange;
-      completedPrefix = "";
-      referenceKinds = context.referenceKinds;
       settled = false;
-      awaitingSegmentEcho = false;
       rows = project();
       identity = lifecycle.open(session());
       unsubscribe = options.catalog.subscribe(() => {
         if (!identity) return;
-        if (location?.kind === "root") {
-          const next = options.openContext();
-          if (next) location = { kind: "root", warmSources: next.warmSources, works: next.works };
-        }
-        loadFailed = false;
         publish(identity, "preserve-active");
       });
     },
@@ -395,10 +305,6 @@ export function createReferenceBrowserController(
       triggerRange = frame.triggerRange;
       if (frame.text === lastText) return;
       lastText = frame.text;
-      if (awaitingSegmentEcho) {
-        awaitingSegmentEcho = false;
-        return;
-      }
       query = frame.query;
       options.catalog.refreshAliases();
       const candidate = advance();
@@ -410,30 +316,33 @@ export function createReferenceBrowserController(
       requestExit = null;
       const closing = identity;
       identity = null;
-      location = null;
-      history = [];
+      openContext = null;
+      activeContainer = null;
       rows = [];
       settled = true;
-      awaitingSegmentEcho = false;
       if (closing) lifecycle.close(closing);
     },
-    refresh() {
-      if (!identity) return false;
-      return publish(identity, "preserve-active");
-    },
-    state() {
-      if (!location) return { kind: "closed" };
-      const shared = { ...meta(), query, rows };
-      return location.kind === "root"
-        ? { ...shared, kind: "root", warmSources: location.warmSources }
-        : {
-            ...shared,
-            kind: "drilled",
-            activeSource: location.activeSource,
-            ...(location.containerId ? { containerId: location.containerId } : {}),
-          };
-    },
   };
+}
+
+function withTrailingSlash(prefix: string): string {
+  return prefix.endsWith("/") ? prefix : `${prefix}/`;
+}
+
+function parentPrefixOf(container: ContainerRow | null, catalog: ReferenceCatalogPort): string {
+  if (container?.kind !== "folder" || !container.action.containerId) return "";
+  const view = catalog.read(container.action.sourceId);
+  if (!view) return "";
+  const entry = view.tree.entry(container.action.containerId);
+  if (!entry?.parentId) return "";
+  if (entry.parentId === view.tree.root.entryId) {
+    const rootPrefix = referenceUriForAuthority(view.tree.root.uri, view.source.authority);
+    return rootPrefix ? withTrailingSlash(rootPrefix) : "";
+  }
+  const parent = view.tree.entry(entry.parentId);
+  if (parent?.kind !== "dir" || !listed(parent)) return "";
+  const ref = folderReferenceForEntry(parent, view.source);
+  return ref ? withTrailingSlash(ref.uri) : "";
 }
 
 function rootRows(
@@ -441,6 +350,7 @@ function rootRows(
   works: readonly ReferenceWork[],
   catalog: ReferenceCatalogPort,
   kinds?: readonly ReferenceKind[],
+  unfiledLabel?: string,
   includeEmpty = false,
 ): ReferenceRow[] {
   const rows: ReferenceRow[] = [];
@@ -450,7 +360,7 @@ function rootRows(
     const populated = includeEmpty ? null : populatedContainers(view, catalog, kinds);
     const sourceRow = rowForSource(view);
     if (sourceRow && (!populated || populated.has(view.tree.root.entryId))) rows.push(sourceRow);
-    appendDescendants(rows, view, view.tree.root.entryId, populated);
+    appendDescendants(rows, view, view.tree.root.entryId, populated, unfiledLabel);
   }
   for (const work of works) {
     const view = catalog.read(work.sourceId);
@@ -461,8 +371,7 @@ function rootRows(
       populatedContainers(view, catalog, kinds).size === 0
     )
       continue;
-    const row = rowForWork(work);
-    if (row) rows.push(row);
+    rows.push(rowForWork(work, catalog));
   }
   return rows;
 }
@@ -472,9 +381,10 @@ function appendDescendants(
   view: ReferenceSourceView,
   parentId: string,
   populated: ReadonlySet<string> | null,
+  unfiledLabel?: string,
 ): void {
   for (const entry of view.tree.children(parentId)) {
-    const row = listed(entry) ? rowForEntry(view, entry) : null;
+    const row = listed(entry) ? rowForEntry(view, entry, unfiledLabel) : null;
     if (row && (entry.kind === "file" || !populated || populated.has(entry.entryId)))
       rows.push(row);
     // Only folders on the way to something listable are worth walking.
@@ -482,11 +392,9 @@ function appendDescendants(
       entry.kind === "dir" &&
       (searchableProsePath(writerPath(entry.path)) || UNFILED_PATH.startsWith(`${entry.path}/`))
     )
-      appendDescendants(rows, view, entry.entryId, populated);
+      appendDescendants(rows, view, entry.entryId, populated, unfiledLabel);
   }
 }
-
-const UNFILED_PATH = `/${UNFILED_ROOT}`;
 
 /** The path as the sidebar shows it: Unfiled is an area of its own, not a hidden folder. */
 function writerPath(path: string): string {
@@ -495,8 +403,9 @@ function writerPath(path: string): string {
     : path;
 }
 
-/** Writer search's rule: dot folders stay out, except notes in `.context`. */
+/** Writer search's rule: dot folders stay out, except notes in `.context` and the Unfiled area root. */
 function listed(entry: TreeFile | TreeDirectory): boolean {
+  if (entry.kind === "dir" && entry.path === UNFILED_PATH) return true;
   const path = writerPath(entry.path);
   if (entry.kind === "file") return searchableProsePath(path);
   return path !== "" && !hiddenEntry(path);
@@ -507,24 +416,23 @@ function contextFolder(entry: TreeFile | TreeDirectory): entry is TreeDirectory 
 }
 
 function drilledRows(
-  location: DrilledLocation,
+  sourceId: string,
+  containerId: string | undefined,
   catalog: ReferenceCatalogPort,
   kinds?: readonly ReferenceKind[],
+  unfiledLabel?: string,
 ): ReferenceRow[] {
-  const view = catalog.read(location.activeSource);
+  const view = catalog.read(sourceId);
   if (!view) return [];
   const populated = populatedContainers(view, catalog, kinds);
-  if (!location.containerId) {
-    const sourceRow = rowForSource(view);
-    return sourceRow && populated.has(view.tree.root.entryId) ? [sourceRow] : [];
-  }
+  const targetId = containerId ?? view.tree.root.entryId;
   // A folder's notes are listed with it, not behind its hidden `.context` folder.
   const entries = view.tree
-    .children(location.containerId)
+    .children(targetId)
     .flatMap((entry) => (contextFolder(entry) ? view.tree.children(entry.entryId) : [entry]));
   return entries.flatMap((entry) => {
     if (!listed(entry) || (entry.kind !== "file" && !populated.has(entry.entryId))) return [];
-    const row = rowForEntry(view, entry);
+    const row = rowForEntry(view, entry, unfiledLabel);
     return row ? [row] : [];
   });
 }
@@ -534,13 +442,27 @@ function foldersMentionable(kinds: readonly ReferenceKind[] | undefined): boolea
 }
 
 function folderMentionRow(
-  listed: { sourceId: string; containerId?: string },
+  sourceId: string,
+  containerId: string | undefined,
   catalog: ReferenceCatalogPort,
+  unfiledLabel?: string,
 ): Extract<ReferenceRow, { kind: "folder-mention" }> | null {
-  if (!listed.containerId) return null;
-  const view = catalog.read(listed.sourceId);
-  const entry = view?.tree.entry(listed.containerId);
-  return view && entry?.kind === "dir" ? referenceRowForFolder(entry, view.source) : null;
+  const view = catalog.read(sourceId);
+  if (!view) return null;
+  const entry = view.tree.entry(containerId ?? view.tree.root.entryId);
+  if (entry?.kind !== "dir") return null;
+  const row = referenceRowForFolder(entry, view.source);
+  if (!row) return null;
+  if (view.source.scheme === "space" && entry.path === UNFILED_PATH) {
+    const label = unfiledLabel ?? entry.name;
+    return {
+      ...row,
+      label,
+      location: "",
+      action: { type: "select", reference: { ...row.action.reference, label } },
+    };
+  }
+  return row;
 }
 
 function namespaceSourceOf(
@@ -611,7 +533,17 @@ function populatedContainers(
   return populated;
 }
 
-function rowForWork(work: ReferenceWork): Extract<ReferenceRow, { kind: "authority" }> {
+function rowForWork(
+  work: ReferenceWork,
+  catalog: ReferenceCatalogPort,
+): Extract<ReferenceRow, { kind: "authority" }> {
+  const view = catalog.read(work.sourceId);
+  const prefix = withTrailingSlash(
+    formatAddress({
+      mount: { kind: "scratch", owner: { kind: "work", workHandle: work.handle } },
+      path: "",
+    }),
+  );
   return {
     kind: "authority",
     authorityKind: "work",
@@ -621,8 +553,9 @@ function rowForWork(work: ReferenceWork): Extract<ReferenceRow, { kind: "authori
     matchAliases: [work.handle],
     action: {
       type: "navigate",
-      prefix: `@${work.handle}/`,
+      prefix,
       sourceId: work.sourceId,
+      ...(view ? { containerId: view.tree.root.entryId } : {}),
     },
   };
 }
@@ -637,28 +570,34 @@ function rowForSource(view: ReferenceSourceView): ReferenceRow | null {
     label: tree.root.name,
     location: source.ownerLabel,
     matchAliases: [source.scheme],
-    action: { type: "navigate", prefix, sourceId: source.id, containerId: tree.root.entryId },
+    action: {
+      type: "navigate",
+      prefix: withTrailingSlash(prefix),
+      sourceId: source.id,
+      containerId: tree.root.entryId,
+    },
   };
 }
 
 function rowForEntry(
   view: ReferenceSourceView,
   entry: TreeFile | TreeDirectory,
+  unfiledLabel?: string,
 ): ReferenceRow | null {
   if (entry.kind === "file") return referenceRowForFile(entry, view.source);
   const reference = folderReferenceForEntry(entry, view.source);
   if (!reference) return null;
-  const { uri: prefix } = reference;
+  const isUnfiled = view.source.scheme === "space" && entry.path === UNFILED_PATH;
   return {
     kind: "folder",
     rowId: `folder:${view.source.id}:${entry.entryId}`,
-    label: entry.name,
+    label: isUnfiled ? (unfiledLabel ?? entry.name) : entry.name,
     ...(entry.suffix ? { suffix: entry.suffix } : {}),
-    location: locationOf(entry.path),
-    matchAliases: [],
+    location: isUnfiled ? "" : locationOf(entry.path),
+    matchAliases: isUnfiled ? [entry.name] : [],
     action: {
       type: "navigate",
-      prefix: prefix.endsWith("/") ? prefix : `${prefix}/`,
+      prefix: withTrailingSlash(reference.uri),
       sourceId: view.source.id,
       containerId: entry.entryId,
     },

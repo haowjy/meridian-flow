@@ -13,7 +13,6 @@ export type SuggestionDriverFrame<TCandidate> = Readonly<{
   triggerRange: SuggestionTriggerRange;
   candidates: readonly TCandidate[];
   anchorRect: () => DOMRect | null;
-  loading: boolean;
   requestExit: () => void;
 }>;
 export type SuggestionMenuModel<TRow, TMeta = null> = Readonly<{
@@ -22,8 +21,6 @@ export type SuggestionMenuModel<TRow, TMeta = null> = Readonly<{
   label: string;
   meta: TMeta;
   choose: (row: TRow, action: SuggestionChoiceAction) => void;
-  choosable?: (row: TRow) => boolean;
-  backtrack?: () => boolean;
 }>;
 export type SuggestionDriver<TCandidate, TRow, TMeta = null> = {
   readonly menu: SuggestionMenu<TRow, TMeta>;
@@ -57,8 +54,6 @@ export function createDefaultSuggestionDriver<TCandidate, TRow, TMeta = null>(op
     label: model.label,
     meta: model.meta,
     choose: model.choose,
-    choosable: model.choosable,
-    backtrack: model.backtrack,
     dismiss: frame.requestExit,
   });
   const sameObservation = (frame: SuggestionDriverFrame<TCandidate>) =>

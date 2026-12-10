@@ -21,11 +21,16 @@ envelopes, geometry, insertion and rendering.
 - One title-matching rule. A second ranking implementation makes two menus
   disagree about one query, and one of them disagrees with the resolver.
 - One visibility rule: the browser lists what writer search finds (`searchableProsePath`),
-  so dot folders stay out and notes in `.context` stay in, and Unfiled counts as its own area
-  as the sidebar shows it. A picker-only filter would let `@` and search disagree about what a
-  writer can reach. Browsing a folder lists its `.context` notes with it.
+  so dot folders stay out and notes in `.context` stay in, and Unfiled (`.meridian/unfiled`)
+  is listed as a folder row whose display label comes from the host. A picker-only filter would
+  let `@` and search disagree about what a writer can reach. Browsing a folder lists its
+  `.context` notes with it.
+- The typed text is the browser's only location: opening a folder or source writes its canonical
+  prefix into the host text, Back writes the parent container's prefix from the tree, and Escape
+  always closes. Hosts differ only in whether they keep a leading trigger (`@`).
 - Ranking leads each tier with recently opened documents (the account recents store), so an
-  empty `@` opens on what the writer was just working in.
+  empty `@` opens on what the writer was just working in, and breaks remaining ties by shallower
+  path before tree order.
 - Anything only one surface renders goes in `TMeta` or the host's own state, not
   the shared snapshot.
 - Terminal rows already contain an `AuthoritativeReference`. Contextual Work

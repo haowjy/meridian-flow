@@ -227,7 +227,12 @@ function UnifiedLinkPicker({
         return context ? { ...context, referenceKinds: LINK_REFERENCE_KINDS } : null;
       },
       label: () => catalog.label,
-      onCompleteSegment: () => {},
+      onCompleteSegment: ({ prefix }) => {
+        setQuery(prefix);
+        setQueryEdited(true);
+        setActiveIndex(-1);
+        setErrorMessage(null);
+      },
       onSelect: ({ row }) => selectRowRef.current(row),
     });
   }, [catalog]);
@@ -239,7 +244,6 @@ function UnifiedLinkPicker({
       text: "",
       triggerRange: { from: 0, to: 0 },
       candidates: [],
-      loading: false,
       anchorRect: () => null,
       requestExit: () => {},
     });
@@ -253,7 +257,6 @@ function UnifiedLinkPicker({
       text: effectiveSearch,
       triggerRange: { from: 0, to: effectiveSearch.length },
       candidates: [],
-      loading: false,
       anchorRect: () => null,
       requestExit: () => {},
     });
@@ -267,7 +270,7 @@ function UnifiedLinkPicker({
 
   const isTreeLoading = Boolean(snapshot.meta?.incomplete) && snapshot.items.length === 0;
   const loadFailed = Boolean(snapshot.meta?.loadFailed) && snapshot.items.length === 0;
-  const canBacktrack = Boolean(snapshot.meta?.canBacktrack);
+  const onBack = snapshot.meta?.onBack ?? null;
 
   const filteredEntries = useMemo<IndexedReferenceRow[]>(() => {
     const entries: IndexedReferenceRow[] = [];
@@ -395,13 +398,7 @@ function UnifiedLinkPicker({
 
   const pickReferenceRow = (entry: IndexedReferenceRow) => {
     if (!driver) return;
-    const isContainer = entry.row.kind !== "file" && entry.row.kind !== "folder-mention";
     driver.menu.choose(entry.sourceIndex);
-    if (isContainer) {
-      if (query) setQuery("");
-      setQueryEdited(true);
-      setActiveIndex(-1);
-    }
   };
 
   const createAndLink = (kind: "note" | "doc", requestedName: string | null) => {
@@ -488,12 +485,6 @@ function UnifiedLinkPicker({
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Backspace" && !query && canBacktrack && driver) {
-      event.preventDefault();
-      driver.menu.backtrack();
-      setActiveIndex(-1);
-      return;
-    }
     if (externalUrl || items.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -633,14 +624,10 @@ function UnifiedLinkPicker({
 
           {/* Inline scrollable list from the shared @ reference browser */}
           <div className="app-scroll max-h-56 overflow-y-auto pb-1">
-            {canBacktrack && driver ? (
+            {onBack ? (
               <button
                 type="button"
-                onClick={() => {
-                  driver.menu.backtrack();
-                  if (query) setQuery("");
-                  setActiveIndex(-1);
-                }}
+                onClick={onBack}
                 className="mb-1 flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
               >
                 <ChevronLeft className="size-3.5 shrink-0" aria-hidden />

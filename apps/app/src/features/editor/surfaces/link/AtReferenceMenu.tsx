@@ -78,14 +78,14 @@ export function ReferenceSuggestionMenu({
       onDismiss={menu.dismiss}
       className="max-w-96"
       header={
-        snapshot.meta?.canBacktrack ? (
+        snapshot.meta?.onBack ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             className="w-full justify-start"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => menu.backtrack()}
+            onClick={snapshot.meta.onBack}
           >
             <ChevronLeft aria-hidden />
             <Trans>Back</Trans>

@@ -89,7 +89,7 @@ const lane = createSuggestionLane<
         insertLinkAhead(editor, triggerRange, { label: row.label, uri: row.uri });
       },
       onCompleteSegment: ({ prefix, triggerRange }) => {
-        editor.chain().focus().insertContentAt(triggerRange, prefix).run();
+        editor.chain().focus().insertContentAt(triggerRange, `@${prefix}`).run();
       },
       onSelect: ({ row, triggerRange }) => {
         endUndoStep(editor.state);

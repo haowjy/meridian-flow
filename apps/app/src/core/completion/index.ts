@@ -11,7 +11,6 @@ export {
   type ReferenceBrowserMeta,
   type ReferenceBrowserOpenContext,
   type ReferenceBrowserOptions,
-  type ReferenceBrowserState,
   type ReferenceCatalogPort,
   type ReferenceMenuRow,
   type ReferenceWork,

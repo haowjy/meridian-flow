@@ -9,7 +9,6 @@ export type SuggestionKey = "ArrowDown" | "ArrowUp" | "Home" | "End" | "Enter" |
 export type SuggestionKeyBindings = Readonly<Partial<Record<SuggestionKey, () => boolean>>>;
 
 export type SuggestionRetreat = {
-  backtrack: () => boolean;
   dismiss: () => void;
 };
 
@@ -44,23 +43,9 @@ export type InternalSuggestionSession<TItem, TMeta = null> = {
   label: string;
   meta: TMeta;
   choose: (item: TItem, action: SuggestionChoiceAction) => void;
-  choosable?: (item: TItem) => boolean;
   defaultActive?: (item: TItem) => boolean;
   keepOpenWhenEmpty?: boolean;
-  backtrack?: () => boolean;
   dismiss: () => void;
-};
-
-export type InternalSuggestionLifecycleCallbacks<TItem, TMeta = null> = {
-  open?: (
-    identity: InternalSuggestionGeneration,
-    snapshot: SuggestionMenuSnapshot<TItem, TMeta>,
-  ) => void;
-  update?: (
-    identity: InternalSuggestionGeneration,
-    snapshot: SuggestionMenuSnapshot<TItem, TMeta>,
-  ) => void;
-  close?: (identity: InternalSuggestionGeneration) => void;
 };
 
 export type SuggestionMenu<TItem, TMeta = null> = {
@@ -72,7 +57,6 @@ export type SuggestionMenu<TItem, TMeta = null> = {
   moveTo: (edge: "first" | "last") => boolean;
   choose: (index: number, action?: SuggestionChoiceAction) => boolean;
   chooseActive: (action?: SuggestionChoiceAction) => boolean;
-  backtrack: () => boolean;
   dismiss: () => void;
 };
 
@@ -113,14 +97,11 @@ const sameIdentity = (
   left.sessionId === right.sessionId &&
   left.generation === right.generation;
 
-export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
-  callbacks: InternalSuggestionLifecycleCallbacks<TItem, TMeta> = {},
-): {
+export function createInternalSuggestionLifecycle<TItem, TMeta = null>(): {
   menu: SuggestionMenu<TItem, TMeta>;
   lifecycle: InternalSuggestionLifecycle<TItem, TMeta>;
 } {
   const listeners = new Set<() => void>();
-  let identity: InternalSuggestionGeneration | null = null;
   let session: InternalSuggestionSession<TItem, TMeta> | null = null;
   let activeId: string | null = null;
   // Only a highlight the writer moved survives a list update; otherwise it follows the top row.
@@ -135,16 +116,11 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
       ? -1
       : session.items.findIndex((item) => session?.rowId(item) === rowId);
 
-  const choosable = (index: number) => {
-    const item = session?.items[index];
-    return item !== undefined && (session?.choosable?.(item) ?? true);
-  };
-
-  const firstChoosableId = () => {
+  const firstActiveId = () => {
     const count = session?.items.length ?? 0;
     for (let index = 0; index < count; index += 1) {
       const item = session?.items[index];
-      if (item !== undefined && choosable(index) && (session?.defaultActive?.(item) ?? true))
+      if (item !== undefined && (session?.defaultActive?.(item) ?? true))
         return session?.rowId(item) ?? null;
     }
     return null;
@@ -190,57 +166,45 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
     },
     snapshot: () => snapshot,
     setActiveId(rowId) {
-      const index = indexOf(rowId);
-      if (rowId === activeId || !choosable(index)) return;
+      if (rowId === activeId || indexOf(rowId) < 0) return;
       activeId = rowId;
       writerMoved = true;
       publish();
     },
     setActiveIndex(index) {
       const item = session?.items[index];
-      if (item === undefined || !choosable(index)) return;
+      if (item === undefined) return;
       menu.setActiveId(session?.rowId(item) ?? "");
     },
     move(delta) {
       const count = session?.items.length ?? 0;
       if (count === 0) return false;
-      const activeIndex = indexOf(activeId);
-      for (let step = 1; step <= count; step += 1) {
-        const candidate = (((activeIndex + delta * step) % count) + count) % count;
-        const item = session?.items[candidate];
-        if (item === undefined || !choosable(candidate)) continue;
-        activeId = session?.rowId(item) ?? null;
-        writerMoved = true;
-        publish();
-        return true;
-      }
-      return false;
+      const candidate = (((indexOf(activeId) + delta) % count) + count) % count;
+      const item = session?.items[candidate];
+      if (item === undefined) return false;
+      activeId = session?.rowId(item) ?? null;
+      writerMoved = true;
+      publish();
+      return true;
     },
     moveTo(edge) {
       const count = session?.items.length ?? 0;
-      const start = edge === "first" ? 0 : count - 1;
-      const step = edge === "first" ? 1 : -1;
-      for (let index = start; index >= 0 && index < count; index += step) {
-        const item = session?.items[index];
-        if (item === undefined || !choosable(index)) continue;
-        activeId = session?.rowId(item) ?? null;
-        writerMoved = true;
-        publish();
-        return true;
-      }
-      return false;
+      if (count === 0) return false;
+      const item = session?.items[edge === "first" ? 0 : count - 1];
+      if (item === undefined) return false;
+      activeId = session?.rowId(item) ?? null;
+      writerMoved = true;
+      publish();
+      return true;
     },
     choose(index, action = "enter") {
       const item = session?.items[index];
-      if (!session || item === undefined || !choosable(index)) return false;
+      if (!session || item === undefined) return false;
       session.choose(item, action);
       return true;
     },
     chooseActive(action = "enter") {
       return menu.choose(indexOf(activeId), action);
-    },
-    backtrack() {
-      return session?.backtrack?.() ?? false;
     },
     dismiss() {
       session?.dismiss();
@@ -255,15 +219,10 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
       });
       projectedIdentity = opened;
       enqueue(() => {
-        const replaced = identity;
         session = next;
-        identity = opened;
-        activeId = firstChoosableId();
+        activeId = firstActiveId();
         writerMoved = false;
-        publishSnapshot();
-        if (replaced) callbacks.close?.(replaced);
-        callbacks.open?.(opened, snapshot);
-        notify();
+        publish();
       });
       return opened;
     },
@@ -274,9 +233,6 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
         generation: projectedIdentity.generation + 1,
       });
       projectedIdentity = advanced;
-      enqueue(() => {
-        identity = advanced;
-      });
       return advanced;
     },
     update(candidate, next, selection) {
@@ -287,12 +243,10 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
         const previousActiveId = activeId;
         session = next;
         const keep =
-          selection === "preserve-active" && writerMoved && choosable(indexOf(previousActiveId));
-        activeId = keep ? previousActiveId : firstChoosableId();
+          selection === "preserve-active" && writerMoved && indexOf(previousActiveId) >= 0;
+        activeId = keep ? previousActiveId : firstActiveId();
         if (!keep) writerMoved = false;
-        publishSnapshot();
-        callbacks.update?.(candidate, snapshot);
-        notify();
+        publish();
       });
       return true;
     },
@@ -301,12 +255,9 @@ export function createInternalSuggestionLifecycle<TItem, TMeta = null>(
       projectedIdentity = null;
       enqueue(() => {
         session = null;
-        identity = null;
         activeId = null;
         writerMoved = false;
-        publishSnapshot();
-        callbacks.close?.(candidate);
-        notify();
+        publish();
       });
       return true;
     },
