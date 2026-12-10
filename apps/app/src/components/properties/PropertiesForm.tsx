@@ -653,7 +653,11 @@ function PropertyKeyInput({
 
   const tryCommit = (candidate: string) => {
     const next = candidate.trim();
-    if (!next || next === fieldKey) return;
+    if (!next) {
+      setDraft(fieldKey); // A property can't lose its name; Remove is in its menu.
+      return;
+    }
+    if (next === fieldKey) return;
     if (existingKeys.has(next)) return; // Keep local until unique; never lose input.
     onCommit(next);
   };

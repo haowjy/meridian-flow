@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { Check, ClipboardPaste, Copy, Scissors, Trash2 } from "lucide-react";
+import { useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -71,18 +72,23 @@ export function PropertyMenu({
   onRemove: () => void;
 }) {
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
+  const [open, setOpen] = useState(false);
   const Icon = propertyIcon(kind, fieldKey);
   const availableKinds = KIND_ORDER.filter(
     (option) =>
       option === kind || inferPropertyKind(convertPropertyValue(value, option)) === option,
   );
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <IconButton
           label={t`Options for ${fieldKey}`}
           dense
           className="shrink-0 text-muted-foreground"
+          onContextMenu={(event) => {
+            event.preventDefault();
+            setOpen(true);
+          }}
         >
           <Icon aria-hidden className="size-3.5" />
         </IconButton>

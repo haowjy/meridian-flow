@@ -18,6 +18,7 @@ import {
   type PropertyEntry,
 } from "@/components/properties/PropertiesForm";
 import { PropertiesReviewView } from "@/components/properties/PropertiesReviewView";
+import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
 import { endUndoStep } from "@/core/editor/editor-history";
 import { writeFrontmatterProperties } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
@@ -169,6 +170,9 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
     }
   }, [focusBodyStart, node.textContent, removeBlock]);
 
+  const chrome = getEditorChrome(editor);
+  const chromeAttributes = chrome ? editorChromeAttributes(chrome) : {};
+
   const reviewBeforeText =
     uiState.reviewParagraph?.reference?.kind === "text"
       ? blockText(uiState.reviewParagraph.reference)
@@ -181,6 +185,8 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       data-frontmatter-block=""
       data-block-id={blockId}
       aria-label={t`Properties`}
+      // Marks the form as the editor's own controls, so a right-click here gets no prose menu.
+      {...chromeAttributes}
       className="@container/frontmatter mb-4 rounded-md border border-border-subtle bg-ink-fill/40 select-none"
     >
       <NodeViewContent as="div" className="hidden" aria-hidden="true" />
