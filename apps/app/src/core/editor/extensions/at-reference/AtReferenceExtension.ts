@@ -43,7 +43,7 @@ export function editorReferenceNode(schema: Schema, row: ReferenceTerminalRow): 
         title: null,
       }) ?? null
     );
-  return documentReferenceNode(schema, reference);
+  return documentReferenceNode(schema, { ...reference, label: row.alias ?? reference.label });
 }
 export type AtReferenceMenu = SuggestionMenu<
   ReferenceMenuRow,
@@ -78,6 +78,7 @@ const lane = createSuggestionLane<
         status: (scope) => catalog()?.port.status(scope) ?? "loading",
         read: (scope) => catalog()?.port.read(scope) ?? null,
         aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
+        refreshAliases: () => catalog()?.port.refreshAliases(),
       },
       openContext: () => catalog()?.openContext() ?? null,
       label: () => catalog()?.label ?? "References",

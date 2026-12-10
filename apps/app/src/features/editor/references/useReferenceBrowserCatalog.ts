@@ -131,14 +131,10 @@ export function useReferenceBrowserCatalog(
         }
         return null;
       },
-      openContext: () => {
-        // An alias edited a moment ago in this tab: the port re-ranks when the fetch lands.
-        void queryClient.refetchQueries({
-          queryKey: projectQueryKeys.properties(projectId),
-          stale: true,
-        });
-        return { warmSources: latest.current.warmSources, works: latest.current.workRows };
-      },
+      openContext: () => ({
+        warmSources: latest.current.warmSources,
+        works: latest.current.workRows,
+      }),
       port: {
         subscribe: (listener) => {
           listeners.current.add(listener);
@@ -152,6 +148,12 @@ export function useReferenceBrowserCatalog(
               : "loading",
         read,
         aliases: () => latest.current.aliases,
+        // Only a copy older than the query's staleTime refetches, so typing doesn't flood the server.
+        refreshAliases: () =>
+          void queryClient.refetchQueries({
+            queryKey: projectQueryKeys.properties(projectId),
+            stale: true,
+          }),
       },
     };
   }, [accountId, label, projectId, projectPending, queryClient]);

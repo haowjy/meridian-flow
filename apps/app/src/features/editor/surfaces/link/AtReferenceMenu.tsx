@@ -124,8 +124,10 @@ export function ReferenceSuggestionMenu({
               <ReferenceIcon row={row} />
               {row.kind === "file" && row.alias ? (
                 <span className="flex min-w-0 items-baseline gap-1.5">
-                  <span className="truncate">{row.alias}</span>
-                  <span className="shrink-0 text-muted-foreground">{row.label}</span>
+                  <span className="min-w-0 shrink truncate">{row.alias}</span>
+                  <span className="min-w-0 max-w-[50%] shrink-0 text-muted-foreground">
+                    <EntryName name={row.label} suffix={row.suffix} truncate />
+                  </span>
                 </span>
               ) : (
                 <span className="min-w-0 truncate">

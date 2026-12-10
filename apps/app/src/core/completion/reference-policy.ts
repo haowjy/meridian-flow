@@ -237,17 +237,11 @@ export function rankReferenceRows(
     ranked.push({
       row:
         row.kind === "file" && match.matchedAlias !== null
-          ? {
-              ...row,
-              alias: match.matchedAlias,
-              action: {
-                ...row.action,
-                reference: { ...row.action.reference, label: match.matchedAlias },
-              },
-            }
+          ? { ...row, alias: match.matchedAlias }
           : row,
       tier: match.tier,
-      primary: match.matchedAlias === null ? 0 : 1,
+      // A note's alias is as good as its name; a Work or source matched by handle ranks below its name.
+      primary: match.matchedAlias === null || row.kind === "file" ? 0 : 1,
       open: documentId && options.openDocumentIds?.has(documentId) ? 0 : 1,
       contextual: documentId && options.contextualDocumentIds?.has(documentId) ? 0 : 1,
       order,

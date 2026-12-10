@@ -75,7 +75,7 @@ export async function readSpacePropertiesForRoute(
       .map(([name]) => name);
 
   const used = rankByFrequency(keyCounts.entries(), MAX_SUGGESTED_KEYS);
-  const keys = [...used, ...BUILT_IN_KEYS.filter((key) => !keyCounts.has(key))];
+  const keys = [...used, ...BUILT_IN_KEYS.filter((key) => !used.includes(key))];
   const listValues: SpaceProperties["listValues"] = [];
   for (const key of keys) {
     const counts = valueCounts.get(key);
