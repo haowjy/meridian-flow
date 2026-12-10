@@ -54,7 +54,7 @@ export function ReferenceSuggestionMenu({
     (snapshot.meta?.containerScheme ? schemeLabel(snapshot.meta.containerScheme) : null);
   const query = snapshot.query.trim();
   // Inside an open folder every row is in it; naming it again on each row says nothing.
-  const browsing = snapshot.meta?.kind === "drilled";
+  const browsing = snapshot.meta?.inFolder ?? false;
   const locations = useMemo(
     () => snapshot.items.map((row) => (browsing ? [] : rowFolders(row))),
     [snapshot.items, browsing],
@@ -205,14 +205,17 @@ function locationDepths(
 }
 
 function locationLabel(folders: readonly string[], depth: number): string {
-  return folders.slice(-depth).join(" / ");
+  return folders.slice(-depth).join(PATH_SEPARATOR);
 }
+
+// Marks around the separator keep folders in reading order when their names are right-to-left.
+const PATH_SEPARATOR = "\u200E / \u200E";
 
 /** The highlighted row's whole location, cut from the start so the nearest folder stays. */
 function FullLocation({ folders }: { folders: readonly string[] }) {
   return (
     <span dir="rtl" className="block truncate">
-      <bdi dir="ltr">{folders.join(" / ")}</bdi>
+      <bdi dir="ltr">{folders.join(PATH_SEPARATOR)}</bdi>
     </span>
   );
 }

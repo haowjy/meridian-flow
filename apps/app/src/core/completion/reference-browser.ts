@@ -64,6 +64,8 @@ export type ReferenceBrowserMeta = {
   loadFailed: boolean;
   containerLabel: string | null;
   containerScheme: ProjectContextTreeScheme | null;
+  /** Every row is in one folder: the writer opened it or typed its path. */
+  inFolder: boolean;
   canBacktrack: boolean;
 };
 
@@ -167,6 +169,7 @@ export function createReferenceBrowserController(
       : (queriedContainer?.label ??
         (location?.kind === "drilled" ? (location.label ?? null) : null)),
     containerScheme: hasSearch ? null : containerScheme,
+    inFolder: location?.kind === "drilled" || queriedContainer !== null,
     canBacktrack: explicitUri() !== null || location?.kind === "drilled",
   });
 

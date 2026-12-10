@@ -6,7 +6,7 @@ import {
   splitExtension,
 } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
@@ -15,11 +15,7 @@ import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjec
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import { useWorks } from "@/client/query/useWorks";
-import {
-  getAccountRecentsServerSnapshot,
-  getAccountRecentsSnapshot,
-  subscribeAccountRecents,
-} from "@/client/recents";
+import { readAccountRecents } from "@/client/recents";
 import {
   type ReferenceSourceView,
   type ReferenceWork,
@@ -65,18 +61,6 @@ export function useReferenceBrowserCatalog({
   );
   const properties = useSpaceProperties(projectId);
   const aliases = useMemo(() => new Map(properties.aliases), [properties.aliases]);
-  const recents = useSyncExternalStore(
-    subscribeAccountRecents,
-    getAccountRecentsSnapshot,
-    getAccountRecentsServerSnapshot,
-  );
-  const recent = useMemo(
-    () =>
-      recents.items
-        .filter((item) => item.projectId === projectId && item.documentId !== documentId)
-        .map((item) => item.documentId),
-    [recents, projectId, documentId],
-  );
 
   const warmSources = useMemo(
     () => [
@@ -99,12 +83,21 @@ export function useReferenceBrowserCatalog({
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works, aliases, recent });
+  const latest = useRef({
+    trees,
+    workNames,
+    warmSources,
+    workRows,
+    flat,
+    works,
+    aliases,
+    documentId,
+  });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases, recent };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases, documentId };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works, aliases, recent]);
+  }, [trees, workNames, warmSources, workRows, flat, works, aliases, documentId]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -174,7 +167,11 @@ export function useReferenceBrowserCatalog({
               : "loading",
         read,
         aliases: () => latest.current.aliases,
-        recent: () => latest.current.recent,
+        // Read when the menu ranks, so a recents change doesn't re-render every picker host.
+        recent: () =>
+          readAccountRecents(projectId)
+            .filter((item) => item.documentId !== latest.current.documentId)
+            .map((item) => item.documentId),
         // Only a copy older than the query's staleTime refetches, so typing doesn't flood the server.
         refreshAliases: () =>
           void queryClient.refetchQueries({
