@@ -1,20 +1,7 @@
 import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
-import {
-  type Address,
-  hiddenEntry,
-  parseToolAddress,
-  sameMount,
-  searchableProsePath,
-  UNFILED_ROOT,
-} from "@meridian/contracts/address";
-import {
-  type ProjectContextTreeScheme,
-  parseDocumentFilename,
-  readSegment,
-  renderFilename,
-  sourcePathOf,
-} from "@meridian/contracts/protocol";
+import { hiddenEntry, searchableProsePath, UNFILED_ROOT } from "@meridian/contracts/address";
+import { parseDocumentFilename, readSegment, renderFilename } from "@meridian/contracts/protocol";
 import type { TreeDirectory, TreeFile } from "@/core/project-tree/tree-view";
 import {
   type FolderReference,
@@ -56,7 +43,6 @@ export type ReferenceBrowserMeta = {
   incomplete: boolean;
   loadFailed: boolean;
   containerLabel: string | null;
-  containerScheme: ProjectContextTreeScheme | null;
   /** Canonical folder reference for the active container when the path names it with no search remainder. */
   containerReference: FolderReference | null;
   /** Every row is in one folder: the writer opened it or typed its path. */
@@ -122,7 +108,6 @@ export function createReferenceBrowserController(
   let loadFailed = false;
   let activeContainer: ContainerRow | null = null;
   let containerLabel: string | null = null;
-  let containerScheme: ProjectContextTreeScheme | null = null;
   let containerReference: FolderReference | null = null;
   let inFolder = false;
   let settled = false;
@@ -150,7 +135,6 @@ export function createReferenceBrowserController(
     incomplete,
     loadFailed,
     containerLabel,
-    containerScheme,
     containerReference,
     inFolder,
     onBack: inFolder ? goBack : null,
@@ -186,21 +170,11 @@ export function createReferenceBrowserController(
     );
 
     const matched = pathQuery.includes("/")
-      ? findActiveContainer(pathQuery, containerSourceIds, works, options.catalog, roots)
+      ? findActiveContainer(pathQuery, containerSourceIds, options.catalog, roots)
       : null;
     activeContainer = matched?.container ?? null;
 
-    // Only non-space mounts whose tree hasn't loaded yet fall back to address parsing.
-    const fallbackAddress =
-      !activeContainer && pathQuery.includes("/") ? parseToolAddress(pathQuery) : null;
-    const unloadedNamespace =
-      fallbackAddress && fallbackAddress.mount.kind !== "space" ? fallbackAddress : null;
-    const namespaceSource = unloadedNamespace
-      ? namespaceSourceOf(unloadedNamespace, containerSourceIds, works, options.catalog)
-      : undefined;
-    const fallbackAt = unloadedNamespace ? sourcePathOf(unloadedNamespace) : null;
-
-    const targetSource = activeContainer?.action.sourceId ?? namespaceSource ?? null;
+    const targetSource = activeContainer?.action.sourceId ?? null;
 
     if (targetSource) {
       const status = options.catalog.status(targetSource);
@@ -224,16 +198,12 @@ export function createReferenceBrowserController(
           roots,
           referenceKinds,
         )
-      : namespaceSource
-        ? []
-        : rootRows(warmSources, works, options.catalog, roots, referenceKinds);
+      : rootRows(warmSources, works, options.catalog, roots, referenceKinds);
 
     searchText = matched ? matched.remainder : pathQuery;
-    const hasSearch = searchText.length > 0 && fallbackAt?.path !== "";
-    inFolder = activeContainer !== null || namespaceSource !== undefined;
+    const hasSearch = searchText.length > 0;
+    inFolder = activeContainer !== null;
     containerLabel = hasSearch ? null : (activeContainer?.label ?? null);
-    containerScheme =
-      !hasSearch && !activeContainer && fallbackAt?.path === "" ? fallbackAt.scheme : null;
 
     const ranked = rankReferenceRows(candidates, searchText, {
       kinds: referenceKinds,
@@ -241,7 +211,7 @@ export function createReferenceBrowserController(
       recentDocumentIds: options.catalog.recent(),
     });
     const ahead =
-      options.linkAhead && !activeContainer && !namespaceSource && !withoutAt.startsWith("/")
+      options.linkAhead && !activeContainer && !withoutAt.startsWith("/")
         ? linkAheadRow(searchText, ranked, options.linkAhead)
         : null;
     const mention =
@@ -485,11 +455,10 @@ function matchSegment<T extends { segment: string }>(
   segment: string,
 ): T | null {
   const exact = candidates.filter((candidate) => candidate.segment === segment);
-  if (exact.length === 1) return exact[0]!;
-  if (exact.length > 1) return null;
+  if (exact.length > 0) return exact.length === 1 ? (exact[0] ?? null) : null;
   const lower = segment.toLocaleLowerCase();
   const folded = candidates.filter((candidate) => candidate.segment.toLocaleLowerCase() === lower);
-  return folded.length === 1 ? folded[0]! : null;
+  return folded.length === 1 ? (folded[0] ?? null) : null;
 }
 
 function findUnfiledEntry(view: ReferenceSourceView, dir: TreeDirectory): TreeDirectory | null {
@@ -513,7 +482,6 @@ function findUnfiledEntry(view: ReferenceSourceView, dir: TreeDirectory): TreeDi
 function findActiveContainer(
   pathQuery: string,
   sourceIds: readonly string[],
-  works: readonly ReferenceWork[],
   catalog: ReferenceCatalogPort,
   roots: ContainerRoots,
 ): { container: ContainerRow; remainder: string } | null {
@@ -737,38 +705,6 @@ function folderMentionRow(
     };
   }
   return row;
-}
-
-function namespaceSourceOf(
-  parsed: Address,
-  sourceIds: readonly string[],
-  works: readonly ReferenceWork[],
-  catalog: ReferenceCatalogPort,
-): string | undefined {
-  const views = sourceIds.flatMap((id) => {
-    const view = catalog.read(id);
-    return view ? [view] : [];
-  });
-  const { mount } = parsed;
-  if (mount.kind === "scratch" && mount.owner?.kind === "work") {
-    const { workHandle } = mount.owner;
-    return works.find((work) => work.handle === workHandle)?.sourceId;
-  }
-  const scheme = sourcePathOf(parsed)?.scheme;
-  const candidates = views.filter(({ source }) => source.scheme === scheme);
-  if ((mount.kind === "scratch" && mount.owner) || (mount.kind === "uploads" && mount.chatRef)) {
-    return candidates.find(({ tree }) => {
-      const root = parseToolAddress(tree.root.uri);
-      return root && sameMount(root.mount, mount);
-    })?.source.id;
-  }
-  if (mount.kind === "scratch") {
-    return (
-      candidates.find(({ source }) => source.authority.kind === "lineage")?.source.id ??
-      candidates.find(({ source }) => source.authority.kind === "work")?.source.id
-    );
-  }
-  return candidates[0]?.source.id;
 }
 
 function populatedContainers(

@@ -15,7 +15,6 @@ import {
   type ReferenceRow,
 } from "@/core/completion";
 import { getAtReferenceMenu } from "@/core/editor/extensions/at-reference";
-import { schemeLabel } from "@/features/project/context/context-schemes";
 import { SuggestionMenu } from "../../chrome";
 import { FullLocation, locationDepths, locationLabel, rowFolders } from "./reference-location";
 
@@ -49,9 +48,7 @@ export function ReferenceSuggestionMenu({
     () => menu?.snapshot() ?? closed(),
     closed,
   );
-  const containerLabel =
-    snapshot.meta?.containerLabel ??
-    (snapshot.meta?.containerScheme ? schemeLabel(snapshot.meta.containerScheme) : null);
+  const containerLabel = snapshot.meta?.containerLabel ?? null;
   const query = snapshot.query.trim();
   // Inside an open folder every row is in it; naming it again on each row says nothing.
   const browsing = snapshot.meta?.inFolder ?? false;
