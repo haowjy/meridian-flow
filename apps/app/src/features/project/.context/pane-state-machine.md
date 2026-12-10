@@ -91,8 +91,7 @@ flowchart TD
 | Pick in the side's picker | `openSide(X)`; it lists only the other kind |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
 | Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
-| Back on a link-opened document tab | closes the tab, selects its opener, and remembers the closed tab (with its position and opener) for Forward |
-| Forward after Back | reopens the remembered tab at its old position with its opener and selects it; any other navigation clears the remembered tab |
+| Back / Forward in main document toolbar (Write) | steps backward or forward through the document lane's navigation stack without closing tabs, skipping closed tabs |
 | Back / Forward in the side document (Chat) | steps backward or forward through the side document slot's history list |
 | Link or picker choice into the side document (Chat) | appends the document to the side history list and drops any forward entries (Browse files hides the document without clearing history) |
 | Cmd/Ctrl-click a document link in main | inserts the target tab in the background after the opener's existing children, keeping the current tab selected |
@@ -146,22 +145,25 @@ stateDiagram-v2
 
 ## Tab lane
 
-Each document tab carries at most one persisted `opener` key (the tab whose link opened it), and
-the lane keeps at most one ephemeral `forward` slot (the tab Back just closed, with its index).
-Closing or dropping an opener clears `opener` on its remaining children so they become normal tabs.
+Each document tab carries at most one persisted `opener` key (the tab whose link opened it), used
+strictly for `×` close-tab return order. Closing or dropping an opener clears `opener` on its
+remaining children so they become normal tabs. Separate from `opener`, the document lane keeps a
+Back/Forward navigation stack (up to 50 entries; Back persists for the session, Forward stays in
+memory) that steps between open tabs without closing them.
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  normal: Normal tab (no opener)
-  child: Link-opened tab (has opener)
-  closed: Remembered by Forward
-  normal --> child: click link in tab
-  normal --> normal: Cmd/Ctrl-click link (opens child in background)
-  child --> normal: opener closed or dropped
-  child --> closed: Back (closes child, selects opener)
-  closed --> child: Forward (reopens at old index with opener)
-  closed --> [*]: any other navigation clears Forward
+  empty: Empty (no entries)
+  atEnd: At end (no forward)
+  middle: In middle (has forward)
+  empty --> atEnd: arrive at document tab
+  atEnd --> atEnd: switch to different tab (pushes)
+  atEnd --> middle: Back (steps without closing)
+  middle --> middle: Back or Forward (skips closed tabs)
+  middle --> atEnd: Forward to end, or switch tab (drops forward)
+  atEnd --> empty: close all tabs
+  middle --> empty: close all tabs
 ```
 
 ## Side document history

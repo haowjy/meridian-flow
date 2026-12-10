@@ -28,10 +28,11 @@ layout, not the grid columns, which would reflow prose every frame.
 The main pane’s browser address leads; tabs and the side pane’s saved item for
 each kind follow it. Browser Back and Forward follow the URL history and may reopen
 a closed tab. Editor toolbar Back and Forward (`Mod+[` / `Mod+]`) are separate: in
-Write mode, a document tab opened from an editor link remembers its opener tab
-(Cmd/Ctrl-click opens it in the background after earlier siblings from the same
-opener), and Back closes that tab back to its opener while remembering it for
-Forward until any other navigation clears it; in Chat mode, the tabless side
+Write mode, the document tab lane keeps a Back/Forward navigation stack (up to 50
+entries) across tab switches and link follows, stepping without closing tabs and
+skipping tabs that were since closed; a tab's `opener` is kept strictly for `×`
+close-tab return order (and Cmd/Ctrl-click opens it in the background after earlier
+siblings from the same opener). In Chat mode, the tabless side
 document keeps its own Back/Forward history (see [pane placement](pane-state-machine.md)).
 In both panes, Back survives a reload and Forward stays in memory only. Closing the
 current tab prefers its opener if still open, then its right neighbor, then its left,

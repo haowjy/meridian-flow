@@ -6,8 +6,7 @@ import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import {
   goBackMainTab,
   goForwardMainTab,
-  mainTabKey,
-  useMainTabForward,
+  useMainTabHistory,
 } from "@/client/project-shell/main-tabs";
 import {
   goBackSideDocument,
@@ -33,13 +32,8 @@ export function TabHistoryButtons({
 }) {
   const accountId = useAccountId();
   const { tabs } = useLiveTabs().lanes.document;
-  const forward = useMainTabForward(accountId, projectId);
+  const { canGoBack, canGoForward } = useMainTabHistory(accountId, projectId, mainKey, tabs);
   const openInMain = useOpenInMain(projectId, open);
-
-  const currentTab = tabs.find((tab) => mainTabKey(tab) === mainKey);
-  const openerKey = currentTab?.opener;
-  const canGoBack = openerKey !== undefined && tabs.some((tab) => mainTabKey(tab) === openerKey);
-  const canGoForward = forward !== null;
 
   return (
     <HistoryButtons
@@ -48,12 +42,12 @@ export function TabHistoryButtons({
       canGoForward={canGoForward}
       backDisabledReason={t`No earlier tab to return to.`}
       onBack={() => {
-        const opener = goBackMainTab(accountId, projectId, mainKey, tabs);
-        if (opener) void openInMain(opener.document, { replace: true });
+        const target = goBackMainTab(accountId, projectId, mainKey, tabs);
+        if (target) void openInMain(target.document, { replace: true });
       }}
       onForward={() => {
-        const reopened = goForwardMainTab(accountId, projectId);
-        if (reopened) void openInMain(reopened.document, { replace: true });
+        const target = goForwardMainTab(accountId, projectId, mainKey, tabs);
+        if (target) void openInMain(target.document, { replace: true });
       }}
     />
   );
