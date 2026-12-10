@@ -32,6 +32,7 @@ import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";
 
@@ -701,7 +702,10 @@ function ModelWhenInput({
         aria-label={t`Use ${model} when`}
         readOnly={held}
         disabled={!editable}
-        className="block w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-muted-foreground placeholder:text-muted-foreground/70 hover:border-border-subtle focus:border-border focus:bg-card focus:text-foreground focus:outline-2 focus:outline-focus focus:-outline-offset-1 read-only:hover:border-transparent disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 coarse:min-h-11"
+        className={cn(
+          DEFINITION_INPUT_BASE,
+          "w-full text-xs text-muted-foreground focus:text-foreground max-md:min-h-11 coarse:min-h-11",
+        )}
       />
     </div>
   );
