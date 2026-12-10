@@ -52,14 +52,22 @@ function subscribe(listener: () => void): () => void {
 export function useCommentMarginState(
   scrollRef: RefObject<HTMLDivElement | null>,
   hasOpenPassageComments: boolean,
-  hasReferences = true,
+  hasReferences: boolean,
 ) {
   const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
-  const [viewMode, setViewMode] = useState<EditorViewMode>("writing");
+  const [viewMode, setViewModeState] = useState<EditorViewMode>("writing");
   const [paneWidth, setPaneWidth] = useState(0);
-  const [wideReferencesOpen, setWideReferencesOpen] = useState(false);
+  const [wideOverride, setWideOverride] = useState<"references" | "folded" | null>(null);
   const [narrowMode, setNarrowMode] = useState<RightColumnMode>(null);
   const prevFitsRef = useRef<boolean | null>(null);
+
+  const setViewMode = useCallback((next: EditorViewMode) => {
+    setViewModeState(next);
+    if (next !== "writing") {
+      setWideOverride((current) => (current === "references" ? null : current));
+      setNarrowMode((current) => (current === "references" ? null : current));
+    }
+  }, []);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -84,11 +92,13 @@ export function useCommentMarginState(
   const referencesVisible = viewMode === "writing";
 
   const rawRightColumnMode: RightColumnMode = fits
-    ? wideReferencesOpen && hasReferences
+    ? wideOverride === "references" && hasReferences
       ? "references"
-      : hasOpenPassageComments && (preference ?? "open") === "open"
-        ? "comments"
-        : null
+      : wideOverride === "folded"
+        ? null
+        : hasOpenPassageComments && (preference ?? "open") === "open"
+          ? "comments"
+          : null
     : narrowMode === "references" && hasReferences
       ? "references"
       : narrowMode === "comments" && hasOpenPassageComments
@@ -106,13 +116,13 @@ export function useCommentMarginState(
   const commentsMarginOpen = rightColumnMode === "comments";
 
   const ensureCommentsVisible = useCallback(() => {
-    setViewMode((current) => (current === "clean" ? "writing" : current));
+    setViewModeState((current) => (current === "clean" ? "writing" : current));
   }, []);
 
   const unfoldMargin = useCallback(() => {
     ensureCommentsVisible();
     if (fits) {
-      setWideReferencesOpen(false);
+      setWideOverride(null);
       writePreference("open");
     } else {
       setNarrowMode("comments");
@@ -121,12 +131,16 @@ export function useCommentMarginState(
 
   const foldRightColumn = useCallback(() => {
     if (fits) {
-      setWideReferencesOpen(false);
-      if (hasOpenPassageComments) writePreference("folded");
+      if (rightColumnMode === "comments") {
+        setWideOverride(null);
+        if (hasOpenPassageComments) writePreference("folded");
+      } else {
+        setWideOverride(hasOpenPassageComments ? "folded" : null);
+      }
     } else {
       setNarrowMode(null);
     }
-  }, [fits, hasOpenPassageComments]);
+  }, [fits, hasOpenPassageComments, rightColumnMode]);
 
   const toggleMargin = useCallback(() => {
     if (!hasOpenPassageComments) {
@@ -155,14 +169,14 @@ export function useCommentMarginState(
     if (rightColumnMode === "references") {
       foldRightColumn();
     } else {
-      ensureCommentsVisible();
+      setViewMode("writing");
       if (fits) {
-        setWideReferencesOpen(true);
+        setWideOverride("references");
       } else {
         setNarrowMode("references");
       }
     }
-  }, [ensureCommentsVisible, fits, foldRightColumn, hasReferences, rightColumnMode]);
+  }, [fits, foldRightColumn, hasReferences, rightColumnMode, setViewMode]);
 
   return {
     viewMode,

@@ -1,16 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import {
-  ArrowUpRight,
-  ExternalLink,
-  FilePlus,
-  FileQuestion,
-  FileText,
-  Folder,
-  Globe,
-  ListFilter,
-  StickyNote,
-} from "lucide-react";
+import { ArrowUpRight, ExternalLink, FilePlus, ListFilter } from "lucide-react";
 import { Fragment, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import {
@@ -21,13 +11,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { followLinkFrom } from "@/core/editor/links";
-import type { TreeVersion } from "@/core/project-tree/tree-version";
 import { measureRightColumn, type RightColumnGeometry } from "@/features/editor/editor-column";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import {
   DocumentPreview,
   DocumentPreviewSnippet,
 } from "@/features/editor/surfaces/link/DocumentPreviewContent";
+import { linkKindIcon } from "@/features/editor/surfaces/link/link-helpers";
 import { resolveMissingLinkCreation } from "@/features/editor/surfaces/link/link-location";
 import { useCreateAndOpenDocument } from "@/features/editor/surfaces/link/useCreateAndOpenDocument";
 import { cn } from "@/lib/utils";
@@ -51,8 +41,8 @@ export function EditorReferencesPanel({
   references: readonly ChapterReferenceItem[];
   counts: ChapterReferencesCounts;
 }) {
-  const { projectId, draftId, holderUri } = useEditorScope();
-  const { createAndOpen, version } = useCreateAndOpenDocument(projectId, draftId);
+  const { projectId, holderUri } = useEditorScope();
+  const { createAndOpen } = useCreateAndOpenDocument();
 
   const [filter, setFilter] = useState<ReferencesFilter>("all");
   const [activeLocate, setActiveLocate] = useState<{ key: string; index: number } | null>(null);
@@ -165,11 +155,6 @@ export function EditorReferencesPanel({
         <div className="flex min-h-6 shrink-0 items-center justify-between gap-2 pb-2">
           <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="truncate">{t`References`}</span>
-            {effectiveFilter !== "all" ? (
-              <span className="truncate text-[11px] font-normal text-foreground/80">
-                · {activeFilterLabel}
-              </span>
-            ) : null}
           </div>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -198,14 +183,7 @@ export function EditorReferencesPanel({
 
         {/* Full-height scrollable inline reference cards */}
         <div className="app-scroll min-h-0 flex-1 overflow-y-auto pr-0.5">
-          {references.length === 0 ? (
-            <div className="px-1.5 py-6 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground/80">{t`No references in this chapter`}</p>
-              <p className="mt-1 leading-relaxed">
-                {t`Reference a note, document, or web link from the toolbar or by typing @.`}
-              </p>
-            </div>
-          ) : filteredReferences.length === 0 ? (
+          {filteredReferences.length === 0 ? (
             <div className="px-1.5 py-6 text-xs text-muted-foreground">
               {effectiveFilter === "notes"
                 ? t`No referenced notes in this chapter.`
@@ -222,7 +200,6 @@ export function EditorReferencesPanel({
                   ) : null}
                   <ReferencePanelCard
                     projectId={projectId}
-                    version={version}
                     item={item}
                     canCreate={creationFor(item) !== null}
                     active={activeLocate?.key === item.key}
@@ -244,7 +221,6 @@ export function EditorReferencesPanel({
 
 function ReferencePanelCard({
   projectId,
-  version,
   item,
   canCreate,
   active,
@@ -253,7 +229,6 @@ function ReferencePanelCard({
   onLocate,
 }: {
   projectId: string | null;
-  version: TreeVersion;
   item: ChapterReferenceItem;
   canCreate: boolean;
   active: boolean;
@@ -261,16 +236,13 @@ function ReferencePanelCard({
   onOpen: () => void;
   onLocate: () => void;
 }) {
-  const Icon =
-    item.kind === "external"
-      ? Globe
-      : item.kind === "missing"
-        ? FileQuestion
-        : item.isFolder
-          ? Folder
-          : item.kind === "note"
-            ? StickyNote
-            : FileText;
+  const Icon = linkKindIcon(
+    item.kind === "external" || item.kind === "missing"
+      ? item.kind
+      : item.isFolder
+        ? "folder"
+        : item.kind,
+  );
 
   const isDocument = item.resolution?.state === "document" && Boolean(item.documentId);
   const openActionLabel = canCreate
@@ -378,6 +350,7 @@ function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElem
     let frame = 0;
 
     const measure = () => {
+      if (editor.isDestroyed) return;
       const next = measureRightColumn(scroll, prose);
       setGeometry((prev) =>
         prev.containerWidth === next.containerWidth &&

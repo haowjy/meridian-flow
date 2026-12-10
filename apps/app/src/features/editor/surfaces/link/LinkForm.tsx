@@ -1,16 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { documentRef, folderRef, storedHref } from "@meridian/contracts";
-import {
-  classifyDocumentKind,
-  hiddenEntry,
-  parseToolAddress,
-  searchableProsePath,
-} from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { sourceAddress } from "@meridian/contracts/protocol";
+import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import {
   AlignLeft,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   FilePlus,
   FileText,
@@ -28,12 +25,21 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 
-import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
+import { EntryName } from "@/components/ui/entry-name";
+import {
+  closedSuggestionMenu,
+  createReferenceBrowserController,
+  type ReferenceBrowserMeta,
+  type ReferenceMenuRow,
+  type ReferenceRow,
+  type ReferenceTerminalRow,
+} from "@/core/completion";
 import {
   classifyLinkTarget,
   commitLinkDraft,
@@ -48,45 +54,34 @@ import {
   normalizeLinkHref,
   resolveLinkDraft,
 } from "@/core/editor/links";
-import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { EditorPopover, useHeldAnchor } from "@/features/editor/chrome";
 import { useEditorScope } from "@/features/editor/editor-scope";
-import { schemeLabel } from "@/lib/context-area";
+import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
+import { documentLocation } from "@/features/project/context/context-schemes";
 import { cn } from "@/lib/utils";
 
-import { currentFolderForHolder, formatLocationLabel, noteFolderForHolder } from "./link-location";
+import { currentFolderForHolder, noteFolderForHolder } from "./link-location";
 import { useCreateAndOpenDocument } from "./useCreateAndOpenDocument";
 import { useLinkResolution } from "./useLinkResolution";
 
 type InternalFilter = "all" | "notes" | "docs";
 
-type CatalogEntry =
-  | {
-      kind: "file";
-      key: string;
-      file: TreeFile;
-      name: string;
-      searchPath: string;
-      subtitle: string;
-      isNote: boolean;
-      isCurrent: boolean;
-    }
-  | {
-      kind: "folder";
-      key: string;
-      folder: TreeDirectory;
-      name: string;
-      searchPath: string;
-      subtitle: string;
-      isNote: false;
-      isCurrent: boolean;
-    };
+type IndexedReferenceRow = {
+  kind: "reference";
+  row: ReferenceRow;
+  sourceIndex: number;
+  isNote: boolean;
+  isCurrent: boolean;
+};
 
 type PickerItem =
-  | CatalogEntry
+  | IndexedReferenceRow
   | { kind: "create-note"; name: string; folderPath: string }
   | { kind: "create-doc"; name: string; folderPath: string };
 
+const NO_SUBSCRIPTION = () => () => {};
+const closedMenu = () => closedSuggestionMenu<ReferenceMenuRow, ReferenceBrowserMeta>();
+const LINK_REFERENCE_KINDS = ["document", "folder"] as const;
 const DOMAIN_LIKE_URL = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[/?#].*)?$/i;
 
 function externalUrlCandidate(raw: string): string | null {
@@ -99,20 +94,18 @@ function externalUrlCandidate(raw: string): string | null {
   return classified?.kind === "external" ? classified.url : null;
 }
 
-function collectVisibleFolders(tree: TreeView): TreeDirectory[] {
-  const result: TreeDirectory[] = [];
-  const queue: TreeDirectory[] = [tree.root];
-  while (queue.length > 0) {
-    const dir = queue.shift();
-    if (!dir) continue;
-    for (const child of tree.children(dir.entryId)) {
-      if (child.kind !== "dir") continue;
-      if (hiddenEntry(child.path)) continue;
-      result.push(child);
-      queue.push(child);
-    }
-  }
-  return result;
+function isNoteReferenceRow(row: ReferenceRow): boolean {
+  if (row.kind !== "file") return false;
+  const path = parseToolAddress(row.action.reference.uri)?.path ?? "";
+  return classifyDocumentKind(path) === "note";
+}
+
+function rowSubtitle(row: ReferenceRow): string | undefined {
+  if (row.kind === "folder-mention") return undefined;
+  if (row.kind !== "file") return row.location || undefined;
+  const parsed = parseToolAddress(row.action.reference.uri);
+  const location = parsed && sourcePathOf(parsed);
+  return (location ? documentLocation(location.scheme, row.location) : row.location) || undefined;
 }
 
 export function LinkForm({
@@ -164,9 +157,9 @@ function UnifiedLinkPicker({
   readDraft: () => LinkDraft | null;
   onClose: () => void;
 }) {
-  const { projectId, draftId, holderUri } = useEditorScope();
-  const { create, openMade, trees, version } = useCreateAndOpenDocument(projectId, draftId);
-  const allTrees = useProjectTrees(projectId ?? "", { version });
+  const { projectId, workId, rootThreadId, holderUri } = useEditorScope();
+  const { create, openMade, trees } = useCreateAndOpenDocument();
+  const catalog = useReferenceBrowserCatalog(projectId, workId, t`Link targets`, rootThreadId);
 
   const draftLinkRef = draft.identity ? linkKeyOfMark(draft.identity.attrs).ref : null;
   const resolution = useLinkResolution(
@@ -216,76 +209,78 @@ function UnifiedLinkPicker({
   const noteFolder = useMemo(() => noteFolderForHolder(holderUri ?? null), [holderUri]);
   const docFolder = useMemo(() => currentFolderForHolder(holderUri ?? null), [holderUri]);
 
-  const spaceTree = trees.space.tree;
-  const isTreeLoading = Boolean(projectId) && !spaceTree && !trees.space.isError;
+  const effectiveSearch = queryEdited ? query.trim() : "";
 
-  // Build the full target catalog across the Space, mounted Spaces, Work scratch, and Personal Space
-  // — including documents, notes, and folders — so Ctrl+K reaches everything `@` can reach.
-  const allEntries = useMemo<CatalogEntry[]>(() => {
-    const entries: CatalogEntry[] = [];
-    for (const source of allTrees.sources) {
-      const tree = allTrees.tree(source.id);
-      if (!tree) continue;
-      const mount = parseToolAddress(tree.root.uri)?.mount;
-      const isCurrentSpace = source.scheme === "space" && mount?.kind !== "mount";
-      const area = isCurrentSpace
-        ? null
-        : mount?.kind === "mount"
-          ? mount.alias
-          : schemeLabel(source.scheme);
-
-      for (const file of tree.files()) {
-        if (!file.editable || file.schemaType !== "document") continue;
-        const kind = classifyDocumentKind(file.path);
-        if (kind === "comment") continue;
-        if (kind !== "note" && !searchableProsePath(file.path)) continue;
-        const isNote = kind === "note";
-        entries.push({
-          kind: "file",
-          key: `file:${file.documentId}`,
-          file,
-          name: file.name,
-          searchPath: [area, file.path].filter(Boolean).join("/"),
-          subtitle: formatLocationLabel(area, file.path, isNote ? "note" : "doc"),
-          isNote,
-          isCurrent: Boolean(existingDocumentId && file.documentId === existingDocumentId),
-        });
-      }
-
-      for (const folder of collectVisibleFolders(tree)) {
-        entries.push({
-          kind: "folder",
-          key: `folder:${source.id}:${folder.entryId}`,
-          folder,
-          name: folder.name,
-          searchPath: [area, folder.path].filter(Boolean).join("/"),
-          subtitle: formatLocationLabel(area, folder.path, "folder"),
-          isNote: false,
-          isCurrent: Boolean(existingFolderId && folder.entryId === existingFolderId),
-        });
-      }
-    }
-
-    return entries.sort((left, right) => {
-      if (left.isCurrent !== right.isCurrent) return left.isCurrent ? -1 : 1;
-      return left.name.localeCompare(right.name);
+  const selectRowRef = useRef<(row: ReferenceTerminalRow) => void>(() => {});
+  const driver = useMemo(() => {
+    if (!catalog) return null;
+    return createReferenceBrowserController({
+      catalog: catalog.port,
+      openContext: () => {
+        const context = catalog.openContext();
+        return context ? { ...context, referenceKinds: LINK_REFERENCE_KINDS } : null;
+      },
+      label: () => catalog.label,
+      onCompleteSegment: () => {},
+      onSelect: ({ row }) => selectRowRef.current(row),
     });
-  }, [allTrees, existingDocumentId, existingFolderId]);
+  }, [catalog]);
 
-  const effectiveSearch = queryEdited ? query.trim().toLocaleLowerCase() : "";
-
-  const filteredEntries = useMemo(() => {
-    return allEntries.filter((item) => {
-      if (filter === "notes" && !item.isNote) return false;
-      if (filter === "docs" && item.isNote) return false;
-      if (!effectiveSearch) return true;
-      return (
-        item.name.toLocaleLowerCase().includes(effectiveSearch) ||
-        item.searchPath.toLocaleLowerCase().includes(effectiveSearch) ||
-        item.subtitle.toLocaleLowerCase().includes(effectiveSearch)
-      );
+  useEffect(() => {
+    if (!driver) return;
+    driver.start({
+      query: "",
+      text: "",
+      triggerRange: { from: 0, to: 0 },
+      candidates: [],
+      loading: false,
+      anchorRect: () => null,
+      requestExit: () => {},
     });
-  }, [allEntries, filter, effectiveSearch]);
+    return () => driver.exit();
+  }, [driver]);
+
+  useEffect(() => {
+    if (!driver) return;
+    driver.update({
+      query: effectiveSearch,
+      text: effectiveSearch,
+      triggerRange: { from: 0, to: effectiveSearch.length },
+      candidates: [],
+      loading: false,
+      anchorRect: () => null,
+      requestExit: () => {},
+    });
+  }, [driver, effectiveSearch]);
+
+  const snapshot = useSyncExternalStore(
+    driver?.menu.subscribe ?? NO_SUBSCRIPTION,
+    () => driver?.menu.snapshot() ?? closedMenu(),
+    closedMenu,
+  );
+
+  const isTreeLoading = Boolean(snapshot.meta?.incomplete) && snapshot.items.length === 0;
+  const loadFailed = Boolean(snapshot.meta?.loadFailed) && snapshot.items.length === 0;
+  const canBacktrack = Boolean(snapshot.meta?.canBacktrack);
+
+  const filteredEntries = useMemo<IndexedReferenceRow[]>(() => {
+    const entries: IndexedReferenceRow[] = [];
+    snapshot.items.forEach((row, sourceIndex) => {
+      if (row.kind === "link-ahead") return;
+      const isNote = isNoteReferenceRow(row);
+      if (filter === "notes" && !isNote) return;
+      if (filter === "docs" && isNote) return;
+      const isCurrent =
+        (row.kind === "file" &&
+          Boolean(existingDocumentId && row.action.reference.documentId === existingDocumentId)) ||
+        (row.kind === "folder-mention" &&
+          Boolean(existingFolderId && row.action.reference.folderId === existingFolderId)) ||
+        (row.kind === "folder" &&
+          Boolean(existingFolderId && row.action.containerId === existingFolderId));
+      entries.push({ kind: "reference", row, sourceIndex, isNote, isCurrent });
+    });
+    return entries;
+  }, [snapshot.items, filter, existingDocumentId, existingFolderId]);
 
   const createCandidateRaw = queryEdited ? query.trim() : draft.existing ? "" : text.trim();
   const createName = useMemo(
@@ -373,11 +368,33 @@ function UnifiedLinkPicker({
     );
   };
 
-  const pickEntry = (entry: CatalogEntry) => {
-    if (entry.kind === "file") {
-      commitInternal(documentRef(entry.file.documentId), entry.file.uri, "document", entry.name);
+  selectRowRef.current = (row) => {
+    const fallbackLabel = (row.kind === "file" && row.alias) || row.label;
+    if (row.kind === "file") {
+      commitInternal(
+        documentRef(row.action.reference.documentId),
+        row.action.reference.uri,
+        "document",
+        fallbackLabel,
+      );
     } else {
-      commitInternal(folderRef(entry.folder.entryId), entry.folder.uri, "folder", entry.name);
+      commitInternal(
+        folderRef(row.action.reference.folderId),
+        row.action.reference.uri,
+        "folder",
+        fallbackLabel,
+      );
+    }
+  };
+
+  const pickReferenceRow = (entry: IndexedReferenceRow) => {
+    if (!driver) return;
+    const isContainer = entry.row.kind !== "file" && entry.row.kind !== "folder-mention";
+    driver.menu.choose(entry.sourceIndex);
+    if (isContainer) {
+      if (query) setQuery("");
+      setQueryEdited(true);
+      setActiveIndex(-1);
     }
   };
 
@@ -416,8 +433,8 @@ function UnifiedLinkPicker({
   };
 
   const activateItem = (item: PickerItem) => {
-    if (item.kind === "file" || item.kind === "folder") {
-      pickEntry(item);
+    if (item.kind === "reference") {
+      pickReferenceRow(item);
     } else if (item.kind === "create-note") {
       createAndLink("note", item.name);
     } else {
@@ -465,6 +482,12 @@ function UnifiedLinkPicker({
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Backspace" && !query && canBacktrack && driver) {
+      event.preventDefault();
+      driver.menu.backtrack();
+      setActiveIndex(-1);
+      return;
+    }
     if (externalUrl || items.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -483,7 +506,7 @@ function UnifiedLinkPicker({
   };
 
   const catalogRows = items.filter(
-    (item): item is CatalogEntry => item.kind === "file" || item.kind === "folder",
+    (item): item is IndexedReferenceRow => item.kind === "reference",
   );
   const createRows = items.filter(
     (item): item is Extract<PickerItem, { kind: "create-note" | "create-doc" }> =>
@@ -602,9 +625,25 @@ function UnifiedLinkPicker({
             ) : null}
           </div>
 
-          {/* Inline scrollable list of matching Space docs, notes, folders, scratch & mounts */}
+          {/* Inline scrollable list from the shared @ reference browser */}
           <div className="app-scroll max-h-56 overflow-y-auto pb-1">
-            {isTreeLoading ? (
+            {canBacktrack && driver ? (
+              <button
+                type="button"
+                onClick={() => {
+                  driver.menu.backtrack();
+                  if (query) setQuery("");
+                  setActiveIndex(-1);
+                }}
+                className="mb-1 flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <ChevronLeft className="size-3.5 shrink-0" aria-hidden />
+                {t`Back`}
+              </button>
+            ) : null}
+            {loadFailed ? (
+              <InlineErrorRow message={t`Couldn't load targets.`} className="px-2 py-2" />
+            ) : isTreeLoading ? (
               <div className="px-2 py-3 text-xs text-muted-foreground">{t`Loading…`}</div>
             ) : catalogRows.length === 0 ? (
               <div className="px-2 py-3 text-xs text-muted-foreground">
@@ -621,17 +660,19 @@ function UnifiedLinkPicker({
                 aria-label={t`Matching targets`}
               >
                 {catalogRows.map((item, idx) => {
-                  const Icon =
-                    item.kind === "folder" ? Folder : item.isNote ? StickyNote : FileText;
+                  const { row } = item;
+                  const Icon = row.kind === "file" ? (item.isNote ? StickyNote : FileText) : Folder;
+                  const opensContainer = row.kind !== "file" && row.kind !== "folder-mention";
+                  const subtitle = rowSubtitle(row);
                   const highlighted = idx === clampedIndex;
                   return (
                     <button
-                      key={item.key}
+                      key={row.rowId}
                       type="button"
                       role="option"
                       aria-selected={highlighted}
                       onMouseEnter={() => setActiveIndex(idx)}
-                      onClick={() => pickEntry(item)}
+                      onClick={() => pickReferenceRow(item)}
                       className={cn(
                         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-focus",
                         highlighted ? "bg-ink-fill text-foreground" : "hover:bg-ink-fill/70",
@@ -640,11 +681,26 @@ function UnifiedLinkPicker({
                       <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-xs font-medium text-foreground">
-                          {item.name}
+                          {row.kind === "folder-mention" ? (
+                            t`Link to ${row.label}`
+                          ) : row.kind === "file" && row.alias ? (
+                            <span className="flex min-w-0 items-baseline gap-1.5">
+                              <span className="min-w-0 shrink truncate">{row.alias}</span>
+                              <span className="min-w-0 max-w-[50%] shrink-0 font-normal text-muted-foreground">
+                                <EntryName name={row.label} suffix={row.suffix} truncate />
+                              </span>
+                            </span>
+                          ) : (
+                            <EntryName
+                              name={row.label}
+                              suffix={"suffix" in row ? row.suffix : undefined}
+                              truncate
+                            />
+                          )}
                         </span>
-                        {item.subtitle ? (
+                        {subtitle ? (
                           <span className="truncate text-[11px] text-muted-foreground">
-                            {item.subtitle}
+                            {subtitle}
                           </span>
                         ) : null}
                       </span>
@@ -652,6 +708,11 @@ function UnifiedLinkPicker({
                         <span className="shrink-0 rounded bg-ink-fill-strong px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                           {t`Current`}
                         </span>
+                      ) : opensContainer ? (
+                        <ChevronRight
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
                       ) : null}
                     </button>
                   );

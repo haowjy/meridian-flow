@@ -28,7 +28,7 @@ export function useEditorComments({
   active,
   roomHydrated,
   schemaType,
-  hasReferences = true,
+  hasReferences,
 }: {
   editor: Editor | null;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -40,7 +40,7 @@ export function useEditorComments({
   active: boolean;
   roomHydrated: boolean;
   schemaType: string;
-  hasReferences?: boolean;
+  hasReferences: boolean;
 }) {
   const scope = useMemo(
     () => ({ projectId: projectId ?? "", documentId, draftId }),

@@ -33,14 +33,7 @@ import {
   useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { openLinkForm } from "@/core/editor/links";
 import {
   EditorMenu,
@@ -573,7 +566,11 @@ export const DocumentToolbar = memo(function DocumentToolbar({
         </div>
         {viewMode && onViewModeChange ? (
           <span ref={viewPickerRef} className="inline-flex shrink-0">
-            <ToolbarViewModePicker viewMode={viewMode} onViewModeChange={onViewModeChange} />
+            <ToolbarViewModePicker
+              editor={editor}
+              viewMode={viewMode}
+              onViewModeChange={onViewModeChange}
+            />
           </span>
         ) : null}
       </div>
@@ -582,82 +579,101 @@ export const DocumentToolbar = memo(function DocumentToolbar({
 });
 
 function ToolbarViewModePicker({
+  editor,
   viewMode,
   onViewModeChange,
 }: {
+  editor: Editor | null;
   viewMode: EditorViewMode;
   onViewModeChange: (mode: EditorViewMode) => void;
 }) {
+  const [open, setOpen] = useState(false);
   const label = viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
   const tooltip =
     viewMode === "clean"
-      ? t`View: Clean prose — plain reader text; web links stay visible`
+      ? t`View: Clean prose. Plain reader text; web links stay visible.`
       : viewMode === "review"
-        ? t`View: Review — comments without references`
-        : t`View: Writing — shows references and comments`;
+        ? t`View: Review. Comments without references.`
+        : t`View: Writing. Shows references and comments.`;
 
   return (
     <div className="flex shrink-0 items-center gap-1">
       <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
-      <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <DropdownMenuTrigger asChild>
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                aria-label={tooltip}
-                className={cn(
-                  "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
-                  viewMode !== "writing" && "font-medium text-foreground",
-                )}
-              >
-                {viewMode === "clean" ? (
-                  <EyeOff className="size-3.5" aria-hidden />
-                ) : (
-                  <Eye className="size-3.5" aria-hidden />
-                )}
-                <span className="hidden @xl:inline">{label}</span>
-                <ChevronDown className="size-3 opacity-60" aria-hidden />
-              </Button>
-            </DropdownMenuTrigger>
-          </TooltipTrigger>
-          <TooltipContent>{tooltip}</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuRadioGroup
-            value={viewMode}
-            onValueChange={(value) => onViewModeChange(value as EditorViewMode)}
-          >
-            <DropdownMenuRadioItem value="writing" className="items-start py-1.5">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-foreground">{t`Writing`}</span>
-                <span className="text-[11px] leading-snug text-muted-foreground">
-                  {t`Shows references and comments`}
-                </span>
-              </div>
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="review" className="items-start py-1.5">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-foreground">{t`Review`}</span>
-                <span className="text-[11px] leading-snug text-muted-foreground">
-                  {t`Comments without references`}
-                </span>
-              </div>
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="clean" className="items-start py-1.5">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs font-medium text-foreground">{t`Clean prose`}</span>
-                <span className="text-[11px] leading-snug text-muted-foreground">
-                  {t`Plain reader text; web links stay visible`}
-                </span>
-              </div>
-            </DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <EditorMenu
+        editor={editor}
+        id="toolbar-view-mode"
+        open={open}
+        onOpenChange={setOpen}
+        align="end"
+        className="w-60"
+        trigger={<ViewModeTrigger viewMode={viewMode} label={label} tooltip={tooltip} />}
+      >
+        <EditorMenuRadioGroup
+          value={viewMode}
+          onValueChange={(value) => onViewModeChange(value as EditorViewMode)}
+        >
+          <EditorMenuRadioItem value="writing" className="items-start py-1.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">{t`Writing`}</span>
+              <span className="text-[11px] leading-snug text-muted-foreground">
+                {t`Shows references and comments`}
+              </span>
+            </div>
+          </EditorMenuRadioItem>
+          <EditorMenuRadioItem value="review" className="items-start py-1.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">{t`Review`}</span>
+              <span className="text-[11px] leading-snug text-muted-foreground">
+                {t`Comments without references`}
+              </span>
+            </div>
+          </EditorMenuRadioItem>
+          <EditorMenuRadioItem value="clean" className="items-start py-1.5">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-medium text-foreground">{t`Clean prose`}</span>
+              <span className="text-[11px] leading-snug text-muted-foreground">
+                {t`Plain reader text; web links stay visible`}
+              </span>
+            </div>
+          </EditorMenuRadioItem>
+        </EditorMenuRadioGroup>
+      </EditorMenu>
     </div>
+  );
+}
+
+function ViewModeTrigger({
+  viewMode,
+  label,
+  tooltip,
+  ...rest
+}: ComponentProps<"button"> & {
+  viewMode: EditorViewMode;
+  label: string;
+  tooltip: string;
+}) {
+  return (
+    <ToolbarControlTooltip label={tooltip}>
+      <Button
+        {...rest}
+        type="button"
+        size="xs"
+        variant="ghost"
+        aria-label={tooltip}
+        className={cn(
+          "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+          viewMode !== "writing" && "font-medium text-foreground",
+        )}
+      >
+        {viewMode === "clean" ? (
+          <EyeOff className="size-3.5" aria-hidden />
+        ) : (
+          <Eye className="size-3.5" aria-hidden />
+        )}
+        <span className="hidden @xl:inline">{label}</span>
+        <ChevronDown className="size-3 opacity-60" aria-hidden />
+      </Button>
+    </ToolbarControlTooltip>
   );
 }
 

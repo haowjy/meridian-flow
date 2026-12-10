@@ -64,7 +64,7 @@ export function formatLocationLabel(
   if (kind === "note") {
     const contextParent = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
     const host = [area, contextParent].filter(Boolean).join("/");
-    return host ? t`Note · ${host}` : t`Note`;
+    return host ? t`Note (${host})` : t`Note`;
   }
 
   if (kind === "folder") {

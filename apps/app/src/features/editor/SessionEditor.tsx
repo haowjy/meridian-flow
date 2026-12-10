@@ -29,7 +29,7 @@ import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/doc
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { getLinkSurface, isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
@@ -463,6 +463,12 @@ function ActiveSessionEditorView({
   const showCommentsToggle = editorComments.hasCommentSurface && showCommentsInProse;
   const showReferencesToggle = hasReferencesSurface && showInternalLinksInProse;
   const showRightColumnBar = Boolean(projectId && (showCommentsToggle || showReferencesToggle));
+
+  useEffect(() => {
+    if (!showInternalLinksInProse && editor && !editor.isDestroyed) {
+      getLinkSurface(editor)?.showHint(null);
+    }
+  }, [editor, showInternalLinksInProse]);
 
   const selectAnchoredComment = useCallback(
     (commentId: string) => {

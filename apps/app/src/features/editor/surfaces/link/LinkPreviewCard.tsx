@@ -1,20 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
-import {
-  Check,
-  Copy,
-  ExternalLink,
-  FilePlus,
-  FileQuestion,
-  FileText,
-  FileX,
-  Folder,
-  Globe,
-  Pencil,
-  StickyNote,
-  Unlink,
-} from "lucide-react";
+import { Check, Copy, ExternalLink, FilePlus, Pencil, Unlink } from "lucide-react";
 import { type CSSProperties, type Ref, useEffect, useState } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
@@ -31,11 +18,11 @@ import {
   openLinkForm,
   removeLinkAt,
 } from "@/core/editor/links";
-import { writeClipboardRichText, writeClipboardText } from "@/features/editor/clipboard";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import { cn } from "@/lib/utils";
 
 import { DocumentPreview } from "./DocumentPreviewContent";
+import { copyEditorLink, linkKindIcon } from "./link-helpers";
 import { resolveMissingLinkCreation } from "./link-location";
 import { useCreateAndOpenDocument } from "./useCreateAndOpenDocument";
 import { useLinkSurface } from "./useLinkSurface";
@@ -69,8 +56,8 @@ export function LinkPreviewCard({
 }: LinkPreviewCardProps) {
   const surface = useLinkSurface(editor);
   const chrome = getEditorChrome(editor);
-  const { projectId, draftId, holderUri } = useEditorScope();
-  const { createAndOpen, version } = useCreateAndOpenDocument(projectId, draftId);
+  const { projectId, holderUri } = useEditorScope();
+  const { createAndOpen } = useCreateAndOpenDocument();
   const [copied, setCopied] = useState(false);
 
   const href = linkTargetHref(target);
@@ -109,15 +96,7 @@ export function LinkPreviewCard({
   };
 
   const handleCopy = () => {
-    const internal = !isExternal;
-    const serialized =
-      internal && range && !editor.isDestroyed
-        ? editor.view.serializeForClipboard(editor.state.doc.slice(range.from, range.to))
-        : null;
-    const write = serialized
-      ? writeClipboardRichText(serialized.dom.innerHTML, serialized.text)
-      : writeClipboardText(href);
-    void write.then((result) => {
+    void copyEditorLink(editor, { href, internal: !isExternal, range }).then((result) => {
       if (result.status === "done") setCopied(true);
     });
   };
@@ -143,17 +122,19 @@ export function LinkPreviewCard({
     onClose?.();
   };
 
-  const KindIcon = isExternal
-    ? Globe
-    : isMissing
-      ? FileQuestion
-      : isGone
-        ? FileX
-        : isFolder
-          ? Folder
-          : isNote
-            ? StickyNote
-            : FileText;
+  const KindIcon = linkKindIcon(
+    isExternal
+      ? "external"
+      : isMissing
+        ? "missing"
+        : isGone
+          ? "gone"
+          : isFolder
+            ? "folder"
+            : isNote
+              ? "note"
+              : "doc",
+  );
 
   const chromeAttrs = chrome ? editorChromeAttributes(chrome) : {};
 

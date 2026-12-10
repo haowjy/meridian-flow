@@ -35,19 +35,13 @@ export function parseMarkdownPreview(markdown: string): PreviewBlock[] {
 
 export type FormattedProperty = { key: string; value: string };
 
-/** Properties from a leading YAML front matter block, for documents that store them inline. */
+/** Formatted YAML front matter properties for preview chips. */
 export function parseFrontmatterProperties(markdown: string, maxEntries = 4): FormattedProperty[] {
   const { frontmatter } = splitFrontmatter(markdown);
   const read = frontmatter ? readFrontmatter(frontmatter.text) : null;
-  return read?.readable ? formatEntries(read.entries, maxEntries) : [];
-}
-
-function formatEntries(
-  entries: readonly { key: string; value: unknown }[],
-  maxEntries: number,
-): FormattedProperty[] {
+  if (!read?.readable) return [];
   const result: FormattedProperty[] = [];
-  for (const entry of entries) {
+  for (const entry of read.entries) {
     if (result.length >= maxEntries) break;
     const formatted = formatPropertyValue(entry.value);
     if (!formatted) continue;

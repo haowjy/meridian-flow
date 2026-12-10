@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { type QueryClient, queryOptions, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getProjectDocumentRead } from "@/client/api/projects-api";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,11 @@ export function DocumentPreview({
     readQuery.data && "content" in readQuery.data && typeof readQuery.data.content === "string"
       ? readQuery.data.content
       : "";
-  const properties = parseFrontmatterProperties(readMarkdown, 4);
+  const properties = useMemo(() => parseFrontmatterProperties(readMarkdown, 4), [readMarkdown]);
+  const blocks = useMemo(
+    () => (readMarkdown ? parseMarkdownPreview(readMarkdown) : []),
+    [readMarkdown],
+  );
 
   return (
     <>
@@ -59,6 +63,7 @@ export function DocumentPreview({
           loading={readQuery.isPending}
           error={readQuery.isError}
           data={readQuery.data}
+          blocks={blocks}
         />
       </div>
       <PreviewPropertyChips properties={properties} />
@@ -111,11 +116,17 @@ function DocumentPreviewSnippetInner({
     enabled: inView,
   });
 
-  if (query.data) {
-    if (!("content" in query.data) || typeof query.data.content !== "string") return null;
+  const content =
+    query.data && "content" in query.data && typeof query.data.content === "string"
+      ? query.data.content
+      : null;
+  const blocks = useMemo(
+    () => (content !== null ? parseMarkdownPreview(content) : null),
+    [content],
+  );
 
-    const blocks = parseMarkdownPreview(query.data.content);
-    if (blocks.length === 0) return null;
+  if (query.data) {
+    if (!blocks || blocks.length === 0) return null;
 
     const first = blocks[0];
     const skipLeadingTitle =
@@ -151,10 +162,12 @@ function MiniatureMarkdownPreview({
   loading,
   error,
   data,
+  blocks,
 }: {
   loading: boolean;
   error: boolean;
   data: Awaited<ReturnType<typeof getProjectDocumentRead>> | undefined;
+  blocks: readonly ReturnType<typeof parseMarkdownPreview>[number][];
 }) {
   if (loading) {
     return (
@@ -177,7 +190,6 @@ function MiniatureMarkdownPreview({
     return <div className="text-[11px] text-muted-foreground">{data.mimeType}</div>;
   }
 
-  const blocks = parseMarkdownPreview(data.content);
   if (blocks.length === 0) {
     return <div className="text-[11px] italic text-muted-foreground">{t`Empty document`}</div>;
   }

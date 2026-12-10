@@ -25,18 +25,20 @@ point anchors. A missing anchor removes the surface, not a zero rectangle.
 Comment marks and cards share hover and selection through the mounted
 link surface. Don't subscribe geometry to that state. Measure the
 ProseMirror layout and link identities instead. When a document has open
-passage comments, `editor-column.ts` sets `data-comments-margin` to
-`open` or `folded` on the scroll pane; there is never sideways scroll.
+passage comments, `editor-column.ts` sets `data-comments-margin="open"` on the
+scroll pane when the right column is open and omits the attribute when folded;
+there is never sideways scroll.
 When `open`, prose shifts left to reserve the margin beside it (and
 narrows on narrow panes rather than overflowing, reserving
 `clamp(9.5rem, 38cqi, 19rem)` so prose stays at a readable minimum width
-with zero overlap). When `folded`, comments leave pure centered paper (no folded
+with zero overlap). When folded, comments leave pure centered paper (no folded
 margin markers). The toolbar's paired `Comments | References` toggle shares this
 right-side column (`data-comments-margin="open"` when either mode is open;
 clicking the active toggle folds the column closed to pure paper). In `References`
 mode, a full-height scrollable list of compact inline preview cards occupies the
-same margin space with always-visible quiet `Locate` / `Create` actions (no
-floating hover popups; prose pills keep the floating `LinkPreviewCard` on hover).
+same margin space: clicking a card locates the reference in the chapter, and its
+header icon button opens or creates the target (no floating hover popups; prose
+pills keep the floating `LinkPreviewCard` on hover).
 `useCommentMarginState` owns both `viewMode` (`writing` / `review` / `clean`)
 and `rightColumnMode`, so opening or starting a comment from `Clean prose`
 switches back to `Writing` cleanly. The remembered open/folded

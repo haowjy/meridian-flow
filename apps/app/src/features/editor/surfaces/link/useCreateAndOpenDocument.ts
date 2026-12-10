@@ -9,11 +9,8 @@ import { useOpenCreatedDocument } from "@/features/project/review-launch";
 
 import { useEditorLinkDestination } from "./ProjectLinkRuntime";
 
-export function useCreateAndOpenDocument(
-  projectId: string | null | undefined,
-  draftId: string | null | undefined,
-) {
-  const { documentId } = useEditorScope();
+export function useCreateAndOpenDocument() {
+  const { projectId, draftId, documentId } = useEditorScope();
   const opener = documentId ? documentTabKey(documentId) : undefined;
   const open = useEditorLinkDestination();
   const openCreated = useOpenCreatedDocument(draftId ?? null);
@@ -41,5 +38,5 @@ export function useCreateAndOpenDocument(
     return made;
   };
 
-  return { create, openMade, createAndOpen, trees, version };
+  return { create, openMade, createAndOpen, trees };
 }
