@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { SpacePropertySuggestions } from "@meridian/contracts";
+import type { SpaceProperties } from "@meridian/contracts";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
 import type { Editor } from "@tiptap/core";
@@ -89,7 +89,7 @@ export function PropertiesForm({
   editable: boolean;
   held?: boolean;
   allowRename?: boolean;
-  suggestions?: SpacePropertySuggestions;
+  suggestions?: SpaceProperties;
   reservedKeys?: ReadonlySet<string>;
   addLabel?: string;
   formRef?: Ref<PropertiesFormHandle>;

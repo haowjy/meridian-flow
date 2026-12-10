@@ -154,7 +154,7 @@ function LinkFields({
                 label: row.label,
                 location: row.location,
               });
-              setText((current) => current || row.label);
+              setText((current) => current || (row.kind === "file" && row.alias) || row.label);
               setChoosing(false);
               setInvalid(false);
               textInputRef.current?.focus();

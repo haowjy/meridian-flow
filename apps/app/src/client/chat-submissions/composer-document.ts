@@ -27,6 +27,7 @@ import StarterKit from "@tiptap/starter-kit";
 import type {
   AuthoritativeReference,
   DocumentReference,
+  ReferenceTerminalRow,
   StableReferenceAuthority,
 } from "@/core/completion";
 import { referenceUriForAuthority } from "@/core/completion";
@@ -166,6 +167,15 @@ function parseAuthority(raw: unknown): StableReferenceAuthority | null {
     default:
       return null;
   }
+}
+
+/** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
+export function pickedRowAttrs(row: ReferenceTerminalRow): ComposerReferenceAttrs {
+  const attrs = pickedReferenceAttrs(
+    row.action.reference,
+    row.kind === "file" ? row.fileKind : null,
+  );
+  return row.kind === "file" && row.alias ? { ...attrs, displayText: row.alias } : attrs;
 }
 
 export function pickedReferenceAttrs(

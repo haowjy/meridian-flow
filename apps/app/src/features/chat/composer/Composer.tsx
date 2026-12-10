@@ -35,6 +35,7 @@ import {
   composerReferenceContent,
   composerSelection,
   pickedReferenceAttrs,
+  pickedRowAttrs,
   plainComposerDoc,
   restoreComposerSelection,
   serializeComposerDraft,
@@ -90,11 +91,7 @@ function authorityForUpload(
 }
 
 function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
-  return schema.nodeFromJSON(
-    composerReferenceContent(
-      pickedReferenceAttrs(row.action.reference, row.kind === "file" ? row.fileKind : null),
-    ),
-  );
+  return schema.nodeFromJSON(composerReferenceContent(pickedRowAttrs(row)));
 }
 
 function uploadChips(editor: Editor): Map<string, number> {

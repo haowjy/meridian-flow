@@ -170,7 +170,8 @@ export function SuggestionMenu({
                   "cursor-default [&_svg]:text-muted-foreground",
                 )}
                 onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => onActivate(index)}
+                // Pointer movement, not entry: a menu opening under a resting pointer keeps its top row.
+                onPointerMove={() => onActivate(index)}
                 onClick={() => onChoose(index)}
               >
                 {withRowNote(

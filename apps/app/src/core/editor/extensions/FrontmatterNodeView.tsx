@@ -10,7 +10,7 @@ import {
 } from "@tiptap/react";
 import { ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSpacePropertySuggestions } from "@/client/query/useSpacePropertySuggestions";
+import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import {
   PropertiesForm,
   type PropertiesFormHandle,
@@ -93,7 +93,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
   const effectiveOpen = open || hasReviewDiff;
   const editable = uiState.isEditable && !uiState.inReview;
 
-  const suggestions = useSpacePropertySuggestions(projectId, effectiveOpen && editable);
+  const suggestions = useSpaceProperties(projectId, effectiveOpen && editable);
 
   const formShows = read.readable && !hasReviewDiff;
 

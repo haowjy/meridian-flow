@@ -43,6 +43,9 @@ export type ReferenceCatalogPort = {
   subscribe: (listener: () => void) => () => void;
   status: (sourceId: string) => "loading" | "ready" | "error";
   read: (sourceId: string) => ReferenceSourceView | null;
+  /** Each note's current aliases, by document id; a refresh notifies subscribers when it lands. */
+  aliases: () => ReadonlyMap<string, readonly string[]>;
+  refreshAliases: () => void;
 };
 
 export type ReferenceWork = { sourceId: string; name: string; handle: WorkHandle };
@@ -237,6 +240,7 @@ export function createReferenceBrowserController(
     const ranked = rankReferenceRows(candidates, search, {
       ...options.priors,
       kinds: referenceKinds,
+      aliases: options.catalog.aliases(),
     });
     const ahead =
       options.linkAhead && location.kind === "root" && !parsed && !queriedContainer
@@ -350,6 +354,7 @@ export function createReferenceBrowserController(
     start(frame) {
       const context = options.openContext();
       if (!context) return frame.requestExit();
+      options.catalog.refreshAliases();
       unsubscribe?.();
       requestExit = frame.requestExit;
       anchorRect = frame.anchorRect;
@@ -384,6 +389,7 @@ export function createReferenceBrowserController(
         return;
       }
       query = frame.query;
+      options.catalog.refreshAliases();
       const candidate = advance();
       if (candidate) publish(candidate, "reset");
     },
