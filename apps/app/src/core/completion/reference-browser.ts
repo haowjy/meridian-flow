@@ -468,7 +468,9 @@ function appendDescendants(
     const row = listed(entry) ? rowForEntry(view, entry) : null;
     if (row && (entry.kind === "file" || !populated || populated.has(entry.entryId)))
       rows.push(row);
-    if (entry.kind === "dir") appendDescendants(rows, view, entry.entryId, populated);
+    // Nothing under a dot folder other than `.context` can be listed.
+    if (entry.kind === "dir" && searchableProsePath(entry.path))
+      appendDescendants(rows, view, entry.entryId, populated);
   }
 }
 
@@ -558,15 +560,17 @@ function populatedContainers(
   const folders = foldersMentionable(kinds);
   for (const id of ids) {
     const entry = tree.entry(id);
+    // Browsing never shows hidden entries, so they can't make a folder worth opening.
+    if (!entry || hiddenEntry(entry.path)) continue;
     let parentId: string | undefined;
-    if (entry?.kind === "dir") {
+    if (entry.kind === "dir") {
       if (!folders || !folderReferenceForEntry(entry, source)) continue;
       parentId = entry.entryId;
-    } else if (entry?.kind === "file") {
+    } else {
       const row = referenceRowForFile(entry, source);
       if (!row || (kinds && !kinds.includes(row.fileKind))) continue;
       parentId = entry.parentId;
-    } else continue;
+    }
     while (parentId && !populated.has(parentId)) {
       populated.add(parentId);
       const parent = tree.entry(parentId);
