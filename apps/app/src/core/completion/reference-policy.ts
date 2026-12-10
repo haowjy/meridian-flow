@@ -33,7 +33,7 @@ export type AuthoritativeReference = DocumentReference | FolderReference;
 
 export type ReferenceNavigationAction = {
   type: "navigate";
-  prefix: string;
+  writerPath: string;
   sourceId: string;
   containerId?: string;
 };
@@ -316,7 +316,7 @@ function canonicalRowIdentity(row: ReferenceRow): string {
   if (row.kind === "file") return `file:${row.action.reference.documentId}`;
   if (row.kind === "folder-mention") return `mention:${row.action.reference.folderId}`;
   if (row.kind === "authority") return `authority:${row.action.sourceId}`;
-  return `${row.kind}:${row.action.sourceId}:${row.action.containerId ?? row.action.prefix}`;
+  return `${row.kind}:${row.action.sourceId}:${row.action.containerId ?? row.action.writerPath}`;
 }
 
 function bestNameMatch(

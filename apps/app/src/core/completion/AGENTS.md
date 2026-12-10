@@ -25,9 +25,11 @@ envelopes, geometry, insertion and rendering.
   is listed as a folder row whose display label comes from the host. A picker-only filter would
   let `@` and search disagree about what a writer can reach. Browsing a folder lists its
   `.context` notes with it.
-- The typed text is the browser's only location: opening a folder or source writes its canonical
-  prefix into the host text, Back writes the parent container's prefix from the tree, and Escape
-  always closes. Hosts differ only in whether they keep a leading trigger (`@`).
+- The typed text is the browser's only location: opening a folder or source writes its writer
+  path (`action.writerPath`, using host-supplied container labels and never internal `.meridian/`
+  paths) into the host text, Back writes the parent container's writer path from the tree, and
+  Escape always closes. Choosing a file or folder still inserts its canonical reference. Hosts
+  differ only in whether they keep a leading trigger (`@`).
 - Ranking leads each tier with recently opened documents (the account recents store), so an
   empty `@` opens on what the writer was just working in, and breaks remaining ties by shallower
   path before tree order.

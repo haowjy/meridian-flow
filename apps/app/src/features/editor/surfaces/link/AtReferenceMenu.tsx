@@ -161,12 +161,10 @@ export function ReferenceSuggestionMenu({
  */
 function rowFolders(row: ReferenceMenuRow): readonly string[] {
   if (row.kind === "link-ahead" || row.kind === "folder-mention") return [];
-  const uri =
-    row.kind === "file"
-      ? row.action.reference.uri
-      : row.kind === "folder"
-        ? row.action.prefix
-        : null;
+  if (row.kind === "folder") {
+    return row.action.writerPath.split("/").filter(Boolean).slice(0, -1);
+  }
+  const uri = row.kind === "file" ? row.action.reference.uri : null;
   const parsed = uri ? parseToolAddress(uri) : null;
   const location = parsed && sourcePathOf(parsed);
   if (!location) return row.location ? [row.location] : [];

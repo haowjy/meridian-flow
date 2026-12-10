@@ -2,7 +2,6 @@ import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
 import {
   type Address,
-  formatAddress,
   hiddenEntry,
   parseToolAddress,
   sameMount,
@@ -28,7 +27,6 @@ import {
   rankReferenceRows,
   referenceRowForFile,
   referenceRowForFolder,
-  referenceUriForAuthority,
 } from "./reference-policy";
 import {
   createSuggestionDriverCore,
@@ -123,7 +121,8 @@ export function createReferenceBrowserController(
 
   const goBack = (): void => {
     if (!identity) return;
-    const prefix = parentPrefixOf(activeContainer, options.catalog);
+    const context = options.openContext() ?? openContext;
+    const prefix = parentWriterPathOf(activeContainer, options.catalog, context?.unfiledLabel);
     options.onCompleteSegment({ prefix, triggerRange });
   };
 
@@ -162,14 +161,28 @@ export function createReferenceBrowserController(
       if (!containerSourceIds.includes(work.sourceId)) containerSourceIds.push(work.sourceId);
     }
 
-    activeContainer = pathQuery.includes("/")
+    const homeView = pathQuery.startsWith("~/")
+      ? containerSourceIds
+          .map((id) => options.catalog.read(id))
+          .find((view) => view?.source.scheme === "home")
+      : undefined;
+    const matchPathQuery = homeView
+      ? `${sourceRootLabel(homeView)}/${pathQuery.slice(2)}`
+      : pathQuery;
+    const lowerMatchQuery = matchPathQuery.toLocaleLowerCase();
+
+    activeContainer = matchPathQuery.includes("/")
       ? (rootRows(containerSourceIds, works, options.catalog, referenceKinds, unfiledLabel, true)
           .filter(
             (row): row is ContainerRow =>
               (row.kind === "source" || row.kind === "folder" || row.kind === "authority") &&
-              pathQuery.startsWith(row.action.prefix),
+              lowerMatchQuery.startsWith(row.action.writerPath.toLocaleLowerCase()),
           )
-          .sort((a, b) => b.action.prefix.length - a.action.prefix.length)[0] ?? null)
+          .sort(
+            (a, b) =>
+              b.action.writerPath.length - a.action.writerPath.length ||
+              containerPrecedence(a, options.catalog) - containerPrecedence(b, options.catalog),
+          )[0] ?? null)
       : null;
 
     // Only non-space mounts whose tree hasn't loaded yet fall back to address parsing.
@@ -210,7 +223,7 @@ export function createReferenceBrowserController(
         : rootRows(warmSources, works, options.catalog, referenceKinds, unfiledLabel);
 
     searchText = activeContainer
-      ? pathQuery.slice(activeContainer.action.prefix.length)
+      ? matchPathQuery.slice(activeContainer.action.writerPath.length)
       : pathQuery;
     const hasSearch = searchText.length > 0 && fallbackAt?.path !== "";
     inFolder = activeContainer !== null || namespaceSource !== undefined;
@@ -262,7 +275,7 @@ export function createReferenceBrowserController(
       return;
     }
     if (row.kind !== "file" && row.kind !== "folder-mention") {
-      options.onCompleteSegment({ prefix: row.action.prefix, triggerRange });
+      options.onCompleteSegment({ prefix: row.action.writerPath, triggerRange });
       return;
     }
     if (settled || !identity) return;
@@ -329,20 +342,76 @@ function withTrailingSlash(prefix: string): string {
   return prefix.endsWith("/") ? prefix : `${prefix}/`;
 }
 
-function parentPrefixOf(container: ContainerRow | null, catalog: ReferenceCatalogPort): string {
+function sourceRootLabel(view: ReferenceSourceView): string {
+  if (view.source.authority.kind === "project") return "";
+  if (view.source.authority.kind === "work" && view.source.ownerLabel) {
+    return view.source.ownerLabel;
+  }
+  return view.tree.root.name;
+}
+
+function containerWriterPath(
+  view: ReferenceSourceView,
+  entry: TreeDirectory,
+  unfiledLabel?: string,
+): string {
+  if (entry.entryId === view.tree.root.entryId) {
+    const root = sourceRootLabel(view);
+    return root ? withTrailingSlash(root) : "";
+  }
+  if (
+    view.source.scheme === "space" &&
+    (entry.path === UNFILED_PATH || entry.path.startsWith(`${UNFILED_PATH}/`))
+  ) {
+    const root =
+      unfiledLabel ??
+      (entry.path === UNFILED_PATH ? entry.name : (UNFILED_ROOT.split("/").pop() ?? ""));
+    const rest = entry.path
+      .slice(UNFILED_PATH.length)
+      .split("/")
+      .filter((segment) => segment && !hiddenEntry(segment));
+    return withTrailingSlash([root, ...rest].join("/"));
+  }
+  const root = sourceRootLabel(view);
+  const segments = entry.path.split("/").filter((segment) => segment && !hiddenEntry(segment));
+  const full = root ? [root, ...segments] : segments;
+  return full.length > 0 ? withTrailingSlash(full.join("/")) : "";
+}
+
+/** When a Space folder shares a built-in area's label (e.g. "Unfiled", "Uploads"), the Space folder wins. */
+function containerPrecedence(row: ContainerRow, catalog: ReferenceCatalogPort): number {
+  if (row.kind === "folder") {
+    const view = catalog.read(row.action.sourceId);
+    const entry = row.action.containerId ? view?.tree.entry(row.action.containerId) : null;
+    if (
+      view?.source.scheme === "space" &&
+      entry &&
+      entry.path !== UNFILED_PATH &&
+      !entry.path.startsWith(`${UNFILED_PATH}/`)
+    ) {
+      return 0;
+    }
+    return 1;
+  }
+  return row.kind === "authority" ? 1 : 2;
+}
+
+function parentWriterPathOf(
+  container: ContainerRow | null,
+  catalog: ReferenceCatalogPort,
+  unfiledLabel?: string,
+): string {
   if (container?.kind !== "folder" || !container.action.containerId) return "";
   const view = catalog.read(container.action.sourceId);
   if (!view) return "";
   const entry = view.tree.entry(container.action.containerId);
   if (!entry?.parentId) return "";
   if (entry.parentId === view.tree.root.entryId) {
-    const rootPrefix = referenceUriForAuthority(view.tree.root.uri, view.source.authority);
-    return rootPrefix ? withTrailingSlash(rootPrefix) : "";
+    return containerWriterPath(view, view.tree.root, unfiledLabel);
   }
   const parent = view.tree.entry(entry.parentId);
   if (parent?.kind !== "dir" || !listed(parent)) return "";
-  const ref = folderReferenceForEntry(parent, view.source);
-  return ref ? withTrailingSlash(ref.uri) : "";
+  return containerWriterPath(view, parent, unfiledLabel);
 }
 
 function rootRows(
@@ -358,7 +427,7 @@ function rootRows(
     const view = catalog.read(sourceId);
     if (!view) continue;
     const populated = includeEmpty ? null : populatedContainers(view, catalog, kinds);
-    const sourceRow = rowForSource(view);
+    const sourceRow = rowForSource(view, unfiledLabel);
     if (sourceRow && (!populated || populated.has(view.tree.root.entryId))) rows.push(sourceRow);
     appendDescendants(rows, view, view.tree.root.entryId, populated, unfiledLabel);
   }
@@ -538,12 +607,6 @@ function rowForWork(
   catalog: ReferenceCatalogPort,
 ): Extract<ReferenceRow, { kind: "authority" }> {
   const view = catalog.read(work.sourceId);
-  const prefix = withTrailingSlash(
-    formatAddress({
-      mount: { kind: "scratch", owner: { kind: "work", workHandle: work.handle } },
-      path: "",
-    }),
-  );
   return {
     kind: "authority",
     authorityKind: "work",
@@ -553,17 +616,17 @@ function rowForWork(
     matchAliases: [work.handle],
     action: {
       type: "navigate",
-      prefix,
+      writerPath: withTrailingSlash(work.name),
       sourceId: work.sourceId,
       ...(view ? { containerId: view.tree.root.entryId } : {}),
     },
   };
 }
 
-function rowForSource(view: ReferenceSourceView): ReferenceRow | null {
+function rowForSource(view: ReferenceSourceView, unfiledLabel?: string): ReferenceRow | null {
   const { source, tree } = view;
-  const prefix = referenceUriForAuthority(tree.root.uri, source.authority);
-  if (!prefix) return null;
+  const writerPath = containerWriterPath(view, tree.root, unfiledLabel);
+  if (!writerPath) return null;
   return {
     kind: "source",
     rowId: `source:${source.id}`,
@@ -572,7 +635,7 @@ function rowForSource(view: ReferenceSourceView): ReferenceRow | null {
     matchAliases: [source.scheme],
     action: {
       type: "navigate",
-      prefix: withTrailingSlash(prefix),
+      writerPath,
       sourceId: source.id,
       containerId: tree.root.entryId,
     },
@@ -597,7 +660,7 @@ function rowForEntry(
     matchAliases: isUnfiled ? [entry.name] : [],
     action: {
       type: "navigate",
-      prefix: withTrailingSlash(reference.uri),
+      writerPath: containerWriterPath(view, entry, unfiledLabel),
       sourceId: view.source.id,
       containerId: entry.entryId,
     },
