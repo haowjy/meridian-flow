@@ -203,9 +203,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
           <Trans>Properties</Trans>
         </span>
         {!effectiveOpen && keyPreview ? (
-          <span className="min-w-0 truncate font-normal text-muted-foreground/80">
-            {keyPreview}
-          </span>
+          <span className="min-w-0 truncate font-normal text-muted-foreground">{keyPreview}</span>
         ) : null}
       </button>
 

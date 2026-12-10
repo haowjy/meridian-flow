@@ -71,7 +71,7 @@ export function Chip({
           disabled={removeDisabled}
           aria-label={removeLabel}
           onClick={onRemove}
-          className="focus-ring grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          className="focus-ring grid size-4 shrink-0 place-items-center rounded-full text-current transition-colors hover:bg-ink-fill-strong disabled:cursor-not-allowed disabled:opacity-40"
         >
           <X aria-hidden className="size-3" />
         </button>

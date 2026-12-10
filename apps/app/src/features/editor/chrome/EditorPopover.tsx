@@ -129,6 +129,7 @@ export function EditorPopover({
       <PopoverContent
         align={align}
         side={side}
+        collisionPadding={8}
         className={cn("w-auto", className)}
         onOpenAutoFocus={focusOnOpen === "prose" ? preventFocusIn : undefined}
         onCloseAutoFocus={returnFocus === false ? preventFocusIn : layer.onCloseAutoFocus}

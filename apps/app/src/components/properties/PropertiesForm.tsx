@@ -50,10 +50,10 @@ export type PropertiesFormHandle = {
 };
 
 const ROW_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground/60 transition-colors hover:bg-ink-fill focus:border-border focus:bg-ink-fill disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10";
+  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill focus:border-focus focus:bg-ink-fill disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10";
 
 const KEY_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground/60 transition-colors hover:bg-ink-fill hover:text-foreground focus:border-border focus:bg-ink-fill focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10";
+  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus:border-focus focus:bg-ink-fill focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10";
 
 function parseNumberInput(raw: string): number | null {
   const trimmed = raw.trim();
@@ -382,7 +382,7 @@ function NewPropertyRow({
           className={cn(
             KEY_INPUT_CLASS,
             "border-border-subtle bg-ink-fill text-foreground",
-            duplicate && "border-warning-ink/70",
+            duplicate && "border-warning-ink/70 focus:border-warning-ink",
           )}
         />
       </div>
@@ -588,7 +588,7 @@ function PropertyRow({
               </span>
             </button>
           ) : (
-            <span className="block truncate px-1.5 py-1 text-xs text-muted-foreground/80">
+            <span className="block truncate px-1.5 py-1 text-xs text-muted-foreground">
               <Trans>An Agent can change this</Trans>
             </span>
           )}
@@ -704,7 +704,10 @@ function PropertyKeyInput({
           event.stopPropagation();
         }
       }}
-      className={cn(KEY_INPUT_CLASS, isDuplicate && "border-warning-ink/70 text-warning-ink")}
+      className={cn(
+        KEY_INPUT_CLASS,
+        isDuplicate && "border-warning-ink/70 focus:border-warning-ink text-warning-ink",
+      )}
     />
   );
 }
@@ -902,7 +905,11 @@ function PropertyNumberInput({
       }}
       onBlur={commit}
       onKeyDown={handleKeyDown}
-      className={cn(ROW_INPUT_CLASS, "tabular-nums", invalid && "border-warning-ink/70")}
+      className={cn(
+        ROW_INPUT_CLASS,
+        "tabular-nums",
+        invalid && "border-warning-ink/70 focus:border-warning-ink",
+      )}
     />
   );
 }

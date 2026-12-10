@@ -190,7 +190,7 @@ export function PropertySuggestionInput({
         onDismiss={() => setOpen(false)}
         returnFocus={false}
         side="bottom"
-        className="min-w-44 w-56 [&_.meridian-suggestion-menu]:max-h-40"
+        className="w-56 min-w-36 max-w-[var(--radix-popover-content-available-width)] [&_.meridian-suggestion-menu]:max-h-40"
       />
     </>
   );
