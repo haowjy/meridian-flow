@@ -301,7 +301,7 @@ export function referenceUriForAuthority(
         ? normalized
         : null;
     case "project":
-      return mount.kind === "space" || mount.kind === "mount" ? normalized : null;
+      return mount.kind === "space" ? normalized : null;
     case "user":
       return mount.kind === "home" ? normalized : null;
   }

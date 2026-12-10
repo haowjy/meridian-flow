@@ -77,7 +77,6 @@ const lane = createSuggestionLane<
         subscribe: (listener) => catalog()?.port.subscribe(listener) ?? (() => {}),
         status: (scope) => catalog()?.port.status(scope) ?? "loading",
         read: (scope) => catalog()?.port.read(scope) ?? null,
-        retain: (scope) => catalog()?.port.retain?.(scope) ?? (() => {}),
         aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
         refreshAliases: () => catalog()?.port.refreshAliases(),
         recent: () => catalog()?.port.recent() ?? [],

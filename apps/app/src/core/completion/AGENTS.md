@@ -38,6 +38,6 @@ envelopes, geometry, insertion and rendering.
 - Terminal rows already contain an `AuthoritativeReference`. Contextual Work
   syntax isn't reconstructed into stable identity here.
 
-Callback and cold-source details: [`.context/CONTEXT.md`](.context/CONTEXT.md).
+Callback and container-matching details: [`.context/CONTEXT.md`](.context/CONTEXT.md).
 
 [at-references]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/editor/references.md

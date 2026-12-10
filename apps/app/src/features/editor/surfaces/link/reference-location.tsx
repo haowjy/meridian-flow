@@ -1,5 +1,4 @@
-import { t } from "@lingui/core/macro";
-import { hiddenEntry, PERSONAL_SPACE_ALIAS, parseToolAddress } from "@meridian/contracts/address";
+import { hiddenEntry, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ReferenceMenuRow } from "@/core/completion";
 import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
@@ -18,11 +17,6 @@ export function rowFolders(row: ReferenceMenuRow): readonly string[] {
   }
   const uri = row.kind === "file" ? row.action.reference.uri : null;
   const parsed = uri ? parseToolAddress(uri) : null;
-  if (parsed?.mount.kind === "mount") {
-    const folders = row.location.split("/").filter((name) => name && !hiddenEntry(name));
-    const area = parsed.mount.alias === PERSONAL_SPACE_ALIAS ? t`Your files` : parsed.mount.alias;
-    return [area, ...folders];
-  }
   const location = parsed && sourcePathOf(parsed);
   if (!location) return row.location ? [row.location] : [];
   const { area, rest } = areaOf(location.scheme, row.location);
