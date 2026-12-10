@@ -20,6 +20,9 @@ envelopes, geometry, insertion and rendering.
   controller.
 - One title-matching rule. A second ranking implementation makes two menus
   disagree about one query, and one of them disagrees with the resolver.
+- One visibility rule: the browser lists what writer search finds (`searchableProsePath`),
+  so dot folders stay out and notes in `.context` stay in. A picker-only filter would let
+  `@` and search disagree about what a writer can reach.
 - Anything only one surface renders goes in `TMeta` or the host's own state, not
   the shared snapshot.
 - Terminal rows already contain an `AuthoritativeReference`. Contextual Work
