@@ -155,6 +155,11 @@ export function CommentComposer({
     if (editor && !editor.isDestroyed && editor.isFocused) editor.commands.blur();
   };
 
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    containerRef.current?.scrollIntoView({ block: "nearest" });
+  }, [expanded]);
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly.
     <div
