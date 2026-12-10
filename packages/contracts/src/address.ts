@@ -23,11 +23,14 @@ export type AddressParts = Pick<Address, "mount" | "path">;
 
 export type MountMode = "read" | "edit" | "draftable";
 
+/** Where documents made without a place live; writers see it as its own area, not a hidden folder. */
+export const UNFILED_ROOT = ".meridian/unfiled";
+
 const SPACE_PREFIXES = {
   manuscript: "manuscript",
   kb: "kb",
   agents: AGENTS_ROOT,
-  unfiled: ".meridian/unfiled",
+  unfiled: UNFILED_ROOT,
 } as const;
 
 type LegacySpaceArea = keyof typeof SPACE_PREFIXES;

@@ -128,13 +128,14 @@ function LinkFields({
     setHrefInput(node);
   }, []);
   const referenceOwnerId = "link-reference-menu";
-  const { projectId, workId, rootThreadId } = useEditorScope();
-  const referenceCatalog = useReferenceBrowserCatalog(
+  const { projectId, workId, rootThreadId, documentId } = useEditorScope();
+  const referenceCatalog = useReferenceBrowserCatalog({
     projectId,
     workId,
-    t`Link a file`,
+    label: t`Link a file`,
     rootThreadId,
-  );
+    documentId,
+  });
   const referenceDriver = useMemo(
     () =>
       referenceCatalog

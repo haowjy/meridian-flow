@@ -79,6 +79,7 @@ const lane = createSuggestionLane<
         read: (scope) => catalog()?.port.read(scope) ?? null,
         aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
         refreshAliases: () => catalog()?.port.refreshAliases(),
+        recent: () => catalog()?.port.recent() ?? [],
       },
       openContext: () => catalog()?.openContext() ?? null,
       label: () => catalog()?.label ?? "References",

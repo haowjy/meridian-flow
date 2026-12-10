@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
+import { hiddenEntry, searchableProsePath, UNFILED_ROOT } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
@@ -423,7 +423,7 @@ export function ContextTreePanel({
     });
   }, [full, input.rootPath, paneScheme, showAgentFolders]);
   const paneLabel =
-    label ?? (input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme));
+    label ?? (input.rootPath === `/${UNFILED_ROOT}` ? t`Unfiled` : schemeLabel(input.scheme));
   const canExtract =
     input.writable && input.scheme === "space" && !input.rootPath && !input.mountAlias;
   const tree = useContextTree({

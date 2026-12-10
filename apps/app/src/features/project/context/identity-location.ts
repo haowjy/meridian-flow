@@ -1,3 +1,4 @@
+import { UNFILED_ROOT } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/client/stores";
 import { parentPath as parentFolderPath } from "./file-suggestions";
@@ -53,7 +54,7 @@ export function tabLocation(tab: OpenDocument): TabLocation {
   if (tab.kind === "new") {
     return {
       scheme: "space",
-      parentPath: "/.meridian/unfiled",
+      parentPath: `/${UNFILED_ROOT}`,
       folders: [".meridian", "unfiled"],
       leaf: tab.name,
       provisional: true,
@@ -68,7 +69,7 @@ export function tabLocation(tab: OpenDocument): TabLocation {
     folders: segments.slice(0, -1),
     leaf: tab.name,
     provisional:
-      (tab.scheme === "space" && tab.path.replace(/^\/+/, "").startsWith(".meridian/unfiled/")) ||
+      (tab.scheme === "space" && tab.path.replace(/^\/+/, "").startsWith(`${UNFILED_ROOT}/`)) ||
       (tab.kind === "tracked" && Boolean(tab.provisionalName)),
     editable: tab.kind === "tracked",
     path: tab.path,

@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
+import { PERSONAL_SPACE_ALIAS, UNFILED_ROOT } from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
@@ -79,7 +79,7 @@ import { useSidebarUndo } from "./use-sidebar-undo";
 
 const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
-const UNFILED_PATH = "/.meridian/unfiled";
+const UNFILED_PATH = `/${UNFILED_ROOT}`;
 
 const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SidebarSection[];
 

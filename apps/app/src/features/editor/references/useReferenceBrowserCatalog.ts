@@ -15,6 +15,7 @@ import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjec
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import { useWorks } from "@/client/query/useWorks";
+import { readAccountRecents } from "@/client/recents";
 import {
   type ReferenceSourceView,
   type ReferenceWork,
@@ -26,13 +27,22 @@ import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-refere
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import { schemeLabel } from "@/lib/context-area";
 
-export function useReferenceBrowserCatalog(
-  projectId: string | null | undefined,
-  workId: string | null | undefined,
-  label: string,
-  rootThreadId?: string | null,
-  chatThreadId?: string | null,
-): ReferenceBrowserCatalog | null {
+export function useReferenceBrowserCatalog({
+  projectId,
+  workId,
+  label,
+  rootThreadId,
+  chatThreadId,
+  documentId,
+}: {
+  projectId: string | null | undefined;
+  workId: string | null | undefined;
+  label: string;
+  rootThreadId?: string | null;
+  chatThreadId?: string | null;
+  /** The document being edited, left out of the recent documents `@` leads with. */
+  documentId?: string | null;
+}): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
   const queryClient = useQueryClient();
   const projectPending = useIsProjectPendingCreation(projectId);
@@ -73,12 +83,21 @@ export function useReferenceBrowserCatalog(
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works, aliases });
+  const latest = useRef({
+    trees,
+    workNames,
+    warmSources,
+    workRows,
+    flat,
+    works,
+    aliases,
+    documentId,
+  });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases, documentId };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works, aliases]);
+  }, [trees, workNames, warmSources, workRows, flat, works, aliases, documentId]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -148,6 +167,11 @@ export function useReferenceBrowserCatalog(
               : "loading",
         read,
         aliases: () => latest.current.aliases,
+        // Read when the menu ranks, so a recents change doesn't re-render every picker host.
+        recent: () =>
+          readAccountRecents(projectId)
+            .filter((item) => item.documentId !== latest.current.documentId)
+            .map((item) => item.documentId),
         // Only a copy older than the query's staleTime refetches, so typing doesn't flood the server.
         refreshAliases: () =>
           void queryClient.refetchQueries({
