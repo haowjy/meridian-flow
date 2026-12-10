@@ -30,8 +30,10 @@ export function withRowNote(children: ReactNode, note: ReactNode, end?: ReactNod
   return (
     <>
       {children}
-      <span className="ml-auto flex shrink-0 items-center gap-2 pl-4">
-        {hasNote ? <LabelNote>{note}</LabelNote> : null}
+      {/* When the row is short of room the note takes all of the shortfall: flex shrinks in
+          proportion, and any share left to the label (even half a pixel) truncates it. */}
+      <span className="ml-auto flex min-w-0 shrink-[1000000] items-center gap-2 pl-4">
+        {hasNote ? <LabelNote className="min-w-0 truncate">{note}</LabelNote> : null}
         {end}
       </span>
     </>

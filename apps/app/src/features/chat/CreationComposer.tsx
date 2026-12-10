@@ -107,13 +107,12 @@ export function CreationComposer({
       )
     : null;
   const work = selected && (selected.isNoWork || !isWorkArchived(selected)) ? selected : null;
-  const references = useReferenceBrowserCatalog(
+  const references = useReferenceBrowserCatalog({
     projectId,
-    work?.id,
-    t`Reference a file`,
-    null,
-    creation.draft.chatId,
-  );
+    workId: work?.id,
+    label: t`Reference a file`,
+    chatThreadId: creation.draft.chatId,
+  });
   const openDocument = useOpenPlacedDocument(projectId);
   const folders = useMemo<FolderMenuHost>(
     () => ({

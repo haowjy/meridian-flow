@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { UNFILED_ROOT } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { Check, X } from "lucide-react";
 import { type FocusEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -56,7 +57,7 @@ export function IdentityPlacementField({
   const provisionalPlacement =
     location.provisional &&
     location.scheme === "space" &&
-    location.parentPath === "/.meridian/unfiled";
+    location.parentPath === `/${UNFILED_ROOT}`;
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: provisionalPlacement && document.kind !== "viewer" ? document.documentId : null,

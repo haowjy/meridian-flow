@@ -157,9 +157,15 @@ function UnifiedLinkPicker({
   readDraft: () => LinkDraft | null;
   onClose: () => void;
 }) {
-  const { projectId, workId, rootThreadId, holderUri } = useEditorScope();
+  const { projectId, workId, rootThreadId, documentId, holderUri } = useEditorScope();
   const { create, openMade, trees } = useCreateAndOpenDocument();
-  const catalog = useReferenceBrowserCatalog(projectId, workId, t`Link targets`, rootThreadId);
+  const catalog = useReferenceBrowserCatalog({
+    projectId,
+    workId,
+    label: t`Link targets`,
+    rootThreadId,
+    documentId,
+  });
 
   const draftLinkRef = draft.identity ? linkKeyOfMark(draft.identity.attrs).ref : null;
   const resolution = useLinkResolution(

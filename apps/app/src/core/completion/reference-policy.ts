@@ -126,15 +126,12 @@ export function referenceSourceOf(
   };
 }
 
-export type ReferenceRankingPriors = {
-  openDocumentIds?: ReadonlySet<string>;
-  contextualDocumentIds?: ReadonlySet<string>;
-};
-
 export type ReferenceKind = "document" | "asset" | "folder";
 
-export type ReferencePolicyOptions = ReferenceRankingPriors & {
+export type ReferencePolicyOptions = {
   kinds?: readonly ReferenceKind[];
+  /** Documents the writer opened lately, most recent first; they lead their tier. */
+  recentDocumentIds?: readonly string[];
   /** Each note's aliases, by document id. */
   aliases?: ReadonlyMap<string, readonly string[]>;
 };
@@ -143,8 +140,7 @@ type RankedRow = {
   row: ReferenceRow;
   tier: number;
   primary: number;
-  open: number;
-  contextual: number;
+  recent: number;
   order: number;
 };
 
@@ -219,6 +215,7 @@ export function rankReferenceRows(
   if (!validReferenceQuery(query) || limit <= 0) return [];
   const needle = normalizeReferenceName(query);
   const kinds = options.kinds ? new Set(options.kinds) : null;
+  const recency = new Map(options.recentDocumentIds?.map((id, at) => [id, at]));
   const ranked: RankedRow[] = [];
 
   rows.forEach((row, order) => {
@@ -242,8 +239,7 @@ export function rankReferenceRows(
       tier: match.tier,
       // A note's alias is as good as its name; a Work or source matched by handle ranks below its name.
       primary: match.matchedAlias === null || row.kind === "file" ? 0 : 1,
-      open: documentId && options.openDocumentIds?.has(documentId) ? 0 : 1,
-      contextual: documentId && options.contextualDocumentIds?.has(documentId) ? 0 : 1,
+      recent: (documentId ? recency.get(documentId) : undefined) ?? recency.size,
       order,
     });
   });
@@ -252,8 +248,7 @@ export function rankReferenceRows(
     (left, right) =>
       left.tier - right.tier ||
       left.primary - right.primary ||
-      left.open - right.open ||
-      left.contextual - right.contextual ||
+      left.recent - right.recent ||
       left.order - right.order,
   );
 

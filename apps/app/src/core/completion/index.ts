@@ -28,7 +28,6 @@ export {
   type ReferenceKind,
   type ReferenceNavigationAction,
   type ReferencePolicyOptions,
-  type ReferenceRankingPriors,
   type ReferenceRow,
   type ReferenceSelectAction,
   type ReferenceSource,
