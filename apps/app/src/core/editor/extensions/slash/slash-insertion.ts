@@ -9,6 +9,7 @@ import { defaultDiagramProvider } from "../../diagrams";
 import { acceptsInlineImage } from "../../images";
 import { engageObject } from "../../objects";
 import { replaceBlock } from "../block-type";
+import { addPropertyToEditor } from "../Frontmatter";
 import { afterList } from "../nesting";
 import type { SlashCommandCatalog, SlashCommandId, SlashCommandItem } from "./slash-catalog";
 
@@ -23,7 +24,8 @@ type SlashBlock = {
 type SlashInsertion =
   | ({ strategy: "block" } & SlashBlock)
   | { strategy: "toggle"; toggle: SlashToggle }
-  | { strategy: "image" };
+  | { strategy: "image" }
+  | { strategy: "property" };
 
 type SlashToggle = (chain: ChainedCommands) => ChainedCommands;
 
@@ -69,6 +71,7 @@ const SLASH_INSERTIONS: Record<SlashCommandId, SlashInsertion> = {
   diagram: diagramInsertion(),
   code: block({ type: "code_block" }),
   image: { strategy: "image" },
+  property: { strategy: "property" },
 };
 
 function diagramInsertion(): SlashInsertion {
@@ -84,10 +87,14 @@ type SlashTarget =
   | { mode: "convert"; pos: number; block: SlashBlock }
   | { mode: "insert-after"; pos: number; node: PMNode; block: SlashBlock }
   | { mode: "inline"; pos: number }
-  | { mode: "toggle"; toggle: SlashToggle };
+  | { mode: "toggle"; toggle: SlashToggle }
+  | { mode: "property" };
 
 function slashTarget(doc: PMNode, pos: number, insertion: SlashInsertion): SlashTarget | null {
   if (insertion.strategy === "image") return inlineImageTarget(doc, pos);
+  if (insertion.strategy === "property") {
+    return doc.type.schema.nodes.frontmatter ? { mode: "property" } : null;
+  }
   if (insertion.strategy === "toggle") {
     return doc.resolve(pos).parent.type.name === "paragraph"
       ? { mode: "toggle", toggle: insertion.toggle }
@@ -161,6 +168,11 @@ export function applySlashCommand(
 
   if (target.mode === "toggle") {
     return target.toggle(editor.chain().focus().deleteRange(range)).run();
+  }
+
+  if (target.mode === "property") {
+    const consumed = editor.chain().focus().deleteRange(range).run();
+    return consumed && addPropertyToEditor(editor);
   }
 
   if (target.mode === "inline") {

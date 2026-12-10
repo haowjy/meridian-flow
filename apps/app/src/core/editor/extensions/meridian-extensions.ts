@@ -62,6 +62,7 @@ import { exitFence, objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
+import { firstLinePropertiesRule } from "./Frontmatter";
 import { landSlice } from "./nesting";
 
 type RenderAttrs = Record<string, unknown>;
@@ -146,6 +147,9 @@ export const MeridianHardBreak = HardBreak.extend({
 
 export const MeridianHorizontalRule = HorizontalRule.extend({
   name: "horizontal_rule",
+  addInputRules() {
+    return [firstLinePropertiesRule(), ...(this.parent?.() ?? [])];
+  },
 });
 
 declare module "@tiptap/core" {

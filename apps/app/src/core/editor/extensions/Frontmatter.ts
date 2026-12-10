@@ -1,5 +1,5 @@
 import { documentNodes } from "@meridian/prosemirror-schema";
-import { type Editor, Node as TiptapNode } from "@tiptap/core";
+import { type Editor, InputRule, Node as TiptapNode } from "@tiptap/core";
 import {
   AllSelection,
   type EditorState,
@@ -68,6 +68,30 @@ export function addPropertyToEditor(editor: Editor | null): boolean {
   return true;
 }
 
+/** `---` on a note's first line opens properties; anywhere else the divider rule takes it. */
+export function firstLinePropertiesRule(): InputRule {
+  return new InputRule({
+    find: /^(?:---|—-)$/,
+    handler: ({ state, range }) => {
+      const { doc, schema, tr } = state;
+      const $from = doc.resolve(range.from);
+      const frontmatterType = schema.nodes.frontmatter;
+      if (
+        !frontmatterType ||
+        $from.depth !== 1 ||
+        $from.index(0) !== 0 ||
+        $from.parent.type.name !== "paragraph" ||
+        $from.parent.attrs.level != null
+      ) {
+        return null;
+      }
+      tr.delete(range.from, range.to)
+        .insert(0, frontmatterType.create())
+        .setMeta(frontmatterUiKey, { action: "add" } satisfies FrontmatterUiMeta);
+    },
+  });
+}
+
 export const Frontmatter = TiptapNode.create<{ projectId?: string }>({
   name: "frontmatter",
   ...structure,
@@ -97,6 +121,7 @@ export const Frontmatter = TiptapNode.create<{ projectId?: string }>({
     return {
       ArrowUp: enterProperties("up"),
       ArrowLeft: enterProperties("left"),
+      "Mod-;": () => addPropertyToEditor(this.editor),
     };
   },
 
