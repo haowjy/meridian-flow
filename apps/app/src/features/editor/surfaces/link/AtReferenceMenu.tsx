@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, hiddenEntry, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { ChevronLeft, FilePlus2, FileText, Folder, Image, StickyNote } from "lucide-react";
@@ -16,7 +16,7 @@ import {
   type ReferenceRow,
 } from "@/core/completion";
 import { getAtReferenceMenu } from "@/core/editor/extensions/at-reference";
-import { documentLocation, schemeLabel } from "@/features/project/context/context-schemes";
+import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 import { SuggestionMenu } from "../../chrome";
 
 const NO_SUBSCRIPTION = () => () => {};
@@ -145,7 +145,12 @@ function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): st
   if (row.kind !== "file") return row.location;
   const parsed = parseToolAddress(row.action.reference.uri);
   const location = parsed && sourcePathOf(parsed);
-  return location ? documentLocation(location.scheme, row.location) : row.location;
+  if (!location) return row.location;
+  // Only the nearest folder the writer can see: the note icon already marks `.context`.
+  const { area, rest } = areaOf(location.scheme, row.location);
+  const folders = rest.split("/").filter((name) => name && !hiddenEntry(name));
+  // A file at the top of the Space needs no location; other areas name themselves.
+  return folders.at(-1) ?? (area === schemeLabel("space") ? "" : area);
 }
 
 function ReferenceIcon({ row }: { row: Exclude<ReferenceRow, { kind: "folder-mention" }> }) {
