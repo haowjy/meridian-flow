@@ -6,7 +6,7 @@ import {
   splitExtension,
 } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
@@ -15,6 +15,11 @@ import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjec
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import { useWorks } from "@/client/query/useWorks";
+import {
+  getAccountRecentsServerSnapshot,
+  getAccountRecentsSnapshot,
+  subscribeAccountRecents,
+} from "@/client/recents";
 import {
   type ReferenceSourceView,
   type ReferenceWork,
@@ -26,13 +31,22 @@ import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-refere
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import { schemeLabel } from "@/lib/context-area";
 
-export function useReferenceBrowserCatalog(
-  projectId: string | null | undefined,
-  workId: string | null | undefined,
-  label: string,
-  rootThreadId?: string | null,
-  chatThreadId?: string | null,
-): ReferenceBrowserCatalog | null {
+export function useReferenceBrowserCatalog({
+  projectId,
+  workId,
+  label,
+  rootThreadId,
+  chatThreadId,
+  documentId,
+}: {
+  projectId: string | null | undefined;
+  workId: string | null | undefined;
+  label: string;
+  rootThreadId?: string | null;
+  chatThreadId?: string | null;
+  /** The document being edited, left out of the recent documents `@` leads with. */
+  documentId?: string | null;
+}): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
   const queryClient = useQueryClient();
   const projectPending = useIsProjectPendingCreation(projectId);
@@ -51,6 +65,18 @@ export function useReferenceBrowserCatalog(
   );
   const properties = useSpaceProperties(projectId);
   const aliases = useMemo(() => new Map(properties.aliases), [properties.aliases]);
+  const recents = useSyncExternalStore(
+    subscribeAccountRecents,
+    getAccountRecentsSnapshot,
+    getAccountRecentsServerSnapshot,
+  );
+  const recent = useMemo(
+    () =>
+      recents.items
+        .filter((item) => item.projectId === projectId && item.documentId !== documentId)
+        .map((item) => item.documentId),
+    [recents, projectId, documentId],
+  );
 
   const warmSources = useMemo(
     () => [
@@ -73,12 +99,12 @@ export function useReferenceBrowserCatalog(
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works, aliases });
+  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works, aliases, recent });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases, recent };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works, aliases]);
+  }, [trees, workNames, warmSources, workRows, flat, works, aliases, recent]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -148,6 +174,7 @@ export function useReferenceBrowserCatalog(
               : "loading",
         read,
         aliases: () => latest.current.aliases,
+        recent: () => latest.current.recent,
         // Only a copy older than the query's staleTime refetches, so typing doesn't flood the server.
         refreshAliases: () =>
           void queryClient.refetchQueries({

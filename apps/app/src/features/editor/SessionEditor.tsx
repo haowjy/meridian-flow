@@ -262,12 +262,13 @@ function ActiveSessionEditorView({
     [linkableDocuments, documentId],
   );
   const holderUri = reviewHolderUri ?? indexedHolderUri ?? holder?.file.uri ?? null;
-  const sharedReferenceCatalog = useReferenceBrowserCatalog(
-    active ? projectId : null,
-    active ? scope.workId : null,
-    t`Reference a file`,
-    active ? scope.rootThreadId : null,
-  );
+  const sharedReferenceCatalog = useReferenceBrowserCatalog({
+    projectId: active ? projectId : null,
+    workId: active ? scope.workId : null,
+    label: t`Reference a file`,
+    rootThreadId: active ? scope.rootThreadId : null,
+    documentId,
+  });
   const occupied = useMemo(
     () => new Set(linkableDocuments.documents.map((document) => document.uri)),
     [linkableDocuments],
@@ -468,6 +469,7 @@ function ActiveSessionEditorView({
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
+      documentId={documentId}
       mountAlias={mountAlias}
       draftId={draftId}
       workId={scope.workId}

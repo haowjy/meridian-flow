@@ -4,7 +4,7 @@ import { classifyDocumentKind, hiddenEntry, parseToolAddress } from "@meridian/c
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { ChevronLeft, FilePlus2, FileText, Folder, Image, StickyNote } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { EntryName } from "@/components/ui/entry-name";
@@ -53,6 +53,16 @@ export function ReferenceSuggestionMenu({
     snapshot.meta?.containerLabel ??
     (snapshot.meta?.containerScheme ? schemeLabel(snapshot.meta.containerScheme) : null);
   const query = snapshot.query.trim();
+  // Inside an open folder every row is in it; naming it again on each row says nothing.
+  const browsing = snapshot.meta?.kind === "drilled";
+  const locations = useMemo(
+    () => snapshot.items.map((row) => (browsing ? [] : rowFolders(row))),
+    [snapshot.items, browsing],
+  );
+  const depths = useMemo(
+    () => locationDepths(snapshot.items, locations),
+    [snapshot.items, locations],
+  );
   if (!menu) return null;
   return (
     <SuggestionMenu
@@ -102,7 +112,11 @@ export function ReferenceSuggestionMenu({
       rows={snapshot.items.map((row, index) => ({
         key: row.rowId,
         note:
-          row.kind === "link-ahead" || row.kind === "folder-mention" ? undefined : rowLocation(row),
+          index === snapshot.activeIndex && locations[index].length > 1 ? (
+            <FullLocation folders={locations[index]} />
+          ) : (
+            locationLabel(locations[index], depths[index])
+          ),
         opens: row.kind !== "link-ahead" && row.kind !== "folder-mention" && row.kind !== "file",
         before:
           row.kind === "link-ahead" && index > 0 ? (
@@ -141,22 +155,66 @@ export function ReferenceSuggestionMenu({
   );
 }
 
-function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): string {
+/**
+ * The folders a writer sees above a row, outermost first: hidden folders such as `.context`
+ * are left out (the note icon marks a note), and every area but the Space names itself.
+ */
+function rowFolders(row: ReferenceMenuRow): readonly string[] {
+  if (row.kind === "link-ahead" || row.kind === "folder-mention") return [];
   const uri =
     row.kind === "file"
       ? row.action.reference.uri
       : row.kind === "folder"
         ? row.action.prefix
         : null;
-  if (!uri) return row.location;
-  const parsed = parseToolAddress(uri);
+  const parsed = uri ? parseToolAddress(uri) : null;
   const location = parsed && sourcePathOf(parsed);
-  if (!location) return row.location;
-  // Only the nearest folder the writer can see: the note icon already marks `.context`.
+  if (!location) return row.location ? [row.location] : [];
   const { area, rest } = areaOf(location.scheme, row.location);
   const folders = rest.split("/").filter((name) => name && !hiddenEntry(name));
-  // A file at the top of the Space needs no location; other areas name themselves.
-  return folders.at(-1) ?? (area === schemeLabel("space") ? "" : area);
+  return area === schemeLabel("space") ? folders : [area, ...folders];
+}
+
+/**
+ * How many folders each row shows: the nearest one, and more only until rows with the same
+ * name read differently.
+ */
+function locationDepths(
+  rows: readonly ReferenceMenuRow[],
+  folders: readonly (readonly string[])[],
+) {
+  const depths = rows.map(() => 1);
+  const byName = new Map<string, number[]>();
+  rows.forEach((row, index) => {
+    if (row.kind !== "file" && row.kind !== "folder") return;
+    const name = `${row.kind}:${row.kind === "file" ? (row.alias ?? row.label) : row.label}${row.suffix ?? ""}`;
+    byName.set(name, [...(byName.get(name) ?? []), index]);
+  });
+  for (const group of byName.values()) {
+    while (group.length > 1) {
+      const shown = group.map((index) => locationLabel(folders[index], depths[index]));
+      const clashing = group.filter(
+        (_, at) => shown.indexOf(shown[at]) !== at || shown.lastIndexOf(shown[at]) !== at,
+      );
+      const growing = clashing.filter((index) => depths[index] < folders[index].length);
+      if (growing.length === 0) break;
+      for (const index of growing) depths[index] += 1;
+    }
+  }
+  return depths;
+}
+
+function locationLabel(folders: readonly string[], depth: number): string {
+  return folders.slice(-depth).join(" / ");
+}
+
+/** The highlighted row's whole location, cut from the start so the nearest folder stays. */
+function FullLocation({ folders }: { folders: readonly string[] }) {
+  return (
+    <span dir="rtl" className="block truncate">
+      <bdi dir="ltr">{folders.join(" / ")}</bdi>
+    </span>
+  );
 }
 
 function ReferenceIcon({ row }: { row: Exclude<ReferenceRow, { kind: "folder-mention" }> }) {

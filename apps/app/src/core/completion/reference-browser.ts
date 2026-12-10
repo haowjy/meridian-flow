@@ -7,10 +7,12 @@ import {
   resolveHref,
   sameMount,
   searchableProsePath,
+  UNFILED_ROOT,
 } from "@meridian/contracts/address";
 import {
   type ProjectContextTreeScheme,
   parseDocumentFilename,
+  readSegment,
   renderFilename,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
@@ -21,7 +23,6 @@ import {
   normalizeReferenceName,
   type ReferenceKind,
   type ReferenceNavigationAction,
-  type ReferenceRankingPriors,
   type ReferenceRow,
   type ReferenceSourceView,
   type ReferenceTerminalRow,
@@ -48,6 +49,8 @@ export type ReferenceCatalogPort = {
   /** Each note's current aliases, by document id; a refresh notifies subscribers when it lands. */
   aliases: () => ReadonlyMap<string, readonly string[]>;
   refreshAliases: () => void;
+  /** Documents opened lately in this Space, most recent first, without the one being edited. */
+  recent: () => readonly string[];
 };
 
 export type ReferenceWork = { sourceId: string; name: string; handle: WorkHandle };
@@ -106,7 +109,6 @@ export type ReferenceBrowserOptions = {
   catalog: ReferenceCatalogPort;
   openContext: () => ReferenceBrowserOpenContext | null;
   label: () => string;
-  priors?: ReferenceRankingPriors;
   onSelect: (input: { row: ReferenceTerminalRow; triggerRange: SuggestionTriggerRange }) => void;
   onCompleteSegment: (input: { prefix: string; triggerRange: SuggestionTriggerRange }) => void;
   linkAhead?: (name: string) => { uri: string } | null;
@@ -240,9 +242,9 @@ export function createReferenceBrowserController(
       : query;
     hasSearch = search.length > 0 && at?.path !== "";
     const ranked = rankReferenceRows(candidates, search, {
-      ...options.priors,
       kinds: referenceKinds,
       aliases: options.catalog.aliases(),
+      recentDocumentIds: options.catalog.recent(),
     });
     const ahead =
       options.linkAhead && location.kind === "root" && !parsed && !queriedContainer
@@ -468,15 +470,33 @@ function appendDescendants(
     const row = listed(entry) ? rowForEntry(view, entry) : null;
     if (row && (entry.kind === "file" || !populated || populated.has(entry.entryId)))
       rows.push(row);
-    // Nothing under a dot folder other than `.context` can be listed.
-    if (entry.kind === "dir" && searchableProsePath(entry.path))
+    // Only folders on the way to something listable are worth walking.
+    if (
+      entry.kind === "dir" &&
+      (searchableProsePath(writerPath(entry.path)) || UNFILED_PATH.startsWith(`${entry.path}/`))
+    )
       appendDescendants(rows, view, entry.entryId, populated);
   }
 }
 
+const UNFILED_PATH = `/${UNFILED_ROOT}`;
+
+/** The path as the sidebar shows it: Unfiled is an area of its own, not a hidden folder. */
+function writerPath(path: string): string {
+  return path === UNFILED_PATH || path.startsWith(`${UNFILED_PATH}/`)
+    ? path.slice(UNFILED_PATH.length)
+    : path;
+}
+
 /** Writer search's rule: dot folders stay out, except notes in `.context`. */
 function listed(entry: TreeFile | TreeDirectory): boolean {
-  return entry.kind === "file" ? searchableProsePath(entry.path) : !hiddenEntry(entry.path);
+  const path = writerPath(entry.path);
+  if (entry.kind === "file") return searchableProsePath(path);
+  return path !== "" && !hiddenEntry(path);
+}
+
+function contextFolder(entry: TreeFile | TreeDirectory): entry is TreeDirectory {
+  return entry.kind === "dir" && readSegment(entry.name).name === ".context";
 }
 
 function drilledRows(
@@ -491,7 +511,11 @@ function drilledRows(
     const sourceRow = rowForSource(view);
     return sourceRow && populated.has(view.tree.root.entryId) ? [sourceRow] : [];
   }
-  return view.tree.children(location.containerId).flatMap((entry) => {
+  // A folder's notes are listed with it, not behind its hidden `.context` folder.
+  const entries = view.tree
+    .children(location.containerId)
+    .flatMap((entry) => (contextFolder(entry) ? view.tree.children(entry.entryId) : [entry]));
+  return entries.flatMap((entry) => {
     if (!listed(entry) || (entry.kind !== "file" && !populated.has(entry.entryId))) return [];
     const row = rowForEntry(view, entry);
     return row ? [row] : [];
@@ -560,8 +584,8 @@ function populatedContainers(
   const folders = foldersMentionable(kinds);
   for (const id of ids) {
     const entry = tree.entry(id);
-    // Browsing never shows hidden entries, so they can't make a folder worth opening.
-    if (!entry || hiddenEntry(entry.path)) continue;
+    // Only what browsing shows can make a folder worth opening.
+    if (!entry || !listed(entry)) continue;
     let parentId: string | undefined;
     if (entry.kind === "dir") {
       if (!folders || !folderReferenceForEntry(entry, source)) continue;

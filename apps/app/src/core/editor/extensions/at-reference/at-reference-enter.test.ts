@@ -25,6 +25,7 @@ function mount(): Editor {
             read: () => null,
             aliases: () => new Map(),
             refreshAliases: () => {},
+            recent: () => [],
           },
           resolveReference: () => null,
           referenceNode: editorReferenceNode,
