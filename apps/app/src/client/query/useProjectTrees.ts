@@ -28,6 +28,7 @@ export type ProjectTrees = {
   isError: boolean;
   /** True when every source session's live snapshot matches the snapshot this render built from. */
   isCurrent(): boolean;
+  isSourceComplete(sourceId: string): boolean;
   sources: readonly TreeMount[];
   tree(sourceId: string): TreeView | null;
   find(documentId: string): DocumentPlace | null;
@@ -38,6 +39,7 @@ const WAITING: ProjectTrees = {
   isComplete: false,
   isError: false,
   isCurrent: () => false,
+  isSourceComplete: () => false,
   sources: [],
   tree: () => null,
   find: () => null,
@@ -147,6 +149,10 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
         isError: [inProject, inAccount].some(({ snapshot }) => snapshot.status === "denied"),
         isCurrent: () =>
           entries.every((entry) => entry.session.replay(entry.replayView) === entry.projection),
+        isSourceComplete: (sourceId) => {
+          const entry = entries.find((candidate) => candidate.mount.id === sourceId);
+          return entry ? listIsReadable(entry.session.getSnapshot().status) : false;
+        },
         sources: entries.map((entry) => entry.mount),
         tree: (sourceId) => {
           const entry = entries.find((candidate) => candidate.mount.id === sourceId);

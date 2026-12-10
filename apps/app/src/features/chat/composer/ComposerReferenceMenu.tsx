@@ -47,6 +47,7 @@ export function ComposerReferenceMenu({
 }) {
   const reference = node.attrs.reference as ComposerReferenceAttrs;
   const [editing, setEditing] = useState<"destination" | "label" | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
   const parsed = parseToolAddress(reference.uri);
@@ -149,7 +150,23 @@ export function ComposerReferenceMenu({
           if (!open) setEditing(null);
         }}
       >
-        <ContextMenu>
+        <ContextMenu
+          onOpenChange={(open) => {
+            if (!open) return;
+            const current = readRuntime().catalog;
+            setUnavailable(
+              reference.kind === "document" &&
+                !reference.upload &&
+                Boolean(
+                  current?.isReferenceMissing?.({
+                    kind: "file",
+                    id: reference.documentId,
+                    authority: reference.authority,
+                  }),
+                ),
+            );
+          }}
+        >
           <PopoverAnchor asChild>
             <ContextMenuTrigger asChild>
               {reference.kind === "folder" && folderHost ? (
@@ -172,7 +189,14 @@ export function ComposerReferenceMenu({
           >
             <ContextMenuLabel>{label}</ContextMenuLabel>
             <ContextMenuLabel className="max-w-80 break-all pt-0">{reference.uri}</ContextMenuLabel>
-            {follow ? <ContextMenuItem onSelect={follow}>{t`Open link`}</ContextMenuItem> : null}
+            {unavailable ? (
+              <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
+                {t`This file is no longer available.`}
+              </p>
+            ) : null}
+            {follow && !unavailable ? (
+              <ContextMenuItem onSelect={follow}>{t`Open link`}</ContextMenuItem>
+            ) : null}
             <ContextMenuItem
               onSelect={() => {
                 changeAfterClose.current = "label";

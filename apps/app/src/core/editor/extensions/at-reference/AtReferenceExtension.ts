@@ -5,6 +5,7 @@ import type {
   ReferenceCatalogPort,
   ReferenceMenuRow,
   ReferenceTerminalRow,
+  StableReferenceAuthority,
   SuggestionMenu,
 } from "@/core/completion";
 import { createReferenceBrowserController } from "@/core/completion";
@@ -23,6 +24,11 @@ export type ReferenceBrowserCatalog = {
     kind: "file" | "folder";
     id: string;
   }) => ReferenceTerminalRow | null;
+  isReferenceMissing?: (reference: {
+    kind: "file";
+    id: string;
+    authority: StableReferenceAuthority;
+  }) => boolean;
   openContext: () => ReferenceBrowserOpenContext | null;
   label: string;
   linkAhead?: (name: string) => { uri: string } | null;

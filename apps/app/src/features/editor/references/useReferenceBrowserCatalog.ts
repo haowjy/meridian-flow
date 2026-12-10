@@ -5,6 +5,7 @@ import {
   readSegment,
   sourceAddress,
   splitExtension,
+  type TreeListRef,
 } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
@@ -152,6 +153,27 @@ export function useReferenceBrowserCatalog({
           if (entry?.kind === "dir" && view) return referenceRowForFolder(entry, view.source);
         }
         return null;
+      },
+      isReferenceMissing: ({ id, authority }) => {
+        const { trees: current, flat: uploads } = latest.current;
+        if (authority.kind === "chat") {
+          if (!uploads || uploads.source.id !== authority.chatId) return false;
+          return !uploads.tree.entry(id);
+        }
+        const list: TreeListRef | null =
+          authority.kind === "project"
+            ? { kind: "project", projectId: authority.projectId }
+            : authority.kind === "user"
+              ? { kind: "account", userId: authority.userId }
+              : authority.kind === "work"
+                ? { kind: "work-scratch", workId: authority.workId }
+                : authority.kind === "lineage"
+                  ? { kind: "lineage-scratch", rootThreadId: authority.rootThreadId }
+                  : null;
+        if (!list) return false;
+        const sourceId = treeRootId(list);
+        if (!current.isSourceComplete(sourceId)) return false;
+        return !current.tree(sourceId)?.findDocument(id);
       },
       openContext: () => ({
         warmSources: latest.current.warmSources,

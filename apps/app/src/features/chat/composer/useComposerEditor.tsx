@@ -49,8 +49,6 @@ function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNod
 type UseComposerEditorOptions = {
   initialDraft?: ComposerDraftSnapshot | null;
   referenceCatalog?: ReferenceBrowserCatalog | null;
-  /** Chat prunes restored references whose documents no longer exist; Markdown hosts keep them. */
-  pruneRestoredReferences?: boolean;
   onOpenReference?: (reference: DocumentReference) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
   onDocChange?: () => void;
@@ -70,7 +68,6 @@ type UseComposerEditorOptions = {
 export function useComposerEditor(options: UseComposerEditorOptions) {
   const {
     referenceCatalog = null,
-    pruneRestoredReferences = false,
     ariaLabel,
     editorClassName,
     autoFocus,
@@ -186,7 +183,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     },
   });
 
-  useLiveReferences(editor, pruneRestoredReferences ? initialDraft : null, referenceCatalog);
+  useLiveReferences(editor, referenceCatalog);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed && editor.isEditable !== editable) {

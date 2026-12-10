@@ -248,7 +248,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   } = useComposerEditor({
     initialDraft: props.initialDraft,
     referenceCatalog,
-    pruneRestoredReferences: true,
     onOpenReference: props.onOpenReference,
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
