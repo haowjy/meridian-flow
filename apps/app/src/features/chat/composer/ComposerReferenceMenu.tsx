@@ -142,7 +142,7 @@ export function ComposerReferenceMenu({
       </span>
     );
   return (
-    <NodeViewWrapper as="span" className="inline" contentEditable={false}>
+    <NodeViewWrapper as="span" className="inline-block align-baseline" contentEditable={false}>
       <Popover
         open={editing !== null}
         onOpenChange={(open) => {
