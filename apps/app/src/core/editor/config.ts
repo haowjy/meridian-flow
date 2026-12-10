@@ -17,7 +17,7 @@ import { AtReferenceExtension, type AtReferenceExtensionOptions } from "./extens
 import { AutoPairExtension } from "./extensions/auto-pair";
 import { BlockIdExtension } from "./extensions/block-id";
 import { CommentMark } from "./extensions/CommentMark";
-import { Frontmatter } from "./extensions/Frontmatter";
+import { Frontmatter, FrontmatterEntry } from "./extensions/Frontmatter";
 import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
 import { MarkdownAutoformatExtension } from "./extensions/MarkdownAutoformatExtension";
@@ -319,6 +319,7 @@ export function createStandaloneEditorExtensions({
     StarterKit.configure(DOCUMENT_STARTER_KIT_OPTIONS),
     ProseDocument,
     Frontmatter.configure({ projectId: assetRenderContext?.projectId }),
+    FrontmatterEntry,
     MeridianStrong,
     MeridianEm,
     MeridianCode,

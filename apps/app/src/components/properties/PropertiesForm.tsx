@@ -36,6 +36,7 @@ import { PropertyKindIcon } from "./PropertyKindIcon";
 import { PropertyListField } from "./PropertyListField";
 import { PropertyMenu } from "./PropertyMenu";
 import { MobileSuggestionSheet, PropertySuggestionInput } from "./PropertySuggestionPopover";
+import { PROPERTY_FIELD_CLASS } from "./property-field";
 
 export type PropertyEntry = readonly [key: string, value: JsonValue];
 
@@ -49,11 +50,15 @@ export type PropertiesFormHandle = {
   startAdd: () => void;
 };
 
-const ROW_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill focus:border-focus focus:bg-ink-fill disabled:cursor-default disabled:opacity-60 max-md:min-h-10 coarse:min-h-10 aria-invalid:border-warning-ink aria-invalid:focus:border-warning-ink aria-invalid:[--focus-ring-color:var(--color-warning-ink)]";
+const ROW_INPUT_CLASS = cn(
+  PROPERTY_FIELD_CLASS,
+  "min-h-7 w-full py-1 leading-4 text-foreground disabled:opacity-60 max-md:min-h-10",
+);
 
-const KEY_INPUT_CLASS =
-  "focus-ring min-h-7 w-full min-w-0 truncate rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-xs leading-4 text-muted-foreground placeholder:text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus:border-focus focus:bg-ink-fill focus:text-foreground disabled:cursor-default max-md:min-h-10 coarse:min-h-10 aria-invalid:border-warning-ink aria-invalid:focus:border-warning-ink aria-invalid:[--focus-ring-color:var(--color-warning-ink)]";
+const KEY_INPUT_CLASS = cn(
+  PROPERTY_FIELD_CLASS,
+  "min-h-7 w-full truncate py-1 leading-4 text-muted-foreground hover:text-foreground focus:text-foreground max-md:min-h-10",
+);
 
 function parseNumberInput(raw: string): number | null {
   const trimmed = raw.trim();

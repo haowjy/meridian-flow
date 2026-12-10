@@ -90,12 +90,8 @@ function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: b
           <Chip
             key={`${String(item)}-${idx}`}
             kind="label"
-            className={cn(
-              "py-0.5 font-normal",
-              struck
-                ? "border-destructive/30 bg-destructive/10 text-destructive/80 line-through"
-                : "text-foreground",
-            )}
+            tone={struck ? "destructive" : "neutral"}
+            className={cn("py-0.5 font-normal", struck ? "line-through" : "text-foreground")}
           >
             <span className="truncate">{String(item)}</span>
           </Chip>

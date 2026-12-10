@@ -12,8 +12,7 @@ const chipVariants = cva(
       kind: {
         state: "h-5.5 gap-1.5 rounded-md border px-1.5 transition-colors",
         count: "min-w-5 justify-center rounded-full px-1.5 tabular-nums",
-        label:
-          "min-w-0 max-w-full shrink rounded-full border border-border-subtle bg-ink-fill px-2 py-px text-muted-foreground",
+        label: "min-w-0 max-w-full shrink rounded-full border px-2 py-px",
         badge:
           "h-4 min-w-4 justify-center rounded-full bg-primary px-1 text-primary-foreground tabular-nums leading-none",
       },
@@ -25,7 +24,10 @@ const chipVariants = cva(
       },
       dashed: { true: "border-dashed border-border", false: "" },
     },
-    compoundVariants: [{ kind: "count", tone: "neutral", className: "bg-ink-fill" }],
+    compoundVariants: [
+      { kind: "count", tone: "neutral", className: "bg-ink-fill" },
+      { kind: "label", tone: "neutral", className: "bg-ink-fill" },
+    ],
     defaultVariants: { kind: "state", tone: "neutral", dashed: false },
   },
 );
@@ -51,7 +53,7 @@ export function Chip({
   ...props
 }: ChipProps) {
   const classes = cn(
-    chipVariants({ kind, tone: kind === "label" || kind === "badge" ? null : tone, dashed }),
+    chipVariants({ kind, tone: kind === "badge" ? null : tone, dashed }),
     !asChild && Boolean(onRemove) && "gap-1 pr-1",
     className,
   );

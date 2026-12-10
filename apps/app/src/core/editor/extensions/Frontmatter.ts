@@ -1,5 +1,5 @@
-import { documentNodes } from "@meridian/prosemirror-schema";
-import { type Editor, InputRule, Node as TiptapNode } from "@tiptap/core";
+import { documentNodes, isBodyText } from "@meridian/prosemirror-schema";
+import { type Editor, Extension, InputRule, Node as TiptapNode } from "@tiptap/core";
 import {
   AllSelection,
   type EditorState,
@@ -7,6 +7,7 @@ import {
   Plugin,
   type Selection,
   TextSelection,
+  type Transaction,
 } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
@@ -45,52 +46,52 @@ function isAtStartOfFirstBodyBlock(
   return direction === "up" && view.endOfTextblock("up");
 }
 
-export function addPropertyToEditor(editor: Editor | null): boolean {
-  if (!editor || editor.isDestroyed || !editor.isEditable) return false;
-  const { state, view } = editor;
-  const first = state.doc.firstChild;
-  if (first?.type.name === "frontmatter") {
-    view.dispatch(
-      state.tr
-        .setMeta(frontmatterUiKey, { action: "add" } satisfies FrontmatterUiMeta)
-        .setMeta("addToHistory", false),
-    );
-    return true;
-  }
-  const frontmatterType = state.schema.nodes.frontmatter;
+/** Opens the properties form at a new row, inserting the block first when the note has none. */
+export function addPropertyToTransaction(tr: Transaction): boolean {
+  const frontmatterType = tr.doc.type.schema.nodes.frontmatter;
   if (!frontmatterType) return false;
-  endUndoStep(state);
-  const tr = state.tr
-    .insert(0, frontmatterType.create())
-    .setMeta(frontmatterUiKey, { action: "add" } satisfies FrontmatterUiMeta);
-  view.dispatch(tr);
-  endUndoStep(view.state);
+  if (tr.doc.firstChild?.type !== frontmatterType) tr.insert(0, frontmatterType.create());
+  tr.setMeta(frontmatterUiKey, { action: "add" } satisfies FrontmatterUiMeta);
   return true;
 }
 
-/** `---` on a note's first line opens properties; anywhere else the divider rule takes it. */
-export function firstLinePropertiesRule(): InputRule {
-  return new InputRule({
-    find: /^(?:---|—-)$/,
-    handler: ({ state, range }) => {
-      const { doc, schema, tr } = state;
-      const $from = doc.resolve(range.from);
-      const frontmatterType = schema.nodes.frontmatter;
-      if (
-        !frontmatterType ||
-        $from.depth !== 1 ||
-        $from.index(0) !== 0 ||
-        $from.parent.type.name !== "paragraph" ||
-        $from.parent.attrs.level != null
-      ) {
-        return null;
-      }
-      tr.delete(range.from, range.to)
-        .insert(0, frontmatterType.create())
-        .setMeta(frontmatterUiKey, { action: "add" } satisfies FrontmatterUiMeta);
-    },
-  });
+function addPropertyToEditor(editor: Editor): boolean {
+  if (editor.isDestroyed || !editor.isEditable) return false;
+  endUndoStep(editor.state);
+  const tr = editor.state.tr;
+  if (!addPropertyToTransaction(tr)) return false;
+  editor.view.dispatch(tr);
+  endUndoStep(editor.view.state);
+  return true;
 }
+
+/**
+ * ⌘; and `---` on a note's first line. Its own extension so its priority can put the `---` rule
+ * ahead of the divider's without moving the frontmatter node, whose place in the schema keeps its
+ * `pre[data-frontmatter]` parse rule ahead of the code block's `pre`.
+ */
+export const FrontmatterEntry = Extension.create({
+  name: "frontmatterEntry",
+  priority: 200,
+
+  addKeyboardShortcuts() {
+    return { "Mod-;": () => addPropertyToEditor(this.editor) };
+  },
+
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /^(?:---|—-)$/,
+        handler: ({ state, range }) => {
+          const $from = state.doc.resolve(range.from);
+          if ($from.depth !== 1 || $from.index(0) !== 0 || !isBodyText($from.parent)) return null;
+          state.tr.delete(range.from, range.to);
+          if (!addPropertyToTransaction(state.tr)) return null;
+        },
+      }),
+    ];
+  },
+});
 
 export const Frontmatter = TiptapNode.create<{ projectId?: string }>({
   name: "frontmatter",
@@ -121,7 +122,6 @@ export const Frontmatter = TiptapNode.create<{ projectId?: string }>({
     return {
       ArrowUp: enterProperties("up"),
       ArrowLeft: enterProperties("left"),
-      "Mod-;": () => addPropertyToEditor(this.editor),
     };
   },
 

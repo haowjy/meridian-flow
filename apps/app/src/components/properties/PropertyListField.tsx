@@ -7,6 +7,7 @@ import { isEditorUndoKey } from "@/core/properties/use-synced-text-field";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { MobileSuggestionSheet, PropertySuggestionInput } from "./PropertySuggestionPopover";
+import { PROPERTY_FIELD_CLASS } from "./property-field";
 
 export function PropertyListField({
   editor,
@@ -73,11 +74,10 @@ export function PropertyListField({
           <Chip
             key={`${label}-${index}`}
             kind="label"
+            tone={isTags ? "jade" : "neutral"}
             className={cn(
               "py-0.5 font-normal",
-              isTags
-                ? "border-primary/40 bg-primary/12 text-jade-text"
-                : "border-transparent bg-transparent px-1 text-foreground",
+              !isTags && "border-transparent bg-transparent px-1 text-foreground",
             )}
             onRemove={editable ? () => removeAt(index) : undefined}
             removeLabel={t`Remove ${label} from ${fieldKey}`}
@@ -159,7 +159,7 @@ export function PropertyListField({
                 event.stopPropagation();
               }
             }}
-            className="focus-ring h-6 min-w-16 flex-1 rounded-sm border border-transparent bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground hover:bg-ink-fill focus:border-focus focus:bg-ink-fill"
+            className={cn(PROPERTY_FIELD_CLASS, "h-6 min-w-16 flex-1 text-foreground")}
           />
         )
       ) : null}

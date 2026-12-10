@@ -49,6 +49,10 @@ export function isEditorChromeElement(chrome: EditorChrome, element: Element): b
   return element.closest(`[${EDITOR_CHROME_ATTRIBUTE}="${chrome.id}"]`) !== null;
 }
 
+/** A node view whose controls answer right-clicks themselves: the prose menus stay out of it. */
+const OWN_CONTEXT_MENU_ATTRIBUTE = "data-own-context-menu";
+export const OWN_CONTEXT_MENU_ATTRIBUTES = { [OWN_CONTEXT_MENU_ATTRIBUTE]: "" };
+
 export const ChromeKernelExtension = Extension.create({
   name: CHROME_EXTENSION_NAME,
   priority: EXTENSION_PRIORITY.chromeKernel,
@@ -169,6 +173,7 @@ export const ChromeKernelExtension = Extension.create({
             const target = event.target;
             if (!(target instanceof Element)) return;
             if (!view.dom.contains(target) && !isEditorChromeElement(chrome, target)) return;
+            if (target.closest(`[${OWN_CONTEXT_MENU_ATTRIBUTE}]`)) return;
             routeContextMenu(view, chrome, event);
           };
           document.addEventListener("contextmenu", routeMenu, true);

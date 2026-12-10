@@ -9,7 +9,7 @@ import { defaultDiagramProvider } from "../../diagrams";
 import { acceptsInlineImage } from "../../images";
 import { engageObject } from "../../objects";
 import { replaceBlock } from "../block-type";
-import { addPropertyToEditor } from "../Frontmatter";
+import { addPropertyToTransaction } from "../Frontmatter";
 import { afterList } from "../nesting";
 import type { SlashCommandCatalog, SlashCommandId, SlashCommandItem } from "./slash-catalog";
 
@@ -171,8 +171,12 @@ export function applySlashCommand(
   }
 
   if (target.mode === "property") {
-    const consumed = editor.chain().focus().deleteRange(range).run();
-    return consumed && addPropertyToEditor(editor);
+    return editor
+      .chain()
+      .focus()
+      .deleteRange(range)
+      .command(({ tr, dispatch }) => !dispatch || addPropertyToTransaction(tr))
+      .run();
   }
 
   if (target.mode === "inline") {
