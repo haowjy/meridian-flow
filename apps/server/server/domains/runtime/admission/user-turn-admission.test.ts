@@ -69,7 +69,6 @@ function availableResolution(resolvedUri = uri) {
       sourceId: "source",
       parentId: "source",
       name: "map.png",
-      aliases: [],
       path: ["map.png"],
       provisionalName: false,
     },
