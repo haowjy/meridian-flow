@@ -33,7 +33,7 @@ export type AuthoritativeReference = DocumentReference | FolderReference;
 
 export type ReferenceNavigationAction = {
   type: "navigate";
-  prefix: string;
+  writerPath: string;
   sourceId: string;
   containerId?: string;
 };
@@ -141,6 +141,7 @@ type RankedRow = {
   tier: number;
   primary: number;
   recent: number;
+  depth: number;
   order: number;
 };
 
@@ -240,6 +241,7 @@ export function rankReferenceRows(
       // A note's alias is as good as its name; a Work or source matched by handle ranks below its name.
       primary: match.matchedAlias === null || row.kind === "file" ? 0 : 1,
       recent: (documentId ? recency.get(documentId) : undefined) ?? recency.size,
+      depth: locationDepth(row),
       order,
     });
   });
@@ -249,6 +251,7 @@ export function rankReferenceRows(
       left.tier - right.tier ||
       left.primary - right.primary ||
       left.recent - right.recent ||
+      left.depth - right.depth ||
       left.order - right.order,
   );
 
@@ -304,11 +307,16 @@ export function referenceUriForAuthority(
   }
 }
 
+function locationDepth(row: ReferenceRow): number {
+  if (row.kind === "source" || row.kind === "authority" || !row.location) return 0;
+  return row.location.split("/").filter(Boolean).length;
+}
+
 function canonicalRowIdentity(row: ReferenceRow): string {
   if (row.kind === "file") return `file:${row.action.reference.documentId}`;
   if (row.kind === "folder-mention") return `mention:${row.action.reference.folderId}`;
   if (row.kind === "authority") return `authority:${row.action.sourceId}`;
-  return `${row.kind}:${row.action.sourceId}:${row.action.containerId ?? row.action.prefix}`;
+  return `${row.kind}:${row.action.sourceId}:${row.action.containerId ?? row.action.writerPath}`;
 }
 
 function bestNameMatch(

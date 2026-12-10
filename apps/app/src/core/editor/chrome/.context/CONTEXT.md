@@ -30,8 +30,9 @@ dialog and the non-Radix layer inside it.
 Closing a layer removes it from the Escape dismissal traversal before calling
 `close`, so a dismissal that never lands costs one Escape rather than all of them.
 
-Suggestion retreat is keyed by a stable owner ID. A pending owner is honored
-before React registration so a first Escape can't outrun the menu.
+Suggestion dismissal is registered with the kernel so an Escape before React
+registers the popover layer still closes the menu. Escape always closes; there
+is no shared backtrack step.
 
 The backstop can't read `event.defaultPrevented` to decide whether Escape was
 handled: ProseMirror prevents key 27 while dispatching, whether or not the chain

@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { documentRef, folderRef, storedHref } from "@meridian/contracts";
 import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import {
   AlignLeft,
@@ -57,10 +57,10 @@ import {
 import { EditorPopover, useHeldAnchor } from "@/features/editor/chrome";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
-import { documentLocation } from "@/features/project/context/context-schemes";
 import { cn } from "@/lib/utils";
 
 import { currentFolderForHolder, noteFolderForHolder } from "./link-location";
+import { locationDepths, locationLabel, rowFolders } from "./reference-location";
 import { useCreateAndOpenDocument } from "./useCreateAndOpenDocument";
 import { useLinkResolution } from "./useLinkResolution";
 
@@ -98,14 +98,6 @@ function isNoteReferenceRow(row: ReferenceRow): boolean {
   if (row.kind !== "file") return false;
   const path = parseToolAddress(row.action.reference.uri)?.path ?? "";
   return classifyDocumentKind(path) === "note";
-}
-
-function rowSubtitle(row: ReferenceRow): string | undefined {
-  if (row.kind === "folder-mention") return undefined;
-  if (row.kind !== "file") return row.location || undefined;
-  const parsed = parseToolAddress(row.action.reference.uri);
-  const location = parsed && sourcePathOf(parsed);
-  return (location ? documentLocation(location.scheme, row.location) : row.location) || undefined;
 }
 
 export function LinkForm({
@@ -203,6 +195,7 @@ function UnifiedLinkPicker({
 
   const fieldId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const moveCaretToEnd = useRef(false);
 
   useEffect(() => {
     const input = searchInputRef.current;
@@ -210,7 +203,14 @@ function UnifiedLinkPicker({
     if (draft.existing) input?.select();
   }, [draft.existing]);
 
-  const externalUrl = useMemo(() => externalUrlCandidate(query), [query]);
+  useEffect(() => {
+    if (!moveCaretToEnd.current) return;
+    moveCaretToEnd.current = false;
+    const input = searchInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.setSelectionRange(query.length, query.length);
+  }, [query]);
 
   const noteFolder = useMemo(() => noteFolderForHolder(holderUri ?? null), [holderUri]);
   const docFolder = useMemo(() => currentFolderForHolder(holderUri ?? null), [holderUri]);
@@ -227,7 +227,13 @@ function UnifiedLinkPicker({
         return context ? { ...context, referenceKinds: LINK_REFERENCE_KINDS } : null;
       },
       label: () => catalog.label,
-      onCompleteSegment: () => {},
+      onCompleteSegment: ({ prefix }) => {
+        moveCaretToEnd.current = true;
+        setQuery(prefix);
+        setQueryEdited(true);
+        setActiveIndex(-1);
+        setErrorMessage(null);
+      },
       onSelect: ({ row }) => selectRowRef.current(row),
     });
   }, [catalog]);
@@ -239,7 +245,6 @@ function UnifiedLinkPicker({
       text: "",
       triggerRange: { from: 0, to: 0 },
       candidates: [],
-      loading: false,
       anchorRect: () => null,
       requestExit: () => {},
     });
@@ -253,7 +258,6 @@ function UnifiedLinkPicker({
       text: effectiveSearch,
       triggerRange: { from: 0, to: effectiveSearch.length },
       candidates: [],
-      loading: false,
       anchorRect: () => null,
       requestExit: () => {},
     });
@@ -265,9 +269,15 @@ function UnifiedLinkPicker({
     closedMenu,
   );
 
+  const inFolder = Boolean(snapshot.meta?.inFolder);
+  const containerReference = snapshot.meta?.containerReference ?? null;
+  const externalUrl = useMemo(
+    () => (inFolder ? null : externalUrlCandidate(query)),
+    [inFolder, query],
+  );
   const isTreeLoading = Boolean(snapshot.meta?.incomplete) && snapshot.items.length === 0;
   const loadFailed = Boolean(snapshot.meta?.loadFailed) && snapshot.items.length === 0;
-  const canBacktrack = Boolean(snapshot.meta?.canBacktrack);
+  const onBack = snapshot.meta?.onBack ?? null;
 
   const filteredEntries = useMemo<IndexedReferenceRow[]>(() => {
     const entries: IndexedReferenceRow[] = [];
@@ -288,7 +298,27 @@ function UnifiedLinkPicker({
     return entries;
   }, [snapshot.items, filter, existingDocumentId, existingFolderId]);
 
-  const createCandidateRaw = queryEdited ? query.trim() : draft.existing ? "" : text.trim();
+  const rowLocations = useMemo(
+    () => filteredEntries.map(({ row }) => (inFolder ? [] : rowFolders(row))),
+    [filteredEntries, inFolder],
+  );
+  const rowLocationDepths = useMemo(
+    () =>
+      locationDepths(
+        filteredEntries.map(({ row }) => row),
+        rowLocations,
+      ),
+    [filteredEntries, rowLocations],
+  );
+
+  const strippedQuery = query.trim().replace(/^@/, "").replace(/^\/+/, "");
+  const createCandidateRaw = queryEdited
+    ? inFolder
+      ? snapshot.query.trim()
+      : strippedQuery
+    : draft.existing
+      ? ""
+      : text.trim();
   const createName = useMemo(
     () => (createCandidateRaw ? linkedDocumentName(createCandidateRaw) : null),
     [createCandidateRaw],
@@ -395,13 +425,7 @@ function UnifiedLinkPicker({
 
   const pickReferenceRow = (entry: IndexedReferenceRow) => {
     if (!driver) return;
-    const isContainer = entry.row.kind !== "file" && entry.row.kind !== "folder-mention";
     driver.menu.choose(entry.sourceIndex);
-    if (isContainer) {
-      if (query) setQuery("");
-      setQueryEdited(true);
-      setActiveIndex(-1);
-    }
   };
 
   const createAndLink = (kind: "note" | "doc", requestedName: string | null) => {
@@ -451,8 +475,8 @@ function UnifiedLinkPicker({
   const canApply = Boolean(
     externalUrl ||
       clampedIndex >= 0 ||
-      (draft.existing && !queryEdited) ||
-      Boolean(queryEdited && query.trim()),
+      (inFolder && containerReference) ||
+      (draft.existing && !queryEdited),
   );
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -470,30 +494,23 @@ function UnifiedLinkPicker({
         return;
       }
     }
+    if (inFolder && containerReference) {
+      commitInternal(
+        folderRef(containerReference.folderId),
+        containerReference.uri,
+        "folder",
+        containerReference.label,
+      );
+      return;
+    }
     if (draft.existing && !queryEdited) {
       commitUnchangedExisting();
       return;
     }
-    const trimmed = query.trim();
-    if (!trimmed) {
-      searchInputRef.current?.focus();
-      return;
-    }
-    const normalized = normalizeLinkHref(trimmed);
-    if (normalized) {
-      applyCommit({ text: text.trim() || trimmed, href: normalized });
-      return;
-    }
-    setErrorMessage(t`Invalid link`);
+    searchInputRef.current?.focus();
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Backspace" && !query && canBacktrack && driver) {
-      event.preventDefault();
-      driver.menu.backtrack();
-      setActiveIndex(-1);
-      return;
-    }
     if (externalUrl || items.length === 0) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
@@ -633,14 +650,10 @@ function UnifiedLinkPicker({
 
           {/* Inline scrollable list from the shared @ reference browser */}
           <div className="app-scroll max-h-56 overflow-y-auto pb-1">
-            {canBacktrack && driver ? (
+            {onBack ? (
               <button
                 type="button"
-                onClick={() => {
-                  driver.menu.backtrack();
-                  if (query) setQuery("");
-                  setActiveIndex(-1);
-                }}
+                onClick={onBack}
                 className="mb-1 flex w-full items-center gap-1 rounded-md px-2 py-1 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus"
               >
                 <ChevronLeft className="size-3.5 shrink-0" aria-hidden />
@@ -669,7 +682,7 @@ function UnifiedLinkPicker({
                   const { row } = item;
                   const Icon = row.kind === "file" ? (item.isNote ? StickyNote : FileText) : Folder;
                   const opensContainer = row.kind !== "file" && row.kind !== "folder-mention";
-                  const subtitle = rowSubtitle(row);
+                  const subtitle = locationLabel(rowLocations[idx], rowLocationDepths[idx]);
                   const highlighted = idx === clampedIndex;
                   return (
                     <button
@@ -677,7 +690,7 @@ function UnifiedLinkPicker({
                       type="button"
                       role="option"
                       aria-selected={highlighted}
-                      onMouseEnter={() => setActiveIndex(idx)}
+                      onMouseMove={() => setActiveIndex(idx)}
                       onClick={() => pickReferenceRow(item)}
                       className={cn(
                         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-focus",
@@ -739,7 +752,7 @@ function UnifiedLinkPicker({
                     <button
                       key={item.kind}
                       type="button"
-                      onMouseEnter={() => setActiveIndex(idx)}
+                      onMouseMove={() => setActiveIndex(idx)}
                       onClick={() => activateItem(item)}
                       className={cn(
                         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors focus-visible:outline-2 focus-visible:outline-focus",

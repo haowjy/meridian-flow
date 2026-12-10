@@ -1,4 +1,5 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { t } from "@lingui/core/macro";
+import { parseToolAddress, UNFILED_ROOT } from "@meridian/contracts/address";
 import {
   classifyFiletype,
   readSegment,
@@ -25,7 +26,7 @@ import {
 } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import type { TreeFile } from "@/core/project-tree/tree-view";
-import { schemeLabel } from "@/lib/context-area";
+import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 
 export function useReferenceBrowserCatalog({
   projectId,
@@ -64,7 +65,9 @@ export function useReferenceBrowserCatalog({
 
   const warmSources = useMemo(
     () => [
-      ...trees.sources.filter(({ scheme }) => scheme !== "scratch").map(({ id }) => id),
+      ...trees.sources
+        .filter(({ scheme }) => scheme !== "scratch" && scheme !== "home")
+        .map(({ id }) => id),
       ...(scratchList ? [treeRootId(scratchList)] : []),
       ...(flat ? [flat.source.id] : []),
     ],
@@ -153,6 +156,8 @@ export function useReferenceBrowserCatalog({
       openContext: () => ({
         warmSources: latest.current.warmSources,
         works: latest.current.workRows,
+        unfiledLabel: areaOf("space", UNFILED_ROOT).area,
+        areaMarker: t`area`,
       }),
       port: {
         subscribe: (listener) => {
