@@ -204,6 +204,7 @@ export function ComposerReferenceMenu({
                 onSelect={(next) =>
                   replace({ ...next, displayText: reference.displayText ?? next.displayText })
                 }
+                onClose={() => setEditing(null)}
               />
             ) : null}
           </PopoverContent>
@@ -217,10 +218,12 @@ function ReferenceReplacement({
   editor,
   catalog,
   onSelect,
+  onClose,
 }: {
   editor: NodeViewProps["editor"];
   catalog: ReferenceBrowserCatalog;
   onSelect: (reference: ComposerReferenceAttrs) => void;
+  onClose: () => void;
 }) {
   const id = useId();
   const [input, setInput] = useState<HTMLInputElement | null>(null);
@@ -228,6 +231,8 @@ function ReferenceReplacement({
   const moveCaretToEnd = useRef(false);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const driver = useMemo(
     () =>
       createReferenceBrowserController({
@@ -239,6 +244,7 @@ function ReferenceReplacement({
           setQuery(prefix);
         },
         onSelect: ({ row }) => selectRef.current(pickedRowAttrs(row)),
+        onDismiss: () => closeRef.current(),
       }),
     [catalog],
   );

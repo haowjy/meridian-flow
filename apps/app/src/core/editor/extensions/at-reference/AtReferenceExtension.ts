@@ -77,6 +77,7 @@ const lane = createSuggestionLane<
         subscribe: (listener) => catalog()?.port.subscribe(listener) ?? (() => {}),
         status: (scope) => catalog()?.port.status(scope) ?? "loading",
         read: (scope) => catalog()?.port.read(scope) ?? null,
+        retain: (scope) => catalog()?.port.retain?.(scope) ?? (() => {}),
         aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
         refreshAliases: () => catalog()?.port.refreshAliases(),
         recent: () => catalog()?.port.recent() ?? [],
@@ -89,7 +90,11 @@ const lane = createSuggestionLane<
         insertLinkAhead(editor, triggerRange, { label: row.label, uri: row.uri });
       },
       onCompleteSegment: ({ prefix, triggerRange }) => {
-        editor.chain().focus().insertContentAt(triggerRange, `@${prefix}`).run();
+        editor
+          .chain()
+          .focus()
+          .insertContentAt(triggerRange, { type: "text", text: `@${prefix}` })
+          .run();
       },
       onSelect: ({ row, triggerRange }) => {
         endUndoStep(editor.state);

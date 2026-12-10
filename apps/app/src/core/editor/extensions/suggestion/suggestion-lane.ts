@@ -95,12 +95,25 @@ export type SuggestionLane<TCatalog, TEntry, TMeta = null> = {
   getMenu: (editor: Editor | null | undefined) => SuggestionMenu<TEntry, TMeta> | null;
 };
 
+function rootTransaction(tr: Transaction): Transaction {
+  let current = tr;
+  const seen = new Set<Transaction>();
+  while (!seen.has(current)) {
+    seen.add(current);
+    const parent = current.getMeta("appendedTransaction") as Transaction | undefined;
+    if (!parent) break;
+    current = parent;
+  }
+  return current;
+}
+
 function isWriterEdit(tr: Transaction): boolean {
-  if (!tr.docChanged) return false;
-  if (tr.getMeta(loroSyncKey) === REMOTE_META) return false;
-  if (tr.getMeta("addToHistory") === false) return false;
-  if (tr.getMeta("history$")) return false;
-  const uiEvent = tr.getMeta("uiEvent");
+  const origin = rootTransaction(tr);
+  if (!origin.docChanged) return false;
+  if (origin.getMeta(loroSyncKey) === REMOTE_META) return false;
+  if (origin.getMeta("addToHistory") === false) return false;
+  if (origin.getMeta("history$")) return false;
+  const uiEvent = origin.getMeta("uiEvent");
   return uiEvent !== "paste" && uiEvent !== "drop" && uiEvent !== "cut";
 }
 

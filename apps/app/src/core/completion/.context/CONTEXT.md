@@ -3,16 +3,18 @@
 ## Browser projection
 
 Other Works appear as `authority` rows pointing at their scratch root, so one open enters their
-files; the host (not the browser) retains their trees, so keep cold-source containers reachable
-while loading. Typed paths match container `writerPath` prefixes directly, case-insensitively
-(longest prefix first, after stripping an optional leading `@` and `/`, with `~/` accepted as an
-input alias for Personal and Space folders winning ties against built-in areas of the same name),
-rather than through `resolveHref`, which rewrites `~/x` to `~/spaces/me/x` and would break
-Personal (`~/`) browsing. Complete writer paths through `onCompleteSegment` so internal
-`.meridian/` paths never appear in writer prose; terminal selection still inserts the canonical
-`AuthoritativeReference`. The reference browser admits notes under `.context/` and the
-`.meridian/unfiled` root, but omits comments and their folders. Do not use the files sidebar's
-dot-entry filter here.
+files; the host (not the browser) retains cold Work trees via `port.retain` when the typed text
+addresses them, so keep cold-source containers reachable while loading. Every container gets a
+unique `writerPath` by construction: Space folders keep their bare name, and colliding built-in
+areas or Works take a distinguishing spelling (Work handle, `~` for Personal, or `areaMarker` for
+Unfiled) shown as their menu label so every row round-trips through the text. Typed paths match
+against containers only (without traversing files or unrelated sources), case-insensitively and
+longest prefix first after stripping an optional leading `@` and `/`, with `~/` resolved directly
+against Personal ("Your files") before matching Space folders. Complete writer paths through
+`onCompleteSegment` as literal text so internal `.meridian/` paths never appear in writer prose;
+terminal selection still inserts the canonical `AuthoritativeReference`. The reference browser
+admits notes under `.context/` and the `.meridian/unfiled` root, but omits comments and their
+folders. Do not use the files sidebar's dot-entry filter here.
 
 ## Menu lifecycle
 
