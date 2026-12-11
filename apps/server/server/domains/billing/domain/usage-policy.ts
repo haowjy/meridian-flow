@@ -4,6 +4,10 @@ import { WEB_SEARCH_MILLICREDITS } from "./billing-config.js";
 import type { CreditLedger } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
 
+// A subscription lot expires at the period end, but Stripe charges the renewal and sends the next
+// lot about an hour later; without this a renewing subscriber's own key stops for that hour.
+const SUBSCRIPTION_RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
+
 export interface BillingUsagePolicy {
   reserveWebSearch(
     owner: ThreadUsageOwner & { usageEventId: string },
@@ -60,7 +64,11 @@ export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePoli
       return (await balanceAfterEntitlement(ledger, userId)) > 0n;
     },
     async isSubscribed(userId) {
-      return ledger.hasUnexpiredLot({ userId, source: "subscription" });
+      return ledger.hasUnexpiredLot({
+        userId,
+        source: "subscription",
+        graceMs: SUBSCRIPTION_RENEWAL_GRACE_MS,
+      });
     },
     async debit(owner, millicredits) {
       assertOutsideTransaction("model call debit");

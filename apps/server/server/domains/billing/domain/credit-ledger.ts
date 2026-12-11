@@ -83,7 +83,11 @@ export interface CreditLedger {
   }): Promise<CreditTransactionRow[]>;
   getThreadDebitTotal(input: { userId: string; threadId: string }): Promise<string>;
   endSubscription(input: SubscriptionEnd): Promise<void>;
-  hasUnexpiredLot(input: { userId: string; source: CreditGrantSource }): Promise<boolean>;
+  hasUnexpiredLot(input: {
+    userId: string;
+    source: CreditGrantSource;
+    graceMs?: number;
+  }): Promise<boolean>;
 }
 
 export function assertPositiveMillicredits(value: string): bigint {
