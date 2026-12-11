@@ -120,7 +120,18 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
   );
   if (!run) return pos;
   const { start, end } = run;
-  const at = (index: number) => doc.textBetween(index, index + 1, "\0", "\0");
+  // Positions count UTF-16 units: read a surrogate half with its partner so a
+  // letter outside the Basic Multilingual Plane tests as one character.
+  const at = (index: number) => {
+    const unit = doc.textBetween(index, index + 1, "\0", "\0");
+    if (/[\uD800-\uDBFF]/u.test(unit) && index + 1 < end) {
+      return unit + doc.textBetween(index + 1, index + 2, "\0", "\0");
+    }
+    if (/[\uDC00-\uDFFF]/u.test(unit) && index > start) {
+      return doc.textBetween(index - 1, index, "\0", "\0") + unit;
+    }
+    return unit;
+  };
   const inWord = (index: number) =>
     isWordCharacter(at(index)) ||
     (index > start &&

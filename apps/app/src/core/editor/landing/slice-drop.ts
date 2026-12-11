@@ -11,6 +11,7 @@ import {
 import { canJoin, dropPoint } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
 
+import { endUndoStep } from "../editor-history";
 import { sliceForDestination } from "../extensions/meridian-extensions";
 import { landSlice } from "../extensions/nesting";
 import type { DropDoor, DropPlan } from "./drop-plan";
@@ -141,7 +142,9 @@ function slicePlan(
 function finish(view: EditorView, transaction: Transaction): void {
   view.focus();
   transaction.setMeta("uiEvent", "drop");
+  endUndoStep(view.state);
   view.dispatch(transaction);
+  endUndoStep(view.state);
 }
 
 function removeSource(transaction: Transaction, source: SliceSource, words: boolean): void {
@@ -236,8 +239,9 @@ function wantsSpace(transaction: Transaction, at: number): boolean {
   return $at.parent.isTextblock && wordNeedsSpaceBefore($at) && wordNeedsSpaceAfter($at);
 }
 
-// Where moved words or a pill left, keep only the spaces they would get there:
-// no doubled space, none at a block's ends, before punctuation or inside brackets.
+// Where moved words or a pill left, the two sides meet with the spacing they
+// would get if dropped together: one space between words, none doubled, none
+// at a block's ends, before punctuation or inside brackets.
 function closeGap(transaction: Transaction, gap: number): void {
   const $gap = transaction.doc.resolve(gap);
   if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
@@ -247,6 +251,8 @@ function closeGap(transaction: Transaction, gap: number): void {
     transaction.delete(gap - 1, gap);
   } else if (after === " " && !wordNeedsSpaceBefore($gap)) {
     transaction.delete(gap, gap + 1);
+  } else if (before !== " " && after !== " " && wantsSpace(transaction, gap)) {
+    transaction.insert(gap, transaction.doc.type.schema.text(" "));
   }
 }
 
