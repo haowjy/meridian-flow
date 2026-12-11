@@ -615,7 +615,7 @@ function selectedTabFor(key: string): HTMLElement | null {
   return [...tabs].find((tab) => tab.checkVisibility()) ?? null;
 }
 
-function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
+export function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
   const stops = [
     ...event.currentTarget.querySelectorAll<HTMLElement>(
       "[data-main-current] > button, [role=tab]",
@@ -641,7 +641,7 @@ function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** A plain mouse wheel only scrolls vertically; the strip turns that into its own scroll. */
-function scrollStripWithWheel(event: WheelEvent<HTMLDivElement>) {
+export function scrollStripWithWheel(event: WheelEvent<HTMLDivElement>) {
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
   const linePx = event.deltaMode === event.nativeEvent.DOM_DELTA_LINE ? 16 : 1;
   event.currentTarget.scrollBy({ left: event.deltaY * linePx });

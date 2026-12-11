@@ -1,6 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { useRouterState } from "@tanstack/react-router";
-import { AppWindow, Loader2, Maximize2, Minus, PictureInPicture2, X } from "lucide-react";
+import {
+  AppWindow,
+  ChevronDown,
+  Loader2,
+  Maximize2,
+  Minus,
+  PictureInPicture2,
+  X,
+} from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -16,8 +24,15 @@ import { useAccountId } from "@/client/account/account-context";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import type { OpenDocument } from "@/client/stores";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
+import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
 import { DocumentHost } from "../context/DocumentHost";
@@ -26,7 +41,12 @@ import {
   useOpenInEditor,
   useRegisterNotePopout,
 } from "../context/open-project-document";
-import { TabChipFrame, TabCloseButton } from "../shell/MainTabStrip";
+import {
+  moveAlongStrip,
+  scrollStripWithWheel,
+  TabChipFrame,
+  TabCloseButton,
+} from "../shell/MainTabStrip";
 import { useDocumentPaint } from "../views";
 import {
   type ContainerBounds,
@@ -37,6 +57,7 @@ import {
   NOTE_POPOUT_MIN_HEIGHT,
   NOTE_POPOUT_MIN_WIDTH,
   type NotePopoutGeometry,
+  type PopoutNote,
   saveStoredGeometry,
   useOptionalNotePopout,
 } from "./note-popout-context";
@@ -76,11 +97,13 @@ const RESIZE_HANDLES: ReadonlyArray<{ edge: ResizeEdge; className: string }> = [
   { edge: "se", className: "bottom-0 right-0 size-3 cursor-nwse-resize" },
 ];
 
-function chapterRect(chapterId: string): DOMRect | null {
+type SourceSpan = { left: number; right: number };
+
+function findChapterElement(chapterId: string): HTMLElement | null {
   for (const el of document.querySelectorAll<HTMLElement>(
     `[data-context-editor-document-id="${escapeCssIdent(chapterId)}"]`,
   )) {
-    if (!el.closest("[inert]") && el.offsetParent) return el.getBoundingClientRect();
+    if (!el.closest("[inert]") && el.offsetParent) return el;
   }
   return null;
 }
@@ -150,22 +173,58 @@ export function NotePopoutHost({
     return () => observer.disconnect();
   }, []);
 
-  // Until the writer drags it, each fresh open lands beside the chapter it came from.
-  const [placedFor, setPlacedFor] = useState<DOMRect | null>(null);
+  // Until the writer drags it, each fresh open lands beside the chapter it came from
+  // and tracks that chapter pane's size/position as panels resize or close.
+  const [placedFor, setPlacedFor] = useState<SourceSpan | null>(null);
   const returnTo = popout?.returnTo ?? null;
   // Write/Chat moves the chapter between main and the side panel: the route changes with it.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   useLayoutEffect(() => {
-    if (!open || !pathname || bounds.width <= 0) return;
-    const measure = () => setPlacedFor(returnTo ? chapterRect(returnTo) : null);
-    const frame = requestAnimationFrame(measure);
-    // The panes slide into place after the route changes; measure again once they settle.
-    const settled = setTimeout(measure, PANE_SETTLE_MS);
+    if (!open) {
+      setPlacedFor(null);
+      return;
+    }
+    if (geometry !== null || !pathname || bounds.width <= 0) return;
+
+    let observedEl: HTMLElement | null = null;
+
+    const record = (el: HTMLElement) => {
+      if (!el.isConnected || el.closest("[inert]") || !el.offsetParent) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      setPlacedFor((prev) =>
+        prev && prev.left === rect.left && prev.right === rect.right
+          ? prev
+          : { left: rect.left, right: rect.right },
+      );
+    };
+
+    const observer = new ResizeObserver(() => {
+      if (observedEl) record(observedEl);
+    });
+
+    const attach = () => {
+      const el = returnTo ? findChapterElement(returnTo) : null;
+      if (el !== observedEl) {
+        observer.disconnect();
+        observedEl = el;
+        if (el) observer.observe(el);
+      }
+      if (el) record(el);
+      // When the source chapter leaves the screen (e.g. Open in editor), keep the current
+      // placement instead of falling back to the far right.
+    };
+
+    attach();
+    const frame = requestAnimationFrame(attach);
+    // The panes slide into place after the route changes; re-check once they settle.
+    const settled = setTimeout(attach, PANE_SETTLE_MS);
     return () => {
+      observer.disconnect();
       cancelAnimationFrame(frame);
       clearTimeout(settled);
     };
-  }, [open, returnTo, pathname, bounds.width]);
+  }, [open, geometry, returnTo, pathname, bounds.width]);
 
   const effectiveGeometry = useMemo(() => {
     if (bounds.width <= 0 || bounds.height <= 0) return null;
@@ -484,47 +543,15 @@ export function NotePopoutHost({
   );
 
   const tabs = popout ? (
-    <div
-      role="tablist"
-      aria-label={t`Open notes`}
-      className="flex h-full min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {popout.notes.map((note, index) => {
-        const isActive = note.documentId === activeId;
-        const title = resolveNoteTitle(note.documentId, note.title);
-        const previousActive = popout.notes[index - 1]?.documentId === activeId;
-        return (
-          <TabChipFrame
-            key={note.documentId}
-            active={isActive}
-            surface={isActive && paint.draft !== null ? "review" : "page"}
-            divider={index > 0 && !isActive && !previousActive}
-            className={cn(
-              "@container/tab w-40 max-w-48 shrink",
-              isActive ? "min-w-24" : "min-w-16",
-            )}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              aria-label={title}
-              data-note-popout-tab={note.documentId}
-              onClick={() => popout.selectNote(note.documentId)}
-              className="focus-ring absolute inset-0"
-            />
-            <span aria-hidden className="min-w-0 flex-1 truncate text-left text-xs">
-              {title}
-            </span>
-            <TabCloseButton
-              name={title}
-              active={isActive}
-              onClose={() => handleCloseNote(note.documentId)}
-            />
-          </TabChipFrame>
-        );
-      })}
-    </div>
+    <NotePopoutTabStrip
+      notes={popout.notes}
+      activeId={activeId}
+      activeDraftSurface={paint.draft !== null ? "review" : "page"}
+      panelWidth={windowed ? 0 : (effectiveGeometry?.width ?? 0)}
+      resolveTitle={resolveNoteTitle}
+      onSelect={popout.selectNote}
+      onClose={handleCloseNote}
+    />
   ) : null;
 
   const actions = (
@@ -660,5 +687,112 @@ export function NotePopoutHost({
       {windowPortal}
       {overlayPortal}
     </>
+  );
+}
+
+function NotePopoutTabStrip({
+  notes,
+  activeId,
+  activeDraftSurface,
+  panelWidth,
+  resolveTitle,
+  onSelect,
+  onClose,
+}: {
+  notes: readonly PopoutNote[];
+  activeId: string | null;
+  activeDraftSurface: "page" | "review";
+  panelWidth: number;
+  resolveTitle: (documentId: string, fallback?: string) => string;
+  onSelect: (documentId: string) => void;
+  onClose: (documentId: string) => void;
+}) {
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const more = useScrollEdges(stripRef);
+  const hasOverflow = more.start || more.end;
+
+  useLayoutEffect(() => {
+    stripRef.current
+      ?.querySelector<HTMLElement>("[data-active-tab]")
+      ?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [activeId, notes.length, hasOverflow, panelWidth]);
+
+  return (
+    <div className="flex h-full min-w-0 flex-1 items-stretch">
+      <div
+        ref={stripRef}
+        role="tablist"
+        aria-label={t`Open notes`}
+        onKeyDown={moveAlongStrip}
+        onWheel={scrollStripWithWheel}
+        data-more-start={more.start || undefined}
+        data-more-end={more.end || undefined}
+        className="-mx-1.5 flex min-w-0 flex-1 scroll-fade-x items-stretch overflow-x-auto overflow-y-hidden px-1.5 [--scroll-fade:1rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {notes.map((note, index) => {
+          const isActive = note.documentId === activeId;
+          const title = resolveTitle(note.documentId, note.title);
+          const previousActive = notes[index - 1]?.documentId === activeId;
+          return (
+            <TabChipFrame
+              key={note.documentId}
+              active={isActive}
+              surface={isActive ? activeDraftSurface : "page"}
+              divider={index > 0 && !isActive && !previousActive}
+              className={cn(
+                "@container/tab w-40 max-w-48 shrink scroll-mx-4",
+                isActive ? "min-w-24" : "min-w-14",
+              )}
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                aria-label={title}
+                tabIndex={isActive ? 0 : -1}
+                title={title}
+                data-note-popout-tab={note.documentId}
+                onClick={() => onSelect(note.documentId)}
+                className="focus-ring absolute inset-0"
+              />
+              <span aria-hidden className="min-w-0 flex-1 truncate text-left text-xs">
+                {title}
+              </span>
+              <TabCloseButton
+                name={title}
+                active={isActive}
+                onClose={() => onClose(note.documentId)}
+              />
+            </TabChipFrame>
+          );
+        })}
+      </div>
+      {hasOverflow ? (
+        <div data-note-popout-actions className="flex shrink-0 items-center pl-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton size="xs" label={t`All open notes`}>
+                <ChevronDown className="size-3.5" aria-hidden />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56 max-w-[calc(100vw-1rem)]">
+              {notes.map((note) => {
+                const title = resolveTitle(note.documentId, note.title);
+                return (
+                  <DropdownMenuItem
+                    key={note.documentId}
+                    selected={note.documentId === activeId}
+                    onSelect={() => onSelect(note.documentId)}
+                    title={title}
+                  >
+                    <span className="min-w-0 truncate">{title}</span>
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : null}
+    </div>
   );
 }
