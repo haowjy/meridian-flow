@@ -22,7 +22,6 @@ type FlatRowBase = {
   key: string;
   depth: number;
   parentIndex: number;
-  sectionId: string;
 };
 
 type TreeFlatRowBase = FlatRowBase & {
@@ -34,7 +33,6 @@ export type FlatSectionRow = FlatRowBase & {
   focusKey: string;
   isOpen: boolean;
   onToggle: () => void;
-  dropKey?: string;
   ariaLevel: 1;
   ariaPosInSet: number;
   ariaSetSize: number;
@@ -51,7 +49,6 @@ export type FlatDirRow = TreeFlatRowBase & {
   kind: "dir";
   focusKey: string;
   entryKey: string;
-  dropKey: string;
   dir: TreeDirectory;
   folder: DropFolder;
   parent: DropFolder | null;
@@ -258,7 +255,6 @@ function appendFlattenedTree(
         acc.rows.push({
           kind: "gone",
           key: `${keyPrefix}gone:${item.key}`,
-          sectionId,
           env,
           goneKey: item.key,
           row: item.row,
@@ -273,7 +269,6 @@ function appendFlattenedTree(
         acc.rows.push({
           kind: "pending",
           key: `${keyPrefix}pending:${child.id}`,
-          sectionId,
           env,
           row: child,
           depth,
@@ -301,11 +296,9 @@ function appendFlattenedTree(
         acc.rows.push({
           kind: "dir",
           key: `${keyPrefix}${item.key}`,
-          sectionId,
           env,
           focusKey: entryKey,
           entryKey,
-          dropKey,
           dir,
           folder,
           parent,
@@ -330,7 +323,6 @@ function appendFlattenedTree(
         acc.rows.push({
           kind: "file",
           key: `${keyPrefix}${item.key}`,
-          sectionId,
           env,
           focusKey: entryKey,
           entryKey,
@@ -351,7 +343,6 @@ function appendFlattenedTree(
         acc.rows.push({
           kind: "copy",
           key: `${keyPrefix}copy:${record.id}`,
-          sectionId,
           env,
           record,
           depth,
@@ -365,7 +356,6 @@ function appendFlattenedTree(
       acc.rows.push({
         kind: "create",
         key: `${keyPrefix}create:${parentPath}:${creating.kind}`,
-        sectionId,
         env,
         createKind: creating.kind,
         parentId,
@@ -378,36 +368,6 @@ function appendFlattenedTree(
 
   visit(rootId, rootPath, baseDepth, rootParent, initialParentIndex, true);
   return rootItemCount;
-}
-
-export function flattenTree({
-  sectionId = "",
-  env,
-  rootId,
-  rootPath,
-  rootParent = null,
-  baseDepth = 0,
-  copiesByParent,
-}: {
-  sectionId?: string;
-  env: TreeEnv;
-  rootId: string;
-  rootPath: string;
-  rootParent?: DropFolder | null;
-  baseDepth?: number;
-  copiesByParent?: ReadonlyMap<string, readonly CommandRecord[]>;
-}): FlattenedTree {
-  const acc = createAcc();
-  appendFlattenedTree(acc, {
-    sectionId,
-    env,
-    rootId,
-    rootPath,
-    rootParent,
-    baseDepth,
-    copiesByParent,
-  });
-  return acc;
 }
 
 export function flattenTreeSections({
@@ -443,13 +403,11 @@ export function flattenTreeSections({
       acc.rows.push({
         kind: "section",
         key: `${keyPrefix}section`,
-        sectionId: section.id,
         focusKey,
         depth: section.header.depth,
         parentIndex: -1,
         isOpen: section.header.isOpen,
         onToggle: section.header.onToggle,
-        dropKey: section.header.dropKey,
         ariaLevel: 1,
         ariaPosInSet: rootPosInSet,
         ariaSetSize: rootSetSize,
@@ -466,7 +424,6 @@ export function flattenTreeSections({
           acc.rows.push({
             kind: "custom",
             key: `${keyPrefix}custom:${block.key}`,
-            sectionId: section.id,
             depth: block.depth,
             parentIndex: headerIndex,
             pinned: block.pinned,
@@ -503,7 +460,6 @@ export function flattenTreeSections({
           acc.rows.push({
             kind: "custom",
             key: `${keyPrefix}custom:${block.key}`,
-            sectionId: section.id,
             depth: block.depth,
             parentIndex: headerIndex,
             pinned: block.pinned,

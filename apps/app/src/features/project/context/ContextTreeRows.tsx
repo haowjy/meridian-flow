@@ -208,12 +208,24 @@ export function VirtualContextTree({
     });
   }, []);
 
+  const activeDocKey = useMemo(() => {
+    for (const section of sections) {
+      const docId = section.tree?.env.activeDocumentId;
+      if (!docId) continue;
+      const key = `${section.id}:${docId}`;
+      if (flattened.indexByDocumentKey.has(key)) return key;
+    }
+    return null;
+  }, [sections, flattened.indexByDocumentKey]);
+  const tabStopIndex =
+    (focusedKey ? flattened.indexByFocusKey.get(focusedKey) : undefined) ??
+    (activeDocKey ? flattened.indexByDocumentKey.get(activeDocKey) : undefined) ??
+    flattened.rows.findIndex(isNavigableRow);
+
   const pinnedIndices = useMemo(() => {
     const indices: number[] = [];
-    if (focusedKey) {
-      const idx = flattened.indexByFocusKey.get(focusedKey);
-      if (idx !== undefined) indices.push(idx);
-    }
+    // The tree must remain reachable by Tab after focus leaves and its tab stop scrolls away.
+    if (tabStopIndex >= 0) indices.push(tabStopIndex);
     if (pendingFocus) {
       const idx = flattened.indexByFocusKey.get(pendingFocus.key);
       if (idx !== undefined) indices.push(idx);
@@ -230,7 +242,7 @@ export function VirtualContextTree({
     flattened.indexByEntryKey,
     flattened.createIndex,
     flattened.pinnedCustomIndices,
-    focusedKey,
+    tabStopIndex,
     pendingFocus,
     pinnedKeys,
   ]);
@@ -301,12 +313,6 @@ export function VirtualContextTree({
       scrollVirtualItemIntoView(virtualizer, flattened.createIndex, "auto");
     }
   }, [flattened.createIndex, virtualizer]);
-
-  const activeDocKey = useMemo(() => {
-    const active = sections.find((section) => section.tree?.env.activeDocumentId);
-    const docId = active?.tree?.env.activeDocumentId;
-    return active && docId ? `${active.id}:${docId}` : null;
-  }, [sections]);
 
   // Scroll the active document into view when it changes and its ancestors have been revealed.
   useEffect(() => {
@@ -386,26 +392,6 @@ export function VirtualContextTree({
     };
     return selection.registerSource(source);
   }, [selection]);
-
-  // Determine the single roving tabIndex=0 treeitem.
-  const tabStopKey = useMemo(() => {
-    if (focusedKey && flattened.indexByFocusKey.has(focusedKey)) return focusedKey;
-    if (activeDocKey) {
-      const idx = flattened.indexByDocumentKey.get(activeDocKey);
-      if (idx !== undefined) {
-        const row = flattened.rows[idx];
-        if (row && isNavigableRow(row)) return row.focusKey;
-      }
-    }
-    const first = flattened.rows.find(isNavigableRow);
-    return first?.focusKey ?? null;
-  }, [
-    focusedKey,
-    flattened.indexByFocusKey,
-    flattened.indexByDocumentKey,
-    flattened.rows,
-    activeDocKey,
-  ]);
 
   const moveFocusToIndex = useCallback(
     (index: number) => {
@@ -522,7 +508,7 @@ export function VirtualContextTree({
     (virtualItem: { index: number }) => {
       const row = flattened.rows[virtualItem.index];
       if (!row) return null;
-      const isTabStop = isNavigableRow(row) && row.focusKey === tabStopKey;
+      const isTabStop = virtualItem.index === tabStopIndex;
       return (
         <FlatTreeRowView
           row={row}
@@ -532,7 +518,7 @@ export function VirtualContextTree({
         />
       );
     },
-    [flattened.rows, tabStopKey, copiesNotSent, onPinChange],
+    [flattened.rows, tabStopIndex, copiesNotSent, onPinChange],
   );
 
   return (
