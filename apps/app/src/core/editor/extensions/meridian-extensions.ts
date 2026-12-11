@@ -51,7 +51,13 @@ import {
 import { JsxContainerNodeView, JsxLeafNodeView } from "../JsxNodeViews";
 import { tablePressPlugin } from "../landing/table-press";
 import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboard";
-import { addExternalLinkMark } from "../links/link-commands";
+import {
+  addExternalLinkMark,
+  commitLinkDraft,
+  isReferenceNode,
+  linkAtSelection,
+  resolveLinkDraft,
+} from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
 import { selectionHighlightPlugin } from "../links/selection-highlight";
@@ -651,6 +657,7 @@ export const MeridianLink = Link.extend({
   addProseMirrorPlugins() {
     const parent = this.parent?.() ?? [];
     const linkType = this.type;
+    const editor = this.editor;
     return [
       ...parent,
       new Plugin({
@@ -670,6 +677,14 @@ export const MeridianLink = Link.extend({
               : textContent;
             const target = classifyLinkTarget(candidate);
             if (target?.kind !== "external") return false;
+            // A pill selected on its own takes the address the way Cmd+K gives it one.
+            const pill = linkAtSelection(editor);
+            if (pill && isReferenceNode(pill.identity)) {
+              const draft = resolveLinkDraft(editor);
+              return (
+                commitLinkDraft(editor, draft, { text: draft.text, href: target.url }) === "applied"
+              );
+            }
             const tr = state.tr.setMeta("preventAutolink", true);
             addExternalLinkMark(
               tr,
