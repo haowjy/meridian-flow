@@ -433,7 +433,7 @@
 .meridian-editor
   .ProseMirror
   :is(span[data-comment-id], .meridian-comment-draft, .meridian-collab-selection) {
-  padding-block: 0.0625rem;
+  padding-block: var(--highlight-pad-block);
 }
 
 .meridian-editor .ProseMirror span[data-comment-id] {
@@ -470,9 +470,15 @@
   border: 0;
   border-radius: 0;
   background-color: transparent;
-  box-shadow: none;
   color: inherit;
   cursor: text;
+}
+
+.meridian-editor-shell[data-hide-internal-links="true"]
+  .ProseMirror
+  [data-link-chip-slot]
+  > [data-link-chip]:hover {
+  background-color: transparent;
 }
 
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
@@ -485,23 +491,6 @@
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
   background-color: transparent;
-}
-
-/* A pill keeps an opaque fill, so a highlight behind it shows around it, not through it. */
-.meridian-editor-shell:not([data-hide-internal-links="true"]) .ProseMirror [data-link-chip] {
-  background-color: color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper));
-}
-
-.meridian-editor-shell:not([data-hide-internal-links="true"])
-  .ProseMirror
-  [data-link-chip="dashed"] {
-  background-color: var(--color-paper);
-}
-
-.meridian-editor-shell:not([data-hide-internal-links="true"])
-  .ProseMirror
-  [data-link-chip]:is([role="link"], [aria-haspopup="menu"]):not([aria-disabled="true"]):hover {
-  background-color: color-mix(in oklab, var(--color-foreground) 10%, var(--color-paper));
 }
 
 .meridian-collab-selection {

@@ -97,7 +97,6 @@ export {
   type LinkSurfaceState,
   linkMenuRange,
 } from "./link-surface";
-export { selectionHighlightPlugin } from "./selection-highlight";
 export {
   WikilinkPasteExtension,
   type WikilinkPasteOptions,

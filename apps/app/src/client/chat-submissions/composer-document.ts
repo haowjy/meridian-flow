@@ -34,7 +34,6 @@ import {
   clipboardLinkAddress,
   internalClipboardTarget,
   LINK_ADDRESS_ATTRIBUTE,
-  selectionHighlightPlugin,
 } from "@/core/editor/links";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
 
@@ -233,7 +232,6 @@ export const ComposerReferenceNode = Node.create({
   ],
   addProseMirrorPlugins() {
     return [
-      selectionHighlightPlugin(this.name),
       new Plugin({
         props: {
           transformPastedHTML(html) {

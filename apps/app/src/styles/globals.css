@@ -100,22 +100,38 @@
 }
 
 @layer base {
+  :root {
+    /* Every highlight band (selection, comment, someone else's selection, a pill's slot) is
+       the text box plus this, so all of them are one height. */
+    --highlight-pad-block: 0.0625rem;
+  }
   ::selection {
     background-color: var(--color-selection);
   }
-  /* An editor that paints its own selection (see selection-highlight.ts) hides the browser's. */
+  /* An editor that paints its own selection (selection-highlight.ts) hides the browser's,
+     except in text fields a node view puts inside it. */
   [data-paints-selection] ::selection {
     background-color: transparent;
   }
+  [data-paints-selection] :is(input, textarea)::selection {
+    background-color: var(--color-selection);
+  }
   .meridian-selection {
     background-color: var(--color-selection);
-    padding-block: 0.0625rem;
+  }
+  /* React node views (an inline image) are inline-blocks, where padding would move them. */
+  .meridian-selection:not(.react-renderer) {
+    padding-block: var(--highlight-pad-block);
   }
   /* Forced colours drop the painted highlight, so the browser's selection comes back there. */
   @media (forced-colors: active) {
     [data-paints-selection] ::selection {
       background-color: Highlight;
       color: HighlightText;
+    }
+    [data-link-chip-slot]:is(.meridian-selection, .ProseMirror-selectednode) {
+      forced-color-adjust: none;
+      background-color: Highlight;
     }
   }
   * {

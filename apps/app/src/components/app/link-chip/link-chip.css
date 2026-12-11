@@ -81,22 +81,6 @@
   color: var(--color-destructive);
 }
 
-/* In an editor a pill sits in a slot as tall as a text highlight, so a highlight around the
-   pill (selection, comment) is the same band as over the text beside it, showing at its sides. */
-[data-link-chip-slot] {
-  padding-block: 0.0625rem;
-}
-
-[data-link-chip-slot] > [data-link-chip] {
-  margin-inline: 0;
-  padding: 0 0.25em;
-  line-height: 1.15;
-}
-
-[data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
-  background-color: var(--color-selection);
-}
-
 :root[data-focus-keys] [data-link-chip]:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -114,4 +98,39 @@ a[data-link-kind="external"]::after {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7'/%3E%3Cpath d='M9 7h8v8'/%3E%3C/svg%3E");
   mask-repeat: no-repeat;
   mask-size: contain;
+}
+
+/* In an editor a pill sits in a slot as tall as a text highlight, so a highlight around the
+   pill (selection, comment) is the same band as over the text beside it, showing at its sides.
+   The pill is opaque against the surface it sits on, so the band shows around it, not through it. */
+[data-link-chip-slot] {
+  padding-block: var(--highlight-pad-block);
+}
+
+[data-link-chip-slot] > [data-link-chip] {
+  margin-inline: 0;
+  padding: 0 0.25em;
+  line-height: 1.15;
+  background-color: color-mix(
+    in oklab,
+    var(--color-foreground) 5%,
+    var(--link-chip-surface, var(--color-paper))
+  );
+}
+
+[data-link-chip-slot] > [data-link-chip="dashed"] {
+  background-color: var(--link-chip-surface, var(--color-paper));
+}
+
+[data-link-chip-slot]
+  > [data-link-chip]:is([role="link"], [aria-haspopup="menu"]):not([aria-disabled="true"]):hover {
+  background-color: color-mix(
+    in oklab,
+    var(--color-foreground) 10%,
+    var(--link-chip-surface, var(--color-paper))
+  );
+}
+
+.ProseMirror-selectednode[data-link-chip-slot] {
+  background-color: var(--color-selection);
 }

@@ -60,7 +60,6 @@ import {
 } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
-import { selectionHighlightPlugin } from "../links/selection-highlight";
 import { exitFence, objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
@@ -833,10 +832,6 @@ export const MeridianReference = Node.create({
         },
       };
     };
-  },
-
-  addProseMirrorPlugins() {
-    return [selectionHighlightPlugin(this.name)];
   },
 
   addKeyboardShortcuts() {

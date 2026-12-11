@@ -15,7 +15,7 @@ meaning, classification, resolution and follow policy belong to
   prose, which mixes that overlay onto the page colour so a highlight behind a pill
   shows around it, not through it.
 - In an editor a pill sits in a `data-link-chip-slot` element as tall as a text
-  highlight, and the editor paints its own selection (`selectionHighlightPlugin`), so
+  highlight, and the editor paints its own selection (`SelectionHighlightExtension`, which lands on the slot), so
   every highlight (selection, comment) is one band that hugs the text and shows at the
   pill's sides. The browser's selection would fill the whole line.
 - Don't make Editor hover depend on a role on the `<a>`.

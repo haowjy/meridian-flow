@@ -484,7 +484,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           {...fileDrop.dropProps}
           onMouseDown={focusFromFrame}
           className={cn(
-            "cursor-text border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
+            "cursor-text border border-border bg-card [--link-chip-surface:var(--color-card)] px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
             "rounded-xl",
             (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
           )}
