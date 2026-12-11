@@ -335,7 +335,6 @@ export type AppServices = {
   organizeWake: OrganizeWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
-  flowBackedProviders: ReadonlySet<string>;
   promptHintsFor: typeof registryPromptHintsFor;
   compactionPolicyFor: typeof catalogCompactionPolicyFor;
   threadRepos: ThreadRepositories;
@@ -1482,7 +1481,6 @@ export async function createProductionApp(input: {
       objects: objectStore,
     }),
     gateway,
-    flowBackedProviders,
     promptHintsFor,
     compactionPolicyFor,
     loroGateway,

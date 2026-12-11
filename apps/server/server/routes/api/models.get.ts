@@ -6,10 +6,8 @@ import { modelAliases, registeredModels as registered } from "../../lib/gateway/
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const [gatewayModels, activeByoProviders] = await Promise.all([
-    Promise.resolve(app.gateway.listModels()),
-    app.modelAvailability.activeByoProviders(user.userId),
-  ]);
+  const gatewayModels = app.gateway.listModels();
+  const activeByoProviders = await app.modelAvailability.activeByoProviders(user.userId);
   const usable = new Set(
     gatewayModels
       .filter((model) => app.modelAvailability.isUsable(model, activeByoProviders))

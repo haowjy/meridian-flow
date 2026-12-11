@@ -5,10 +5,6 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type { ByoUsageReader } from "../../domain/byo-usage-reader.js";
 
-function iso(value: unknown): string {
-  return value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString();
-}
-
 export function createDrizzleByoUsageReader(db: Database): ByoUsageReader {
   return {
     async listByoUsage(input): Promise<BillingByoUsageEntry[]> {
@@ -43,7 +39,7 @@ export function createDrizzleByoUsageReader(db: Database): ByoUsageReader {
         inputTokens: row.inputTokens ?? 0,
         outputTokens: row.outputTokens ?? 0,
         estimatedListPriceUsd: row.costUsd ?? "0.000000",
-        createdAt: iso(row.createdAt),
+        createdAt: row.createdAt.toISOString(),
       }));
     },
   };

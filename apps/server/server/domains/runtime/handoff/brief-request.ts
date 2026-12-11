@@ -129,7 +129,6 @@ export async function generateHandoffBrief(
     changedDocuments,
     requestInHand,
     funding,
-    ...(funding === "flow_sponsored" ? { forceCheapModel: true } : {}),
     knownTooLarge: previousAttemptRejectedAsTooLarge(
       await deps.repos.turns.listByThread(destination.id),
       seed.id,

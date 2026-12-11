@@ -5,6 +5,9 @@ import { AlertTriangle } from "lucide-react";
 
 type WarmSetup = NonNullable<ThreadSwapPreview["previousWarmSetup"]>;
 
+const PRIMARY_ACTION_CLASS =
+  "inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+
 export function isSwapBannerVisible(preview: ThreadSwapPreview | null): boolean {
   if (!preview) return false;
   if (preview.contextDegradation !== "none") return true;
@@ -84,20 +87,12 @@ export function AdaptiveSwapBanner({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {showRevert && prev && onRevert ? (
-          <button
-            type="button"
-            className="inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            onClick={() => onRevert(prev)}
-          >
+          <button type="button" className={PRIMARY_ACTION_CLASS} onClick={() => onRevert(prev)}>
             {revertLabel(prev, currentAgentSlug, currentModelId)}
           </button>
         ) : null}
         {showOpenAiAccounts && onOpenAiAccounts ? (
-          <button
-            type="button"
-            className="inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            onClick={onOpenAiAccounts}
-          >
+          <button type="button" className={PRIMARY_ACTION_CLASS} onClick={onOpenAiAccounts}>
             <Trans>Open AI accounts</Trans>
           </button>
         ) : null}
@@ -107,7 +102,7 @@ export function AdaptiveSwapBanner({
             className={
               hasPrimaryAction
                 ? "inline-flex h-6 items-center justify-center rounded-md px-2 text-[11.5px] font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                : "inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                : PRIMARY_ACTION_CLASS
             }
             onClick={onStartNewChat}
           >

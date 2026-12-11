@@ -55,40 +55,30 @@ export function useAnthropicProvider() {
   return { ...query, account, isApiKeyActive };
 }
 
-export function useSaveProviderApiKey(provider: AiProviderId = "anthropic") {
+function useProviderMutation<TVariables>(
+  mutationFn: (variables: TVariables) => Promise<ProviderAccountView>,
+) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
-    mutationFn: (apiKey: string) => saveProviderApiKey(provider, { apiKey }),
+    mutationFn,
     onSuccess: (next) => {
       upsertProvider(queryClient, accountId, next);
       invalidateProviderDependents(queryClient, accountId);
     },
   });
+}
+
+export function useSaveProviderApiKey(provider: AiProviderId = "anthropic") {
+  return useProviderMutation((apiKey: string) => saveProviderApiKey(provider, { apiKey }));
 }
 
 export function useCheckProviderApiKey(provider: AiProviderId = "anthropic") {
-  const queryClient = useQueryClient();
-  const accountId = useAccountId();
-  return useMutation({
-    mutationFn: () => checkProviderApiKey(provider),
-    onSuccess: (next) => {
-      upsertProvider(queryClient, accountId, next);
-      invalidateProviderDependents(queryClient, accountId);
-    },
-  });
+  return useProviderMutation<void>(() => checkProviderApiKey(provider));
 }
 
 export function useRemoveProviderApiKey(provider: AiProviderId = "anthropic") {
-  const queryClient = useQueryClient();
-  const accountId = useAccountId();
-  return useMutation({
-    mutationFn: () => removeProviderApiKey(provider),
-    onSuccess: (next) => {
-      upsertProvider(queryClient, accountId, next);
-      invalidateProviderDependents(queryClient, accountId);
-    },
-  });
+  return useProviderMutation<void>(() => removeProviderApiKey(provider));
 }
 
 export function useSetProviderRouting(provider: AiProviderId = "anthropic") {

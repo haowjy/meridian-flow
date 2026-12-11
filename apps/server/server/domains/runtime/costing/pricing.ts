@@ -233,24 +233,10 @@ export function byoModelCost(input: {
 }): ComputedModelCost {
   assertValidUsage(input.usage);
 
-  if (input.meteringStatus === "missing_usage") {
-    return {
-      costUsd: "0.000000",
-      millicredits: "0",
-      priceSource: "unknown",
-      pricingSnapshot: {
-        billing: "byo",
-        authMode: input.authMode,
-        provider: input.provider,
-        model: input.model,
-        estimatedListPriceUsd: "0.000000",
-        source: "unknown",
-        usageMeteringStatus: "missing_usage",
-      },
-    };
-  }
-
-  const rate = input.rateSource.findRate(input.provider, input.model);
+  const rate =
+    input.meteringStatus === "missing_usage"
+      ? undefined
+      : input.rateSource.findRate(input.provider, input.model);
   const providerSchedule = rate?.providerCost;
   if (!rate || !providerSchedule) {
     return {
@@ -264,6 +250,9 @@ export function byoModelCost(input: {
         model: input.model,
         estimatedListPriceUsd: "0.000000",
         source: "unknown",
+        ...(input.meteringStatus === "missing_usage"
+          ? { usageMeteringStatus: "missing_usage" }
+          : {}),
       },
     };
   }

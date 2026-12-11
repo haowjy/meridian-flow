@@ -368,14 +368,10 @@ function ApiKeyStatus({ apiKey, checking }: { apiKey: ProviderApiKeyView; checki
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>{apiKey.statusReason ?? t`Anthropic rejected this key.`}</span>
         </p>
-      ) : apiKey.status === "error" ? (
+      ) : (
         <p className="flex items-start gap-1.5 text-xs text-warning-ink">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span>{apiKey.statusReason ?? t`Couldn't reach Anthropic to check this key.`}</span>
-        </p>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          <Trans>Not checked yet</Trans>
         </p>
       )}
     </div>

@@ -150,9 +150,9 @@ export function createConversationSummarizer(
         const cheapModel = listedModels.find((model) => model.id === config.model);
         const threadModel = modelInfo(gateway, input.requestInHand.model);
         if (!threadModel) throw new Error("Summary thread model is unavailable");
-        const forceCheap = Boolean(input.forceCheapModel || input.funding === "flow_sponsored");
+        const isFlowSponsored = input.funding === "flow_sponsored";
         const prediction: PrefixCacheState =
-          input.knownTooLarge || forceCheap
+          input.knownTooLarge || isFlowSponsored
             ? { state: "cold", reason: "summary_transcript" }
             : await deps.prefixCacheStateFor({
                 threadId: input.source.threadId,
@@ -280,7 +280,7 @@ export function createConversationSummarizer(
           });
 
         const branchRequest = input.requestInHand;
-        if (!forceCheap && prediction.state === "warm") {
+        if (!isFlowSponsored && prediction.state === "warm") {
           summarizer.path = "branch";
           summarizer.segments = 1;
           const cutoffTurn = input.source.throughTurnId
@@ -353,7 +353,7 @@ export function createConversationSummarizer(
         summarizer.segments = 0;
         const prompt = promptFor();
         let selectedCheap = cheapModel;
-        if (input.funding === "flow_sponsored") {
+        if (isFlowSponsored) {
           const isUsableNonAnthropic = (
             candidate: typeof cheapModel,
           ): candidate is NonNullable<typeof cheapModel> =>
@@ -371,11 +371,6 @@ export function createConversationSummarizer(
               "No non-Anthropic summarizer model is available",
             );
           }
-        } else if (forceCheap && !selectedCheap) {
-          throw new SummaryRejection(
-            "provider_error",
-            "Compaction summarizer model is unavailable",
-          );
         }
         const model = selectedCheap ?? threadModel;
         const policy = deps.compactionPolicyFor(model.id);

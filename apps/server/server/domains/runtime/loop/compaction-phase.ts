@@ -95,7 +95,6 @@ export async function executeCompaction({
             changedDocuments: changed,
             requestInHand: decision.requestInHand,
             funding: summaryFunding,
-            ...(summaryFunding === "flow_sponsored" ? { forceCheapModel: true } : {}),
             knownTooLarge:
               decision.knownTooLarge ??
               previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id, "compaction"),
