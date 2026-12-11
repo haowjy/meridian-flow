@@ -1,9 +1,7 @@
 import type {
-  ChatStateKind,
   ProjectChatFeedPage,
   ProjectChatHelper,
   ProjectChatItem,
-  ProjectChatSummary,
   ThreadListItem,
 } from "@meridian/contracts/protocol";
 import {
@@ -200,65 +198,4 @@ export function removeChatRow(client: QueryClient, projectId: string, threadId: 
     threadListItem: () => null,
     projectChatItem: () => null,
   });
-}
-
-const SUMMARY_RANK: Record<ChatStateKind, number> = {
-  needs_you: 0,
-  working: 1,
-  your_turn: 2,
-};
-
-export function canPatchChangeSummary(
-  cached: ProjectChatSummary | undefined,
-  prevState: ChatStateKind | undefined,
-  nextState: ChatStateKind,
-): boolean {
-  if (!cached || !cached.hasChats) return true;
-  if (nextState === cached.state) return false;
-  if (SUMMARY_RANK[nextState] < SUMMARY_RANK[cached.state]) return true;
-  if (prevState !== undefined && SUMMARY_RANK[prevState] > SUMMARY_RANK[cached.state]) {
-    return false;
-  }
-  return true;
-}
-
-export function readCachedChatState(
-  client: QueryClient,
-  projectId: string,
-  threadId: string,
-): ChatStateKind | undefined {
-  for (const query of client
-    .getQueryCache()
-    .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
-    const data = query.state.data as ChatFeedData | undefined;
-    if (!data) continue;
-    for (const page of data.pages) {
-      for (const item of page.items) {
-        if (item.id === threadId) return item.chatState.state;
-        const helper = item.runningHelpers?.find((candidate) => candidate.id === threadId);
-        if (helper) {
-          return helper.chatState.state === "needs_you" ? "needs_you" : "working";
-        }
-      }
-    }
-  }
-  const threads = client.getQueryData<ThreadListItem[] | null>(projectQueryKeys.threads(projectId));
-  return threads?.find((item) => item.id === threadId)?.chatState.state;
-}
-
-export function feedContainsThread(data: ChatFeedData | undefined, threadId: string): boolean {
-  if (!data) return false;
-  return data.pages.some((page) => page.items.some((item) => item.id === threadId));
-}
-
-export function searchFilterMatchesTitle(
-  queryKey: readonly unknown[],
-  title: string | null,
-): boolean {
-  const candidate = queryKey[3];
-  if (!candidate || typeof candidate !== "object") return true;
-  const search = (candidate as { search?: string | null }).search;
-  if (!search) return true;
-  if (!title) return false;
-  return title.toLowerCase().includes(search.toLowerCase());
 }

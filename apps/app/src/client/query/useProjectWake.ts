@@ -1,19 +1,13 @@
-import type { ChatStateKind, ProjectChatSummary } from "@meridian/contracts/protocol";
 import { type Query, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
 import {
-  type ChatFeedData,
-  canPatchChangeSummary,
-  feedContainsThread,
   filterMatchesWork,
   patchChatRow,
   patchRunningHelper,
-  readCachedChatState,
   readWorkFilter,
-  searchFilterMatchesTitle,
 } from "./chat-projections";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
@@ -32,59 +26,34 @@ export function useProjectWake(projectId: string): void {
     // A read someone else started may predate the hint's commit, so each refresh cancels and
     // restarts it.
     let active = true;
-    const WAKE_COALESCE_MS = 150;
-    const lastKnownState = new Map<string, ChatStateKind>();
-    const offPageThreads = new Map<string, { dataUpdatedAt: number; threads: Set<string> }>();
-    const pendingTimers = new Map<string, ReturnType<typeof setTimeout>>();
-    const pendingFeedThreads = new Map<string, Set<string>>();
-    const queryFlights = new Map<string, (query: Query) => void>();
-
-    const scheduleCoalescedRefresh = (
-      query: Query,
-      afterRefresh?: (latest: Query | undefined) => void,
-    ) => {
-      const hash = query.queryHash;
-      let flight = queryFlights.get(hash);
-      if (!flight) {
-        flight = singleFlight<Query>(async (requests) => {
-          if (!active) return;
-          const target = requests[requests.length - 1];
-          if (!target) return;
-          await queryClient.invalidateQueries({
-            queryKey: target.queryKey,
-            exact: true,
-            refetchType: "active",
-          });
-          if (!active) return;
-          afterRefresh?.(queryClient.getQueryCache().get(hash));
-        });
-        queryFlights.set(hash, flight);
-      }
-      if (pendingTimers.has(hash)) return;
-      const run = flight;
-      pendingTimers.set(
-        hash,
-        setTimeout(() => {
-          pendingTimers.delete(hash);
-          if (!active) return;
-          const current = queryClient.getQueryCache().get(hash);
-          if (!current) return;
-          if (!current.isActive()) {
-            void queryClient.invalidateQueries({
-              queryKey: current.queryKey,
-              exact: true,
-              refetchType: "none",
-            });
-            return;
-          }
-          run(current);
-        }, WAKE_COALESCE_MS),
+    const pendingChatReads = new Set<Query>();
+    let chatWakeTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshChatQueries = singleFlight<readonly Query[]>(async (batches) => {
+      if (!active) return;
+      await Promise.all(
+        [...new Set(batches.flat())].map((query) =>
+          invalidateAfterWrite(queryClient, { queryKey: query.queryKey, exact: true }),
+        ),
       );
+    });
+    const scheduleChatRefresh = (query: Query) => {
+      void queryClient.invalidateQueries({
+        queryKey: query.queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+      if (!query.isActive()) return;
+      pendingChatReads.add(query);
+      chatWakeTimer ??= setTimeout(() => {
+        chatWakeTimer = undefined;
+        const reads = [...pendingChatReads];
+        pendingChatReads.clear();
+        refreshChatQueries(reads);
+      }, 150);
     };
 
     const refreshChats = singleFlight(async () => {
       if (!active) return;
-      offPageThreads.clear();
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: projectQueryKeys.threads(projectId),
@@ -94,26 +63,13 @@ export function useProjectWake(projectId: string): void {
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatSummary(projectId) }),
       ]);
     });
-    const invalidateMatchingSummaries = (
-      patchWorkId: string | null | undefined,
-      prevState: ChatStateKind | undefined,
-      nextState: ChatStateKind,
-    ) => {
+    const refreshMatchingSummaries = (patchWorkId: string | null | undefined) => {
       for (const query of queryClient
         .getQueryCache()
         .findAll({ queryKey: projectQueryKeys.chatSummary(projectId) })) {
-        if (!filterMatchesWork(readWorkFilter(query.queryKey), patchWorkId)) continue;
-        const cached = query.state.data as ProjectChatSummary | undefined;
-        if (!canPatchChangeSummary(cached, prevState, nextState)) continue;
-        if (!query.isActive()) {
-          void queryClient.invalidateQueries({
-            queryKey: query.queryKey,
-            exact: true,
-            refetchType: "none",
-          });
-          continue;
+        if (filterMatchesWork(readWorkFilter(query.queryKey), patchWorkId)) {
+          scheduleChatRefresh(query);
         }
-        scheduleCoalescedRefresh(query);
       }
     };
     const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
@@ -139,17 +95,7 @@ export function useProjectWake(projectId: string): void {
           !hint.removedChatIds?.length
         ) {
           const patch = hint.threadPatch;
-          const prevState =
-            lastKnownState.get(patch.threadId) ??
-            readCachedChatState(queryClient, projectId, patch.threadId);
           if (patch.kind === "subagent" && patch.parentThreadId) {
-            const nextSummaryState: ChatStateKind =
-              patch.spawnStatus === "running"
-                ? patch.chatState.state === "needs_you"
-                  ? "needs_you"
-                  : "working"
-                : "your_turn";
-            lastKnownState.set(patch.threadId, nextSummaryState);
             patchRunningHelper(
               queryClient,
               projectId,
@@ -166,11 +112,9 @@ export function useProjectWake(projectId: string): void {
                   }
                 : null,
             );
-            invalidateMatchingSummaries(patch.workId, prevState, nextSummaryState);
+            refreshMatchingSummaries(patch.workId);
             return;
           }
-          const nextSummaryState = patch.chatState.state;
-          lastKnownState.set(patch.threadId, nextSummaryState);
           const { matchedFeedHashes, threadsMatched } = patchChatRow(
             queryClient,
             projectId,
@@ -192,58 +136,13 @@ export function useProjectWake(projectId: string): void {
               }),
             },
           );
-          invalidateMatchingSummaries(patch.workId, prevState, nextSummaryState);
+          refreshMatchingSummaries(patch.workId);
           for (const query of queryClient
             .getQueryCache()
             .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
             if (matchedFeedHashes.has(query.queryHash)) continue;
             if (!filterMatchesWork(readWorkFilter(query.queryKey), patch.workId)) continue;
-            if (!searchFilterMatchesTitle(query.queryKey, patch.title)) continue;
-            if (!query.isActive()) {
-              void queryClient.invalidateQueries({
-                queryKey: query.queryKey,
-                exact: true,
-                refetchType: "none",
-              });
-              continue;
-            }
-            const knownOffPage = offPageThreads.get(query.queryHash);
-            if (knownOffPage) {
-              if (knownOffPage.dataUpdatedAt !== query.state.dataUpdatedAt) {
-                offPageThreads.delete(query.queryHash);
-              } else if (knownOffPage.threads.has(patch.threadId)) {
-                continue;
-              }
-            }
-            let tracked = pendingFeedThreads.get(query.queryHash);
-            if (!tracked) {
-              tracked = new Set();
-              pendingFeedThreads.set(query.queryHash, tracked);
-            }
-            tracked.add(patch.threadId);
-            scheduleCoalescedRefresh(query, (latest) => {
-              const checked = pendingFeedThreads.get(query.queryHash);
-              pendingFeedThreads.delete(query.queryHash);
-              if (!latest || !checked) return;
-              const data = latest.state.data as ChatFeedData | undefined;
-              const existing = offPageThreads.get(query.queryHash);
-              const threads =
-                existing && existing.dataUpdatedAt === latest.state.dataUpdatedAt
-                  ? existing.threads
-                  : new Set<string>();
-              for (const id of checked) {
-                if (feedContainsThread(data, id)) threads.delete(id);
-                else threads.add(id);
-              }
-              if (threads.size > 0) {
-                offPageThreads.set(query.queryHash, {
-                  dataUpdatedAt: latest.state.dataUpdatedAt,
-                  threads,
-                });
-              } else {
-                offPageThreads.delete(query.queryHash);
-              }
-            });
+            scheduleChatRefresh(query);
           }
           if (!threadsMatched) {
             void queryClient.invalidateQueries({
@@ -282,9 +181,8 @@ export function useProjectWake(projectId: string): void {
     });
     return () => {
       active = false;
-      for (const timer of pendingTimers.values()) clearTimeout(timer);
-      pendingTimers.clear();
-      pendingFeedThreads.clear();
+      clearTimeout(chatWakeTimer);
+      pendingChatReads.clear();
       unsubscribe();
     };
   }, [projectId, queryClient, transport, accountId]);
