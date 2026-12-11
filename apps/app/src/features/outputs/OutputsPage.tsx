@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { OutputAccess } from "@meridian/contracts/outputs";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Globe, Plus } from "lucide-react";
+import { ArrowLeft, Globe, Link2, Lock, type LucideIcon, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useOutputs } from "@/client/query/useOutputs";
 import { useProjectListStatus } from "@/client/query/useProjectList";
@@ -15,6 +16,17 @@ import { cn } from "@/lib/utils";
 import { CreateOutputDialog } from "./CreateOutputDialog";
 import { OutputDetailPane, type OutputDetailTab } from "./OutputDetailPane";
 import { outputKindShortLabel } from "./output-labels";
+
+function accessIcon(access: OutputAccess): LucideIcon {
+  switch (access) {
+    case "public":
+      return Globe;
+    case "unlisted":
+      return Link2;
+    case "invite-only":
+      return Lock;
+  }
+}
 
 export function OutputsPage({ projectId }: { projectId: string }) {
   const { projects } = useProjectListStatus();
@@ -131,7 +143,7 @@ export function OutputsPage({ projectId }: { projectId: string }) {
                 {outputs.map((item) => (
                   <ListRow
                     key={item.id}
-                    icon={Globe}
+                    icon={accessIcon(item.access)}
                     title={item.title}
                     meta={outputKindShortLabel(item.kind)}
                     current={item.id === selectedId ? "page" : false}
