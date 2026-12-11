@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
 import { NotePopoutHost } from "../note-popout/NotePopoutHost";
-import { NotePopoutProvider } from "../note-popout/note-popout-context";
+import { NotePopoutProvider, useOptionalNotePopout } from "../note-popout/note-popout-context";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
 import { SideHistoryButtons, TabHistoryButtons } from "../shell/TabHistoryButtons";
@@ -168,7 +168,8 @@ function DesktopDocumentFrame({
   popout = false,
 }: DocumentHostProps & { onScreen: boolean }) {
   const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
-  const hostNotePopout = place === "main" && !popout;
+  const ancestorNotePopout = useOptionalNotePopout();
+  const hostNotePopout = place === "main" && !popout && !ancestorNotePopout;
   const content = (
     <div
       className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"

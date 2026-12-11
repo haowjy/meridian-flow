@@ -14,6 +14,7 @@ import {
   dropdownRowVariants,
 } from "./dropdown-presentation";
 import { withRowNote } from "./marks";
+import { usePortalContainer } from "./portal-container";
 
 type Noted = { note?: React.ReactNode };
 
@@ -22,9 +23,17 @@ function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrim
 }
 
 function DropdownMenuPortal({
+  container,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
-  return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />;
+  const portalContainer = usePortalContainer();
+  return (
+    <DropdownMenuPrimitive.Portal
+      data-slot="dropdown-menu-portal"
+      container={container ?? portalContainer}
+      {...props}
+    />
+  );
 }
 
 function DropdownMenuTrigger({
@@ -39,8 +48,9 @@ function DropdownMenuContent({
   onPointerUpCapture,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
+  const portalContainer = usePortalContainer();
   return (
-    <DropdownMenuPrimitive.Portal>
+    <DropdownMenuPrimitive.Portal container={portalContainer}>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}

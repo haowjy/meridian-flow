@@ -172,6 +172,16 @@ export function NotePopoutProvider({
   return <NotePopoutContext.Provider value={value}>{children}</NotePopoutContext.Provider>;
 }
 
+export function NotePopoutExternalProvider({
+  value,
+  children,
+}: {
+  value: NotePopoutContextValue;
+  children: ReactNode;
+}) {
+  return <NotePopoutContext.Provider value={value}>{children}</NotePopoutContext.Provider>;
+}
+
 export function useOptionalNotePopout(): NotePopoutContextValue | null {
   return useContext(NotePopoutContext);
 }

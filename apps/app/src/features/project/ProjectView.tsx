@@ -31,7 +31,7 @@ import { recentAddressFromTab } from "./context/recent-opening";
 import type { AddressedDocument } from "./context/route-document-owner";
 import { DragHint } from "./context/tree-drop/drag-hint";
 import { WindowDropGuard } from "./context/tree-drop/WindowDropGuard";
-import { DesktopProject } from "./DesktopProject";
+import { DockviewDesktopProject } from "./dockview/DockviewDesktopProject";
 import { useProjectSurfacePrefsStore } from "./layout";
 import { MobileProject } from "./mobile/MobileProject";
 import { ReviewLaunchProvider } from "./review-launch";
@@ -367,7 +367,11 @@ function HydratedReviewControllers({
       <MainReviewAddressContext.Provider value={main ? mainAddress : null}>
         <LiveTabsProvider projectId={props.projectId}>
           <TreeVersionProvider projectId={props.projectId}>
-            {usePhone ? <MobileProject {...scopedProps} /> : <DesktopProject {...scopedProps} />}
+            {usePhone ? (
+              <MobileProject {...scopedProps} />
+            ) : (
+              <DockviewDesktopProject {...scopedProps} />
+            )}
           </TreeVersionProvider>
         </LiveTabsProvider>
       </MainReviewAddressContext.Provider>

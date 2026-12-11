@@ -3,6 +3,7 @@
 @import "@meridian/design-tokens/themes.css";
 @import "tw-animate-css";
 @import "../components/app/link-chip/link-chip.css";
+@import "../features/project/dockview/dockview-theme.css";
 @import "./document.css";
 
 @custom-variant dark (&:is([data-ui-theme="dark"] *));

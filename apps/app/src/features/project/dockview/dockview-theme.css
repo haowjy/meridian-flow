@@ -1,0 +1,123 @@
+@import "dockview-react/dist/styles/dockview.css";
+
+.dockview-theme-meridian {
+  --dv-paneview-header-border-color: var(--color-border-subtle);
+  --dv-tabs-and-actions-container-background-color: color-mix(
+    in oklab,
+    var(--color-chrome) 65%,
+    var(--color-card)
+  );
+  --dv-tabs-and-actions-container-height: 36px;
+  --dv-tabs-and-actions-container-font-size: var(--text-xs);
+  --dv-group-view-background-color: var(--color-card);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--color-card);
+  --dv-activegroup-visiblepanel-tab-color: var(--color-foreground);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-hiddenpanel-tab-color: var(--color-muted-foreground);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--color-card);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--color-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--color-muted-foreground);
+  --dv-tab-divider-color: transparent;
+  --dv-separator-border: transparent;
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: var(--color-primary);
+  --dv-drag-over-background-color: color-mix(in oklab, var(--color-primary) 12%, transparent);
+  --dv-drag-over-border-color: var(--color-primary);
+  --dv-drag-over-border: 2px solid var(--color-primary);
+  --dv-floating-box-shadow: var(--shadow-float);
+  --dv-floating-group-border: 1px solid var(--color-border);
+  --dv-border-radius: var(--radius-lg);
+  --dv-tab-border-radius: var(--radius-md);
+  --dv-icon-hover-background-color: var(--color-ink-fill);
+  --dv-scrollbar-background-color: color-mix(in oklab, var(--color-foreground) 15%, transparent);
+  --dv-overlay-z-index: 40;
+}
+
+.dockview-theme-meridian .dv-dockview {
+  background: var(--color-chrome);
+}
+
+.dockview-theme-meridian .dv-groupview {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-card);
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 120ms ease;
+}
+
+.dockview-theme-meridian .dv-groupview.dv-active-group {
+  border-color: var(--color-primary);
+}
+
+.dockview-theme-meridian .dv-resize-container {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+
+.dockview-theme-meridian .dv-resize-container > .dv-groupview {
+  border-color: var(--color-border);
+}
+
+.dockview-theme-meridian .dv-resize-container > .dv-groupview.dv-active-group {
+  border-color: var(--color-primary);
+}
+
+.dockview-theme-meridian .dv-tabs-and-actions-container {
+  background: var(--dv-tabs-and-actions-container-background-color);
+  border-bottom: 1px solid var(--color-border-subtle);
+  padding-inline: 6px;
+  gap: 2px;
+}
+
+.dockview-theme-meridian .dv-tabs-container {
+  gap: 2px;
+  align-items: flex-end;
+}
+
+.dockview-theme-meridian .dv-tab {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  margin-top: 4px;
+  height: calc(100% - 4px);
+  padding: 0;
+  border: 1px solid transparent;
+  border-bottom: none;
+  background: transparent;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+.dockview-theme-meridian .dv-tab:hover:not(.dv-active-tab) {
+  background: var(--color-ink-fill);
+  color: var(--color-foreground);
+}
+
+.dockview-theme-meridian .dv-tab.dv-active-tab {
+  background: var(--color-card);
+  border-color: var(--color-border-subtle);
+  margin-bottom: -1px;
+  height: calc(100% - 3px);
+  position: relative;
+  z-index: 1;
+}
+
+.dockview-theme-meridian .dv-content-container {
+  background: var(--color-card);
+}
+
+.dockview-theme-meridian .dv-right-actions-container {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+}
+
+.dockview-theme-meridian .dv-sash {
+  border-radius: var(--radius-sm);
+}
+
+.dockview-theme-meridian .dv-watermark {
+  background: var(--color-chrome);
+}

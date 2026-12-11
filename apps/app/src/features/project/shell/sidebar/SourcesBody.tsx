@@ -1,5 +1,9 @@
 import { t } from "@lingui/core/macro";
-import { PERSONAL_SPACE_ALIAS, UNFILED_ROOT } from "@meridian/contracts/address";
+import {
+  classifyDocumentKind,
+  PERSONAL_SPACE_ALIAS,
+  UNFILED_ROOT,
+} from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
@@ -62,6 +66,7 @@ import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
 import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
+import { useOptionalNotePopout } from "../../note-popout/note-popout-context";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
 import { useShellTreeVersion } from "../../tree-version";
@@ -624,8 +629,14 @@ export function SourcesBody({
   useFocusSuccession(body, true, (container) => container);
   const { openDraftFile } = useItemLauncher();
   const openDocument = useOpenProjectDocument(projectId);
+  const notePopout = useOptionalNotePopout();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
+      if (notePopout && classifyDocumentKind(file.path) === "note") {
+        notePopout.openNote({ documentId: file.documentId, title: file.name });
+        onPicked?.();
+        return;
+      }
       const draft = scheme === "space" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (draft && shell) {
         openDraftFile(draft, shell.draftId);
@@ -642,7 +653,7 @@ export function SourcesBody({
         if (result.kind === "committed") onPicked?.();
       });
     },
-    [drafting, shell, editorWorkId, openDocument, openDraftFile, onPicked],
+    [drafting, shell, editorWorkId, notePopout, openDocument, openDraftFile, onPicked],
   );
   const { canEditSpace } = useSpaceRole(projectId);
   const ended = version.ended !== undefined;

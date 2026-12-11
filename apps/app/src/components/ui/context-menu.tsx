@@ -11,6 +11,7 @@ import {
   dropdownRowVariants,
 } from "./dropdown-presentation";
 import { withRowNote } from "./marks";
+import { usePortalContainer } from "./portal-container";
 
 export const ContextMenu = Primitive.Root;
 export const ContextMenuSub = Primitive.Sub;
@@ -47,8 +48,9 @@ export function ContextMenuContent({
   onPointerUpCapture,
   ...props
 }: ComponentProps<typeof Primitive.Content>) {
+  const portalContainer = usePortalContainer();
   return (
-    <Primitive.Portal>
+    <Primitive.Portal container={portalContainer}>
       <Primitive.Content
         {...props}
         onPointerUpCapture={(event) => {
@@ -113,8 +115,9 @@ export function ContextMenuSubTrigger({
 }
 
 export function ContextMenuSubContent(props: ComponentProps<typeof Primitive.SubContent>) {
+  const portalContainer = usePortalContainer();
   return (
-    <Primitive.Portal>
+    <Primitive.Portal container={portalContainer}>
       <Primitive.SubContent
         {...props}
         className={cn(

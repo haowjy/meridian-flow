@@ -6,6 +6,7 @@ import { createContext, useContext } from "react";
 
 import { lastInputWasKeyboard } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
+import { usePortalContainer } from "./portal-container";
 
 function TooltipProvider({
   delayDuration = 0,
@@ -74,8 +75,9 @@ function TooltipContent({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   const hoverable = useContext(HoverableContext);
+  const portalContainer = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal>
+    <TooltipPrimitive.Portal container={portalContainer}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
