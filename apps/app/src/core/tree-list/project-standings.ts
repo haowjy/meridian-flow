@@ -1,4 +1,3 @@
-import type { TreeListRef } from "@meridian/contracts/protocol";
 import {
   type DocumentStanding,
   listIsReadable,
@@ -18,6 +17,8 @@ type Watched = {
 };
 
 const WAITING: DocumentStanding = { kind: "waiting" };
+
+export type KnownStanding = Exclude<DocumentStanding, { kind: "waiting" }>;
 
 export class ProjectStandings {
   private readonly projects = new Map<string, Watched>();
@@ -93,6 +94,30 @@ export class ProjectStandings {
     });
   }
 
+  whenKnown(
+    projectId: string,
+    documentId: string,
+    { draftId, signal }: { draftId?: string; signal?: AbortSignal } = {},
+  ): Promise<KnownStanding> {
+    return new Promise((resolve, reject) => {
+      let stop = () => {};
+      const check = () => {
+        if (signal?.aborted) {
+          stop();
+          reject(signal.reason);
+          return;
+        }
+        const answer = this.standing(projectId, documentId, draftId);
+        if (answer.kind === "waiting") return;
+        stop();
+        resolve(answer);
+      };
+      stop = this.watch(projectId, check);
+      signal?.addEventListener("abort", check, { once: true });
+      check();
+    });
+  }
+
   standing(projectId: string, documentId: string, draftId?: string): DocumentStanding {
     const watched = this.projects.get(projectId);
     if (!watched) return WAITING;
@@ -110,10 +135,9 @@ export class ProjectStandings {
       if (answer.kind === "not-in-list") {
         let waiting = false;
         for (const session of this.lists.scratchSessions()) {
-          const placed = standingIn(
-            { snapshot: session.getSnapshot(), projection: session.replay() },
-            documentId,
-          );
+          const snapshot = session.getSnapshot();
+          if (snapshot.status === "denied") continue;
+          const placed = standingIn({ snapshot, projection: session.replay() }, documentId);
           if (placed.kind === "waiting") {
             waiting = true;
             continue;
@@ -127,58 +151,6 @@ export class ProjectStandings {
       if (!draftId) watched.answers.set(documentId, answer);
     }
     return answer;
-  }
-
-  async standingInList(
-    list: TreeListRef,
-    documentId: string,
-    draftId?: string,
-    signal?: AbortSignal,
-  ): Promise<DocumentStanding> {
-    if (signal?.aborted) throw signal.reason;
-    const handle = this.lists.acquire(list);
-    try {
-      const read = (): DocumentStanding => {
-        const session = handle.session;
-        if (!session) return WAITING;
-        const snapshot = session.getSnapshot();
-        if (snapshot.status === "denied") return { kind: "not-in-list" };
-        return standingIn(
-          {
-            snapshot,
-            projection: session.replay(),
-            replayDraft: (id: string) => session.replay({ draft: id }),
-          },
-          documentId,
-          draftId,
-        );
-      };
-      const immediate = read();
-      if (immediate.kind !== "waiting") return immediate;
-      return await new Promise<DocumentStanding>((resolve, reject) => {
-        let stop = () => {};
-        const finish = (answer?: DocumentStanding) => {
-          stop();
-          signal?.removeEventListener("abort", onAbort);
-          if (answer) resolve(answer);
-          else reject(signal?.reason);
-        };
-        const onAbort = () => finish();
-        const check = () => {
-          if (signal?.aborted) {
-            finish();
-            return;
-          }
-          const next = read();
-          if (next.kind !== "waiting") finish(next);
-        };
-        stop = handle.subscribe(check);
-        signal?.addEventListener("abort", onAbort, { once: true });
-        check();
-      });
-    } finally {
-      handle.release();
-    }
   }
 
   inProjectList(projectId: string, documentId: string): boolean {

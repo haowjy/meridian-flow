@@ -1,6 +1,6 @@
-import { loroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
+import { loroRoomName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import type { ProjectStandings } from "@/core/tree-list/project-standings";
+import type { KnownStanding, ProjectStandings } from "@/core/tree-list/project-standings";
 import type { DocumentSession } from "./document-session";
 import type {
   DocumentSessionLease,
@@ -36,7 +36,6 @@ export type ProjectDocumentLiveOpenRequest = {
   documentId: DocumentId;
   trashed?: true;
   draftId?: string;
-  list?: TreeListRef;
   signal?: AbortSignal;
 };
 
@@ -47,47 +46,23 @@ export class ProjectDocumentLiveOpener {
         DocumentSessionRegistryPort,
         "admit" | "retain" | "get" | "release" | "restartUnavailableRoom" | "observeReplacement"
       >;
-      standings: Pick<ProjectStandings, "standing" | "whenReadable"> & {
-        watch?: ProjectStandings["watch"];
-        standingInList?: ProjectStandings["standingInList"];
-      };
+      standings: Pick<ProjectStandings, "whenKnown">;
       epochSignal: AbortSignal;
     },
   ) {}
 
   async open(input: ProjectDocumentLiveOpenRequest): Promise<ProjectDocumentLiveOpenResult> {
-    const { projectId, documentId, draftId, list, signal } = input;
+    const { projectId, documentId, draftId, signal } = input;
     const cancelled = () => signal?.aborted || this.dependencies.epochSignal.aborted;
     if (cancelled()) return { kind: "cancelled" };
-    let standing: ReturnType<ProjectStandings["standing"]>;
-    if (list && this.dependencies.standings.standingInList) {
-      try {
-        standing = await this.dependencies.standings.standingInList(
-          list,
-          documentId,
-          draftId,
-          signal,
-        );
-      } catch {
-        return cancelled() ? { kind: "cancelled" } : { kind: "unavailable", reason: "failed" };
-      }
-    } else {
-      // Hold a watch across the check so opening a document in a mounted Space doesn't drop its
-      // ProjectStandings entry between whenReadable() and standing().
-      const stopWatching = this.dependencies.standings.watch?.(projectId, () => undefined);
-      try {
-        standing = this.dependencies.standings.standing(projectId, documentId, draftId);
-        if (standing.kind === "waiting") {
-          try {
-            await this.dependencies.standings.whenReadable(projectId, signal);
-          } catch {
-            return cancelled() ? { kind: "cancelled" } : { kind: "unavailable", reason: "failed" };
-          }
-          standing = this.dependencies.standings.standing(projectId, documentId, draftId);
-        }
-      } finally {
-        stopWatching?.();
-      }
+    let standing: KnownStanding;
+    try {
+      standing = await this.dependencies.standings.whenKnown(projectId, documentId, {
+        draftId,
+        signal,
+      });
+    } catch {
+      return cancelled() ? { kind: "cancelled" } : { kind: "unavailable", reason: "failed" };
     }
     if (cancelled()) return { kind: "cancelled" };
     switch (standing.kind) {
@@ -98,7 +73,6 @@ export class ProjectDocumentLiveOpener {
         if (standing.node.kind !== "document") return { kind: "not-editable" };
         break;
       case "not-in-list":
-      case "waiting":
         return { kind: "unavailable", reason: "not-visible" };
       case "in-draft":
       case "in-tree":
