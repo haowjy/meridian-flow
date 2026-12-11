@@ -4,14 +4,18 @@ import { notifyManager, type QueryClient, useQueryClient } from "@tanstack/react
 import { useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { saveAgentPackages, undoAgentSave } from "@/client/api/agents-api";
-import { invalidateAgentReads, latestAgentFiles } from "@/client/query/useAgentFiles";
+import {
+  invalidateAgentReads,
+  latestAgentFiles,
+  runAgentWrite,
+} from "@/client/query/useAgentFiles";
 
 export type PackageRef = { level: AgentsLevel; folder: string };
 
 export type PackageWord =
   | { kind: "saving" }
   | { kind: "answered"; outcome: SaveOutcome }
-  | { kind: "undone"; settled: boolean }
+  | { kind: "undone" }
   | { kind: "unreached" };
 
 type Entry = {
@@ -99,7 +103,7 @@ function heldWord(entry: Entry, status: AgentPackageStatus | undefined): Package
     case "answered":
       return basis === null || unchanged ? word : null;
     case "undone":
-      return !word.settled || (unchanged && status.state !== "saved") ? word : null;
+      return basis === null || (unchanged && status.state !== "saved") ? word : null;
     case "unreached":
       return unchanged ? word : null;
   }
@@ -122,39 +126,47 @@ async function save(
   }
   if (pending.size === 0) return;
   publish();
-  const answered = new Map<string, Entry>();
-  try {
-    const outcomes = await saveAgentPackages(
-      projectId,
-      [...pending.values()].map(({ ref }) => ref),
-    );
-    for (const outcome of outcomes) {
-      const key = keyOf(projectId, outcome);
-      const request = pending.get(key);
-      if (!request || entries.get(key) !== request) continue;
-      const entry: Entry = {
-        ref: outcome,
-        basis: null,
-        word: { kind: "answered", outcome },
-      };
-      answered.set(key, entry);
-      set(projectId, entry);
-    }
-    for (const [key, entry] of pending) if (entries.get(key) === entry) entries.delete(key);
-  } catch {
-    for (const [key, entry] of pending) {
-      if (entries.get(key) === entry) set(projectId, { ...entry, word: { kind: "unreached" } });
-    }
-  }
-  publish();
-  await invalidateAgentReads(queryClient, projectId, accountId);
-  const after = latestAgentFiles(queryClient, projectId)?.packages;
-  await publishWithRead(() => {
-    for (const [key, entry] of answered) {
-      if (entries.get(key) === entry) {
-        set(projectId, { ...entry, basis: signature(statusOf(after, entry.ref)) });
+  await runAgentWrite(projectId, async () => {
+    const answered = new Map<string, Entry>();
+    let reached = false;
+    let changed = false;
+    try {
+      const outcomes = await saveAgentPackages(
+        projectId,
+        [...pending.values()].map(({ ref }) => ref),
+      );
+      reached = true;
+      for (const outcome of outcomes) {
+        if (outcome.outcome !== "unchanged") changed = true;
+        const key = keyOf(projectId, outcome);
+        const request = pending.get(key);
+        if (!request || entries.get(key) !== request) continue;
+        const entry: Entry = {
+          ref: outcome,
+          basis: null,
+          word: { kind: "answered", outcome },
+        };
+        answered.set(key, entry);
+        set(projectId, entry);
+      }
+      for (const [key, entry] of pending) if (entries.get(key) === entry) entries.delete(key);
+    } catch {
+      for (const [key, entry] of pending) {
+        if (entries.get(key) === entry) set(projectId, { ...entry, word: { kind: "unreached" } });
       }
     }
+    publish();
+    if (!reached || changed) {
+      await invalidateAgentReads(queryClient, projectId, accountId, { upstream: false });
+    }
+    const after = latestAgentFiles(queryClient, projectId)?.packages;
+    await publishWithRead(() => {
+      for (const [key, entry] of answered) {
+        if (entries.get(key) === entry) {
+          set(projectId, { ...entry, basis: signature(statusOf(after, entry.ref)) });
+        }
+      }
+    });
   });
 }
 
@@ -175,52 +187,49 @@ async function undo(
     publish();
   };
   mark("pending");
-  try {
-    const { undone } = await undoAgentSave(projectId, ref.level, saveId);
-    if (undone) {
-      set(projectId, { ref, basis: null, word: { kind: "undone", settled: false } });
-    } else if (holds && entries.get(key) === holds) {
-      entries.delete(key);
+  await runAgentWrite(projectId, async () => {
+    try {
+      const { undone } = await undoAgentSave(projectId, ref.level, saveId);
+      if (undone) {
+        set(projectId, { ref, basis: null, word: { kind: "undone" } });
+      } else if (holds && entries.get(key) === holds) {
+        entries.delete(key);
+      }
+      await invalidateAgentReads(queryClient, projectId, accountId, { upstream: false });
+      if (undone && entries.get(key)?.word.kind === "undone") {
+        const after = statusOf(latestAgentFiles(queryClient, projectId)?.packages, ref);
+        await publishWithRead(() =>
+          set(projectId, {
+            ref,
+            basis: signature(after),
+            word: { kind: "undone" },
+          }),
+        );
+      }
+      undoStates.delete(saveId);
+      publish();
+    } catch {
+      mark("failed");
     }
-    await invalidateAgentReads(queryClient, projectId, accountId);
-    if (undone && entries.get(key)?.word.kind === "undone") {
-      const after = statusOf(latestAgentFiles(queryClient, projectId)?.packages, ref);
-      await publishWithRead(() =>
-        set(projectId, {
-          ref,
-          basis: signature(after),
-          word: { kind: "undone", settled: true },
-        }),
-      );
-    }
-    undoStates.delete(saveId);
-    publish();
-  } catch {
-    mark("failed");
-  }
+  });
 }
 
 export function usePackageSaves(projectId: string) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
-  const seen = useSyncExternalStore(
+  useSyncExternalStore(
     subscribe,
     () => revision,
     () => revision,
   );
   return {
-    revision: seen,
     wordOf: (ref: PackageRef, status: AgentPackageStatus | undefined) => {
-      const entry = entries.get(keyOf(projectId, ref));
-      return entry ? heldWord(entry, status) : null;
-    },
-    shows: (ref: PackageRef, status: AgentPackageStatus | undefined) => {
-      const entry = entries.get(keyOf(projectId, ref));
-      return Boolean(
-        (entry && heldWord(entry, status)) ||
-          status?.undoable ||
-          (status && status.state !== "saved"),
-      );
+      const key = keyOf(projectId, ref);
+      const entry = entries.get(key);
+      if (!entry) return null;
+      const word = heldWord(entry, status);
+      if (!word) entries.delete(key);
+      return word;
     },
     save: (statuses: readonly AgentPackageStatus[]) =>
       save(queryClient, accountId, projectId, statuses),

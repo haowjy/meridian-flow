@@ -114,18 +114,16 @@ stateDiagram-v2
   upToDate --> [*]: project change / unmount
   failed --> [*]: project change / unmount
   undone --> [*]: project change / unmount
-  undoFailed --> [*]: project change / unmount
   updating --> failed: fetch or network error
   upToDate --> updating: Update
   failed --> updating: Update (Retry)
+  failed --> undoing: Retry Undo update
   updated --> updating: Update
   updated --> undoing: Undo update
   [*] --> undoing: Undo update (when status.import.undoable after reload)
-  undoing --> undone: server restores previous version (invalidates agent reads)
-  undoing --> undoFailed: baseline unavailable or network error
+  undoing --> undone: server restores previous version and agent reads refresh
+  undoing --> failed: baseline unavailable or network error
   undone --> updating: Update
-  undoFailed --> undoing: Retry Undo update
-  undoFailed --> updating: Update
 ```
 
 - **Undo availability comes from the files query (`status.import.undoable`)**, so the offer

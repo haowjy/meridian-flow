@@ -6,6 +6,7 @@ import type {
 import type {
   AgentSourceSnapshot,
   CompiledAgentDefinition,
+  CompiledPackage,
   PackageDiagnostic,
 } from "../domain/compile-package.js";
 import type { SkillFiles } from "../domain/types.js";
@@ -54,7 +55,7 @@ export interface AgentRevisionStore {
   keepSource(coordinate: string, files: SkillFiles): Promise<string>;
   readSourceByDigest(coordinate: string, digest: string): Promise<AgentSourceSnapshot | undefined>;
   installSource(
-    source: AgentSourceSnapshot,
+    source: AgentSourceSnapshot | CompiledPackage,
     grammarVersion?: string,
   ): Promise<{ packageRevisionId: string; definitions: CatalogRevision[] }>;
   savePackage(
@@ -70,6 +71,7 @@ export interface AgentRevisionStore {
       value: T;
       publish?: {
         packageRevisionId: string | null;
+        contentDigest?: string | null;
         savedBy?: "writer" | "ai";
         undoneSaveId?: string;
       };
@@ -96,10 +98,6 @@ export interface AgentRevisionStore {
   readSource(packageRevisionId: string): Promise<AgentSourceSnapshot | undefined>;
   readRevision(id: string): Promise<AgentRevision | undefined>;
   readCatalogRevision(id: string): Promise<CatalogRevision | undefined>;
-  readPackageCatalogRevisions(
-    packageRevisionId: string,
-    grammarVersion: string,
-  ): Promise<CatalogRevision[]>;
   bindThread(
     threadId: string,
     revisionId: string | null,

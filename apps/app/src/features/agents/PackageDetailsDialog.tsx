@@ -353,7 +353,6 @@ export function PackageDetailsDialog({
                 <UndoUpdate
                   pkg={pkg}
                   pending={updateState?.kind === "undoing"}
-                  failed={updateState?.kind === "undo-failed"}
                   onUndo={() => void updates.undo(pkg)}
                 />
               ) : null}

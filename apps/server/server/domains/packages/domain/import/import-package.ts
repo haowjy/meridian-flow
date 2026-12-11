@@ -17,7 +17,7 @@ import { createFetchBudget } from "../fetch-budget.js";
 import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
-import { baselineReader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
 import { IMPORT_TRANSLATOR } from "./import-files.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
@@ -86,10 +86,11 @@ function writesFor(level: Level, live: LevelFiles, plans: ImportPlan[]) {
 export function createPackageImporter(deps: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
+  baseline: BaselineLoader;
   settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
   preview: Parameters<typeof previewImport>[0];
 }) {
-  const { levelFiles, store, settlePackages } = deps;
+  const { levelFiles, store, baseline: loadBaseline, settlePackages } = deps;
 
   async function planImport(
     fetcher: PackageFetcher,
@@ -119,7 +120,6 @@ export function createPackageImporter(deps: {
         translator: IMPORT_TRANSLATOR,
       },
     };
-    const loadBaseline = baselineReader(store);
     async function plan(
       record: ImportRecord,
       title: string,
@@ -244,14 +244,18 @@ export function createPackageImporter(deps: {
         dependencies: dependencies
           .filter(({ record }) => !live.held.has(record.name))
           .map(({ record, title }) => ({ name: record.name, title })),
-        tree: {
-          repo: tree.repo,
-          used: budget.used(),
-          files: Object.entries(tree.files).map(([path, bytes]) => ({
-            path,
-            bytes: bytes.byteLength,
-          })),
-        },
+        ...(request.includeTree
+          ? {
+              tree: {
+                repo: tree.repo,
+                used: budget.used(),
+                files: Object.entries(tree.files).map(([path, bytes]) => ({
+                  path,
+                  bytes: bytes.byteLength,
+                })),
+              },
+            }
+          : {}),
       };
     },
 

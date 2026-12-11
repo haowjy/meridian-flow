@@ -42,7 +42,7 @@ export async function packageScope(ctx: CommandContext, session: Session) {
   return { level: "project", projectId: await resolveProjectId(session, project) } as const;
 }
 
-function shape(files: Review["tree"]["files"], depth: number): string[] {
+function shape(files: NonNullable<Review["tree"]>["files"], depth: number): string[] {
   const dirs = new Map<string, { files: number; bytes: number }>();
   for (const { path, bytes } of files) {
     const parts = path.split("/").slice(0, -1);
@@ -75,23 +75,31 @@ export const packageInspectCommand: CommandSpec = {
     const depth = Number(stringOption(ctx, "depth") ?? 2);
     const url = requirePositional(ctx, 0, "<url>");
     const session = await ctx.session();
-    const review = await inspect(session, { url, ...(await packageScope(ctx, session)) });
-    ctx.out.result(
-      review,
-      ({ pin, title, tree: { repo, files, used }, items, leftOut, findings }) =>
-        [
-          `${repo} @ ${pin.commit}`,
-          `ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`,
-          `${files.length} files, ${files.reduce((sum, file) => sum + file.bytes, 0)} bytes`,
-          `used: download ${used.downloadBytes}, expanded ${used.expandedBytes}, entries ${used.entries}, ${used.elapsedMs} ms`,
-          ...(flag(ctx, "files")
-            ? files.map((file) => `  ${file.path}  ${file.bytes}`)
-            : shape(files, depth)),
-          `${title}: ${items.length} importable items`,
-          ...items.map((item) => `  ${item.kind}  ${item.name}  ${item.description}`),
-          ...leftOut.map(({ path, reason }) => `  left out (${reason}): ${path}`),
-          ...findings.map(({ file, severity, message }) => `  ${severity}: ${file}: ${message}`),
-        ].join("\n"),
-    );
+    const review = await inspect(session, {
+      url,
+      includeTree: true,
+      ...(await packageScope(ctx, session)),
+    });
+    ctx.out.result(review, ({ pin, title, tree, items, leftOut, findings }) => {
+      const files = tree?.files ?? [];
+      const treeLines = tree
+        ? [
+            `${tree.repo} @ ${pin.commit}`,
+            `ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`,
+            `${files.length} files, ${files.reduce((sum, file) => sum + file.bytes, 0)} bytes`,
+            `used: download ${tree.used.downloadBytes}, expanded ${tree.used.expandedBytes}, entries ${tree.used.entries}, ${tree.used.elapsedMs} ms`,
+            ...(flag(ctx, "files")
+              ? files.map((file) => `  ${file.path}  ${file.bytes}`)
+              : shape(files, depth)),
+          ]
+        : [`${pin.commit}  ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`];
+      return [
+        ...treeLines,
+        `${title}: ${items.length} importable items`,
+        ...items.map((item) => `  ${item.kind}  ${item.name}  ${item.description}`),
+        ...leftOut.map(({ path, reason }) => `  left out (${reason}): ${path}`),
+        ...findings.map(({ file, severity, message }) => `  ${severity}: ${file}: ${message}`),
+      ].join("\n");
+    });
   },
 };

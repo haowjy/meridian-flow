@@ -12,21 +12,18 @@ import { FileLink, FileList } from "./ResultLists";
 export function UndoUpdate({
   pkg,
   pending,
-  failed,
   onUndo,
 }: {
   pkg: PackageRef;
   pending: boolean;
-  failed: boolean;
   onUndo: () => void;
 }) {
   const label = packageLabel(pkg);
   return (
     <RowWord
-      tone={failed ? "warning" : "action"}
+      tone="action"
       word={<Trans>Undo update</Trans>}
       label={t`Undo update of ${label}`}
-      sentence={failed ? t`Couldn't undo update` : undefined}
       pending={pending}
       onAction={onUndo}
     />
@@ -135,9 +132,6 @@ export function UpdateResult({
       </p>
     );
   }
-  if (state.kind === "undo-failed") {
-    return <InlineErrorRow message={state.message} />;
-  }
 
   return (
     <div
@@ -149,9 +143,7 @@ export function UpdateResult({
           <Trans>Updated</Trans>
         </p>
         <div className="flex items-center gap-1">
-          {undoable ? (
-            <UndoUpdate pkg={pkg} pending={false} failed={false} onUndo={onUndo} />
-          ) : null}
+          {undoable ? <UndoUpdate pkg={pkg} pending={false} onUndo={onUndo} /> : null}
           <IconButton size="sm" label={t`Dismiss`} onClick={onDismiss}>
             <X aria-hidden />
           </IconButton>
