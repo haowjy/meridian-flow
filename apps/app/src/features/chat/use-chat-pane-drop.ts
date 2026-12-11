@@ -9,12 +9,14 @@ import {
 } from "react";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { entryDragOf } from "@/features/project/context/entry-drag/drag-session";
+import { skillDragOf } from "@/features/project/context/entry-drag/skill-drag";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import type { ComposerHandle, DroppedEntry, DroppedEntrySummary } from "./composer";
 
 export type ChatPaneDropIntent =
   | { kind: "files" }
-  | { kind: "entries"; summary: DroppedEntrySummary };
+  | { kind: "entries"; summary: DroppedEntrySummary }
+  | { kind: "skill"; slug: string };
 
 export type ChatPaneDropProps = {
   onDragEnter: (event: DragEvent) => void;
@@ -32,6 +34,7 @@ function sameIntent(a: ChatPaneDropIntent | null, b: ChatPaneDropIntent | null):
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
   if (a.kind === "files" && b.kind === "files") return true;
+  if (a.kind === "skill" && b.kind === "skill") return a.slug === b.slug;
   return (
     a.kind === "entries" &&
     b.kind === "entries" &&
@@ -104,6 +107,12 @@ export function useChatPaneDrop({
 
   const resolveIntent = useCallback((event: DragEvent): ChatPaneDropIntent | null => {
     if (!latest.current.active || event.defaultPrevented) return null;
+    const skill = skillDragOf(event);
+    if (skill) {
+      return latest.current.composerRef.current?.canInsertSkill(skill.slug)
+        ? { kind: "skill", slug: skill.slug }
+        : null;
+    }
     const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
     if (payloadKind === "files") return { kind: "files" };
     if (payloadKind === "entries") {
@@ -154,6 +163,10 @@ export function useChatPaneDrop({
         if (next.kind === "files") {
           const entries = droppedEntries(event.dataTransfer);
           if (entries.length > 0) latest.current.composerRef.current?.attachFiles(entries);
+          return;
+        }
+        if (next.kind === "skill") {
+          latest.current.composerRef.current?.insertSkill(next.slug);
           return;
         }
         const drag = entryDragOf(event);

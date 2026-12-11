@@ -24,6 +24,7 @@ import {
   type ComposerSubmitEnvelope,
   ComposerUploadNode,
   composerReferenceContent,
+  composerSkillContent,
   pickedReferenceAttrs,
   plainComposerDoc,
   serializeComposerDraft,
@@ -144,6 +145,8 @@ export type ComposerHandle = {
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
   describeEntries: (entries: readonly ReferenceDropEntry[]) => DroppedEntrySummary | null;
   insertEntries: (entries: readonly ReferenceDropEntry[]) => boolean;
+  canInsertSkill: (slug: string) => boolean;
+  insertSkill: (slug: string) => boolean;
   isDraggingOwnContent: () => boolean;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
   getDraft: () => string;
@@ -358,6 +361,33 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           editor.view,
           { kind: "inline", pos: editor.state.selection.from },
           nodes.filter((node) => node !== null),
+        );
+        if (!placed) return false;
+        onComposerMutateRef.current?.();
+        placed.commit(editor.view);
+        return true;
+      },
+      canInsertSkill: (slug) =>
+        Boolean(
+          editor &&
+            !editor.isDestroyed &&
+            availableSkillsRef.current?.some((skill) => skill.slug === slug),
+        ),
+      insertSkill: (slug) => {
+        if (!editor || editor.isDestroyed) return false;
+        const skill = availableSkillsRef.current?.find((candidate) => candidate.slug === slug);
+        if (!skill) return false;
+        const node = editor.state.schema.nodeFromJSON(
+          composerSkillContent({
+            slug: skill.slug,
+            name: skill.name,
+            description: skill.description,
+          }),
+        );
+        const placed = placeNodes(
+          editor.view,
+          { kind: "inline", pos: editor.state.selection.from },
+          [node],
         );
         if (!placed) return false;
         onComposerMutateRef.current?.();

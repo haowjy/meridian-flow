@@ -137,6 +137,13 @@ function parseAuthority(raw: unknown): StableReferenceAuthority | null {
       const projectId = parseRequestId(rawAuthority.projectId);
       return projectId ? { kind: "project", projectId } : null;
     }
+    case "mount": {
+      const projectId = parseRequestId(rawAuthority.projectId);
+      const alias = rawAuthority.alias;
+      return projectId && typeof alias === "string" && alias.length > 0
+        ? { kind: "mount", projectId, alias }
+        : null;
+    }
     case "work": {
       const projectId = parseRequestId(rawAuthority.projectId);
       const workId = parseRequestId(rawAuthority.workId);

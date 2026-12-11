@@ -55,3 +55,5 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   An internal Flow entry (`MERIDIAN_ENTRIES_MIME`) dropped on the chat pane outside
   the composer editor inserts the same `composerReference` atom at the caret via
   `insertEntries`; over the composer editor, `LandingExtension` keeps inline caret placement.
+  A skill row dragged from the Agents tab (`MERIDIAN_SKILL_MIME`) inserts the same
+  `composerSkill` atom as typing `/<slug>`.

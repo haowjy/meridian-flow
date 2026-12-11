@@ -197,7 +197,7 @@ export function CreationComposer({
         referenceCatalog={references}
         availableSkills={availableSkills.skills}
         onOpenReference={(reference) => {
-          void openDocument(reference.documentId);
+          void openDocument(reference.documentId, { uri: reference.uri });
         }}
         uploadPort={chatUploadPort}
         uploadScope={{ kind: "chat", projectId, chatId: creation.draft.chatId }}

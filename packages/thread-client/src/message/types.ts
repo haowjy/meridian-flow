@@ -8,6 +8,7 @@ import type { WorkHandle } from "@meridian/contracts/works";
 
 export type StableReferenceAuthority =
   | { kind: "project"; projectId: ProjectId }
+  | { kind: "mount"; projectId: ProjectId; alias: string }
   | { kind: "user"; userId: UserId }
   | { kind: "work"; projectId: ProjectId; workId: WorkId; workHandle: WorkHandle | null }
   | { kind: "lineage"; projectId: ProjectId; rootThreadId: string; rootThreadRef: string }

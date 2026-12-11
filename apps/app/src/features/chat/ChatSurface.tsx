@@ -1,5 +1,5 @@
 import { Plural, Trans } from "@lingui/react/macro";
-import { FileText, Folder, Paperclip, UploadCloud } from "lucide-react";
+import { BookOpen, FileText, Folder, Paperclip, UploadCloud } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { role } from "@/components/ui/roles";
@@ -98,6 +98,8 @@ function ChatPaneDropOverlay({ intent }: { intent: ChatPaneDropIntent }) {
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-focus px-6 text-center">
         {intent.kind === "files" ? (
           <UploadCloud className="size-8 text-primary" />
+        ) : intent.kind === "skill" ? (
+          <BookOpen className="size-8 text-primary" />
         ) : entryKind === "document" ? (
           <FileText className="size-8 text-primary" />
         ) : entryKind === "folder" ? (
@@ -108,6 +110,8 @@ function ChatPaneDropOverlay({ intent }: { intent: ChatPaneDropIntent }) {
         <p className={role.pageHeading}>
           {intent.kind === "files" ? (
             <Trans>Add anything</Trans>
+          ) : intent.kind === "skill" ? (
+            <Trans>Add skill</Trans>
           ) : entryKind === "document" ? (
             <Plural value={count} one="Link document" other="Link # documents" />
           ) : entryKind === "folder" ? (
