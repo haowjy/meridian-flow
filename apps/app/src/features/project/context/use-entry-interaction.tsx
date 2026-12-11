@@ -8,7 +8,7 @@ import { useShellTreeVersion } from "../tree-version";
 import { type EntryAction, useEntryMenu } from "./ContextEntryActions";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
-import { type DragEntry, dragEntry } from "./entry-drag/entry";
+import { buildDragEntry, type DragEntry } from "./entry-drag/entry";
 import type { UseRenameEntryFormOptions } from "./use-rename-entry-form";
 
 export type EntryCapabilities = readonly Exclude<
@@ -87,14 +87,10 @@ export function useEntryInteraction({
   const [pickedSelection, setPickedSelection] = useState<readonly DragEntry[] | null>(null);
   const shell = useShellTreeVersion();
   const mount = parseToolAddress(node.uri)?.mount;
-  const draft = mount?.kind === "space" && shell?.showing === "draft" ? shell.draftId : undefined;
-  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
+  const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
   const entry = useMemo<DragEntry>(
-    () => ({
-      ...dragEntry(node, draft),
-      ...(mountAlias ? { copyFrom: { scheme, mountAlias, owner, path: node.path } } : {}),
-    }),
-    [node, draft, mountAlias, scheme, owner],
+    () => buildDragEntry(node, scheme, owner, draftId),
+    [node, scheme, owner, draftId],
   );
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";

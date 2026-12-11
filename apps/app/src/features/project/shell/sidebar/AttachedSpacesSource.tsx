@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   useDetachSpaceMount,
   useSpaceMounts,
@@ -17,28 +17,49 @@ import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
-import { type TreeFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
-import {
-  TreeChildren,
-  type TreeEnv,
-  TreeEnvProvider,
-  TreeGroup,
-} from "../../context/ContextTreeRows";
+import { type TreeFile, type TreeView, withoutHiddenEntries } from "@/core/project-tree/tree-view";
+import { type TreeEnv, VirtualContextTree } from "../../context/ContextTreeRows";
 import { parentContextEntryPath } from "../../context/context-entry-name";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
-import { DropRegion } from "../../context/tree-drop/DropRegion";
-import { useTreeDropTarget } from "../../context/tree-drop/tree-drop";
+import type { TreeItemAria, TreeSection, TreeSectionBlock } from "../../context/flatten-tree";
+import {
+  type TreeDropTarget,
+  treeDropTargetKey,
+  useTreeDropTarget,
+} from "../../context/tree-drop/tree-drop";
 import { treeFolderIds } from "../../context/tree-expansion-state";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
 import { type ChangesScope, listPendingCount } from "./ChangesSource";
-import { MountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
+import {
+  MountedSpaceChanges,
+  type MountedSpaceTree,
+  useMountedSpaceTree,
+} from "./mounted-space-tree";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
 const EMPTY_OWNER = { workId: null } as const;
+
+type MountedSlice = Pick<MountedSpaceTree, "draftIds" | "commands" | "listFilter" | "treeList">;
+
+type AttachedMountSnapshot = {
+  open: boolean;
+  toggleOpen: () => void;
+  revealOpen: () => void;
+  effectiveEditable: boolean;
+  canEditSpace: boolean;
+  canEditTarget: boolean;
+  pendingCount: number;
+  tree: TreeView | null;
+  isComplete: boolean;
+  isError: boolean;
+  empty: boolean;
+  env: TreeEnv | null;
+  mountedSlice: MountedSlice;
+};
 
 export function AttachedSpacesSource({
   projectId,
@@ -65,6 +86,8 @@ export function AttachedSpacesSource({
 }) {
   const { mounts, isLoading, isError } = useSpaceMounts(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
+  const updateMount = useUpdateSpaceMount(projectId);
+  const detachMount = useDetachSpaceMount(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
   const openAttach = () => setAttachOpen(true);
 
@@ -75,6 +98,157 @@ export function AttachedSpacesSource({
     }
     return map;
   }, [changes.attached]);
+
+  const [snapshots, setSnapshots] = useState<ReadonlyMap<string, AttachedMountSnapshot>>(
+    () => new Map(),
+  );
+  const setSnapshot = useCallback((nodeId: string, next: AttachedMountSnapshot) => {
+    setSnapshots((prev) => {
+      if (prev.get(nodeId) === next) return prev;
+      const copy = new Map(prev);
+      copy.set(nodeId, next);
+      return copy;
+    });
+  }, []);
+  const removeSnapshot = useCallback((nodeId: string) => {
+    setSnapshots((prev) => {
+      if (!prev.has(nodeId)) return prev;
+      const copy = new Map(prev);
+      copy.delete(nodeId);
+      return copy;
+    });
+  }, []);
+
+  const sections = useMemo<TreeSection[]>(() => {
+    const result: TreeSection[] = [];
+    for (const mount of mounts) {
+      const snap = snapshots.get(mount.nodeId);
+      if (!snap) continue;
+      const listScope = attachedByTarget.get(mount.targetSpaceId) ?? null;
+      const activeDoc = activeMountAlias === mount.alias ? activeDocumentId : null;
+      const dropTarget: TreeDropTarget = {
+        scheme: "space",
+        treeRootId: snap.tree?.root.entryId ?? `mount:${mount.nodeId}`,
+        folder: null,
+      };
+      const dropKey = treeDropTargetKey(dropTarget);
+      const hasChangesBlock = listScope !== null || changes.drafts.length > 0;
+      const beforeTree: TreeSectionBlock[] = hasChangesBlock
+        ? [
+            {
+              key: "changes",
+              depth: 1,
+              pinned: true,
+              render: () => (
+                <div className="pl-2">
+                  <MountedSpaceChanges
+                    projectId={projectId}
+                    changes={changes}
+                    listScope={listScope}
+                    mounted={snap.mountedSlice}
+                    canApply={snap.effectiveEditable}
+                    activeDocumentId={activeDoc}
+                    onPicked={onPicked}
+                    nested
+                    className="mt-1 mb-1"
+                  />
+                </div>
+              ),
+            },
+          ]
+        : [];
+      const afterTree: TreeSectionBlock[] = snap.isError
+        ? [
+            {
+              key: "error",
+              depth: 1,
+              render: () => (
+                <div className="pl-2">
+                  <InlineErrorRow message={t`You can't open these files.`} />
+                </div>
+              ),
+            },
+          ]
+        : !snap.isComplete || !snap.env || !snap.tree
+          ? [
+              {
+                key: "loading",
+                depth: 1,
+                render: () => (
+                  <div className="pl-2">
+                    <ListLine iconSlot status>
+                      <Trans>Loading files…</Trans>
+                    </ListLine>
+                  </div>
+                ),
+              },
+            ]
+          : snap.empty
+            ? [
+                {
+                  key: "empty",
+                  depth: 1,
+                  render: () => (
+                    <div className="pl-2">
+                      <ListLine iconSlot>
+                        <Trans>No files yet.</Trans>
+                      </ListLine>
+                    </div>
+                  ),
+                },
+              ]
+            : [];
+      result.push({
+        id: `mount:${mount.nodeId}`,
+        header: {
+          depth: 0,
+          isOpen: snap.open,
+          onToggle: snap.toggleOpen,
+          dropKey,
+          render: ({ treeItem, focusKey }) => (
+            <AttachedSpaceHeaderRow
+              mount={mount}
+              dropTarget={dropTarget}
+              open={snap.open}
+              onToggle={snap.toggleOpen}
+              onReveal={snap.revealOpen}
+              pendingCount={snap.pendingCount}
+              effectiveEditable={snap.effectiveEditable}
+              canEditSpace={snap.canEditSpace}
+              canEditTarget={snap.canEditTarget}
+              updateMount={updateMount}
+              detachMount={detachMount}
+              treeItem={treeItem}
+              focusKey={focusKey}
+            />
+          ),
+        },
+        beforeTree,
+        tree:
+          !snap.isError && snap.isComplete && snap.env && snap.tree
+            ? {
+                env: snap.env,
+                rootId: snap.tree.root.entryId,
+                rootPath: "",
+                baseDepth: 1,
+              }
+            : null,
+        afterTree,
+      });
+    }
+    return result;
+  }, [
+    mounts,
+    snapshots,
+    attachedByTarget,
+    activeMountAlias,
+    activeDocumentId,
+    changes,
+    projectId,
+    onPicked,
+    updateMount,
+    detachMount,
+  ]);
 
   return (
     <>
@@ -113,19 +287,25 @@ export function AttachedSpacesSource({
               ) : null}
             </div>
           ) : (
-            mounts.map((mount) => (
-              <AttachedSpaceRow
-                key={mount.nodeId}
-                projectId={projectId}
-                mount={mount}
-                changes={changes}
-                listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
-                activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
-                onSelectFile={onSelectFile}
-                onPicked={onPicked}
-                onMountedArea={onMountedArea}
-              />
-            ))
+            <>
+              {mounts.map((mount) => (
+                <AttachedSpaceController
+                  key={mount.nodeId}
+                  projectId={projectId}
+                  mount={mount}
+                  changes={changes}
+                  listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
+                  activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
+                  onSelectFile={onSelectFile}
+                  onMountedArea={onMountedArea}
+                  onSnapshot={setSnapshot}
+                  onRemove={removeSnapshot}
+                />
+              ))}
+              {sections.length > 0 ? (
+                <VirtualContextTree sections={sections} label={t`Attached spaces`} />
+              ) : null}
+            </>
           )}
         </div>
       </SourcePane>
@@ -141,15 +321,16 @@ export function AttachedSpacesSource({
   );
 }
 
-function AttachedSpaceRow({
+function AttachedSpaceController({
   projectId,
   mount,
   changes,
   listScope,
   activeDocumentId,
   onSelectFile,
-  onPicked,
   onMountedArea,
+  onSnapshot,
+  onRemove,
 }: {
   projectId: string;
   mount: SpaceMountSummary;
@@ -161,8 +342,9 @@ function AttachedSpaceRow({
     file: TreeFile,
     options?: { focus?: true },
   ) => void;
-  onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
+  onSnapshot: (nodeId: string, snapshot: AttachedMountSnapshot) => void;
+  onRemove: (nodeId: string) => void;
 }) {
   const {
     editable: effectiveEditable,
@@ -171,7 +353,11 @@ function AttachedSpaceRow({
   } = useMountEditable(projectId, mount);
   const pendingCount = listScope ? listPendingCount(listScope) : 0;
   const [open, setOpen] = useState(pendingCount > 0);
-  const mounted = useMountedSpaceTree({
+  const toggleOpen = useCallback(() => setOpen((was) => !was), []);
+  const revealOpen = useCallback(() => setOpen(true), []);
+
+  // Destructure stable memoized fields from useMountedSpaceTree; its returned wrapper is fresh every render.
+  const { treeState, treeList, draftIds, commands, listFilter } = useMountedSpaceTree({
     projectId,
     areaKey: mount.nodeId,
     mount,
@@ -180,10 +366,8 @@ function AttachedSpaceRow({
     listScope,
     onMountedArea,
   });
-  const { tree: full, isComplete, isError } = mounted.treeState;
+  const { tree: full, isComplete, isError } = treeState;
   const tree = useMemo(() => (full ? withoutHiddenEntries(full) : null), [full]);
-  const updateMount = useUpdateSpaceMount(projectId);
-  const detachMount = useDetachSpaceMount(projectId);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -251,16 +435,89 @@ function AttachedSpaceRow({
     [projectId, tree, activeDocumentId, onSelectFile, notices, isExpanded, toggleEntry],
   );
 
-  const dropTarget = useMemo(
-    () => ({
-      scheme: "space" as const,
-      treeRootId: tree?.root.entryId ?? `mount:${mount.nodeId}`,
-      folder: null,
-    }),
-    [tree?.root.entryId, mount.nodeId],
+  const mountedSlice = useMemo<MountedSlice>(
+    () => ({ draftIds, commands, listFilter, treeList }),
+    [draftIds, commands, listFilter, treeList],
   );
+
+  const empty = Boolean(tree && isComplete && tree.children(tree.root.entryId).length === 0);
+
+  const snapshot = useMemo<AttachedMountSnapshot>(
+    () => ({
+      open,
+      toggleOpen,
+      revealOpen,
+      effectiveEditable,
+      canEditSpace,
+      canEditTarget,
+      pendingCount,
+      tree,
+      isComplete,
+      isError,
+      empty,
+      env,
+      mountedSlice,
+    }),
+    [
+      open,
+      toggleOpen,
+      revealOpen,
+      effectiveEditable,
+      canEditSpace,
+      canEditTarget,
+      pendingCount,
+      tree,
+      isComplete,
+      isError,
+      empty,
+      env,
+      mountedSlice,
+    ],
+  );
+
+  useLayoutEffect(() => {
+    onSnapshot(mount.nodeId, snapshot);
+  }, [mount.nodeId, snapshot, onSnapshot]);
+
+  useLayoutEffect(() => {
+    return () => onRemove(mount.nodeId);
+  }, [mount.nodeId, onRemove]);
+
+  return null;
+}
+
+function AttachedSpaceHeaderRow({
+  mount,
+  dropTarget,
+  open,
+  onToggle,
+  onReveal,
+  pendingCount,
+  effectiveEditable,
+  canEditSpace,
+  canEditTarget,
+  updateMount,
+  detachMount,
+  treeItem,
+  focusKey,
+}: {
+  mount: SpaceMountSummary;
+  dropTarget: TreeDropTarget;
+  open: boolean;
+  onToggle: () => void;
+  onReveal: () => void;
+  pendingCount: number;
+  effectiveEditable: boolean;
+  canEditSpace: boolean;
+  canEditTarget: boolean;
+  updateMount: ReturnType<typeof useUpdateSpaceMount>;
+  detachMount: ReturnType<typeof useDetachSpaceMount>;
+  treeItem: TreeItemAria;
+  focusKey: string;
+}) {
   const drop = useTreeDropTarget(dropTarget, {
-    reveal: () => setOpen(true),
+    reveal: onReveal,
+    subscribeState: false,
   });
 
   const canToggleMode = mount.mode === "edit" || canEditTarget;
@@ -313,67 +570,39 @@ function AttachedSpaceRow({
       }
     : undefined;
 
-  const empty = Boolean(tree && isComplete && tree.children(tree.root.entryId).length === 0);
-
   return (
-    <DropRegion state={drop.dropState} flush>
-      <ListRow
-        icon={Link2}
-        title={mount.targetName}
-        meta={
-          <span className="inline-flex items-center gap-1.5">
-            {pendingCount > 0 ? (
-              <Chip kind="count" tone="jade">
-                <span aria-hidden>{pendingCount}</span>
-                <span className="sr-only">
-                  {plural(pendingCount, {
-                    one: "# change to review",
-                    other: "# changes to review",
-                  })}
-                </span>
-              </Chip>
-            ) : null}
-            <span>{effectiveEditable ? t`Editable` : t`Read-only`}</span>
-          </span>
-        }
-        onOpen={() => setOpen((was) => !was)}
-        controlProps={{ "aria-expanded": open }}
-        frameProps={drop.dropProps}
-        menu={menu}
-        revealActions
-      />
-      {open ? (
-        <div className="pl-2">
-          <MountedSpaceChanges
-            projectId={projectId}
-            changes={changes}
-            listScope={listScope}
-            mounted={mounted}
-            canApply={effectiveEditable}
-            activeDocumentId={activeDocumentId}
-            onPicked={onPicked}
-            nested
-            className="mt-1 mb-1"
-          />
-          <TreeGroup depth={1}>
-            {isError ? (
-              <InlineErrorRow message={t`You can't open these files.`} />
-            ) : !isComplete || !env || !tree ? (
-              <ListLine iconSlot status>
-                <Trans>Loading files…</Trans>
-              </ListLine>
-            ) : empty ? (
-              <ListLine iconSlot>
-                <Trans>No files yet.</Trans>
-              </ListLine>
-            ) : (
-              <TreeEnvProvider value={env}>
-                <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
-              </TreeEnvProvider>
-            )}
-          </TreeGroup>
-        </div>
-      ) : null}
-    </DropRegion>
+    <ListRow
+      icon={Link2}
+      title={mount.targetName}
+      meta={
+        <span className="inline-flex items-center gap-1.5">
+          {pendingCount > 0 ? (
+            <Chip kind="count" tone="jade">
+              <span aria-hidden>{pendingCount}</span>
+              <span className="sr-only">
+                {plural(pendingCount, {
+                  one: "# change to review",
+                  other: "# changes to review",
+                })}
+              </span>
+            </Chip>
+          ) : null}
+          <span>{effectiveEditable ? t`Editable` : t`Read-only`}</span>
+        </span>
+      }
+      onOpen={onToggle}
+      controlProps={{
+        role: "treeitem",
+        "aria-level": treeItem.level,
+        "aria-posinset": treeItem.posInSet,
+        "aria-setsize": treeItem.setSize,
+        "aria-expanded": open,
+        tabIndex: treeItem.tabIndex,
+        "data-tree-focus-key": focusKey,
+      }}
+      frameProps={drop.dropProps}
+      menu={menu}
+      revealActions
+    />
   );
 }

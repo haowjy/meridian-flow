@@ -25,6 +25,16 @@ export type SelectionGroup = {
   crossesLists: boolean;
 };
 
+export type VirtualSelectionSource = {
+  order(): readonly string[];
+  entry(key: string): { entry: DragEntry; active: boolean } | null;
+  grant(
+    key: string,
+  ): { entry: DragEntry; grants: readonly SelectionGrant[]; list: EntryList } | null;
+  openKey?(): string | null;
+  scrollTo?(key: string): void;
+};
+
 export type EntrySelection = {
   draggable: boolean;
   isSelected(key: string): boolean;
@@ -43,6 +53,7 @@ export type EntrySelection = {
   settleFocus(): void;
   register(entry: DragEntry, active: boolean): () => void;
   grant(entry: DragEntry, grants: readonly SelectionGrant[], list: EntryList): () => void;
+  registerSource(source: VirtualSelectionSource): () => void;
   root: RefObject<HTMLDivElement | null>;
 };
 
@@ -64,6 +75,7 @@ export function useEntrySelection(): EntrySelection {
   const granted = useRef(
     new Map<string, { entry: DragEntry; grants: readonly SelectionGrant[]; list: EntryList }>(),
   );
+  const virtualSource = useRef<VirtualSelectionSource | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const focusUntil = useRef(0);
   const parked = useRef<HTMLElement | null>(null);
@@ -136,16 +148,21 @@ export function useEntrySelection(): EntrySelection {
   }, []);
 
   const screenOrder = useCallback((): string[] => {
+    if (virtualSource.current) return [...virtualSource.current.order()];
     const nodes = root.current?.querySelectorAll<HTMLElement>(`[${KEY_ATTRIBUTE}]`) ?? [];
     return Array.from(nodes, (node) => node.getAttribute(KEY_ATTRIBUTE) ?? "");
   }, []);
 
   const openKey = useCallback(() => {
     for (const [key, row] of registry.current) if (row.active) return key;
-    return null;
+    return virtualSource.current?.openKey?.() ?? null;
   }, []);
 
   return useMemo<EntrySelection>(() => {
+    const findEntry = (key: string) =>
+      registry.current.get(key) ?? virtualSource.current?.entry(key) ?? undefined;
+    const findGrant = (key: string) =>
+      granted.current.get(key) ?? virtualSource.current?.grant(key) ?? undefined;
     const current = (): ReadonlySet<string> => {
       if (explicit) return explicit;
       const open = openKey();
@@ -155,7 +172,8 @@ export function useEntrySelection(): EntrySelection {
       const selected = current();
       if (!selected.has(entryKey(entry.ref))) return null;
       return screenOrder().flatMap((key) => {
-        const row = selected.has(key) ? registry.current.get(key) : undefined;
+        if (!selected.has(key)) return [];
+        const row = findEntry(key);
         return row ? [row] : [];
       });
     };
@@ -202,7 +220,7 @@ export function useEntrySelection(): EntrySelection {
       group(entry) {
         const rows = selectedRows(entry);
         if (!rows || rows.length < 2) return null;
-        const grantsOf = rows.map((row) => granted.current.get(entryKey(row.entry.ref)));
+        const grantsOf = rows.map((row) => findGrant(entryKey(row.entry.ref)));
         return {
           entries: rows.map((row) => row.entry),
           grants: (["move", "delete", "restore"] as const).filter((grant) =>
@@ -226,9 +244,14 @@ export function useEntrySelection(): EntrySelection {
       focus() {
         const list = root.current;
         const rows = list?.querySelectorAll<HTMLElement>(`[${KEY_ATTRIBUTE}]`) ?? [];
+        const selected = current();
         const first = Array.from(rows).find((row) =>
-          current().has(row.getAttribute(KEY_ATTRIBUTE) ?? ""),
+          selected.has(row.getAttribute(KEY_ATTRIBUTE) ?? ""),
         );
+        if (!first && virtualSource.current) {
+          const offscreen = virtualSource.current.order().find((key) => selected.has(key));
+          if (offscreen) virtualSource.current.scrollTo?.(offscreen);
+        }
         const target = first ?? rows[0];
         target?.focus();
         parked.current = first ? null : (target ?? null);
@@ -250,6 +273,12 @@ export function useEntrySelection(): EntrySelection {
         granted.current.set(key, { entry, grants, list });
         return () => {
           if (granted.current.get(key)?.entry === entry) granted.current.delete(key);
+        };
+      },
+      registerSource(source) {
+        virtualSource.current = source;
+        return () => {
+          if (virtualSource.current === source) virtualSource.current = null;
         };
       },
     };
