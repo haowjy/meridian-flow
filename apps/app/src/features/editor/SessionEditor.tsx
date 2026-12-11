@@ -40,6 +40,7 @@ import { referenceDropOptions } from "@/features/project/context/entry-drag/refe
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
 import { NotesPill } from "@/features/project/note-popout/NotesPill";
+import { useOptionalNotePopout } from "@/features/project/note-popout/note-popout-context";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -449,6 +450,28 @@ function ActiveSessionEditorView({
     () => chapterReferences.references.filter((item) => item.kind === "note" && item.documentId),
     [chapterReferences.references],
   );
+  const popout = useOptionalNotePopout();
+  const registerPage = popout?.registerPage;
+  useEffect(() => {
+    if (!registerPage || !active || !projectId || !editor || !showWordCount) return;
+    return registerPage({
+      pageId: documentId,
+      holderUri,
+      draftId,
+      editor,
+      references: noteReferences,
+    });
+  }, [
+    registerPage,
+    active,
+    projectId,
+    editor,
+    showWordCount,
+    documentId,
+    holderUri,
+    draftId,
+    noteReferences,
+  ]);
   const hasReferencesSurface =
     identity.schemaType === "document" && chapterReferences.counts.all > 0;
 
@@ -655,7 +678,7 @@ function ActiveSessionEditorView({
                 {projectId && active ? (
                   <NotesPill
                     projectId={projectId}
-                    page={{ pageId: documentId, editor, references: noteReferences }}
+                    page={{ pageId: documentId, draftId, editor, references: noteReferences }}
                   />
                 ) : null}
               </>

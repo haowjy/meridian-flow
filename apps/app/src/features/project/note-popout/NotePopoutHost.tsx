@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import {
   AppWindow,
   ChevronDown,
+  Home,
   Loader2,
   Maximize2,
   Minus,
@@ -32,6 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
+import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
@@ -42,6 +44,7 @@ import {
   useOpenInEditor,
   useRegisterNotePopout,
 } from "../context/open-project-document";
+import { BandIconButton } from "../shell/BandIconButton";
 import {
   moveAlongStrip,
   scrollStripWithWheel,
@@ -49,6 +52,7 @@ import {
   TabCloseButton,
 } from "../shell/MainTabStrip";
 import { useDocumentPaint } from "../views";
+import { NotePopoutHome } from "./NotePopoutHome";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -150,7 +154,10 @@ export function NotePopoutHost({
   const popout = useOptionalNotePopout();
   useRegisterNotePopout(popout?.openNote ?? null);
   const accountId = useAccountId();
-  const trees = useProjectTrees(projectId);
+  const visiblePage =
+    visibleDocumentId && popout ? (popout.pages[visibleDocumentId] ?? null) : null;
+  const activeVersion = visiblePage?.draftId ? draftTreeVersion(visiblePage.draftId) : LIVE_VERSION;
+  const trees = useProjectTrees(projectId, { version: activeVersion });
   const describeDocument = useDescribeProjectDocument(projectId);
   const openInEditor = useOpenInEditor(projectId);
 
@@ -173,7 +180,7 @@ export function NotePopoutHost({
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
-  const open = Boolean(popout && popout.notes.length > 0 && popout.activeId);
+  const open = Boolean(popout?.open);
   const [windowed, setWindowed] = useState(false);
 
   useEffect(() => {
@@ -334,11 +341,9 @@ export function NotePopoutHost({
 
   const handleCloseNote = useCallback(
     (documentId: string) => {
-      if (!popout) return;
-      const closingLast = popout.notes.length === 1 && popout.notes[0]?.documentId === documentId;
-      closeWithFocusReturn(() => popout.closeNote(documentId), closingLast);
+      popout?.closeNote(documentId);
     },
-    [closeWithFocusReturn, popout],
+    [popout],
   );
 
   const handleCloseAll = useCallback(() => {
@@ -529,6 +534,7 @@ export function NotePopoutHost({
       activeDraftSurface={paint.draft !== null ? "review" : "page"}
       panelWidth={windowed ? 0 : (effectiveGeometry?.width ?? 0)}
       resolveTitle={resolveNoteTitle}
+      onSelectHome={popout.selectHome}
       onSelect={popout.selectNote}
       onClose={handleCloseNote}
     />
@@ -554,9 +560,11 @@ export function NotePopoutHost({
           </IconButton>
         </>
       )}
-      <IconButton size="xs" label={t`Open in editor`} onClick={handleOpenInEditor}>
-        <Maximize2 className="size-3.5" aria-hidden />
-      </IconButton>
+      {activeId ? (
+        <IconButton size="xs" label={t`Open in editor`} onClick={handleOpenInEditor}>
+          <Maximize2 className="size-3.5" aria-hidden />
+        </IconButton>
+      ) : null}
       <IconButton size="xs" label={t`Close notes`} onClick={handleCloseAll}>
         <X className="size-3.5" aria-hidden />
       </IconButton>
@@ -565,7 +573,9 @@ export function NotePopoutHost({
 
   const body = (
     <div className="page-sheet relative rounded-none border-x-0">
-      {activeDocument ? (
+      {activeId === null ? (
+        <NotePopoutHome projectId={projectId} visibleDocumentId={visibleDocumentId} />
+      ) : activeDocument ? (
         <DocumentHost
           key={activeDocument.documentId}
           projectId={projectId}
@@ -673,6 +683,7 @@ function NotePopoutTabStrip({
   activeDraftSurface,
   panelWidth,
   resolveTitle,
+  onSelectHome,
   onSelect,
   onClose,
 }: {
@@ -681,12 +692,14 @@ function NotePopoutTabStrip({
   activeDraftSurface: "page" | "review";
   panelWidth: number;
   resolveTitle: (documentId: string, fallback?: string) => string;
+  onSelectHome: () => void;
   onSelect: (documentId: string) => void;
   onClose: (documentId: string) => void;
 }) {
   const stripRef = useRef<HTMLDivElement | null>(null);
   const more = useScrollEdges(stripRef);
   const hasOverflow = more.start || more.end;
+  const homeActive = activeId === null;
 
   useLayoutEffect(() => {
     stripRef.current
@@ -696,6 +709,14 @@ function NotePopoutTabStrip({
 
   return (
     <div className="flex h-full min-w-0 flex-1 items-stretch">
+      <BandIconButton
+        label={t`Notes home`}
+        active={homeActive}
+        data-note-popout-home
+        onClick={onSelectHome}
+      >
+        <Home aria-hidden />
+      </BandIconButton>
       <div
         ref={stripRef}
         role="tablist"
@@ -709,13 +730,14 @@ function NotePopoutTabStrip({
         {notes.map((note, index) => {
           const isActive = note.documentId === activeId;
           const title = resolveTitle(note.documentId, note.title);
-          const previousActive = notes[index - 1]?.documentId === activeId;
+          const previousActive =
+            index === 0 ? homeActive : notes[index - 1]?.documentId === activeId;
           return (
             <TabChipFrame
               key={note.documentId}
               active={isActive}
               surface={isActive ? activeDraftSurface : "page"}
-              divider={index > 0 && !isActive && !previousActive}
+              divider={!isActive && !previousActive}
               className={cn(
                 "@container/tab w-40 max-w-48 shrink scroll-mx-4",
                 isActive ? "min-w-24" : "min-w-14",

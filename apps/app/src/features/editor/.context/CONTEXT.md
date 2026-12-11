@@ -95,12 +95,7 @@ the writer to a file that doesn't exist in Live. On desktop, notes opened from
 panes open in the floating popout (not as tabs, and outside the editor margin),
 while left-sidebar clicks, Cmd/Ctrl-click background tabs, "Open in editor",
 and draft review targets use the panes (see
-[pane state machine](../../project/.context/pane-state-machine.md)). Every page's
-status pill has a notes half (`NotesPill`), set apart by a divider: it names the
-last note opened from that page (or "Notes" while the page links to notes or
-the popout holds others) and brings the popout forward on it, minimized, behind
-or detached alike. Its hover lists the page's linked notes from References, so it
-shows on a fresh load. The editor's scroll pane is its own stacking layer (`isolate` in
+[pane state machine](../../project/.context/pane-state-machine.md)). Every page's status pill always has a notes half (`NotesPill`), set apart by a divider: it names the last note opened from that page and brings the popout forward on it, or reads "Notes" and opens the popout on its home tab, minimized, behind or detached alike. Its hover lists the page's linked notes from References and any other open notes. The popout's home tab is its first tab (reusing `BandIconButton` + `Home` from `MainHeader`) and lists notes referenced by the visible document (registered by `SessionEditor` into `NotePopoutProvider` so `useChapterReferences` runs once) followed by notes in that document's folder `.context/` using the shared `ReferenceCard`, with a New note button that creates in that folder's `.context/` without inserting a link; with no document on screen it lists recently opened notes and all space notes grouped by folder, creating at top-level `.context/`. The editor's scroll pane is its own stacking layer (`isolate` in
 `EditorSurfaceFrame`): nothing inside it, whatever its z-index, can cover chrome
 outside it such as the status pill or the deleted-comment notice. Z-indexes inside
 the pane only order things within the pane. Margin panels size to their content

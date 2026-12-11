@@ -53,6 +53,15 @@ export function isCurrentSpaceDocument(document: ResolvedDocumentLink): boolean 
   return document.scheme === "space" && !document.unmounted && mount?.kind !== "mount";
 }
 
+/** Owning folder of a document or note path: strips the filename, `.context`, and hidden system roots. */
+export function owningFolderOfPath(filePath: string): string {
+  const clean = filePath.replace(/^\/+/, "");
+  const slash = clean.lastIndexOf("/");
+  const folder = slash > 0 ? clean.slice(0, slash) : "";
+  const owning = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
+  return owning && !hiddenEntry(owning) ? owning : "";
+}
+
 export function formatLocationLabel(
   area: string | null,
   path: string,
@@ -62,7 +71,7 @@ export function formatLocationLabel(
   const folder = slash > 0 ? path.slice(0, slash).replace(/^\/+/, "") : "";
 
   if (kind === "note") {
-    const contextParent = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
+    const contextParent = owningFolderOfPath(path);
     const host = [area, contextParent].filter(Boolean).join("/");
     return host ? t`Note (${host})` : t`Note`;
   }
