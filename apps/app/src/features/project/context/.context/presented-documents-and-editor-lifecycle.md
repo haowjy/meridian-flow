@@ -25,7 +25,14 @@ boundary across rename or move. A hidden mount can keep its room without
 being a presented target or writing review state. A note popout mounts with
 `place="popout"`: it skips `PresentedDocuments` registration, provides
 `PanePlaceContext` as `null` so main or side review state cannot leak into it,
-and uses `POPOUT_DOCUMENT_PRESENTATION` (no formatting toolbar).
+and uses `POPOUT_DOCUMENT_PRESENTATION` (no formatting toolbar). Skipping
+`PresentedDocuments` is safe because `PresentedDocuments` tracks only the two
+pane slots (`main` and `side`) for main-route removal redirects, tab closing,
+and recents patching — none of which apply to a floating popout. Removal still
+reaches an open popout note because its `SessionEditor` watches its room reset
+(`disposition: "removed"`) and project replay standing directly (showing the
+in-Trash status and read-only state), while `NotePopoutHost` tracks the project
+tree for title and descriptor updates.
 
 A local create opens by its final identity before the server hears of it.
 A Draft create can show a provisional tree row at once but must wait for the

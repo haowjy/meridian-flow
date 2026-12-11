@@ -54,7 +54,9 @@ beyond them. Whole-chapter comments and comments whose passage was deleted
 comments section, after `.ProseMirror`'s `pb-24` bottom inset (short chapters
 still fill the first screen via `min-h-full`), under a "Comments" heading with
 Filter (Open/Resolved/All) and Sort (Newest/Oldest) icon buttons and a framed
-"Comment on this chapter" box at the top. Local
+comment box at the top ("Comment on this chapter" for chapters, "Comment on
+this note" for `.context/` notes; the toolbar comments button likewise reads
+"Note comments" on notes). Local
 deletion of marked text in ProseMirror immediately moves an anchored comment into that
 section (and Undo returns it to the margin) without waiting for the server
 `comments-hint` wake; classification waits until the chapter room has hydrated so
@@ -89,10 +91,15 @@ Opening the unified link picker never writes a file. Picking and creating
 notes (`.context/`) or documents both use the chapter's Live or Draft tree,
 even when the sidebar shows a different version. A new Draft target opens with
 its known Draft item key; waiting for the change list to discover it would send
-the writer to a file that doesn't exist in Live. Notes open in the desktop
-floating popout (not as tabs, and outside the editor margin); minimized notes
-collapse into the chapter's status pill (`MinimizedNotes`) in `SessionEditor`,
-and notes themselves hide the word count.
+the writer to a file that doesn't exist in Live. On desktop, notes opened from
+panes open in the floating popout (not as tabs, and outside the editor margin),
+while left-sidebar clicks, Cmd/Ctrl-click background tabs, "Open in editor",
+and draft review targets use the panes (see
+[pane state machine](../../project/.context/pane-state-machine.md)). Minimized
+notes collapse into the status pill (`MinimizedNotes`) of whichever non-note
+chapter is currently visible in `SessionEditor` (main in Write mode, or the
+side editor in Chat mode); when no chapter is on screen, no minimized pill is
+shown (open owner question). Notes themselves hide the word count.
 
 ## Review and paint continuity
 

@@ -21,7 +21,8 @@ Update the rules and diagrams with placement code.
   no document); in Chat, the new-chat composer, which is also the project's home, or Recent chats.
 - **side**: an item of the **other** kind from main, or its empty state. Beside a document the side
   holds a chat (empty: a new chat's composer); beside a chat it holds a document (empty: the
-  document list). Main's kind is never in the side: no two chats, no two documents on screen.
+  document list). Main's kind is never in the side: the two panes never hold two chats or two
+  documents (a note can float over them in the note popout).
 - **slots**: one per kind, the last item of that kind on screen in either pane, or none. Main's
   arrival writes its kind's slot (hiding the document slot on Recently opened without clearing
   history); a pick or link into the side writes the other. **The side shows the slot of the kind
@@ -36,10 +37,12 @@ Update the rules and diagrams with placement code.
   (two lanes); the band draws the mode's lane.
 - **note popout**: one floating desktop overlay per project for `.context/` notes (`place="popout"`),
   portaled to `document.body` so it can be dragged over either sidebar and resized, minimized into
-  the chapter's status pill, or detached into a bare window (Document Picture-in-Picture with popup
-  fallback). Notes stay out of the editor margin and open in the popout instead of as tabs, unless
-  the caller asks for `to: "main"` (sidebar), `background` (Cmd-click), `to: "editor"`
-  ("Open in editor" from the popout), or a review target.
+  the visible chapter's status pill, or detached into a bare window (Document Picture-in-Picture
+  with popup fallback). Notes stay out of the editor margin and open in the popout instead of as
+  tabs, unless the caller asks for `to: "main"` (sidebar), `background` (Cmd-click), `to: "editor"`
+  ("Open in editor" from the popout), or a review target (an open carrying `draft.review`, such as
+  from the draft change-review bar, which skips the popout so the review bar and diff UI can render
+  in the editor pane: main in Write, side in Chat, or main when `to: "main"` is set).
 
 ## Opening an item
 
@@ -53,26 +56,38 @@ Update the rules and diagrams with placement code.
 `openSide(X)`: X is the other kind from main; it fills its kind's slot, which the side shows. The side's picker offers only the
 other kind.
 
-`openPopout(X)`: X is a `.context/` note opened from a pane on desktop (not sidebar, not background,
-not `to: "editor"`, not a review target). It opens or focuses X's tab in the project's
-floating note popout without changing main or the side.
+`openPopout(X)`: X is a `.context/` note opened from a pane or the popout on desktop (not sidebar,
+not the side picker, not background, not `to: "editor"`, not a review target). It opens or focuses
+X's tab in the project's floating note popout without changing main or the side.
 
 All desktop document opens run through `ProjectDocumentNavigationAdapter.open` (`useOpenInEditor`)
-in one order: identify → trash or upload → draft → land (note popout, else side via `placeIn`, else
-route main). The sidebar and main's own controls (history, removal fallback, leaving Trash,
-`OnlyInDraft`) pass `to: "main"` explicitly instead of inferring sidebar intent from a
-missing `PanePlaceContext`.
+in one order:
+
+1. **identify** — checks replay standing (`in-trash` first so a stale caller row cannot outlive a
+   delete), then locates the document in the live tree or chat uploads, waiting for readable
+   standing/tree if still loading.
+2. **trash or upload** (terminal) — a trashed document routes to the Trash page and stops; a
+   non-editor upload opens the upload viewer dialog and stops.
+3. **draft** — when scoped to a `draftId` (or when `identify` reports `gone` for a draft-only
+   document), resolves the document's draft item in the Work's draft projection. If no draft item
+   exists, a live document falls through to live and a `gone` document returns `refused: "gone"`.
+4. **land** — chooses the destination in order: note popout (when eligible), else side pane via
+   `placeIn` (unless `to: "main"` or `background`), else route main.
+
+The sidebar and main's own controls (history, removal fallback, leaving Trash, `OnlyInDraft`) pass
+`to: "main"` explicitly instead of inferring sidebar intent from a missing `PanePlaceContext`.
 
 ```mermaid
 flowchart TD
   pick([Writer picks X]) --> where{Where?}
   where -->|"Left sidebar or to: main"| om[openMain X]
   where -->|Write or Chat switch to kind k| cur[X = slot of k, else current of k, else empty page of k] --> om
-  where -->|Inside a pane, popout, or side picker| note{"Note & eligible for popout?"}
+  where -->|Side picker| os[openSide X]
+  where -->|Inside a pane or popout| note{"Note & eligible for popout?"}
   note -->|yes| op[openPopout X]
   note -->|no| inPane{Same kind as main?}
   inPane -->|yes| om
-  inPane -->|no| os[openSide X]
+  inPane -->|no| os
   om --> kind{Same kind as main?}
   kind -->|yes| rep[main := X; side stays]
   kind -->|no| swap[side := main; main := X]
@@ -112,10 +127,10 @@ flowchart TD
 | Event | Result |
 |---|---|
 | Pick in the left sidebar | `openMain(X)` (`to: "main"`, `clearPageVersion: true`; skips the note popout) |
-| Pick a `.context/` note inside main, side, chat, or References | `openPopout(X)` on desktop (unless `background` or review); survives Write/Chat switches |
-| "Open in editor" inside the note popout | opens X's currently displayed version and address (`useDocumentPaint`) with `to: "editor"` (`openMain(X)` in Write, `openSide(X)` in Chat) and closes X in the popout once committed |
+| Pick a `.context/` note inside main, side, chat, or References | `openPopout(X)` on desktop (unless `background` or a `draft.review` target, which opens in main in Write or side in Chat); survives Write/Chat switches |
+| "Open in editor" inside the note popout | opens X's currently displayed version and address (`useDocumentPaint`) with `to: "editor"` (`openMain(X)` in Write, `openSide(X)` in Chat) and closes X in the popout once `openInEditor` returns `committed` (side placement applied, or main route applied and foreground draft editor mounted); on failure or a superseded open, X stays open in the popout |
 | Pick a non-note document inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
-| Pick in the side's picker | `openSide(X)`; it lists only the other kind |
+| Pick in the side's picker | `openSide(X)` directly (even for a note; it lists only the other kind and bypasses the popout) |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
 | Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
 | Back / Forward in main document toolbar (Write) | steps backward or forward through the shared document history without closing open tabs, reopening closed documents into main when needed |
