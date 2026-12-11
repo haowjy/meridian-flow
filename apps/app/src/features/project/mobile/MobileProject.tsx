@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { useBlocker } from "@tanstack/react-router";
 import { Maximize2, MessageSquare } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { isThreadAwaitingCreation } from "@/client/chat-submissions";
 import { useDismissalFocus } from "@/components/ui/dialog";
@@ -12,13 +12,8 @@ import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressComma
 import { ChatSurface } from "../chat/ChatSurface";
 import { RecentChatsLanding } from "../chat/RecentChatsLanding";
 import { fileKindIcon } from "../context/context-file-icon";
-import { DocumentHost, MainDocumentStatus } from "../context/DocumentHost";
+import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "../context/DocumentHost";
 import { subscribeTreeReveal } from "../context/tree-reveal";
-
-const LazyTrashedDocument = lazy(() =>
-  import("../context/TrashedDocument").then((m) => ({ default: m.TrashedDocument })),
-);
-
 import { useDocumentStanding } from "../context/use-document-standing";
 import { useNewDocument } from "../context/use-new-document";
 import type { ReviewScopedProjectProps } from "../ProjectView";
@@ -267,9 +262,7 @@ function PhoneMain(props: MobileProjectProps) {
   if (props.routeIssues?.editor && !props.retainEditorWhileLoading) return null;
   if (trashedId)
     return (
-      <Suspense fallback={null}>
-        <LazyTrashedDocument key={trashedId} projectId={props.projectId} documentId={trashedId} />
-      </Suspense>
+      <TrashedDocumentHost key={trashedId} projectId={props.projectId} documentId={trashedId} />
     );
   if (!main.document.requested)
     return (
