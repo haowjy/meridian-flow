@@ -7,14 +7,9 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
-import { type EventSink, emitEvent, unknownToEventPayload } from "../observability/index.js";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
-import {
-  encodeHistoryBeforeCursor,
-  readTranscriptPage,
-  resolveTranscriptSpans,
-} from "./domain/transcript-page.js";
+import { readTranscriptPage } from "./domain/transcript-page.js";
 import type {
   BlockRepository,
   ModelResponseRepository,
@@ -24,7 +19,6 @@ import type {
   ThreadStatusReader,
   TurnRepository,
 } from "./ports/index.js";
-import { turnGraph } from "./ports/turn-graph.js";
 import type { ThreadEventHub } from "./thread-event-hub.js";
 
 export interface ThreadSnapshotRepositories extends Pick<ThreadRepositories, "readSnapshot"> {
@@ -114,8 +108,13 @@ function groupBy<T, K>(items: T[], keyFor: (item: T) => K): Map<K, T[]> {
   return groups;
 }
 
-function sumThreadUsage(
-  responses: readonly ModelResponse[],
+export function sumThreadUsage(
+  responses: readonly Partial<
+    Pick<
+      ModelResponse,
+      "inputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "outputTokens" | "cacheReset"
+    >
+  >[],
 ): ThreadSnapshotResponse["threadUsage"] {
   let inputTokens = 0;
   let cacheReportedInputTokens = 0;
@@ -146,71 +145,7 @@ function sumThreadUsage(
   };
 }
 
-function hasOpenAskOnActiveLineage(
-  turns: readonly { id: string; prevTurnId?: string | null; role: string; status: string }[],
-  activeLeafTurnId: string | null,
-): boolean {
-  if (!activeLeafTurnId) return false;
-  const byId = new Map(turns.map((turn) => [turn.id, turn]));
-  let currentId: string | null = activeLeafTurnId;
-  let depth = 0;
-  while (currentId && depth < 10_000) {
-    const turn = byId.get(currentId);
-    if (!turn) return false;
-    if (turn.role === "assistant") return turn.status === "awaiting_answer";
-    currentId = turn.prevTurnId ?? null;
-    depth += 1;
-  }
-  return false;
-}
-
-function latestMeteredResponse(
-  turns: readonly { id: string; role: string; position: number }[],
-  responses: readonly ModelResponse[],
-): { model: string; provider: string; startedAtMs: number } | null {
-  const assistantPositions = new Map<string, number>();
-  for (const turn of turns) {
-    if (turn.role === "assistant") assistantPositions.set(turn.id, turn.position);
-  }
-  let best: {
-    position: number;
-    sequence: number;
-    model: string;
-    provider: string;
-    startedAtMs: number;
-  } | null = null;
-  for (const response of responses) {
-    const position = assistantPositions.get(response.turnId);
-    if (position === undefined) continue;
-    if ((response.inputTokens ?? 0) <= 0 && (response.outputTokens ?? 0) <= 0) continue;
-    if (
-      best &&
-      (position < best.position ||
-        (position === best.position && response.sequence <= best.sequence))
-    ) {
-      continue;
-    }
-    if (!response.requestStartedAt) {
-      best = {
-        position,
-        sequence: response.sequence,
-        model: response.model,
-        provider: response.provider,
-        startedAtMs: Number.NaN,
-      };
-      continue;
-    }
-    best = {
-      position,
-      sequence: response.sequence,
-      model: response.model,
-      provider: response.provider,
-      startedAtMs: new Date(response.requestStartedAt).getTime(),
-    };
-  }
-  if (!best || !Number.isFinite(best.startedAtMs)) return null;
-  return { model: best.model, provider: best.provider, startedAtMs: best.startedAtMs };
-}
+const DEFAULT_SNAPSHOT_TURN_LIMIT = 50;
 
 export async function buildThreadSnapshot(
   repos: ThreadSnapshotRepositories,
@@ -218,7 +153,7 @@ export async function buildThreadSnapshot(
   statusReader: ThreadStatusReader & ThreadRunStateReader,
   threadId: ThreadId,
   knownThread?: Thread,
-  options?: { limit?: number; eventSink?: EventSink },
+  options?: { limit?: number },
 ): Promise<ThreadSnapshotResponse> {
   return repos.readSnapshot(async () => {
     const thread = knownThread ?? (await repos.threads.findById(threadId));
@@ -240,21 +175,25 @@ export async function buildThreadSnapshot(
         : null;
     }
 
-    const turnLimit = options?.limit;
+    const limit = options?.limit ?? DEFAULT_SNAPSHOT_TURN_LIMIT;
     const [
       headSeq,
-      graph,
-      handedBack,
+      page,
       deliveries,
       responses,
       projectionWatermark,
       activity,
       runState,
       status,
+      chatState,
     ] = await Promise.all([
       hub.headSeq(threadId),
-      turnGraph(repos.turns).listByThread(threadId),
-      repos.turns.listHandedBackIds(threadId),
+      readTranscriptPage(repos, thread, {
+        order: "newest_first",
+        unit: "turn",
+        limit,
+        crossSegments: true,
+      }),
       repos.turns.listMessageDeliveries(threadId),
       repos.modelResponses.listByThread(threadId),
       hub.readModelProjectionWatermark(threadId),
@@ -264,155 +203,51 @@ export async function buildThreadSnapshot(
       ),
       statusReader.readRunState(threadId),
       statusReader.read(threadId),
+      repos.chatStates.read(threadId),
     ]);
-    // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
-    const turns = graph.filter((turn) => !handedBack.has(turn.id));
-    const hasOlderLocal = turnLimit !== undefined && turns.length > turnLimit;
-    const windowTurns = hasOlderLocal ? turns.slice(-turnLimit) : turns;
-    const windowTurnIds = windowTurns.map((turn) => turn.id);
-    const blocks =
-      turnLimit !== undefined
-        ? await repos.blocks.listByTurnIds(windowTurnIds)
-        : await repos.blocks.listByThread(threadId);
-    const blocksByTurn = groupBy(toClientSafeBlocks(blocks), (block) => block.turnId);
+
     const responsesByTurn = groupBy(responses, (response) => response.turnId);
-    const siblings = groupBy(turns, (turn) => turn.prevTurnId);
+    const localEntries: { turn: Turn; blocks: Block[] }[] = [];
+    const inheritedTurns: Turn[] = [];
+    const inheritedOwnerByTurnId: Record<string, string> = {};
+
+    const unsettledOldestFirst = [...(page.unsettledTail ?? [])].reverse();
+    for (const { turn, blocks } of [...page.entries, ...unsettledOldestFirst]) {
+      if (turn.threadId === threadId) {
+        localEntries.push({ turn, blocks });
+      } else {
+        inheritedOwnerByTurnId[turn.id] = turn.threadId;
+        inheritedTurns.push({ ...turn, blocks: toClientSafeBlocks(blocks) });
+      }
+    }
+
+    const siblings = groupBy(localEntries, (entry) => entry.turn.prevTurnId);
     const siblingIds = new Map(
-      [...siblings].map(([parent, children]) => [parent, children.map((turn) => turn.id)]),
+      [...siblings].map(([parent, children]) => [parent, children.map((entry) => entry.turn.id)]),
     );
-    const threadTurns = windowTurns.map(
-      (turn): Turn => ({
+    const threadTurns = localEntries.map(
+      ({ turn, blocks }): Turn => ({
         ...turn,
-        blocks: blocksByTurn.get(turn.id) ?? [],
+        blocks: toClientSafeBlocks(blocks),
         responses: responsesByTurn.get(turn.id) ?? [],
         siblingIds: siblingIds.get(turn.prevTurnId) as string[],
         delivery: turn.role === "user" ? (deliveries.get(turn.id) ?? null) : null,
       }),
     );
 
-    let hasOlderTurns: boolean | undefined;
-    let olderCursor: string | null | undefined;
-    let olderTurnsFailed: boolean | undefined;
-    let inherited: ThreadSnapshotResponse["inherited"];
-    if (turnLimit !== undefined) {
-      const firstUnsettled = turns.find(
-        (turn) =>
-          turn.status === "pending" ||
-          turn.status === "streaming" ||
-          turn.status === "awaiting_answer",
-      );
-      // Transcript cursors require anchor < firstUnsettled.position; anchoring on an unsettled
-      // turn causes readTranscriptPage to reject the cursor with InvalidTranscriptCursorError.
-      const settledAnchorPosition = firstUnsettled
-        ? firstUnsettled.position - 1
-        : turns.at(-1)?.position;
-      const oldestWindowPosition = windowTurns[0]?.position;
-      const canPageBeforeLocal =
-        settledAnchorPosition !== undefined &&
-        oldestWindowPosition !== undefined &&
-        settledAnchorPosition >= oldestWindowPosition;
-
-      const reportForkHistoryError = (error: unknown) => {
-        if (!options?.eventSink) return;
-        emitEvent(options.eventSink, {
-          level: "error",
-          source: "threads.snapshot",
-          name: "fork_history.failed",
-          correlation: { threadId },
-          payload: unknownToEventPayload(error),
-        });
-      };
-
-      if (thread.originType === "fork" && !hasOlderLocal && windowTurns.length < turnLimit) {
-        const remaining = turnLimit - windowTurns.length;
-        const beforeLocalCursor = canPageBeforeLocal
-          ? encodeHistoryBeforeCursor({
-              threadId,
-              anchorPosition: settledAnchorPosition,
-              beforePosition: oldestWindowPosition,
-              range: "effective",
-            })
-          : undefined;
-        try {
-          const inheritedPage = await readTranscriptPage(repos, thread, {
-            range: beforeLocalCursor ? "effective" : "inherited",
-            order: "newest_first",
-            unit: "turn",
-            limit: remaining,
-            crossSegments: true,
-            ...(beforeLocalCursor ? { cursor: beforeLocalCursor } : {}),
-          });
-          const ownerByTurnId: Record<string, string> = {};
-          const inheritedTurns: Turn[] = [];
-          for (const entry of inheritedPage.entries) {
-            if (entry.ownerThreadId === threadId) continue;
-            ownerByTurnId[entry.turn.id] = entry.ownerThreadId;
-            inheritedTurns.push({
-              ...entry.turn,
-              blocks: toClientSafeBlocks(entry.blocks),
-            });
-          }
-          inherited = {
+    const inherited: ThreadSnapshotResponse["inherited"] =
+      thread.originType === "fork"
+        ? {
             turns: inheritedTurns,
-            ownerByTurnId,
-            owners: inheritedPage.owners,
-          };
-          hasOlderTurns = inheritedPage.hasMore;
-          olderCursor = inheritedPage.hasMore ? (inheritedPage.nextCursor ?? null) : null;
-        } catch (error) {
-          reportForkHistoryError(error);
-          hasOlderTurns = true;
-          olderCursor = beforeLocalCursor ?? null;
-          olderTurnsFailed = true;
-        }
-      } else if (hasOlderLocal || thread.originType === "fork") {
-        let forkHistoryFailed = false;
-        if (thread.originType === "fork") {
-          try {
-            const resolution = await resolveTranscriptSpans(repos, thread);
-            inherited = { turns: [], ownerByTurnId: {}, owners: resolution.owners };
-          } catch (error) {
-            reportForkHistoryError(error);
-            forkHistoryFailed = true;
+            ownerByTurnId: inheritedOwnerByTurnId,
+            owners: page.owners,
           }
-        }
-        if (canPageBeforeLocal) {
-          hasOlderTurns = true;
-          olderCursor = encodeHistoryBeforeCursor({
-            threadId,
-            anchorPosition: settledAnchorPosition,
-            beforePosition: oldestWindowPosition,
-            range: "effective",
-          });
-        } else if (forkHistoryFailed) {
-          hasOlderTurns = true;
-          olderCursor = null;
-          olderTurnsFailed = true;
-        } else {
-          hasOlderTurns = false;
-          olderCursor = null;
-        }
-      } else {
-        hasOlderTurns = false;
-        olderCursor = null;
-      }
-    }
+        : undefined;
 
     const threadUsage = sumThreadUsage(responses);
     const nextSeq = (headSeq + 1n).toString();
     const resumeAfterSeq = projectionWatermark.toString();
-    const [threadAsks, chatState] = await Promise.all([
-      repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id)),
-      repos.chatStates.readForSnapshot({
-        threadId,
-        kind: thread.kind,
-        hasLease: status.kind === "awake",
-        hasQueuedWork: runState.items.length > 0,
-        hasRunningSubagent: activity.children.some((child) => child.spawnStatus === "running"),
-        hasOpenAsk: hasOpenAskOnActiveLineage(graph, thread.activeLeafTurnId),
-        latestResponse: latestMeteredResponse(graph, responses),
-      }),
-    ]);
+    const threadAsks = await repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id));
 
     return {
       threadId,
@@ -430,9 +265,8 @@ export async function buildThreadSnapshot(
       },
       chatState,
       nextSeq,
-      ...(hasOlderTurns !== undefined ? { hasOlderTurns } : {}),
-      ...(olderCursor !== undefined ? { olderCursor } : {}),
-      ...(olderTurnsFailed ? { olderTurnsFailed: true } : {}),
+      hasOlderTurns: page.hasMore,
+      olderCursor: page.hasMore ? (page.nextCursor ?? null) : null,
       ...(inherited !== undefined ? { inherited } : {}),
     };
   });

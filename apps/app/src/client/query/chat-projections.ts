@@ -1,8 +1,10 @@
-import type {
-  ProjectChatFeedPage,
-  ProjectChatHelper,
-  ProjectChatItem,
-  ThreadListItem,
+import {
+  type ChatWorkFilter,
+  matchesChatWorkFilter,
+  type ProjectChatFeedPage,
+  type ProjectChatHelper,
+  type ProjectChatItem,
+  type ThreadListItem,
 } from "@meridian/contracts/protocol";
 import {
   type InfiniteData,
@@ -10,40 +12,14 @@ import {
   type Query,
   type QueryClient,
 } from "@tanstack/react-query";
-import { projectQueryKeys } from "./project-query-keys";
+import { type ProjectChatFeedFilter, projectQueryKeys } from "./project-query-keys";
 
 export type ChatFeedData = InfiniteData<ProjectChatFeedPage>;
-
-export type ChatWorkFilter = {
-  workId?: string | null;
-  excludeWorkId?: string | null;
-  noWork?: boolean;
-};
 
 export function readWorkFilter(queryKey: readonly unknown[]): ChatWorkFilter | undefined {
   const candidate = queryKey[3];
   if (!candidate || typeof candidate !== "object") return undefined;
-  return candidate as ChatWorkFilter;
-}
-
-export function filterMatchesWork(
-  filter: ChatWorkFilter | undefined,
-  patchWorkId: string | null | undefined,
-): boolean {
-  if (patchWorkId === undefined) return true;
-  if (!filter) return true;
-  if (filter.workId) {
-    return patchWorkId === filter.workId || (Boolean(filter.noWork) && patchWorkId === null);
-  }
-  if (filter.excludeWorkId) {
-    return filter.noWork
-      ? patchWorkId !== null && patchWorkId !== filter.excludeWorkId
-      : patchWorkId !== filter.excludeWorkId;
-  }
-  if (filter.noWork) {
-    return patchWorkId === null;
-  }
-  return true;
+  return (candidate as ProjectChatFeedFilter).workFilter;
 }
 
 export function flattenChatFeed(data: ChatFeedData | undefined): ProjectChatItem[] {
@@ -59,29 +35,32 @@ export type ChatRowPatch = {
   projectChatItem?: (item: ProjectChatItem) => ProjectChatItem | null;
 };
 
-function patchThreadList(
+function patchThreadListWhere(
   client: QueryClient,
   projectId: string,
-  threadId: string,
+  match: (item: ThreadListItem) => boolean,
   update: (item: ThreadListItem) => ThreadListItem | null,
-): boolean {
+): { listFound: boolean; matchedIds: Set<string> } {
+  const matchedIds = new Set<string>();
   const query = client.getQueryCache().find<ThreadListItem[] | null>({
     queryKey: projectQueryKeys.threads(projectId),
+    exact: true,
   });
   const list = query?.state.data;
-  if (!query || !list) return false;
-  const index = list.findIndex((item) => item.id === threadId);
-  if (index < 0) return false;
-  const item = list[index];
-  if (!item) return false;
-  const next = update(item);
-  if (next !== item) {
-    const updated = list.slice();
-    if (next) updated[index] = next;
-    else updated.splice(index, 1);
-    query.setState({ data: updated });
+  if (!query || !list) return { listFound: false, matchedIds };
+  let updated: ThreadListItem[] | undefined;
+  for (const [index, item] of list.entries()) {
+    if (!match(item)) {
+      if (updated) updated.push(item);
+      continue;
+    }
+    matchedIds.add(item.id);
+    const next = update(item);
+    if (!updated && next !== item) updated = list.slice(0, index);
+    if (updated && next) updated.push(next);
   }
-  return true;
+  if (updated) query.setState({ data: updated });
+  return { listFound: true, matchedIds };
 }
 
 function patchCachedFeed(
@@ -117,16 +96,22 @@ export function patchChatRow(
   notifyManager.batch(() => {
     if (update.threadListItem) {
       const threadListItem = update.threadListItem;
-      if (projectId) {
-        threadsMatched = patchThreadList(client, projectId, threadId, threadListItem);
-      } else {
-        for (const query of client.getQueryCache().findAll({ queryKey: projectQueryKeys.all })) {
-          const [, id, scope] = query.queryKey;
-          if (scope === "threads" && typeof id === "string") {
-            if (patchThreadList(client, id, threadId, threadListItem)) {
-              threadsMatched = true;
-            }
-          }
+      const projectIds = projectId
+        ? [projectId]
+        : client
+            .getQueryCache()
+            .findAll({ queryKey: projectQueryKeys.all })
+            .flatMap((q) =>
+              q.queryKey[2] === "threads" && typeof q.queryKey[1] === "string"
+                ? [q.queryKey[1]]
+                : [],
+            );
+      for (const id of projectIds) {
+        if (
+          patchThreadListWhere(client, id, (item) => item.id === threadId, threadListItem)
+            .matchedIds.size > 0
+        ) {
+          threadsMatched = true;
         }
       }
     }
@@ -139,8 +124,9 @@ export function patchChatRow(
             .findAll({ queryKey: projectQueryKeys.all })
             .filter((q) => q.queryKey[2] === "chat-feed");
       for (const query of queries) {
-        const filter = readWorkFilter(query.queryKey);
-        const rejectWork = update.workId !== undefined && !filterMatchesWork(filter, update.workId);
+        const rejectWork =
+          update.workId !== undefined &&
+          !matchesChatWorkFilter(readWorkFilter(query.queryKey), update.workId);
         let matched = false;
         patchCachedFeed(query, (item) => {
           if (item.id !== threadId) return item;
@@ -197,5 +183,39 @@ export function removeChatRow(client: QueryClient, projectId: string, threadId: 
   patchChatRow(client, projectId, threadId, {
     threadListItem: () => null,
     projectChatItem: () => null,
+  });
+}
+
+export function patchDraftToReview(
+  client: QueryClient,
+  projectId: string,
+  draftId: string,
+  toReview: number,
+): void {
+  notifyManager.batch(() => {
+    const { listFound, matchedIds } = patchThreadListWhere(
+      client,
+      projectId,
+      (item) => item.draftId === draftId,
+      (item) =>
+        item.chatState.toReview === toReview
+          ? item
+          : { ...item, chatState: { ...item.chatState, toReview } },
+    );
+    if (!listFound) {
+      // ProjectChatItem has no draftId; without the cached thread list we cannot map draft -> chat.
+      void client.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) });
+      return;
+    }
+    if (matchedIds.size === 0) return;
+    for (const query of client
+      .getQueryCache()
+      .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
+      patchCachedFeed(query, (item) =>
+        matchedIds.has(item.id) && item.chatState.toReview !== toReview
+          ? { ...item, chatState: { ...item.chatState, toReview } }
+          : item,
+      );
+    }
   });
 }

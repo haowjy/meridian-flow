@@ -66,6 +66,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const fileAccessChanges = createLocalFileAccessChanges();
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges,
       projectionMutation,
@@ -694,8 +695,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID as never,
         after: null,
         limit: 20,
-        favorite: false,
-        workId: null,
+        workFilter: { kind: "all" as const },
         search: null,
       };
       await expect(threadRepos.threads.findById(THREAD_ID as never)).resolves.toMatchObject({

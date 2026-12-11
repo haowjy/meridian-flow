@@ -11,6 +11,7 @@ import {
   type TestDestination,
   testFileGrant,
 } from "../../test-support/file-grants.js";
+import { NO_PROJECT_HINTS } from "../../test-support/project-hints.js";
 import { quietWorkActivity } from "../../test-support/thread-repositories.js";
 import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
@@ -102,6 +103,7 @@ async function fixture(
     readAgentChain: async () => [],
     works: createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),

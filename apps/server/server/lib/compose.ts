@@ -228,6 +228,7 @@ import {
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
 import { createDrizzleEventJournalWriter } from "../domains/threads/adapters/drizzle/event-writer.js";
 import {
+  createDrizzleChatHintPublisher,
   createDrizzleChatStateReader,
   createDrizzleRepositories,
 } from "../domains/threads/adapters/drizzle/index.js";
@@ -608,12 +609,26 @@ export async function createProductionApp(input: {
       return coldMs === null ? null : new Date(coldMs).toISOString();
     },
   );
+  const chatHints = createDrizzleChatHintPublisher({
+    db,
+    chatStates: chatStateReader,
+    wake: projectWakeHub,
+    onError: (threadId, error) =>
+      emitEvent(eventSink, {
+        level: "warn",
+        source: "threads.chat_hints",
+        name: "project_chats_hint.failed",
+        correlation: { threadId },
+        payload: unknownToEventPayload(error),
+      }),
+  });
   const threadRepos = createDrizzleRepositories(
     db,
     workProjectionMutation,
     lineageScratch,
     threadWorkContextChanged,
     chatStateReader,
+    chatHints,
   );
   const journalReader = createDrizzleEventJournalReader(db);
   const journalWriter = createDrizzleEventJournalWriter(db);
@@ -882,6 +897,7 @@ export async function createProductionApp(input: {
     projectionMutation: workProjectionMutation,
     fileAccessChanges,
     lineageScratch,
+    hints: projectHints,
     arrivals: linkAheadRegistry,
   });
   const creditLedger = createDrizzleCreditLedger(db);
@@ -981,57 +997,7 @@ export async function createProductionApp(input: {
     eventSink,
     scheduleAfterCommit: runAfterDrizzleCommit,
     onLifecycleCommitted: (threadId) => {
-      if (!projectWakeHub.hasSubscribers()) return;
-      backgroundTasks.track(
-        Promise.all([
-          threadRepos.threads.findById(threadId),
-          threadRepos.chatStates.readMany([threadId]),
-        ])
-          .then(async ([thread, chatStates]) => {
-            if (!thread) return;
-            const workId =
-              thread.kind === "subagent" && thread.parentThreadId
-                ? ((await threadRepos.threadWorks.findPrimary(thread.parentThreadId))?.workId ??
-                  null)
-                : (thread.workId ?? null);
-            const chatState = chatStates.get(threadId) ?? {
-              state: "your_turn" as const,
-              reason: null,
-              coldAt: null,
-              toReview: 0,
-            };
-            return projectWakeHub.publish(
-              {
-                type: "project-chats-hint",
-                projectId: thread.projectId,
-                threadPatch: {
-                  threadId: thread.id,
-                  title: thread.title,
-                  lastActivityAt: thread.lastActivityAt,
-                  updatedAt: thread.updatedAt,
-                  chatState,
-                  workId,
-                  kind: thread.kind,
-                  parentThreadId: thread.parentThreadId,
-                  spawnStatus: thread.spawnStatus,
-                  visibility: thread.visibility,
-                  userId: thread.userId,
-                },
-              },
-              thread.visibility === "space" ? undefined : thread.userId,
-            );
-          })
-          .catch((error) =>
-            emitEvent(eventSink, {
-              level: "warn",
-              source: "threads.event_hub",
-              name: "project_chats_hint.failed",
-              correlation: { threadId },
-              payload: unknownToEventPayload(error),
-            }),
-          ),
-        "project chats hint",
-      );
+      chatHints.publishChatRow(threadId);
     },
   });
   const importOrganizer = createProductionImportOrganizer({
@@ -1164,8 +1130,6 @@ export async function createProductionApp(input: {
     documentRemovals,
     documentTrash,
     agentCatalog,
-    publishProjectChatsHint: (projectId: ProjectId) =>
-      projectWakeHub.publish({ type: "project-chats-hint", projectId }),
   };
   const asks = createAskService({
     repos: threadRepos,

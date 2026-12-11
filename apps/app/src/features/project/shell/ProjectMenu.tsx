@@ -15,7 +15,7 @@ import {
   useMenuActionDispatch,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { useSettingsNavigation } from "@/features/account/settings-navigation";
+import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { ExportProjectDialog } from "@/features/export/ExportProjectDialog";
 import { shortcutLabel } from "@/lib/shortcut-label";
 import { ShareSpaceDialog } from "../sharing/ShareSpaceDialog";

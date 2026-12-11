@@ -1,5 +1,5 @@
 import { meridianError, meridianErrorFromSystem } from "@meridian/contracts/protocol";
-import type { ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
+import type { UserId, WorkId } from "@meridian/contracts/runtime";
 import {
   type RebindThreadWorkRequest,
   type RebindThreadWorkResponse,
@@ -24,7 +24,6 @@ export interface ThreadWorkRebindRouteDeps {
   works: Pick<WorkRepository, "findById" | "findNoWork">;
   workContextNotices: Pick<WorkContextNotices, "threadChanged" | "materializeIdle">;
   transaction: ThreadRepositories["transaction"];
-  publishProjectChatsHint?: (projectId: ProjectId) => void | Promise<void>;
 }
 
 export function parseRebindThreadWorkRequest(raw: unknown): RebindThreadWorkRequest {
@@ -84,7 +83,6 @@ export async function handleRebindThreadWorkRequest(
     throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
   }
   if (!transition.changed) return { ...transition, contextUpdate: "not_required" };
-  await deps.publishProjectChatsHint?.(thread.projectId);
   const contextUpdate = await deps.workContextNotices.materializeIdle(transition.threadId);
   return { ...transition, contextUpdate };
 }

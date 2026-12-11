@@ -14,12 +14,12 @@ One mounted subscriber per thread is the only run-state feed.
 
 Publish a snapshot only after sync applies it inside the query function. Normal
 run lifecycle events (`RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, `meridian.usage`,
-`meridian.thread.status`) update the cell in place without refetching the full
-snapshot; a cancelled autocompaction emits no `RUN_FINISHED`, so execution clearing
-with an unfinished non-user turn still triggers a gap refresh. A passive tab learns
-another client's waiting message from the snapshot, not a user-turn frame. Check
-gaps at refresh time so this tab's acknowledged send need not refetch. Missing
-targets request history, not synthetic turns.
+`meridian.turn.created`, `meridian.thread.status`) update the cell in place without
+refetching the full snapshot: every non-assistant turn (user, handoff seed, compaction,
+system) arrives as `meridian.turn.created` (or `meridian.write_mode.switched` for mode
+dividers), and cancelled autocompactions and settled handoffs emit `RUN_FINISHED` /
+`RUN_ERROR`. Snapshot refetches are only for replay gaps and unanchored dividers.
+Missing targets request history, not synthetic turns.
 
 Don't gate refreshes on a mount-scoped latch or move the snapshot fetch behind a cache
 window: either breaks live updates for a background child's report or another client's

@@ -12,7 +12,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 ## Shared nested rows
 
-Every tree pane (Files, Attached spaces, and Scratch) mounts one `VirtualContextTree` / shared `VirtualList` primitive (`components/ui/virtual-list.tsx`) per scroll pane (`SidebarScroll` or `PickerResults`), flattening one or more `TreeSection`s (with optional collapsible headers and custom chrome blocks) into a single `FlatTreeRow[]` index space. `rangeExtractor` pins focused, renaming, creating, picker-open, and pinned custom rows so scrolling never unmounts them, and `scrollVirtualItemIntoView` prevents TanStack Virtual's last-item end-alignment from jumping past the tree into trailing siblings (such as Uploads below Scratch). `TreeDropScope` notifies targets per key and per sibling edge via an external store rather than React context state, and `TreeDropBackdrop` highlights folder and mount-root drops across contiguous flattened ranges without re-rendering descendant rows. Search filters visible ids with ancestor closure, not the replay. Move and
+Only Files virtualizes: it is the list that measured slow (457 rows). Attached spaces and Scratch render plain trees with the same rows and the same drop store, so a row behaves the same in all three. A draft's Changes above the Files tree scrolls with it (it can list dozens of files), so the virtualizer measures where the tree starts in the scroller. Rows renaming, creating, focused or with an open picker stay mounted while scrolled away. Drop state lives in an external store, not React context, so a hover re-renders only the rows whose state changed. Search filters visible ids with ancestor closure, not the replay. Move and
 rename must see hidden siblings, and search disclosure must not overwrite
 normal expansion. Scratch needs a resolved Work or lineage; don't fall back
 to a project query. Earlier notes expands an owner tree; it isn't a mutable
@@ -69,8 +69,7 @@ not the picker's old trigger.
 
 Selection keys have kind and id but no location, so a move retains selection.
 Delete and Restore remove keys across lists (including descendants) because
-Trash uses the same keys. Shift selection follows visible expanded tree order
-(supplied via `registerSource` for the pane's virtualized tree, and DOM order otherwise), not
+Trash uses the same keys. Shift selection follows visible expanded tree order supplied by each list's `SelectionSource` (`registerSource`), not
 the collapsed tree beneath it. Don't silently drop selected rows lacking a grant or
 that disappear during the gesture.
 

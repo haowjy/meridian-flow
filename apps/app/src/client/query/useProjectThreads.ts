@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { listProjectThreads } from "@/client/api/projects-api";
 import { useCommands } from "@/client/commands/driver-context";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectChats } from "./chat-commands";
 import { projectChatDrafts } from "./draft-commands";
 import { unwrapListQuery } from "./list-query";
@@ -13,7 +14,7 @@ export function projectThreadsQueryOptions(projectId: string) {
   return {
     queryKey: projectQueryKeys.threads(projectId),
     queryFn: ({ signal }: { signal: AbortSignal }) => listProjectThreads(projectId, { signal }),
-    staleTime: 30_000,
+    ...HINT_BACKED_QUERY,
   };
 }
 

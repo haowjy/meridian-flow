@@ -38,6 +38,7 @@ import { buildDerivedPrimaryThreadRow } from "../../domain/thread-create-derived
 import { buildSubagentThreadRow } from "../../domain/thread-create-subagent.js";
 import { toThreadListItem } from "../../domain/thread-list-projection.js";
 import type {
+  ChatHintPublisher,
   ChatStateReader,
   CreateThreadInput,
   DerivedPrimaryThreadFactory,
@@ -47,6 +48,7 @@ import type {
   ThreadRepository,
   UpdateSpawnLifecycleInput,
 } from "../../ports/repositories.js";
+import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapThread } from "./mappers.js";
 import { findPromptBakeById, insertPromptBake } from "./prompt-bake-repository.js";
@@ -193,10 +195,15 @@ async function insertThreadRow(
 
 export function createDrizzleThreadRepository(
   db: DrizzleDatabase,
-  options: { chatStateReader?: ChatStateReader; lineageScratch: LineageScratchLifecycle },
+  options: {
+    chatStateReader?: ChatStateReader;
+    lineageScratch: LineageScratchLifecycle;
+    chatHints?: ChatHintPublisher;
+  },
 ): ThreadRepository & SubagentThreadFactory & DerivedPrimaryThreadFactory {
   const chatStateReader = options.chatStateReader ?? createDrizzleChatStateReader(db);
   const lineageScratch = options.lineageScratch;
+  const chatHints = options.chatHints ?? NOOP_CHAT_HINT_PUBLISHER;
   return {
     async create(input: CreateThreadInput) {
       const normalized = normalizeThreadCreate(input);
@@ -221,6 +228,7 @@ export function createDrizzleThreadRepository(
         { rootWorkId: input.workId },
       );
       if (!row) throw new Error("Failed to create thread");
+      chatHints.publishChatRow(row.id as ThreadId);
       return mapThread({ ...row, workId: input.workId ?? null });
     },
     async createSubagent(input) {
@@ -241,6 +249,7 @@ export function createDrizzleThreadRepository(
         spawnDepth: thread.spawnDepth,
       });
       if (!row) throw new Error("Failed to create subagent thread");
+      chatHints.publishChatRow(row.id as ThreadId);
       return mapThread({ ...row, workId: thread.workId });
     },
     async createDerivedPrimary(input) {
@@ -269,7 +278,10 @@ export function createDrizzleThreadRepository(
           rootWorkId: thread.rootThreadId === thread.id ? thread.workId : null,
         },
       );
-      if (row) return { thread: mapThread({ ...row, workId: thread.workId }), created: true };
+      if (row) {
+        chatHints.publishChatRow(row.id as ThreadId);
+        return { thread: mapThread({ ...row, workId: thread.workId }), created: true };
+      }
       const existing = await this.findByIdIncludingDeleted(input.id);
       if (!existing) throw new Error("Derived thread ID conflict disappeared");
       const { project: _project, ...existingThread } = existing;
@@ -285,6 +297,7 @@ export function createDrizzleThreadRepository(
         .where(eq(schema.threads.id, id))
         .returning(threadColumns);
       if (!row) throw new Error(`Thread not found: ${id}`);
+      chatHints.publishChatRow(row.id as ThreadId);
       const primary = await currentDrizzleDb(db)
         .select({ workId: schema.threadWorks.workId })
         .from(schema.threadWorks)
@@ -498,7 +511,7 @@ export function createDrizzleThreadRepository(
     },
     async cancelRunningSpawns(threadIds) {
       if (threadIds.length === 0) return;
-      await currentDrizzleDb(db)
+      const cancelled = await currentDrizzleDb(db)
         .update(schema.threads)
         .set({ spawnStatus: "cancelled" })
         .where(
@@ -507,7 +520,9 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.originType, "spawn"),
             eq(schema.threads.spawnStatus, "running"),
           ),
-        );
+        )
+        .returning({ id: schema.threads.id });
+      for (const row of cancelled) chatHints.publishChatRow(row.id as ThreadId);
     },
     async listChildren(threadId: ThreadId) {
       const rows = await currentDrizzleDb(db)
@@ -582,6 +597,7 @@ export function createDrizzleThreadRepository(
         .where(eq(schema.threads.id, id))
         .returning(threadColumns);
       if (!row) throw new Error(`Thread not found: ${id}`);
+      if (!row.deletedAt) chatHints.publishChatRow(row.id as ThreadId);
       const primary = await currentDrizzleDb(db)
         .select({ workId: schema.threadWorks.workId })
         .from(schema.threadWorks)
@@ -596,6 +612,10 @@ export function createDrizzleThreadRepository(
         .where(eq(schema.threads.id, id))
         .returning(threadColumns);
       if (!row) throw new Error(`Thread not found: ${id}`);
+      chatHints.publishChatListChanged(row.projectId as ProjectId, {
+        threadSetupChanged: row.id as ThreadId,
+        audience: { visibility: row.visibility, userId: row.createdByUserId },
+      });
       return mapThread(row);
     },
     async setAiWriteMode(id, mode) {
@@ -664,6 +684,15 @@ export function createDrizzleThreadRepository(
         .returning(threadColumns);
       await lineageScratch.reconcile([id]);
       if (!row) throw new Error(`Thread trash transition requires a changed locked row: ${id}`);
+      const audience = { visibility: row.visibility, userId: row.createdByUserId };
+      if (target === "deleted") {
+        chatHints.publishChatListChanged(row.projectId as ProjectId, {
+          removedChatIds: [row.id as ThreadId],
+          audience,
+        });
+      } else {
+        chatHints.publishChatListChanged(row.projectId as ProjectId, { audience });
+      }
       const primary = await currentDrizzleDb(db)
         .select({ workId: schema.threadWorks.workId })
         .from(schema.threadWorks)

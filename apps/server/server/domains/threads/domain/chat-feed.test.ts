@@ -21,7 +21,7 @@ describe("getProjectChatFeedPage", () => {
         works,
         projectId: "project",
         userId: "user",
-        workId: foreignWork.id,
+        workFilter: { kind: "work", workId: foreignWork.id },
       }),
     ).rejects.toBeInstanceOf(ProjectChatFeedWorkUnavailableError);
   });
@@ -41,7 +41,7 @@ describe("getProjectChatFeedPage", () => {
         works,
         projectId: "project",
         userId: "user",
-        workId: work.id,
+        workFilter: { kind: "work", workId: work.id },
       }),
     ).rejects.toBeInstanceOf(ProjectChatFeedWorkUnavailableError);
   });

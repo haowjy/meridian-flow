@@ -15,8 +15,6 @@ export default defineEventHandler(async (event) => {
       works: app.workRepo,
       workContextNotices: app.workContextNotices,
       transaction: app.threadRepos.transaction,
-      publishProjectChatsHint: (projectId) =>
-        app.projectWakeHub.publish({ type: "project-chats-hint", projectId }),
     },
     {
       threadId: getRouterParam(event, "threadId") ?? "",

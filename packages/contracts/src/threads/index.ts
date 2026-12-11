@@ -18,6 +18,7 @@ export type {
   UserId,
   WorkId,
 } from "../runtime/ids.js";
+export { type ThreadUsage, threadUsageSchema } from "./turn.js";
 export { type ThreadWorkBinding, threadWorkBindingSchema } from "./work-binding.js";
 
 export type { JsonValue };

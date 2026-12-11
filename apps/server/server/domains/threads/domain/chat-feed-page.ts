@@ -24,7 +24,7 @@ export async function getChatFeedPage(input: {
   } catch {
     throw new InvalidChatFeedCursorError(input.invalidCursorMessage);
   }
-  if (after && Boolean(input.pinnedFirst) !== (after.isFavorite !== undefined)) {
+  if (after && Boolean(input.pinnedFirst) !== (after.isFavorite !== null)) {
     throw new InvalidChatFeedCursorError(input.invalidCursorMessage);
   }
   const rows = await input.fetchPage(after, input.pageSize + 1);
@@ -36,7 +36,7 @@ export async function getChatFeedPage(input: {
       ? encodeProjectChatCursor({
           sortAt: cursorItem.lastActivityAt,
           threadId: cursorItem.id,
-          ...(input.pinnedFirst ? { isFavorite: cursorItem.isFavorite } : {}),
+          isFavorite: input.pinnedFirst ? cursorItem.isFavorite : null,
         })
       : null,
   };

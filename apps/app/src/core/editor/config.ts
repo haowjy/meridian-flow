@@ -58,11 +58,14 @@ import {
   type WikilinkPasteOptions,
 } from "./links/editor";
 import type { LocalPresenceFields, Peers } from "./local-presence";
-import { createLowlightOnDemandExtension, lowlight, lowlightAs } from "./lowlight-loader";
+import { common as lowlightCommon } from "./lowlight-common";
+import { lowlight, lowlightAs, registerLowlightCommon } from "./lowlight-loader";
 import { ObjectPhysicsExtension } from "./objects";
 import { sanitizePastedHTML } from "./sanitize-paste";
 import { editorSuggestionHost } from "./suggestion-host";
 import { UploadPresenceExtension } from "./upload-presence";
+
+registerLowlightCommon(lowlightCommon);
 
 export type EditorUser = {
   accountId: string;
@@ -300,7 +303,6 @@ export function createStandaloneEditorExtensions({
         lowlight: codeLowlight,
         defaultLanguage: filetype ?? null,
       }),
-      createLowlightOnDemandExtension(codeLowlight, filetype ?? null),
       AutoPairExtension,
       LandingExtension,
     ];
@@ -326,7 +328,6 @@ export function createStandaloneEditorExtensions({
     MeridianTableHeader,
     MeridianTableCell,
     MeridianCodeBlockLowlight.configure({ lowlight }),
-    createLowlightOnDemandExtension(lowlight),
     MeridianImage.configure({
       projectId: assetRenderContext?.projectId,
       owner: assetRenderContext?.owner,

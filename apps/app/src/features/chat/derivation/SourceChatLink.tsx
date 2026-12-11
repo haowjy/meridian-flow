@@ -33,7 +33,6 @@ export function useSourceThread(
       }
     },
     enabled: Boolean(threadId) && !listed && threads !== null && (!known || !fallbackTitle),
-    staleTime: 30_000,
     retry: false,
   });
   const title = listed?.title ?? probe.data?.title ?? fallbackTitle;

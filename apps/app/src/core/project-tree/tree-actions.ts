@@ -36,7 +36,6 @@ export class TreeActions {
     const session = this.session();
     if (!session) throw new Error("There is no tree list to change here.");
     const { doc } = session.getSnapshot();
-    if (!doc) throw new Error("Tree list is still loading.");
     const { view } = this.version();
     const replay = () => session.replay(view);
     return {

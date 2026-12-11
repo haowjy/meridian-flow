@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../context/adapters/lineage-scratch-lifecycle.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
@@ -25,6 +26,7 @@ else
     const repos = createDrizzleRepositoriesForTest(db);
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
@@ -180,22 +182,20 @@ else
       await rebind(ids.targetWorkId);
       const oldWorkFeed = await repos.chatFeed.queryPage({
         projectId: ids.projectId,
-        workId: ids.workId,
+        workFilter: { kind: "work", workId: ids.workId },
         userId: ids.userId,
         after: null,
         limit: 2,
-        favorite: false,
         search: null,
       });
       expect(oldWorkFeed).toHaveLength(0);
 
       const newWorkFeed = await repos.chatFeed.queryPage({
         projectId: ids.projectId,
-        workId: ids.targetWorkId,
+        workFilter: { kind: "work", workId: ids.targetWorkId },
         userId: ids.userId,
         after: null,
         limit: 2,
-        favorite: false,
         search: null,
       });
       expect(newWorkFeed).toHaveLength(1);

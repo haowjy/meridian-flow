@@ -14,6 +14,7 @@ import { listWorkDrafts } from "@/client/api/drafts-api";
 import type { CommandDomain } from "@/client/commands/driver-context";
 import { useCommandDriver, useCommands } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 import { refreshDraftReads } from "./useOwnerDrafts";
@@ -81,7 +82,7 @@ export function workDraftsQueryOptions(projectId: string, workId: string) {
   return {
     queryKey: projectQueryKeys.workDrafts(projectId, workId),
     queryFn: () => listWorkDrafts(workId),
-    staleTime: 15_000,
+    ...HINT_BACKED_QUERY,
   };
 }
 
@@ -138,6 +139,7 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
       const { projectId } = record.body as ChatDraftBody;
       rereadThenObserve(client, bound, (each) => each.id === record.id, [
         { queryKey: projectQueryKeys.threads(projectId), exact: true },
+        { queryKey: projectQueryKeys.chatFeed(projectId) },
       ]);
       void refreshDraftReads(
         client,

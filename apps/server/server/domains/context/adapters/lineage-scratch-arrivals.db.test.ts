@@ -89,6 +89,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       const workRepo = createDrizzleProjectWorkRepository({
         db,
         lineageScratch: lifecycle,
+        hints: NO_PROJECT_HINTS,
         arrivals: registry,
         projectionMutation: createWorkProjectionMutation({
           db,

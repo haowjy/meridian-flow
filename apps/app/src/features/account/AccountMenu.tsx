@@ -15,7 +15,7 @@ import {
   useMenuActionDispatch,
 } from "@/components/ui/dropdown-menu";
 import { initialsFromName } from "@/features/account/initials";
-import { useSettingsNavigation } from "@/features/account/settings-navigation";
+import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { cn } from "@/lib/utils";
 
 export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row" }) {

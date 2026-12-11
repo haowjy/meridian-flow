@@ -5,6 +5,7 @@ import {
   projectReadModelEvent,
   type ThreadRepositories,
 } from "../../threads/index.js";
+import { localBlockFromEvent } from "./block-helpers.js";
 import { detectFailures, recordEnded } from "./failure-detection.js";
 import {
   appendedTurns,
@@ -97,6 +98,21 @@ function sameForgotten(left: ForgettingDecision, right: ForgettingDecision): boo
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
+// Clients learn of a non-assistant turn from its turn.created alone: the stream carries no text
+// block of a turn outside the running reply, so the turn carries the blocks committed with it.
+function withCreatedBlocks(events: OrchestratorEvent[]): OrchestratorEvent[] {
+  return events.map((event) => {
+    if (event.type !== "turn.created" || event.turn.role === "assistant") return event;
+    if (event.turn.blocks.length > 0) return event;
+    const blocks = events.flatMap((candidate) =>
+      candidate.type === "block.upserted" && candidate.block.turnId === event.turn.id
+        ? [localBlockFromEvent(candidate.block)]
+        : [],
+    );
+    return blocks.length > 0 ? { ...event, turn: { ...event.turn, blocks } } : event;
+  });
+}
+
 async function projectAndAppendEvents<T>(
   deps: PersistenceDeps,
   threadId: ThreadId,
@@ -113,7 +129,7 @@ async function projectAndAppendEvents<T>(
     }
   }
   if (persisted.events.length > 0) {
-    await deps.eventWriter.appendEvents(threadId, persisted.events);
+    await deps.eventWriter.appendEvents(threadId, withCreatedBlocks(persisted.events));
   }
   for (const event of persisted.events) {
     await detectFailures(deps, threadId, event);

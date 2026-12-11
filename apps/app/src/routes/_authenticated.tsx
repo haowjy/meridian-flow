@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect, useSearch } from "@tanstack/react-router";
+import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { getAuth } from "@workos/authkit-tanstack-react-start";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { AccountComposition } from "@/client/account/account-composition";
@@ -17,7 +17,6 @@ import { FailureToaster } from "@/components/app/failure-toast";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import { deleteStaleYjsCopies } from "@/core/stale-yjs-copies";
 import { SettingsDialog } from "@/features/account/SettingsDialog";
-import { useSettingsNavigation } from "@/features/account/settings-navigation";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
 import { installTraceCapture } from "@/features/debug/trace/install-trace-capture";
 import { ImportsProvider } from "@/features/import/ImportsProvider";
@@ -107,7 +106,7 @@ function AuthenticatedLayout() {
               <div className="app-frame">
                 <Outlet />
               </div>
-              <SettingsDialogHost />
+              <SettingsDialog />
               <McpConnectionsAtOpen />
               <FailureToaster />
               {DebugOverlay ? (
@@ -134,25 +133,4 @@ function AccountSurfacePrefs({ userId, children }: { userId: string; children: R
 function McpConnectionsAtOpen() {
   useMcpConnectionsAtOpen();
   return null;
-}
-
-function SettingsDialogHost() {
-  const search = useSearch({ strict: false }) as { settings?: SettingsSection };
-  const { open, close } = useSettingsNavigation();
-  const section = search.settings;
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
-        event.preventDefault();
-        if (section) close();
-        else open();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [section, open, close]);
-
-  if (!section) return null;
-  return <SettingsDialog />;
 }

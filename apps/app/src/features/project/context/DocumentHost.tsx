@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { SpaceMountSummary } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useOptionalPresentedDocuments } from "@/client/account/account-context";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import type { MountedPlace } from "@/client/project-shell/presented-documents";
@@ -13,7 +13,10 @@ import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useMountEditable } from "@/client/query/useSpaceSharing";
 import { useWorkState } from "@/client/query/work-state";
 import type { OpenDocument } from "@/client/stores";
+import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
+import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture, PaintHold, PaintScope } from "@/components/app/PaintHold";
+import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { ReviewEscapeScope } from "@/features/draft-review/ReviewEscapeScope";
 import { useReviewMode } from "@/features/draft-review/review-mode";
@@ -415,6 +418,34 @@ function DocumentOpenStatus({ opening, failed }: { opening: boolean; failed: boo
         </MainSurface>
       ) : null}
     </div>
+  );
+}
+
+const trashedDocumentLazy = retryableLazy(() =>
+  import("./TrashedDocument").then((m) => ({ default: m.TrashedDocument })),
+);
+const LazyTrashedDocument = trashedDocumentLazy.Component;
+
+export function TrashedDocumentHost({
+  projectId,
+  documentId,
+}: {
+  projectId: string;
+  documentId: string;
+}) {
+  return (
+    <SurfaceErrorBoundary
+      onReset={trashedDocumentLazy.reset}
+      fallback={(retry) => (
+        <MainSurface joined className="h-full">
+          <SurfaceLoadFailure title={<Trans>Couldn’t open this document</Trans>} onRetry={retry} />
+        </MainSurface>
+      )}
+    >
+      <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
+        <LazyTrashedDocument projectId={projectId} documentId={documentId} />
+      </Suspense>
+    </SurfaceErrorBoundary>
   );
 }
 

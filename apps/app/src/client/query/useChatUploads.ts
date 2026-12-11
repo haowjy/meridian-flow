@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { getChatUploadFacts } from "@/client/api/projects-api";
 import { useIsThreadPendingCreation } from "@/client/stores";
 import type { DocumentReference } from "@/core/completion";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 
@@ -20,7 +21,7 @@ export function useChatUploads(projectId: string, chatId: string | null | undefi
     queryKey: projectQueryKeys.chatUploads(projectId, chatId ?? ""),
     queryFn: ({ signal }) => getChatUploadFacts(projectId, chatId ?? "", signal),
     enabled: projectReadEnabled(Boolean(chatId) && !isPendingCreation),
-    refetchOnWindowFocus: true,
+    ...HINT_BACKED_QUERY,
   });
   const uploads = useMemo<ChatUpload[]>(
     () =>

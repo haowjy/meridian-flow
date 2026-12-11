@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { journalEventsByThread } from "../../../test-support/journal-events.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
+import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
@@ -35,6 +36,7 @@ else
     const repos = createDrizzleRepositoriesForTest(db);
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),

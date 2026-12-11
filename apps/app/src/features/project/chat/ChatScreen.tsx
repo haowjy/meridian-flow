@@ -204,7 +204,6 @@ function ChatScreenLoaded({
               activeWork={activeWork}
               snapshotLiveState={snapshotLiveState}
               snapshotNextSeq={snapshotNextSeq}
-              snapshotThreadUsage={snapshot?.threadUsage}
               historySettled={historySettled}
               active={visible}
               composerStrip={
