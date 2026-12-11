@@ -171,7 +171,7 @@ export function CreationComposer({
           ) : undefined
         }
         key={creation.draft.key}
-        initialDraft={creation.draft.initialDraft}
+        initialDraft={creation.draft.editorDraft}
         externalChange={creation.draft.externalChange}
         ref={composerRef}
         autoFocus={false}

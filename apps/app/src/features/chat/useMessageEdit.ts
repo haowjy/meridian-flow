@@ -28,7 +28,7 @@ export type MessageEditSession = {
   startEditMessage: (turnId: string, preloadTurnIds?: readonly string[]) => void;
   startEditCompaction: (turnId: string) => void;
   cancelEdit: () => void;
-  finishEdit: (minRevision?: number) => void;
+  finishEdit: () => void;
 };
 
 export function useMessageEdit(input: {
@@ -46,7 +46,7 @@ export function useMessageEdit(input: {
   );
   useSyncExternalStore(draft.subscribe, draft.getVersion, draft.getVersion);
   const findServerTurn = useThreadStore((state) => state.findServerTurn);
-  const target = draft.editTarget;
+  const target = draft.editSession?.target ?? null;
 
   const startEditMessage = useCommittedEvent(
     (turnId: string, preloadTurnIds?: readonly string[]) => {
@@ -105,13 +105,13 @@ export function useMessageEdit(input: {
   });
 
   const cancelEdit = useCommittedEvent(() => {
-    if (!draft.editTarget) return;
+    if (!draft.editSession) return;
     draft.exitEdit();
     requestAnimationFrame(() => composer.current?.focus());
   });
 
-  const finishEdit = useCommittedEvent((minRevision?: number) => {
-    draft.exitEdit(minRevision);
+  const finishEdit = useCommittedEvent(() => {
+    draft.exitEdit();
   });
 
   // Exit edit mode if the target turn leaves the active branch after history settles.

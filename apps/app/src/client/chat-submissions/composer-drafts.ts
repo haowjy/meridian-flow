@@ -15,7 +15,7 @@ export type EditTarget =
 
 export type StoredEditSession = {
   target: EditTarget;
-  draft: ComposerDraftSnapshot | null;
+  draft: ComposerDraftSnapshot;
 };
 
 export function oneLinePreview(text: string): string {
@@ -61,7 +61,6 @@ function parseStoredEditSession(value: unknown): StoredEditSession | null {
     typeof preview !== "string"
   )
     return null;
-  if (value.draft === null) return { target: { kind, turnId, preview }, draft: null };
   const draft = parseRestorableComposerDraft(value.draft);
   return draft ? { target: { kind, turnId, preview }, draft } : null;
 }
@@ -97,7 +96,7 @@ export class ComposerSessionDraft {
   readonly key: string;
   private readonly record: ReturnType<typeof browserRecord<StoredComposerDraft>>;
   private current: ComposerDraftSnapshot | null;
-  private editSession: StoredEditSession | null = null;
+  private activeEdit: StoredEditSession | null = null;
   private revisionFloor = 0;
   private received = new Set<string>();
   private handBacksPending: PendingHandBack[] = [];
@@ -258,49 +257,46 @@ export class ComposerSessionDraft {
       Math.max(
         this.revisionFloor,
         this.current?.revision ?? 0,
-        this.editSession?.draft?.revision ?? 0,
+        this.activeEdit?.draft.revision ?? 0,
         minRevision,
       ) + 1;
     return this.revisionFloor;
   }
 
-  startEdit(target: EditTarget, snapshot: ComposerDraftSnapshot): boolean {
+  private openEdit(
+    target: EditTarget,
+    snapshot: ComposerDraftSnapshot,
+    recordId?: string,
+  ): boolean {
     const next = parseRestorableComposerDraft({
       ...snapshot,
       revision: this.nextRevision(snapshot.revision),
     });
     if (!next) return false;
     return this.commit(this.current, {
-      received: this.received,
+      received: recordId ? new Set([...this.received, recordId]) : this.received,
       notices: this.notices,
       handBacks: this.handBacksPending,
       editSession: { target, draft: next },
       bumpEditor: true,
     });
+  }
+
+  startEdit(target: EditTarget, snapshot: ComposerDraftSnapshot): boolean {
+    return this.openEdit(target, snapshot);
   }
 
   recoverEdit(target: EditTarget, snapshot: ComposerDraftSnapshot, recordId: string): boolean {
     if (this.hasReceived(recordId)) return true;
-    const next = parseRestorableComposerDraft({
-      ...snapshot,
-      revision: this.nextRevision(snapshot.revision),
-    });
-    if (!next) return false;
-    return this.commit(this.current, {
-      received: new Set([...this.received, recordId]),
-      notices: this.notices,
-      handBacks: this.handBacksPending,
-      editSession: { target, draft: next },
-      bumpEditor: true,
-    });
+    return this.openEdit(target, snapshot, recordId);
   }
 
-  exitEdit(minRevision = 0): boolean {
-    if (!this.editSession) return true;
+  exitEdit(): boolean {
+    if (!this.activeEdit) return true;
     const nextNormal = this.current
       ? parseRestorableComposerDraft({
           ...this.current,
-          revision: this.nextRevision(minRevision),
+          revision: this.nextRevision(),
         })
       : null;
     return this.commit(nextNormal, {
@@ -312,17 +308,7 @@ export class ComposerSessionDraft {
     });
   }
 
-  putBack(returned: MessageDoc): boolean {
-    const edited = this.withReturned([sentWords(returned)]);
-    if (!edited) return false;
-    return this.commit(edited, {
-      received: this.received,
-      notices: this.notices,
-      handBacks: this.handBacksPending,
-    });
-  }
-
-  private typed(): ComposerDraftSnapshot | null {
+  typed(): ComposerDraftSnapshot | null {
     return this.current && composerDocHasContent(this.current.doc) ? this.current : null;
   }
 
@@ -345,6 +331,23 @@ export class ComposerSessionDraft {
     return { ...edited, selection: { anchor: end, head: end } };
   }
 
+  private buildStoredRecord(
+    draft: ComposerDraftSnapshot | null,
+    edit: StoredEditSession | null,
+    received: Set<string>,
+    notices: DeletedChatCard[],
+    handBacks: PendingHandBack[],
+  ): StoredComposerDraft {
+    return {
+      ...(draft ?? { doc: null }),
+      ...(edit ? { edit } : {}),
+      received: [...received],
+      notices,
+      handBacks,
+      ...this.chatField(),
+    };
+  }
+
   private commit(
     draft: ComposerDraftSnapshot | null,
     next: {
@@ -359,15 +362,14 @@ export class ComposerSessionDraft {
       clearTimeout(this.timer);
       this.timer = null;
     }
-    const nextEdit = next.editSession === undefined ? this.editSession : next.editSession;
-    const stored: StoredComposerDraft = {
-      ...(draft ?? { doc: null }),
-      ...(nextEdit ? { edit: nextEdit } : {}),
-      received: [...next.received],
-      notices: next.notices,
-      handBacks: next.handBacks,
-      ...this.chatField(),
-    };
+    const nextEdit = next.editSession === undefined ? this.activeEdit : next.editSession;
+    const stored = this.buildStoredRecord(
+      draft,
+      nextEdit,
+      next.received,
+      next.notices,
+      next.handBacks,
+    );
     if (!this.record.write(stored)) return false;
     this.notices = next.notices;
     this.received = next.received;
@@ -384,7 +386,7 @@ export class ComposerSessionDraft {
         draft: draft && parseRestorableComposerDraft(draft),
       };
     }
-    this.editSession = nextEdit;
+    this.activeEdit = nextEdit;
     this.current = draft;
     this.dirty = false;
     this.publish();
@@ -398,8 +400,8 @@ export class ComposerSessionDraft {
   handoffSubmitted = (snapshot: ComposerDraftSnapshot, options?: { isEdit?: boolean }): void => {
     this.revisionFloor = Math.max(this.revisionFloor, snapshot.revision);
     if (options?.isEdit) {
-      if (this.editSession && this.holdsSnapshot(this.editSession.draft, snapshot)) {
-        this.exitEdit(snapshot.revision);
+      if (this.activeEdit && this.holdsSnapshot(this.activeEdit.draft, snapshot)) {
+        this.exitEdit();
       }
       return;
     }
@@ -470,10 +472,10 @@ export class ComposerSessionDraft {
     );
     const saved = this.record.read();
     this.current = saved ? parseRestorableComposerDraft(saved) : null;
-    this.editSession = saved?.edit ?? null;
+    this.activeEdit = saved?.edit ?? null;
     this.revisionFloor = Math.max(
       this.current?.revision ?? 0,
-      this.editSession?.draft?.revision ?? 0,
+      this.activeEdit?.draft.revision ?? 0,
     );
     this.received = new Set(saved?.received);
     this.notices = saved?.notices ?? [];
@@ -488,33 +490,30 @@ export class ComposerSessionDraft {
     return this.current && parseRestorableComposerDraft(this.current);
   }
 
-  get editTarget(): EditTarget | null {
-    return this.editSession?.target ?? null;
-  }
-
-  get editSnapshot(): StoredEditSession | null {
-    return this.editSession;
+  get editSession(): StoredEditSession | null {
+    return this.activeEdit;
   }
 
   get editorDraft(): ComposerDraftSnapshot | null {
-    return this.editSession
-      ? this.editSession.draft && parseRestorableComposerDraft(this.editSession.draft)
+    return this.activeEdit
+      ? parseRestorableComposerDraft(this.activeEdit.draft)
       : this.initialDraft;
   }
 
   unsentSnapshots(): ComposerDraftSnapshot[] {
     const snapshots: ComposerDraftSnapshot[] = [];
-    if (this.current && composerDocHasContent(this.current.doc)) snapshots.push(this.current);
-    if (this.editSession?.draft && composerDocHasContent(this.editSession.draft.doc)) {
-      snapshots.push(this.editSession.draft);
+    const normal = this.typed();
+    if (normal) snapshots.push(normal);
+    if (this.activeEdit && composerDocHasContent(this.activeEdit.draft.doc)) {
+      snapshots.push(this.activeEdit.draft);
     }
     return snapshots;
   }
 
   updateDraft = (change: ComposerDraftChange): void => {
     this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
-    if (this.editSession) {
-      this.editSession = { ...this.editSession, draft: change.snapshot };
+    if (this.activeEdit) {
+      this.activeEdit = { ...this.activeEdit, draft: change.snapshot };
     } else {
       this.current = change.snapshot;
     }
@@ -536,7 +535,7 @@ export class ComposerSessionDraft {
 
   /** Call only after the submission journal has durably accepted ownership. */
   handoff = (): void => {
-    this.editSession = null;
+    this.activeEdit = null;
     this.clearNormal();
   };
 
@@ -545,30 +544,18 @@ export class ComposerSessionDraft {
     this.timer = null;
     if (!this.dirty) return;
     const draft = this.current && parseRestorableComposerDraft(this.current);
-    const edit = this.editSession ? { edit: this.editSession } : {};
-    const saved =
-      !draft || !composerDocHasContent(draft.doc)
-        ? this.record.write(
-            this.editSession || this.received.size || this.handBacksPending.length
-              ? {
-                  doc: null,
-                  ...edit,
-                  received: [...this.received],
-                  notices: this.notices,
-                  handBacks: this.handBacksPending,
-                  ...this.chatField(),
-                }
-              : undefined,
+    const hasNormal = Boolean(draft && composerDocHasContent(draft.doc));
+    const stored =
+      hasNormal || this.activeEdit || this.received.size || this.handBacksPending.length
+        ? this.buildStoredRecord(
+            hasNormal ? draft : null,
+            this.activeEdit,
+            this.received,
+            this.notices,
+            this.handBacksPending,
           )
-        : this.record.write({
-            ...draft,
-            ...edit,
-            received: [...this.received],
-            notices: this.notices,
-            handBacks: this.handBacksPending,
-            ...this.chatField(),
-          });
-    if (saved) this.dirty = false;
+        : undefined;
+    if (this.record.write(stored)) this.dirty = false;
   };
 }
 

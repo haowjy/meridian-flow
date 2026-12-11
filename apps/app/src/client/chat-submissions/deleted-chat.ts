@@ -1,10 +1,6 @@
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import type { ComposerDraftSnapshot } from "./composer-document";
-import {
-  composerDocHasContent,
-  plainComposerDoc,
-  snapshotComposerDraft,
-} from "./composer-document";
+import { plainComposerDoc, snapshotComposerDraft } from "./composer-document";
 import {
   type ComposerDraftScope,
   type ComposerSessionDraft,
@@ -62,7 +58,7 @@ export function restoreOwnDeletedChatWords(
   const source = draft(accountId, { kind: "chat", id: threadId });
   const restoreSlots = (normalSnapshots: ComposerDraftSnapshot[]): boolean => {
     const normalBack = normalSnapshots.length === 0 || source.prependSnapshots(normalSnapshots);
-    const editBack = !move.edit?.draft || source.startEdit(move.edit.target, move.edit.draft);
+    const editBack = !move.edit || source.startEdit(move.edit.target, move.edit.draft);
     return normalBack && editBack;
   };
   if (!move.unmade.length) {
@@ -146,11 +142,8 @@ export async function cleanDeletedChat(
       (entry) => entry.draft ?? snapshotComposerDraft(plainComposerDoc(entry.text)),
     );
     const receipts = unsent.map((entry) => entry.recordId);
-    const normal =
-      source.initialDraft && composerDocHasContent(source.initialDraft.doc)
-        ? source.initialDraft
-        : null;
-    const edit = source.editSnapshot;
+    const normal = source.typed();
+    const edit = source.editSession;
     const snapshots = [...journalSnapshots, ...source.unsentSnapshots()];
     let moved = false;
     if (snapshots.length) {

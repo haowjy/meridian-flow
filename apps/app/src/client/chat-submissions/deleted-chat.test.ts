@@ -452,7 +452,7 @@ it("rescues both normal and edit drafts on chat deletion and restores them separ
     "Make the elder colder\n\nAnd quieter\n\nUnsent edit\n\nExisting writing",
   );
   expect(f.source.initialDraft).toBeNull();
-  expect(f.source.editTarget).toBeNull();
+  expect(f.source.editSession).toBeNull();
 
   await restoreOwnDeletedChatWords("owner", "chat", async () => true, f.ports.draft);
   expect(serializeComposerDraft(f.target.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
@@ -461,7 +461,7 @@ it("rescues both normal and edit drafts on chat deletion and restores them separ
   expect(serializeComposerDraft(f.source.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
     "Make the elder colder\n\nAnd quieter",
   );
-  expect(f.source.editTarget).toEqual({
+  expect(f.source.editSession?.target).toEqual({
     kind: "message",
     turnId: "u2",
     preview: "Original u2",

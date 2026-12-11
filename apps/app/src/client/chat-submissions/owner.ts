@@ -366,6 +366,13 @@ export class ChatSubmissionOwner {
       transferReceived: (entry) => this.transferDestination(entry).hasReceived(entry.recordId),
       handedBack: (submissionId, handedBack) => options.onHandedBack?.(submissionId, handedBack),
       transferForEdit: (entry, cohort) => {
+        const dismissCohort = () => {
+          for (const record of cohort) {
+            const row = rows.get(key(accountId, record.recordId));
+            this.log(row?.failure, "dismissed", row?.turnId);
+            this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
+          }
+        };
         if (entry.editOfTurnId) {
           if (!entry.draft) return false;
           const target = this.transferDestination(entry);
@@ -383,11 +390,7 @@ export class ChatSubmissionOwner {
                 )
               : target.prependSnapshots([entry.draft], [entry.recordId]);
           if (!recovered) return false;
-          for (const record of cohort) {
-            const row = rows.get(key(accountId, record.recordId));
-            this.log(row?.failure, "dismissed", row?.turnId);
-            this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
-          }
+          dismissCohort();
           return true;
         }
         const messages = cohort.filter((record) => !record.control);
@@ -404,11 +407,7 @@ export class ChatSubmissionOwner {
             : target.prependSnapshots(snapshots, recordIds))
         )
           return false;
-        for (const record of cohort) {
-          const row = rows.get(key(accountId, record.recordId));
-          this.log(row?.failure, "dismissed", row?.turnId);
-          this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
-        }
+        dismissCohort();
         if (entry.creation) {
           this.destination = "editing";
           source.handoff();

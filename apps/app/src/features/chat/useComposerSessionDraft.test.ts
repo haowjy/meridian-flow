@@ -153,7 +153,7 @@ it("hands the latest words between pane mounts before a debounced write or effec
   let restoredAtRender: string | null = null;
   function Pane() {
     owner = useComposerSessionDraft(account, { kind: "chat", id: "pane-handoff" });
-    const snapshot = owner.initialDraft;
+    const snapshot = owner.editorDraft;
     restoredAtRender = snapshot ? serializeComposerDraft(snapshot.doc).text : null;
     return null;
   }
@@ -187,7 +187,7 @@ describe("edit session draft isolation and recovery", () => {
 
     // 2. Enter Edit mode on u2 and edit to "Edited v2".
     expect(draft.startEdit(target, change("Original u2", 0).snapshot)).toBe(true);
-    expect(draft.editTarget).toEqual(target);
+    expect(draft.editSession?.target).toEqual(target);
     const editRev = draft.editorDraft?.revision ?? 0;
     draft.updateDraft(change("Edited v2", editRev + 1));
     draft.flush();
@@ -198,13 +198,13 @@ describe("edit session draft isolation and recovery", () => {
     const submittedEdit = draft.editorDraft;
     if (!submittedEdit) throw new Error("Expected edit draft");
     draft.handoffSubmitted(submittedEdit, { isEdit: true });
-    expect(draft.editTarget).toBeNull();
+    expect(draft.editSession).toBeNull();
     expect(draftText(draft.initialDraft)).toBe("Normal draft");
     expect(draftText(draft.editorDraft)).toBe("Normal draft");
 
     // 4. Edit is rejected; clicking Edit on failed card calls recoverEdit -> only edit draft loads.
     expect(draft.recoverEdit(target, submittedEdit, "rec-edit-1")).toBe(true);
-    expect(draft.editTarget).toEqual(target);
+    expect(draft.editSession?.target).toEqual(target);
     expect(draftText(draft.editorDraft)).toBe("Edited v2");
     expect(draftText(draft.initialDraft)).toBe("Normal draft");
 
@@ -217,7 +217,7 @@ describe("edit session draft isolation and recovery", () => {
 
     // 6. Cancel restores the normal draft verbatim; sending recovered edit sends only edit text.
     expect(draft.exitEdit()).toBe(true);
-    expect(draft.editTarget).toBeNull();
+    expect(draft.editSession).toBeNull();
     expect(draftText(draft.editorDraft)).toBe("Handed back\n\nNormal draft");
 
     // Re-enter recovered edit (new record) and Send -> normal draft stays intact.
@@ -226,7 +226,7 @@ describe("edit session draft isolation and recovery", () => {
     if (!resendSnap) throw new Error("Expected recovered edit draft");
     expect(draftText(resendSnap)).toBe("Edited v2");
     draft.handoffSubmitted(resendSnap, { isEdit: true });
-    expect(draft.editTarget).toBeNull();
+    expect(draft.editSession).toBeNull();
     expect(draftText(draft.initialDraft)).toBe("Handed back\n\nNormal draft");
   });
 
@@ -252,7 +252,7 @@ describe("edit session draft isolation and recovery", () => {
     // Reloading from sessionStorage does not resurrect the sent normal draft.
     const reloaded = new ComposerSessionDraft(account, scope);
     expect(reloaded.initialDraft).toBeNull();
-    expect(reloaded.editTarget).toBeNull();
+    expect(reloaded.editSession).toBeNull();
   });
 
   it("survives reload between recoverEdit and journal retirement without duplicating or losing either draft", () => {
@@ -269,7 +269,7 @@ describe("edit session draft isolation and recovery", () => {
     // Simulate tab reload before journal entry is retired.
     const reloaded = new ComposerSessionDraft(account, scope);
     expect(reloaded.hasReceived("rec-crash-1")).toBe(true);
-    expect(reloaded.editTarget).toEqual(target);
+    expect(reloaded.editSession?.target).toEqual(target);
     expect(draftText(reloaded.editorDraft)).toBe("Rejected edit");
     expect(draftText(reloaded.initialDraft)).toBe("Normal draft");
 

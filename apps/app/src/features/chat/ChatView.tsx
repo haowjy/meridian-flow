@@ -778,7 +778,7 @@ export function ChatView({
           editOfTurnId: target.turnId,
           ...(instructions ? { instructions } : {}),
         });
-        messageEdit.finishEdit(envelope.acceptedRevision);
+        messageEdit.finishEdit();
         return true;
       }
       const recorded = await submissions.submit(
