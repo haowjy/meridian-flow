@@ -125,12 +125,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ]);
     });
 
-    function turn(id: string, threadId: string, position: number, parentTurnId?: string) {
+    function turn(id: string, threadId: string, position: number, prevTurnId?: string) {
       return {
         id,
         threadId,
         position,
-        ...(parentTurnId ? { parentTurnId } : {}),
+        ...(prevTurnId ? { prevTurnId } : {}),
         role: "assistant" as const,
         origin: "assistant" as const,
         status: "complete" as const,

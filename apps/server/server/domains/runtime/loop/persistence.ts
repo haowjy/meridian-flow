@@ -41,11 +41,11 @@ export async function persistAndAppendTurnStartEvents<T>(
   deps: PersistenceDeps,
   threadId: ThreadId,
   expectedActiveLeafTurnId: TurnId | null,
+  forgettingLeafTurnId: TurnId | null,
   operation: () => Promise<{ result: T; events: OrchestratorEvent[] }>,
   options?: {
     afterEvents?: (result: T) => Promise<void>;
     expectedForgetting?: ForgettingDecision;
-    forgettingLeafTurnId?: TurnId | null;
   },
 ): Promise<{ result: T; events: OrchestratorEvent[]; createdTurns: Turn[] }> {
   const forgetting = async () => {
@@ -59,12 +59,8 @@ export async function persistAndAppendTurnStartEvents<T>(
         throw new ForgettingMismatchError(threadId);
       return persisted;
     }
-    const forgettingLeaf =
-      options && "forgettingLeafTurnId" in options
-        ? (options.forgettingLeafTurnId ?? null)
-        : expectedActiveLeafTurnId;
     const decision = decideForgetting(
-      await loadForgettingFacts(deps.repos, threadId, forgettingLeaf),
+      await loadForgettingFacts(deps.repos, threadId, forgettingLeafTurnId),
       appended,
     );
     if (options?.expectedForgetting && !sameForgotten(options.expectedForgetting, decision))

@@ -264,9 +264,9 @@ else
           }
           const b = turns.find((turn) => turn.id === terminal);
           if (!terminal) throw new Error("expected split terminal turn");
-          expect(b?.parentTurnId).toBe(messageIds[1]);
-          expect(turns.find((turn) => turn.id === messageIds[1])?.parentTurnId).toBe(messageIds[0]);
-          expect(turns.find((turn) => turn.id === messageIds[0])?.parentTurnId).toBe(selector);
+          expect(b?.prevTurnId).toBe(messageIds[1]);
+          expect(turns.find((turn) => turn.id === messageIds[1])?.prevTurnId).toBe(messageIds[0]);
+          expect(turns.find((turn) => turn.id === messageIds[0])?.prevTurnId).toBe(selector);
           expect(turns.filter((turn) => messageIds.includes(turn.id))).toHaveLength(2);
           expect((await repos.turns.findById(selector))?.status).toBe("complete");
           const report = await repos.executionReports.findByExecution(ids.child, selector);

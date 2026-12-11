@@ -40,9 +40,15 @@ export type DeliveryTransaction = {
   acknowledge(ids: readonly string[]): Promise<void>;
   materializePrefix(): Promise<void>;
   publishRunState(): Promise<string | null>;
-  departActiveBranch(input: { requestId: string; targetTurnId: TurnId }): Promise<{
+  departAndBranch<T>(input: {
+    requestId: string;
+    targetTurnId: TurnId;
+    branchParentTurnId: TurnId | null;
+    enter: (branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent) => Promise<T>;
+  }): Promise<{
     handedBack: HandBackResponse["handedBack"];
     cancelledExecutionId: string | null;
+    result: T;
   }>;
 };
 type DeliveryService = ReturnType<typeof createRuntimeDelivery>;

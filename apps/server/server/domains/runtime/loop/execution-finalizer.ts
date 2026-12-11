@@ -320,8 +320,8 @@ export async function finalizeExecution(
         let cost = responses.reduce((sum, row) => sum + BigInt(row.millicredits ?? "0"), 0n);
         let ancestor = turn;
         while (ancestor.id !== admitted.executionTurnId) {
-          const parent = ancestor.parentTurnId
-            ? await deps.repos.turns.findById(ancestor.parentTurnId)
+          const parent = ancestor.prevTurnId
+            ? await deps.repos.turns.findById(ancestor.prevTurnId)
             : null;
           if (!parent || parent.threadId !== input.threadId)
             throw new Error("Execution terminal is outside its admitted turn chain");

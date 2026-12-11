@@ -110,6 +110,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
         SOURCE_THREAD_ID,
         newerWriterTurn.id,
+        newerWriterTurn.id,
         async () => ({ result: undefined, events: plan.events }),
       );
       expect(persisted.createdTurns.map((turn) => turn.position)).toEqual([3]);

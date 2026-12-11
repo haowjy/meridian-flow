@@ -449,6 +449,7 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
           persistence,
           input.threadId,
           leafId,
+          leafId,
           async () => ({ result: seed, events: [{ type: "turn.created", turn: seed }] }),
         );
         await recordEnded(persistence, [latest.id], "retried", seed.id);

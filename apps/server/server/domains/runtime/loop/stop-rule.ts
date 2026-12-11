@@ -56,6 +56,22 @@ function takesOn(facts: StopFacts, row: WriterRow): boolean {
   return facts.receipt.includes(row.id) || row.byExecution;
 }
 
+type RowOutcome = "gone" | "hand_back" | "suspend" | "answered";
+
+function classifyRow(
+  row: WriterRow,
+  receipt: readonly string[],
+  cancelsCompaction: boolean,
+  suspendBranchVersions: boolean,
+): RowOutcome {
+  if (row.handedBackBy !== null) return "gone";
+  if (!row.delivered && (!receipt.includes(row.id) || cancelsCompaction)) {
+    if (row.hasSiblings) return suspendBranchVersions ? "suspend" : "answered";
+    return "hand_back";
+  }
+  return "answered";
+}
+
 export function decideHandBack(
   facts: StopFacts,
   scope: HandBackScopeFacts,
@@ -63,20 +79,14 @@ export function decideHandBack(
   options?: { suspendBranchVersions?: boolean },
 ): HandBackDecision {
   const decision: HandBackDecision = { handBack: [], suspend: [], answered: [], gone: [] };
+  const cancelsCompaction = cancels && facts.execution?.holder === "compaction";
+  const suspendBranchVersions = options?.suspendBranchVersions ?? false;
   for (const row of covered(facts.rows, scope)) {
-    const inReceipt = facts.receipt.includes(row.id);
-    if (row.handedBackBy !== null) decision.gone.push(row.id);
-    else if (
-      !row.delivered &&
-      (!inReceipt || (cancels && facts.execution?.holder === "compaction"))
-    ) {
-      if (row.hasSiblings) {
-        if (options?.suspendBranchVersions) decision.suspend.push(row.id);
-        else decision.answered.push(row.id);
-      } else {
-        decision.handBack.push(row.id);
-      }
-    } else decision.answered.push(row.id);
+    const outcome = classifyRow(row, facts.receipt, cancelsCompaction, suspendBranchVersions);
+    if (outcome === "gone") decision.gone.push(row.id);
+    else if (outcome === "hand_back") decision.handBack.push(row.id);
+    else if (outcome === "suspend") decision.suspend.push(row.id);
+    else decision.answered.push(row.id);
   }
   return decision;
 }
@@ -87,15 +97,13 @@ export function decideDeparture(facts: StopFacts): {
   cancelExecutionId: string | null;
 } {
   const { liveLease } = facts;
+  const cancelsCompaction = liveLease !== null && liveLease.holder === "compaction";
   const handBack: string[] = [];
   const suspend: string[] = [];
   for (const row of [...facts.rows].sort((left, right) => left.seq - right.seq)) {
-    if (row.handedBackBy !== null || row.delivered) continue;
-    const inReceipt = facts.receipt.includes(row.id);
-    if (!inReceipt || (liveLease !== null && liveLease.holder === "compaction")) {
-      if (row.hasSiblings) suspend.push(row.id);
-      else handBack.push(row.id);
-    }
+    const outcome = classifyRow(row, facts.receipt, cancelsCompaction, true);
+    if (outcome === "hand_back") handBack.push(row.id);
+    else if (outcome === "suspend") suspend.push(row.id);
   }
   return {
     handBack,

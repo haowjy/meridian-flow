@@ -47,7 +47,7 @@ local terminal compaction dividers offer Edit summary instructions). Clicking Ed
 unsent composer content, loads the target into the bottom composer through the shared draft
 builder (`composerDocFromHandedBack`), highlights the target turn, and docks an attached
 `Editing message` strip above the composer. Sending creates a sibling version at
-`target.parentTurnId` and restores the stashed draft; Cancel or Escape restores the stashed
+`target.prevTurnId` and restores the stashed draft; Cancel or Escape restores the stashed
 draft without changing the transcript.
 
 When a local turn has two or more siblings (`siblingIds.length >= 2`), `< k / N >` stays

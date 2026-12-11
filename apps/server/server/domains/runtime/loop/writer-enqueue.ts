@@ -1,6 +1,6 @@
 import type { AdmittedMessageBlock } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { BlockUpsertedRow, JsonValue } from "@meridian/contracts/threads";
+import type { BlockUpsertedRow, JsonValue, OrchestratorEvent } from "@meridian/contracts/threads";
 import type { DeliveryTransaction } from "./delivery/runtime-delivery.js";
 import { createLocalTurn } from "./local-turn.js";
 import { type PersistenceDeps, persistAndAppendTurnStartEvents } from "./persistence.js";
@@ -17,7 +17,10 @@ export async function persistWriterTurn(input: {
   origin: "system" | "writer";
   producer: DeliveryTransaction;
   draft: MessageDraft;
-  editBranch?: { parentTurnId: TurnId | null };
+  editBranch?: {
+    prevTurnId: TurnId | null;
+    branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent;
+  };
   afterTurnCreated?: (userTurnId: TurnId) => void;
 }): Promise<ReturnType<typeof createLocalTurn>> {
   if (!input.editBranch) {
@@ -26,11 +29,12 @@ export async function persistWriterTurn(input: {
   const current = await input.persistence.repos.threads.findById(input.threadId);
   if (!current) throw new Error(`Thread not found: ${input.threadId}`);
 
-  const prevTurnId = input.editBranch ? input.editBranch.parentTurnId : current.activeLeafTurnId;
+  const prevTurnId = input.editBranch ? input.editBranch.prevTurnId : current.activeLeafTurnId;
   const persisted = await persistAndAppendTurnStartEvents(
     input.persistence,
     input.threadId,
     current.activeLeafTurnId,
+    prevTurnId,
     async () => {
       const userTurn = createLocalTurn({
         id: input.userTurnId,
@@ -55,22 +59,13 @@ export async function persistWriterTurn(input: {
       return {
         result: { userTurn },
         events: [
-          ...(input.editBranch
-            ? [
-                {
-                  type: "thread.branched" as const,
-                  activeLeafTurnId: userTurn.id,
-                  branchParentTurnId: input.editBranch.parentTurnId,
-                },
-              ]
-            : []),
+          ...(input.editBranch ? [input.editBranch.branchedEvent(userTurn.id)] : []),
           { type: "turn.created" as const, turn: userTurn },
           ...blocks.map((block) => ({ type: "block.upserted" as const, block })),
         ],
       };
     },
     {
-      ...(input.editBranch ? { forgettingLeafTurnId: input.editBranch.parentTurnId } : {}),
       afterEvents: async () => {
         await input.producer.enqueue(input.draft);
       },

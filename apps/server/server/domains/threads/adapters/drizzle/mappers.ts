@@ -76,7 +76,6 @@ export function mapTurn(row: typeof schema.turns.$inferSelect): Turn {
     threadId: row.threadId,
     position: row.position,
     prevTurnId: row.parentTurnId,
-    parentTurnId: row.parentTurnId,
     role: row.role as Turn["role"],
     origin: row.origin as Turn["origin"],
     writeMode: row.aiWriteMode as Turn["writeMode"],

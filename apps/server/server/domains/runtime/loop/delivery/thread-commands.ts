@@ -82,7 +82,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
   }
   async function cancelUnclaimedQueuedCompactions(
     threadId: ThreadId,
-    options?: { maxSeq?: number },
+    options?: { maxSeq?: number; ackAskResolved?: boolean },
   ) {
     const pending = await inbox.selectPending(threadId);
     const compactControls = pending.filter(
@@ -92,8 +92,14 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         (options?.maxSeq === undefined || row.seq <= options.maxSeq),
     );
     const compactControlIds = compactControls.map((row) => row.id);
-    if (compactControlIds.length > 0) {
-      await ports.ack(threadId, compactControlIds, null);
+    const askResolvedIds = options?.ackAskResolved
+      ? pending
+          .filter((row) => row.intent === "control" && row.body.kind === "ask_resolved")
+          .map((row) => row.id)
+      : [];
+    const controlIdsToAck = [...compactControlIds, ...askResolvedIds];
+    if (controlIdsToAck.length > 0) {
+      await ports.ack(threadId, controlIdsToAck, null);
     }
     const matchedControlIds = new Set(compactControlIds);
     const laterControlIds = new Set(
@@ -173,19 +179,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       await store.cancelExecution(threadId, decision.cancelExecutionId);
       ports.onExecutionCancelled?.(threadId, decision.cancelExecutionId);
     }
-    const pendingControls = (await inbox.selectPending(threadId)).filter(
-      (row) =>
-        row.intent === "control" &&
-        (row.body.kind === "compact" || row.body.kind === "ask_resolved"),
-    );
-    if (pendingControls.length > 0) {
-      await ports.ack(
-        threadId,
-        pendingControls.map((row) => row.id),
-        null,
-      );
-    }
-    await cancelUnclaimedQueuedCompactions(threadId);
+    await cancelUnclaimedQueuedCompactions(threadId, { ackAskResolved: true });
     const claimedAsks = await repos.asks.cancelLiveAndOwedForThread(threadId);
     if (claimedAsks.length > 0) {
       const now = toIsoString(new Date());
@@ -272,25 +266,41 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
     });
   }
 
+  async function departAndBranch<T>(
+    threadId: ThreadId,
+    input: {
+      requestId: string;
+      fingerprint: string;
+      recordAlways?: boolean;
+      branchParentTurnId: TurnId | null;
+      enter: (branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent) => Promise<T>;
+    },
+  ): Promise<{
+    handedBack: HandBackResponse["handedBack"];
+    cancelledExecutionId: string | null;
+    result: T;
+  }> {
+    const store = requireHandBacks();
+    const departed = await departActiveBranch(threadId, {
+      requestId: input.requestId,
+      fingerprint: input.fingerprint,
+      recordAlways: input.recordAlways,
+    });
+    const result = await input.enter((activeLeafTurnId) => ({
+      type: "thread.branched",
+      activeLeafTurnId,
+      branchParentTurnId: input.branchParentTurnId,
+    }));
+    return {
+      handedBack: await store.contentOf(departed.handedBackIds),
+      cancelledExecutionId: departed.cancelledExecutionId,
+      result,
+    };
+  }
+
   return {
     departActiveBranch,
-    async departActiveBranchWithContent(
-      threadId: ThreadId,
-      input: { requestId: string; targetTurnId: TurnId },
-    ) {
-      const store = requireHandBacks();
-      const departed = await departActiveBranch(threadId, {
-        requestId: input.requestId,
-        fingerprint: handBackFingerprint({
-          kind: "edit_departure",
-          targetTurnId: input.targetTurnId,
-        }),
-      });
-      return {
-        handedBack: await store.contentOf(departed.handedBackIds),
-        cancelledExecutionId: departed.cancelledExecutionId,
-      };
-    },
+    departAndBranch,
     async switchBranch(
       threadId: ThreadId,
       request: { requestId: string; targetTurnId: string },
@@ -321,24 +331,18 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         const thread = await repos.threads.findById(threadId);
         if (!thread) throw new Error(`Thread not found: ${threadId}`);
         if (resolvedLeafId !== thread.activeLeafTurnId) {
-          const departed = await departActiveBranch(threadId, {
+          const { handedBack } = await departAndBranch(threadId, {
             requestId: request.requestId,
             fingerprint,
             recordAlways: true,
-          });
-          await repos.threads.setActiveLeaf(threadId, resolvedLeafId);
-          await ports.appendEvents(threadId, [
-            {
-              type: "thread.branched",
-              activeLeafTurnId: resolvedLeafId,
-              branchParentTurnId: target.prevTurnId ?? null,
+            branchParentTurnId: (target.prevTurnId ?? null) as TurnId | null,
+            enter: async (branchedEvent) => {
+              await repos.threads.setActiveLeaf(threadId, resolvedLeafId);
+              await ports.appendEvents(threadId, [branchedEvent(resolvedLeafId)]);
+              await inbox.publishRunState(threadId);
             },
-          ]);
-          await inbox.publishRunState(threadId);
-          return {
-            handedBack: await store.contentOf(departed.handedBackIds),
-            applied: true,
-          };
+          });
+          return { handedBack, applied: true };
         }
         await store.record(threadId, request.requestId, fingerprint, {
           handBack: [],

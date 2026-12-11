@@ -38,7 +38,7 @@ own row; expiry-filtered liveness might miss a valid Stop. A Send now
 answer confirms its action, not that any queued message was answered. Replay
 the exact original body after a lost answer.
 
-Replayed Stop returns the stored decision with a fresh RunState; it never reclassifies messages or cancels another execution.
+Replayed Stop returns the stored decision with a fresh RunState; it never reclassifies messages or cancels another execution. A plain queue hand-back leaves a sibling version alone (reporting it as answered): it is a committed version and never retracted (`invNoBranchVersionRetracted`).
 
 ### Leaving the chat: the graph and the conversation
 

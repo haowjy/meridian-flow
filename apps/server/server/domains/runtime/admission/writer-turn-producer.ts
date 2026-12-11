@@ -66,9 +66,9 @@ export function createWriterTurnProducer(deps: {
 
             const persist = async () => {
               const editOfTurnId = admission.editOfTurnId;
-              let editBranch: { parentTurnId: TurnId | null } | undefined;
               let handedBack: AcceptedAdmission["handedBack"];
               let sendKind: "send" | "steer" = "send";
+              let editPrevTurnId: TurnId | null | undefined;
               if (editOfTurnId) {
                 const target = await deps.persistence.repos.turns.findById(editOfTurnId);
                 if (
@@ -92,12 +92,7 @@ export function createWriterTurnProducer(deps: {
                     );
                   }
                 }
-                const departed = await producer.departActiveBranch({
-                  requestId: submissionId,
-                  targetTurnId: editOfTurnId,
-                });
-                if (departed.handedBack.length > 0) handedBack = departed.handedBack;
-                editBranch = { parentTurnId: (target.prevTurnId ?? null) as TurnId | null };
+                editPrevTurnId = (target.prevTurnId ?? null) as TurnId | null;
               } else {
                 await deps.asks.repliedInChat(threadId);
                 const live = deps.runner.getRunningTurn(threadId);
@@ -119,24 +114,39 @@ export function createWriterTurnProducer(deps: {
                   block.type === "text" ? addressesInText(block.text) : [],
                 ),
               );
-              await persistWriterTurn({
-                persistence: deps.persistence,
-                threadId,
-                userTurnId,
-                userBlocks: input.blocks,
-                userTurnMetadata: writerSendMetadata(turnMetadata, sendKind),
-                origin: "writer",
-                producer,
-                editBranch,
-                draft: {
-                  id: userTurnId,
+              const writeTurn = (
+                editBranch?: Parameters<typeof persistWriterTurn>[0]["editBranch"],
+              ) =>
+                persistWriterTurn({
+                  persistence: deps.persistence,
                   threadId,
-                  intent: "message",
-                  provenance: { kind: "writer", actorId: admission.actorUserId },
-                  body: { kind: "text", text: input.text },
-                  idempotencyKey: submissionId,
-                },
-              });
+                  userTurnId,
+                  userBlocks: input.blocks,
+                  userTurnMetadata: writerSendMetadata(turnMetadata, sendKind),
+                  origin: "writer",
+                  producer,
+                  editBranch,
+                  draft: {
+                    id: userTurnId,
+                    threadId,
+                    intent: "message",
+                    provenance: { kind: "writer", actorId: admission.actorUserId },
+                    body: { kind: "text", text: input.text },
+                    idempotencyKey: submissionId,
+                  },
+                });
+              if (editOfTurnId && editPrevTurnId !== undefined) {
+                const prevTurnId = editPrevTurnId;
+                const departed = await producer.departAndBranch({
+                  requestId: submissionId,
+                  targetTurnId: editOfTurnId,
+                  branchParentTurnId: prevTurnId,
+                  enter: (branchedEvent) => writeTurn({ prevTurnId, branchedEvent }),
+                });
+                if (departed.handedBack.length > 0) handedBack = departed.handedBack;
+              } else {
+                await writeTurn();
+              }
               const response: AcceptedAdmission = {
                 kind: "accepted",
                 threadId,

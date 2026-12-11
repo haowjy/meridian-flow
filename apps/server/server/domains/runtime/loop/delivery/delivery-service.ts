@@ -35,6 +35,7 @@ import {
   ReplyRetryUnavailableError,
   WakeRefusedError,
 } from "../run-turn-port.js";
+import { handBackFingerprint } from "../stop-rule.js";
 import { createThreadControls } from "../thread-controls.js";
 import type { WorkContextReader } from "../work-context.js";
 import { workContextRefreshPublisher } from "../work-context-refresh.js";
@@ -283,7 +284,7 @@ export function createRuntimeDelivery(
       knownTurnIds: new Set(turns.flatMap((turn) => (turn ? [turn.id] : []))),
     });
     if (plan.events.length > 0) {
-      await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => ({
+      await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => ({
         result: undefined,
         events: plan.events,
       }));
@@ -344,7 +345,7 @@ export function createRuntimeDelivery(
       controlMessageId: control.id,
       notice: await deps.writeModeSwitch.renderNotice(threadId, mode),
     });
-    await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => {
+    await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => {
       await deps.repos.threads.setAiWriteMode(threadId, mode);
       inbox.markRunStateChanged(threadId);
       return {
@@ -516,6 +517,7 @@ export function createRuntimeDelivery(
       deps,
       lease.threadId,
       expectedLeaf,
+      expectedLeaf,
       async () => {
         if (reservation.kind === "start") {
           await reservation.persistPromptBake?.();
@@ -606,6 +608,7 @@ export function createRuntimeDelivery(
         await persistAndAppendTurnStartEvents(
           deps,
           threadId,
+          expectedLeaf,
           expectedLeaf,
           async () => ({
             result: undefined,
@@ -828,7 +831,7 @@ export function createRuntimeDelivery(
 
   const {
     departActiveBranch: _departActiveBranch,
-    departActiveBranchWithContent,
+    departAndBranch,
     ...publicCommands
   } = createThreadCommands({
     threadLock,
@@ -874,15 +877,11 @@ export function createRuntimeDelivery(
       findControlTurn: (id, controlId) => deps.repos.turns.findByControlId(id, controlId),
       findTurn: (turnId) => deps.repos.turns.findById(turnId),
       async createAnchoredCompaction({ threadId, controlId, targetTurn, instructions }) {
-        const { handedBack } = await departActiveBranchWithContent(threadId, {
-          requestId: controlId,
-          targetTurnId: targetTurn.id,
-        });
-        const parentTurnId = (targetTurn.prevTurnId ?? null) as TurnId | null;
+        const prevTurnId = (targetTurn.prevTurnId ?? null) as TurnId | null;
         const newTurn = createLocalTurn({
           threadId,
           position: 1,
-          prevTurnId: parentTurnId,
+          prevTurnId,
           role: "compaction",
           origin: "system",
           status: "pending",
@@ -893,18 +892,21 @@ export function createRuntimeDelivery(
             ...(instructions ? { instructions } : {}),
           },
         });
-        await persistAndAppendEvents(deps, threadId, async () => ({
-          result: undefined,
-          events: [
-            {
-              type: "thread.branched" as const,
-              activeLeafTurnId: newTurn.id,
-              branchParentTurnId: parentTurnId,
-            },
-            { type: "turn.created" as const, turn: newTurn },
-          ],
-        }));
-        inbox.markRunStateChanged(threadId);
+        const { handedBack } = await departAndBranch(threadId, {
+          requestId: controlId,
+          fingerprint: handBackFingerprint({
+            kind: "edit_departure",
+            targetTurnId: targetTurn.id,
+          }),
+          branchParentTurnId: prevTurnId,
+          enter: async (branchedEvent) => {
+            await persistAndAppendEvents(deps, threadId, async () => ({
+              result: undefined,
+              events: [branchedEvent(newTurn.id), { type: "turn.created" as const, turn: newTurn }],
+            }));
+            inbox.markRunStateChanged(threadId);
+          },
+        });
         return { turn: newTurn, handedBack };
       },
       async cancelQueuedCompaction(threadId, turn) {
@@ -966,7 +968,16 @@ export function createRuntimeDelivery(
         operation({
           materializePrefix: () => materializePrefix(threadId),
           publishRunState: () => inbox.publishRunState(threadId),
-          departActiveBranch: (input) => departActiveBranchWithContent(threadId, input),
+          departAndBranch: (input) =>
+            departAndBranch(threadId, {
+              requestId: input.requestId,
+              fingerprint: handBackFingerprint({
+                kind: "edit_departure",
+                targetTurnId: input.targetTurnId,
+              }),
+              branchParentTurnId: input.branchParentTurnId,
+              enter: input.enter,
+            }),
           async acknowledge(ids) {
             await ack(threadId, ids);
           },

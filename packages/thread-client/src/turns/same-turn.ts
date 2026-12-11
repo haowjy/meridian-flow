@@ -26,7 +26,6 @@ const TURN_FIELDS = {
   threadId: "value",
   position: "value",
   prevTurnId: "value",
-  parentTurnId: "value",
   role: "value",
   origin: "value",
   writeMode: "value",

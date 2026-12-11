@@ -90,8 +90,10 @@ Visibility keys on `metadata.kind`, not origin ([why][kb-system-updates]).
 Keep the domain, SQL, database projections and client classifier in sync.
 Database triggers are the sole writers of last activity and conversational
 leaf so a new mutation cannot skip recomputation. Handed-back and forgotten
-turns cannot anchor those projections. Apply forgetting only if the stamp
-owner is in the requested span; snapshots preserve stamped turns for the client
+turns cannot anchor those projections. Forgetting is evaluated per active path
+(a turn is forgotten iff self-forgotten, its stamper is on the path, or a
+same-thread closing turn follows it on the path); snapshots project `forgottenBy`
+relative to the active path and clear it for turns not forgotten on that path
 ([forgetting](../../runtime/.context/delivery.md#forgetting-a-failed-attempt)).
 
 Only the owner-aware trash boundary can attest deletion to the owner;

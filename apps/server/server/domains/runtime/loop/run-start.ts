@@ -490,7 +490,6 @@ async function runDrainTurn(
                 for (const event of events) {
                   if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {
                     event.turn.prevTurnId = epochBoundary.id;
-                    event.turn.parentTurnId = epochBoundary.id;
                   }
                 }
                 return;

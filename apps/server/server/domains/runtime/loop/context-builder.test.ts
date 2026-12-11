@@ -46,7 +46,6 @@ function turn(role: Turn["role"], id = TURN_ID): Turn {
     threadId: THREAD_ID,
     position: 1,
     prevTurnId: null,
-    parentTurnId: null,
     role,
     origin: role === "assistant" ? "assistant" : role === "user" ? "writer" : "system",
     writeMode: null,
