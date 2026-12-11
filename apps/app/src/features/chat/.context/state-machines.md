@@ -79,3 +79,44 @@ stateDiagram-v2
 `created` is kept until the tab forgets the chat so the destination never flashes empty
 between the optimistic view and the server's. A failure is shown on the destination, where
 the writer already is.
+
+## Message edit
+
+Editing an earlier writer message (including after Stop or from a provider-refused reply)
+reuses the single bottom Composer in Edit mode. The submission itself follows
+[A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md)
+through the chat-submission journal with `editOfTurnId`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> editing: Edit on a settled writer message (targetTurnId, draft; stashes unsent composer text)
+  editing --> idle: cancel (restores stashed text)
+  editing --> submitting: send edited draft with editOfTurnId
+  submitting --> idle: accepted into submission journal (optimistically trims to targetTurnId and restores stashed text)
+```
+
+Entering `editing` stashes any unsent composer text and highlights `targetTurnId` in the
+transcript; cancelling or finishing `submitting` restores it. Unadmitted local failures
+recover through the submission journal's send-failed card rather than re-entering `editing`.
+
+## Branch switch
+
+One `<` / `>` version switch on a branched turn. Follows
+[A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> switching: pick sibling targetTurnId (mint requestId, POST /branch)
+  switching --> idle: active-branch snapshot applied
+  switching --> uncertain: no usable answer
+  uncertain --> switching: replay with same requestId
+  switching --> idle: structured refusal
+```
+
+Switching is allowed while a reply is streaming: the server cancels the live reply,
+preserves its partial output on the departed branch, suspends any unanswered branch
+version, and hands back ordinary queued follow-ups to the composer. Replaying the same
+`requestId` after an unanswered response returns the server's stored outcome without
+re-moving `active_leaf_turn_id` or cancelling a newer run.
