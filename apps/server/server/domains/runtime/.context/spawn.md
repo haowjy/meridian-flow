@@ -47,11 +47,10 @@ multi-thread), then the chat row (`FOR NO KEY UPDATE`), then ask rows
 (`ORDER BY id FOR UPDATE`, no `SKIP LOCKED`) only when touched. Every runtime
 ask reader-for-update and writer takes the chat advisory lock first, so
 concurrent ask locks on the same chat cannot interleave. Work delete and purge
-call `lockWorkChats` without `runtimeThreadLock` (locking only thread rows in
-parents-first order): `cascadeDelete` updates only `threads` and
-`project_results` (never `asks`; live asks were already stopped under
-`withThreadLock` in `beforeLock`), and purge deletes `threads` (`ON DELETE
-CASCADE` to `asks`), preserving thread-row-before-asks order. A flagged run
+skip the chat advisory lock and lock only thread rows in parents-first order;
+that exception stays deadlock-free because live asks are stopped under the
+chat advisory lock before deletion locks, and deletion still locks thread rows
+before any cascaded ask rows. A flagged run
 closes its own pending ask; an answer that claimed the row first wins unless
 its chat was deleted. Card reversal takes the same locks early.
 

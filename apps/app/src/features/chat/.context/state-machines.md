@@ -85,64 +85,51 @@ the writer already is.
 ## Message edit
 
 Editing an earlier writer message or terminal compaction divider reuses the single bottom
-Composer in Edit mode ([`useMessageEdit`](../useMessageEdit.ts)) backed by a separate
-`editSession` slot on `ComposerSessionDraft` so the writer's normal unsent draft stays
-untouched across Edit, Send, failure, Retry, Cancel, hand-back, and reload. Message submission
-follows
+Composer in Edit mode ([`useMessageEdit`](../useMessageEdit.ts)). Message submission follows
 [A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md)
-through the chat-submission journal with `editOfTurnId`.
+through the chat-submission journal, whose
+[draft and recovery contract](../../../client/chat-submissions/.context/CONTEXT.md) owns
+keeping the normal unsent draft separate from the active edit.
 
 ```mermaid
 stateDiagram-v2
   [*] --> idle
   idle --> editing: Edit on a settled writer message, refusal card, failed-edit card (target on branch), or compaction divider
-  editing --> editing: Edit a different turn or recover a rejected edit whose target is on branch (prepends changed open edit to normal draft)
-  editing --> idle: Cancel or Escape with no picker open (discards edit; normal draft untouched)
-  editing --> idle: Target leaves active branch, or recover a rejected edit whose target left (prepends changed edit to normal draft)
-  editing --> submitting: send edited draft with editOfTurnId
-  submitting --> idle: journalled in chat-submissions or enqueued in control queue (normal draft untouched)
+  editing --> editing: Edit another turn, or recover a rejected edit whose target is still on branch
+  editing --> idle: Cancel or Escape with no picker or transient layer open (discards edit)
+  editing --> idle: Target leaves active branch, or recover a rejected edit whose target left
+  editing --> submitting: send edited draft
+  submitting --> idle: accepted into submission journal or control queue
 ```
 
-Entering `editing` writes the loaded turn and its `loadedRevision` into
-`ComposerSessionDraft.editSession` and highlights the edited turn (or every turn in a refused
-batch) in the transcript. Cancel or
-Escape (when no `@`/`/` picker or transient chrome layer is open) discards the edit on purpose
-and restores the untouched normal draft; finishing
-`submitting` clears `editSession` and restores the untouched normal draft. Whenever an open
-edit closes for any other reason (its target leaves the active branch, another turn's Edit
-opens, or a rejected edit recovers) and the writer modified it since load,
-`ComposerSessionDraft` prepends the edit draft atop the normal draft before clearing or
-replacing `editSession`. Rejected edits recover from the send-failed card's **Edit** action by
-retiring the journal entry on the server and calling `recoverEdit` (loading into `editSession`
-when the target is still on the active branch, or prepending to the normal draft and closing
-`editSession` when the target left).
+Cancel, Escape (only when no `@`/`/` picker or transient chrome layer is open), and Send close
+the edit on purpose and leave the writer's normal unsent draft untouched. Any involuntary close
+(the target leaves the active branch, another edit opens, or a rejected edit recovers) must
+rescue modified edit text by prepending it ahead of the normal draft so the writer never loses
+typed words.
 
-**Optimistic projection (`projectVisibleTurns`):** An in-flight edit (`status !== "error"`)
-truncates the visible transcript at `editOfTurnId` and replaces the target with the optimistic
-edit. Once an edit is rejected (`status === "error"`), it stops truncating and appends below
-the authoritative `serverTurns`: because the server refused the edit, the active branch never
-changed, so existing turns and any later messages sent in this tab or another stay visible
-(including after reload) while the send-failed card remains on the edit. Clicking **Retry**
-returns the entry to `pending` and re-applies truncation.
+When an edit is rejected by the server, the active branch never changed, so the failed edit
+must stop truncating the transcript and must not hide later turns; see
+[Turn reduction](../../../../../../packages/thread-client/.context/CONTEXT.md#turn-reduction)
+for the projection contract.
 
 ## Branch switch
 
-One `<` / `>` version switch on a branched turn (a `branch` variant of `createHandBackOperation`
-wired in [`useHandBack`](../useHandBack.ts)). Follows
+One `<` / `>` version switch on a branched turn ([`useHandBack`](../useHandBack.ts)). Follows
 [A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
 
 ```mermaid
 stateDiagram-v2
   [*] --> idle
-  idle --> switching: pick sibling targetTurnId (mint requestId, POST /branch)
+  idle --> switching: pick sibling version (mint requestId, POST /branch)
   switching --> idle: active-branch snapshot applied (prepends any handed-back queue)
   switching --> uncertain: no usable answer
   uncertain --> switching: replay with same requestId
   switching --> idle: structured refusal
 ```
 
-Switching is allowed while a reply is streaming: the server cancels the live reply,
-preserves its partial output on the departed branch, suspends any unanswered branch
-version, and hands back ordinary queued follow-ups to the composer. Replaying the same
-`requestId` after an unanswered response returns the server's stored outcome without
-re-moving `active_leaf_turn_id` or cancelling a newer run.
+Switching is allowed while a reply is streaming; see
+[Stop and hand-back](../../../../../server/server/domains/runtime/.context/delivery.md#stop-and-hand-back)
+for the server's departure rules. After an unanswered response, replay the same `requestId` so
+the server returns its stored outcome without moving the active branch again or cancelling a
+newer run.

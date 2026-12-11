@@ -42,20 +42,16 @@ resend the same words.
 
 ## Message edit and version switcher
 
-Any local settled, non-queued writer message offers Edit in its hover/focus action row (and
-local terminal compaction dividers offer Edit summary instructions). Clicking Edit opens a
-separate `editSession` slot on `ComposerSessionDraft` (leaving the normal unsent draft
-untouched), loads the target into the bottom composer through the shared draft builder
-(`composerDocFromHandedBack`), highlights the target turn, and docks an attached
-`Editing message` strip above the composer. Sending creates a sibling version at
-`target.prevTurnId` and returns to the untouched normal draft; Cancel or Escape discards
-the edit and returns to the untouched normal draft without changing the transcript. If an
-open edit closes because its target left the active branch or another Edit opens, any typed
-changes in the edit are prepended to the normal draft instead of dropped.
+Local settled, non-queued writer messages offer Edit in their hover/focus action row, and
+local terminal compaction dividers offer Edit summary instructions. Edit reuses the bottom
+composer with an attached `Editing message` strip above it while keeping the writer's
+normal unsent draft untouched; if an open edit closes involuntarily (its target leaves the
+active branch or another Edit opens), any modified text is prepended to the normal draft
+instead of dropped (see [Message edit](state-machines.md#message-edit)).
 
-When a local turn has two or more siblings (`siblingIds.length >= 2`), `< k / N >` stays
-always visible on its action row (never hidden behind hover) and is clickable while a reply
-streams. Read-only shared chats hide Edit and `< k / N >`.
+When a local turn has two or more versions, `< k / N >` stays always visible on its action
+row (never hidden behind hover) and remains clickable while a reply streams. Read-only
+shared chats hide Edit and `< k / N >`.
 
 ## The action row
 

@@ -39,14 +39,13 @@ Return a link instead of guessing a document chip's owner or authority.
 
 - One reducer per store with an injected clock. For a new CUSTOM name decide
   whether it applies, requires a read, or is intentionally ignored.
-- The delivery cursor advances only on frames. `SyncedThread` keeps optimistic
-  turns in their own `optimisticTurns` list, projected over `serverTurns` by
-  `projectVisibleTurns` and never written into `serverTurns`: that split stops
-  a snapshot arriving mid-edit from splicing a stale cut tail back onto the
-  authoritative branch (e.g. `u1 a1 u2 a2 u2 a2`), and lets rejected (`error`)
-  edits stop truncating without losing `serverTurns`. A snapshot preserves
-  optimistic rows and a running turn but is authoritative on terminal state.
-  Admission advances the floor even when its local row is gone.
+- The delivery cursor advances only on frames. Keep optimistic turns separate
+  from authoritative server turns and project them over the server transcript
+  rather than mutating it: a snapshot arriving mid-edit must not splice a stale
+  cut tail back onto the branch, and a rejected edit must stop truncating
+  without losing the server turns behind it. A snapshot preserves optimistic
+  rows and a running turn but is authoritative on terminal state. Admission
+  advances the floor even when its local row is gone.
 - Apply a read before subscribing. Initially it must meet the admission floor
   and advance past the delivery cursor. Subsequent reads must not move the
   handler. Flush buffered text before merging the read with its record.
