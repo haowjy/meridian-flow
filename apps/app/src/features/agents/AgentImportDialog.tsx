@@ -625,14 +625,7 @@ function TextOnlyImportResult({
           );
         })}
       </FileList>
-      <SaveResult
-        outcome={{
-          ...outcome,
-          findings: outcome.findings.filter((item) => item.severity !== "error"),
-        }}
-        projectId={projectId || null}
-        onOpen={onClose}
-      />
+      <SaveResult outcome={outcome} projectId={projectId || null} onOpen={onClose} />
     </div>
   );
 }

@@ -110,7 +110,11 @@ stateDiagram-v2
   [*] --> updating: Update
   updating --> upToDate: server answers up-to-date
   updating --> updated: server writes new upstream files and agent reads refresh
-  updated --> [*]: Dismiss or navigate away
+  updated --> [*]: Dismiss or project change / unmount
+  upToDate --> [*]: project change / unmount
+  failed --> [*]: project change / unmount
+  undone --> [*]: project change / unmount
+  undoFailed --> [*]: project change / unmount
   updating --> failed: fetch or network error
   upToDate --> updating: Update
   failed --> updating: Update (Retry)
