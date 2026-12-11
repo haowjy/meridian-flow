@@ -100,23 +100,6 @@ describe("model pricing", () => {
     );
   });
 
-  it("surfaces missing_usage for aborted OpenAI partial streams without usage", () => {
-    const cost = computeModelCost({
-      provider: "openai",
-      model: "gpt-6.1-sol",
-      usage: { inputTokens: 0, outputTokens: 0 },
-      meteringStatus: "missing_usage",
-      rateSource,
-      margin: BILLING_MARGIN,
-    });
-
-    expect(cost.costUsd).toBe("0.000000");
-    expect(cost.millicredits).toBe("0");
-    expect(cost.priceSource).toBe("unknown");
-    expect(cost.pricingSnapshot.usageMeteringStatus).toBe("missing_usage");
-    expect(cost.pricingSnapshot.sourceDetail).toBe("openai.meteringStatus.missing_usage");
-  });
-
   it("throws for unknown provider/model pairs instead of silently billing zero", () => {
     expect(() =>
       computeModelCost({

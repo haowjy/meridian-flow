@@ -120,31 +120,42 @@ export function createModelCall(deps: ModelCallDeps) {
             usage = result.usage;
           }
           result = { ...result, usage };
-        } else if (!usage) {
-          meteringStatus = "missing_usage";
         }
-        cost = computeModelCost({
-          provider,
-          model: modelId,
-          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-          meteringStatus,
-          rateSource: deps.rateSource,
-          margin: deps.margin,
-        });
+        if (usage) {
+          cost = computeModelCost({
+            provider,
+            model: modelId,
+            usage,
+            meteringStatus,
+            rateSource: deps.rateSource,
+            margin: deps.margin,
+          });
+        }
       } finally {
         await settle(cost?.millicredits ?? "0");
       }
     }
-    return {
-      kind: "dispatched",
-      responseId: input.responseId,
-      result,
-      error,
-      provider,
-      model: modelId,
-      usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-      cost,
-    } as const;
+    return result && cost
+      ? ({
+          kind: "dispatched",
+          responseId: input.responseId,
+          result,
+          error,
+          provider,
+          model: modelId,
+          usage: result.usage,
+          cost,
+        } as const)
+      : ({
+          kind: "dispatched",
+          responseId: input.responseId,
+          result: undefined,
+          error,
+          provider,
+          model: modelId,
+          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
+          cost,
+        } as const);
   };
 }
 
