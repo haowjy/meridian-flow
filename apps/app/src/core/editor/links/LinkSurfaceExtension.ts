@@ -195,13 +195,20 @@ export const LinkSurfaceExtension = Extension.create({
             bindings: {
               "Mod-k": () => openLinkForm(editor),
               "Alt-Enter": () => followLinkAtSelection(editor),
+              ContextMenu: openKeyboardMenu,
+              "Shift-F10": openKeyboardMenu,
+            },
+          });
+          const releaseEnterKeymap = chrome?.registerKeymap({
+            id: "link-surface-follow",
+            scope: "block",
+            appliesTo: () => Boolean(anchorIn(view, document.activeElement)),
+            bindings: {
               Enter: () => {
                 const anchor = anchorIn(view, document.activeElement);
                 if (!anchor) return false;
                 return followLinkFrom(editor, linkKeyOf(view, anchor)) !== "unavailable";
               },
-              ContextMenu: openKeyboardMenu,
-              "Shift-F10": openKeyboardMenu,
             },
           });
 
@@ -249,6 +256,7 @@ export const LinkSurfaceExtension = Extension.create({
               releaseHover?.();
               releaseHover = null;
               releaseKeymap?.();
+              releaseEnterKeymap?.();
               releaseClaim?.();
             },
           };
