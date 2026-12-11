@@ -88,6 +88,7 @@ export function VirtualList({
   style,
   ...rest
 }: VirtualListProps) {
+  const scrollMargin = virtualizer.options.scrollMargin;
   const items = virtualizer.getVirtualItems();
   return (
     <div
@@ -103,7 +104,7 @@ export function VirtualList({
           data-index={item.index}
           ref={measure ? virtualizer.measureElement : undefined}
           className="absolute inset-x-0 top-0"
-          style={{ transform: `translateY(${item.start}px)` }}
+          style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
         >
           {renderItem(item)}
         </div>

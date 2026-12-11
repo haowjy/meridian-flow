@@ -12,7 +12,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 ## Shared nested rows
 
-The Files pane (`ContextTreePanel`) mounts one `VirtualContextTree` / shared `VirtualList` primitive (`components/ui/virtual-list.tsx`) inside `SidebarScroll` (`beforeTree` chrome sits outside the scroller in `SourcePane`'s `beforeList`, so `scrollMargin` is 0). `flattenTree` flattens the single tree into `FlatTreeRow[]`, and `rangeExtractor` pins focused, renaming, creating, and picker-open rows so scrolling never unmounts them. Attached spaces and Scratch render non-virtualized `PlainContextTree` / `PlainTreeRoot` using the same `FlatTreeRowView` rows and `TreeDropScope` external drop store; `TreeDropBackdrop` highlights folder drops across contiguous flattened ranges without re-rendering descendant rows. Search filters visible ids with ancestor closure, not the replay. Move and
+Only Files virtualizes: it is the list that measured slow (457 rows). Attached spaces and Scratch render plain trees with the same rows and the same drop store, so a row behaves the same in all three. A draft's Changes above the Files tree scrolls with it (it can list dozens of files), so the virtualizer measures where the tree starts in the scroller. Rows renaming, creating, focused or with an open picker stay mounted while scrolled away. Drop state lives in an external store, not React context, so a hover re-renders only the rows whose state changed. Search filters visible ids with ancestor closure, not the replay. Move and
 rename must see hidden siblings, and search disclosure must not overwrite
 normal expansion. Scratch needs a resolved Work or lineage; don't fall back
 to a project query. Earlier notes expands an owner tree; it isn't a mutable

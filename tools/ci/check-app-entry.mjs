@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Guards the `/` entry static import graph so heavy collab/editor/highlighting
- * modules (`loro-crdt`, `lowlight/lib/common`, `links/editor`, etc.) never leak
- * back into initial page load.
- */
 import fs from "node:fs";
 import path from "node:path";
 import { REPO_ROOT } from "./checks.mjs";
@@ -20,10 +15,6 @@ const FORBIDDEN_PACKAGES = [
   {
     match: (spec) => spec === "loro-crdt" || spec.startsWith("loro-crdt/"),
     label: "loro-crdt",
-  },
-  {
-    match: (spec) => spec === "@meridian/document-model",
-    label: "@meridian/document-model",
   },
   {
     match: (spec) => spec === "lowlight/lib/common",
@@ -43,12 +34,30 @@ const EXTENSIONS = [".ts", ".tsx", ".mts", ".mjs", ".js", ".jsx"];
 const STATIC_IMPORT_OR_EXPORT =
   /(?:^|;|\n)\s*(?:import|export)(\s+type)?\s*(?:\{([^}]*)\}|\*(?:\s+as\s+\w+)?|[\w$]+(?:\s*,\s*\{([^}]*)\})?)\s*from\s*(["'])([^"']+)\4|(?:^|;|\n)\s*import\s*(["'])([^"']+)\6/g;
 
+// Workspace packages export their TypeScript sources, so a package that reaches `loro-crdt` is
+// walked like app code instead of being trusted by name.
+const WORKSPACE_EXPORTS = new Map();
+for (const dir of fs.readdirSync(path.join(REPO_ROOT, "packages"))) {
+  const manifest = path.join(REPO_ROOT, "packages", dir, "package.json");
+  if (!fs.existsSync(manifest)) continue;
+  const { name, exports } = JSON.parse(fs.readFileSync(manifest, "utf8"));
+  for (const [subpath, target] of Object.entries(exports ?? {})) {
+    if (typeof target === "string" && !subpath.includes("*"))
+      WORKSPACE_EXPORTS.set(
+        `${name}${subpath.slice(1)}`,
+        path.join(REPO_ROOT, "packages", dir, target),
+      );
+  }
+}
+
 function resolveLocal(fromFile, specifier) {
   let base;
-  if (specifier.startsWith("@/")) {
+  if (WORKSPACE_EXPORTS.has(specifier)) {
+    return WORKSPACE_EXPORTS.get(specifier);
+  } else if (specifier.startsWith("@/")) {
     base = path.join(APP_SRC, specifier.slice(2));
   } else if (specifier.startsWith(".")) {
-    base = path.resolve(path.dirname(fromFile), specifier);
+    base = path.resolve(path.dirname(fromFile), specifier.replace(/\.js$/, ""));
   } else {
     return null;
   }

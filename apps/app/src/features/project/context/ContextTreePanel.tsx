@@ -494,7 +494,6 @@ export function ContextTreePanel({
         </>
       }
       drop={drop}
-      beforeList={!search && beforeTree ? beforeTree : undefined}
       search={
         <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
       }
@@ -514,7 +513,10 @@ export function ContextTreePanel({
           }}
         />
       ) : (
-        <ContextTreeBody tree={tree} label={paneLabel} />
+        <>
+          {beforeTree ? <div className="shrink-0">{beforeTree}</div> : null}
+          <ContextTreeBody tree={tree} label={paneLabel} />
+        </>
       )}
       <ExtractToSpaceDialog
         projectId={input.projectId}

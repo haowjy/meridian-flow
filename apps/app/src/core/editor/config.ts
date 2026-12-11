@@ -59,29 +59,13 @@ import {
 } from "./links/editor";
 import type { LocalPresenceFields, Peers } from "./local-presence";
 import { common as lowlightCommon } from "./lowlight-common";
-import { lowlight, registerLowlightCommon } from "./lowlight-loader";
-
-registerLowlightCommon(lowlightCommon);
-
-const GRAMMAR_FOR_FILETYPE: Partial<Record<Filetype, string>> = {
-  shell: "bash",
-  csv: "plaintext",
-};
-
-function lowlightAs(filetype: Filetype | undefined): typeof lowlight {
-  const grammar = filetype && (GRAMMAR_FOR_FILETYPE[filetype] ?? filetype);
-  if (!grammar) return lowlight;
-  const paint = (value: string) =>
-    lowlight.registered(grammar)
-      ? lowlight.highlight(grammar, value)
-      : { type: "root" as const, children: [{ type: "text" as const, value }] };
-  return { ...lowlight, highlight: (_language, value) => paint(value), highlightAuto: paint };
-}
-
+import { lowlight, lowlightAs, registerLowlightCommon } from "./lowlight-loader";
 import { ObjectPhysicsExtension } from "./objects";
 import { sanitizePastedHTML } from "./sanitize-paste";
 import { editorSuggestionHost } from "./suggestion-host";
 import { UploadPresenceExtension } from "./upload-presence";
+
+registerLowlightCommon(lowlightCommon);
 
 export type EditorUser = {
   accountId: string;

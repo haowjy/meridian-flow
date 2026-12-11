@@ -214,6 +214,7 @@ export function VirtualContextTree({
   const { records: copyRecords, notSent: copiesNotSent } = useDriverSnapshot();
   const coarse = useCoarsePointer();
   const listRef = useRef<HTMLDivElement>(null);
+  const [scrollMargin, setScrollMargin] = useState(0);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
   const [pinnedKeys, setPinnedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [pendingFocus, setPendingFocus] = useState<{
@@ -228,6 +229,31 @@ export function VirtualContextTree({
     () => flattenTree({ env, rootId, rootPath, rootParent, baseDepth, copyRecords }),
     [env, rootId, rootPath, rootParent, baseDepth, copyRecords],
   );
+
+  // The pane's chrome above the tree (a draft's Changes) scrolls with it, so the list starts below it.
+  useLayoutEffect(() => {
+    const scroller = scrollElement;
+    const list = listRef.current;
+    if (!scroller || !list) return;
+    const measure = () => {
+      const margin = Math.max(
+        0,
+        Math.round(
+          list.getBoundingClientRect().top -
+            scroller.getBoundingClientRect().top +
+            scroller.scrollTop,
+        ),
+      );
+      setScrollMargin((prev) => (prev === margin ? prev : margin));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (let node: Element | null = list; node && node !== scroller; node = node.parentElement) {
+      for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling)
+        observer.observe(prev);
+    }
+    return () => observer.disconnect();
+  }, [scrollElement]);
 
   const onPinChange = useCallback((entryKey: string, pinned: boolean) => {
     setPinnedKeys((current) => {
@@ -272,6 +298,7 @@ export function VirtualContextTree({
     estimateSize: () => estimatedSize,
     getItemKey: (index) => flattened.rows[index]?.key ?? index,
     overscan: TREE_OVERSCAN,
+    scrollMargin,
     pinnedIndices,
   });
 
@@ -485,6 +512,7 @@ export function VirtualContextTree({
           folderRanges={flattened.folderRanges}
           virtualizer={virtualizer}
           estimatedSize={estimatedSize}
+          scrollMargin={scrollMargin}
         />
       }
       renderItem={renderItem}
@@ -684,10 +712,12 @@ function TreeDropBackdrop({
   folderRanges,
   virtualizer,
   estimatedSize,
+  scrollMargin,
 }: {
   folderRanges: ReadonlyMap<string, FolderRange>;
   virtualizer: Virtualizer<HTMLDivElement, Element>;
   estimatedSize: number;
+  scrollMargin: number;
 }) {
   const over = useTreeDropOver();
   if (!over || over.refused || over.position) return null;
@@ -695,8 +725,10 @@ function TreeDropBackdrop({
   if (!range) return null;
   const first = virtualizer.measurementsCache[range.startIndex];
   const last = virtualizer.measurementsCache[range.endIndex];
-  const top = first ? first.start : range.startIndex * estimatedSize;
-  const bottom = last ? last.end : (range.endIndex + 1) * estimatedSize;
+  const top =
+    (first ? first.start : scrollMargin + range.startIndex * estimatedSize) - scrollMargin;
+  const bottom =
+    (last ? last.end : scrollMargin + (range.endIndex + 1) * estimatedSize) - scrollMargin;
   return (
     <div
       aria-hidden
