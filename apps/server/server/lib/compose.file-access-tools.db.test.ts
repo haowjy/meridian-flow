@@ -149,8 +149,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await switchTo("w3")).toBe(
         "Work w3 is archived. Use work unarchive before switching to it, or choose an active Work. (work_archived)",
       );
-      expect(await switchTo("@w1")).toBe("This chat is already in w1.");
-      expect(await switchTo("w2")).toBe("This chat is now in w2 (Other).");
+      expect(await switchTo("@w1")).toBe("This chat's current Work is already w1.");
+      expect(await switchTo("w2")).toBe('This chat\'s current Work is now "Other" (w2).');
       const target = await script.runtime.app.workRepo.findByHandle(PROJECT_ID, "w2");
       expect(
         (await script.runtime.app.threadRepos.threadWorks.findPrimary(THREAD.threadId))?.workId,

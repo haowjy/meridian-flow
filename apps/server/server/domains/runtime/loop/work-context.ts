@@ -64,15 +64,14 @@ function normalizedGoal(value: string | null): string | null {
   return normalized || null;
 }
 
-function workIdentity(work: Pick<Work, "handle" | "name">): string {
-  return `${work.handle ?? "none"} ${JSON.stringify(work.name)}`;
-}
-
 type ContextWork = Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt" | "isNoWork">;
 
 function currentWorkLines(work: ContextWork): string[] {
-  if (work.isNoWork) return ["Current Work: none"];
-  const lines = [`Current Work: ${workIdentity(work)}`];
+  if (work.isNoWork) return ["Current Work: None"];
+  const title = work.handle
+    ? `${JSON.stringify(work.name)} (${work.handle})`
+    : JSON.stringify(work.name);
+  const lines = [`Current Work: ${title}`];
   const goal = normalizedGoal(work.goal);
   if (goal === null) lines.push("Goal: none");
   else if (!goal.includes("\n")) lines.push(`Goal: ${goal}`);
@@ -120,7 +119,7 @@ export function renderWorkspaceText(input: {
     ...currentWorkLines(input.current),
     `Write mode: ${writeMode}`,
     ...(workScratch
-      ? [`Scratch pad: ${workScratch} (this Work)`]
+      ? [`Scratch pad: ${workScratch} (current Work)`]
       : lineage
         ? [`Scratch pad: ${lineage} (this chat lineage)`]
         : []),
