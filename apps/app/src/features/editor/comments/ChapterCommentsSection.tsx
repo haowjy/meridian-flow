@@ -38,7 +38,7 @@ export type ChapterCommentsHandle = {
 type ChapterCommentsSectionProps = {
   ref?: React.Ref<ChapterCommentsHandle>;
   scope: CommentScope;
-  documentKind?: "chapter" | "note";
+  documentKind: "chapter" | "note";
   openChapterComments: readonly WritingCommentThread[];
   resolvedComments: readonly WritingCommentThread[];
   anchoredCommentIds: ReadonlySet<string>;
@@ -50,7 +50,7 @@ type ChapterCommentsSectionProps = {
 export function ChapterCommentsSection({
   ref,
   scope,
-  documentKind = "chapter",
+  documentKind,
   openChapterComments,
   resolvedComments,
   anchoredCommentIds,

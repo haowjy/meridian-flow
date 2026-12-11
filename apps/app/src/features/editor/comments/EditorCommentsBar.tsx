@@ -7,7 +7,7 @@ import type { RightColumnMode } from "./useCommentMarginState";
 type EditorCommentsBarProps = {
   showComments: boolean;
   showReferences: boolean;
-  documentKind?: "chapter" | "note";
+  documentKind: "chapter" | "note";
   openCommentCount: number;
   hasPassageComments: boolean;
   referenceCount: number;
@@ -26,7 +26,7 @@ const activeUnderlineClass =
 export function EditorCommentsBar({
   showComments,
   showReferences,
-  documentKind = "chapter",
+  documentKind,
   openCommentCount,
   hasPassageComments,
   referenceCount,

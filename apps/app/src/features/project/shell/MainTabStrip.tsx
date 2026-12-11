@@ -621,7 +621,7 @@ export function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
       "[data-main-current] > button, [role=tab]",
     ),
   ];
-  const at = stops.indexOf(document.activeElement as HTMLElement);
+  const at = stops.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLElement);
   if (at < 0) return;
   const to =
     event.key === "ArrowRight"

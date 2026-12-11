@@ -36,6 +36,7 @@ import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
 import { DocumentHost } from "../context/DocumentHost";
+import { focusEditorProse } from "../context/DocumentIdentityBar";
 import {
   useDescribeProjectDocument,
   useOpenInEditor,
@@ -68,23 +69,14 @@ const MOVE_DRAG_THRESHOLD_PX = 4;
 
 type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
-type DragSession =
-  | {
-      kind: "move";
-      pointerId: number;
-      startX: number;
-      startY: number;
-      origin: NotePopoutGeometry;
-      moved: boolean;
-    }
-  | {
-      kind: "resize";
-      edge: ResizeEdge;
-      pointerId: number;
-      startX: number;
-      startY: number;
-      origin: NotePopoutGeometry;
-    };
+type DragSession = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  origin: NotePopoutGeometry;
+  moved: boolean;
+  captureTarget: HTMLElement | null;
+} & ({ kind: "move" } | { kind: "resize"; edge: ResizeEdge });
 
 const RESIZE_HANDLES: ReadonlyArray<{ edge: ResizeEdge; className: string }> = [
   { edge: "n", className: "inset-x-2 top-0 h-1.5 cursor-ns-resize" },
@@ -99,33 +91,61 @@ const RESIZE_HANDLES: ReadonlyArray<{ edge: ResizeEdge; className: string }> = [
 
 type SourceSpan = { left: number; right: number };
 
-function findChapterElement(chapterId: string): HTMLElement | null {
+function findPaneDocumentElement(documentId: string): HTMLElement | null {
   for (const el of document.querySelectorAll<HTMLElement>(
-    `[data-context-editor-document-id="${escapeCssIdent(chapterId)}"]`,
+    `[data-context-editor-document-id="${escapeCssIdent(documentId)}"]`,
   )) {
-    if (!el.closest("[inert]") && el.offsetParent) return el;
+    if (!el.closest("[inert], [data-note-popout], [data-note-window]") && el.offsetParent) {
+      return el;
+    }
   }
   return null;
 }
 
-function focusHostChapter(chapterId: string): void {
-  const candidates = document.querySelectorAll<HTMLElement>(
-    `[data-context-editor-document-id="${escapeCssIdent(chapterId)}"] [contenteditable="true"]`,
-  );
-  for (const el of candidates) {
-    if (!el.closest("[inert]")) {
-      el.focus({ preventScroll: true });
-      return;
-    }
+function resizeGeometry(
+  origin: NotePopoutGeometry,
+  edge: ResizeEdge,
+  dx: number,
+  dy: number,
+  bounds: ContainerBounds,
+): NotePopoutGeometry {
+  const maxWidth = Math.max(160, bounds.width - NOTE_POPOUT_INSET * 2);
+  const maxHeight = Math.max(160, bounds.height - NOTE_POPOUT_INSET * 2);
+  const minW = Math.min(NOTE_POPOUT_MIN_WIDTH, maxWidth);
+  const minH = Math.min(NOTE_POPOUT_MIN_HEIGHT, maxHeight);
+
+  let { x, y, width, height } = origin;
+  const right = origin.x + origin.width;
+  const bottom = origin.y + origin.height;
+
+  if (edge.includes("e")) {
+    width = Math.max(minW, Math.min(origin.width + dx, bounds.width - NOTE_POPOUT_INSET - x));
   }
+  if (edge.includes("w")) {
+    const nextX = Math.max(NOTE_POPOUT_INSET, Math.min(origin.x + dx, right - minW));
+    width = right - nextX;
+    x = nextX;
+  }
+  if (edge.includes("s")) {
+    height = Math.max(minH, Math.min(origin.height + dy, bounds.height - NOTE_POPOUT_INSET - y));
+  }
+  if (edge.includes("n")) {
+    const nextY = Math.max(NOTE_POPOUT_INSET, Math.min(origin.y + dy, bottom - minH));
+    height = bottom - nextY;
+    y = nextY;
+  }
+
+  return clampGeometry({ x, y, width, height }, bounds);
 }
 
 export function NotePopoutHost({
   projectId,
   editorWorkId,
+  visibleDocumentId,
 }: {
   projectId: string;
   editorWorkId: string | null;
+  visibleDocumentId: string | null;
 }) {
   const popout = useOptionalNotePopout();
   useRegisterNotePopout(popout?.openNote ?? null);
@@ -148,10 +168,10 @@ export function NotePopoutHost({
   const [dragging, setDragging] = useState(false);
   const dragRef = useRef<DragSession | null>(null);
   const suppressClickRef = useRef(false);
-  const moveCleanupRef = useRef<(() => void) | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const latestGeometryRef = useRef<NotePopoutGeometry | null>(null);
 
-  useEffect(() => () => moveCleanupRef.current?.(), []);
+  useEffect(() => () => dragCleanupRef.current?.(), []);
 
   const open = Boolean(popout && popout.notes.length > 0 && popout.activeId);
   const [windowed, setWindowed] = useState(false);
@@ -173,10 +193,11 @@ export function NotePopoutHost({
     return () => observer.disconnect();
   }, []);
 
-  // Until the writer drags it, each fresh open lands beside the chapter it came from
-  // and tracks that chapter pane's size/position as panels resize or close.
+  // Until the writer drags it, each fresh open lands beside the visible document pane
+  // (preferring the source chapter when on screen) and tracks it across mode switches,
+  // pane navigation, and side-panel resizes.
   const [placedFor, setPlacedFor] = useState<SourceSpan | null>(null);
-  const returnTo = popout?.returnTo ?? null;
+  const anchorId = visibleDocumentId ?? popout?.returnTo ?? null;
   // Write/Chat moves the chapter between main and the side panel: the route changes with it.
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   useLayoutEffect(() => {
@@ -189,7 +210,13 @@ export function NotePopoutHost({
     let observedEl: HTMLElement | null = null;
 
     const record = (el: HTMLElement) => {
-      if (!el.isConnected || el.closest("[inert]") || !el.offsetParent) return;
+      if (
+        !el.isConnected ||
+        el.closest("[inert], [data-note-popout], [data-note-window]") ||
+        !el.offsetParent
+      ) {
+        return;
+      }
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0) return;
       setPlacedFor((prev) =>
@@ -204,15 +231,15 @@ export function NotePopoutHost({
     });
 
     const attach = () => {
-      const el = returnTo ? findChapterElement(returnTo) : null;
+      const el = anchorId ? findPaneDocumentElement(anchorId) : null;
       if (el !== observedEl) {
         observer.disconnect();
         observedEl = el;
         if (el) observer.observe(el);
       }
       if (el) record(el);
-      // When the source chapter leaves the screen (e.g. Open in editor), keep the current
-      // placement instead of falling back to the far right.
+      // When no document is visible in either pane (e.g. Recently opened or empty side),
+      // keep the current placement instead of jumping to the far right.
     };
 
     attach();
@@ -224,7 +251,7 @@ export function NotePopoutHost({
       cancelAnimationFrame(frame);
       clearTimeout(settled);
     };
-  }, [open, geometry, returnTo, pathname, bounds.width]);
+  }, [open, geometry, anchorId, pathname, bounds.width]);
 
   const effectiveGeometry = useMemo(() => {
     if (bounds.width <= 0 || bounds.height <= 0) return null;
@@ -291,32 +318,36 @@ export function NotePopoutHost({
     [trees],
   );
 
+  const closeWithFocusReturn = useCallback(
+    (close: () => void, shouldReturnFocus: boolean) => {
+      const panel = panelRef.current;
+      const hadFocus =
+        shouldReturnFocus && Boolean(panel?.contains(panel.ownerDocument.activeElement));
+      const target = popout?.returnTo ?? null;
+      close();
+      if (hadFocus && target) {
+        requestAnimationFrame(() => focusEditorProse(target, { preventScroll: true }));
+      }
+    },
+    [popout?.returnTo],
+  );
+
   const handleCloseNote = useCallback(
     (documentId: string) => {
       if (!popout) return;
       const closingLast = popout.notes.length === 1 && popout.notes[0]?.documentId === documentId;
-      const panel = panelRef.current;
-      const hadFocus = Boolean(panel?.contains(panel.ownerDocument.activeElement));
-      popout.closeNote(documentId);
-      if (closingLast && hadFocus) {
-        const returnTo = popout.returnTo;
-        if (returnTo) requestAnimationFrame(() => focusHostChapter(returnTo));
-      }
+      closeWithFocusReturn(() => popout.closeNote(documentId), closingLast);
     },
-    [popout],
+    [closeWithFocusReturn, popout],
   );
 
   const handleCloseAll = useCallback(() => {
     if (!popout) return;
-    const panel = panelRef.current;
-    const hadFocus = Boolean(panel?.contains(panel.ownerDocument.activeElement));
-    const returnTo = popout.returnTo;
-    setWindowed(false);
-    popout.closeAll();
-    if (hadFocus && returnTo) {
-      requestAnimationFrame(() => focusHostChapter(returnTo));
-    }
-  }, [popout]);
+    closeWithFocusReturn(() => {
+      setWindowed(false);
+      popout.closeAll();
+    }, true);
+  }, [closeWithFocusReturn, popout]);
 
   const handleOpenInEditor = useCallback(() => {
     if (!popout || !activeId) return;
@@ -361,74 +392,66 @@ export function NotePopoutHost({
       if (event.defaultPrevented && !inProse) return;
       event.preventDefault();
       event.stopPropagation();
-      if (popout.returnTo) focusHostChapter(popout.returnTo);
+      if (popout.returnTo) focusEditorProse(popout.returnTo, { preventScroll: true });
     },
     [popout, windowed],
   );
 
-  const beginMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    if ((event.target as Element | null)?.closest("[data-note-popout-actions]")) return;
-    const origin = latestGeometryRef.current;
-    if (!origin) return;
-    moveCleanupRef.current?.();
-
-    const session: DragSession = {
-      kind: "move",
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      origin,
-      moved: false,
-    };
+  const startDrag = useCallback((session: DragSession) => {
+    dragCleanupRef.current?.();
     dragRef.current = session;
 
     const onWindowMove = (moveEvent: PointerEvent) => {
       const current = dragRef.current;
-      if (!current || current.kind !== "move" || current.pointerId !== moveEvent.pointerId) return;
+      if (current?.pointerId !== moveEvent.pointerId) return;
       const dx = moveEvent.clientX - current.startX;
       const dy = moveEvent.clientY - current.startY;
       if (!current.moved) {
-        if (Math.hypot(dx, dy) < MOVE_DRAG_THRESHOLD_PX) return;
+        const distance = Math.hypot(dx, dy);
+        if (current.kind === "move" ? distance < MOVE_DRAG_THRESHOLD_PX : distance === 0) return;
         current.moved = true;
         setDragging(true);
         try {
-          headerRef.current?.setPointerCapture(moveEvent.pointerId);
+          current.captureTarget?.setPointerCapture(moveEvent.pointerId);
         } catch {
           // Synthetic or released pointer id.
         }
       }
-      const next = clampGeometry(
-        {
-          ...current.origin,
-          x: current.origin.x + dx,
-          y: current.origin.y + dy,
-        },
-        boundsRef.current,
-      );
+      const next =
+        current.kind === "move"
+          ? clampGeometry(
+              {
+                ...current.origin,
+                x: current.origin.x + dx,
+                y: current.origin.y + dy,
+              },
+              boundsRef.current,
+            )
+          : resizeGeometry(current.origin, current.edge, dx, dy, boundsRef.current);
       latestGeometryRef.current = next;
       setGeometry(next);
     };
 
     const onWindowEnd = (endEvent: PointerEvent) => {
       const current = dragRef.current;
-      if (!current || current.kind !== "move" || current.pointerId !== endEvent.pointerId) return;
-      const moved = current.moved;
+      if (current?.pointerId !== endEvent.pointerId) return;
       dragRef.current = null;
-      moveCleanupRef.current?.();
+      dragCleanupRef.current?.();
       setDragging(false);
       try {
-        if (headerRef.current?.hasPointerCapture(endEvent.pointerId)) {
-          headerRef.current.releasePointerCapture(endEvent.pointerId);
+        if (current.captureTarget?.hasPointerCapture(endEvent.pointerId)) {
+          current.captureTarget.releasePointerCapture(endEvent.pointerId);
         }
       } catch {
         // Ignore capture release errors.
       }
-      if (moved) {
-        suppressClickRef.current = true;
-        setTimeout(() => {
-          suppressClickRef.current = false;
-        }, 0);
+      if (current.moved) {
+        if (current.kind === "move") {
+          suppressClickRef.current = true;
+          setTimeout(() => {
+            suppressClickRef.current = false;
+          }, 0);
+        }
         if (latestGeometryRef.current) {
           saveStoredGeometry(accountIdRef.current, latestGeometryRef.current);
         }
@@ -438,13 +461,32 @@ export function NotePopoutHost({
     window.addEventListener("pointermove", onWindowMove);
     window.addEventListener("pointerup", onWindowEnd);
     window.addEventListener("pointercancel", onWindowEnd);
-    moveCleanupRef.current = () => {
+    dragCleanupRef.current = () => {
       window.removeEventListener("pointermove", onWindowMove);
       window.removeEventListener("pointerup", onWindowEnd);
       window.removeEventListener("pointercancel", onWindowEnd);
-      moveCleanupRef.current = null;
+      dragCleanupRef.current = null;
     };
   }, []);
+
+  const beginMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      if ((event.target as Element | null)?.closest("[data-note-popout-actions]")) return;
+      const origin = latestGeometryRef.current;
+      if (!origin) return;
+      startDrag({
+        kind: "move",
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        origin,
+        moved: false,
+        captureTarget: headerRef.current,
+      });
+    },
+    [startDrag],
+  );
 
   const beginResize = useCallback(
     (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -453,86 +495,18 @@ export function NotePopoutHost({
       if (!origin) return;
       event.preventDefault();
       event.stopPropagation();
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // Synthetic or released pointer id.
-      }
-      dragRef.current = {
+      startDrag({
         kind: "resize",
         edge,
         pointerId: event.pointerId,
         startX: event.clientX,
         startY: event.clientY,
         origin,
-      };
-      setDragging(true);
+        moved: false,
+        captureTarget: event.currentTarget,
+      });
     },
-    [],
-  );
-
-  const handleResizeMove = useCallback(
-    (event: ReactPointerEvent<HTMLElement>) => {
-      const session = dragRef.current;
-      if (!session || session.kind !== "resize" || session.pointerId !== event.pointerId) return;
-      const dx = event.clientX - session.startX;
-      const dy = event.clientY - session.startY;
-      const { origin, edge } = session;
-
-      const maxWidth = Math.max(160, bounds.width - NOTE_POPOUT_INSET * 2);
-      const maxHeight = Math.max(160, bounds.height - NOTE_POPOUT_INSET * 2);
-      const minW = Math.min(NOTE_POPOUT_MIN_WIDTH, maxWidth);
-      const minH = Math.min(NOTE_POPOUT_MIN_HEIGHT, maxHeight);
-
-      let { x, y, width, height } = origin;
-      const right = origin.x + origin.width;
-      const bottom = origin.y + origin.height;
-
-      if (edge.includes("e")) {
-        width = Math.max(minW, Math.min(origin.width + dx, bounds.width - NOTE_POPOUT_INSET - x));
-      }
-      if (edge.includes("w")) {
-        const nextX = Math.max(NOTE_POPOUT_INSET, Math.min(origin.x + dx, right - minW));
-        width = right - nextX;
-        x = nextX;
-      }
-      if (edge.includes("s")) {
-        height = Math.max(
-          minH,
-          Math.min(origin.height + dy, bounds.height - NOTE_POPOUT_INSET - y),
-        );
-      }
-      if (edge.includes("n")) {
-        const nextY = Math.max(NOTE_POPOUT_INSET, Math.min(origin.y + dy, bottom - minH));
-        height = bottom - nextY;
-        y = nextY;
-      }
-
-      const next = clampGeometry({ x, y, width, height }, bounds);
-      latestGeometryRef.current = next;
-      setGeometry(next);
-    },
-    [bounds],
-  );
-
-  const endResize = useCallback(
-    (event: ReactPointerEvent<HTMLElement>) => {
-      const session = dragRef.current;
-      if (!session || session.kind !== "resize" || session.pointerId !== event.pointerId) return;
-      dragRef.current = null;
-      setDragging(false);
-      try {
-        if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-        }
-      } catch {
-        // Ignore capture release errors.
-      }
-      if (latestGeometryRef.current) {
-        saveStoredGeometry(accountId, latestGeometryRef.current);
-      }
-    },
-    [accountId],
+    [startDrag],
   );
 
   const activeTitle = activeId ? resolveNoteTitle(activeId, activeNote?.title) : t`Notes`;
@@ -670,9 +644,6 @@ export function NotePopoutHost({
               key={edge}
               data-popout-resize={edge}
               onPointerDown={beginResize(edge)}
-              onPointerMove={handleResizeMove}
-              onPointerUp={endResize}
-              onPointerCancel={endResize}
               className={cn("absolute z-20 touch-none", className)}
             />
           ))}

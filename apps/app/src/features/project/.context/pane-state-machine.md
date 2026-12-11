@@ -60,22 +60,10 @@ other kind.
 not the side picker, not background, not `to: "editor"`, not a review target). It opens or focuses
 X's tab in the project's floating note popout without changing main or the side.
 
-All desktop document opens run through `ProjectDocumentNavigationAdapter.open` (`useOpenInEditor`)
-in one order:
-
-1. **identify** — checks replay standing (`in-trash` first so a stale caller row cannot outlive a
-   delete), then locates the document in the live tree or chat uploads, waiting for readable
-   standing/tree if still loading.
-2. **trash or upload** (terminal) — a trashed document routes to the Trash page and stops; a
-   non-editor upload opens the upload viewer dialog and stops.
-3. **draft** — when scoped to a `draftId` (or when `identify` reports `gone` for a draft-only
-   document), resolves the document's draft item in the Work's draft projection. If no draft item
-   exists, a live document falls through to live and a `gone` document returns `refused: "gone"`.
-4. **land** — chooses the destination in order: note popout (when eligible), else side pane via
-   `placeIn` (unless `to: "main"` or `background`), else route main.
-
-The sidebar and main's own controls (history, removal fallback, leaving Trash, `OnlyInDraft`) pass
-`to: "main"` explicitly instead of inferring sidebar intent from a missing `PanePlaceContext`.
+All desktop document opens go through `useOpenInEditor` so trash, uploads, draft resolution, and
+destination (popout, side, or main) follow one rule regardless of caller. The sidebar and main's
+own controls (history, removal fallback, leaving Trash, `OnlyInDraft`) pass `to: "main"` explicitly
+instead of inferring sidebar intent from a missing `PanePlaceContext`.
 
 ```mermaid
 flowchart TD

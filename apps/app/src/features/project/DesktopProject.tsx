@@ -348,7 +348,13 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
           onSetSlotOpen={setSlotOpenHere}
           sidebarOver={sidebarOver}
         />
-        <NotePopoutHost projectId={projectId} editorWorkId={props.editorWorkId} />
+        <NotePopoutHost
+          projectId={projectId}
+          editorWorkId={props.editorWorkId}
+          visibleDocumentId={
+            mainTab?.documentId ?? (sideOpen ? (sideTab?.documentId ?? null) : null)
+          }
+        />
       </TreeCreationProvider>
     </NotePopoutProvider>
   );

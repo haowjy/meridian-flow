@@ -233,64 +233,40 @@ export class ProjectDocumentNavigationAdapter {
 
     const mayPopout = to === undefined && !background;
     const mayPlaceSide = to !== "main" && !background;
+    const openDraft = (
+      draft: DraftItemRef,
+      extra?: { workId?: string; title?: string; fallbackTab?: OpenDocument },
+    ) =>
+      this.openDraftItem({
+        projectId,
+        documentId,
+        draft,
+        workId: extra && "workId" in extra ? extra.workId : workId,
+        focus,
+        replace,
+        background,
+        opener,
+        title: extra?.title ?? title,
+        fromDocumentId,
+        fallbackTab: extra?.fallbackTab,
+        mayPopout,
+        mayPlaceSide,
+        isCurrent,
+        canCommit,
+      });
 
     try {
       // 1. Identify the document.
-      if (explicitDraft) {
-        return await this.openDraftItem({
-          projectId,
-          documentId,
-          draft: explicitDraft,
-          workId,
-          focus,
-          replace,
-          background,
-          opener,
-          title,
-          fromDocumentId,
-          mayPopout,
-          mayPlaceSide,
-          isCurrent,
-          canCommit,
-        });
-      }
+      if (explicitDraft) return await openDraft(explicitDraft);
 
       if (mount) {
         const path = mount.path.replace(/^\/+/, "");
         if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
-        const drafted = draftId ? await this.dependencies.findDraftFile(draftId, documentId) : null;
+        const resolvedDraft = draftId
+          ? await this.resolveDraftRef(draftId, documentId, { mountAliasFallback: mount.alias })
+          : null;
         if (!isCurrent()) return { kind: "cancelled" };
-        if (
-          draftId &&
-          drafted?.contextLocation &&
-          !isReservedCommentPath(drafted.contextLocation.path)
-        ) {
-          return await this.openDraftItem({
-            projectId,
-            documentId,
-            draft: {
-              draftId,
-              itemKey: drafted.item.itemKey,
-              contextLocation: {
-                ...drafted.contextLocation,
-                mountAlias: drafted.contextLocation.mountAlias ?? mount.alias,
-              },
-              documentName: drafted.documentName ?? undefined,
-              draftOnly: drafted.draftOnly,
-            },
-            workId,
-            focus,
-            replace,
-            background,
-            opener,
-            title: title ?? mount.title,
-            fromDocumentId,
-            mayPopout,
-            mayPlaceSide,
-            isCurrent,
-            canCommit,
-          });
-        }
+        if (resolvedDraft) return await openDraft(resolvedDraft, { title: title ?? mount.title });
         const file = treeFileFromMountedLink({
           documentId,
           mountAlias: mount.alias,
@@ -342,34 +318,11 @@ export class ProjectDocumentNavigationAdapter {
         return this.openTrash(documentId, controller.signal, isCurrent, replace);
       if (identified.kind === "refused") {
         if (identified.reason === "gone" && draftId) {
-          const drafted = await this.dependencies.findDraftFile(draftId, documentId, {
+          const resolvedDraft = await this.resolveDraftRef(draftId, documentId, {
             fetchIfMissing: true,
           });
           if (!isCurrent()) return { kind: "cancelled" };
-          if (drafted?.contextLocation && !isReservedCommentPath(drafted.contextLocation.path)) {
-            return await this.openDraftItem({
-              projectId,
-              documentId,
-              draft: {
-                draftId,
-                itemKey: drafted.item.itemKey,
-                contextLocation: drafted.contextLocation,
-                documentName: drafted.documentName ?? undefined,
-                draftOnly: drafted.draftOnly,
-              },
-              workId,
-              focus,
-              replace,
-              background,
-              opener,
-              title,
-              fromDocumentId,
-              mayPopout,
-              mayPlaceSide,
-              isCurrent,
-              canCommit,
-            });
-          }
+          if (resolvedDraft) return await openDraft(resolvedDraft);
         }
         return identified;
       }
@@ -384,21 +337,11 @@ export class ProjectDocumentNavigationAdapter {
       }
 
       // 3. Resolve draft if scoped, then land at popout, side, or main.
-      const drafted =
+      const resolvedDraft =
         draftId && identity.scheme === "space"
-          ? await this.dependencies.findDraftFile(draftId, documentId)
+          ? await this.resolveDraftRef(draftId, documentId)
           : null;
       if (!isCurrent()) return { kind: "cancelled" };
-      const resolvedDraft: DraftItemRef | null =
-        draftId && drafted?.contextLocation && !isReservedCommentPath(drafted.contextLocation.path)
-          ? {
-              draftId,
-              itemKey: drafted.item.itemKey,
-              contextLocation: drafted.contextLocation,
-              documentName: drafted.documentName ?? undefined,
-              draftOnly: drafted.draftOnly,
-            }
-          : null;
 
       const effectiveWorkId = identity.workId ?? workId;
       const owner: ContextOwner = identity.rootThreadId
@@ -407,22 +350,10 @@ export class ProjectDocumentNavigationAdapter {
       const tab = openDocumentFromFile(identity.scheme, identity.file, owner);
 
       if (resolvedDraft) {
-        return await this.openDraftItem({
-          projectId,
-          documentId,
-          draft: resolvedDraft,
+        return await openDraft(resolvedDraft, {
           workId: effectiveWorkId,
-          focus,
-          replace,
-          background,
-          opener,
           title: title ?? identity.file.name,
-          fromDocumentId,
           fallbackTab: tab,
-          mayPopout,
-          mayPlaceSide,
-          isCurrent,
-          canCommit,
         });
       }
 
@@ -471,6 +402,33 @@ export class ProjectDocumentNavigationAdapter {
       this.pending.delete(controller);
       if (this.current === controller) this.current = null;
     }
+  }
+
+  private async resolveDraftRef(
+    draftId: string,
+    documentId: string,
+    options?: { fetchIfMissing?: boolean; mountAliasFallback?: string },
+  ): Promise<DraftItemRef | null> {
+    const drafted = await this.dependencies.findDraftFile(
+      draftId,
+      documentId,
+      options?.fetchIfMissing ? { fetchIfMissing: true } : undefined,
+    );
+    if (!drafted?.contextLocation || isReservedCommentPath(drafted.contextLocation.path)) {
+      return null;
+    }
+    return {
+      draftId,
+      itemKey: drafted.item.itemKey,
+      contextLocation: options?.mountAliasFallback
+        ? {
+            ...drafted.contextLocation,
+            mountAlias: drafted.contextLocation.mountAlias ?? options.mountAliasFallback,
+          }
+        : drafted.contextLocation,
+      documentName: drafted.documentName ?? undefined,
+      draftOnly: drafted.draftOnly,
+    };
   }
 
   private async land(input: {
