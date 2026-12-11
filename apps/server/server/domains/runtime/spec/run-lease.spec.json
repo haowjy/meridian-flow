@@ -45,6 +45,16 @@
       "main": "run_lease_withdraw_claimed_compact_mutant",
       "invariant": "invAnchoredCompactionLifecycle",
       "description": "withdrawing a compaction control after executionId is bound cancels a claimed compaction"
+    },
+    {
+      "main": "run_lease_pending_ask_after_cancel_mutant",
+      "invariant": "invNoOffPathOpenAsk",
+      "description": "creating a pending ask without checking owned-lease cancellation and active lineage leaves a live ask after cancel"
+    },
+    {
+      "main": "run_lease_departed_notif_adopted_mutant",
+      "invariant": "invNoDepartedNotifAdopted",
+      "description": "skipping branch-lineage retirement for queued child notifications lets a departed notification be adopted on the new branch"
     }
   ],
   "targets": [
@@ -138,11 +148,19 @@
     {
       "file": "apps/server/server/domains/runtime/loop/run-session.ts",
       "symbols": ["createRunSessions.cancel", "createRunSessions.stop", "createRunSessions.sendNow"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/asks/ask-service.ts",
+      "symbols": ["createAskService.request"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/spawn/report-publisher.ts",
+      "symbols": ["createReportPublisher.publish"]
     }
   ],
   "approval": {
-    "fingerprint": "4dba31788b85d190e1cd5b6dea7357327fb9df46a8b529d54973bc5e1d86a4c7",
-    "specFingerprint": "cab6575b486f8d04e3872e5068862c4e5ec852e6c8e41590fd79ce68aa41d746",
+    "fingerprint": "1671f5d7e7f3fbbc905a35409424c14d9f7b484be255535fd0818ba35fc750fd",
+    "specFingerprint": "d6108987422958bc33b27a74d17015df7cdf80d573ef41ac6ad7da5a2a3ced99",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",
@@ -162,8 +180,8 @@
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideDeparture": "b7b3f4caa83ddab97fd5cd44bb238f9ef52ce67559db36e18213bf848c518dea",
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideStop": "52364b133884352634607cd4117ada5268ca9570d4fd45bd79a2532829bce8c2",
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideSendNow": "c4399124cde290556c160cf4ccb4e6db6558547ad139f9d0edf0fe44bb4fc7c0",
-      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.departActiveBranch": "77b03098df6ee4b1764a8f4a3a7a9f7edc540311c2b380b2acb74b8e1afb20a8",
-      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.switchBranch": "04fe1bb63eebfc0576dc9b78effa310365f1f49c11de6e45df8389033d08b800",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.departActiveBranch": "b681a2fdc08c78c9aa3bbce4379391d7d0b66039c26261cc77cfdd2543e94f9b",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.switchBranch": "91517e8c4db96707da9f7297086e9736f616685a7106965881abc71ccd4e4799",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBackRequest": "d350182d863eaf2f684ba5fa052bd7673d204ebae6514fc245ae9a440b0602f3",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBack": "f19b54e5cfd4a0a673cd35f142c4198532f3d724918e467eea5a8fc6f7ff0bad",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.stop": "d79205a89d23b0284442b4175edccf66eda5e504e2a8bc8663dd8c61539f0506",
@@ -180,7 +198,7 @@
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.beforeDispatch": "8b663ac8e41ca81dd9659d47a1d9a9a5b69e392264502d9d397fdf113bc13c92",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.closeRun": "1a7ccb0875c53e42b7d55a51384077dcb400b2e75f6b13aee6b82b39ec8f1c04",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.cancelExit": "8e35f73612637c0ac6a6c70d1f391d74d42e166d7aa2bfbe35955d2c07ddf466",
-      "apps/server/server/domains/runtime/loop/execution-finalizer.ts#finalizeExecution": "4b4f530f14c8a72271c6611cf2dfd448a678b5f2ec6ba0fda04dcbaa8795401b",
+      "apps/server/server/domains/runtime/loop/execution-finalizer.ts#finalizeExecution": "bfd63a4d401c82d0b4bf5be84296442f1df62f661a3d65c8210578a25f142792",
       "apps/server/server/domains/runtime/loop/compaction-phase.ts#executeCompaction.beforeDispatch": "6c2dc273c61540c938e2f6e8300fcaa9f7f4e632469c83effd4e4c2f5792afe5",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.ownedLease": "67e00304367bd1aca4857e6dfe4927404e5ab6bf3bc9cf60f59fcd24f678efee",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.bindTurn": "80b9baf781d24076a68fd3394d3423f26af087e45c2f957bcb2a3f49870fa055",
@@ -192,7 +210,9 @@
       "apps/server/server/domains/runtime/model-call.ts#createModelCall": "4cfcd0cf13185a33bf092c8e1784ab5cab391b6f6581915f8ef076a4fa1dec95",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.cancel": "00addf6f309f5789e0c169031adeacbd6d22f791595c4b1620cc32211c745d13",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.stop": "9b8760de01bc52ce2429526d6b666246f56cfa3f6f1959caaaef3de749971c4c",
-      "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.sendNow": "d72bd8953e355f77e5edd8ad23dfe401b7d0103334a869bcd65b785bf03e0601"
+      "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.sendNow": "d72bd8953e355f77e5edd8ad23dfe401b7d0103334a869bcd65b785bf03e0601",
+      "apps/server/server/domains/runtime/asks/ask-service.ts#createAskService.request": "a9830c79b1614496bd9255df09da3886aa528e4636af1d0e93b40e5c5ad2b4d6",
+      "apps/server/server/domains/runtime/spawn/report-publisher.ts#createReportPublisher.publish": "d0ee4941a7a48322b3e94cb2945b34e30c91d7f2564583b94dcc9621bafb92d1"
     }
   }
 }

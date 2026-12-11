@@ -38,6 +38,7 @@ export class LostRunError extends Error {
 export type DeliveryTransaction = {
   enqueue(draft: MessageDraft): Promise<InboxMessage>;
   acknowledge(ids: readonly string[]): Promise<void>;
+  lockOwnedLease(lease: Lease): Promise<{ cancelRequested: boolean } | null>;
   materializePrefix(): Promise<void>;
   publishRunState(): Promise<string | null>;
   departAndBranch<T>(input: {

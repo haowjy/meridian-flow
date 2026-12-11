@@ -142,6 +142,7 @@ export function createReportPublisher(deps: {
               handle: report.handle,
               outcome: report.outcome,
               agentName,
+              ...(report.callerTurnId ? { callerTurnId: report.callerTurnId } : {}),
             },
             body: { kind: "text", text: notificationText(report) },
             idempotencyKey: `child-report:${report.executionTurnId}`,

@@ -323,15 +323,19 @@ export async function dispatchToolCall(
       : undefined;
 
   let deferredAskId: string | null = null;
+  let cancelledAsk = false;
   const request = async (payload: QuestionAskPayload): Promise<AskRequestOutcome> => {
     const outcome = await deps.askRequests.request({
-      threadId: ctx.threadId,
+      lease: ctx.lease,
       askingTurnId: ctx.currentTurn.id,
-      executionId: ctx.lease.executionId,
       toolCallId: call.id,
       payload,
     });
-    deferredAskId = outcome.askId;
+    if (outcome.kind === "cancelled") {
+      cancelledAsk = true;
+    } else {
+      deferredAskId = outcome.askId;
+    }
     return outcome;
   };
 
@@ -390,7 +394,7 @@ export async function dispatchToolCall(
   outputJournal.seal();
   await drainOutput();
   await connectionCalls;
-  if (ctx.signal?.aborted && !execResult.blockId) {
+  if (cancelledAsk || (ctx.signal?.aborted && !execResult.blockId)) {
     return { kind: "cancelled" };
   }
 

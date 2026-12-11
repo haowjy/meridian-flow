@@ -11,10 +11,12 @@ import {
 } from "@meridian/contracts/threads";
 import {
   CompactionMetadataCodec,
+  isOnActiveLineage,
   type ThreadRepositories,
   threadAsk,
   toIsoString,
 } from "../../../threads/index.js";
+import { branchBoundCallerTurnId } from "../next-inbox-work.js";
 import {
   decideDeparture,
   decideHandBack,
@@ -144,6 +146,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       requestId: string;
       fingerprint: string;
       recordAlways?: boolean;
+      survivingLeafTurnId: TurnId | null;
     },
   ): Promise<{
     handedBackIds: string[];
@@ -174,7 +177,35 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         },
       ]);
     }
-    await stripFromReceipt(threadId, [...decision.handBack, ...decision.suspend], facts.receipt);
+    const offPathNotificationIds: string[] = [];
+    const pendingForNotifications = await inbox.selectPending(threadId);
+    const branchBound = pendingForNotifications.filter(
+      (row) => branchBoundCallerTurnId(row) !== null,
+    );
+    if (branchBound.length > 0) {
+      const thread = await repos.threads.findById(threadId);
+      if (thread) {
+        const survivingThread = { ...thread, activeLeafTurnId: input.survivingLeafTurnId };
+        for (const row of branchBound) {
+          const callerTurnId = branchBoundCallerTurnId(row);
+          if (!callerTurnId) continue;
+          const onSurvivingPath = await isOnActiveLineage(
+            { threads: repos.threads, turns: repos.turns },
+            survivingThread,
+            callerTurnId,
+          );
+          if (!onSurvivingPath) offPathNotificationIds.push(row.id);
+        }
+      }
+    }
+    if (offPathNotificationIds.length > 0) {
+      await ports.ack(threadId, offPathNotificationIds, null);
+    }
+    await stripFromReceipt(
+      threadId,
+      [...decision.handBack, ...decision.suspend, ...offPathNotificationIds],
+      facts.receipt,
+    );
     if (decision.cancelExecutionId) {
       await store.cancelExecution(threadId, decision.cancelExecutionId);
       ports.onExecutionCancelled?.(threadId, decision.cancelExecutionId);
@@ -273,6 +304,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       fingerprint: string;
       recordAlways?: boolean;
       branchParentTurnId: TurnId | null;
+      survivingLeafTurnId?: TurnId | null;
       enter: (branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent) => Promise<T>;
     },
   ): Promise<{
@@ -285,6 +317,10 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       requestId: input.requestId,
       fingerprint: input.fingerprint,
       recordAlways: input.recordAlways,
+      survivingLeafTurnId:
+        input.survivingLeafTurnId !== undefined
+          ? input.survivingLeafTurnId
+          : input.branchParentTurnId,
     });
     const result = await input.enter((activeLeafTurnId) => ({
       type: "thread.branched",
@@ -299,7 +335,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
   }
 
   return {
-    departActiveBranch,
     departAndBranch,
     async switchBranch(
       threadId: ThreadId,
@@ -336,6 +371,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
             fingerprint,
             recordAlways: true,
             branchParentTurnId: (target.prevTurnId ?? null) as TurnId | null,
+            survivingLeafTurnId: resolvedLeafId,
             enter: async (branchedEvent) => {
               await repos.threads.setActiveLeaf(threadId, resolvedLeafId);
               await ports.appendEvents(threadId, [branchedEvent(resolvedLeafId)]);

@@ -191,6 +191,18 @@ export async function finalizeExecution(
         if (existingReport && existingReport.outcome === null)
           throw new Error("Terminal child turn is missing its report outcome");
         report = existingReport;
+        if (liveAsk) {
+          const cancelled = await deps.repos.asks.resolveLive({
+            id: liveAsk.id,
+            status: "cancelled",
+            resolution: { kind: "cancelled" },
+            resolvedAt: new Date(),
+          });
+          return {
+            result: turn,
+            events: cancelled ? [{ type: "ask.updated" as const, ask: threadAsk(cancelled) }] : [],
+          };
+        }
         return { result: turn, events: [] };
       }
       if (turn.role === "assistant") await deps.recoverCommands(input.threadId, turn);

@@ -25,6 +25,8 @@ module run_lease {
   const DEPART_RETRACTS_BRANCH_VERSION: bool
   const DEPART_SKIPS_QUEUE_CLEANUP: bool
   const ASK_IGNORES_BRANCH_CANCEL: bool
+  const PENDING_ASK_IGNORES_BRANCH_CANCEL: bool
+  const NOTIF_IGNORES_BRANCH_DEPARTURE: bool
   const REPLAY_SWITCH_REAPPLIES: bool
   const WITHDRAW_IGNORES_CLAIMED: bool
 
@@ -67,10 +69,15 @@ module run_lease {
   }
 
   type AskState = {
-    status: str,           // "none" | "open" | "resolved" | "cancelled"
+    status: str,           // "none" | "pending" | "open" | "resolved" | "cancelled"
     continuation: str,     // "none" | "pending" | "claimed" | "cancelled"
     anchorNode: int,       // branch anchor where the ask was opened
     turnExecId: int,
+  }
+
+  type NotifState = {
+    status: str,           // "none" | "pending" | "adopted" | "retired"
+    callerNode: int,       // node in MSGS union COMPACTS on which the child was spawned
   }
 
   type PressRecord = {
@@ -88,6 +95,7 @@ module run_lease {
   var activeLeaf: int
   var lease: LeaseState
   var ask: AskState
+  var notif: NotifState
   var sessionLockHolder: int
   var nextSeq: int
   var nextExecId: int
@@ -98,7 +106,9 @@ module run_lease {
   var committedCancels: Set[int]
   var checkPassedAfterCancel: bool
   var departedMsgAdopted: bool
+  var departedNotifAdopted: bool
   var askOpenedAfterCancel: bool
+  var askCreatedAfterCancel: bool
   var replayedSwitchMutated: bool
   var withdrewClaimedCompact: bool
 
@@ -145,6 +155,11 @@ module run_lease {
     continuation: "none",
     anchorNode: 0,
     turnExecId: 0,
+  }
+
+  pure val EMPTY_NOTIF: NotifState = {
+    status: "none",
+    callerNode: 0,
   }
 
   pure val EMPTY_PRESS: PressRecord = {
@@ -249,7 +264,7 @@ module run_lease {
 
   pure def cancelLiveAsk(a: AskState): AskState = {
     ...a,
-    status: if (a.status == "open") "cancelled" else a.status,
+    status: if (a.status == "pending" or a.status == "open") "cancelled" else a.status,
     continuation: if (a.continuation == "pending") "cancelled" else a.continuation,
   }
 
@@ -261,6 +276,7 @@ module run_lease {
     activeLeaf' = 0,
     lease' = EMPTY_LEASE,
     ask' = EMPTY_ASK,
+    notif' = EMPTY_NOTIF,
     sessionLockHolder' = 0,
     nextSeq' = 1,
     nextExecId' = 1,
@@ -271,7 +287,9 @@ module run_lease {
     committedCancels' = Set(),
     checkPassedAfterCancel' = false,
     departedMsgAdopted' = false,
+    departedNotifAdopted' = false,
     askOpenedAfterCancel' = false,
+    askCreatedAfterCancel' = false,
     replayedSwitchMutated' = false,
     withdrewClaimedCompact' = false,
   }
@@ -310,6 +328,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 2. Wake and claim the run lease (drizzle-run-claim.ts: startExecution)
@@ -349,13 +370,20 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
-  // 3. Reserve initial assistant turn and bind adopted messages (or owed ask continuation)
+  // 3. Reserve initial assistant turn and bind adopted messages (or owed ask continuation / child notification)
   // (delivery-service.ts: startBoundary -> commitReservation -> bindTurn)
   action reserveAssistant(s: int): bool = {
     val batch = pendingMsgs(msgs)
+    val notifPending = notif.status == "pending"
+    val notifOnPath = notifPending and isOnLineage(activeLeaf, notif.callerNode, msgs, compacts)
+    val notifAdopts = notifPending and (NOTIF_IGNORES_BRANCH_DEPARTURE or notifOnPath)
     val adoptsOffPath = batch.exists(m => not(isOnLineage(activeLeaf, m, msgs, compacts)))
+    val adoptsOffPathNotif = notifAdopts and not(notifOnPath)
     all {
       lease.present,
       lease.holder == s,
@@ -364,7 +392,7 @@ module run_lease {
       not(lease.cancelRequested),
       ask.status != "open",
       not(hasQueuedCompactOnLineage(activeLeaf, msgs, compacts)),
-      batch.size() > 0 or ask.continuation == "pending",
+      batch.size() > 0 or ask.continuation == "pending" or notifAdopts,
       activeLeaf != 0,
       lease' = {
         ...lease,
@@ -376,7 +404,11 @@ module run_lease {
         dispatched: false,
       },
       ask' = if (ask.continuation == "pending") { ...ask, continuation: "claimed" } else ask,
+      notif' = if (notifAdopts) { ...notif, status: "adopted" }
+        else if (notifPending and not(notifOnPath)) { ...notif, status: "retired" }
+        else notif,
       departedMsgAdopted' = (departedMsgAdopted or adoptsOffPath),
+      departedNotifAdopted' = (departedNotifAdopted or adoptsOffPathNotif),
       msgs' = msgs,
       compacts' = compacts,
       activeLeaf' = activeLeaf,
@@ -392,6 +424,7 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+      askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -445,6 +478,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -493,13 +529,20 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
-  // 5. Adopt waiting messages at a boundary into a successor assistant turn
+  // 5. Adopt waiting messages or child notification at a boundary into a successor assistant turn
   // (delivery-service.ts: continueBoundary -> commitAdoption)
   action adoptAtBoundary(s: int): bool = {
     val newlyAdopted = unadoptedPending(lease, msgs)
+    val notifPending = notif.status == "pending"
+    val notifOnPath = notifPending and isOnLineage(activeLeaf, notif.callerNode, msgs, compacts)
+    val notifAdopts = notifPending and (NOTIF_IGNORES_BRANCH_DEPARTURE or notifOnPath)
     val adoptsOffPath = newlyAdopted.exists(m => not(isOnLineage(activeLeaf, m, msgs, compacts)))
+    val adoptsOffPathNotif = notifAdopts and not(notifOnPath)
     all {
       lease.present,
       lease.holder == s,
@@ -508,13 +551,17 @@ module run_lease {
       lease.holderKind == "assistant",
       not(lease.cancelRequested),
       ask.status != "open",
-      newlyAdopted.size() > 0,
+      newlyAdopted.size() > 0 or notifAdopts,
       lease' = {
         ...lease,
         receipt: lease.receipt.union(newlyAdopted),
         dispatched: false,
       },
+      notif' = if (notifAdopts) { ...notif, status: "adopted" }
+        else if (notifPending and not(notifOnPath)) { ...notif, status: "retired" }
+        else notif,
       departedMsgAdopted' = (departedMsgAdopted or adoptsOffPath),
+      departedNotifAdopted' = (departedNotifAdopted or adoptsOffPathNotif),
       msgs' = msgs,
       compacts' = compacts,
       activeLeaf' = activeLeaf,
@@ -531,6 +578,7 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+      askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -565,6 +613,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 6b. The paid gateway call (model-call.ts: gateway.stream after beforeDispatch). A cancel
@@ -592,6 +643,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 7a. Store the reply and acknowledge its receipt; the lease stays held
@@ -633,6 +687,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -652,7 +709,11 @@ module run_lease {
     msgs' = msgs,
     compacts' = compacts,
     activeLeaf' = activeLeaf,
-    ask' = ask,
+    ask' = if (ask.status == "pending" and ask.turnExecId == lease.execId) {
+      ...ask,
+      status: "cancelled",
+      continuation: "none",
+    } else ask,
     nextSeq' = nextSeq,
     nextExecId' = nextExecId,
     presses' = presses,
@@ -665,6 +726,55 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
+  }
+
+  // 7b2. Request (create or extend) a pending ask during tool dispatch
+  // (ask-service.ts: request under lockThreadAsRuntime).
+  // Admitted iff the run owns an uncancelled lease and its asking turn is on the active lineage.
+  action requestPendingAsk(s: int): bool = {
+    val canCreate =
+      if (PENDING_ASK_IGNORES_BRANCH_CANCEL) true
+      else (not(lease.cancelRequested) and isOnLineage(activeLeaf, lease.anchorNode, msgs, compacts))
+    all {
+      lease.present,
+      lease.holder == s,
+      not(lease.crashed),
+      lease.hasBoundTurn,
+      lease.holderKind == "assistant",
+      lease.dispatched,
+      ask.status != "open",
+      ask.status != "pending" or ask.turnExecId == lease.execId,
+      ask' = if (canCreate) {
+        status: "pending",
+        continuation: "none",
+        anchorNode: lease.anchorNode,
+        turnExecId: lease.execId,
+      } else ask,
+      askCreatedAfterCancel' =
+        (askCreatedAfterCancel or (canCreate and committedCancels.contains(lease.execId))),
+      lease' = lease,
+      sessionLockHolder' = sessionLockHolder,
+      msgs' = msgs,
+      compacts' = compacts,
+      activeLeaf' = activeLeaf,
+      notif' = notif,
+      nextSeq' = nextSeq,
+      nextExecId' = nextExecId,
+      presses' = presses,
+      answeredCount' = answeredCount,
+      handedBackCount' = handedBackCount,
+      suspendedCount' = suspendedCount,
+      committedCancels' = committedCancels,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
+      departedMsgAdopted' = departedMsgAdopted,
+      departedNotifAdopted' = departedNotifAdopted,
+      askOpenedAfterCancel' = askOpenedAfterCancel,
+      replayedSwitchMutated' = replayedSwitchMutated,
+      withdrewClaimedCompact' = withdrewClaimedCompact,
+    }
   }
 
   // 7c. Finalize an assistant turn attempting to publish a pending ask
@@ -721,6 +831,9 @@ module run_lease {
       departedMsgAdopted' = departedMsgAdopted,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -745,6 +858,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 8. Cancel and close when cancelRequested is observed by the live holder
@@ -774,7 +890,11 @@ module run_lease {
       lease' = EMPTY_LEASE,
       sessionLockHolder' = 0,
       activeLeaf' = activeLeaf,
-      ask' = ask,
+      ask' = if (not(PENDING_ASK_IGNORES_BRANCH_CANCEL) and ask.status == "pending" and ask.turnExecId == lease.execId) {
+        ...ask,
+        status: "cancelled",
+        continuation: "none",
+      } else ask,
       nextSeq' = nextSeq,
       nextExecId' = nextExecId,
       presses' = presses,
@@ -786,6 +906,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -834,6 +957,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -921,6 +1047,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -946,6 +1075,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 12. Cancel queue (handBack by message ids, never cancels execution, never retracts branch versions)
@@ -998,6 +1130,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1032,6 +1167,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1061,6 +1199,9 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1109,6 +1250,11 @@ module run_lease {
       ),
       compacts' = cancelQueuedCompacts(compacts),
       ask' = cancelLiveAsk(ask),
+      notif' = if (
+        not(NOTIF_IGNORES_BRANCH_DEPARTURE)
+          and notif.status == "pending"
+          and not(isOnLineage(targetParent, notif.callerNode, msgs, compacts))
+      ) { ...notif, status: "retired" } else notif,
       lease' = if (lease.present) {
         ...lease,
         receipt: lease.receipt.exclude(toSuspend).exclude(toHandBack),
@@ -1128,6 +1274,8 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+      departedNotifAdopted' = departedNotifAdopted,
+      askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1173,6 +1321,11 @@ module run_lease {
         controlPending: true,
       }),
       ask' = cancelLiveAsk(ask),
+      notif' = if (
+        not(NOTIF_IGNORES_BRANCH_DEPARTURE)
+          and notif.status == "pending"
+          and not(isOnLineage(targetParent, notif.callerNode, msgs, compacts))
+      ) { ...notif, status: "retired" } else notif,
       lease' = if (lease.present) {
         ...lease,
         receipt: lease.receipt.exclude(toSuspend).exclude(toHandBack),
@@ -1192,6 +1345,8 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+      departedNotifAdopted' = departedNotifAdopted,
+      askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1234,7 +1389,10 @@ module run_lease {
     checkPassedAfterCancel' = checkPassedAfterCancel,
     departedMsgAdopted' = departedMsgAdopted,
     askOpenedAfterCancel' = askOpenedAfterCancel,
-    replayedSwitchMutated' = replayedSwitchMutated,
+      replayedSwitchMutated' = replayedSwitchMutated,
+      notif' = notif,
+      departedNotifAdopted' = departedNotifAdopted,
+      askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 17. Switch to another version's latest descendant (POST /branch, design.md §4.4)
@@ -1278,6 +1436,12 @@ module run_lease {
       ),
       compacts' = if (switching) cancelQueuedCompacts(compacts) else compacts,
       ask' = if (switching) cancelLiveAsk(ask) else ask,
+      notif' = if (
+        switching
+          and not(NOTIF_IGNORES_BRANCH_DEPARTURE)
+          and notif.status == "pending"
+          and not(isOnLineage(resolvedLeaf, notif.callerNode, msgs, compacts))
+      ) { ...notif, status: "retired" } else notif,
       lease' = if (switching and lease.present) {
         ...lease,
         receipt: lease.receipt.exclude(toSuspend).exclude(toHandBack),
@@ -1296,6 +1460,8 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+      departedNotifAdopted' = departedNotifAdopted,
+      askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1332,6 +1498,9 @@ module run_lease {
       departedMsgAdopted' = departedMsgAdopted,
       askOpenedAfterCancel' = askOpenedAfterCancel,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
   }
 
@@ -1357,6 +1526,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 20. Live holder renews its lease heartbeat (drizzle-run-claim.ts: renew)
@@ -1383,6 +1555,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 21. Server holding the lease crashes: Postgres drops its advisory session lock
@@ -1408,6 +1583,9 @@ module run_lease {
     askOpenedAfterCancel' = askOpenedAfterCancel,
     replayedSwitchMutated' = replayedSwitchMutated,
     withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
   }
 
   // 22. Repair stale execution after acquiring the free session lock
@@ -1437,7 +1615,11 @@ module run_lease {
       lease' = EMPTY_LEASE,
       sessionLockHolder' = 0,
       activeLeaf' = activeLeaf,
-      ask' = ask,
+      ask' = if (not(PENDING_ASK_IGNORES_BRANCH_CANCEL) and ask.status == "pending" and ask.turnExecId == lease.execId) {
+        ...ask,
+        status: "cancelled",
+        continuation: "none",
+      } else ask,
       nextSeq' = nextSeq,
       nextExecId' = nextExecId,
       presses' = presses,
@@ -1449,7 +1631,40 @@ module run_lease {
       askOpenedAfterCancel' = askOpenedAfterCancel,
       replayedSwitchMutated' = replayedSwitchMutated,
       withdrewClaimedCompact' = withdrewClaimedCompact,
+    notif' = notif,
+    departedNotifAdopted' = departedNotifAdopted,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
     }
+  }
+
+  // 18b. Publish a background subagent report notification bound to its caller turn
+  // (spawn/report-publisher.ts: publish under lockThreadAsRuntime).
+  // Admitted into the inbox only when callerNode is on the active lineage.
+  action publishChildNotif(callerNode: int): bool = all {
+    notif.status == "none",
+    nodeAlive(callerNode, msgs, compacts),
+    isOnLineage(activeLeaf, callerNode, msgs, compacts),
+    notif' = { status: "pending", callerNode: callerNode },
+    msgs' = msgs,
+    compacts' = compacts,
+    activeLeaf' = activeLeaf,
+    lease' = lease,
+    ask' = ask,
+    sessionLockHolder' = sessionLockHolder,
+    nextSeq' = nextSeq,
+    nextExecId' = nextExecId,
+    presses' = presses,
+    answeredCount' = answeredCount,
+    handedBackCount' = handedBackCount,
+    suspendedCount' = suspendedCount,
+    committedCancels' = committedCancels,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
+    departedMsgAdopted' = departedMsgAdopted,
+    departedNotifAdopted' = departedNotifAdopted,
+    askOpenedAfterCancel' = askOpenedAfterCancel,
+    askCreatedAfterCancel' = askCreatedAfterCancel,
+    replayedSwitchMutated' = replayedSwitchMutated,
+    withdrewClaimedCompact' = withdrewClaimedCompact,
   }
 
   // ---- Combined step relation ----
@@ -1471,6 +1686,7 @@ module run_lease {
       dispatchModelCall(s),
       completeResponse(s),
       closeExecution(s),
+      requestPendingAsk(s),
       finalizeAsk(s),
       cancelAndClose(s),
       compactionCommit(s),
@@ -1512,6 +1728,9 @@ module run_lease {
 
     nondet p = PRESSES.oneOf()
     replayBranchSwitch(p),
+
+    nondet callerNode = MSGS.union(COMPACTS).oneOf()
+    publishChildNotif(callerNode),
 
     resolveAskStructured,
     leaseExpire,
@@ -1574,12 +1793,23 @@ module run_lease {
   val invNoDepartedMsgAdopted: bool =
     not(departedMsgAdopted)
 
-  // 8. No ask is opened (or keeps a pending continuation) off the active lineage,
-  // and no cancelled execution ever opens an ask.
+  // 8. No ask is created or opened off the active lineage, no cancelled execution leaves a live ask
+  // behind, and no pending ask outlives its execution.
   val invNoOffPathOpenAsk: bool =
     not(askOpenedAfterCancel)
+      and not(askCreatedAfterCancel)
+      and (ask.status == "pending" implies (
+        isOnLineage(activeLeaf, ask.anchorNode, msgs, compacts)
+          and lease.present
+          and lease.execId == ask.turnExecId
+      ))
       and (ask.status == "open" implies isOnLineage(activeLeaf, ask.anchorNode, msgs, compacts))
       and (ask.continuation == "pending" implies isOnLineage(activeLeaf, ask.anchorNode, msgs, compacts))
+
+  // 8b. No branch-bound child notification from a departed branch stays pending or is adopted.
+  val invNoDepartedNotifAdopted: bool =
+    not(departedNotifAdopted)
+      and (notif.status == "pending" implies isOnLineage(activeLeaf, notif.callerNode, msgs, compacts))
 
   // 9. A replayed branch switch never changes activeLeaf or cancels a run started after the original command.
   val invReplaySwitchNoSideEffects: bool =
@@ -1613,6 +1843,7 @@ module run_lease {
     invNoBranchVersionRetracted,
     invNoDepartedMsgAdopted,
     invNoOffPathOpenAsk,
+    invNoDepartedNotifAdopted,
     invReplaySwitchNoSideEffects,
     invAnchoredCompactionLifecycle,
   }
@@ -1630,6 +1861,8 @@ module run_lease_bounded {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1647,6 +1880,8 @@ module run_lease_p2315_mutant {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1664,6 +1899,8 @@ module run_lease_main_bug {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1681,6 +1918,8 @@ module run_lease_retract_branch_version_mutant {
     DEPART_RETRACTS_BRANCH_VERSION = true,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1698,6 +1937,8 @@ module run_lease_departed_msg_adopted_mutant {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = true,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1715,6 +1956,8 @@ module run_lease_off_path_ask_mutant {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = true,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1732,6 +1975,8 @@ module run_lease_replay_switch_mutant {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = true,
     WITHDRAW_IGNORES_CLAIMED = false,
   ).*
@@ -1749,7 +1994,49 @@ module run_lease_withdraw_claimed_compact_mutant {
     DEPART_RETRACTS_BRANCH_VERSION = false,
     DEPART_SKIPS_QUEUE_CLEANUP = false,
     ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
     REPLAY_SWITCH_REAPPLIES = false,
     WITHDRAW_IGNORES_CLAIMED = true,
+  ).*
+}
+
+
+// Mutant: pending ask creation ignores owned-lease cancellation and active lineage, and finalizer
+// skips cancelling pending asks on already-terminal turns.
+module run_lease_pending_ask_after_cancel_mutant {
+  import run_lease(
+    SERVERS = Set(1, 2),
+    MSGS = Set(1, 2, 3),
+    COMPACTS = Set(10, 11),
+    PRESSES = Set(1, 2),
+    DISPATCH_USES_EXPIRY_FILTERED_READ = false,
+    CANCEL_BY_TURN_FILTERS_EXPIRY = false,
+    DEPART_RETRACTS_BRANCH_VERSION = false,
+    DEPART_SKIPS_QUEUE_CLEANUP = false,
+    ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = true,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = false,
+    REPLAY_SWITCH_REAPPLIES = false,
+    WITHDRAW_IGNORES_CLAIMED = false,
+  ).*
+}
+
+// Mutant: queued child report notification is not retired on departure or filtered on adoption.
+module run_lease_departed_notif_adopted_mutant {
+  import run_lease(
+    SERVERS = Set(1, 2),
+    MSGS = Set(1, 2, 3),
+    COMPACTS = Set(10, 11),
+    PRESSES = Set(1, 2),
+    DISPATCH_USES_EXPIRY_FILTERED_READ = false,
+    CANCEL_BY_TURN_FILTERS_EXPIRY = false,
+    DEPART_RETRACTS_BRANCH_VERSION = false,
+    DEPART_SKIPS_QUEUE_CLEANUP = false,
+    ASK_IGNORES_BRANCH_CANCEL = false,
+    PENDING_ASK_IGNORES_BRANCH_CANCEL = false,
+    NOTIF_IGNORES_BRANCH_DEPARTURE = true,
+    REPLAY_SWITCH_REAPPLIES = false,
+    WITHDRAW_IGNORES_CLAIMED = false,
   ).*
 }

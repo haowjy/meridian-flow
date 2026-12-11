@@ -1,5 +1,12 @@
+import type { TurnId } from "@meridian/contracts/runtime";
 import type { ControlBody } from "@meridian/contracts/threads";
 import type { AskResolvedBody, InboxMessage } from "./ports.js";
+
+export function branchBoundCallerTurnId(message: Pick<InboxMessage, "provenance">): TurnId | null {
+  return message.provenance.kind === "child" && message.provenance.callerTurnId
+    ? (message.provenance.callerTurnId as TurnId)
+    : null;
+}
 
 export type ControlMessage = InboxMessage & { intent: "control"; body: ControlBody };
 export type AskResolvedMessage = InboxMessage & {

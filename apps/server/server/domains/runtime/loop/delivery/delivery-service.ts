@@ -10,6 +10,7 @@ import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
 import type { NoticePort } from "../../../notices/index.js";
 import {
   hasCompletedReplyInLineage,
+  isOnActiveLineage,
   nextTurnPosition,
   SystemUpdateMetadataCodec,
   toIsoString,
@@ -20,6 +21,7 @@ import { drainInbox, planMessageTurns } from "../inbox-context.js";
 import { latestRowAt } from "../latest-row.js";
 import { createLocalTurn, currentTurnKind, reservationTurn } from "../local-turn.js";
 import {
+  branchBoundCallerTurnId,
   type InboxWorkSelection,
   isAskResolved,
   next,
@@ -88,6 +90,7 @@ export function createRuntimeDelivery(
   type SelectedDelivery<TSelection> = {
     selection: TSelection;
     pendingBatch: InboxMessage[];
+    offPathIds: string[];
     work: Awaited<ReturnType<typeof workBatch>>;
     requiresLock?: boolean;
     eligibilityKey: string;
@@ -109,7 +112,8 @@ export function createRuntimeDelivery(
     retry = false,
     workMode: "render" | "defer" = "render",
   ): Promise<SelectedDelivery<DeliverySelection | DeliveryBoundarySelection>> {
-    const { pendingBatch, boundIds, eligible, eligibilityKey } = await eligiblePending(threadId);
+    const { pendingBatch, boundIds, eligible, offPathIds, eligibilityKey } =
+      await eligiblePending(threadId);
     const nextWork: InboxWorkSelection =
       at === "prefix" ? prefixRows(eligible) : next(eligible, at, retry);
     const control = at === "run_start" && nextWork.kind === "control" ? nextWork.control : null;
@@ -140,25 +144,55 @@ export function createRuntimeDelivery(
             workContext: work.workContext,
             yieldReply: nextWork.kind === "yield",
           };
-    return { selection, pendingBatch, work, eligibilityKey };
+    return { selection, pendingBatch, offPathIds, work, eligibilityKey };
+  }
+  async function partitionBranchBoundNotifications(
+    threadId: ThreadId,
+    messages: readonly InboxMessage[],
+  ): Promise<{ onPath: InboxMessage[]; offPathIds: string[] }> {
+    const branchBound = messages.filter((m) => branchBoundCallerTurnId(m) !== null);
+    if (branchBound.length === 0) return { onPath: [...messages], offPathIds: [] };
+    const thread = await deps.repos.threads.findById(threadId);
+    if (!thread) return { onPath: [...messages], offPathIds: [] };
+    const offPathIds: string[] = [];
+    const offPathSet = new Set<string>();
+    for (const message of branchBound) {
+      const callerTurnId = branchBoundCallerTurnId(message);
+      if (!callerTurnId) continue;
+      const onPath = await isOnActiveLineage(
+        { threads: deps.repos.threads, turns: deps.repos.turns },
+        thread,
+        callerTurnId,
+      );
+      if (!onPath) {
+        offPathIds.push(message.id);
+        offPathSet.add(message.id);
+      }
+    }
+    return {
+      onPath: offPathSet.size === 0 ? [...messages] : messages.filter((m) => !offPathSet.has(m.id)),
+      offPathIds,
+    };
   }
   async function eligiblePending(threadId: ThreadId) {
     const [pendingBatch, projection] = await Promise.all([
       inbox.selectPending(threadId),
       inbox.readPendingProjection(threadId),
     ]);
+    const { onPath, offPathIds } = await partitionBranchBoundNotifications(threadId, pendingBatch);
     const boundIds = new Set(projection.run?.messageIds ?? []);
-    const continuation = pendingBatch.find(isAskResolved);
+    const continuation = onPath.find(isAskResolved);
     const openAsk = continuation ? null : await deps.repos.asks.findOpenByThread(threadId);
     return {
       pendingBatch,
       boundIds,
+      offPathIds,
       eligibilityKey: continuation ? `continuation:${continuation.id}` : openAsk ? "open" : "free",
       eligible: openAsk
         ? []
         : continuation
-          ? pendingBatch.filter((row) => row.id === continuation.id || !boundIds.has(row.id))
-          : pendingBatch.filter((row) => !boundIds.has(row.id)),
+          ? onPath.filter((row) => row.id === continuation.id || !boundIds.has(row.id))
+          : onPath.filter((row) => !boundIds.has(row.id)),
     };
   }
   async function selectionStillCurrent(
@@ -237,6 +271,9 @@ export function createRuntimeDelivery(
       if (!receipt) throw new LostRunError(lease);
       if (receipt.cancelRequested)
         throw new DOMException("The operation was aborted", "AbortError");
+      if (selected.offPathIds.length > 0) {
+        await ack(threadId, selected.offPathIds, null);
+      }
       const result = await input.commit(selected.selection, selected.work, prepared, receipt.ids);
       if (!input.hasPreparationFailure(prepared)) {
         await deps.notices.consume(selected.selection.notices.map(({ id }) => id));
@@ -285,6 +322,9 @@ export function createRuntimeDelivery(
   }
   async function materializePrefix(threadId: ThreadId, workMode: "render" | "defer" = "render") {
     const selected = await selectForPreparation(threadId, "prefix", false, workMode);
+    if (selected.offPathIds.length > 0) {
+      await ack(threadId, selected.offPathIds, null);
+    }
     const { selection, work } = selected;
     const leaf = selection.activeLeafTurnId;
     const [turns, leafTurn] = await Promise.all([
@@ -846,11 +886,7 @@ export function createRuntimeDelivery(
     return input.currentTurn === null ? startBoundary(input) : continueBoundary(input);
   }
 
-  const {
-    departActiveBranch: _departActiveBranch,
-    departAndBranch,
-    ...publicCommands
-  } = createThreadCommands({
+  const { departAndBranch, ...publicCommands } = createThreadCommands({
     threadLock,
     handBacks: deps.handBacks,
     inbox,
@@ -997,6 +1033,11 @@ export function createRuntimeDelivery(
             }),
           async acknowledge(ids) {
             await ack(threadId, ids);
+          },
+          lockOwnedLease(lease) {
+            if (lease.threadId !== threadId)
+              throw new Error("Scoped delivery cannot lock another thread's lease");
+            return leaseStore.lockReceipt(lease);
           },
           enqueue(draft) {
             if (draft.threadId !== threadId)

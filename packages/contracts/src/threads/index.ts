@@ -137,6 +137,7 @@ export type MessageProvenance =
       handle: string;
       outcome: string;
       agentName: string;
+      callerTurnId?: string;
     }
   | { kind: "system"; source: string };
 
