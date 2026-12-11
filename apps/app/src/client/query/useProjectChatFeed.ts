@@ -1,6 +1,5 @@
 import {
   infiniteQueryOptions,
-  keepPreviousData,
   queryOptions,
   useInfiniteQuery,
   useQuery,
@@ -53,7 +52,6 @@ export function projectChatFeedQueryOptions(
         pinnedFirst,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    placeholderData: keepPreviousData,
     retry: false,
   });
 }
@@ -70,7 +68,6 @@ export function projectChatSummaryQueryOptions(
       ...(noWork ? { noWork } : {}),
     }),
     queryFn: ({ signal }) => getProjectChatSummary(projectId, { excludeWorkId, noWork }, signal),
-    placeholderData: keepPreviousData,
     retry: false,
   });
 }

@@ -487,8 +487,7 @@ function FeedRows({
         onRetry={() => void feed.refetch()}
       />
     );
-  if (!rows.length && !feed.hasNextPage && !feed.isPlaceholderData)
-    return empty ? <ListLine>{empty}</ListLine> : null;
+  if (!rows.length && !feed.hasNextPage) return empty ? <ListLine>{empty}</ListLine> : null;
   return (
     <div aria-busy={feed.isFetching || undefined} data-chat-list={SEARCH_LIST}>
       {rows}

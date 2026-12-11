@@ -37,13 +37,7 @@ function ChatsLanding({ projectId }: { projectId: string }) {
   const now = useClock(60_000);
   const startChat = () => void chat.openNewChat();
 
-  if (
-    !search &&
-    !feed.isPending &&
-    !feed.isError &&
-    !feed.isPlaceholderData &&
-    feed.items.length === 0
-  )
+  if (!search && !feed.isPending && !feed.isError && feed.items.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 text-center">
         <p className="font-medium text-foreground">
@@ -125,7 +119,7 @@ function RecentChats({
         onRetry={() => void feed.refetch()}
       />
     );
-  if (search && feed.items.length === 0 && !feed.hasNextPage && !feed.isPlaceholderData)
+  if (search && feed.items.length === 0 && !feed.hasNextPage)
     return (
       <ListLine density="menu">
         <Trans>No chats match “{search}”.</Trans>
