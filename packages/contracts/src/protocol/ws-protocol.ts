@@ -292,6 +292,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
         lastActivityAt: z.string(),
         updatedAt: z.string(),
         chatState: chatStateSchema,
+        workId: z.string().min(1).nullable().optional(),
         kind: z.enum(["primary", "subagent"]).optional(),
         parentThreadId: z.string().min(1).nullable().optional(),
         spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable().optional(),

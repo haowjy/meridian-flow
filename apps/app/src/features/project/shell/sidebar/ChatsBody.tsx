@@ -78,15 +78,26 @@ export function ChatsBody({
   onOpenChat: (threadId: string) => void;
   onNewChat: () => void;
 }) {
+  const openThreadSnap = useThreadSnapshotCache(currentThreadId);
+  const openThread = openThreadSnap?.data?.thread ?? null;
+  const othersFold = useSectionFold(projectId, "chats", "others", false);
+  const effectiveScopeWorkId = scopeWorkId ?? noWorkId;
+  const openOtherActive =
+    openThread !== null &&
+    openThread.kind === "primary" &&
+    (openThread.workId ?? noWorkId) !== effectiveScopeWorkId;
   const {
     scopedFeed,
     othersFeed,
+    othersHasChats,
     groups,
     pinnedIds,
     settled: listsSettled,
-  } = useChatGroups(projectId, scopeWorkId, noWorkId);
-  const openThreadSnap = useThreadSnapshotCache(currentThreadId);
-  const openThread = openThreadSnap?.data?.thread ?? null;
+  } = useChatGroups(projectId, scopeWorkId, noWorkId, {
+    othersOpen: othersFold.open,
+    openOtherActive,
+    includeOthersSummary: true,
+  });
   const accountId = useAccountId();
   const { canEditSpace, isOwner } = useSpaceRole(projectId);
   const { memberCount } = useSpaceMembers(projectId);
@@ -95,7 +106,6 @@ export function ChatsBody({
   const { deletes, notice, refused } = useChatDeleteState();
   const touch = useCoarsePointer();
   const root = useRef<HTMLDivElement>(null);
-  const othersFold = useSectionFold(projectId, "chats", "others", false);
   const openChat = useRef(onOpenChat);
   openChat.current = onOpenChat;
   const ctx = useMemo<RowContext>(
@@ -196,7 +206,6 @@ export function ChatsBody({
     </div>
   );
   const othersHoldUndo = deleted !== null && Object.values(others).includes(deleted.list);
-  const effectiveScopeWorkId = scopeWorkId ?? noWorkId;
   const openInOthersList =
     [...groups.othersPinned, ...groups.others].find((chat) => chat.id === currentThreadId) ?? null;
   const openOther: RowChat | null =
@@ -266,7 +275,7 @@ export function ChatsBody({
                 empty={<Trans>No chats here yet.</Trans>}
               />
             </div>
-            {groups.othersPinned.length + groups.others.length > 0 || othersHoldUndo ? (
+            {othersHasChats || othersHoldUndo ? (
               <ListSection
                 label={t`Other chats`}
                 fold={othersFold}
@@ -379,6 +388,21 @@ function ServerPagedChats({
       {render(chat)}
     </div>
   ));
+  if (feed.isPending && !feed.data) {
+    return (
+      <ListLine status>
+        <Trans>Loading…</Trans>
+      </ListLine>
+    );
+  }
+  if (feed.isError && !feed.data) {
+    return (
+      <InlineErrorRow
+        message={<Trans>Couldn't load chats.</Trans>}
+        onRetry={() => void feed.refetch()}
+      />
+    );
+  }
   return (
     <div ref={list} aria-busy={feed.isFetchingNextPage || undefined}>
       {pinnedRows.length > 0 ? (

@@ -983,8 +983,13 @@ export async function createProductionApp(input: {
           threadRepos.threads.findById(threadId),
           threadRepos.chatStates.readMany([threadId]),
         ])
-          .then(([thread, chatStates]) => {
+          .then(async ([thread, chatStates]) => {
             if (!thread) return;
+            const workId =
+              thread.kind === "subagent" && thread.parentThreadId
+                ? ((await threadRepos.threadWorks.findPrimary(thread.parentThreadId))?.workId ??
+                  null)
+                : (thread.workId ?? null);
             const chatState = chatStates.get(threadId) ?? {
               state: "your_turn" as const,
               reason: null,
@@ -1001,6 +1006,7 @@ export async function createProductionApp(input: {
                   lastActivityAt: thread.lastActivityAt,
                   updatedAt: thread.updatedAt,
                   chatState,
+                  workId,
                   kind: thread.kind,
                   parentThreadId: thread.parentThreadId,
                   spawnStatus: thread.spawnStatus,
@@ -1153,6 +1159,8 @@ export async function createProductionApp(input: {
     documentRemovals,
     documentTrash,
     agentCatalog,
+    publishProjectChatsHint: (projectId: ProjectId) =>
+      projectWakeHub.publish({ type: "project-chats-hint", projectId }),
   };
   const asks = createAskService({
     repos: threadRepos,

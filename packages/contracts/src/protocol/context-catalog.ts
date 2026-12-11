@@ -91,6 +91,7 @@ export type ProjectChatHintPatch = {
   lastActivityAt: string;
   updatedAt: string;
   chatState: ChatState;
+  workId?: string | null;
   kind?: ThreadKind;
   parentThreadId?: string | null;
   spawnStatus?: SpawnStatus | null;

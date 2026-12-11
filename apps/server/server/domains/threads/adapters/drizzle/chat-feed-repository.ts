@@ -7,13 +7,12 @@ import {
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
-import { createDrizzleChatStateReader } from "./chat-state-reader.js";
+import { createDrizzleChatStateReader, summarizeMatchingChatState } from "./chat-state-reader.js";
 import {
   chatFeedRowsSql,
   exactUtcTimestampSql,
   mapProjectChatRow,
   type ProjectChatSqlRow,
-  threadActionRequiredSql,
 } from "./visible-conversation-sql.js";
 
 type RunningHelperSqlRow = {
@@ -23,11 +22,6 @@ type RunningHelperSqlRow = {
   visibility: ThreadVisibility;
   created_by_user_id: string;
   last_activity_at_exact: string;
-};
-
-type FeedSummarySqlRow = {
-  needs_you_count: number;
-  working_count: number;
 };
 
 function buildFeedFilterSql(input: {
@@ -45,7 +39,9 @@ function buildFeedFilterSql(input: {
     input.workId && noWork
       ? sql`(EXISTS (
           SELECT 1 FROM thread_works matched_tw
-          WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${input.workId}::uuid
+          WHERE matched_tw.thread_id = t.id
+            AND matched_tw.is_primary = true
+            AND matched_tw.work_id = ${input.workId}::uuid
         ) OR NOT EXISTS (
           SELECT 1 FROM thread_works matched_tw
           WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
@@ -65,12 +61,16 @@ function buildFeedFilterSql(input: {
           : input.workId
             ? sql`EXISTS (
                 SELECT 1 FROM thread_works matched_tw
-                WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${input.workId}::uuid
+                WHERE matched_tw.thread_id = t.id
+                  AND matched_tw.is_primary = true
+                  AND matched_tw.work_id = ${input.workId}::uuid
               )`
             : excludeWorkId
               ? sql`NOT EXISTS (
                   SELECT 1 FROM thread_works matched_tw
-                  WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${excludeWorkId}::uuid
+                  WHERE matched_tw.thread_id = t.id
+                    AND matched_tw.is_primary = true
+                    AND matched_tw.work_id = ${excludeWorkId}::uuid
                 )`
               : sql`TRUE`;
   return { workFilter, searchPattern };
@@ -168,63 +168,26 @@ export function createDrizzleProjectChatFeedRepository(
       });
     },
     async querySummary(input) {
-      const { workFilter, searchPattern } = buildFeedFilterSql(input);
-      const rows = Array.from(
-        (await currentDrizzleDb(db).execute(sql`
-          WITH matching AS (
-            SELECT t.id, t.inbox_blocked_reason, t.active_leaf_turn_id
-            FROM threads t
-            JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
-            JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
-            LEFT JOIN thread_user_state tus
-              ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
-            WHERE t.project_id = ${input.projectId}::uuid
-              AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
-              AND t.kind = 'primary'
-              AND t.deleted_at IS NULL
-              AND (NOT ${input.favorite} OR COALESCE(tus.is_favorite, false))
-              AND ${workFilter}
-              AND (${searchPattern}::text IS NULL OR t.title ILIKE ${searchPattern} ESCAPE '\\')
-          ),
-          states AS (
-            SELECT
-              EXISTS (SELECT 1 FROM thread_run_leases l WHERE l.thread_id = m.id)
-                OR EXISTS (
-                  SELECT 1 FROM turns tr
-                  WHERE tr.thread_id = m.id
-                    AND tr.role = 'system'
-                    AND tr.status = 'pending'
-                    AND tr.metadata->>'kind' = 'derivation_seed'
-                    AND tr.metadata->>'derivation' = 'handoff'
-                ) AS has_lease,
-              m.inbox_blocked_reason = 'credits_exhausted'
-                OR ${threadActionRequiredSql({ activeLeafTurnId: sql`m.active_leaf_turn_id` })} AS is_needs_you_base,
-              EXISTS (
-                SELECT 1 FROM thread_inbox_messages im
-                WHERE im.thread_id = m.id
-                  AND im.delivered_at IS NULL
-                  AND COALESCE(im.body->>'kind', '') <> 'work_context_refresh'
-              )
-                OR EXISTS (
-                  SELECT 1 FROM threads child
-                  WHERE child.parent_thread_id = m.id
-                    AND child.kind = 'subagent'
-                    AND child.spawn_status = 'running'
-                    AND child.deleted_at IS NULL
-                ) AS has_queued_or_subagent
-            FROM matching m
-          )
-          SELECT
-            COUNT(*) FILTER (WHERE NOT has_lease AND is_needs_you_base)::int AS needs_you_count,
-            COUNT(*) FILTER (WHERE has_lease OR (NOT is_needs_you_base AND has_queued_or_subagent))::int AS working_count
-          FROM states
-        `)) as unknown as Iterable<FeedSummarySqlRow>,
+      const { workFilter } = buildFeedFilterSql({
+        workId: null,
+        excludeWorkId: input.excludeWorkId ?? null,
+        noWork: input.noWork ?? false,
+        search: null,
+      });
+      return summarizeMatchingChatState(
+        currentDrizzleDb(db),
+        sql`
+          SELECT t.id, t.inbox_blocked_reason, t.active_leaf_turn_id
+          FROM threads t
+          JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+          JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
+          WHERE t.project_id = ${input.projectId}::uuid
+            AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
+            AND t.kind = 'primary'
+            AND t.deleted_at IS NULL
+            AND ${workFilter}
+        `,
       );
-      const row = rows[0];
-      return {
-        needsYouCount: Number(row?.needs_you_count ?? 0),
-        workingCount: Number(row?.working_count ?? 0),
-      };
     },
   };
 }

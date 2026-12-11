@@ -149,7 +149,7 @@ else
       expect(await repos.threadWorks.findPrimary(childId)).toBeNull();
     });
 
-    it("retains historical feed projection and rolls back if obligation enqueue fails", async () => {
+    it("lists rebound thread only in its new primary Work and rolls back if obligation enqueue fails", async () => {
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       await expect(
         repos.transaction(
@@ -178,22 +178,31 @@ else
       });
 
       await rebind(ids.targetWorkId);
-      for (const workId of [ids.workId, ids.targetWorkId]) {
-        const feed = await repos.chatFeed.queryPage({
-          projectId: ids.projectId,
-          workId,
-          userId: ids.userId,
-          after: null,
-          limit: 2,
-          favorite: false,
-          search: null,
-        });
-        expect(feed).toHaveLength(1);
-        expect(feed[0]).toMatchObject({
-          id: ids.threadId,
-          work: { id: ids.targetWorkId, title: "Rebound target" },
-        });
-      }
+      const oldWorkFeed = await repos.chatFeed.queryPage({
+        projectId: ids.projectId,
+        workId: ids.workId,
+        userId: ids.userId,
+        after: null,
+        limit: 2,
+        favorite: false,
+        search: null,
+      });
+      expect(oldWorkFeed).toHaveLength(0);
+
+      const newWorkFeed = await repos.chatFeed.queryPage({
+        projectId: ids.projectId,
+        workId: ids.targetWorkId,
+        userId: ids.userId,
+        after: null,
+        limit: 2,
+        favorite: false,
+        search: null,
+      });
+      expect(newWorkFeed).toHaveLength(1);
+      expect(newWorkFeed[0]).toMatchObject({
+        id: ids.threadId,
+        work: { id: ids.targetWorkId, title: "Rebound target" },
+      });
     });
   });
 

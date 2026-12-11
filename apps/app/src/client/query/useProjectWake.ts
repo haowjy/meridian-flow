@@ -3,7 +3,12 @@ import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
-import { patchChatRow, patchRunningHelper } from "./chat-projections";
+import {
+  filterMatchesWork,
+  patchChatRow,
+  patchRunningHelper,
+  readWorkFilter,
+} from "./chat-projections";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
 import { threadSetupQueryKeys } from "./thread-query-keys";
@@ -29,8 +34,21 @@ export function useProjectWake(projectId: string): void {
           exact: true,
         }),
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) }),
+        queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatSummary(projectId) }),
       ]);
     });
+    const invalidateMatchingSummaries = (patchWorkId: string | null | undefined) => {
+      for (const query of queryClient
+        .getQueryCache()
+        .findAll({ queryKey: projectQueryKeys.chatSummary(projectId) })) {
+        if (!filterMatchesWork(readWorkFilter(query.queryKey), patchWorkId)) continue;
+        void queryClient.invalidateQueries({
+          queryKey: query.queryKey,
+          exact: true,
+          refetchType: query.isActive() ? "active" : "none",
+        });
+      }
+    };
     const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
       if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
     });
@@ -55,16 +73,6 @@ export function useProjectWake(projectId: string): void {
         ) {
           const patch = hint.threadPatch;
           if (patch.kind === "subagent" && patch.parentThreadId) {
-            patchChatRow(queryClient, projectId, patch.threadId, {
-              threadListItem: (item) => ({
-                ...item,
-                title: patch.title,
-                lastActivityAt: patch.lastActivityAt,
-                updatedAt: patch.updatedAt,
-                chatState: patch.chatState,
-                ...(patch.spawnStatus !== undefined ? { spawnStatus: patch.spawnStatus } : {}),
-              }),
-            });
             patchRunningHelper(
               queryClient,
               projectId,
@@ -81,24 +89,49 @@ export function useProjectWake(projectId: string): void {
                   }
                 : null,
             );
+            invalidateMatchingSummaries(patch.workId);
             return;
           }
-          const { feedMatched } = patchChatRow(queryClient, projectId, patch.threadId, {
-            threadListItem: (item) => ({
-              ...item,
-              title: patch.title,
-              lastActivityAt: patch.lastActivityAt,
-              updatedAt: patch.updatedAt,
-              chatState: patch.chatState,
-            }),
-            projectChatItem: (item) => ({
-              ...item,
-              title: patch.title ?? item.title,
-              lastActivityAt: patch.lastActivityAt,
-              chatState: patch.chatState,
-            }),
-          });
-          if (feedMatched) return;
+          const { matchedFeedHashes, threadsMatched } = patchChatRow(
+            queryClient,
+            projectId,
+            patch.threadId,
+            {
+              workId: patch.workId,
+              threadListItem: (item) => ({
+                ...item,
+                title: patch.title,
+                lastActivityAt: patch.lastActivityAt,
+                updatedAt: patch.updatedAt,
+                chatState: patch.chatState,
+              }),
+              projectChatItem: (item) => ({
+                ...item,
+                title: patch.title ?? item.title,
+                lastActivityAt: patch.lastActivityAt,
+                chatState: patch.chatState,
+              }),
+            },
+          );
+          invalidateMatchingSummaries(patch.workId);
+          for (const query of queryClient
+            .getQueryCache()
+            .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
+            if (matchedFeedHashes.has(query.queryHash)) continue;
+            if (!filterMatchesWork(readWorkFilter(query.queryKey), patch.workId)) continue;
+            void queryClient.invalidateQueries({
+              queryKey: query.queryKey,
+              exact: true,
+              refetchType: query.isActive() ? "active" : "none",
+            });
+          }
+          if (!threadsMatched) {
+            void queryClient.invalidateQueries({
+              queryKey: projectQueryKeys.threads(projectId),
+              exact: true,
+            });
+          }
+          return;
         }
         refreshChats();
         if (hint.threadSetupChanged) {

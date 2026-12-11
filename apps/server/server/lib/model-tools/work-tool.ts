@@ -318,6 +318,9 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       () => switchThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }, "model"),
       { projectId: thread.projectId, label: "thread.rebind_work" },
     );
+    if (rebound.changed) {
+      await deps.publishProjectChatsHint?.(thread.projectId);
+    }
     return rebound.changed
       ? { handle: rebound.after.handle, name: rebound.after.name }
       : { message: `This chat is already in ${rebound.after.handle ?? "No Work"}.` };

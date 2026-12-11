@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ChatState } from "./chat-state.js";
+import type { ChatState, ChatStateKind } from "./chat-state.js";
 import type { ThreadVisibility } from "./thread.js";
 
 export interface ProjectChatHelper {
@@ -25,15 +25,14 @@ export interface ProjectChatItem {
   runningHelpers?: ProjectChatHelper[];
 }
 
-export interface ProjectChatFeedSummary {
-  needsYouCount: number;
-  workingCount: number;
+export interface ProjectChatSummary {
+  state: ChatStateKind;
+  hasChats: boolean;
 }
 
 export interface ProjectChatFeedPage {
   items: ProjectChatItem[];
   nextCursor: string | null;
-  summary?: ProjectChatFeedSummary;
 }
 
 export const updateThreadUserStateRequestSchema = z

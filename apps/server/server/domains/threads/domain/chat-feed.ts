@@ -1,5 +1,5 @@
 import type { WorkId } from "@meridian/contracts/runtime";
-import type { ProjectChatFeedPage } from "@meridian/contracts/threads";
+import type { ProjectChatFeedPage, ProjectChatSummary } from "@meridian/contracts/threads";
 import { workLifecycleState } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import type { ProjectChatFeedRepository } from "../ports/repositories.js";
@@ -16,7 +16,7 @@ export class ProjectChatFeedWorkUnavailableError extends Error {
 }
 
 export async function getProjectChatFeedPage(input: {
-  repository: ProjectChatFeedRepository;
+  repository: Pick<ProjectChatFeedRepository, "queryPage">;
   works: Pick<WorkRepository, "findById">;
   projectId: string;
   userId: string;
@@ -40,37 +40,38 @@ export async function getProjectChatFeedPage(input: {
   const favorite = input.favorite ?? false;
   const excludeWorkId = input.excludeWorkId ?? null;
   const noWork = input.noWork ?? false;
-  const [page, summary] = await Promise.all([
-    getChatFeedPage({
-      cursor: input.cursor,
-      invalidCursorMessage: "Invalid Project chat cursor",
-      pageSize: PAGE_SIZE,
-      pinnedFirst,
-      fetchPage: (after, limit) =>
-        input.repository.queryPage({
-          projectId: input.projectId,
-          userId: input.userId,
-          after,
-          limit,
-          favorite,
-          workId,
-          excludeWorkId,
-          noWork,
-          pinnedFirst,
-          search,
-        }),
-    }),
-    input.cursor == null && input.repository.querySummary
-      ? input.repository.querySummary({
-          projectId: input.projectId,
-          userId: input.userId,
-          favorite,
-          workId,
-          excludeWorkId,
-          noWork,
-          search,
-        })
-      : Promise.resolve(undefined),
-  ]);
-  return summary ? { ...page, summary } : page;
+  return getChatFeedPage({
+    cursor: input.cursor,
+    invalidCursorMessage: "Invalid Project chat cursor",
+    pageSize: PAGE_SIZE,
+    pinnedFirst,
+    fetchPage: (after, limit) =>
+      input.repository.queryPage({
+        projectId: input.projectId,
+        userId: input.userId,
+        after,
+        limit,
+        favorite,
+        workId,
+        excludeWorkId,
+        noWork,
+        pinnedFirst,
+        search,
+      }),
+  });
+}
+
+export function getProjectChatSummary(input: {
+  repository: Pick<ProjectChatFeedRepository, "querySummary">;
+  projectId: string;
+  userId: string;
+  excludeWorkId?: WorkId | null;
+  noWork?: boolean;
+}): Promise<ProjectChatSummary> {
+  return input.repository.querySummary({
+    projectId: input.projectId,
+    userId: input.userId,
+    excludeWorkId: input.excludeWorkId ?? null,
+    noWork: input.noWork ?? false,
+  });
 }

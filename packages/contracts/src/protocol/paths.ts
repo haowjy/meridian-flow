@@ -77,6 +77,22 @@ export function apiProjectChatFeedPath(
   return `${apiProjectPath(projectId)}/chat-feed${queryString ? `?${queryString}` : ""}`;
 }
 
+export type ProjectChatSummaryRequestOptions = {
+  excludeWorkId?: string | null;
+  noWork?: boolean;
+};
+
+export function apiProjectChatSummaryPath(
+  projectId: string,
+  opts?: ProjectChatSummaryRequestOptions,
+): string {
+  const query = new URLSearchParams();
+  if (opts?.excludeWorkId) query.set("excludeWorkId", opts.excludeWorkId);
+  if (opts?.noWork) query.set("noWork", "true");
+  const queryString = query.toString();
+  return `${apiProjectPath(projectId)}/chat-summary${queryString ? `?${queryString}` : ""}`;
+}
+
 export function apiThreadUserStatePath(threadId: string): string {
   return `${API_THREADS_PATH}/${threadId}/user-state`;
 }
