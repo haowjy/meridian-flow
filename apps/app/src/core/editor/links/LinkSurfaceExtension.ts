@@ -1,5 +1,6 @@
 import { classifyLinkTarget, parseLinkRef } from "@meridian/contracts";
 import { type Editor, Extension } from "@tiptap/core";
+import type { Node as PMNode, Slice } from "@tiptap/pm/model";
 import {
   type EditorState,
   Plugin,
@@ -7,18 +8,18 @@ import {
   TextSelection,
   type Transaction,
 } from "@tiptap/pm/state";
-import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import type { EditorView } from "@tiptap/pm/view";
 
 import { uploads } from "@/core/uploads/upload-store";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
 import { getEditorChrome, hoverOwner, pastSlop } from "../chrome";
-import { chipLinkTarget } from "./link-chip";
 import { linkClipboardPlugin } from "./link-clipboard";
 import {
   anchorLinkRange,
   type LinkSelection,
   linkAt,
+  linkAtElement,
   linkAtSelection,
   linkText,
   relocateLink,
@@ -104,9 +105,6 @@ export const LinkSurfaceExtension = Extension.create({
     const editor = this.editor;
     const { surface, resolution } = this.storage;
 
-    const isChipLink = (attrs: { readonly [attribute: string]: unknown }): boolean =>
-      chipLinkTarget(attrs.href) !== null;
-
     // What the current press started from: where the pointer was, and where
     // the writer's selection was before ProseMirror moved it. The selection is
     // an anchor rather than two numbers — a press and its click are two events,
@@ -184,9 +182,7 @@ export const LinkSurfaceExtension = Extension.create({
 
           const openKeyboardMenu = () => {
             const anchor = anchorIn(view, document.activeElement);
-            const link = anchor
-              ? linkAt(view.state, view.posAtDOM(anchor, 0) + 1)
-              : linkAtSelection(editor);
+            const link = anchor ? linkAtElement(view, anchor) : linkAtSelection(editor);
             if (!link) return false;
             const rect = anchor?.getBoundingClientRect();
             surface.openMenu({
@@ -216,10 +212,7 @@ export const LinkSurfaceExtension = Extension.create({
             claim: ({ element, event }) => {
               const anchor = anchorIn(view, element);
               if (!anchor) return false;
-              // One character INTO the anchor: a link mark always covers at
-              // least one character, and the position at its front edge is
-              // ambiguous between the link and the text before it.
-              const link = linkAt(view.state, view.posAtDOM(anchor, 0) + 1);
+              const link = linkAtElement(view, anchor);
               if (!link) return false;
 
               surface.openMenu({
@@ -239,31 +232,20 @@ export const LinkSurfaceExtension = Extension.create({
           editor.on("transaction", followDocument);
 
           /**
-           * A selection that is one internal link's text is also the entry the link names, handed
-           * to the app. ProseMirror's own `dragstart` ran first (its listeners predate the plugin
-           * views) and made the selection an ordinary text drag, so a drop back into this editor
-           * moves the text as it always did; the app's drag only decides what a drop elsewhere
-           * means. This listener sees the drag ProseMirror started (`view.dragging`), never starts
-           * one: an unselected press still sweeps a selection (law 7), a selection that is more than
-           * the link, an image or a block is ProseMirror's alone, and with no app registered the
-           * text just drags as text.
+           * A dragged reference pill or a selection covering one internal link is also the entry
+           * the link names, handed to the app. ProseMirror's own `dragstart` ran first (its
+           * listeners predate the plugin views), so a drop back into this editor moves the node as
+           * it always did; the app's drag only decides what a drop elsewhere means.
            */
           const announceDrag = (event: DragEvent) => {
             if (!view.dragging || !surface.dragSource) return;
-            const dragged = selectedLinkEntry(view, event);
+            const dragged = draggedLinkEntry(view, event);
             if (dragged) surface.dragSource({ ...dragged, event });
           };
           view.dom.addEventListener("dragstart", announceDrag);
 
-          const onSelectionChange = () => nudgeCaretOutsideChip(view);
-          view.dom.ownerDocument.addEventListener("selectionchange", onSelectionChange);
-
           return {
-            update(currentView) {
-              nudgeCaretOutsideChip(currentView);
-            },
             destroy() {
-              view.dom.ownerDocument.removeEventListener("selectionchange", onSelectionChange);
               view.dom.removeEventListener("dragstart", announceDrag);
               editor.off("transaction", followDocument);
               releaseHover?.();
@@ -274,93 +256,7 @@ export const LinkSurfaceExtension = Extension.create({
           };
         },
 
-        appendTransaction(transactions, oldState, newState) {
-          const { selection } = newState;
-          if (!(selection instanceof TextSelection)) return null;
-
-          const linkType = newState.schema.marks.link;
-          if (!linkType) return null;
-
-          const isPointer = transactions.some((tr) => tr.getMeta("pointer"));
-          let prevHead = oldState.selection.head;
-          for (const tr of transactions) prevHead = tr.mapping.map(prevHead);
-
-          if (selection.empty) {
-            const pos = selection.from;
-            const inside = internalLinkContaining(newState, pos, isChipLink);
-            if (!inside) {
-              if (
-                newState.storedMarks?.some(
-                  (mark) => mark.type === linkType && isChipLink(mark.attrs),
-                )
-              ) {
-                return newState.tr.removeStoredMark(linkType);
-              }
-              return null;
-            }
-            const target = snapOutOfLink(pos, prevHead, inside, isPointer);
-            return newState.tr
-              .setSelection(TextSelection.create(newState.doc, target))
-              .removeStoredMark(linkType);
-          }
-
-          const anchorInside = internalLinkContaining(newState, selection.anchor, isChipLink);
-          const headInside = internalLinkContaining(newState, selection.head, isChipLink);
-          if (!anchorInside && !headInside) return null;
-          const nextAnchor = anchorInside
-            ? selection.anchor <= selection.head
-              ? anchorInside.from
-              : anchorInside.to
-            : selection.anchor;
-          const nextHead = headInside
-            ? isPointer
-              ? selection.head >= selection.anchor
-                ? headInside.to
-                : headInside.from
-              : snapOutOfLink(selection.head, prevHead, headInside, false)
-            : selection.head;
-          if (nextAnchor === selection.anchor && nextHead === selection.head) return null;
-          return newState.tr.setSelection(TextSelection.create(newState.doc, nextAnchor, nextHead));
-        },
-
         props: {
-          decorations(state) {
-            const { from, to, empty } = state.selection;
-            if (empty) return null;
-            const linkType = state.schema.marks.link;
-            if (!linkType) return null;
-            const decorations: Decoration[] = [];
-            state.doc.nodesBetween(from, to, (node, pos) => {
-              if (!node.isText) return;
-              const mark = node.marks.find(
-                (candidate) => candidate.type === linkType && isChipLink(candidate.attrs),
-              );
-              if (!mark) return;
-              const start = Math.max(from, pos);
-              const end = Math.min(to, pos + node.nodeSize);
-              if (end > start)
-                decorations.push(Decoration.inline(start, end, { "data-selected": "" }));
-            });
-            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
-          },
-
-          handleKeyDown(view, event) {
-            if (event.key !== "Backspace" && event.key !== "Delete") return false;
-            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
-            const { selection } = view.state;
-            if (!selection.empty || !view.editable) return false;
-            const pos = selection.from;
-            const adjacent =
-              event.key === "Backspace"
-                ? internalLinkAt(view.state, pos - 1, isChipLink)
-                : internalLinkAt(view.state, pos + 1, isChipLink);
-            if (!adjacent) return false;
-            if (event.key === "Backspace" && adjacent.to !== pos) return false;
-            if (event.key === "Delete" && adjacent.from !== pos) return false;
-            view.dispatch(view.state.tr.delete(adjacent.from, adjacent.to));
-            return true;
-          },
-
           handleDOMEvents: {
             mousedown(view, event) {
               const { from, to } = view.state.selection;
@@ -395,21 +291,44 @@ export const LinkSurfaceExtension = Extension.create({
   },
 });
 
-function selectedLinkEntry(
+function singleReferenceInSlice(slice: Slice | undefined): PMNode | null {
+  if (slice?.content.childCount !== 1) return null;
+  const first = slice.content.firstChild;
+  if (!first) return null;
+  if (first.type.name === "reference") return first;
+  if (first.isTextblock && first.childCount === 1 && first.firstChild?.type.name === "reference") {
+    return first.firstChild;
+  }
+  return null;
+}
+
+function linkEntryOf(
+  attrs: Record<string, unknown>,
+  name: string,
+): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
+  const ref = parseLinkRef(linkKeyOfMark(attrs).ref);
+  if (ref?.kind === "doc") return { entry: { kind: "file", id: ref.documentId }, name };
+  if (ref?.kind === "folder") return { entry: { kind: "folder", id: ref.folderId }, name };
+  return null;
+}
+
+function draggedLinkEntry(
   view: EditorView,
   event: DragEvent,
 ): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
+  const dragged = singleReferenceInSlice(view.dragging?.slice);
+  if (dragged) return linkEntryOf(dragged.attrs, String(dragged.attrs.label ?? ""));
+
   const { from, to, empty } = view.state.selection;
   if (empty) return null;
   const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
   if (at === undefined || at < from || at > to) return null;
-  const link = linkAt(view.state, from + 1) ?? linkAt(view.state, from);
+  const link =
+    (to === from + 1 ? linkAt(view.state, from) : null) ??
+    linkAt(view.state, from + 1) ??
+    linkAt(view.state, from);
   if (!link || link.from > from || link.to < to) return null;
-  const ref = parseLinkRef(linkKeyOfMark(link.attributes).ref);
-  const name = linkText(view.state.doc, link.from, link.to).text;
-  if (ref?.kind === "doc") return { entry: { kind: "file", id: ref.documentId }, name };
-  if (ref?.kind === "folder") return { entry: { kind: "folder", id: ref.folderId }, name };
-  return null;
+  return linkEntryOf(link.attributes, linkText(view.state.doc, link.from, link.to).text);
 }
 
 function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
@@ -420,7 +339,7 @@ function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | 
 
 function isHiddenInternalAnchor(view: EditorView, anchor: HTMLElement): boolean {
   return (
-    anchor.hasAttribute("data-link-chip") &&
+    (anchor.hasAttribute("data-link-chip") || anchor.hasAttribute("data-meridian-link")) &&
     Boolean(view.dom.closest('[data-hide-internal-links="true"]'))
   );
 }
@@ -444,12 +363,11 @@ function menuTarget(state: EditorState, link: LinkSelection): LinkMenuTarget {
 
 /**
  * The stored link under a rendered anchor. The ref never reaches the DOM, so
- * it is read from the mark at the anchor's own start: one character in, a
- * one-character link reads the link after it. The rendered href stands in
- * when the anchor no longer maps to a link.
+ * it is read from the node or mark at the anchor's position. The rendered href
+ * stands in when the anchor no longer maps to a link.
  */
 function linkKeyOf(view: EditorView, anchor: HTMLElement): LinkKey {
-  const link = linkAt(view.state, view.posAtDOM(anchor, 0));
+  const link = linkAtElement(view, anchor);
   if (link) return linkKeyOfMark(link.attributes);
   return {
     ref: null,
@@ -482,101 +400,6 @@ function restoreSelection(view: EditorView, selection: EditorAnchor | undefined)
   // `between` lands on the nearest valid text position rather than throwing,
   // which matters when a peer reshaped the block during the press.
   view.dispatch(view.state.tr.setSelection(TextSelection.between($from, $to)));
-}
-
-function nudgeCaretOutsideChip(view: EditorView): void {
-  if (!view.hasFocus() || !view.state.selection.empty) return;
-  const domSel = view.dom.ownerDocument.getSelection();
-  if (!domSel || !domSel.isCollapsed || !domSel.anchorNode) return;
-  if (!view.dom.contains(domSel.anchorNode)) return;
-
-  const anchorEl =
-    domSel.anchorNode.nodeType === Node.ELEMENT_NODE
-      ? (domSel.anchorNode as Element)
-      : domSel.anchorNode.parentElement;
-  const chip = anchorEl?.closest("a[data-link-chip]");
-  if (!chip || !anchorIn(view, chip)) return;
-
-  const parent = chip.parentNode;
-  if (!parent) return;
-
-  const atEnd =
-    (domSel.anchorNode === chip && domSel.anchorOffset === chip.childNodes.length) ||
-    (domSel.anchorNode.nodeType === Node.TEXT_NODE &&
-      domSel.anchorOffset === (domSel.anchorNode.nodeValue?.length ?? 0) &&
-      isLastTextIn(domSel.anchorNode, chip));
-  if (atEnd) {
-    if (chip.nextSibling?.nodeType === Node.TEXT_NODE) {
-      domSel.collapse(chip.nextSibling, 0);
-    } else {
-      const idx = Array.prototype.indexOf.call(parent.childNodes, chip);
-      if (idx >= 0) domSel.collapse(parent, idx + 1);
-    }
-    return;
-  }
-
-  const atStart =
-    (domSel.anchorNode === chip && domSel.anchorOffset === 0) ||
-    (domSel.anchorNode.nodeType === Node.TEXT_NODE &&
-      domSel.anchorOffset === 0 &&
-      isFirstTextIn(domSel.anchorNode, chip));
-  if (atStart) {
-    if (chip.previousSibling?.nodeType === Node.TEXT_NODE) {
-      domSel.collapse(chip.previousSibling, chip.previousSibling.nodeValue?.length ?? 0);
-    } else {
-      const idx = Array.prototype.indexOf.call(parent.childNodes, chip);
-      if (idx >= 0) domSel.collapse(parent, idx);
-    }
-  }
-}
-
-function isFirstTextIn(node: Node, container: Node): boolean {
-  let current: Node | null = node;
-  while (current && current !== container) {
-    if (current.previousSibling) return false;
-    current = current.parentNode;
-  }
-  return current === container;
-}
-
-function isLastTextIn(node: Node, container: Node): boolean {
-  let current: Node | null = node;
-  while (current && current !== container) {
-    if (current.nextSibling) return false;
-    current = current.parentNode;
-  }
-  return current === container;
-}
-
-function snapOutOfLink(
-  pos: number,
-  prevPos: number,
-  link: LinkSelection,
-  isPointer: boolean,
-): number {
-  const nearest = pos - link.from < link.to - pos ? link.from : link.to;
-  if (isPointer) return nearest;
-  if (prevPos <= link.from) return link.to;
-  if (prevPos >= link.to) return link.from;
-  return nearest;
-}
-
-function internalLinkAt(
-  state: EditorState,
-  pos: number,
-  isChip: (attrs: { readonly [attribute: string]: unknown }) => boolean,
-): LinkSelection | null {
-  const link = linkAt(state, pos);
-  return link && isChip(link.attributes) ? link : null;
-}
-
-function internalLinkContaining(
-  state: EditorState,
-  pos: number,
-  isChip: (attrs: { readonly [attribute: string]: unknown }) => boolean,
-): LinkSelection | null {
-  const link = internalLinkAt(state, pos, isChip);
-  return link && link.from < pos && pos < link.to ? link : null;
 }
 
 function caretPoint(view: EditorView): LinkPoint {

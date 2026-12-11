@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import {
   type LinkHint as LinkHintTarget,
   type LinkRange,
-  linkAt,
+  linkAtElement,
   linkTargetHref,
 } from "@/core/editor/links";
 import {
@@ -84,8 +84,7 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
   const range = useMemo<LinkRange | null>(() => {
     if (!shown || editor.isDestroyed) return null;
     try {
-      const pos = editor.view.posAtDOM(shown.element, 0);
-      const found = linkAt(editor.state, pos + 1) ?? linkAt(editor.state, pos);
+      const found = linkAtElement(editor.view, shown.element);
       return found ? { from: found.from, to: found.to } : null;
     } catch {
       return null;

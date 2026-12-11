@@ -128,6 +128,18 @@ export function assignPastedSlice(slice: Slice, scope: LinkAssignmentScope): Sli
   const mapNode = (node: PMNode): PMNode => {
     if (node.isText) return node.mark(node.marks.map(assignMark));
     const marks = node.marks.map(assignMark);
+    if (node.type.name === "reference") {
+      if (storedLinkRef(node.attrs.ref) !== null) return node.mark(marks);
+      const href = String(node.attrs.href ?? "");
+      const assignment = assigned("link", href);
+      if (assignment.ref === null && assignment.href === href) return node.mark(marks);
+      changed = true;
+      return node.type.create(
+        { ...node.attrs, href: assignment.href, ref: assignment.ref },
+        node.content,
+        marks,
+      );
+    }
     if (node.type.name === "image" || node.type.name === "figure") {
       const src = String(node.attrs.src ?? "");
       if (!src || src.startsWith("asset:") || storedLinkRef(node.attrs.ref) !== null)
