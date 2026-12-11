@@ -152,11 +152,11 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
 // A pill sits in prose the way Google Docs places a dragged word: a space
 // against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
-// A straight quote closes after text and opens before it. Chinese and
+// A straight quote closes after a word or end punctuation and opens before a word. Chinese and
 // Japanese, quoted or not, get no space. The text is read across marks, and
 // another pill reads as U+FFFC, so it counts as a word.
-const SPACE_BEFORE = /(?:[\p{L}\p{M}\p{N}_\uFFFC.,;:!?)\]}”’]|\S["'])$/u;
-const SPACE_AFTER = /^(?:[\p{L}\p{M}\p{N}_\uFFFC([{“‘]|["']\S)/u;
+const SPACE_BEFORE = /[\p{L}\p{M}\p{N}_\uFFFC.,;:!?)\]}”’]["']?$/u;
+const SPACE_AFTER = /^(?:[\p{L}\p{M}\p{N}_\uFFFC([{“‘]|["'][\p{L}\p{N}_\uFFFC])/u;
 const UNSPACED_BEFORE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]\p{M}*["'”’]?$/u;
 const UNSPACED_AFTER = /^["'“‘]?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u;
 const REACH = 4;
