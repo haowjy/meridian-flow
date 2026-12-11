@@ -410,13 +410,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       editor.commands.focus(undefined, { scrollIntoView: false });
       return;
     }
-    uploads.discardHeld(holder);
     inFlight.current = envelope;
     const recorded = await Promise.resolve(onSubmit(envelope)).catch(() => false);
     inFlight.current = null;
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded) {
+      uploads.discardHeld(holder);
       clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });

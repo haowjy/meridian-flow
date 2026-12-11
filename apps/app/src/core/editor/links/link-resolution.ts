@@ -201,6 +201,13 @@ export function createLinkAnswerCache(): LinkAnswerCache {
     const already = generation.asking.get(key);
     if (already) return already.promise;
 
+    const parsedRef = parseLinkRef(question.ref);
+    if (parsedRef?.kind === "doc" && uploads.of(parsedRef.documentId) !== null) {
+      generation.answers.delete(key);
+      generation.failed.add(key);
+      return Promise.resolve(null);
+    }
+
     const local = generation.resolver.local?.(question) ?? ASK;
     if (local.kind === "answered") {
       generation.failed.delete(key);

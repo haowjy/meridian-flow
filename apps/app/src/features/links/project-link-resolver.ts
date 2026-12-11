@@ -17,7 +17,6 @@ import {
   type LocalLinkAnswer,
   linkTargetHref,
 } from "@/core/editor/links";
-import { uploads } from "@/core/uploads/upload-store";
 import { createProjectLinkCatalog } from "./project-link-catalog";
 import type { LinkableDocument, LinkableDocumentIndex } from "./useLinkableDocuments";
 
@@ -62,7 +61,6 @@ export function createProjectLinkResolver(
     local({ ref, target }) {
       if (target.kind === "external" || (target.kind === "relative" && !baseUri)) return UNASKED;
       const parsed = parseLinkRef(ref);
-      if (parsed?.kind === "doc" && uploads.of(parsed.documentId) !== null) return UNASKED;
       // A draft-only placement can also be a draft surviving a Live deletion.
       if (
         draftId &&

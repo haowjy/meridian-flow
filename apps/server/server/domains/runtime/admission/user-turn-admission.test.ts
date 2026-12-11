@@ -123,7 +123,9 @@ function harness(
     },
     availability,
     threadProject,
-    isOwnedChatUpload: vi.fn(async () => chatUploadMatches),
+    topPrimaryChatId: vi.fn(async () =>
+      chatUploadMatches ? threadId : "00000000-0000-4000-8000-000000000099",
+    ),
     authorizeActivatedSkills,
     producer: { enqueue: producer },
   });

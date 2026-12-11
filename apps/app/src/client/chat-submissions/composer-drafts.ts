@@ -5,7 +5,7 @@ import {
   canonicalComposerDoc,
   composerDocEnd,
   composerDocHasContent,
-  hasOwnedUploads,
+  hasUploadReferences,
   parseRestorableComposerDraft,
 } from "./composer-document";
 
@@ -104,9 +104,9 @@ export class ComposerSessionDraft {
     if (!this.mintsChat) return false;
     if (snapshots.every((_, index) => recordIds[index] && this.hasReceived(recordIds[index])))
       return true;
-    const recovered = snapshots.some((snapshot) => hasOwnedUploads(snapshot.doc));
+    const recovered = snapshots.some((snapshot) => hasUploadReferences(snapshot.doc));
     const typed = this.typed();
-    const park = recovered && typed !== null && hasOwnedUploads(typed.doc);
+    const park = recovered && typed !== null && hasUploadReferences(typed.doc);
     const before = { current: this.current, chatId: this.chatId, parked: this.parked };
     if (park && typed) {
       this.parked = [...this.parked, { chatId: this.chatId, draft: typed }];

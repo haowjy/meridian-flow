@@ -4,6 +4,7 @@ import type { DocumentId, FolderId, UserId } from "../ids.js";
 import { parseRequestId } from "../request-id.js";
 import type { ThreadId, TurnId } from "../runtime/index.js";
 import type { JsonObject, JsonValue, StoredMediaPart } from "../threads/index.js";
+import { documentFileTypeFor, filetypeForPath } from "./filetype.js";
 
 export type ReferenceOccurrence =
   | {
@@ -85,6 +86,45 @@ export function referenceLabelText(text: string): string {
     }
   }
   return text;
+}
+
+export type UnavailableReferenceKind = "image-not-sent" | "file-not-sent" | "no-longer-available";
+
+export function classifyUnavailableReference(reference: {
+  kind: "document" | "folder";
+  uri: string;
+  exists?: boolean;
+}): UnavailableReferenceKind {
+  if (reference.kind === "folder") return "no-longer-available";
+  const address = parseToolAddress(reference.uri);
+  const isUpload = address?.mount.kind === "uploads";
+  if (!isUpload && !reference.exists) return "no-longer-available";
+  const path = address?.path ?? null;
+  const isImage = Boolean(
+    path && documentFileTypeFor({ filetype: filetypeForPath(path), mimeType: "" }) === "image",
+  );
+  return isImage ? "image-not-sent" : "file-not-sent";
+}
+
+export function unavailableReferenceModelText(
+  reference: Pick<ReadReferenceOccurrence, "kind" | "uri" | "text">,
+  options?: { exists?: boolean },
+): string {
+  const label = referenceLabelText(reference.text);
+  switch (
+    classifyUnavailableReference({
+      kind: reference.kind,
+      uri: reference.uri,
+      exists: options?.exists,
+    })
+  ) {
+    case "image-not-sent":
+      return `[${label}: image was not included]`;
+    case "file-not-sent":
+      return `[${label}: file was not included]`;
+    case "no-longer-available":
+      return `[${label}: no longer available]`;
+  }
 }
 
 export function userMessageTurnBlock(block: AdmittedMessageBlock): {

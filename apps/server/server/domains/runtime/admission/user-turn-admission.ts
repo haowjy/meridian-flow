@@ -293,7 +293,7 @@ export function createUserTurnAdmission(deps: {
   availability: ProjectContextAvailabilityPort;
   threadProject(threadId: string, actorUserId: string): Promise<string | null>;
   chatMedia: ChatMediaPort;
-  isOwnedChatUpload?(documentId: string, threadId: string): Promise<boolean>;
+  topPrimaryChatId?(threadId: string): Promise<string | null>;
   authorizeActivatedSkills?(input: {
     threadId: string;
     slugs: readonly string[];
@@ -372,6 +372,11 @@ export function createUserTurnAdmission(deps: {
         { projectId: projectId as never, documentIds, folderIds },
         { userId: input.actorUserId },
       );
+      const hasChatUpload = [...available.values()].some(
+        (identity) => identity.authority.kind === "chat",
+      );
+      const topChatId =
+        hasChatUpload && deps.topPrimaryChatId ? await deps.topPrimaryChatId(input.threadId) : null;
       const admittedReferences: AuthorizedReference[] = [];
       const admittedUris = new Map<string, string>();
       const admittedImages = new Set<string>();
@@ -388,10 +393,8 @@ export function createUserTurnAdmission(deps: {
         if (!identity) continue;
         const ownedUpload =
           identity.authority.kind === "chat" &&
-          Boolean(
-            deps.isOwnedChatUpload &&
-              (await deps.isOwnedChatUpload(reference.documentId, input.threadId)),
-          );
+          topChatId !== null &&
+          identity.authority.chatId === topChatId;
         const admittedUri = identity.entry.uri;
         admittedUris.set(referenceIdentity(reference), admittedUri);
         if (

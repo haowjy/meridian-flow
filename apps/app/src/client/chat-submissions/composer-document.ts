@@ -143,12 +143,12 @@ export function isUploadUri(uri: string): boolean {
   return parseToolAddress(uri)?.mount.kind === "uploads";
 }
 
-export function hasOwnedUploads(doc: JSONContent): boolean {
+export function hasUploadReferences(doc: JSONContent): boolean {
   if (doc.type === "reference") {
     const ref = parseReferenceNodeAttrs(doc.attrs);
     return Boolean(ref?.kind === "document" && isUploadUri(ref.uri));
   }
-  return (doc.content ?? []).some(hasOwnedUploads);
+  return (doc.content ?? []).some(hasUploadReferences);
 }
 
 export function composerDocHasContent(node: JSONContent): boolean {

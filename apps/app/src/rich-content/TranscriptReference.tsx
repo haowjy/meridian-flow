@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { classifyUnavailableReference } from "@meridian/contracts/protocol";
 import {
   createContext,
   isValidElement,
@@ -90,7 +91,7 @@ export function TranscriptReference({
       : `folder:${exact.id}`
     : null;
   const lookupLink =
-    exact && !notSent
+    exact && (!notSent || !isUploadUri(uri ?? ""))
       ? { ref: exactRef, href: targetHref ?? uri ?? "" }
       : syntax && !unfollowable
         ? { ref: null, href: linkTargetHref(syntax) }
@@ -100,15 +101,15 @@ export function TranscriptReference({
     Boolean(exact) && (notSent || answer?.state === "gone" || answer?.state === "missing");
   const exactAvailable = Boolean(exact) && !exactGone;
   const resolvedLabel =
-    exact && answer?.state === "document"
+    exact && !notSent && answer?.state === "document"
       ? answer.document.title
-      : exact && answer?.state === "folder"
+      : exact && !notSent && answer?.state === "folder"
         ? answer.folder.title
         : null;
   const resolvedUri =
-    exact && answer?.state === "document"
+    exact && !notSent && answer?.state === "document"
       ? answer.document.uri
-      : exact && answer?.state === "folder"
+      : exact && !notSent && answer?.state === "folder"
         ? answer.folder.uri
         : (uri ?? "");
   const gone = exactGone;
@@ -159,20 +160,26 @@ export function TranscriptReference({
         )
       : referenceChip({ kind: exact.kind, uri: resolvedUri }, exactAvailable)
     : syntax && linkChip(syntax, answer, navigation?.resolution?.baseUri ?? null);
+  const unavailableKind =
+    notSent && exact
+      ? classifyUnavailableReference({
+          kind: exact.kind,
+          uri: resolvedUri,
+          exists: answer?.state === "document",
+        })
+      : null;
   const missing =
     chip?.state === "draft"
       ? t`In a draft`
       : chip?.state !== "dashed"
         ? undefined
-        : notSent
-          ? chip.icon === "image"
-            ? t`Image wasn't sent`
-            : resolvedUri && isUploadUri(resolvedUri)
-              ? t`File wasn't sent`
-              : t`No longer available`
-          : gone
-            ? t`No longer available`
-            : t`Doesn't exist yet`;
+        : unavailableKind === "image-not-sent"
+          ? t`Image wasn't sent`
+          : unavailableKind === "file-not-sent"
+            ? t`File wasn't sent`
+            : unavailableKind === "no-longer-available" || gone
+              ? t`No longer available`
+              : t`Doesn't exist yet`;
   const labelText = notSent ? plainTextOf(label).trim() : "";
   const accessibleLabel =
     notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;

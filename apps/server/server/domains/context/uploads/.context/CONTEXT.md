@@ -7,7 +7,6 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - [upload admission](../upload-intake.ts)
 - [durable upload](../drizzle-upload-intake.ts)
 - [upload identity](../upload-identity.ts)
-- [chat ownership](../chat-upload-verifier.ts)
 
 `UploadIntake` owns both direct-to-storage uploads and placement. See the
 [intake state machine](state-machines.md) and the [upload design][uploads].

@@ -19,7 +19,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - Unregistered verbs send as text; server refusal stays on its row.
 - A per-tab record keeps unsent text and ready reference atoms through reload;
   in-flight bytes are not draft state. Stored drafts are validated once at storage
-  read, and whether a draft owns chat uploads is derived from its document rather
+  read, and whether a draft references chat uploads is derived from its document rather
   than stored. A submission snapshot carries the draft's revision and exact selection,
   so an older response clears or restores only the draft it accepted.
 - Apply an initial draft snapshot once. Restored document and folder atoms stay even
@@ -31,11 +31,12 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   name, outside Undo. Server admission re-addresses every reference by ID and derives
   image parts for admitted picture files, so the client never rewrites `href`.
 - An upload is a `reference` atom from the moment it is reserved (`ref: "doc:<intakeId>"`).
-  Send never waits on uploads: it cancels any upload still in flight, so no bytes land
-  unseen in the chat's uploads, and server admission marks any unadmitted reference
-  `unavailable: true` so the sent pill shows "Image wasn't sent" / "File wasn't sent" /
-  "No longer available" and the writer can re-attach. Unmounting also discards in-flight
-  uploads.
+  Send never waits on uploads: once the send is recorded, it cancels any upload still in
+  flight (an abort racing the finish request can still finalize, and the 24-hour intake
+  sweep drops abandoned `reserved` or `object_stored` rows), and server admission marks any
+  unadmitted reference `unavailable: true` so the sent pill shows "Image wasn't sent" /
+  "File wasn't sent" / "No longer available" and the writer can re-attach. Unmounting also
+  discards in-flight uploads.
 - Send records the exact structured fingerprint before clearing unchanged words.
   If local recording fails, the live draft stays and Send again is the retry.
 - Stop-and-send lives in the queue, not the composer.

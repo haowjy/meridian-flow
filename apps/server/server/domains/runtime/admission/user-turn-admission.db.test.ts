@@ -171,8 +171,8 @@ if (!RUN) {
         async threadProject() {
           return PROJECT;
         },
-        async isOwnedChatUpload() {
-          return true;
+        async topPrimaryChatId() {
+          return THREAD;
         },
         producer: createWriterTurnProducer({
           givenAddresses: createDrizzleGivenAddresses(db),

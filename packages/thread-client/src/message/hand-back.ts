@@ -147,7 +147,7 @@ function normalizeCodeBlock(
 }
 
 function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (!node || node.type !== "paragraph") return false;
+  if (node?.type !== "paragraph") return false;
   if (node.attrs?.level != null) return false;
   return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
 }
@@ -205,12 +205,13 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
 
   if (!markdown) return [{ type: "paragraph" }];
   const codec = documentMarkdownCodec();
-  const parsed = codec.parse(markdown);
+  const parsed = codec.parseWithBlockRanges(markdown);
   if (parsed.blocks.length === 0) return [{ type: "paragraph" }];
 
   const out: MessageDoc[] = [];
   parsed.blocks.forEach((pmBlock, index) => {
     const json = pmBlock.toJSON() as MessageDoc;
+    const range = parsed.blockRanges[index] ?? null;
     let emitted: MessageDoc[];
     if (json.type === "paragraph") {
       const content = normalizeInlines(json.content, placeholders, sentinel);
@@ -226,17 +227,24 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
     } else if (json.type === "horizontal_rule") {
       emitted = [{ type: "horizontal_rule", ...(json.attrs ? { attrs: json.attrs } : {}) }];
     } else {
-      const raw = codec
-        .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
-        .map((entry) => entry.body)
-        .join("\n\n");
-      emitted = raw.split("\n").map((line) => {
+      const raw = range
+        ? markdown.slice(range.from, range.to)
+        : codec
+            .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
+            .map((entry) => entry.body)
+            .join("\n\n");
+      emitted = raw.split(/\r?\n/).map((line) => {
         const content = expandText(line, placeholders, sentinel);
         return content.length ? { type: "paragraph", content } : { type: "paragraph" };
       });
     }
     if (index > 0 && isPlainParagraph(out.at(-1)) && isPlainParagraph(emitted[0])) {
-      out.push({ type: "paragraph" });
+      const prevRange = parsed.blockRanges[index - 1] ?? null;
+      const blankLines =
+        prevRange && range
+          ? Math.max(0, (markdown.slice(prevRange.to, range.from).match(/\n/g)?.length ?? 1) - 1)
+          : 1;
+      for (let i = 0; i < blankLines; i += 1) out.push({ type: "paragraph" });
     }
     out.push(...emitted);
   });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   composerReferenceContent,
-  hasOwnedUploads,
+  hasUploadReferences,
   parseRestorableComposerDraft,
   plainComposerDoc,
   serializeComposerDraft,
@@ -39,8 +39,8 @@ it("detects owned uploads from the document without changing the submitted messa
     revision: 7,
     selection: { anchor: 2, head: 2 },
   });
-  expect(hasOwnedUploads(doc)).toBe(true);
-  expect(hasOwnedUploads(plainComposerDoc("plain"))).toBe(false);
+  expect(hasUploadReferences(doc)).toBe(true);
+  expect(hasUploadReferences(plainComposerDoc("plain"))).toBe(false);
   expect(message.text).toBe(
     "Compare [notes](/.meridian/uploads/notes.md)[notes](/.meridian/uploads/notes.md)",
   );
