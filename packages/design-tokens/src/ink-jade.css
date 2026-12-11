@@ -34,6 +34,7 @@
   --color-cinnabar: oklch(0.54 0.17 30);
 
   /* Comment passage highlight (yellow) */
+  --color-selection: oklch(0.88 0.06 250);
   --color-comment-bg: oklch(0.955 0.072 96);
   --color-comment-bg-active: oklch(0.91 0.12 94);
 

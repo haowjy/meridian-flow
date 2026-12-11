@@ -13,6 +13,9 @@
   vertical-align: baseline;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+  /* A highlight around the pill (selection, comment) sets the band; it fills the margin so
+     the highlight runs through the pill without a break. */
+  box-shadow: 0 0 0 0.125em var(--link-chip-band, transparent);
   transition: background-color var(--default-transition-duration) ease;
 }
 
@@ -81,13 +84,11 @@
   color: var(--color-destructive);
 }
 
-[data-link-chip]:has([data-selected]),
+[data-link-chip][data-selected],
 [data-selected] [data-link-chip],
 .ProseMirror-selectednode[data-link-chip],
-[data-link-chip][data-selected],
 .ProseMirror-selectednode [data-link-chip] {
-  background-color: color-mix(in oklch, var(--color-focus) 22%, var(--color-ink-fill));
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-focus) 45%, transparent);
+  --link-chip-band: var(--color-selection);
 }
 
 :root[data-focus-keys] [data-link-chip]:focus-visible {

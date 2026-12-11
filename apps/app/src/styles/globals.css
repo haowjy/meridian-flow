@@ -100,6 +100,9 @@
 }
 
 @layer base {
+  ::selection {
+    background-color: var(--color-selection);
+  }
   * {
     @apply border-border outline-focus;
     scrollbar-width: thin;

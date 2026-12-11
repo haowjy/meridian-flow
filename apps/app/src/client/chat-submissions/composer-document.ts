@@ -22,7 +22,6 @@ import { getSchema, mergeAttributes, Node } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { Plugin, Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import type {
   AuthoritativeReference,
@@ -35,6 +34,7 @@ import {
   clipboardLinkAddress,
   internalClipboardTarget,
   LINK_ADDRESS_ATTRIBUTE,
+  selectedPillsPlugin,
 } from "@/core/editor/links";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
 
@@ -233,25 +233,9 @@ export const ComposerReferenceNode = Node.create({
   ],
   addProseMirrorPlugins() {
     return [
+      selectedPillsPlugin(this.name),
       new Plugin({
         props: {
-          decorations(state) {
-            const { from, to, empty } = state.selection;
-            if (empty) return null;
-            const decorations: Decoration[] = [];
-            state.doc.nodesBetween(from, to, (node, pos) => {
-              if (
-                node.type.name === "composerReference" &&
-                from <= pos &&
-                pos + node.nodeSize <= to
-              ) {
-                decorations.push(
-                  Decoration.node(pos, pos + node.nodeSize, { "data-selected": "" }),
-                );
-              }
-            });
-            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
-          },
           transformPastedHTML(html) {
             const container = document.createElement("div");
             container.innerHTML = html;
