@@ -369,10 +369,7 @@ export function createPostgresDocumentRooms(input: {
       forkName: string;
       forkDocs: RoomDocs;
       changed: Set<DocKey>;
-      desired: Map<
-        import("@meridian/document-model").TextDocKey,
-        readonly import("@meridian/document-model").InlineItem[]
-      >;
+      desired: ReturnType<typeof snapshotOwnedInline>;
     }> = [];
     try {
       const forks = await tx

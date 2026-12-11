@@ -14,6 +14,7 @@ import {
   StructureView,
   sameValue,
   shownUnits,
+  spliceInline,
   type TextDocKey,
   type TextUnit,
   UNTRACKED_ORIGIN,
@@ -187,10 +188,8 @@ export function reconcileOwnedInline(
     const nodeName = view.node(blockOfText(docKey));
     const rule = nodeName ? docs.shape.node(nodeName) : undefined;
     if (!rule) continue;
-    const current = readInline(textDoc, rule, docs.shape);
-    if (sameValue(current, want)) continue;
-    const units = shownUnits(textDoc, rule, docs.shape);
-    replaceText(textDoc, { rule, shape: docs.shape }, 0, units.length, want);
+    if (sameValue(readInline(textDoc, rule, docs.shape), want)) continue;
+    spliceInline(textDoc, want, { rule, shape: docs.shape });
     docs.commit(textDoc, { origin: UNTRACKED_ORIGIN });
     changed.push(docKey);
   }
