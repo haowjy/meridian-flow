@@ -4,6 +4,7 @@ import {
   MAX_PROVIDER_API_KEY_LENGTH,
   type ProviderApiKeyView,
 } from "@meridian/contracts/providers";
+import { Link } from "@tanstack/react-router";
 import { ExternalLink, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import {
@@ -49,6 +50,7 @@ export function AiAccountsSection() {
   const account = provider.account;
   const route = account?.route ?? "flow";
   const apiKey = account?.apiKey ?? null;
+  const subscriptionActive = provider.subscriptionActive;
   const trimmedDraft = draftKey.trim();
   const keyTooLong = trimmedDraft.length > MAX_PROVIDER_API_KEY_LENGTH;
   const busy =
@@ -190,14 +192,26 @@ export function AiAccountsSection() {
                 </p>
                 {!apiKey && !editing ? (
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    <Trans>Model usage bills directly to Anthropic.</Trans>
+                    {subscriptionActive ? (
+                      <Trans>Model usage bills directly to Anthropic.</Trans>
+                    ) : (
+                      <Trans>
+                        Model usage bills directly to Anthropic. Requires an active Flow plan.
+                      </Trans>
+                    )}
                   </p>
                 ) : null}
               </div>
               {apiKey ? (
                 <StatusBadge
                   active={route === "api_key"}
-                  label={route === "api_key" ? t`Active` : t`Paused`}
+                  label={
+                    route === "api_key"
+                      ? t`Active`
+                      : subscriptionActive
+                        ? t`Paused`
+                        : t`Needs a plan`
+                  }
                 />
               ) : null}
             </div>
@@ -256,8 +270,21 @@ export function AiAccountsSection() {
             ) : apiKey ? (
               <div className="mt-2.5 space-y-3">
                 <ApiKeyStatus apiKey={apiKey} checking={checkKey.isPending} />
+                {!subscriptionActive ? (
+                  <p className="text-xs text-muted-foreground">
+                    <Trans>
+                      Requires an active Flow plan.{" "}
+                      <Link
+                        to="/billing"
+                        className="focus-ring rounded-sm font-medium text-jade-text underline-offset-2 hover:underline"
+                      >
+                        View plans
+                      </Link>
+                    </Trans>
+                  </p>
+                ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                  {route === "flow" ? (
+                  {route === "flow" && subscriptionActive ? (
                     <Button
                       type="button"
                       size="sm"

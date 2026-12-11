@@ -486,7 +486,9 @@ export function ChatView({
   const canSwitchToFlowCredits =
     (billingBalance.data?.canStartTurn ?? false) && anthropicProvider.account?.route === "api_key";
   const hasPausedAnthropicKey =
-    Boolean(anthropicProvider.account?.apiKey) && anthropicProvider.account?.route === "flow";
+    Boolean(anthropicProvider.account?.apiKey) &&
+    anthropicProvider.account?.route === "flow" &&
+    anthropicProvider.subscriptionActive;
   const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
     setProviderRouting.mutate("flow", {
       onSuccess: () => retryReplyCard(turnId),

@@ -29,3 +29,5 @@ stateDiagram-v2
 ```
 
 Every transition into `accepted`, `invalid`, `out_of_credit`, or `error` is conditional on `(id, version)`, so a stale check or in-flight turn from an earlier key cannot overwrite a newer key's status. `GET /v1/models` cannot see Anthropic balance, so `Check` preserves `out_of_credit` unless `/v1/models` returns `401`/`403` (`invalid`); `out_of_credit` clears when a model call succeeds on the key or the key is replaced.
+
+Subscription eligibility is derived, not stored as a credential status: `ProviderCredentialsService` gates effective `route = "api_key"` on an active `subscription` credit lot (`effectiveProviderRoute`), keeping the credential row and stored route intact across subscription lapses and renewals.

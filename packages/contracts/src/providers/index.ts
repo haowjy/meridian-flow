@@ -33,6 +33,7 @@ export interface ProviderAccountView {
   provider: AiProviderId;
   route: ProviderRoute;
   apiKey: ProviderApiKeyView | null;
+  subscriptionActive: boolean;
 }
 
 export interface ProvidersListResponse {

@@ -49,10 +49,18 @@ export type ActiveProviderRoute =
 export interface ProviderCredentialsServiceDeps {
   store: ProviderCredentialsStore;
   cipher: SecretCipher;
+  hasActiveSubscription: (userId: UserId) => Promise<boolean>;
   backgroundTasks?: DetachedWorkTracker;
   anthropicBaseUrl?: string;
   fetchImpl?: typeof fetch;
   onApiKeyActivated?: (userId: UserId, provider: AiProviderId) => void;
+}
+
+export function effectiveProviderRoute(
+  storedRoute: ProviderRoute,
+  subscriptionActive: boolean,
+): ProviderRoute {
+  return storedRoute === "api_key" && subscriptionActive ? "api_key" : "flow";
 }
 
 export function formatKeyHint(rawKey: string): string {
@@ -84,14 +92,16 @@ function toApiKeyView(row: StoredProviderCredential): ProviderApiKeyView {
 
 function buildProviderView(
   provider: AiProviderId,
-  route: ProviderRoute,
+  storedRoute: ProviderRoute,
   credentials: readonly StoredProviderCredential[],
+  subscriptionActive: boolean,
 ): ProviderAccountView {
   const apiKeyRow = credentials.find((c) => c.provider === provider && c.kind === "api_key");
   return {
     provider,
-    route,
+    route: effectiveProviderRoute(storedRoute, subscriptionActive),
     apiKey: apiKeyRow ? toApiKeyView(apiKeyRow) : null,
+    subscriptionActive,
   };
 }
 
@@ -135,16 +145,27 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
     userId: UserId,
     provider: AiProviderId,
   ): Promise<ProviderAccountView> {
-    const { credentials, routing } = await deps.store.findForProvider(userId, provider);
-    return buildProviderView(provider, routing?.route ?? "flow", credentials);
+    const [{ credentials, routing }, subscriptionActive] = await Promise.all([
+      deps.store.findForProvider(userId, provider),
+      deps.hasActiveSubscription(userId),
+    ]);
+    return buildProviderView(provider, routing?.route ?? "flow", credentials, subscriptionActive);
   }
 
   return {
     async listProviders(userId: UserId): Promise<ProviderAccountView[]> {
-      const { credentials, routings } = await deps.store.listForUser(userId);
+      const [{ credentials, routings }, subscriptionActive] = await Promise.all([
+        deps.store.listForUser(userId),
+        deps.hasActiveSubscription(userId),
+      ]);
       const routingByProvider = new Map(routings.map((row) => [row.provider, row.route]));
       return AI_PROVIDERS.map((provider) =>
-        buildProviderView(provider, routingByProvider.get(provider) ?? "flow", credentials),
+        buildProviderView(
+          provider,
+          routingByProvider.get(provider) ?? "flow",
+          credentials,
+          subscriptionActive,
+        ),
       );
     },
 
@@ -162,13 +183,16 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       }
       const ciphertext = deps.cipher.seal(trimmed, credentialAad(userId, provider, "api_key"));
       const keyHint = formatKeyHint(trimmed);
-      const saved = await deps.store.saveApiKeyAtomic({
-        userId,
-        provider,
-        ciphertext,
-        keyHint,
-      });
-      if (saved.route === "api_key") {
+      const [saved, subscriptionActive] = await Promise.all([
+        deps.store.saveApiKeyAtomic({
+          userId,
+          provider,
+          ciphertext,
+          keyHint,
+        }),
+        deps.hasActiveSubscription(userId),
+      ]);
+      if (effectiveProviderRoute(saved.route, subscriptionActive) === "api_key") {
         deps.onApiKeyActivated?.(userId, provider);
       }
 
@@ -196,7 +220,7 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         void runBackgroundCheck();
       }
 
-      return buildProviderView(provider, saved.route, [saved.credential]);
+      return buildProviderView(provider, saved.route, [saved.credential], subscriptionActive);
     },
 
     async checkApiKey(userId: UserId, provider: AiProviderId): Promise<ProviderAccountView> {
@@ -237,22 +261,28 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       provider: AiProviderId,
       route: ProviderRoute,
     ): Promise<ProviderAccountView> {
-      const result = await deps.store.setRoutingAtomic(userId, provider, route);
+      const [result, subscriptionActive] = await Promise.all([
+        deps.store.setRoutingAtomic(userId, provider, route),
+        deps.hasActiveSubscription(userId),
+      ]);
       if (!result.ok) {
         throw new ProviderCredentialError(
           "route_target_missing",
           "Save an Anthropic API key before switching Claude models to it.",
         );
       }
-      if (route === "api_key") {
+      if (effectiveProviderRoute(route, subscriptionActive) === "api_key") {
         deps.onApiKeyActivated?.(userId, provider);
       }
       return readProviderView(userId, provider);
     },
 
     async readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute> {
-      const { credentials, routing } = await deps.store.findForProvider(userId, provider);
-      const route = routing?.route ?? "flow";
+      const [{ credentials, routing }, subscriptionActive] = await Promise.all([
+        deps.store.findForProvider(userId, provider),
+        deps.hasActiveSubscription(userId),
+      ]);
+      const route = effectiveProviderRoute(routing?.route ?? "flow", subscriptionActive);
       if (route === "flow") return { route: "flow" };
       const apiKeyRow = credentials.find((c) => c.kind === "api_key");
       return {

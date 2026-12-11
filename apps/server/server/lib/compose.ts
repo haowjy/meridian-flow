@@ -666,9 +666,12 @@ export async function createProductionApp(input: {
       }),
   });
   let wakeCreditBlockedForUser: ((userId: UserId) => void) | null = null;
+  const creditLedger = createDrizzleCreditLedger(db);
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
     cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
+    hasActiveSubscription: (userId) =>
+      creditLedger.hasUnexpiredLot({ userId, source: "subscription" }),
     backgroundTasks,
     anthropicBaseUrl: isProductionEnv
       ? undefined
@@ -896,7 +899,6 @@ export async function createProductionApp(input: {
     lineageScratch,
     arrivals: linkAheadRegistry,
   });
-  const creditLedger = createDrizzleCreditLedger(db);
   const stripeGateway = stripeReady(environment)
     ? createStripeBillingGateway({
         secretKey: environment.STRIPE_SECRET_KEY as string,

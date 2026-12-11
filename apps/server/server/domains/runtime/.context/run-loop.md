@@ -83,13 +83,15 @@ record) — reads its payer from the owning/parent turn record via
 `readTurnPayer` / `deriveTurnPayerForModel` and never re-queries the live
 account route, so pause, replace, or remove apply from the next writer request.
 Non-Anthropic children keep their own Flow funding. When a writer selects their
-own Anthropic API key (`provider_routing.route = 'api_key'`), Anthropic primary
-and subagent turns run on `byo_loop` (pinning the credential slot by
-`credentialId` and decrypting its current key at exec time onto a shallow copy
-of the request, never mutating `built.request` or logging to
+own Anthropic API key (`provider_routing.route = 'api_key'`) and has an active
+Flow `subscription` credit lot (`ProviderCredentialsService.readActiveRoute`),
+Anthropic primary and subagent turns run on `byo_loop` (pinning the credential
+slot by `credentialId` and decrypting its current key at exec time onto a shallow
+copy of the request, never mutating `built.request` or logging to
 `modelRequestDebug`, and partitioning prefix-cache state by
 `byo:<credentialId>:v<version>`): replacing the key mid-turn continues on the
-new key without killing the reply, pausing mid-turn finishes on the key, and
+new key without killing the reply, pausing or losing a subscription mid-turn
+finishes on the pinned key (next writer request routes to `flow_loop`), and
 removing the key mid-turn deletes it so the next model call closes with
 `byo_unavailable` without marking status invalid. Compaction and handoff briefs on those threads use `flow_sponsored`
 non-Anthropic cheap-model summarization (enforced at `modelCall` regardless of
