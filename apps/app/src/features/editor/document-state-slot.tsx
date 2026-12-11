@@ -18,6 +18,8 @@ type Slot = {
   setLeading: Dispatch<SetStateAction<HTMLElement | null>>;
   toolbar: HTMLElement | null;
   setToolbar: Dispatch<SetStateAction<HTMLElement | null>>;
+  overlay: HTMLElement | null;
+  setOverlay: Dispatch<SetStateAction<HTMLElement | null>>;
   toolbarTone: DocumentToolbarTone | null;
   setToolbarTone: Dispatch<SetStateAction<DocumentToolbarTone | null>>;
 };
@@ -28,6 +30,7 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [leading, setLeading] = useState<HTMLElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
+  const [overlay, setOverlay] = useState<HTMLElement | null>(null);
   const [toolbarTone, setToolbarTone] = useState<DocumentToolbarTone | null>(null);
   return (
     <DocumentStateSlotContext.Provider
@@ -38,6 +41,8 @@ export function DocumentStateSlotProvider({ children }: { children: ReactNode })
         setLeading,
         toolbar,
         setToolbar,
+        overlay,
+        setOverlay,
         toolbarTone,
         setToolbarTone,
       }}
@@ -65,12 +70,21 @@ export function DocumentToolbarSlotHost() {
   return <SlotHost which="toolbar" className="flex min-w-0 flex-1 items-center gap-2" />;
 }
 
+export function DocumentOverlaySlotHost() {
+  return (
+    <SlotHost
+      which="overlay"
+      className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
+    />
+  );
+}
+
 function SlotHost({
   which,
   className,
   dataLeadingSlot,
 }: {
-  which: "element" | "leading" | "toolbar";
+  which: "element" | "leading" | "toolbar" | "overlay";
   className: string;
   dataLeadingSlot?: boolean;
 }) {
@@ -80,7 +94,9 @@ function SlotHost({
       ? slot?.setElement
       : which === "leading"
         ? slot?.setLeading
-        : slot?.setToolbar;
+        : which === "toolbar"
+          ? slot?.setToolbar
+          : slot?.setOverlay;
   const [node, setNode] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!set || !node) return;
@@ -126,4 +142,9 @@ export function DocumentToolbarPortal({
     return () => setToolbarTone((current) => (current === tone ? null : current));
   }, [setToolbarTone, tone]);
   return slot?.toolbar ? createPortal(children, slot.toolbar) : null;
+}
+
+export function DocumentOverlayPortal({ children }: { children: ReactNode }) {
+  const overlay = useContext(DocumentStateSlotContext)?.overlay;
+  return overlay ? createPortal(children, overlay) : null;
 }

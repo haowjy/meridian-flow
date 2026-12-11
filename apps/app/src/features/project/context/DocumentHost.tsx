@@ -19,6 +19,7 @@ import { ReviewEscapeScope } from "@/features/draft-review/ReviewEscapeScope";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
+  DocumentOverlayPortal,
   DocumentStatePortal,
   DocumentStateSlotProvider,
   DocumentToolbarLeadingPortal,
@@ -28,6 +29,8 @@ import { PassageNotice } from "@/features/editor/PassageNotice";
 import { cn } from "@/lib/utils";
 import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
+import { NotePopoutHost } from "../note-popout/NotePopoutHost";
+import { NotePopoutProvider } from "../note-popout/note-popout-context";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
 import { SideHistoryButtons, TabHistoryButtons } from "../shell/TabHistoryButtons";
@@ -60,13 +63,14 @@ export type DocumentHostProps = {
   presentation: "desktop" | "phone";
   header?: ReactNode;
   editorWorkId: string | null;
+  popout?: boolean;
 };
 
 export function DocumentHost(props: DocumentHostProps) {
-  const { projectId, place } = props;
+  const { projectId, place, popout = false } = props;
   const tab = useCurrentDescriptor(projectId, props.document, place === "main");
   const onScreen = place !== "kept" && props.visible;
-  useMountDocument(projectId, tab, place);
+  useMountDocument(projectId, tab, place, !popout);
   return (
     <PanePlaceContext.Provider value={place === "side" ? "side" : "main"}>
       <DocumentReviewProvider projectId={projectId} document={tab} showing={onScreen}>
@@ -109,12 +113,18 @@ function useCurrentDescriptor(projectId: string, tab: OpenDocument, main: boolea
   return placed.kind === "projected" ? placed.document : tab;
 }
 
-function useMountDocument(projectId: string, tab: OpenDocument, place: DocumentPlace) {
+function useMountDocument(
+  projectId: string,
+  tab: OpenDocument,
+  place: DocumentPlace,
+  enabled = true,
+) {
   const presented = useOptionalPresentedDocuments();
   const [token] = useState(() => crypto.randomUUID());
   useLayoutEffect(() => {
+    if (!enabled) return;
     presented?.mount(token, projectId, tab, place);
-  }, [presented, token, projectId, tab, place]);
+  }, [enabled, presented, token, projectId, tab, place]);
   useLayoutEffect(() => () => presented?.unmount(token), [presented, token]);
 }
 
@@ -152,9 +162,11 @@ function DesktopDocumentFrame({
   header,
   onScreen,
   editorWorkId,
+  popout = false,
 }: DocumentHostProps & { onScreen: boolean }) {
   const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
-  return (
+  const hostNotePopout = place === "main" && !popout;
+  const content = (
     <div
       className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
       role={place === "main" ? "main" : undefined}
@@ -163,7 +175,10 @@ function DesktopDocumentFrame({
       <PaintScope active={onScreen}>
         <PaintHold
           status={t`Opening ${document.name}`}
-          className={cn(pageSheetClass(place === "side"), "relative flex min-h-0 flex-1 flex-col")}
+          className={cn(
+            popout ? "bg-card" : pageSheetClass(place === "side"),
+            "relative flex min-h-0 flex-1 flex-col",
+          )}
         >
           <PaintCapture surface={document.documentId} />
           {blocked ? (
@@ -180,7 +195,13 @@ function DesktopDocumentFrame({
                 place={place}
                 onScreen={onScreen}
                 editorWorkId={editorWorkId}
+                popout={popout}
               />
+              {hostNotePopout ? (
+                <DocumentOverlayPortal>
+                  <NotePopoutHost projectId={projectId} editorWorkId={editorWorkId} />
+                </DocumentOverlayPortal>
+              ) : null}
               {document.kind === "viewer" ? (
                 <div className="flex min-h-0 flex-1 flex-col">
                   <ContextViewerHost
@@ -205,6 +226,11 @@ function DesktopDocumentFrame({
         </PaintHold>
       </PaintScope>
     </div>
+  );
+  return hostNotePopout ? (
+    <NotePopoutProvider hostDocumentId={document.documentId}>{content}</NotePopoutProvider>
+  ) : (
+    content
   );
 }
 
@@ -242,6 +268,7 @@ function DesktopDocumentChrome({
   place,
   onScreen,
   editorWorkId,
+  popout = false,
 }: {
   projectId: string;
   document: OpenDocument;
@@ -249,6 +276,7 @@ function DesktopDocumentChrome({
   place: DocumentPlace;
   onScreen: boolean;
   editorWorkId: string | null;
+  popout?: boolean;
 }) {
   const freeze = useEndedWork(projectId, document);
   const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
@@ -276,7 +304,7 @@ function DesktopDocumentChrome({
         <DocumentToolbarLeadingPortal>
           <TabHistoryButtons projectId={projectId} open={openRoute} active={onScreen} />
         </DocumentToolbarLeadingPortal>
-      ) : place === "side" ? (
+      ) : place === "side" && !popout ? (
         <DocumentToolbarLeadingPortal>
           <SideHistoryButtons projectId={projectId} active={onScreen} />
         </DocumentToolbarLeadingPortal>

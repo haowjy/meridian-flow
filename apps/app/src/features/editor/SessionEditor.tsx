@@ -53,6 +53,7 @@ import {
 import { CommentSurfaceProvider } from "./comments/CommentSurfaceProvider";
 import {
   DocumentLeadingSlotHost,
+  DocumentOverlaySlotHost,
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
@@ -725,6 +726,7 @@ function EditorCanvas({
         ) : null
       }
       commentMargin={commentMargin}
+      overlay={active ? <DocumentOverlaySlotHost /> : null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}

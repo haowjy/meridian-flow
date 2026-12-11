@@ -249,7 +249,9 @@ function ReferencePanelCard({
     ? t`Create document`
     : item.kind === "external"
       ? t`Open external link`
-      : t`Open document`;
+      : item.kind === "note"
+        ? t`Open note`
+        : t`Open document`;
   const locateLabel =
     item.occurrenceCount > 1
       ? t`Locate next occurrence of ${item.title} in chapter`
