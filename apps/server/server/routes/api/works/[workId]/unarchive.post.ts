@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
           return { work: after, ...(!changed && already("active")) };
         }),
     );
+    await app.projectWakeHub.publish({ type: "project-works-hint", projectId: work.projectId });
     return serializeTransport(workAnswer(archived));
   } catch (error) {
     throwWorkMutationHttpError(error);

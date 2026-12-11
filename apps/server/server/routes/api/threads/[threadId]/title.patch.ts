@@ -49,6 +49,35 @@ export default defineEventHandler(async (event) => {
     },
     () => undefined,
   );
+  if (!thread.deletedAt) {
+    const chatStates = await app.threadRepos.chatStates.readMany([thread.id]);
+    const chatState = chatStates.get(thread.id) ?? {
+      state: "your_turn" as const,
+      reason: null,
+      coldAt: null,
+      toReview: 0,
+    };
+    await app.projectWakeHub.publish(
+      {
+        type: "project-chats-hint",
+        projectId: thread.projectId,
+        threadPatch: {
+          threadId: result.threadId,
+          title: result.title,
+          lastActivityAt: thread.lastActivityAt,
+          updatedAt: result.updatedAt,
+          chatState,
+          workId: thread.workId ?? null,
+          kind: thread.kind,
+          parentThreadId: thread.parentThreadId,
+          spawnStatus: thread.spawnStatus,
+          visibility: thread.visibility,
+          userId: thread.userId,
+        },
+      },
+      thread.visibility === "space" ? undefined : thread.userId,
+    );
+  }
   const { status: _status, ...renamed } = result;
   return serializeTransport(renamed);
 });

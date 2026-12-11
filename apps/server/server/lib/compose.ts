@@ -1161,6 +1161,8 @@ export async function createProductionApp(input: {
     agentCatalog,
     publishProjectChatsHint: (projectId: ProjectId) =>
       projectWakeHub.publish({ type: "project-chats-hint", projectId }),
+    publishProjectWorksHint: (projectId: ProjectId) =>
+      projectWakeHub.publish({ type: "project-works-hint", projectId }),
   };
   const asks = createAskService({
     repos: threadRepos,

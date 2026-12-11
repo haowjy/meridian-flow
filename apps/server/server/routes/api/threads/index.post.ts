@@ -36,6 +36,7 @@ export default defineEventHandler(async (event) => {
         agentRevisions: app.agentRevisions,
         agentCatalog: app.agentCatalog,
         eventSink: app.eventSink,
+        projectWakeHub: app.projectWakeHub,
       },
       {
         projectId: requireRequestId(body.projectId, "projectId"),

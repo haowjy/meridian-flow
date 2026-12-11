@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
     throw error;
   });
 
+  await app.projectWakeHub.publish({ type: "project-works-hint", projectId });
   event.res.status = 201;
   return serializeTransport(workAnswer(work));
 });

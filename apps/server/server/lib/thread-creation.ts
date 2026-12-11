@@ -3,6 +3,7 @@ import type { AgentSelection } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
+import type { ProjectWakePort } from "../domains/context/ports/project-hints.js";
 import {
   type EventSink,
   emitEvent,
@@ -50,6 +51,7 @@ export interface CreateThreadForProjectDeps {
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
   eventSink: EventSink;
+  projectWakeHub?: ProjectWakePort;
 }
 
 export interface CreateThreadForProjectArgs {
@@ -154,5 +156,9 @@ export async function createThreadForProject(
       },
     });
   }
+  await deps.projectWakeHub?.publish(
+    { type: "project-chats-hint", projectId: thread.projectId },
+    thread.visibility === "space" ? undefined : thread.userId,
+  );
   return thread;
 }

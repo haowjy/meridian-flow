@@ -21,7 +21,9 @@ export function useWorksSnapshot(projectId: string, requested = true) {
   const list = useQuery({
     queryKey: projectQueryKeys.works(projectId),
     queryFn: () => acquireWorksSnapshot(client, projectId),
-    staleTime: 30_000,
+    // Freshness comes from useProjectWake (project-works-hint and reconnect recheckTabs),
+    // route-entry loaders, and work command settlement rather than a timer.
+    staleTime: Number.POSITIVE_INFINITY,
     // A read that failed while offline leaves its error beside data that is still fresh, so
     // reconnecting would not refetch on staleness alone.
     refetchOnReconnect: "always",

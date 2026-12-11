@@ -22,6 +22,7 @@ import type {
   ThreadRepository,
   TurnRepository,
 } from "../domains/threads/index.js";
+import { runAfterDrizzleCommit } from "../shared/drizzle-transaction.js";
 import { lockWorkChats } from "../shared/thread-work-lock.js";
 import type { AppServices } from "./compose.js";
 import { getDb } from "./db.js";
@@ -62,22 +63,55 @@ export function workReceiptPress(app: AppServices): PressWork {
       extraThreadIds: [scope.thread],
     });
     if (redo) {
+      let touchedChats = false;
       for (const i of redo.toReversed()) {
         const receipt = receipts[i];
         if (!receipt) continue;
         if (receipt.operation === "create") {
           await deps.works.restore(receipt.workId, thread.projectId);
           await deps.workContextNotices.workChanged(receipt.workId);
+          touchedChats = true;
         } else if (receipt.operation === "delete") {
           await deps.works.softDelete(receipt.workId, thread.projectId, deps.stopThreads);
+          touchedChats = true;
         } else if (receipt.after) {
           await applyState(deps, receipt.workId, receipt.after);
         }
       }
+      if (redo.length > 0) {
+        runAfterDrizzleCommit(async () => {
+          await app.projectWakeHub.publish({
+            type: "project-works-hint",
+            projectId: thread.projectId,
+          });
+          if (touchedChats) {
+            await app.projectWakeHub.publish({
+              type: "project-chats-hint",
+              projectId: thread.projectId,
+            });
+          }
+        });
+      }
       return [];
     }
     const executed = await takeBackWork(deps, context);
-    return executed.flatMap(({ index, step }) => (step.fate === "acts" ? [index] : []));
+    const acted = executed.filter(({ step }) => step.fate === "acts");
+    if (acted.length > 0) {
+      const touchedChats = acted.some(({ step }) => step.receipt.operation !== "update");
+      runAfterDrizzleCommit(async () => {
+        await app.projectWakeHub.publish({
+          type: "project-works-hint",
+          projectId: thread.projectId,
+        });
+        if (touchedChats) {
+          await app.projectWakeHub.publish({
+            type: "project-chats-hint",
+            projectId: thread.projectId,
+          });
+        }
+      });
+    }
+    return acted.map(({ index }) => index);
   };
 }
 

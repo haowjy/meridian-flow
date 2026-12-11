@@ -91,6 +91,7 @@ export interface ToolWiringDeps {
   shownLinks: Pick<ModelEvidence, "forDocument">;
   bashRunner: BashRunner;
   publishProjectChatsHint?: (projectId: ProjectId) => void | Promise<void>;
+  publishProjectWorksHint?: (projectId: ProjectId) => void | Promise<void>;
 }
 
 export type ToolErrorOutput = { isError: true; output: MeridianError };

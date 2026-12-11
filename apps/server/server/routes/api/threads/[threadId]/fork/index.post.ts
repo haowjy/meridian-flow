@@ -40,6 +40,12 @@ export default defineEventHandler(async (event) => {
         agentSelection: body.agentSelection,
       },
     );
+    if (result.created) {
+      await app.projectWakeHub.publish(
+        { type: "project-chats-hint", projectId: result.thread.projectId },
+        result.thread.visibility === "space" ? undefined : result.thread.userId,
+      );
+    }
     event.res.status = result.created ? 201 : 200;
     return serializeTransport(result.thread);
   } catch (error) {

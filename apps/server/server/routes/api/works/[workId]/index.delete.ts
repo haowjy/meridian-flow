@@ -39,7 +39,8 @@ export default defineEventHandler(async (event) => {
   } catch (error) {
     throwWorkMutationHttpError(error);
   }
-  app.projectWakeHub.publish({
+  await app.projectWakeHub.publish({ type: "project-works-hint", projectId: work.projectId });
+  await app.projectWakeHub.publish({
     type: "project-chats-hint",
     projectId: work.projectId,
     recheckTabs: true,

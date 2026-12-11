@@ -16,6 +16,7 @@ import { invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { invalidateAfterWrite } from "./when-read";
+import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
 export function useProjectWake(projectId: string): void {
   const queryClient = useQueryClient();
@@ -72,6 +73,9 @@ export function useProjectWake(projectId: string): void {
         }
       }
     };
+    const refreshWorks = singleFlight(async () => {
+      if (active) await refreshWorksSnapshotSince(queryClient, projectId, Date.now());
+    });
     const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
       if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
     });
@@ -161,12 +165,15 @@ export function useProjectWake(projectId: string): void {
           void invalidateAfterWrite(queryClient, { queryKey: preview });
         }
         if (hint.recheckTabs) {
+          refreshWorks();
           refreshDrafts(undefined);
           refreshSources();
           refreshComments();
           refreshAgents();
           void invalidateMcpConnections(queryClient, accountId);
         }
+      } else if (hint.type === "project-works-hint") {
+        refreshWorks();
       } else if (hint.type === "draft-hint") {
         refreshDrafts(hint.draft);
       } else if (hint.type === "chat-uploads-hint") {

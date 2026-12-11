@@ -13,7 +13,11 @@ export function projectThreadsQueryOptions(projectId: string) {
   return {
     queryKey: projectQueryKeys.threads(projectId),
     queryFn: ({ signal }: { signal: AbortSignal }) => listProjectThreads(projectId, { signal }),
-    staleTime: 30_000,
+    // Freshness comes from useProjectWake (threadPatch, structural invalidations, and reconnect
+    // recheckTabs), route-entry loaders, and local mutations — not a timer, so mounting per-turn
+    // observers does not re-download the full chat list.
+    staleTime: Number.POSITIVE_INFINITY,
+    refetchOnReconnect: "always" as const,
   };
 }
 

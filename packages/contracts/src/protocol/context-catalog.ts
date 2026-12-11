@@ -108,6 +108,8 @@ export type ProjectChatsHint = {
   threadPatch?: ProjectChatHintPatch;
 };
 
+export type ProjectWorksHint = { type: "project-works-hint"; projectId: ProjectId };
+
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
 
 export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: ProjectId };
@@ -117,6 +119,7 @@ export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
+  | ProjectWorksHint
   | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint
