@@ -457,7 +457,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         revision: revision.current,
         doc: plainComposerDoc(""),
         selection: { anchor: 1, head: 1 },
-        ownedUploads: [],
       };
     }
     return snapshotComposerDraft(

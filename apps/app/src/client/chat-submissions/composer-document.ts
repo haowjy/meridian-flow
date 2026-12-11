@@ -5,7 +5,6 @@ import type {
   UploadIntakeResult,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { parseRequestId } from "@meridian/contracts/request-id";
 import {
   type MessageSkill,
   parseReferenceNodeAttrs,
@@ -31,7 +30,6 @@ export type ComposerDraftSnapshot = Readonly<{
   revision: ComposerDraftRevision;
   doc: JSONContent;
   selection: ComposerSelection;
-  ownedUploads: readonly ComposerOwnedUpload[];
 }>;
 export type ComposerDraftChange = Readonly<{
   snapshot: ComposerDraftSnapshot;
@@ -154,7 +152,7 @@ function isUploadUri(uri: string): boolean {
   return parseToolAddress(uri)?.mount.kind === "uploads";
 }
 
-function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
+export function ownedUploadsOf(doc: JSONContent): ComposerOwnedUpload[] {
   const ownedUploads: ComposerOwnedUpload[] = [];
   const seenIntakes = new Set<string>();
   const walk = (node: JSONContent) => {
@@ -193,7 +191,7 @@ export function snapshotComposerDraft(
   revision = 0,
   selection: ComposerSelection = { anchor: 1, head: 1 },
 ): ComposerDraftSnapshot {
-  return { revision, doc, selection, ownedUploads: collectOwnedUploads(doc) };
+  return { revision, doc, selection };
 }
 
 export function serializeComposerText(doc: JSONContent): string {
@@ -205,25 +203,8 @@ export function serializeComposerDraft(
   revision = 0,
   selection: ComposerSelection = { anchor: 1, head: 1 },
 ): ComposerSubmitEnvelope {
-  const ownedUploads: ComposerOwnedUpload[] = [];
-  const seenIntakes = new Set<string>();
-  const message = serializeMessageDoc(doc, {
-    onReference(reference) {
-      if (
-        reference.kind === "document" &&
-        isUploadUri(reference.uri) &&
-        !seenIntakes.has(reference.documentId)
-      ) {
-        seenIntakes.add(reference.documentId);
-        ownedUploads.push({
-          intakeId: reference.documentId,
-          documentId: reference.documentId,
-          uri: reference.uri as UploadIntakeResult["uri"],
-        });
-      }
-    },
-  });
-  const draft = { revision, doc, selection, ownedUploads } as const;
+  const message = serializeMessageDoc(doc);
+  const draft = { revision, doc, selection } as const;
   return {
     submissionId: crypto.randomUUID(),
     acceptedRevision: revision,
@@ -264,44 +245,8 @@ export function composerDocEnd(doc: JSONContent): number {
   return Math.max(1, restorableSchema().nodeFromJSON(doc).content.size - 1);
 }
 
-/** Migrates drafts saved in sessionStorage before `composerReference` merged into `reference`. */
-function migrateLegacyComposerReference(raw: unknown): JSONContent | null {
-  if (!raw || typeof raw !== "object") return null;
-  const value = raw as Record<string, unknown>;
-  if (
-    typeof value.uri !== "string" ||
-    typeof value.label !== "string" ||
-    (value.displayText !== undefined && typeof value.displayText !== "string")
-  )
-    return null;
-  const label = (value.displayText as string | undefined) ?? value.label;
-  if (value.kind === "folder") {
-    const folderId = parseRequestId(value.folderId);
-    if (!folderId || !value.uri) return null;
-    return composerReferenceContent({
-      kind: "folder",
-      folderId,
-      uri: value.uri,
-      label,
-    });
-  }
-  if (value.kind !== "document") return null;
-  const documentId = parseRequestId(value.documentId);
-  if (!documentId || !value.uri) return null;
-  const upload = value.upload as ComposerOwnedUpload | null | undefined;
-  if (
-    upload &&
-    (typeof upload.intakeId !== "string" ||
-      upload.documentId !== documentId ||
-      upload.uri !== value.uri)
-  )
-    return null;
-  return composerReferenceContent({
-    kind: "document",
-    documentId,
-    uri: value.uri,
-    label,
-  });
+export function canonicalComposerDoc(doc: JSONContent): JSONContent {
+  return restorableSchema().nodeFromJSON(doc).toJSON();
 }
 
 function validateReferenceNode(attrs: Record<string, unknown> | undefined): JSONContent | null {
@@ -330,7 +275,6 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
     if (
       !Number.isSafeInteger(snapshot.revision) ||
       snapshot.revision < 0 ||
-      !Array.isArray(snapshot.ownedUploads) ||
       snapshot.doc?.type !== "doc"
     )
       return null;
@@ -342,11 +286,6 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
         const valid = validateReferenceNode(node.attrs);
         if (!valid) throw new Error("Invalid reference");
         return valid;
-      }
-      if (node.type === "composerReference") {
-        const migrated = migrateLegacyComposerReference(node.attrs?.reference);
-        if (!migrated) throw new Error("Invalid legacy reference");
-        return migrated;
       }
       if (node.type === "composerSkill" && !parseClipboardSkill(JSON.stringify(node.attrs)))
         throw new Error("Invalid skill");

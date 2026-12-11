@@ -33,13 +33,24 @@ function change(text: string) {
 afterEach(() => vi.useRealTimers());
 
 describe("session composer drafts", () => {
-  it("restores an existing v1 draft without Edit receipts", () => {
+  it("restores an existing v2 draft without Edit receipts and drops v1 drafts", () => {
     const tab = storage();
     const key = `meridian:composer-draft:v1:${JSON.stringify([account, scope.kind, scope.id])}`;
     tab.setItem(
       key,
       JSON.stringify({
         version: 1,
+        accountId: account,
+        scope: JSON.stringify([scope.kind, scope.id]),
+        payload: change("Stale v1 draft").snapshot,
+      }),
+    );
+    expect(new ComposerSessionDraft(account, scope, () => tab).initialDraft).toBeNull();
+
+    tab.setItem(
+      key,
+      JSON.stringify({
+        version: 2,
         accountId: account,
         scope: JSON.stringify([scope.kind, scope.id]),
         payload: change("Unsent words before deploy").snapshot,

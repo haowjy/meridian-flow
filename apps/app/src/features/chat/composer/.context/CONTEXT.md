@@ -18,14 +18,17 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   skill atom's `/<slug>` into the message as a skill occurrence block.
 - Unregistered verbs send as text; server refusal stays on its row.
 - A per-tab record keeps unsent text and ready reference atoms through reload;
-  in-flight bytes are not draft state. A submission snapshot carries the draft's
-  revision and exact selection, so an older response clears or restores only the
-  draft it accepted.
+  in-flight bytes are not draft state. Stored drafts are validated once at storage
+  read (`parseRestorableComposerDraft`), and upload ownership is derived from the
+  document (`ownedUploadsOf`) rather than stored. A submission snapshot carries the
+  draft's revision and exact selection, so an older response clears or restores only
+  the draft it accepted.
 - Apply an initial draft snapshot once. Restored document and folder atoms stay even when
   their source isn't loaded or their target was deleted, so a writer's draft never loses
-  chips silently; a missing target renders dashed in the composer and shows as unavailable
-  in its chip's menu for the writer to change or remove. Confirmed uploads retain ownership;
-  in-memory bytes don't persist.
+  chips silently; `useComposerLinkRuntime` resolves them through the shared catalog plus
+  server link resolver (`resolveDocumentLinks`), so a missing target renders dashed and
+  shows as unavailable in its chip's menu for the writer to change or remove. Confirmed
+  uploads retain ownership; in-memory bytes don't persist.
 - A reference atom follows the project's list (`useLiveReferences`): a rename updates its
   label when it still matches the previous default name, outside Undo. Server admission
   re-addresses every reference by ID and derives image parts for admitted picture files,
