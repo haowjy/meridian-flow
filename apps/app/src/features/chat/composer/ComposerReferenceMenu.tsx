@@ -8,6 +8,7 @@ import {
   composerReferenceContent,
   pickedRowAttrs,
 } from "@/client/chat-submissions/composer-document";
+import { LinkChipRemoveButton } from "@/components/app/link-chip/LinkChipMedia";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -29,8 +30,15 @@ import { linkChipAttributes, referenceChip } from "@/core/editor/links";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { twinSuffix } from "@/core/project-tree/tree-view";
 import { ReferenceSuggestionMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
-import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { FolderMenu, useFolderMenuHost } from "@/features/project/context/FolderMenu";
+import {
+  attachmentHoverProps,
+  attachmentKeyForDocument,
+  classifyAttachmentMedia,
+  isUploadUri,
+  setLinkedHover,
+  UploadChipMedia,
+} from "../attachments";
 
 export type ComposerReferenceRuntime = {
   onOpen?: (reference: DocumentReference) => void;
@@ -53,8 +61,11 @@ export function ComposerReferenceMenu({
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
   const parsed = parseToolAddress(reference.uri);
+  const uploadUri = isUploadUri(reference.uri);
   const suffix =
-    reference.displayText === undefined && parsed ? twinSuffix(parsed.path) : undefined;
+    reference.displayText === undefined && parsed && !uploadUri
+      ? twinSuffix(parsed.path)
+      : undefined;
   const spoken = suffix ? `${label}~${suffix}` : label;
   const runtime = readRuntime();
   const unavailable = useSyncExternalStore(
@@ -80,13 +91,6 @@ export function ComposerReferenceMenu({
       ? () => readRuntime().onOpen?.(reference)
       : undefined;
   const folderHost = useFolderMenuHost();
-  const drag = useReferenceDrag({
-    ref:
-      reference.kind === "folder"
-        ? { kind: "folder", id: reference.folderId }
-        : { kind: "file", id: reference.documentId },
-    name: label,
-  });
   // Closing the menu or popover puts the caret after the pill, as clicking the pill does, so
   // Enter sends and typing continues.
   const focus = () => {
@@ -122,6 +126,30 @@ export function ComposerReferenceMenu({
     setEditing(null);
     editor.commands.focus();
   };
+  const isUpload = reference.kind === "document" && !unavailable && uploadUri;
+  const uploadMedia = isUpload
+    ? classifyAttachmentMedia({
+        name: label,
+        fileType: reference.fileType,
+        imageCapable: reference.imageCapable,
+      })
+    : null;
+  const uploadProjectId =
+    isUpload && "projectId" in reference.authority ? reference.authority.projectId : null;
+  const uploadKey = isUpload ? attachmentKeyForDocument(reference.documentId) : null;
+  const handleOpenClick = (event: React.MouseEvent) => {
+    event.preventDefault();
+    follow?.();
+    const position = getPos();
+    if (position !== undefined && editor.isEditable)
+      editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
+  };
+  const handleOpenKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    event.stopPropagation();
+    event.preventDefault();
+    follow?.();
+  };
   const chipElement =
     reference.kind === "folder" ? (
       <button
@@ -131,10 +159,48 @@ export function ComposerReferenceMenu({
         aria-haspopup="menu"
         aria-disabled={!folderHost}
         aria-label={spoken}
-        {...drag}
       >
         <EntryName name={label} suffix={suffix} />
       </button>
+    ) : isUpload && uploadMedia ? (
+      <span
+        data-composer-reference=""
+        data-link-chip-media=""
+        {...linkChipAttributes(referenceChip(reference, !unavailable))}
+        {...(uploadKey ? attachmentHoverProps(uploadKey) : {})}
+      >
+        {/* biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL. */}
+        <span
+          className="inline-flex min-w-0 items-center gap-[0.25em] rounded-[var(--radius-sm)]"
+          tabIndex={0}
+          role="link"
+          aria-disabled={!follow}
+          aria-description={unavailable ? t`No longer available` : undefined}
+          aria-label={spoken}
+          onClick={handleOpenClick}
+          onKeyDown={handleOpenKeyDown}
+        >
+          <UploadChipMedia
+            projectId={uploadProjectId}
+            documentId={reference.documentId}
+            name={label}
+            fileType={uploadMedia.fileType}
+            isImage={uploadMedia.isImage}
+          />
+          <span className="min-w-0 truncate">
+            <EntryName name={label} suffix={suffix} />
+          </span>
+        </span>
+        {editor.isEditable ? (
+          <LinkChipRemoveButton
+            name={spoken}
+            onRemove={() => {
+              if (uploadKey) setLinkedHover(editor.view.dom, uploadKey, false);
+              replace(null);
+            }}
+          />
+        ) : null}
+      </span>
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span
@@ -145,20 +211,8 @@ export function ComposerReferenceMenu({
         aria-disabled={!follow}
         aria-description={unavailable ? t`No longer available` : undefined}
         aria-label={spoken}
-        {...drag}
-        onClick={(event) => {
-          event.preventDefault();
-          follow?.();
-          const position = getPos();
-          if (position !== undefined && editor.isEditable)
-            editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
-          event.stopPropagation();
-          event.preventDefault();
-          follow?.();
-        }}
+        onClick={handleOpenClick}
+        onKeyDown={handleOpenKeyDown}
       >
         <EntryName name={label} suffix={suffix} />
       </span>

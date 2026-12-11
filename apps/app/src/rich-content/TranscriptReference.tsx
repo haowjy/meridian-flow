@@ -29,7 +29,16 @@ import {
   MIDDLE_BUTTON,
   referenceChip,
 } from "@/core/editor/links";
+import {
+  attachmentHoverProps,
+  attachmentKeyForDocument,
+  classifyAttachmentMedia,
+  isUploadUri,
+  UploadChipMedia,
+  uploadNameFromUri,
+} from "@/features/chat/attachments";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
+import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget, options?: { background?: boolean }): void;
@@ -53,7 +62,7 @@ export function referenceKey(kind: "document" | "folder", id: string): string {
 }
 export const TranscriptReferenceContext = createContext<{
   resolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
-  onOpen?: (documentId: string, options?: { background?: boolean }) => void;
+  onOpen?: (documentId: string, options?: { background?: boolean; uri?: string }) => void;
 }>({});
 
 export function TranscriptReference({
@@ -103,13 +112,24 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
+  const projectId = useProjectDocumentNavigationProjectId();
+  const isUpload = Boolean(
+    exact?.kind === "document" && !notSent && uri && isUploadUri(uri) && !gone,
+  );
+  const uploadName =
+    isUpload && uri
+      ? (resolution?.available ? resolution.label : plainTextOf(children).trim()) ||
+        uploadNameFromUri(uri, exact?.id ?? "")
+      : "";
+  const uploadMedia = isUpload ? classifyAttachmentMedia({ name: uploadName }) : null;
   const follow = notSent
     ? undefined
     : openFolder && targetFolderId
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
-        ? resolution?.available && onOpen
-          ? (options?: { background?: boolean }) => onOpen(resolution.id, options)
+        ? (resolution?.available || isUpload) && onOpen
+          ? (options?: { background?: boolean }) =>
+              onOpen(exact.id, uri ? { ...options, uri } : options)
           : undefined
         : navigation && syntax && syntaxFollowable
           ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
@@ -143,6 +163,10 @@ export function TranscriptReference({
   const labelText = notSent ? plainTextOf(label).trim() : "";
   const accessibleLabel =
     notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
+  const uploadHover =
+    isUpload && exact?.kind === "document"
+      ? attachmentHoverProps(attachmentKeyForDocument(exact.id))
+      : undefined;
   const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
@@ -152,9 +176,11 @@ export function TranscriptReference({
       aria-disabled={!follow}
       aria-label={accessibleLabel}
       aria-description={notSent ? undefined : missing}
-      title={chip?.state === "draft" ? missing : undefined}
+      title={chip?.state === "draft" ? missing : isUpload ? uploadName : undefined}
       data-link-detail={notSent ? missing : undefined}
+      data-link-chip-media={isUpload ? "" : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
+      {...uploadHover}
       {...drag}
       onClick={(event) => {
         const background = event.metaKey || event.ctrlKey;
@@ -170,7 +196,20 @@ export function TranscriptReference({
         }
       }}
     >
-      {label}
+      {isUpload && exact?.kind === "document" && uploadMedia ? (
+        <>
+          <UploadChipMedia
+            projectId={projectId}
+            documentId={exact.id}
+            name={uploadName}
+            fileType={uploadMedia.fileType}
+            isImage={uploadMedia.isImage}
+          />
+          <span className="min-w-0 truncate">{label}</span>
+        </>
+      ) : (
+        label
+      )}
     </span>
   );
   return (

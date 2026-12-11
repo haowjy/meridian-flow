@@ -2,7 +2,7 @@ import { uploadContextFile } from "@/client/api/context-upload-api";
 import type { ComposerUploadPort } from "./Composer";
 
 export const chatUploadPort: ComposerUploadPort = {
-  intake: ({ file, intakeId, scope, signal }) =>
+  intake: ({ file, intakeId, scope, signal, onProgress }) =>
     uploadContextFile({
       projectId: scope.projectId,
       scheme: "uploads",
@@ -10,5 +10,6 @@ export const chatUploadPort: ComposerUploadPort = {
       intakeId,
       file,
       signal,
+      onProgress,
     }),
 };

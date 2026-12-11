@@ -71,7 +71,7 @@ type ComposerDocumentReferenceAttrs = DocumentReference &
 export type ComposerReferenceAttrs =
   | ComposerDocumentReferenceAttrs
   | Extract<RestorableReference, { kind: "folder" }>;
-export type ComposerPendingUploadAttrs = { intakeId: string; name: string };
+export type ComposerPendingUploadAttrs = { intakeId: string; name: string; mimeType?: string };
 export type ComposerSkillAttrs = MessageSkill;
 
 // Clipboard metadata is untrusted; turn admission must authorize reference identity
@@ -211,10 +211,11 @@ function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
 
 export const ComposerReferenceNode = Node.create({
   name: "composerReference",
-  group: "inline",
+  group: "inline pill",
   inline: true,
   atom: true,
   selectable: true,
+  draggable: true,
   addAttributes: () => ({
     reference: {
       default: null,
@@ -276,10 +277,11 @@ export const ComposerReferenceNode = Node.create({
 
 export const ComposerSkillNode = Node.create({
   name: "composerSkill",
-  group: "inline",
+  group: "inline pill",
   inline: true,
   atom: true,
   selectable: true,
+  draggable: true,
   addAttributes: () => ({
     slug: { default: "", rendered: false },
     name: { default: "", rendered: false },
@@ -351,10 +353,11 @@ function chipText(upload: ComposerPendingUploadAttrs, state: UploadState): strin
 
 export const ComposerUploadNode = Node.create({
   name: "composerUpload",
-  group: "inline",
+  group: "inline pill",
   inline: true,
   atom: true,
   selectable: true,
+  draggable: true,
   addAttributes: () => ({ upload: { default: null } }),
   parseHTML: () => [
     {
@@ -375,40 +378,6 @@ export const ComposerUploadNode = Node.create({
       mergeAttributes(HTMLAttributes, chipAttributes(upload, state)),
       chipText(upload, state),
     ];
-  },
-  addNodeView: () => (props) => {
-    const upload = props.node.attrs.upload as ComposerPendingUploadAttrs;
-    const frame = document.createElement("span");
-    frame.contentEditable = "false";
-    frame.setAttribute("data-link-chip-slot", "");
-    let chip: HTMLElement | null = null;
-    const draw = () => {
-      const state = chipState(upload);
-      const tag = retryable(state) ? "BUTTON" : "SPAN";
-      if (chip?.tagName !== tag) {
-        const next = document.createElement(tag.toLowerCase());
-        if (chip) chip.replaceWith(next);
-        else frame.append(next);
-        chip = next;
-      }
-      for (const [name, value] of Object.entries(chipAttributes(upload, state))) {
-        if (value === undefined) chip.removeAttribute(name);
-        else chip.setAttribute(name, value);
-      }
-      chip.textContent = chipText(upload, state);
-    };
-    draw();
-    const unsubscribe = uploads.subscribe((changed) => {
-      if (changed.has(upload.intakeId)) draw();
-    });
-    return {
-      dom: frame,
-      update: (node) =>
-        node.type === props.node.type &&
-        (node.attrs.upload as ComposerPendingUploadAttrs).intakeId === upload.intakeId,
-      ignoreMutation: () => true,
-      destroy: unsubscribe,
-    };
   },
 });
 

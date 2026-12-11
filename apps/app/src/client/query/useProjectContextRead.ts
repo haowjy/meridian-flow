@@ -11,17 +11,25 @@ export type ContextReadStatus = {
   refetch: () => Promise<ContextReadResponse | null>;
 };
 
+export type ProjectContextReadOptions = {
+  staleTime?: number;
+  gcTime?: number;
+  refetchOnWindowFocus?: boolean;
+};
+
 export function useProjectContextRead(
   projectId: string,
   documentId: string | null,
+  options?: ProjectContextReadOptions,
 ): ContextReadStatus {
   const result = useQuery({
     queryKey: ["projects", projectId, "context", "read", documentId] as const,
-    queryFn: () => getProjectDocumentRead(projectId, documentId ?? ""),
-    enabled: documentId !== null,
-    // Signed URLs are short-lived. Re-fetch on focus / remount, never cache hot.
-    staleTime: 0,
-    gcTime: 60_000,
+    queryFn: ({ signal }) => getProjectDocumentRead(projectId, documentId ?? "", { signal }),
+    enabled: Boolean(projectId && documentId),
+    // Signed URLs are short-lived. Re-fetch on focus / remount unless caller opts into caching.
+    staleTime: options?.staleTime ?? 0,
+    gcTime: options?.gcTime ?? 60_000,
+    refetchOnWindowFocus: options?.refetchOnWindowFocus,
     retry: 0,
   });
 

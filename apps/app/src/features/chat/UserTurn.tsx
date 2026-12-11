@@ -4,12 +4,14 @@ import type { WriterText } from "@meridian/thread-client";
 import { Loader2, Pencil, X } from "lucide-react";
 import { memo, useMemo } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
+import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { Markdown } from "@/rich-content/Markdown";
 import { referenceKey } from "@/rich-content/TranscriptReference";
+import { SentAttachmentTray } from "./attachments";
 import { AnchoredCards } from "./ChatCards";
 import { HandoffTurnAction, useTurnDerivation } from "./derivation/DeriveTurnActions";
 import { useReferenceAvailability } from "./reference-availability";
@@ -28,7 +30,7 @@ export type UserTurnProps = {
   onEdit?: ((turnId: string) => void) | null;
 };
 
-function UserTurnComponent({
+export const UserTurn = memo(function UserTurn({
   threadId,
   turn,
   writer: projected,
@@ -42,6 +44,7 @@ function UserTurnComponent({
   const handoff = useTurnDerivation() !== null && !queued && turn.status === "complete";
   const projectId = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenPlacedDocument(projectId ?? undefined);
+  const topChatId = useTopChatId(projectId, threadId, projected.references.length > 0);
   const resolutions = useReferenceAvailability(
     useMemo(
       () => [
@@ -60,6 +63,17 @@ function UserTurnComponent({
     threadId,
   );
 
+  const openRef = (documentId: string, options?: { background?: boolean; uri?: string }) => {
+    const uri =
+      options?.uri ??
+      projected.references.find((ref) => ref.kind === "document" && ref.documentId === documentId)
+        ?.uri;
+    void openDocument(documentId, {
+      ...options,
+      ...(uri ? { uri, chatId: topChatId ?? undefined } : {}),
+    });
+  };
+
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
   const content = (
     <Markdown
@@ -67,7 +81,7 @@ function UserTurnComponent({
       references={projected.references}
       skills={projected.skills}
       referenceResolutions={resolutions}
-      onOpenReference={(documentId, options) => void openDocument(documentId, options)}
+      onOpenReference={openRef}
     >
       {projected.text}
     </Markdown>
@@ -76,11 +90,17 @@ function UserTurnComponent({
   return (
     <article
       className="user-turn"
+      data-attachment-scope=""
       data-turn-id={turn.id}
       data-turn-role="user"
       aria-label={queuedRow ? t`Your message, queued` : t`Your message`}
       data-queued={queuedRow ? "" : undefined}
     >
+      <SentAttachmentTray
+        projectId={projectId}
+        references={projected.references}
+        onOpen={(item) => openRef(item.documentId, { uri: item.uri })}
+      />
       {queuedRow && queueControls ? (
         <div className="flex items-center justify-end gap-[var(--chat-space-inline)]">
           <div className="user-message-bubble min-w-0">{content}</div>
@@ -185,7 +205,5 @@ function UserTurnComponent({
       ) : null}
     </article>
   );
-}
-
-export const UserTurn = memo(UserTurnComponent);
+});
 UserTurn.displayName = "UserTurn";
