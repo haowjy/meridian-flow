@@ -6,21 +6,13 @@ import { modelAliases, registeredModels as registered } from "../../lib/gateway/
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const [gatewayModels, providerAccounts] = await Promise.all([
+  const [gatewayModels, activeByoProviders] = await Promise.all([
     Promise.resolve(app.gateway.listModels()),
-    app.providerCredentials.listProviders(user.userId),
+    app.modelAvailability.activeByoProviders(user.userId),
   ]);
-  const activeByoProviders = new Set<string>(
-    providerAccounts
-      .filter((account) => account.route === "api_key" && account.apiKey !== null)
-      .map((account) => account.provider),
-  );
   const usable = new Set(
     gatewayModels
-      .filter(
-        (model) =>
-          app.flowBackedProviders.has(model.provider) || activeByoProviders.has(model.provider),
-      )
+      .filter((model) => app.modelAvailability.isUsable(model, activeByoProviders))
       .map((model) => model.id),
   );
   const known = new Map(

@@ -67,6 +67,9 @@ export interface ChildRunOptions {
 
 export interface ChildRunCoordinatorDeps
   extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable"> {
+  modelsForUser?: (
+    userId: string,
+  ) => Promise<Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">>;
   driver: ChildRunDriver;
   repos: {
     threads: Pick<
@@ -124,6 +127,9 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       };
     }
 
+    const writerModels = deps.modelsForUser
+      ? await deps.modelsForUser(input.parentThread.userId)
+      : deps;
     const resolution = await resolveChildInvocation(
       {
         parentAgent,
@@ -143,7 +149,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           ? { appendSystemPrompt: input.appendSystemPrompt }
           : {}),
       },
-      deps,
+      {
+        modelFor: writerModels.modelFor,
+        modelUnavailable: writerModels.modelUnavailable,
+        agentRevisions: deps.agentRevisions,
+      },
     );
     if (!resolution.ok) {
       return "invalidArguments" in resolution

@@ -1,3 +1,4 @@
+import type { UserId } from "@meridian/contracts";
 import type { Gateway, ProviderConfig } from "@meridian-flow/runtime/gateway";
 import type { AgentModels } from "../../domains/packages/index.js";
 import {
@@ -6,6 +7,7 @@ import {
   type ModelTokenRate,
   type ModelTokenRateSource,
 } from "../../domains/runtime/costing/pricing.js";
+import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
 import {
   compileModelRegistry,
@@ -43,11 +45,19 @@ export function offeredModelRows(
     listModels(): readonly { id: string; displayName: string; provider?: string }[];
   },
   flowBackedProviders?: ReadonlySet<string>,
+  activeByoProviders?: ReadonlySet<string>,
 ) {
   return gateway
     .listModels()
     .filter(
-      (model) => !flowBackedProviders || !model.provider || flowBackedProviders.has(model.provider),
+      (model) =>
+        !flowBackedProviders ||
+        !model.provider ||
+        isModelUsableForWriter(
+          { provider: model.provider },
+          flowBackedProviders,
+          activeByoProviders,
+        ),
     )
     .map(pickerModel);
 }
@@ -85,11 +95,52 @@ export function modelFor(gateway: {
 export function agentModelUnavailableReasons(
   gateway: Pick<Gateway, "listModels">,
   model: string,
+  flowBackedProviders?: ReadonlySet<string>,
+  activeByoProviders?: ReadonlySet<string>,
 ): string[] {
-  if (!gateway.listModels().some((item) => item.id === model)) {
+  const found = gateway.listModels().find((item) => item.id === model);
+  if (!found) {
     return [`The model ${model} isn't available.`];
   }
+  if (
+    flowBackedProviders &&
+    !isModelUsableForWriter(found, flowBackedProviders, activeByoProviders)
+  ) {
+    return [`The model ${model} isn't available without your own API key.`];
+  }
   return [];
+}
+
+export interface WriterModelAvailability {
+  activeByoProviders(userId: UserId): Promise<ReadonlySet<string>>;
+  forUser(userId: UserId): Promise<AgentModels>;
+  isUsable(
+    model: { provider: string } | undefined,
+    activeByoProviders?: ReadonlySet<string>,
+  ): boolean;
+}
+
+export function createWriterModelAvailability(input: {
+  gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
+  flowBackedProviders: ReadonlySet<string>;
+  activeByoProvidersFor(userId: UserId): Promise<ReadonlySet<string>>;
+}): WriterModelAvailability {
+  const resolveModelNameFor = modelFor(input.gateway);
+  return {
+    activeByoProviders: (userId) => input.activeByoProvidersFor(userId),
+    async forUser(userId): Promise<AgentModels> {
+      const activeByo = await input.activeByoProvidersFor(userId);
+      return {
+        modelFor: resolveModelNameFor,
+        offeredModels: offeredModelRows(input.gateway, input.flowBackedProviders, activeByo),
+        modelUnavailable: (model) =>
+          agentModelUnavailableReasons(input.gateway, model, input.flowBackedProviders, activeByo),
+      };
+    },
+    isUsable(model, activeByoProviders) {
+      return isModelUsableForWriter(model, input.flowBackedProviders, activeByoProviders);
+    },
+  };
 }
 
 export function hasRealApiKey(key: string | undefined): boolean {

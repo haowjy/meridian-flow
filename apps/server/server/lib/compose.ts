@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { numberedView } from "@meridian/agent-edit";
+import type { UserId } from "@meridian/contracts";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -292,11 +293,13 @@ import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/mod
 import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
+  createWriterModelAvailability,
   modelFor,
   offeredModelRows,
   registeredModels,
   promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
+  type WriterModelAvailability,
 } from "./gateway/registry.js";
 import { createPresenceRelay } from "./loro-presence.js";
 import { createTreeRooms } from "./loro-tree-rooms.js";
@@ -380,6 +383,7 @@ export type AppServices = {
   eventQuery?: EventQuery;
   accountSettings: AccountSettingsRepository;
   providerCredentials: ProviderCredentialsService;
+  modelAvailability: WriterModelAvailability;
   mcpConnections: McpConnections;
   connections: ConnectionsPort;
   recentDocuments: RecentDocumentsRepository;
@@ -668,6 +672,18 @@ export async function createProductionApp(input: {
       ? undefined
       : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
   });
+  const modelAvailability = createWriterModelAvailability({
+    gateway,
+    flowBackedProviders,
+    activeByoProvidersFor: async (userId) => {
+      const accounts = await providerCredentials.listProviders(userId);
+      return new Set(
+        accounts
+          .filter((account) => account.route === "api_key" && account.apiKey !== null)
+          .map((account) => account.provider),
+      );
+    },
+  });
   const connections = createConnections({
     service: mcpConnections,
     store: mcpStore,
@@ -793,7 +809,8 @@ export async function createProductionApp(input: {
     builtins,
     modelFor: modelFor(gateway),
     offeredModels: offeredModelRows(gateway, flowBackedProviders),
-    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
+    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
+    modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
   });
   const cachePackageFetches = createPackageFetchCache();
   const githubCredentialFor = (_userId: string) => ({
@@ -1320,7 +1337,8 @@ export async function createProductionApp(input: {
     driver: childRunDriver,
     delivery,
     wakes: runClaim,
-    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
+    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
+    modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
     modelFor: modelFor(gateway),
     repos: {
       threads: threadRepos.threads,
@@ -1566,6 +1584,7 @@ export async function createProductionApp(input: {
     eventQuery: input.eventQuery,
     accountSettings,
     providerCredentials,
+    modelAvailability,
     mcpConnections,
     connections,
     recentDocuments,
