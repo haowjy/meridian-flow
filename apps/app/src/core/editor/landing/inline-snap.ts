@@ -147,6 +147,7 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
 // A pill sits in prose the way Google Docs places a dragged word: a space
 // against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
+// A straight quote closes after text and opens before it.
 function wordLike(node: PMNode | null | undefined, pattern: RegExp): boolean {
   if (!node) return false;
   if (!node.isText) return node.isInline && node.isLeaf && !node.type.spec.linebreakReplacement;
@@ -154,9 +155,9 @@ function wordLike(node: PMNode | null | undefined, pattern: RegExp): boolean {
 }
 
 export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
-  return wordLike($pos.nodeBefore, /[\p{L}\p{M}\p{N}_.,;:!?)\]}”’]$/u);
+  return wordLike($pos.nodeBefore, /(?:[\p{L}\p{M}\p{N}_.,;:!?)\]}”’]|\S["'])$/u);
 }
 
 export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
-  return wordLike($pos.nodeAfter, /^[\p{L}\p{M}\p{N}_([{“‘]/u);
+  return wordLike($pos.nodeAfter, /^(?:[\p{L}\p{M}\p{N}_([{“‘]|["']\S)/u);
 }
