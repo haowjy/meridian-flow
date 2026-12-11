@@ -79,7 +79,16 @@ export function PackageDetailsDialog({
     !hasDuplicateImport &&
     (importInfo !== null || hasUnreadableImport);
   const updateState = pkg ? updates.stateOf(pkg) : null;
-  const undoable = writable && pkg !== null && Boolean(importInfo?.undoable);
+  const undoable =
+    writable &&
+    pkg !== null &&
+    (updateState?.kind === "updated"
+      ? true
+      : updateState?.kind === "updating" ||
+          updateState?.kind === "undoing" ||
+          updateState?.kind === "undone"
+        ? false
+        : Boolean(importInfo?.undoable));
   const deletedUpstream = importInfo?.deleted ?? [];
   const changes = status?.changes ?? [];
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
@@ -350,12 +359,7 @@ export function PackageDetailsDialog({
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {undoable && updateState?.kind !== "updated" ? (
-                <UndoUpdate
-                  pkg={pkg}
-                  pending={updateState?.kind === "undoing"}
-                  failed={updateState?.kind === "undo-failed"}
-                  onUndo={() => void updates.undo(pkg)}
-                />
+                <UndoUpdate pkg={pkg} onUndo={() => void updates.undo(pkg)} />
               ) : null}
               {canUpdate ? (
                 <Button

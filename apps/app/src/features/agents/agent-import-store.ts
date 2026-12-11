@@ -7,7 +7,7 @@ import type {
 import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { importAgentPackage, inspectAgentImport } from "@/client/api/agents-api";
-import { invalidateAgentReads } from "@/client/query/useAgentFiles";
+import { invalidateAgentReads, runAgentWrite } from "@/client/query/useAgentFiles";
 
 export type InspectSuccess = Extract<InspectImportResponse, { ok: true }>;
 export type ImportedPackage = Extract<ImportPackageResponse, { ok: true }>["packages"][number];
@@ -236,6 +236,7 @@ export async function inspectImportUrl(
         level,
         ...(projectId ? { projectId } : {}),
         ...(plugin ? { hint: { plugin } } : {}),
+        ...(review ? { pin: review.review.pin } : {}),
       },
       controller.signal,
     );
@@ -318,57 +319,60 @@ export async function runAgentImport(
 ) {
   const current = read(projectId);
   if (current.phase.kind !== "review" || current.phase.busy) return;
-  const { url, review, selected, level } = current.phase;
+  const reviewPhase = current.phase;
+  const { url, review, selected, level } = reviewPhase;
   const allSelected = selected.size === review.items.length;
   const selection = review.items.length > 0 && !allSelected ? [...selected] : undefined;
   write(projectId, {
     ...current,
-    phase: { ...current.phase, busy: { kind: "import" } },
+    phase: { ...reviewPhase, busy: { kind: "import" } },
   });
 
-  try {
-    const response = await importAgentPackage({
-      url,
-      pin: review.pin,
-      level,
-      ...(level === "project" ? { projectId } : {}),
-      ...(selection !== undefined ? { selection } : {}),
-      ...(review.plugin ? { hint: { plugin: review.plugin } } : {}),
-    });
-    const latest = read(projectId);
-    if (!response.ok) {
+  await runAgentWrite(projectId, async () => {
+    try {
+      const response = await importAgentPackage({
+        url,
+        pin: review.pin,
+        level,
+        ...(level === "project" ? { projectId } : {}),
+        ...(selection !== undefined ? { selection } : {}),
+        ...(review.plugin ? { hint: { plugin: review.plugin } } : {}),
+      });
+      const latest = read(projectId);
+      if (!response.ok) {
+        write(projectId, {
+          ...latest,
+          phase: {
+            ...reviewPhase,
+            error:
+              response.error.code === "level-changed"
+                ? t`Agent files kept changing. Try the import again.`
+                : importFetchErrorMessage(response.error.code),
+          },
+        });
+        return;
+      }
       write(projectId, {
         ...latest,
         phase: {
-          ...current.phase,
-          error:
-            response.error.code === "level-changed"
-              ? t`Agent files kept changing. Try the import again.`
-              : importFetchErrorMessage(response.error.code),
+          kind: "result",
+          title: review.title,
+          packages: response.packages,
         },
       });
-      return;
+      await invalidateAgentReads(queryClient, projectId, accountId);
+    } catch {
+      const latest = read(projectId);
+      write(projectId, {
+        ...latest,
+        phase: {
+          ...reviewPhase,
+          error: t`Couldn't finish the import. Try again.`,
+        },
+      });
+      await invalidateAgentReads(queryClient, projectId, accountId);
     }
-    void invalidateAgentReads(queryClient, projectId, accountId);
-    write(projectId, {
-      ...latest,
-      phase: {
-        kind: "result",
-        title: review.title,
-        packages: response.packages,
-      },
-    });
-  } catch {
-    void invalidateAgentReads(queryClient, projectId, accountId);
-    const latest = read(projectId);
-    write(projectId, {
-      ...latest,
-      phase: {
-        ...current.phase,
-        error: t`Couldn't finish the import. Try again.`,
-      },
-    });
-  }
+  });
 }
 
 export function useAgentImportState(projectId: string): AgentImportState {

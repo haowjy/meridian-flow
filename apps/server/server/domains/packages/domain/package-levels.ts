@@ -10,6 +10,7 @@ import {
   type PackageDiagnostic,
   sourceDigest,
 } from "./compile-package.js";
+import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import/import-baseline.js";
 import { type LevelImport, levelImports } from "./import/level-imports.js";
 import { PACKAGES_DIR } from "./level-packages.js";
 import { MANIFEST_PATH, readManifest } from "./mars.js";
@@ -53,6 +54,8 @@ export function createPackageLevels(input: {
   const compiled = new Map<string, CompiledPackage>();
   const installed = new Map<string, Awaited<ReturnType<AgentRevisionStore["installSource"]>>>();
   const savedPackages = new Map<string, CompiledPackage>();
+  const baselines = new Map<string, Record<string, string>>();
+  const baselineReads = new Map<string, Promise<Record<string, string> | undefined>>();
   const remember = <V>(cache: Map<string, V>, key: string, value: V): V => {
     cache.delete(key);
     cache.set(key, value);
@@ -65,11 +68,7 @@ export function createPackageLevels(input: {
   };
   const install = async (pkg: CompiledPackage) =>
     installed.get(pkg.contentDigest) ??
-    remember(
-      installed,
-      pkg.contentDigest,
-      await store.installSource({ coordinate: pkg.coordinate, files: pkg.files }),
-    );
+    remember(installed, pkg.contentDigest, await store.installSource(pkg));
 
   const builtinPackages = input.builtins.map((source) => ({
     name: readManifest(source.files[MANIFEST_PATH]).fields?.name ?? source.coordinate,
@@ -81,6 +80,22 @@ export function createPackageLevels(input: {
     if (cached) return cached;
     const source = await store.readSource(packageRevisionId);
     return source && remember(savedPackages, packageRevisionId, compile(source));
+  };
+
+  const baseline: BaselineLoader = async (digest) => {
+    if (!digest) return undefined;
+    const cached = baselines.get(digest);
+    if (cached) return remember(baselines, digest, cached);
+    const pending = baselineReads.get(digest);
+    if (pending) return pending;
+    const read = store
+      .readSourceByDigest(UPSTREAM_COORDINATE, digest)
+      .then((source) => (source ? remember(baselines, digest, source.files) : undefined))
+      .finally(() => {
+        baselineReads.delete(digest);
+      });
+    baselineReads.set(digest, read);
+    return read;
   };
 
   const ownerOf = (level: AgentsLevel, userId: string, projectId?: string): SaveOwner | null =>
@@ -96,7 +111,11 @@ export function createPackageLevels(input: {
   };
   type Saves = Awaited<ReturnType<typeof readSaves>>;
 
-  async function fromFiles(userId: string, projectId: string | undefined) {
+  async function fromFiles(
+    userId: string,
+    projectId: string | undefined,
+    requested: readonly AgentsLevel[] = ["user", "project"],
+  ) {
     const read = async (level: AgentsLevel): Promise<LivePackageLevel> => {
       const live = await input.levelFiles.read({ level, userId, projectId });
       const { split, held, occupied } = levelImports(level, live);
@@ -113,7 +132,7 @@ export function createPackageLevels(input: {
         unwritten: live.unwritten,
       };
     };
-    return Promise.all([read("user"), read("project")]);
+    return Promise.all(requested.map(read));
   }
 
   async function fromSaves(saves: Saves) {
@@ -152,6 +171,7 @@ export function createPackageLevels(input: {
     install,
     builtinPackages,
     savedPackage,
+    baseline,
     ownerOf,
     readSaves,
     fromFiles,
