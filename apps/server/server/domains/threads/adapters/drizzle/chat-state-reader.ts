@@ -6,6 +6,7 @@ import { chatDraftId } from "../../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import { deriveChatState } from "../../domain/chat-state.js";
 import type { ChatStateReader } from "../../ports/repositories.js";
+import { MAX_ACTIVE_LINEAGE_DEPTH } from "./active-lineage-sql.js";
 import { threadActionRequiredSql } from "./visible-conversation-sql.js";
 
 export type ColdAtResolver = (
@@ -98,20 +99,31 @@ export function createDrizzleChatStateReader(
           provider: string;
           started_at: Date | string | null;
         }>(sql`
-          SELECT DISTINCT ON (tr.thread_id)
-            tr.thread_id,
+          WITH RECURSIVE active_lineage AS (
+            SELECT tr.id, tr.thread_id, tr.parent_turn_id, tr.position, tr.role, 0 AS depth
+            FROM threads th
+            JOIN turns tr ON tr.id = th.active_leaf_turn_id
+            WHERE th.id IN (${sql.join(
+              ids.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )})
+            UNION ALL
+            SELECT parent.id, parent.thread_id, parent.parent_turn_id, parent.position, parent.role,
+              active_lineage.depth + 1
+            FROM active_lineage
+            JOIN turns parent ON parent.id = active_lineage.parent_turn_id
+            WHERE active_lineage.depth < ${MAX_ACTIVE_LINEAGE_DEPTH}
+          )
+          SELECT DISTINCT ON (al.thread_id)
+            al.thread_id,
             mr.model,
             mr.provider,
             mr.request_started_at AS started_at
-          FROM model_responses mr
-          JOIN turns tr ON tr.id = mr.turn_id
-          WHERE tr.thread_id IN (${sql.join(
-            ids.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )})
-            AND tr.role = 'assistant'
+          FROM active_lineage al
+          JOIN model_responses mr ON mr.turn_id = al.id
+          WHERE al.role = 'assistant'
             AND (mr.input_tokens > 0 OR mr.output_tokens > 0)
-          ORDER BY tr.thread_id, tr.position DESC, mr.sequence DESC
+          ORDER BY al.thread_id, al.position DESC, mr.sequence DESC
         `),
       ]);
 

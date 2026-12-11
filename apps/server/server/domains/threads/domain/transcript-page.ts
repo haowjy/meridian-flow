@@ -70,6 +70,7 @@ type TranscriptReadDeps = {
     | typeof TURN_GRAPH
     | "readTranscriptItems"
     | "findFirstUnsettledTranscriptTurn"
+    | "hasTranscriptPosition"
     | "listTranscriptBoundaries"
   >;
 };
@@ -125,14 +126,19 @@ export async function resolveTranscriptSpans(
   deps: TranscriptReadDeps,
   thread: Thread,
   visiting: ReadonlySet<ThreadId> = new Set(),
+  leafTurnIdOverride?: TurnId | null,
 ): Promise<TranscriptSpanResolution> {
   const threadId = thread.id as ThreadId;
   if (visiting.has(threadId)) {
     throw threadContextError("fork_cycle", thread, thread.originTurnId ?? null);
   }
+  const leafTurnId =
+    leafTurnIdOverride !== undefined
+      ? leafTurnIdOverride
+      : ((thread.activeLeafTurnId as TurnId | null) ?? null);
   if (thread.originType !== "fork") {
     return {
-      spans: [{ threadId, afterPosition: 0, throughPosition: null }],
+      spans: [{ threadId, leafTurnId, afterPosition: 0, throughPosition: null }],
       inheritedSpans: [],
       owners: [ownerFor(thread)],
     };
@@ -147,7 +153,12 @@ export async function resolveTranscriptSpans(
 
   const nextVisiting = new Set(visiting);
   nextVisiting.add(threadId);
-  const sourceResolution = await resolveTranscriptSpans(deps, source, nextVisiting);
+  const sourceResolution = await resolveTranscriptSpans(
+    deps,
+    source,
+    nextVisiting,
+    originTurnId as TurnId,
+  );
   const cutoffIsEffective = sourceResolution.spans.some(
     (span) =>
       span.threadId === cutoff.threadId &&
@@ -160,7 +171,10 @@ export async function resolveTranscriptSpans(
 
   const inheritedSpans = clippedSpans(sourceResolution.spans, cutoff.position);
   return {
-    spans: [...inheritedSpans, { threadId, afterPosition: cutoff.position, throughPosition: null }],
+    spans: [
+      ...inheritedSpans,
+      { threadId, leafTurnId, afterPosition: cutoff.position, throughPosition: null },
+    ],
     inheritedSpans,
     owners: [...sourceResolution.owners, ownerFor(thread)],
   };
@@ -432,6 +446,9 @@ export async function readTranscriptPageForProjection(
     const firstUnsettled =
       range === "inherited" ? null : await repos.turns.findFirstUnsettledTranscriptTurn(spans);
     if (cursor && firstUnsettled && cursor.a.position >= firstUnsettled.position) {
+      throw new InvalidTranscriptCursorError();
+    }
+    if (cursor && !(await repos.turns.hasTranscriptPosition(spans, cursor.a.position))) {
       throw new InvalidTranscriptCursorError();
     }
     const anchor =

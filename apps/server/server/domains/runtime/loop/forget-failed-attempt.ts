@@ -1,8 +1,12 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/threads";
 import { deliveriesUnder, replyDrawsNothing } from "@meridian/thread-client/view";
-import { type BlockRepository, toClientSafeBlock } from "../../threads/index.js";
-import { turnGraph } from "../../threads/ports/turn-graph.js";
+import {
+  type BlockRepository,
+  loadLocalActivePath,
+  toClientSafeBlock,
+} from "../../threads/index.js";
+import type { turnGraph } from "../../threads/ports/turn-graph.js";
 import { latestRowAt } from "./latest-row.js";
 
 export interface AppendedTurns {
@@ -126,7 +130,7 @@ export async function loadForgettingFacts(
   };
   if (!latest || !isFailedAttemptTurn(latest)) return none;
 
-  const graph = await turnGraph(deps.turns).listByThread(threadId);
+  const graph = await loadLocalActivePath(deps.turns, threadId, leaf);
   const byId = new Map(graph.map((turn) => [turn.id as string, turn]));
   const nextByPrev = new Map<string, Turn>();
   for (const turn of graph)

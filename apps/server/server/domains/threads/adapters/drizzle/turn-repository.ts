@@ -20,6 +20,11 @@ import type {
   UpdateTurnStatusInput,
 } from "../../ports/repositories.js";
 import { TURN_GRAPH, type TurnGraph } from "../../ports/turn-graph.js";
+import {
+  activeLineageCteBodySql,
+  isForgottenOnLineageSql,
+  liveLineageCteBodySql,
+} from "./active-lineage-sql.js";
 import { inConversationSql, notHandedBackSql } from "./handed-back.js";
 import { mapTurn } from "./mappers.js";
 import { createDrizzleTranscriptReader } from "./transcript-reader.js";
@@ -32,18 +37,20 @@ export function latestLocalRequesterTextSql(threadIds: readonly ThreadId[]) {
            block.model_text
       FROM ${schema.threads} AS listed
       JOIN LATERAL (
+        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = listed.active_leaf_turn_id`)},
+        ${liveLineageCteBodySql()}
         SELECT candidate.id
-          FROM ${schema.turns} AS candidate
+          FROM live_lineage AS candidate
          WHERE candidate.thread_id = listed.id
            AND candidate.role = 'user'
-           AND ${inConversationSql("candidate")}
+           AND NOT ${isForgottenOnLineageSql("candidate", "live_lineage")}
            AND CASE
                  WHEN listed.kind = 'subagent'
                    THEN candidate.origin = 'system'
                     AND candidate.metadata->>'kind' = 'inbox_message'
                  ELSE candidate.origin = 'writer'
                END
-         ORDER BY candidate.position DESC
+         ORDER BY candidate.depth ASC
          LIMIT 1
       ) AS request ON TRUE
       JOIN ${schema.turnBlocks} AS block
@@ -137,6 +144,20 @@ export function createDrizzleTurnRepository(
         .orderBy(desc(schema.turns.position))
         .limit(1);
       return row ? mapTurn(row) : null;
+    },
+    async listAncestors(leafTurnId) {
+      const idResult = await active().execute(sql`
+        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${leafTurnId}::uuid`)}
+        SELECT id FROM active_lineage ORDER BY position ASC
+      `);
+      const ids = Array.from(idResult as unknown as Iterable<{ id: string }>).map((row) => row.id);
+      if (ids.length === 0) return [];
+      const rows = await active()
+        .select()
+        .from(schema.turns)
+        .where(inArray(schema.turns.id, ids))
+        .orderBy(asc(schema.turns.position));
+      return rows.map(mapTurn);
     },
   };
   return {

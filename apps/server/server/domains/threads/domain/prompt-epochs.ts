@@ -5,17 +5,14 @@ import type { PromptBake, Thread, Turn } from "@meridian/contracts/threads";
 import type { Tool } from "@meridian-flow/runtime/gateway";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { orderTurnsByPosition } from "../order-turns.js";
-import type {
-  PromptBakeRepository,
-  ThreadRepository,
-  TurnRepository,
-} from "../ports/repositories.js";
+import type { PromptBakeRepository, ThreadRepository } from "../ports/repositories.js";
+import { loadLocalActivePath, walkLocalAncestors } from "./active-lineage.js";
 import { loadThreadConversationTurns } from "./thread-conversation-context.js";
 import { ToolUpdatesMetadataCodec } from "./turn-metadata.js";
 
 export interface PromptEpochReader {
   threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
-  turns: Pick<TurnRepository, "listByThread">;
+  turns: Parameters<typeof loadLocalActivePath>[0];
   promptBakes: Pick<PromptBakeRepository, "findById">;
 }
 
@@ -41,13 +38,12 @@ export function bakeIdAt(
   turnId: string,
   initialBakeId: string | null,
 ): string | null {
-  const turns = [...localTurns].sort((left, right) => left.position - right.position);
-  const cutoffIndex = turns.findIndex((turn) => turn.id === turnId);
-  if (cutoffIndex < 0) {
-    throw new PromptBakeTurnNotFoundError(turnId, turns[0]?.threadId ?? "unknown");
+  const byId = new Map(localTurns.map((turn) => [turn.id as string, turn]));
+  if (!byId.has(turnId)) {
+    throw new PromptBakeTurnNotFoundError(turnId, localTurns[0]?.threadId ?? "unknown");
   }
-
-  const boundary = [...turns.slice(0, cutoffIndex + 1)]
+  const ancestors = walkLocalAncestors(byId, turnId as TurnId);
+  const boundary = [...ancestors]
     .reverse()
     .find((turn) => turn.status === "complete" && turn.promptBakeId != null);
   return boundary?.promptBakeId ?? initialBakeId;
@@ -60,7 +56,9 @@ export async function bakeAt(
 ): Promise<PromptBake | null> {
   const owner = await deps.threads.findByIdIncludingDeleted(turn.threadId as ThreadId);
   if (!owner) throw new Error(`Prompt bake owner thread not found: ${turn.threadId}`);
-  const localTurns = knownLocalTurns ?? (await deps.turns.listByThread(owner.id as ThreadId));
+  const localTurns =
+    knownLocalTurns ??
+    (await loadLocalActivePath(deps.turns, owner.id as ThreadId, turn.id as TurnId));
   const bakeId = bakeIdAt(localTurns, turn.id, owner.initialPromptBakeId ?? null);
   return bakeById(deps, bakeId);
 }
@@ -84,10 +82,12 @@ export function bakeIdInEffect(
 
 export async function bakeInEffect(
   deps: PromptEpochReader,
-  thread: Pick<Thread, "id" | "initialPromptBakeId">,
+  thread: Pick<Thread, "id" | "initialPromptBakeId" | "activeLeafTurnId">,
   knownLocalTurns?: readonly Turn[],
 ): Promise<PromptBake | null> {
-  const localTurns = knownLocalTurns ?? (await deps.turns.listByThread(thread.id as ThreadId));
+  const localTurns =
+    knownLocalTurns ??
+    (await loadLocalActivePath(deps.turns, thread.id as ThreadId, thread.activeLeafTurnId ?? null));
   return bakeById(deps, bakeIdInEffect(thread, localTurns));
 }
 
