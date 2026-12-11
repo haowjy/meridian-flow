@@ -22,12 +22,18 @@ const listeners = new Set<() => void>();
 
 export function ensureLowlightCommon(): Promise<void> {
   if (commonLoaded) return Promise.resolve();
-  commonPromise ??= import("./lowlight-common").then(({ common }) => {
-    lowlight.register(common);
-    commonLoaded = true;
-    for (const listener of [...listeners]) listener();
-    listeners.clear();
-  });
+  commonPromise ??= import("./lowlight-common").then(
+    ({ common }) => {
+      lowlight.register(common);
+      commonLoaded = true;
+      for (const listener of [...listeners]) listener();
+      listeners.clear();
+    },
+    (error) => {
+      commonPromise = null;
+      throw error;
+    },
+  );
   return commonPromise;
 }
 
@@ -140,7 +146,7 @@ export function createLowlightOnDemandExtension(
             const maybeLoad = (doc: PMNode) => {
               if (commonLoaded || !docHasCodeBlock(doc)) return;
               listeners.add(onLoaded);
-              void ensureLowlightCommon();
+              void ensureLowlightCommon().catch(() => {});
             };
             maybeLoad(view.state.doc);
             return {

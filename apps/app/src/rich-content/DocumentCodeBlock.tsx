@@ -76,9 +76,12 @@ function CodeBlock({ node, throttle = false }: { node: PMNode; throttle?: boolea
   useEffect(() => {
     if (grammarsReady) return;
     let active = true;
-    void ensureLowlightCommon().then(() => {
-      if (active) setGrammarsReady(true);
-    });
+    void ensureLowlightCommon().then(
+      () => {
+        if (active) setGrammarsReady(true);
+      },
+      () => {},
+    );
     return () => {
       active = false;
     };

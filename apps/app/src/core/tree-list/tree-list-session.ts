@@ -23,10 +23,16 @@ let treeRuntimePromise: Promise<TreeListRuntime> | null = null;
 
 function loadTreeListRuntime(): Promise<TreeListRuntime> {
   if (cachedTreeRuntime) return Promise.resolve(cachedTreeRuntime);
-  treeRuntimePromise ??= import("./tree-list-runtime").then((m) => {
-    cachedTreeRuntime = m.treeListRuntime;
-    return m.treeListRuntime;
-  });
+  treeRuntimePromise ??= import("./tree-list-runtime").then(
+    (m) => {
+      cachedTreeRuntime = m.treeListRuntime;
+      return m.treeListRuntime;
+    },
+    (error) => {
+      treeRuntimePromise = null;
+      throw error;
+    },
+  );
   return treeRuntimePromise;
 }
 

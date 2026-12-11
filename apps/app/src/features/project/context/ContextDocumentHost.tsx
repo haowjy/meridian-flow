@@ -1,10 +1,11 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { LazyChunkBoundary, retryableLazy } from "@/components/app/LazyChunkBoundary";
 import { PaintCapture } from "@/components/app/PaintHold";
 import { Button } from "@/components/ui/button";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
@@ -13,14 +14,16 @@ import { definitionTargetOf } from "@/features/agents/definition/definition-targ
 import type { EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
 
-const LazyEditorView = lazy(() =>
+const editorViewLazy = retryableLazy(() =>
   import("@/features/editor/EditorView").then((m) => ({ default: m.EditorView })),
 );
-const LazyDefinitionEditorView = lazy(() =>
+const definitionEditorViewLazy = retryableLazy(() =>
   import("@/features/agents/definition/DefinitionDocumentHost").then((m) => ({
     default: m.DefinitionEditorView,
   })),
 );
+const LazyEditorView = editorViewLazy.Component;
+const LazyDefinitionEditorView = definitionEditorViewLazy.Component;
 
 import { useHostDocumentPaint } from "../DocumentReview";
 import { DESKTOP_DOCUMENT_PRESENTATION, type DocumentPresentation } from "./document-presentation";
@@ -132,18 +135,38 @@ export function ContextDocumentHost({
                   readOnly={readOnly}
                 />
               ) : null}
-              <Suspense fallback={<DelayedContentSkeleton className="absolute inset-0" />}>
-                {definition ? (
-                  <LazyDefinitionEditorView
-                    key={document.documentId}
-                    projectId={projectId}
-                    target={definition}
-                    editorProps={editorViewProps}
-                  />
-                ) : (
-                  <LazyEditorView {...editorViewProps} />
+              <LazyChunkBoundary
+                onReset={() => {
+                  editorViewLazy.reset();
+                  definitionEditorViewLazy.reset();
+                }}
+                fallback={(retryChunk) => (
+                  <div className="grid h-full place-items-center">
+                    <MainSurface joined={inMain && active} className="space-y-3 text-center">
+                      <InlineErrorRow
+                        message={<Trans>Couldn't open this document.</Trans>}
+                        className="justify-center p-0"
+                      />
+                      <Button type="button" size="sm" variant="secondary" onClick={retryChunk}>
+                        <Trans>Retry</Trans>
+                      </Button>
+                    </MainSurface>
+                  </div>
                 )}
-              </Suspense>
+              >
+                <Suspense fallback={<DelayedContentSkeleton className="absolute inset-0" />}>
+                  {definition ? (
+                    <LazyDefinitionEditorView
+                      key={document.documentId}
+                      projectId={projectId}
+                      target={definition}
+                      editorProps={editorViewProps}
+                    />
+                  ) : (
+                    <LazyEditorView {...editorViewProps} />
+                  )}
+                </Suspense>
+              </LazyChunkBoundary>
             </>
           )}
         </div>

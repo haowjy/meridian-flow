@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { createFileRoute, Outlet, redirect, useSearch } from "@tanstack/react-router";
 import { getAuth } from "@workos/authkit-tanstack-react-start";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
@@ -14,6 +15,8 @@ import { AppQueryProvider } from "@/client/query/AppQueryProvider";
 import { useMcpConnectionsAtOpen } from "@/client/query/useMcpConnections";
 import { bindAccountRecents } from "@/client/recents";
 import { FailureToaster } from "@/components/app/failure-toast";
+import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { LazyChunkBoundary, retryableLazy } from "@/components/app/LazyChunkBoundary";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import { deleteStaleYjsCopies } from "@/core/stale-yjs-copies";
 import { useSettingsNavigation } from "@/features/account/settings-navigation";
@@ -38,9 +41,10 @@ if (typeof indexedDB !== "undefined") void deleteStaleYjsCopies(indexedDB);
 // so the entire feature (and its lazy chunk) is dead-code-eliminated from
 // production builds. Off by default in dev; toggle with ?debug=1 / ⌘⌃D, then
 // Alt+click any turn/block to inspect its record. See features/debug.
-const LazySettingsDialog = lazy(() =>
+const settingsDialogLazy = retryableLazy(() =>
   import("@/features/account/SettingsDialog").then((m) => ({ default: m.SettingsDialog })),
 );
+const LazySettingsDialog = settingsDialogLazy.Component;
 
 const DebugOverlay =
   import.meta.env.DEV || import.meta.env.VITE_DEBUG_OVERLAY === "1"
@@ -158,8 +162,27 @@ function SettingsDialogHost() {
 
   if (!section) return null;
   return (
-    <Suspense fallback={null}>
-      <LazySettingsDialog />
-    </Suspense>
+    <LazyChunkBoundary
+      onReset={settingsDialogLazy.reset}
+      fallback={(retry) => (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 grid place-items-center bg-background/60 p-4"
+        >
+          <div className="w-full max-w-sm rounded-lg border border-border bg-card p-3 shadow-lg">
+            <InlineErrorRow
+              message={<Trans>Couldn't open Settings.</Trans>}
+              onRetry={retry}
+              onDismiss={close}
+            />
+          </div>
+        </div>
+      )}
+    >
+      <Suspense fallback={null}>
+        <LazySettingsDialog />
+      </Suspense>
+    </LazyChunkBoundary>
   );
 }

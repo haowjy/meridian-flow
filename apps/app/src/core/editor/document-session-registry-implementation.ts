@@ -25,10 +25,16 @@ let runtimePromise: Promise<DocumentSessionRuntime> | null = null;
 
 function loadDocumentSessionRuntime(): Promise<DocumentSessionRuntime> {
   if (cachedRuntime) return Promise.resolve(cachedRuntime);
-  runtimePromise ??= import("./document-session-runtime").then((m) => {
-    cachedRuntime = m.documentSessionRuntime;
-    return m.documentSessionRuntime;
-  });
+  runtimePromise ??= import("./document-session-runtime").then(
+    (m) => {
+      cachedRuntime = m.documentSessionRuntime;
+      return m.documentSessionRuntime;
+    },
+    (error) => {
+      runtimePromise = null;
+      throw error;
+    },
+  );
   return runtimePromise;
 }
 
