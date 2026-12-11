@@ -20,8 +20,6 @@ export type ReferenceNodeInput =
       documentId: Extract<ReferenceOccurrence, { kind: "document" }>["documentId"];
       uri: string;
       label: string;
-      imageCapable?: boolean;
-      uploadIntakeId?: string | null;
     }
   | {
       kind: "folder";
@@ -36,8 +34,6 @@ export type ParsedReferenceNode =
       documentId: Extract<ReferenceOccurrence, { kind: "document" }>["documentId"];
       uri: string;
       label: string;
-      imageCapable: boolean;
-      uploadIntakeId: string | null;
     }
   | {
       kind: "folder";
@@ -66,8 +62,6 @@ export type MessageReferenceAttrs = {
   ref: string | null;
   title: string | null;
   label: string;
-  imageCapable?: boolean;
-  uploadIntakeId?: string | null;
 };
 
 export type MessageSkillNode = {

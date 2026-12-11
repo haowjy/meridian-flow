@@ -102,9 +102,9 @@ function paragraphsOf(
       const hasImage =
         next?.type === "image" && next.documentId === block.documentId && next.uri === block.uri;
       if (hasImage) index += 1;
-      inline(chip(block, resolve, spelledLabel(block.text), hasImage) ?? textOf(block.text));
+      inline(chip(block, resolve, spelledLabel(block.text)) ?? textOf(block.text));
     } else {
-      inline(chip(block, resolve, uriName(block.uri), true) ?? textOf(block.uri));
+      inline(chip(block, resolve, uriName(block.uri)) ?? textOf(block.uri));
     }
   }
   return paragraphs.map((content) =>
@@ -118,7 +118,6 @@ function chip(
   target: { documentId: string; uri: string },
   resolve: ResolveReference,
   label: string,
-  hasImage: boolean,
 ): MessageInlineNode | null {
   if (!parseRequestId(target.documentId)) return null;
   if (!resolve(target)) return null;
@@ -127,8 +126,6 @@ function chip(
     documentId: target.documentId,
     uri: target.uri,
     label,
-    imageCapable: hasImage,
-    uploadIntakeId: null,
   });
 }
 

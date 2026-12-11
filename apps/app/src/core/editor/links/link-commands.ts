@@ -185,7 +185,6 @@ export type LinkCommit = {
   text: string;
   href: string;
   ref?: DocumentRef | FolderRef;
-  imageCapable?: boolean;
 };
 
 export type LinkCommitResult = "applied" | "removed" | "invalid" | "refused";
@@ -331,42 +330,15 @@ export function commitLinkDraft(
       const { state } = editor;
       const refType = state.schema.nodes.reference;
       if (!refType) return false;
-      const composerSchema = Boolean(refType.spec.attrs && "uploadIntakeId" in refType.spec.attrs);
-      const parsedRef = parseLinkRef(attrs.ref);
-      const hasResolvedRef = parsedRef?.kind === "doc" || parsedRef?.kind === "folder";
       const linkType = state.schema.marks.link;
       const tr = state.tr;
-      if (composerSchema && !hasResolvedRef) {
-        const plain = formatMarkdownLink(label, attrs.href);
-        const marks = sharedInlineMarks(state, range.from, range.to).filter(
-          (mark) => mark.type !== linkType,
-        );
-        tr.replaceWith(range.from, range.to, state.schema.text(plain, marks));
-        tr.setSelection(TextSelection.create(tr.doc, range.from + plain.length));
-        editor.view.dispatch(tr);
-        editor.commands.focus();
-        return true;
-      }
       if (draft.existing && draft.identity && isReferenceNode(draft.identity)) {
-        const sameTarget =
-          attrs.ref === draft.identity.attrs.ref && attrs.href === draft.identity.attrs.href;
-        const composerAttrs = composerSchema
-          ? {
-              uploadIntakeId: sameTarget ? draft.identity.attrs.uploadIntakeId : null,
-              imageCapable: sameTarget
-                ? Boolean(draft.identity.attrs.imageCapable)
-                : Boolean(commit.imageCapable),
-            }
-          : {};
-        tr.setNodeMarkup(range.from, undefined, { ...attrs, ...composerAttrs, label });
+        tr.setNodeMarkup(range.from, undefined, { ...attrs, label });
       } else {
         const marks = sharedInlineMarks(state, range.from, range.to).filter(
           (mark) => mark.type !== linkType,
         );
-        const composerAttrs = composerSchema
-          ? { imageCapable: Boolean(commit.imageCapable), uploadIntakeId: null }
-          : {};
-        const node = refType.create({ ...attrs, ...composerAttrs, label }, null, marks);
+        const node = refType.create({ ...attrs, label }, null, marks);
         tr.replaceWith(range.from, range.to, node);
         const afterPos = range.from + node.nodeSize;
         if (draft.needsText) {

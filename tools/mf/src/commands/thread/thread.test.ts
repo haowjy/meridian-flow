@@ -163,7 +163,6 @@ describe("thread send", () => {
             documentId: "image-id",
             uri: "kb/cover.png",
           },
-          { type: "image", documentId: "image-id", uri: "kb/cover.png" },
         ],
       },
     ]);

@@ -298,7 +298,6 @@ export type CreateProseCoreOptions = {
   documentNode?: typeof ProseDocument;
   localHistory?: boolean;
   plainCodeBlock?: boolean;
-  referenceExtension?: typeof MeridianReference;
   atReferences?: AtReferenceExtensionOptions;
   landing?: {
     entries?: DropDoor;
@@ -311,7 +310,6 @@ export function createProseCoreExtensions({
   documentNode = ProseDocument,
   localHistory = false,
   plainCodeBlock = false,
-  referenceExtension = MeridianReference,
   atReferences,
   landing,
 }: CreateProseCoreOptions = {}): Extensions {
@@ -325,7 +323,7 @@ export function createProseCoreExtensions({
     MeridianEm,
     MeridianCode,
     MeridianLink,
-    referenceExtension,
+    MeridianReference,
     NestingExtension,
     MeridianHardBreak,
     MeridianHorizontalRule,
@@ -343,19 +341,18 @@ export function createProseCoreExtensions({
     AutoPairExtension,
     SelectionHighlightExtension,
     MarkdownClipboardExtension,
+    ...(landing?.files ? [FileDropExtension] : []),
     ...(landing ? [LandingExtension.configure(landing)] : []),
   ];
 }
 
 export type CreateComposerExtensionsOptions = {
-  referenceExtension?: typeof MeridianReference;
   atReferences?: AtReferenceExtensionOptions;
   landing?: CreateProseCoreOptions["landing"];
   extraExtensions?: Extensions;
 };
 
 export function createComposerEditorExtensions({
-  referenceExtension = MeridianReference,
   atReferences,
   landing,
   extraExtensions = [],
@@ -365,7 +362,6 @@ export function createComposerEditorExtensions({
       documentNode: ComposerDocument,
       localHistory: true,
       plainCodeBlock: true,
-      referenceExtension,
       atReferences,
       landing,
     }),
@@ -462,7 +458,6 @@ export function createStandaloneEditorExtensions({
     ImageIngressExtension.configure({
       expectStatusCheck: Boolean(assetRenderContext?.projectId),
     }),
-    FileDropExtension,
     ...EDITOR_CHROME_EXTENSIONS,
   ];
 }

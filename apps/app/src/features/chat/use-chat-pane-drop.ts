@@ -11,7 +11,7 @@ import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { entryDragOf } from "@/features/project/context/entry-drag/drag-session";
 import type { DragEntry } from "@/features/project/context/entry-drag/entry";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
-import type { ComposerHandle, DroppedEntry } from "./composer";
+import type { ComposerHandle } from "./composer";
 
 export type DroppedEntrySummary = {
   kind: "document" | "folder" | "asset" | "mixed";
@@ -54,26 +54,6 @@ function sameIntent(a: ChatPaneDropIntent | null, b: ChatPaneDropIntent | null):
     a.summary.kind === b.summary.kind &&
     a.summary.count === b.summary.count
   );
-}
-
-// DataTransfer is emptied after the drop handler returns; read it synchronously
-function droppedEntries(transfer: DataTransfer): DroppedEntry[] {
-  const entries: DroppedEntry[] = [];
-  for (const item of Array.from(transfer.items)) {
-    if (item.kind !== "file") continue;
-    const entry = item.webkitGetAsEntry?.();
-    if (entry?.isDirectory) entries.push({ kind: "folder", name: entry.name });
-    else {
-      const file = item.getAsFile();
-      if (file) entries.push({ kind: "file", file });
-    }
-  }
-  if (entries.length === 0 && transfer.files.length > 0) {
-    for (const file of Array.from(transfer.files)) {
-      entries.push({ kind: "file", file });
-    }
-  }
-  return entries;
 }
 
 function insideComposerEditor(event: DragEvent): boolean {
@@ -120,17 +100,17 @@ export function useChatPaneDrop({
 
   const resolveIntent = useCallback((event: DragEvent): ChatPaneDropIntent | null => {
     if (!latest.current.active) return null;
-    const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
-    // ProseMirror calls preventDefault() on dragover over contenteditable, so handle
-    // desktop files before checking defaultPrevented — ChatSurface owns file drops everywhere.
-    if (payloadKind === "files") return { kind: "files" };
     if (event.defaultPrevented) return null;
-    if (payloadKind !== "entries" && payloadKind !== "skill") return null;
+    const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
+    if (payloadKind !== "files" && payloadKind !== "entries" && payloadKind !== "skill") {
+      return null;
+    }
     // Let the composer editor's LandingExtension handle precise inline drop placement
     // when the pointer is directly over the editor.
     if (insideComposerEditor(event)) return null;
     const composer = latest.current.composerRef.current;
     if (!composer || !composer.dropAtCaret(event.nativeEvent, "drag")) return null;
+    if (payloadKind === "files") return { kind: "files" };
     if (payloadKind === "skill") return { kind: "skill" };
     const drag = entryDragOf(event);
     const summary = drag ? summarizeEntries(drag.entries) : null;
@@ -165,15 +145,9 @@ export function useChatPaneDrop({
       onDrop(event) {
         end();
         if (!latest.current.active) return;
-        const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
-        if (payloadKind === "files") {
-          event.preventDefault();
-          const entries = droppedEntries(event.dataTransfer);
-          if (entries.length > 0) latest.current.composerRef.current?.attachFiles(entries);
-          return;
-        }
         if (event.defaultPrevented) return;
-        if (payloadKind !== "entries" && payloadKind !== "skill") return;
+        const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
+        if (payloadKind !== "files" && payloadKind !== "entries" && payloadKind !== "skill") return;
         if (insideComposerEditor(event)) return;
         if (latest.current.composerRef.current?.dropAtCaret(event.nativeEvent, "drop")) {
           event.preventDefault();

@@ -1,21 +1,12 @@
-import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
-import { readSegment } from "@meridian/contracts/protocol";
+import { parseLinkRef } from "@meridian/contracts";
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 
-function defaultLabelFromHref(href: string): string | null {
-  const resolved = resolveDocumentHref(href, null);
-  if (!resolved) return null;
-  const parsed = parseToolAddress(resolved.uri);
-  const segment = (parsed?.path ?? resolved.uri).split("/").filter(Boolean).at(-1) ?? "";
-  return segment ? readSegment(segment).name || segment : null;
-}
-
 /**
- * Respells `reference` atoms as their documents or folders are renamed or moved.
- * Missing references stay in the draft so the writer's text never disappears silently.
+ * Updates `reference` pill labels when their documents or folders are renamed
+ * (only when the label still matches the previous default name). Server admission
+ * re-addresses references by ID, so `href` is never rewritten here.
  */
 export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrowserCatalog | null) {
   useEffect(() => {
@@ -26,7 +17,6 @@ export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrows
       const transaction = editor.state.tr;
       editor.state.doc.descendants((node, pos) => {
         if (node.type.name !== "reference") return;
-        if (node.attrs.uploadIntakeId) return;
         const rawRef = typeof node.attrs.ref === "string" ? node.attrs.ref : "";
         const parsedRef = parseLinkRef(rawRef);
         if (!parsedRef || parsedRef.kind === "ahead") return;
@@ -37,20 +27,14 @@ export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrows
         );
         if (!row) return;
         const target = row.action.reference;
-        const nextHref = storedHref({ kind: target.kind, uri: target.uri }, "");
-        const currentHref = String(node.attrs.href ?? "");
         const currentLabel = String(node.attrs.label ?? "");
         const previousLabel = knownLabels.get(rawRef);
         knownLabels.set(rawRef, target.label);
-        const matchesPrevious =
-          previousLabel !== undefined
-            ? currentLabel === previousLabel
-            : nextHref !== currentHref && currentLabel === defaultLabelFromHref(currentHref);
+        const matchesPrevious = previousLabel !== undefined && currentLabel === previousLabel;
         const nextLabel = !currentLabel || matchesPrevious ? target.label : currentLabel;
-        if (nextHref === currentHref && nextLabel === currentLabel) return;
+        if (nextLabel === currentLabel) return;
         transaction.setNodeMarkup(transaction.mapping.map(pos), undefined, {
           ...node.attrs,
-          href: nextHref,
           label: nextLabel,
         });
       });

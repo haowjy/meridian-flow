@@ -1,3 +1,4 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
 import {
   type NestedNode,
@@ -111,16 +112,15 @@ export function serializeMessageDoc(
         references.set(key, { kind: "folder", folderId: value.folderId, uri: value.uri });
         return;
       }
-      if (value.imageCapable)
-        blocks.push({ type: "image", documentId: value.documentId, uri: value.uri });
       const key = `document:${value.documentId}\0${value.uri}`;
-      const proposed: SubmittedReference = value.uploadIntakeId
+      const isUpload = parseToolAddress(value.uri)?.mount.kind === "uploads";
+      const proposed: SubmittedReference = isUpload
         ? {
             kind: "document",
             documentId: value.documentId,
             uri: value.uri,
             purpose: "upload",
-            intakeId: value.uploadIntakeId,
+            intakeId: value.documentId,
           }
         : {
             kind: "document",

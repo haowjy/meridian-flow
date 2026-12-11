@@ -38,16 +38,11 @@ function decrement(url: string): void {
   }
 }
 
-export function registerLocalUploadPreview(intakeId: string, file: File): string | null {
+export function registerLocalUploadPreview(documentId: string, file: File): string | null {
   if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") return null;
   const url = URL.createObjectURL(file);
-  setEntry(intakeId, url);
+  setEntry(documentId, url);
   return url;
-}
-
-export function promoteLocalUploadPreview(intakeId: string, documentId: string): void {
-  const url = localPreviews.get(intakeId);
-  if (url) setEntry(documentId, url);
 }
 
 export function getLocalUploadPreview(id: string): string | null {

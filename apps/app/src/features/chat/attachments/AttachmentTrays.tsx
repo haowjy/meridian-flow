@@ -63,7 +63,7 @@ export function ComposerAttachmentTray({
 }: {
   editor: Editor | null;
   projectId: string | null;
-  onOpen?: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
+  onOpen?: (item: AttachmentTileItem) => void;
 }) {
   const items = useComposerAttachments(editor);
   if (items.length === 0) return null;
@@ -93,7 +93,7 @@ export function SentAttachmentTray({
 }: {
   projectId: string | null;
   references: readonly WriterReferenceOccurrence[];
-  onOpen: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
+  onOpen: (item: AttachmentTileItem) => void;
 }) {
   const items = useMemo(() => deriveSentAttachments(references), [references]);
   if (items.length === 0) return null;

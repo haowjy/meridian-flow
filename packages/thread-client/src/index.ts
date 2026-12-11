@@ -12,7 +12,6 @@ export {
   type ResolveReference,
 } from "./message/hand-back";
 export {
-  imageCapable,
   parseReferenceNodeAttrs,
   referenceNode,
   referenceNodeAttrs,

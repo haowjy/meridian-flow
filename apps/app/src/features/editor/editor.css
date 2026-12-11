@@ -454,11 +454,6 @@
   background: var(--color-comment-bg-active);
 }
 
-/* Omit inline icons inside prose reference pills so sentences read smoothly; kind icons remain in the References panel, hover preview, and picker. */
-.meridian-editor .ProseMirror [data-link-chip]::before {
-  display: none;
-}
-
 /* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
   display: inline;

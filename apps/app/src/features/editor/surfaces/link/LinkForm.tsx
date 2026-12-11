@@ -3,7 +3,6 @@ import { documentRef, folderRef, storedHref } from "@meridian/contracts";
 import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import { sourceAddress } from "@meridian/contracts/protocol";
-import { imageCapable } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import {
   AlignLeft,
@@ -378,7 +377,6 @@ function UnifiedLinkPicker({
       text: string;
       href: string;
       ref?: ReturnType<typeof documentRef> | ReturnType<typeof folderRef>;
-      imageCapable?: boolean;
     },
     afterCommit?: () => void,
   ): boolean => {
@@ -403,14 +401,12 @@ function UnifiedLinkPicker({
     targetKind: "document" | "folder",
     fallbackLabel: string,
     afterCommit?: () => void,
-    isImageCapable?: boolean,
   ) => {
     applyCommit(
       {
         text: text.trim() || fallbackLabel,
         href: storedHref({ kind: targetKind, uri }, ""),
         ref,
-        imageCapable: isImageCapable,
       },
       afterCommit,
     );
@@ -424,8 +420,6 @@ function UnifiedLinkPicker({
         row.action.reference.uri,
         "document",
         fallbackLabel,
-        undefined,
-        row.fileKind === "asset" && imageCapable(row.action.reference.fileType),
       );
     } else {
       commitInternal(

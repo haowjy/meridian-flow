@@ -15,14 +15,15 @@ is the authoring boundary; admission and server authority live outside it. The
 model itself is [`client/chat-submissions/composer-document.ts`](../../../client/chat-submissions/composer-document.ts), beside the
 submission journal that persists it.
 
-- `useComposerEditor` is shared with comment boxes, which store Markdown: it holds no chat
+- `useComposerEditor` is a profile of `core/editor`'s shared prose core (`createComposerEditorExtensions`)
+  and is shared with comment boxes, which store Markdown: it holds no chat
   policy. Uploads, skills and commands stay in the chat shell.
 - A reference is a standard Markdown link to a canonical URI. Rich HTML on the
   clipboard keeps identity but is untrusted: admission, not clipboard metadata,
   authorizes access.
-- A composer pill always carries a `doc:` or `folder:` id, and `serializeMessageDoc`
-  is the only mapping from pill to message. `imageCapable` is set once when a pill
-  gets its target and never rewritten by live respelling.
+- A composer pill is the shared `MeridianReference` node with no composer-only attributes,
+  and `serializeMessageDoc` is the only mapping from pill to message. Server admission
+  derives image parts for picture files and re-addresses references by ID.
 - Only registered command atoms execute; typed `/slug` prose never activates a
   skill. `compact`, `handoff` and `clear` are reserved slugs.
 - Usage waiting comes from the chat's `RunState`, never a client balance guess.

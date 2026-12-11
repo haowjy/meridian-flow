@@ -26,15 +26,14 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   chips silently; a missing target renders dashed in the composer and shows as unavailable
   in its chip's menu for the writer to change or remove. Confirmed uploads retain ownership;
   in-memory bytes don't persist.
-- A reference atom follows the project's list (`useLiveReferences`): a rename or move
-  anywhere respells its name and address at once, outside Undo, so the chip shows the
-  current name and admission, which drops a reference whose address is stale, admits it.
-  An atom that owns an upload keeps its intake's spelling.
-- An upload chip isn't part of the message, so Send (button and Enter) waits while one
-  sends and refuses while one has failed or stopped; the chip says to retry or remove it.
-  Unmounting discards the Composer's uploads: its holder dies with it and a restored draft
-  strips upload chips, so a landed file could never be shown. A finish already sent lands
-  unseen in the chat's uploads (the uploads `.context` limit).
+- A reference atom follows the project's list (`useLiveReferences`): a rename updates its
+  label when it still matches the previous default name, outside Undo. Server admission
+  re-addresses every reference by ID and derives image parts for admitted picture files,
+  so `href` is never rewritten by the client.
+- An upload is a `reference` atom from the moment it is reserved (`ref: "doc:<intakeId>"`,
+  tracked in `uploads` under that ID). Send never waits on uploads: it goes ahead while
+  uploads are in flight or have failed, and server admission drops what didn't arrive.
+  Unmounting discards the Composer's in-flight uploads: its holder dies with it.
 - Send records the exact structured fingerprint before clearing unchanged words.
   If local recording fails, the live draft stays and Send again is the retry.
 - Stop-and-send lives in the queue, not the composer.
@@ -46,13 +45,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   open. If focus is already inside `[data-composer]` when a question arrives,
   the takeover holds off and shows `askStrip` (`Answer`) above the visible
   composer so the writer's keys never drop and they don't race against a popup.
-- A context row drop resolves through the same live trees as `@` and
-  inserts the same `reference` atom. The shared editor drop extension
-  owns word snapping, spacing, one-step Undo, and the drop caret.
-- A desktop file dropped anywhere on the chat pane (`ChatSurface`, via
-  `useChatPaneDrop`) attaches through `attachFiles`, the paperclip's one door into
-  the chat's Uploads. A dropped folder is a failed chip: the intake takes files only.
-  An internal Flow entry (`MERIDIAN_ENTRIES_MIME`) or skill row (`MERIDIAN_SKILL_MIME`)
-  dropped on the chat pane outside the composer editor runs the composer's own landing
-  doors at the caret via `dropAtCaret`; over the composer editor, `LandingExtension`
-  handles inline caret placement directly (and document editors refuse skills).
+- Every drop (context entries, desktop files, skills) goes through the editor's
+  landing doors (`LandingExtension`). The composer uses the chip lane of `fileDropDoor`
+  with a chat `FileDropHost`; the paperclip calls the same `dropFiles` entry point.
+  A dropped folder shows a short refusal hint and inserts nothing. Drops on the chat pane
+  outside the composer editor (`useChatPaneDrop`) forward every payload through `dropAtCaret`;
+  over the composer editor, `LandingExtension` handles inline caret placement directly.

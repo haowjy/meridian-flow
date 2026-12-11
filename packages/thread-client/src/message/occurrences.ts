@@ -1,6 +1,5 @@
 import { resolveDocumentHref, spellDocumentHref, storedHref } from "@meridian/contracts";
 import type { ReferenceOccurrence, SkillOccurrence } from "@meridian/contracts/protocol";
-import { classifyFiletype } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
 import type {
   MessageReferenceAttrs,
@@ -10,11 +9,6 @@ import type {
   ReferenceNodeInput,
 } from "./types";
 
-export function imageCapable(fileType: string | null | undefined): boolean {
-  const classification = classifyFiletype(fileType);
-  return classification.kind === "binary" && classification.fileType === "image";
-}
-
 export function referenceNodeAttrs(reference: ReferenceNodeInput): MessageReferenceAttrs {
   return {
     href: storedHref({ kind: reference.kind, uri: reference.uri }, ""),
@@ -22,8 +16,6 @@ export function referenceNodeAttrs(reference: ReferenceNodeInput): MessageRefere
       reference.kind === "folder" ? `folder:${reference.folderId}` : `doc:${reference.documentId}`,
     title: null,
     label: reference.label,
-    imageCapable: reference.kind === "document" ? Boolean(reference.imageCapable) : false,
-    uploadIntakeId: reference.kind === "document" ? (reference.uploadIntakeId ?? null) : null,
   };
 }
 
@@ -53,17 +45,11 @@ export function parseReferenceNodeAttrs(
   if (rawRef.startsWith("doc:")) {
     const documentId = rawRef.slice("doc:".length);
     if (!documentId) return null;
-    const uploadIntakeId =
-      typeof attrs.uploadIntakeId === "string" && attrs.uploadIntakeId
-        ? attrs.uploadIntakeId
-        : null;
     return {
       kind: "document",
       documentId,
       uri: resolved.uri,
       label,
-      imageCapable: Boolean(attrs.imageCapable),
-      uploadIntakeId,
     };
   }
   return null;

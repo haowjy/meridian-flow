@@ -16,13 +16,11 @@ const resolve = chatReferenceResolver(scope);
 
 const uuid = (n: number) => `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
-const reference = (id: number, name: string, imageCapable: boolean): ReferenceNodeInput => ({
+const reference = (id: number, name: string): ReferenceNodeInput => ({
   kind: "document",
   documentId: uuid(id),
   uri: `.meridian/chats/c1/scratch/${name}` as never,
   label: `the [${name}]`,
-  imageCapable,
-  uploadIntakeId: null,
 });
 
 describe("hand-back composer content", () => {
@@ -32,8 +30,8 @@ describe("hand-back composer content", () => {
         text: "Rework this\nthen that",
         skills: [{ slug: "tighten", name: "Tighten", description: "Tighten prose" }],
         references: [
-          reference(1, "hero.png", true),
-          reference(2, "notes.md", false),
+          reference(1, "hero.png"),
+          reference(2, "notes.md"),
           {
             kind: "folder",
             folderId: uuid(3),
@@ -43,12 +41,10 @@ describe("hand-back composer content", () => {
         ],
       }),
     ).blocks;
-    expect(sent.some((block) => block.type === "image")).toBe(true);
     const returned = composerDocFromHandedBack([{ userTurnId: "m1", blocks: [...sent] }], resolve);
     expect(serializeMessageDoc(returned).blocks).toEqual(sent);
     const chips = JSON.stringify(returned).match(/"type":"reference"/g);
     expect(chips).toHaveLength(3);
-    expect(JSON.stringify(returned)).toContain('"imageCapable":true');
     expect(resolve({ documentId: "doc-m", uri: "manuscript/Chapter 1" as never })).toBe(true);
     const foreign: UserMessageBlock[] = [
       {
@@ -89,8 +85,7 @@ describe("hand-back composer content", () => {
       { type: "image", documentId: uuid(4), uri: ".meridian/chats/c1/scratch/sketch" as never },
     ];
     const kept = composerDocFromHandedBack([{ userTurnId: "s", blocks: plain }], resolve);
-    expect(serializeMessageDoc(kept).blocks).toEqual(plain);
-    expect(JSON.stringify(kept)).toContain('"imageCapable":true');
+    expect(serializeMessageDoc(kept).blocks).toEqual([plain[0]]);
 
     const bare: UserMessageBlock[] = [
       { type: "image", documentId: uuid(5), uri: ".meridian/chats/c1/scratch/x.png" as never },
@@ -98,7 +93,7 @@ describe("hand-back composer content", () => {
     const alone = serializeMessageDoc(
       composerDocFromHandedBack([{ userTurnId: "m", blocks: bare }], resolve),
     );
-    expect(alone.blocks.map((block) => block.type)).toEqual(["reference", "image"]);
+    expect(alone.blocks.map((block) => block.type)).toEqual(["reference"]);
   });
 
   it("keeps send order with one blank line between messages, above what was typed", () => {

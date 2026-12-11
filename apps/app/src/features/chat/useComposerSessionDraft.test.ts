@@ -63,16 +63,8 @@ describe("session composer drafts", () => {
         documentId: "01900000-0000-7000-8000-000000000001",
         uri: "manuscript/chapter.md",
         label: "chapter.md",
-        imageCapable: false,
-        uploadIntakeId: null,
       }),
     );
-    doc.content?.[0]?.content?.push({
-      type: "composerUpload",
-      attrs: {
-        upload: { intakeId: "pending", name: "pending.png" },
-      },
-    });
     const submitted = serializeComposerDraft(doc, 7);
     owner.updateDraft({ hasContent: true, snapshot: submitted.draft });
     expect(write).not.toHaveBeenCalled();

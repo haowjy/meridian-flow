@@ -1,8 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
-import { filetypeForPath } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
-import { imageCapable } from "@meridian/thread-client";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -22,11 +20,9 @@ import {
   type ComposerDraftChange,
   type ComposerDraftRevision,
   type ComposerDraftSnapshot,
-  ComposerReferenceNode,
   composerDocHasContent,
   composerReferenceContent,
   composerSelection,
-  isCatalogRowImageCapable,
   pickedRowReference,
   plainComposerDoc,
   restoreComposerSelection,
@@ -48,7 +44,6 @@ import {
 import { sanitizePastedHTML } from "@/core/editor/sanitize-paste";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
-import { isUploadUri } from "../attachments";
 import { type OpenComposerReference, useComposerLinkRuntime } from "./useComposerLinkRuntime";
 import { useLiveReferences } from "./useLiveReferences";
 
@@ -149,8 +144,8 @@ const composerPasteKey = new PluginKey("composerReferencePaste");
 
 /**
  * A composer pill always carries a `doc:` or `folder:` id. On paste, resolve
- * address-only and ahead links through the catalog, derive `imageCapable` once
- * from the catalog, and turn anything that can't be resolved into plain text.
+ * address-only and ahead links through the catalog, and turn anything that
+ * can't be resolved into plain text.
  */
 function normalizePastedComposerSlice(
   slice: Slice,
@@ -160,34 +155,12 @@ function normalizePastedComposerSlice(
   let changed = false;
   const mapNode = (node: PMNode): PMNode | null => {
     if (node.type.name === "reference") {
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      if (parsedRef?.kind === "doc" || parsedRef?.kind === "folder") return node;
+      changed = true;
       const href = String(node.attrs.href ?? "");
       const label = String(node.attrs.label ?? "");
-      const parsedRef = parseLinkRef(node.attrs.ref);
       const resolved = href ? resolveDocumentHref(href, null) : null;
-      if (parsedRef?.kind === "doc" || parsedRef?.kind === "folder") {
-        const row = catalog?.resolveReference(
-          parsedRef.kind === "doc"
-            ? { kind: "file", id: parsedRef.documentId }
-            : { kind: "folder", id: parsedRef.folderId },
-        );
-        const nextImageCapable = row
-          ? isCatalogRowImageCapable(row)
-          : resolved && isUploadUri(resolved.uri)
-            ? imageCapable(filetypeForPath(resolved.uri))
-            : Boolean(node.attrs.imageCapable);
-        if (
-          Boolean(node.attrs.imageCapable) === nextImageCapable &&
-          (node.attrs.uploadIntakeId ?? null) === null
-        )
-          return node;
-        changed = true;
-        return node.type.create(
-          { ...node.attrs, imageCapable: nextImageCapable, uploadIntakeId: null },
-          node.content,
-          node.marks,
-        );
-      }
-      changed = true;
       const row = resolved ? catalog?.resolveUri?.(resolved.uri) : null;
       if (row) {
         const target = row.action.reference;
@@ -198,8 +171,6 @@ function normalizePastedComposerSlice(
               target.kind === "folder" ? `folder:${target.folderId}` : `doc:${target.documentId}`,
             title: typeof node.attrs.title === "string" ? node.attrs.title : null,
             label: label || target.label,
-            imageCapable: isCatalogRowImageCapable(row),
-            uploadIntakeId: null,
           },
           null,
           node.marks,
@@ -237,6 +208,7 @@ type UseComposerEditorOptions = {
   autoFocus?: boolean | "start" | "end" | "all";
   editable?: boolean;
   extraExtensions?: readonly AnyExtension[];
+  filesDoor?: DropDoor;
   skillDoor?: DropDoor;
   handleDOMEvents?: EditorProps["handleDOMEvents"];
   onFocus?: () => void;
@@ -254,6 +226,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     autoFocus,
     editable = true,
     extraExtensions,
+    filesDoor,
     skillDoor,
     handleDOMEvents,
   } = options;
@@ -315,7 +288,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       },
     });
     return createComposerEditorExtensions({
-      referenceExtension: ComposerReferenceNode,
       atReferences: {
         catalog: () => {
           const catalog = referenceCatalogRef.current;
@@ -328,11 +300,12 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       },
       landing: {
         entries: entriesDoor,
+        files: filesDoor,
         skill: skillDoor,
       },
       extraExtensions: [ComposerPasteExtension, ...(extraExtensions ?? [])],
     });
-  }, [entriesDoor, extraExtensions, skillDoor]);
+  }, [entriesDoor, extraExtensions, filesDoor, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({
@@ -521,7 +494,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
 
   return {
     editor,
-    dropDoors: { entries: entriesDoor, skill: skillDoor },
+    dropDoors: { entries: entriesDoor, files: filesDoor, skill: skillDoor },
     editorEmpty,
     hasContent,
     readHasContent,

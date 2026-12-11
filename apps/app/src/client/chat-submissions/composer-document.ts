@@ -1,5 +1,5 @@
-import { t } from "@lingui/core/macro";
 import { classifyLinkTarget, isInternalLinkTarget, parseLinkRef } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   SubmittedReference,
   UploadIntakeResult,
@@ -7,7 +7,6 @@ import type {
 } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import {
-  imageCapable,
   type MessageSkill,
   parseReferenceNodeAttrs,
   type ReferenceNodeInput,
@@ -18,11 +17,8 @@ import type { Editor, JSONContent } from "@tiptap/core";
 import { getSchema, mergeAttributes, Node } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
-import { Transform } from "@tiptap/pm/transform";
 import type { AuthoritativeReference, ReferenceTerminalRow } from "@/core/completion";
 import { createComposerEditorExtensions } from "@/core/editor/config";
-import { MeridianReference } from "@/core/editor/extensions/meridian-extensions";
-import { type UploadState, uploads } from "@/core/uploads/upload-store";
 
 export type ComposerDraftRevision = number;
 export type ComposerSelection = Readonly<{ anchor: number; head: number }>;
@@ -51,28 +47,15 @@ export type ComposerSubmitEnvelope = Readonly<{
   activatedSkillSlugs: readonly string[];
 }>;
 
-export type ComposerPendingUploadAttrs = { intakeId: string; name: string; mimeType?: string };
 export type ComposerSkillAttrs = MessageSkill;
-
-export function isCatalogRowImageCapable(row: ReferenceTerminalRow): boolean {
-  return (
-    row.kind === "file" && row.fileKind === "asset" && imageCapable(row.action.reference.fileType)
-  );
-}
 
 /** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
 export function pickedRowReference(row: ReferenceTerminalRow): ReferenceNodeInput {
-  const reference = pickedReference(
-    row.action.reference,
-    row.kind === "file" ? row.fileKind : null,
-  );
+  const reference = pickedReference(row.action.reference);
   return row.kind === "file" && row.alias ? { ...reference, label: row.alias } : reference;
 }
 
-export function pickedReference(
-  reference: AuthoritativeReference,
-  fileKind: "document" | "asset" | null,
-): ReferenceNodeInput {
+export function pickedReference(reference: AuthoritativeReference): ReferenceNodeInput {
   if (reference.kind === "folder") {
     return {
       kind: "folder",
@@ -86,8 +69,6 @@ export function pickedReference(
     documentId: reference.documentId,
     uri: reference.uri,
     label: reference.label,
-    imageCapable: fileKind === "asset" && imageCapable(reference.fileType),
-    uploadIntakeId: null,
   };
 }
 
@@ -110,22 +91,6 @@ function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
     return null;
   return { slug: value.slug, name: value.name, description: value.description };
 }
-
-export const ComposerReferenceNode = MeridianReference.extend({
-  addAttributes() {
-    return {
-      ...this.parent?.(),
-      imageCapable: {
-        default: false,
-        rendered: false,
-      },
-      uploadIntakeId: {
-        default: null,
-        rendered: false,
-      },
-    };
-  },
-});
 
 export const ComposerSkillNode = Node.create({
   name: "composerSkill",
@@ -165,74 +130,6 @@ export const ComposerSkillNode = Node.create({
   },
 });
 
-function chipState(upload: ComposerPendingUploadAttrs): UploadState {
-  return (
-    uploads.read(upload.intakeId) ?? {
-      kind: "failed",
-      message: t`The upload was stopped.`,
-      retryable: false,
-    }
-  );
-}
-
-const retryable = (state: UploadState) => state.kind === "failed" && state.retryable;
-
-function chipAttributes(upload: ComposerPendingUploadAttrs, state: UploadState) {
-  const button = retryable(state);
-  return {
-    "data-composer-upload": state.kind === "failed" && !button ? "refused" : state.kind,
-    "data-intake-id": upload.intakeId,
-    "data-name": upload.name,
-    type: button ? "button" : undefined,
-    role: button ? undefined : "status",
-    contenteditable: "false",
-    "aria-label":
-      state.kind === "uploading"
-        ? t`Uploading ${upload.name}`
-        : button
-          ? t`Failed upload: ${upload.name}`
-          : undefined,
-  };
-}
-
-function chipText(upload: ComposerPendingUploadAttrs, state: UploadState): string {
-  if (state.kind !== "failed") return `${upload.name}…`;
-  const message = state.message.replace(/[.。]$/, "");
-  return state.retryable
-    ? t`${upload.name}: ${message}. Click to retry, or remove it to send.`
-    : t`${upload.name}: ${message}. Remove it to send.`;
-}
-
-export const ComposerUploadNode = Node.create({
-  name: "composerUpload",
-  group: "inline pill",
-  inline: true,
-  atom: true,
-  selectable: true,
-  draggable: true,
-  addAttributes: () => ({ upload: { default: null } }),
-  parseHTML: () => [
-    {
-      tag: "[data-composer-upload]",
-      getAttrs: (element) => {
-        const intakeId = element.getAttribute("data-intake-id");
-        return intakeId
-          ? { upload: { intakeId, name: element.getAttribute("data-name") ?? "" } }
-          : false;
-      },
-    },
-  ],
-  renderHTML: ({ node, HTMLAttributes }) => {
-    const upload = node.attrs.upload as ComposerPendingUploadAttrs;
-    const state = chipState(upload);
-    return [
-      retryable(state) ? "button" : "span",
-      mergeAttributes(HTMLAttributes, chipAttributes(upload, state)),
-      chipText(upload, state),
-    ];
-  },
-});
-
 export function composerReferenceContent(reference: ReferenceNodeInput): JSONContent {
   return referenceNode(reference);
 }
@@ -253,17 +150,20 @@ export function restoreComposerSelection(editor: Editor, selection: ComposerSele
   );
 }
 
+function isUploadUri(uri: string): boolean {
+  return parseToolAddress(uri)?.mount.kind === "uploads";
+}
+
 function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
   const ownedUploads: ComposerOwnedUpload[] = [];
   const seenIntakes = new Set<string>();
   const walk = (node: JSONContent) => {
     if (node.type === "reference") {
       const ref = parseReferenceNodeAttrs(node.attrs);
-      const intakeId = ref?.kind === "document" ? ref.uploadIntakeId : null;
-      if (ref?.kind === "document" && intakeId && !seenIntakes.has(intakeId)) {
-        seenIntakes.add(intakeId);
+      if (ref?.kind === "document" && isUploadUri(ref.uri) && !seenIntakes.has(ref.documentId)) {
+        seenIntakes.add(ref.documentId);
         ownedUploads.push({
-          intakeId,
+          intakeId: ref.documentId,
           documentId: ref.documentId,
           uri: ref.uri as UploadIntakeResult["uri"],
         });
@@ -309,11 +209,14 @@ export function serializeComposerDraft(
   const seenIntakes = new Set<string>();
   const message = serializeMessageDoc(doc, {
     onReference(reference) {
-      const intakeId = reference.kind === "document" ? reference.uploadIntakeId : null;
-      if (reference.kind === "document" && intakeId && !seenIntakes.has(intakeId)) {
-        seenIntakes.add(intakeId);
+      if (
+        reference.kind === "document" &&
+        isUploadUri(reference.uri) &&
+        !seenIntakes.has(reference.documentId)
+      ) {
+        seenIntakes.add(reference.documentId);
         ownedUploads.push({
-          intakeId,
+          intakeId: reference.documentId,
           documentId: reference.documentId,
           uri: reference.uri as UploadIntakeResult["uri"],
         });
@@ -351,8 +254,7 @@ let restorableDraftSchema: ReturnType<typeof getSchema> | null = null;
 function restorableSchema(): ReturnType<typeof getSchema> {
   restorableDraftSchema ??= getSchema(
     createComposerEditorExtensions({
-      referenceExtension: ComposerReferenceNode,
-      extraExtensions: [ComposerSkillNode, ComposerUploadNode],
+      extraExtensions: [ComposerSkillNode],
     }),
   );
   return restorableDraftSchema;
@@ -399,8 +301,6 @@ function migrateLegacyComposerReference(raw: unknown): JSONContent | null {
     documentId,
     uri: value.uri,
     label,
-    imageCapable: Boolean(value.imageCapable),
-    uploadIntakeId: upload ? upload.intakeId : null,
   });
 }
 
@@ -412,9 +312,6 @@ function validateReferenceNode(attrs: Record<string, unknown> | undefined): JSON
   const parsedRef = parseLinkRef(attrs.ref);
   if (parsedRef?.kind !== "doc" && parsedRef?.kind !== "folder") return null;
   if (typeof attrs.label !== "string") return null;
-  const uploadIntakeId =
-    typeof attrs.uploadIntakeId === "string" && attrs.uploadIntakeId ? attrs.uploadIntakeId : null;
-  if (uploadIntakeId && parsedRef.kind !== "doc") return null;
   return {
     type: "reference",
     attrs: {
@@ -422,8 +319,6 @@ function validateReferenceNode(attrs: Record<string, unknown> | undefined): JSON
       ref: attrs.ref,
       title: typeof attrs.title === "string" ? attrs.title : null,
       label: attrs.label,
-      imageCapable: Boolean(attrs.imageCapable),
-      uploadIntakeId,
     },
   };
 }
@@ -483,20 +378,7 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
     const selection = valid
       ? TextSelection.create(parsed, saved.anchor, saved.head)
       : PMSelection.atStart(parsed);
-    const transform = new Transform(parsed);
-    const pendingUploads: { position: number; size: number }[] = [];
-    parsed.descendants((node, position) => {
-      if (node.type.name === "composerUpload")
-        pendingUploads.push({ position, size: node.nodeSize });
-    });
-    for (const { position, size } of pendingUploads.reverse())
-      transform.delete(position, position + size);
-    const mapped = selection.map(transform.doc, transform.mapping);
-    return snapshotComposerDraft(
-      transform.doc.toJSON(),
-      snapshot.revision,
-      composerSelection(mapped),
-    );
+    return snapshotComposerDraft(parsed.toJSON(), snapshot.revision, composerSelection(selection));
   } catch {
     return null;
   }
