@@ -29,6 +29,14 @@ export function parseTranscriptPageQuery(query: Record<string, unknown>): Transc
   const range = singleString(query, "range") ?? "effective";
   const rawLimit = singleString(query, "limit");
   const cursor = singleString(query, "cursor");
+  const rawCrossSegments = singleString(query, "crossSegments");
+  if (
+    rawCrossSegments !== undefined &&
+    rawCrossSegments !== "true" &&
+    rawCrossSegments !== "false"
+  ) {
+    throw createError({ statusCode: 400, message: "Invalid crossSegments" });
+  }
   if (order !== "newest_first" && order !== "oldest_first") {
     throw createError({ statusCode: 400, message: "Invalid order" });
   }
@@ -47,6 +55,7 @@ export function parseTranscriptPageQuery(query: Record<string, unknown>): Transc
     range,
     limit,
     ...(cursor === undefined ? {} : { cursor }),
+    ...(rawCrossSegments === "true" ? { crossSegments: true } : {}),
   };
 }
 
@@ -64,13 +73,13 @@ export async function handleReadThreadTranscript(
       ...page,
       entries: page.entries.map((entry) => ({
         ...entry,
-        blocks: entry.blocks.map(toClientSafeBlock),
+        blocks: entry.blocks.map((block) => toClientSafeBlock(block)),
       })),
       ...(page.unsettledTail
         ? {
             unsettledTail: page.unsettledTail.map((entry) => ({
               ...entry,
-              blocks: entry.blocks.map(toClientSafeBlock),
+              blocks: entry.blocks.map((block) => toClientSafeBlock(block)),
             })),
           }
         : {}),

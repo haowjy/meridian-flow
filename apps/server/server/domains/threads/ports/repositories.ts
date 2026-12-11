@@ -347,6 +347,7 @@ export interface ChatStateReader {
 export interface ProjectChatCursorKey {
   sortAt: string;
   threadId: ThreadId;
+  isFavorite?: boolean;
 }
 
 export interface ProjectChatFeedRepository {
@@ -357,6 +358,9 @@ export interface ProjectChatFeedRepository {
     limit: number;
     favorite: boolean;
     workId: WorkId | null;
+    excludeWorkId?: WorkId | null;
+    noWork?: boolean;
+    pinnedFirst?: boolean;
     search: string | null;
   }): Promise<ProjectChatItem[]>;
 }

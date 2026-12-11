@@ -30,6 +30,7 @@ import { type ScheduleFlush, StreamDeltaCoalescer } from "./stream-delta-coalesc
 import {
   acceptDurableBlockSeq,
   acceptsSnapshot,
+  addLiveUsage,
   applyRead,
   missing,
   raiseDeliveryCursor,
@@ -117,8 +118,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
         unchecked.add(turnId);
       }
       observe({ kind: "turn", turnId, status });
-      if (!isTerminalTurnStatus(status)) return;
-      requestSnapshot("fresh");
     },
     invalidateThreadSnapshot: () => requestSnapshot("any"),
   });
@@ -185,21 +184,31 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected) || (sourceThreadId && sourceThreadId !== threadId)) return;
           if ("threadId" in event && event.threadId !== threadId) return;
           observe({ kind: "event", event: sequenced });
-          if (
-            event.type === EventType.RUN_STARTED ||
-            event.type === EventType.RUN_FINISHED ||
-            event.type === EventType.RUN_ERROR
-          )
-            schedule(expected);
-          if (event.type === EventType.CUSTOM && event.name === "meridian.usage")
-            schedule(expected);
+          if (event.type === EventType.CUSTOM && event.name === "meridian.usage") {
+            const val = event.value;
+            if (val && typeof val === "object" && !Array.isArray(val)) {
+              const rec = val as Record<string, unknown>;
+              state.set(
+                addLiveUsage(state.get(), {
+                  inputTokens: typeof rec.inputTokens === "number" ? rec.inputTokens : 0,
+                  outputTokens: typeof rec.outputTokens === "number" ? rec.outputTokens : 0,
+                  cacheReadTokens:
+                    typeof rec.cacheReadTokens === "number" ? rec.cacheReadTokens : null,
+                  cacheWriteTokens:
+                    typeof rec.cacheWriteTokens === "number" ? rec.cacheWriteTokens : 0,
+                }),
+              );
+            }
+            delivered(seq);
+            return;
+          }
           if (event.type === EventType.CUSTOM && event.name === RUN_STATE_EVENT) {
             const runState = readRunState(event.value);
             if (runState && parseSeq(seq) !== null) {
               dispatchRunState({ type: "record", runState });
               delivered(seq);
-              if (noteRecord(runState)) schedule(expected);
-              else schedule(expected, true);
+              noteRecord(runState);
+              schedule(expected, true);
             }
             return;
           }
@@ -228,8 +237,11 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             delivered(seq);
             return;
           }
-          if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status")
-            schedule(expected);
+          if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status") {
+            delivered(seq);
+            schedule(expected, true);
+            return;
+          }
           if (isDurableBlockEvent(event)) {
             if (!isWellFormedDurableBlockEvent(event) || parseSeq(seq) === null) return;
             flush();
@@ -247,6 +259,17 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
               : event;
           if ("runId" in effective && typeof effective.runId === "string")
             store.ensureAssistantTurn(threadId, effective.runId);
+          if (
+            effective.type === EventType.RUN_STARTED ||
+            effective.type === EventType.RUN_FINISHED ||
+            effective.type === EventType.RUN_ERROR
+          ) {
+            flush();
+            if (!current(expected)) return;
+            reducer.applyEvent(threadId, effective);
+            delivered(seq);
+            return;
+          }
           coalescer.push(effective, seq);
         },
         onLiveState: (live) => {
@@ -340,6 +363,9 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       nextSeq: read.nextSeq,
       runningTurnId: runState.execution?.currentTurnId ?? null,
       runState,
+      hasOlderTurns: read.hasOlderTurns,
+      olderCursor: read.olderCursor,
+      inherited: read.inherited,
     });
     if (!next) return "stale";
     state.set(next);

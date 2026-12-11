@@ -1,8 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
+import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquarePlus, Pencil, Plus } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
+import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
+import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
@@ -10,8 +12,8 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { role } from "@/components/ui/roles";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
-import { useProjectThreadGroups } from "@/features/project/data/project-thread-groups";
 import { PaneTitle } from "@/features/project/PaneTitle";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { titleChipClass } from "@/features/project/shell/tab-chip";
@@ -20,7 +22,7 @@ import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
 
-import { filterThreadsByTitle, shouldShowThreadSearch } from "./thread-switcher";
+import { shouldShowThreadSearch } from "./thread-switcher";
 
 export function ThreadSwitcherPopover({
   projectId,
@@ -40,23 +42,37 @@ export function ThreadSwitcherPopover({
   const contentRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const focusHandoff = useRef(false);
-  const { workItems, primaryThreads, threadById, ungroupedThreads } =
-    useProjectThreadGroups(projectId);
   const now = useClock(30_000);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const search = query.trim();
-  const filteredThreads = filterThreadsByTitle(primaryThreads, query);
-  const filteredIds = new Set(filteredThreads.map((thread) => thread.id));
-  const visibleWorkItems = workItems
-    .map((work) => ({
-      ...work,
-      threadIds: work.threadIds.filter((id) => filteredIds.has(id)),
-    }))
-    .filter((work) => work.threadIds.length > 0);
-  const visibleUngrouped = ungroupedThreads.filter((thread) => filteredIds.has(thread.id));
-  const showGroupHeaders = workItems.length + (ungroupedThreads.length > 0 ? 1 : 0) > 1;
-  const showSearch = shouldShowThreadSearch(primaryThreads.length);
+  const feed = useProjectChatFeed(projectId, false, search || null, null, { enabled: open });
+
+  const { workGroups, ungrouped, showGroupHeaders } = useMemo(() => {
+    const byWork = new Map<string, { id: string; name: string; items: ProjectChatItem[] }>();
+    const noWork: ProjectChatItem[] = [];
+    for (const item of feed.items) {
+      if (item.work) {
+        let group = byWork.get(item.work.id);
+        if (!group) {
+          group = { id: item.work.id, name: item.work.title || t`Untitled work`, items: [] };
+          byWork.set(item.work.id, group);
+        }
+        group.items.push(item);
+      } else {
+        noWork.push(item);
+      }
+    }
+    const groups = [...byWork.values()];
+    return {
+      workGroups: groups,
+      ungrouped: noWork,
+      showGroupHeaders: groups.length + (noWork.length > 0 ? 1 : 0) > 1,
+    };
+  }, [feed.items]);
+
+  const showSearch =
+    Boolean(search) || feed.hasNextPage || shouldShowThreadSearch(feed.items.length);
 
   const changeOpen = (nextOpen: boolean) => {
     if (nextOpen) focusHandoff.current = false;
@@ -76,7 +92,7 @@ export function ThreadSwitcherPopover({
     onRename?.();
   };
 
-  const threadRow = (thread: ThreadListItem) => {
+  const threadRow = (thread: ProjectChatItem) => {
     const active = thread.id === activeThreadId;
     return (
       <li key={thread.id}>
@@ -93,7 +109,7 @@ export function ThreadSwitcherPopover({
                 </span>
                 {thread.agentName ?? DEFAULT_AGENT_NAME}
               </span>{" "}
-              {formatElapsed(thread.updatedAt, now)}
+              {formatElapsed(thread.lastActivityAt, now)}
             </>
           }
           actions={
@@ -144,7 +160,7 @@ export function ThreadSwitcherPopover({
           focusHandoff.current = false;
         }}
       >
-        <Picker label={t`Switch chat`}>
+        <Picker label={t`Switch chat`} busy={feed.isFetching}>
           {showSearch ? (
             <PickerSearch
               ref={searchRef}
@@ -184,24 +200,58 @@ export function ThreadSwitcherPopover({
             </PickerSection>
           )}
           <PickerResults>
-            {filteredThreads.length === 0 ? (
+            {feed.isPending && !feed.data ? (
+              <ListLine density="menu" status>
+                <Trans>Loading…</Trans>
+              </ListLine>
+            ) : feed.isError && !feed.data ? (
+              <InlineErrorRow
+                message={<Trans>Couldn't load chats.</Trans>}
+                onRetry={() => void feed.refetch()}
+              />
+            ) : feed.items.length === 0 ? (
               <ListLine density="menu">
                 {search ? <Trans>No chats match “{search}”.</Trans> : <Trans>No chats yet.</Trans>}
               </ListLine>
-            ) : null}
-            {visibleWorkItems.map((group) => (
-              <PickerSection key={group.id} label={showGroupHeaders ? group.name : undefined}>
-                {group.threadIds.map((id) => {
-                  const thread = threadById.get(id);
-                  return thread ? threadRow(thread) : null;
-                })}
-              </PickerSection>
-            ))}
-            {visibleUngrouped.length > 0 ? (
-              <PickerSection label={showGroupHeaders ? t`Chats without a Work` : undefined}>
-                {visibleUngrouped.map(threadRow)}
-              </PickerSection>
-            ) : null}
+            ) : (
+              <>
+                {workGroups.map((group) => (
+                  <PickerSection key={group.id} label={showGroupHeaders ? group.name : undefined}>
+                    {group.items.map(threadRow)}
+                  </PickerSection>
+                ))}
+                {ungrouped.length > 0 ? (
+                  <PickerSection label={showGroupHeaders ? t`Chats without a Work` : undefined}>
+                    {ungrouped.map(threadRow)}
+                  </PickerSection>
+                ) : null}
+                {feed.isFetchNextPageError ? (
+                  <InlineErrorRow
+                    message={<Trans>More chats couldn't load.</Trans>}
+                    onRetry={() => void feed.fetchNextPage()}
+                  />
+                ) : feed.hasNextPage ? (
+                  <PickerSection>
+                    <li>
+                      <ListRow
+                        density="menu"
+                        onOpen={() => void feed.fetchNextPage()}
+                        disabled={feed.isFetchingNextPage}
+                        title={
+                          <span className={role.secondary}>
+                            {feed.isFetchingNextPage ? (
+                              <Trans>Loading more…</Trans>
+                            ) : (
+                              <Trans>Show more</Trans>
+                            )}
+                          </span>
+                        }
+                      />
+                    </li>
+                  </PickerSection>
+                ) : null}
+              </>
+            )}
           </PickerResults>
         </Picker>
       </PopoverContent>

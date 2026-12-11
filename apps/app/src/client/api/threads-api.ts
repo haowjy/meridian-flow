@@ -3,6 +3,7 @@ import {
   admissionLookupSchema,
   apiAvailableSkillsPath,
   apiThreadAdmissionPath,
+  apiThreadBlockPath,
   apiThreadCancelPath,
   apiThreadControlsPath,
   apiThreadControlWithdrawPath,
@@ -18,6 +19,7 @@ import {
   apiThreadTurnContextPreviewDebugPath,
   apiThreadTurnRetryPath,
   apiThreadWorkPath,
+  type Block,
   type CancelTurnResponse,
   cancelTurnResponseSchema,
   deserializeTransport,
@@ -78,7 +80,10 @@ type CancelTurnInput = {
 type GetThreadSnapshotInput = {
   threadId: string;
   after?: string;
+  limit?: number;
 };
+
+export const INITIAL_SNAPSHOT_TURN_LIMIT = 50;
 
 export function forkThread(sourceThreadId: string, request: ForkThreadRequest): Promise<Thread> {
   return postJson(apiThreadForkPath(sourceThreadId), request, { schema: threadSchema });
@@ -230,10 +235,27 @@ export async function getThreadSnapshot({
   data: GetThreadSnapshotInput;
   signal?: AbortSignal;
 }): Promise<ThreadSnapshotResponse> {
-  return getJson(apiThreadSnapshotPath(data.threadId, { after: data.after }), {
+  return getJson(
+    apiThreadSnapshotPath(data.threadId, {
+      after: data.after,
+      limit: data.limit ?? INITIAL_SNAPSHOT_TURN_LIMIT,
+    }),
+    {
+      signal,
+      schema: threadSnapshotSchema,
+    },
+  );
+}
+
+export async function getThreadBlock(
+  threadId: string,
+  blockId: string,
+  signal?: AbortSignal,
+): Promise<Block> {
+  const response = await getJson<{ block: Block }>(apiThreadBlockPath(threadId, blockId), {
     signal,
-    schema: threadSnapshotSchema,
   });
+  return response.block;
 }
 
 export function rebindThreadWork(
@@ -248,11 +270,7 @@ export function rebindThreadWork(
 export function deserializeThreadSnapshot(
   response: ThreadSnapshotResponse,
 ): ThreadSnapshotResponse {
-  return JSON.parse(
-    JSON.stringify(response, (_key, value) =>
-      typeof value === "bigint" ? value.toString() : value,
-    ),
-  ) as ThreadSnapshotResponse;
+  return response;
 }
 
 export function getThreadModelRequestDebugRecords({

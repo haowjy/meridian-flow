@@ -57,9 +57,18 @@ export function getProjectChatFeed(
   favorite = false,
   search: string | null = null,
   workId: string | null = null,
+  options?: { excludeWorkId?: string | null; noWork?: boolean; pinnedFirst?: boolean },
 ): Promise<ProjectChatFeedPage> {
   return getJson<ProjectChatFeedPage>(
-    apiProjectChatFeedPath(projectId, { cursor, favorite, search, workId }),
+    apiProjectChatFeedPath(projectId, {
+      cursor,
+      favorite,
+      search,
+      workId,
+      excludeWorkId: options?.excludeWorkId,
+      noWork: options?.noWork,
+      pinnedFirst: options?.pinnedFirst,
+    }),
     { signal },
   );
 }

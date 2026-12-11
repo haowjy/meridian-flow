@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type MeridianError, meridianErrorSchema } from "../errors/index.js";
 import { type ServerProtocol, serverProtocolSchema } from "../release/index.js";
 import { askAnswerSchema, threadAskSchema } from "../threads/asks.js";
+import { chatStateSchema } from "../threads/chat-state.js";
 import { controlBodySchema } from "../threads/control-body.js";
 import type { RunState } from "../threads/run-state.js";
 import { aiWriteModeSchema } from "../works/ai-write-mode.js";
@@ -283,6 +284,15 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     removedChatIds: z.array(z.string().min(1)).optional(),
     threadSetupChanged: z.string().min(1).optional(),
     recheckTabs: z.literal(true).optional(),
+    threadPatch: z
+      .object({
+        threadId: z.string().min(1),
+        title: z.string().nullable(),
+        lastActivityAt: z.string(),
+        updatedAt: z.string(),
+        chatState: chatStateSchema,
+      })
+      .optional(),
   }),
   z.object({
     type: z.literal("chat-uploads-hint"),

@@ -12,6 +12,7 @@ export async function getChatFeedPage(input: {
   cursor?: string | null;
   invalidCursorMessage: string;
   pageSize: number;
+  pinnedFirst?: boolean;
   fetchPage: (
     after: ReturnType<typeof decodeProjectChatCursor> | null,
     limit: number,
@@ -23,13 +24,20 @@ export async function getChatFeedPage(input: {
   } catch {
     throw new InvalidChatFeedCursorError(input.invalidCursorMessage);
   }
+  if (after && Boolean(input.pinnedFirst) !== (after.isFavorite !== undefined)) {
+    throw new InvalidChatFeedCursorError(input.invalidCursorMessage);
+  }
   const rows = await input.fetchPage(after, input.pageSize + 1);
   const pageItems = rows.slice(0, input.pageSize);
   const cursorItem = rows.length > input.pageSize ? pageItems.at(-1) : undefined;
   return {
     items: pageItems,
     nextCursor: cursorItem
-      ? encodeProjectChatCursor({ sortAt: cursorItem.lastActivityAt, threadId: cursorItem.id })
+      ? encodeProjectChatCursor({
+          sortAt: cursorItem.lastActivityAt,
+          threadId: cursorItem.id,
+          ...(input.pinnedFirst ? { isFavorite: cursorItem.isFavorite } : {}),
+        })
       : null,
   };
 }

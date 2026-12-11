@@ -5,7 +5,7 @@ import type {
   RunStateView,
   TurnStatusPatch,
 } from "@meridian/thread-client";
-import type { SyncedThread, ThreadSyncPorts } from "@meridian/thread-client/sync";
+import type { OlderHistoryPage, SyncedThread, ThreadSyncPorts } from "@meridian/thread-client/sync";
 
 export type { TurnStatusPatch };
 
@@ -32,7 +32,8 @@ export type ThreadStoreActions = {
     serverTurnId: string,
     snapshotFloorNextSeq: string,
   ): void;
-  removeOptimisticUserTurn(threadId: string, optimisticTurnId: string): void;
+  removeOptimisticUserTurn(threadId: string, optimisticTurnId: string): boolean;
+  prependOlderTurns(threadId: string, page: OlderHistoryPage): void;
   invalidateThreadSnapshot(threadId: string): void;
   patchTurnStatus(
     threadId: string,

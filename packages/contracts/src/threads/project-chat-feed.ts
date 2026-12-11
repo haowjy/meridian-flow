@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChatState } from "./chat-state.js";
+import type { ThreadVisibility } from "./thread.js";
 
 export interface ProjectChatItem {
   id: string;
@@ -10,6 +11,8 @@ export interface ProjectChatItem {
   lastActivityAt: string;
   chatState: ChatState;
   isFavorite: boolean;
+  visibility?: ThreadVisibility;
+  userId?: string;
 }
 
 export interface ProjectChatFeedPage {

@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import {
   type ChatState,
   NEUTRAL_CHAT_STATE,
-  type ThreadListItem,
+  type ProjectChatItem,
 } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { Pencil, Pin, PinOff, Trash2, Users } from "lucide-react";
@@ -11,6 +11,7 @@ import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "reac
 import { useAccountId } from "@/client/account/account-context";
 import { announce, announceError } from "@/client/announcements";
 import { usePinChat, useRenameChat } from "@/client/query/chat-commands";
+import { useThreadSnapshotCache } from "@/client/query/thread-snapshot-query";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useSpaceMembers, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useCheckThreadCreated, useIsThreadCreated } from "@/client/stores";
@@ -47,8 +48,6 @@ function placeOf(chat: RowChat, pinned: boolean): ChatPlace {
   return { work, pinned, after: ids.slice(0, ids.indexOf(chat.id)).reverse() };
 }
 
-const PAGE = 20;
-
 type RowContext = {
   projectId: string;
   accountId: string;
@@ -79,11 +78,14 @@ export function ChatsBody({
   onNewChat: () => void;
 }) {
   const {
-    threads,
+    scopedFeed,
+    othersFeed,
     groups,
     pinnedIds,
     settled: listsSettled,
   } = useChatGroups(projectId, scopeWorkId, noWorkId);
+  const openThreadSnap = useThreadSnapshotCache(currentThreadId);
+  const openThread = openThreadSnap?.data?.thread ?? null;
   const accountId = useAccountId();
   const { canEditSpace, isOwner } = useSpaceRole(projectId);
   const { memberCount } = useSpaceMembers(projectId);
@@ -186,15 +188,24 @@ export function ChatsBody({
     if (target) moveFocus(target, { ring: lastInputWasKeyboard() });
   });
 
-  const withHelpers = (thread: ThreadListItem) => (
-    <div key={thread.id}>
-      {row(thread)}
-      {groups.helpers.get(thread.id)?.map((helper) => row(helper, true))}
-    </div>
-  );
+  const renderItem = (chat: RowChat) => row(chat);
   const othersHoldUndo = deleted !== null && Object.values(others).includes(deleted.list);
-  const openOther =
+  const effectiveScopeWorkId = scopeWorkId ?? noWorkId;
+  const openInOthersList =
     [...groups.othersPinned, ...groups.others].find((chat) => chat.id === currentThreadId) ?? null;
+  const openOther: RowChat | null =
+    openInOthersList ??
+    (openThread &&
+    openThread.kind === "primary" &&
+    (openThread.workId ?? noWorkId) !== effectiveScopeWorkId
+      ? openThread
+      : null);
+  const openScopedFallback: RowChat | null =
+    openThread &&
+    openThread.kind === "primary" &&
+    (openThread.workId ?? noWorkId) === effectiveScopeWorkId
+      ? openThread
+      : null;
 
   return (
     <div ref={root} className="flex min-h-0 flex-1 flex-col">
@@ -220,21 +231,30 @@ export function ChatsBody({
           <section aria-label={t`Results`} className="px-2 pt-2">
             <SearchResults projectId={projectId} search={search} row={row} deleted={deleted} />
           </section>
-        ) : threads === null ? (
+        ) : scopedFeed.isPending && !scopedFeed.data ? (
           <div className="px-2">
             <ListLine status>
               <Trans>Loading…</Trans>
             </ListLine>
           </div>
+        ) : scopedFeed.isError && !scopedFeed.data ? (
+          <div className="px-2">
+            <InlineErrorRow
+              message={<Trans>Couldn't load chats.</Trans>}
+              onRetry={() => void scopedFeed.refetch()}
+            />
+          </div>
         ) : (
           <>
             <div className="px-2 pt-1">
-              <PagedChats
+              <ServerPagedChats
                 key={scopeWorkId ?? noWorkId}
+                feed={scopedFeed}
                 pinned={groups.pinned}
                 chats={groups.scoped}
                 openId={currentThreadId}
-                render={withHelpers}
+                openFallback={openScopedFallback}
+                render={renderItem}
                 deleted={deleted}
                 list={`${projectId}:scoped`}
                 empty={<Trans>No chats here yet.</Trans>}
@@ -250,12 +270,14 @@ export function ChatsBody({
                   )
                 }
               >
-                <PagedChats
+                <ServerPagedChats
                   key={scopeWorkId ?? noWorkId}
+                  feed={othersFeed}
                   pinned={groups.othersPinned}
                   chats={groups.others}
                   openId={currentThreadId}
-                  render={withHelpers}
+                  openFallback={openOther}
+                  render={renderItem}
                   deleted={deleted}
                   list={`${projectId}:others`}
                 />
@@ -267,7 +289,7 @@ export function ChatsBody({
                   others.page,
                   openOther ? [openOther] : [],
                   othersHoldUndo ? { ...deleted, list: others.page } : null,
-                  withHelpers,
+                  renderItem,
                 )}
               </div>
             ) : null}
@@ -304,72 +326,87 @@ function withDeleted<T extends RowChat>(
 
 const chatKey = (chat: RowChat) => chat.id;
 
-function PagedChats({
+function ServerPagedChats({
+  feed,
   list: listKey,
   pinned,
   chats,
   openId,
+  openFallback,
   render,
   deleted,
   empty,
 }: {
-  pinned: readonly ThreadListItem[];
-  chats: readonly ThreadListItem[];
+  feed: Feed;
+  pinned: readonly ProjectChatItem[];
+  chats: readonly ProjectChatItem[];
   openId: string | null;
-  render: (chat: ThreadListItem) => ReactNode;
+  openFallback: RowChat | null;
+  render: (chat: RowChat) => ReactNode;
   deleted: DeletedChat;
   list: string;
   empty?: ReactNode;
 }) {
-  const [shown, setShown] = useState(PAGE);
   const list = useRef<HTMLDivElement>(null);
   const focusFrom = useRef<number | null>(null);
+  const totalLoaded = pinned.length + chats.length;
   useEffect(() => {
     const from = focusFrom.current;
-    if (from === null) return;
+    if (from === null || totalLoaded <= from) return;
     focusFrom.current = null;
-    const added = list.current?.querySelectorAll<HTMLElement>(":scope > [data-paged-chat]")[from];
+    const added = list.current?.querySelectorAll<HTMLElement>("[data-paged-chat]")[from];
     const control = added?.querySelector<HTMLElement>("[data-list-item]");
     if (control) moveFocus(control, { ring: lastInputWasKeyboard() });
-  }, [shown]);
-  const page = chats.slice(0, shown);
-  const open = chats.find((chat) => chat.id === openId);
-  const openPastPage = open !== undefined && !page.includes(open);
+  }, [totalLoaded]);
+  const inLoaded =
+    openId !== null &&
+    (pinned.some((chat) => chat.id === openId) || chats.some((chat) => chat.id === openId));
+  const openPastPage = !inLoaded && openFallback !== null ? openFallback : null;
   const { pinned: pinnedKey, page: pageKey } = chatLists(listKey);
-  const pinnedRows = withDeleted(pinnedKey, pinned, deleted, render);
-  const pageRows = withDeleted(pageKey, page, deleted, (chat) => (
+  const pinnedRows = withDeleted(pinnedKey, pinned, deleted, (chat) => (
+    <div key={chat.id} data-paged-chat>
+      {render(chat)}
+    </div>
+  ));
+  const pageRows = withDeleted(pageKey, chats, deleted, (chat) => (
     <div key={chat.id} data-paged-chat>
       {render(chat)}
     </div>
   ));
   return (
-    <>
+    <div ref={list} aria-busy={feed.isFetchingNextPage || undefined}>
       {pinnedRows.length > 0 ? (
         <div data-pinned-list data-chat-list={pinnedKey}>
           {pinnedRows}
         </div>
       ) : null}
-      <div ref={list} data-chat-list={pageKey}>
+      <div data-chat-list={pageKey}>
         {pageRows}
-        {openPastPage ? render(open) : null}
+        {openPastPage ? render(openPastPage) : null}
       </div>
       {empty && pinnedRows.length === 0 && pageRows.length === 0 && !openPastPage ? (
         <ListLine>{empty}</ListLine>
       ) : null}
-      {chats.length > shown ? (
+      {feed.isFetchNextPageError ? (
+        <InlineErrorRow
+          message={<Trans>More chats couldn't load.</Trans>}
+          onRetry={() => void feed.fetchNextPage()}
+        />
+      ) : feed.hasNextPage ? (
         <ListRow
           onOpen={() => {
-            focusFrom.current = shown;
-            setShown(shown + PAGE);
+            focusFrom.current = totalLoaded;
+            void feed.fetchNextPage();
           }}
+          disabled={feed.isFetchingNextPage}
           title={
             <span className={role.secondary}>
-              <Trans>Show more</Trans>
+              {feed.isFetchingNextPage ? <Trans>Loading more…</Trans> : <Trans>Show more</Trans>}
             </span>
           }
         />
       ) : null}
-    </>
+    </div>
   );
 }
 

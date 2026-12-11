@@ -65,6 +65,10 @@ export type TurnListProps = {
   busy?: boolean;
   inherited?: InheritedView | null;
   onRetryInherited?: (() => void) | null;
+  hasOlderTurns?: boolean;
+  loadingOlderTurns?: boolean;
+  olderTurnsFailed?: boolean;
+  onLoadOlderTurns?: (() => void) | null;
   threadUsage?: {
     inputTokens: number;
     cacheReadTokens: number;
@@ -79,15 +83,18 @@ export type TurnListProps = {
 type ListRow =
   | ViewRow
   | { kind: "inherited-failed" }
+  | { kind: "older-failed" }
   | { kind: "queued-controls"; key: string; controls: readonly QueuedControl[] };
 
 const QUEUED_CONTROLS_KEY = "queued-controls";
 const SWITCHES_BEFORE_REPLY_KEY = "queued-controls-before-reply";
 const INHERITED_FAILED_KEY = "inherited-failed";
+const OLDER_FAILED_KEY = "older-failed";
 const NO_CONTROLS: readonly QueuedControl[] = [];
 
 const ESTIMATED_TURN_HEIGHT = 160;
 const TOP_INSET = 24;
+const OLDER_LOAD_THRESHOLD_ITEMS = 8;
 
 export function TurnList({
   threadId,
@@ -105,6 +112,10 @@ export function TurnList({
   busy = false,
   inherited = null,
   onRetryInherited = null,
+  hasOlderTurns = false,
+  loadingOlderTurns = false,
+  olderTurnsFailed = false,
+  onLoadOlderTurns = null,
   threadUsage = null,
 }: TurnListProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -125,12 +136,17 @@ export function TurnList({
       tailControls: pending.filter((control) => !control.awaitsRun),
     };
   }, [controls?.queued]);
-  const rowOffset = onRetryInherited ? 1 : 0;
+  const showOlderFailed = Boolean(olderTurnsFailed && onLoadOlderTurns && !onRetryInherited);
+  const rowOffset = onRetryInherited || showOlderFailed ? 1 : 0;
   const { controlSlot } = view;
   const noticeAt = beforeReply.length ? rowOffset + controlSlot : -1;
   const listRows = useMemo<ListRow[]>(
     () => [
-      ...(onRetryInherited ? [{ kind: "inherited-failed" as const }] : []),
+      ...(onRetryInherited
+        ? [{ kind: "inherited-failed" as const }]
+        : showOlderFailed
+          ? [{ kind: "older-failed" as const }]
+          : []),
       ...rows.slice(0, controlSlot),
       ...(beforeReply.length
         ? [
@@ -146,7 +162,7 @@ export function TurnList({
         ? [{ kind: "queued-controls" as const, key: QUEUED_CONTROLS_KEY, controls: tailControls }]
         : []),
     ],
-    [onRetryInherited, beforeReply, tailControls, rows, controlSlot],
+    [onRetryInherited, showOlderFailed, beforeReply, tailControls, rows, controlSlot],
   );
   const listIndexOf = useCallback(
     (rowIdx: number) => rowIdx + rowOffset + (noticeAt >= 0 && rowIdx >= controlSlot ? 1 : 0),
@@ -165,6 +181,7 @@ export function TurnList({
       const row = listRows[index];
       if (!row) return index;
       if (row.kind === "inherited-failed") return INHERITED_FAILED_KEY;
+      if (row.kind === "older-failed") return OLDER_FAILED_KEY;
       return row.kind === "queued-controls" ? row.key : row.renderKey;
     },
     overscan: 8,
@@ -197,6 +214,51 @@ export function TurnList({
     [currentMode, threadId, virtualizer],
   );
 
+  // Anchor viewport position when older turns prepend above what the writer is reading.
+  const prevFirstRowKeyRef = useRef<string | null>(null);
+  const firstTurnRenderKey = rows[0]?.renderKey ?? null;
+  useLayoutEffect(() => {
+    const prevKey = prevFirstRowKeyRef.current;
+    prevFirstRowKeyRef.current = firstTurnRenderKey;
+    if (!prevKey || !firstTurnRenderKey || prevKey === firstTurnRenderKey) return;
+    if (currentMode() === "follow") return;
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const movedToIndex = listRows.findIndex(
+      (row) =>
+        row.kind !== "inherited-failed" &&
+        row.kind !== "older-failed" &&
+        row.kind !== "queued-controls" &&
+        row.renderKey === prevKey,
+    );
+    if (movedToIndex > rowOffset) {
+      const addedCount = movedToIndex - rowOffset;
+      viewport.scrollTop += addedCount * ESTIMATED_TURN_HEIGHT;
+    }
+  }, [currentMode, firstTurnRenderKey, listRows, rowOffset]);
+
+  // Trigger progressive older-turns load when the writer scrolls near the top of loaded turns.
+  const virtualItems = virtualizer.getVirtualItems();
+  const firstVisibleIndex = virtualItems[0]?.index ?? Number.POSITIVE_INFINITY;
+  useEffect(() => {
+    if (!hasOlderTurns || loadingOlderTurns || olderTurnsFailed || !onLoadOlderTurns) return;
+    const viewport = viewportRef.current;
+    const underfilled =
+      viewport !== null &&
+      viewport.clientHeight > 0 &&
+      viewport.scrollHeight <= viewport.clientHeight + ESTIMATED_TURN_HEIGHT;
+    if (underfilled || (mode !== "follow" && firstVisibleIndex <= OLDER_LOAD_THRESHOLD_ITEMS)) {
+      onLoadOlderTurns();
+    }
+  }, [
+    firstVisibleIndex,
+    hasOlderTurns,
+    loadingOlderTurns,
+    mode,
+    olderTurnsFailed,
+    onLoadOlderTurns,
+  ]);
+
   useTurnRevealLanding({
     threadId,
     turns: visibleTurns,
@@ -204,7 +266,9 @@ export function TurnList({
       subagentThreadId && subagentBlock !== "card"
         ? (view.revealTurnByChildThreadId.get(subagentThreadId) ?? turnId)
         : turnId,
-    historySettled,
+    historySettled: historySettled && !hasOlderTurns,
+    onMissingTurn:
+      hasOlderTurns && !loadingOlderTurns && !olderTurnsFailed ? onLoadOlderTurns : null,
     viewportRef,
     scrollToIndex: (index) => {
       releaseFollow();
@@ -225,6 +289,16 @@ export function TurnList({
             <InlineErrorRow
               message={t`Couldn't load the conversation this fork continues.`}
               onRetry={onRetryInherited ?? undefined}
+            />
+          </div>
+        );
+      }
+      if (row.kind === "older-failed") {
+        return (
+          <div data-older-turns-failed className="pb-[var(--chat-space-turn)]">
+            <InlineErrorRow
+              message={t`Couldn't load earlier turns.`}
+              onRetry={onLoadOlderTurns ?? undefined}
             />
           </div>
         );
@@ -294,6 +368,7 @@ export function TurnList({
       lastAssistantIdx,
       lastQueuedTurnId,
       onEditStopped,
+      onLoadOlderTurns,
       onRetryInherited,
       queue,
       queuedCount,
@@ -327,11 +402,15 @@ export function TurnList({
               className="relative w-full list-none"
               style={{ height: virtualizer.getTotalSize() }}
             >
-              {virtualizer.getVirtualItems().map((virtualItem) => {
+              {virtualItems.map((virtualItem) => {
                 const row = listRows[virtualItem.index];
                 if (!row) return null;
                 const transcriptRow =
-                  row.kind === "queued-controls" || row.kind === "inherited-failed" ? null : row;
+                  row.kind === "queued-controls" ||
+                  row.kind === "inherited-failed" ||
+                  row.kind === "older-failed"
+                    ? null
+                    : row;
                 return (
                   <li
                     key={virtualItem.key}

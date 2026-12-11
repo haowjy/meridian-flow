@@ -979,17 +979,32 @@ export async function createProductionApp(input: {
     onLifecycleCommitted: (threadId) => {
       if (!projectWakeHub.hasSubscribers()) return;
       backgroundTasks.track(
-        threadRepos.threads
-          .findById(threadId)
-          .then((thread) => {
-            if (thread)
-              return projectWakeHub.publish(
-                {
-                  type: "project-chats-hint",
-                  projectId: thread.projectId,
+        Promise.all([
+          threadRepos.threads.findById(threadId),
+          threadRepos.chatStates.readMany([threadId]),
+        ])
+          .then(([thread, chatStates]) => {
+            if (!thread) return;
+            const chatState = chatStates.get(threadId) ?? {
+              state: "your_turn" as const,
+              reason: null,
+              coldAt: null,
+              toReview: 0,
+            };
+            return projectWakeHub.publish(
+              {
+                type: "project-chats-hint",
+                projectId: thread.projectId,
+                threadPatch: {
+                  threadId: thread.id,
+                  title: thread.title,
+                  lastActivityAt: thread.lastActivityAt,
+                  updatedAt: thread.updatedAt,
+                  chatState,
                 },
-                thread.visibility === "space" ? undefined : thread.userId,
-              );
+              },
+              thread.visibility === "space" ? undefined : thread.userId,
+            );
           })
           .catch((error) =>
             emitEvent(eventSink, {

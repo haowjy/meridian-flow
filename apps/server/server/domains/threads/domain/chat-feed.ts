@@ -24,6 +24,9 @@ export async function getProjectChatFeedPage(input: {
   favorite?: boolean;
   search?: string | null;
   workId: WorkId | null;
+  excludeWorkId?: WorkId | null;
+  noWork?: boolean;
+  pinnedFirst?: boolean;
 }): Promise<ProjectChatFeedPage> {
   const workId = input.workId;
   if (workId) {
@@ -33,10 +36,12 @@ export async function getProjectChatFeedPage(input: {
     }
   }
   const search = input.search?.trim().slice(0, MAX_SEARCH_LENGTH) || null;
+  const pinnedFirst = input.pinnedFirst ?? false;
   return getChatFeedPage({
     cursor: input.cursor,
     invalidCursorMessage: "Invalid Project chat cursor",
     pageSize: PAGE_SIZE,
+    pinnedFirst,
     fetchPage: (after, limit) =>
       input.repository.queryPage({
         projectId: input.projectId,
@@ -45,6 +50,9 @@ export async function getProjectChatFeedPage(input: {
         limit,
         favorite: input.favorite ?? false,
         workId,
+        excludeWorkId: input.excludeWorkId ?? null,
+        noWork: input.noWork ?? false,
+        pinnedFirst,
         search,
       }),
   });

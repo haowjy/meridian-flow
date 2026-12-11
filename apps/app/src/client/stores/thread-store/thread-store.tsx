@@ -82,6 +82,7 @@ function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
     ensureOptimisticUserTurn: state.ensureOptimisticUserTurn,
     acknowledgeUserTurn: state.acknowledgeUserTurn,
     removeOptimisticUserTurn: state.removeOptimisticUserTurn,
+    prependOlderTurns: state.prependOlderTurns,
     invalidateThreadSnapshot: state.invalidateThreadSnapshot,
     patchTurnStatus: state.patchTurnStatus,
     pruneStaleAssistantTurns: state.pruneStaleAssistantTurns,
@@ -114,17 +115,17 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           threadId: string,
           _turnId: string,
           status: TurnStatus,
-          options: { snapshot: boolean },
+          _options: { snapshot: boolean },
         ) => {
           const patch = liveThreadListPatchForTurnStatus(status);
-          if (patch) threadCache.patchThread(threadId, patch);
+          if (patch) {
+            threadCache.patchThread(threadId, patch);
+            return;
+          }
           if (!isTerminalTurnStatus(status)) return;
-          const state = get();
-          threadCache.invalidateThread(
-            threadId,
-            state.streamingThreadId === threadId ? state.streamingProjectId : null,
-            { snapshot: options.snapshot },
-          );
+          threadCache.patchThread(threadId, {
+            chatState: { state: "your_turn", reason: null },
+          });
         };
         const readApplied = (_threadId: string, read: ThreadSnapshotResponse) => {
           threadCache.upsertThread(read.thread, {
@@ -207,7 +208,15 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           },
 
           removeOptimisticUserTurn(threadId, optimisticTurnId) {
-            update(threadId, (synced) => sync.removeLocalUserTurn(synced, optimisticTurnId));
+            const before = cellOf(threadId);
+            const next = sync.removeLocalUserTurn(before, optimisticTurnId);
+            if (next === before) return false;
+            writeCell(threadId, next);
+            return true;
+          },
+
+          prependOlderTurns(threadId, page) {
+            update(threadId, (synced) => sync.prependOlderTurns(synced, page));
           },
 
           invalidateThreadSnapshot(threadId) {

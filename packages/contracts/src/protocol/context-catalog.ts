@@ -7,6 +7,7 @@ import type {
   UserId,
   WorkId,
 } from "../ids.js";
+import type { ChatState } from "../threads/chat-state.js";
 import type { Filetype, TrackedSchemaType } from "./filetype.js";
 import type { DocumentFileType } from "./http-types.js";
 
@@ -82,12 +83,21 @@ export type DraftHint = {
   draft: DraftId;
 };
 
+export type ProjectChatHintPatch = {
+  threadId: string;
+  title: string | null;
+  lastActivityAt: string;
+  updatedAt: string;
+  chatState: ChatState;
+};
+
 export type ProjectChatsHint = {
   type: "project-chats-hint";
   projectId: ProjectId;
   removedChatIds?: string[];
   threadSetupChanged?: string;
   recheckTabs?: true;
+  threadPatch?: ProjectChatHintPatch;
 };
 
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };

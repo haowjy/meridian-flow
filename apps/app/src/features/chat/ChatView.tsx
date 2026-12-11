@@ -95,7 +95,7 @@ import {
   useDerivationStatus,
 } from "./derivation/derive-conversation";
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
-import { optimisticForkPrefix, useInheritedView } from "./derivation/inherited-view";
+import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
@@ -187,9 +187,34 @@ export function ChatView({
   const pendingCreation = useIsThreadPendingCreation(threadId);
   const derivation = useDerivationStatus(threadId);
   const inherited = useInheritedView(activeThread, derivation?.inherited ?? null);
+  const olderTurns = useOlderTurns(threadId);
   const storedTurns = useThreadStore(
     (state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS,
   );
+  const liveUsageDelta = useThreadStore((state) => state.syncedByThread[threadId]?.liveUsageDelta);
+  const effectiveThreadUsage = useMemo(() => {
+    if (!snapshotThreadUsage) return null;
+    if (
+      !liveUsageDelta ||
+      (liveUsageDelta.inputTokens === 0 &&
+        liveUsageDelta.outputTokens === 0 &&
+        liveUsageDelta.cacheReadTokens === 0 &&
+        liveUsageDelta.cacheWriteTokens === 0)
+    ) {
+      return snapshotThreadUsage;
+    }
+    return {
+      inputTokens: snapshotThreadUsage.inputTokens + liveUsageDelta.inputTokens,
+      cacheReadTokens: snapshotThreadUsage.cacheReadTokens + liveUsageDelta.cacheReadTokens,
+      cacheReportedInputTokens:
+        snapshotThreadUsage.cacheReportedInputTokens + liveUsageDelta.cacheReportedInputTokens,
+      cacheReportedCalls:
+        snapshotThreadUsage.cacheReportedCalls + liveUsageDelta.cacheReportedCalls,
+      cacheWriteTokens: snapshotThreadUsage.cacheWriteTokens + liveUsageDelta.cacheWriteTokens,
+      outputTokens: snapshotThreadUsage.outputTokens + liveUsageDelta.outputTokens,
+      cacheResets: snapshotThreadUsage.cacheResets + liveUsageDelta.cacheResets,
+    };
+  }, [snapshotThreadUsage, liveUsageDelta]);
   const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);
@@ -854,7 +879,11 @@ export function ChatView({
                           busy={running}
                           inherited={inheritedView}
                           onRetryInherited={inherited.failed ? inherited.retry : null}
-                          threadUsage={snapshotThreadUsage}
+                          hasOlderTurns={olderTurns.hasOlderTurns}
+                          loadingOlderTurns={olderTurns.loading}
+                          olderTurnsFailed={olderTurns.failed}
+                          onLoadOlderTurns={olderTurns.loadMore}
+                          threadUsage={effectiveThreadUsage}
                         />
                       </div>
                     </SubagentStopScope>

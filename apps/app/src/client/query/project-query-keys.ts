@@ -10,7 +10,14 @@ export const projectQueryKeys = {
   chatFeed: (projectId: string) => ["projects", projectId, "chat-feed"] as const,
   chatFeedFilter: (
     projectId: string,
-    filter: { favorite?: boolean; search?: string | null; workId?: string | null },
+    filter: {
+      favorite?: boolean;
+      search?: string | null;
+      workId?: string | null;
+      excludeWorkId?: string | null;
+      noWork?: boolean;
+      pinnedFirst?: boolean;
+    },
   ) => [...projectQueryKeys.chatFeed(projectId), filter] as const,
   workCommands: (projectId: string) => ["projects", projectId, "work-commands"] as const,
   drafts: (projectId: string, draft: string) => ["projects", projectId, "drafts", draft] as const,

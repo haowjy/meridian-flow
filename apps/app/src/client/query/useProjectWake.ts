@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
+import { patchChatRow } from "./chat-projections";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
 import { threadSetupQueryKeys } from "./thread-query-keys";
@@ -46,6 +47,30 @@ export function useProjectWake(projectId: string): void {
     });
     const unsubscribe = transport.subscribeCatalog(projectId, (hint) => {
       if (hint.type === "project-chats-hint") {
+        if (
+          hint.threadPatch &&
+          !hint.recheckTabs &&
+          !hint.threadSetupChanged &&
+          !hint.removedChatIds?.length
+        ) {
+          const patch = hint.threadPatch;
+          patchChatRow(queryClient, projectId, patch.threadId, {
+            threadListItem: (item) => ({
+              ...item,
+              title: patch.title,
+              lastActivityAt: patch.lastActivityAt,
+              updatedAt: patch.updatedAt,
+              chatState: patch.chatState,
+            }),
+            projectChatItem: (item) => ({
+              ...item,
+              title: patch.title ?? item.title,
+              lastActivityAt: patch.lastActivityAt,
+              chatState: patch.chatState,
+            }),
+          });
+          return;
+        }
         refreshChats();
         if (hint.threadSetupChanged) {
           const [snapshot, binding, preview] = threadSetupQueryKeys(hint.threadSetupChanged);

@@ -5,6 +5,19 @@ import { threadSchema } from "../threads/thread.js";
 import { turnSchema } from "../threads/turn.js";
 import { threadLiveStateSchema } from "./ws-protocol.js";
 
+export const threadSnapshotInheritedSchema = z.object({
+  turns: z.array(turnSchema),
+  ownerByTurnId: z.record(z.string(), z.string()),
+  owners: z.array(
+    z.object({
+      threadId: z.string(),
+      ref: z.string(),
+      title: z.string().nullable(),
+      trashed: z.boolean(),
+    }),
+  ),
+});
+
 export const threadSnapshotSchema = z.object({
   threadId: z.string(),
   thread: threadSchema,
@@ -27,6 +40,9 @@ export const threadSnapshotSchema = z.object({
   ancestors: z.array(
     z.object({ id: z.string(), title: z.string().nullable(), agentName: z.string().nullable() }),
   ),
+  hasOlderTurns: z.boolean().optional(),
+  olderCursor: z.string().nullable().optional(),
+  inherited: threadSnapshotInheritedSchema.optional(),
 });
 
 export type ThreadSnapshotResponse = z.infer<typeof threadSnapshotSchema>;

@@ -281,22 +281,31 @@ describe("frame order", () => {
 });
 
 describe("when the sync asks for a read", () => {
-  it("revalidates as a run ends, on a record whose execution changed, and on every status frame", async () => {
+  it("skips snapshot refetches on normal run lifecycle, and revalidates when turns are missing or on gap", async () => {
     vi.useFakeTimers();
     const h = harness();
     h.sync.receive(read([], "1000"));
     const settle = () => vi.advanceTimersByTimeAsync(300);
+    // Normal execution start/end, RUN_FINISHED, usage, and thread status do not refetch the full chat.
     h.emit(record("1000", "e1"), "1000");
-    await settle();
-    expect(h.requests).toEqual(["fresh"]);
-    h.emit(record("1500", "e1"), "1500");
-    h.emit(record("900", null), "1501");
-    await settle();
-    expect(h.requests).toHaveLength(1);
+    h.emit(runStarted("a"), "1001");
+    h.emit(custom("meridian.usage", { inputTokens: 100, outputTokens: 20 }), "1002");
+    h.emit(runFinished("a"), "1003");
     h.emit(record("2000", null), "2000");
-    h.emit(record("2001", "e2"), "2001");
+    h.emit(
+      custom("meridian.thread.status", {
+        threadId: THREAD,
+        status: { kind: "asleep" },
+        runningTurnId: null,
+      }),
+      "2001",
+    );
     await settle();
-    expect(h.requests).toHaveLength(2);
+    expect(h.requests).toEqual([]);
+    expect(h.synced().liveUsageDelta.inputTokens).toBe(100);
+    expect(h.synced().liveUsageDelta.outputTokens).toBe(20);
+
+    // A foreign waiting message not in local turns triggers a refresh.
     const waiting = [
       {
         id: "foreign-1",
@@ -309,23 +318,8 @@ describe("when the sync asks for a read", () => {
       },
     ];
     h.emit(record("2500", "e2", waiting), "2500");
-    h.emit(record("2501", "e2", waiting), "2501");
     await settle();
-    expect(h.requests).toHaveLength(3);
-    h.emit(runFinished("a"), "3000");
-    await settle();
-    const afterRun = h.requests.length;
-    expect(afterRun).toBeGreaterThan(3);
-    h.emit(
-      custom("meridian.thread.status", {
-        threadId: THREAD,
-        status: { kind: "asleep" },
-        runningTurnId: null,
-      }),
-      "4000",
-    );
-    await settle();
-    expect(h.requests.length).toBeGreaterThan(afterRun);
+    expect(h.requests).toEqual(["fresh"]);
   });
 
   it("settles a stopped autocompaction from the record its lease release sends", async () => {

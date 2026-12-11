@@ -56,14 +56,13 @@ export function useThreadWorkProjections({
   const accountSignal = useOptionalAccountEpochSignal();
   useEffect(() => {
     if (isPendingCreation) return;
-    const refresh = () => {
+    const refreshOnGap = () => {
       if (!projectId || accountSignal?.aborted) return;
-      invalidateThreadProjectionDependencies(client, { threadId, projectId });
+      invalidateThreadProjectionDependencies(client, { threadId, projectId, skipSnapshot: true });
       void repairWorksSnapshot(client, projectId);
     };
     return transport.subscribe(threadId, {
-      onLiveState: refresh,
-      onGap: refresh,
+      onGap: refreshOnGap,
       onEvent: ({ event }) => {
         if (accountSignal?.aborted) return;
         const receipt = decodeWorkReceipt(event);
@@ -79,7 +78,7 @@ export function useThreadWorkProjections({
         patchThreadWorkBinding(client, binding, accountSignal);
         if (active && thread && thread.workId !== binding.workId)
           announce(t`This chat's Work changed.`);
-        invalidateThreadProjectionDependencies(client, binding);
+        invalidateThreadProjectionDependencies(client, { ...binding, skipSnapshot: true });
       },
     });
   }, [accountSignal, projectId, client, threadId, transport, isPendingCreation, active]);

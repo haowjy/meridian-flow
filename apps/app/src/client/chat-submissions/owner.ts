@@ -496,10 +496,10 @@ export class ChatSubmissionOwner {
     let retired = false;
     for (const [id, row] of rows) {
       if (!id.startsWith(`${accountId}:`) || row.threadId !== threadId || ids.has(id)) continue;
-      actions.removeOptimisticUserTurn(threadId, row.turnId);
+      const removedOptimistic = actions.removeOptimisticUserTurn(threadId, row.turnId);
       this.log(row.failure, "resolved", row.turnId);
       rows.delete(id);
-      retired = true;
+      if (removedOptimistic) retired = true;
     }
     this.rebuildSwitches(records);
     for (const entry of records) {

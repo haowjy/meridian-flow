@@ -9,6 +9,11 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
+import {
+  encodeHistoryBeforeCursor,
+  readTranscriptPage,
+  resolveTranscriptSpans,
+} from "./domain/transcript-page.js";
 import type {
   BlockRepository,
   ModelResponseRepository,
@@ -35,20 +40,97 @@ function isObjectContent(content: JsonValue): content is Record<string, JsonValu
   return typeof content === "object" && content !== null && !Array.isArray(content);
 }
 
-export function toClientSafeBlock(block: Block): Block {
-  if (block.blockType !== "reasoning" && block.blockType !== "thinking") {
-    return block;
+const GREP_PREVIEW_CAP = 4;
+const LISTING_PREVIEW_CAP = 8;
+const READ_RESULT_SCHEMA = "meridian.agent-edit.v1";
+
+function hasReadDocumentBodies(blocks: JsonValue): boolean {
+  if (!Array.isArray(blocks)) return false;
+  for (const group of blocks) {
+    if (!isObjectContent(group) || group.relation !== "document" || !Array.isArray(group.items))
+      continue;
+    for (const item of group.items) {
+      if (isObjectContent(item) && typeof item.body === "string" && item.body.length > 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function trimToolResultValue(result: JsonValue): JsonValue {
+  if (!isObjectContent(result)) return result;
+
+  // Read tool result (`meridian.agent-edit.v1`): elide full document bodies; the row title uses
+  // `file` / `status` / `path` and clicking expand fetches the single block on demand.
+  if (result.schema === READ_RESULT_SCHEMA && Array.isArray(result.blocks)) {
+    const { blocks, ...rest } = result;
+    return hasReadDocumentBodies(blocks) ? { ...rest, blocksElided: true } : rest;
   }
 
-  if (!isObjectContent(block.content) || !("providerOptions" in block.content)) {
-    return block;
+  // Grep tool result: UI caps at 4 files (`GREP_CAP = 4`); preserve totalFiles and totalMatches.
+  if (Array.isArray(result.files) && result.files.length > GREP_PREVIEW_CAP) {
+    const totalFiles = Math.max(
+      typeof result.totalFiles === "number" ? result.totalFiles : 0,
+      result.files.length,
+    );
+    let totalMatches = 0;
+    let allCounted = true;
+    for (const entry of result.files) {
+      if (!isObjectContent(entry) || typeof entry.matchCount !== "number") {
+        allCounted = false;
+        break;
+      }
+      totalMatches += entry.matchCount;
+    }
+    return {
+      ...result,
+      files: result.files.slice(0, GREP_PREVIEW_CAP),
+      totalFiles,
+      ...(allCounted ? { totalMatches } : {}),
+    };
   }
 
-  const { providerOptions: _providerOptions, ...content } = block.content;
-  return {
-    ...block,
-    content,
-  };
+  // Directory listing (`ls`): UI caps at 8 entries (`LISTING_CAP = 8`); preserve totalEntries.
+  if (Array.isArray(result.entries) && result.entries.length > LISTING_PREVIEW_CAP) {
+    const totalEntries = Math.max(
+      typeof result.totalEntries === "number" ? result.totalEntries : 0,
+      result.entries.length,
+    );
+    return {
+      ...result,
+      entries: result.entries.slice(0, LISTING_PREVIEW_CAP),
+      totalEntries,
+    };
+  }
+
+  return result;
+}
+
+export function toClientSafeBlock(block: Block, options?: { full?: boolean }): Block {
+  if (block.blockType === "reasoning" || block.blockType === "thinking") {
+    if (!isObjectContent(block.content) || !("providerOptions" in block.content)) {
+      return block;
+    }
+    const { providerOptions: _providerOptions, ...content } = block.content;
+    return { ...block, content };
+  }
+
+  if (block.blockType === "tool_result" && isObjectContent(block.content)) {
+    // Model-facing `content.content` (`ToolContentPart[]`) is never read by any client surface.
+    const { content: _modelParts, ...withoutModelParts } = block.content;
+    const nextContent =
+      !options?.full && "result" in withoutModelParts && withoutModelParts.result !== undefined
+        ? { ...withoutModelParts, result: trimToolResultValue(withoutModelParts.result) }
+        : withoutModelParts;
+    return {
+      ...block,
+      ...(options?.full ? {} : { textContent: null }),
+      content: nextContent,
+    };
+  }
+
+  return block;
 }
 
 function groupBy<T, K>(items: T[], keyFor: (item: T) => K): Map<K, T[]> {
@@ -166,6 +248,7 @@ export async function buildThreadSnapshot(
   statusReader: ThreadStatusReader & ThreadRunStateReader,
   threadId: ThreadId,
   knownThread?: Thread,
+  options?: { limit?: number },
 ): Promise<ThreadSnapshotResponse> {
   return repos.readSnapshot(async () => {
     const thread = knownThread ?? (await repos.threads.findById(threadId));
@@ -187,12 +270,12 @@ export async function buildThreadSnapshot(
         : null;
     }
 
+    const turnLimit = options?.limit;
     const [
       headSeq,
       graph,
       handedBack,
       deliveries,
-      blocks,
       responses,
       projectionWatermark,
       activity,
@@ -203,7 +286,6 @@ export async function buildThreadSnapshot(
       turnGraph(repos.turns).listByThread(threadId),
       repos.turns.listHandedBackIds(threadId),
       repos.turns.listMessageDeliveries(threadId),
-      repos.blocks.listByThread(threadId),
       repos.modelResponses.listByThread(threadId),
       hub.readModelProjectionWatermark(threadId),
       readThreadActivity(
@@ -215,13 +297,23 @@ export async function buildThreadSnapshot(
     ]);
     // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
     const turns = graph.filter((turn) => !handedBack.has(turn.id));
-    const blocksByTurn = groupBy(blocks.map(toClientSafeBlock), (block) => block.turnId);
+    const hasOlderLocal = turnLimit !== undefined && turns.length > turnLimit;
+    const windowTurns = hasOlderLocal ? turns.slice(-turnLimit) : turns;
+    const windowTurnIds = windowTurns.map((turn) => turn.id);
+    const blocks =
+      turnLimit !== undefined
+        ? await repos.blocks.listByTurnIds(windowTurnIds)
+        : await repos.blocks.listByThread(threadId);
+    const blocksByTurn = groupBy(
+      blocks.map((block) => toClientSafeBlock(block)),
+      (block) => block.turnId,
+    );
     const responsesByTurn = groupBy(responses, (response) => response.turnId);
     const siblings = groupBy(turns, (turn) => turn.prevTurnId);
     const siblingIds = new Map(
       [...siblings].map(([parent, children]) => [parent, children.map((turn) => turn.id)]),
     );
-    const threadTurns = turns.map(
+    const threadTurns = windowTurns.map(
       (turn): Turn => ({
         ...turn,
         blocks: blocksByTurn.get(turn.id) ?? [],
@@ -230,6 +322,83 @@ export async function buildThreadSnapshot(
         delivery: turn.role === "user" ? (deliveries.get(turn.id) ?? null) : null,
       }),
     );
+
+    let hasOlderTurns: boolean | undefined;
+    let olderCursor: string | null | undefined;
+    let inherited: ThreadSnapshotResponse["inherited"];
+    if (turnLimit !== undefined) {
+      if (thread.originType === "fork" && !hasOlderLocal && windowTurns.length < turnLimit) {
+        const remaining = turnLimit - windowTurns.length;
+        try {
+          const anchorPosition = turns.at(-1)?.position;
+          const oldestWindowPosition = windowTurns[0]?.position;
+          const beforeLocalCursor =
+            anchorPosition !== undefined && oldestWindowPosition !== undefined
+              ? encodeHistoryBeforeCursor({
+                  threadId,
+                  anchorPosition,
+                  beforePosition: oldestWindowPosition,
+                  range: "effective",
+                })
+              : undefined;
+          const inheritedPage = await readTranscriptPage(repos, thread, {
+            range: "effective",
+            order: "newest_first",
+            unit: "turn",
+            limit: remaining,
+            crossSegments: true,
+            ...(beforeLocalCursor ? { cursor: beforeLocalCursor } : {}),
+          });
+          const ownerByTurnId: Record<string, string> = {};
+          const inheritedTurns: Turn[] = [];
+          for (const entry of inheritedPage.entries) {
+            if (entry.ownerThreadId === threadId) continue;
+            ownerByTurnId[entry.turn.id] = entry.ownerThreadId;
+            inheritedTurns.push({
+              ...entry.turn,
+              blocks: entry.blocks.map((block) => toClientSafeBlock(block)),
+            });
+          }
+          inherited = {
+            turns: inheritedTurns,
+            ownerByTurnId,
+            owners: inheritedPage.owners,
+          };
+          hasOlderTurns = inheritedPage.hasMore;
+          olderCursor = inheritedPage.hasMore ? (inheritedPage.nextCursor ?? null) : null;
+        } catch {
+          // If fork lineage resolution fails, let the client surface retry via older-turns load.
+          hasOlderTurns = false;
+          olderCursor = null;
+        }
+      } else if (hasOlderLocal || thread.originType === "fork") {
+        const anchorPosition = turns.at(-1)?.position;
+        const oldestWindowPosition = windowTurns[0]?.position;
+        if (thread.originType === "fork") {
+          try {
+            const resolution = await resolveTranscriptSpans(repos, thread);
+            inherited = { turns: [], ownerByTurnId: {}, owners: resolution.owners };
+          } catch {
+            // ignore
+          }
+        }
+        if (anchorPosition !== undefined && oldestWindowPosition !== undefined) {
+          hasOlderTurns = true;
+          olderCursor = encodeHistoryBeforeCursor({
+            threadId,
+            anchorPosition,
+            beforePosition: oldestWindowPosition,
+            range: "effective",
+          });
+        } else {
+          hasOlderTurns = false;
+          olderCursor = null;
+        }
+      } else {
+        hasOlderTurns = false;
+        olderCursor = null;
+      }
+    }
 
     const threadUsage = sumThreadUsage(responses);
     const nextSeq = (headSeq + 1n).toString();
@@ -263,6 +432,9 @@ export async function buildThreadSnapshot(
       },
       chatState,
       nextSeq,
+      ...(hasOlderTurns !== undefined ? { hasOlderTurns } : {}),
+      ...(olderCursor !== undefined ? { olderCursor } : {}),
+      ...(inherited !== undefined ? { inherited } : {}),
     };
   });
 }

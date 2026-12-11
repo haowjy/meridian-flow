@@ -1,36 +1,78 @@
-import { useEffect, useMemo } from "react";
-import { useCommands } from "@/client/commands/driver-context";
-import { projectPinnedChats } from "@/client/query/chat-commands";
-import { usePendingSendThreadIds } from "@/client/query/chat-state";
+import type { ChatState, ChatStateKind, ProjectChatItem } from "@meridian/contracts/protocol";
+import { useMemo } from "react";
+import { effectiveChatState, usePendingSendThreadIds } from "@/client/query/chat-state";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
-import { groupChats } from "./chat-groups";
+
+const ROLLUP_RANK: Record<ChatStateKind, number> = {
+  needs_you: 0,
+  working: 1,
+  your_turn: 2,
+};
 
 export function useChatGroups(
   projectId: string,
   scopeWorkId: string | null,
   noWorkId: string | null,
 ) {
-  const { threads, isError } = useProjectThreads(projectId);
+  const effectiveWorkId = scopeWorkId ?? noWorkId;
+  const isNoWork = effectiveWorkId === noWorkId;
+  const scopedFeed = useProjectChatFeed(projectId, false, null, effectiveWorkId, {
+    noWork: isNoWork,
+    pinnedFirst: true,
+  });
+  const othersFeed = useProjectChatFeed(projectId, false, null, null, {
+    excludeWorkId: effectiveWorkId,
+    noWork: isNoWork,
+    pinnedFirst: true,
+  });
   const pendingSends = usePendingSendThreadIds();
-  const favoriteFeed = useProjectChatFeed(projectId, true);
-  const records = useCommands();
-  const pinnedIds = useMemo(
-    () =>
-      projectPinnedChats(
-        records,
-        favoriteFeed.items.map((item) => item.id),
-      ),
-    [records, favoriteFeed.items],
-  );
-  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = favoriteFeed;
-  useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
-  const groups = useMemo(
-    () => groupChats(threads ?? [], scopeWorkId ?? noWorkId, noWorkId, pinnedIds, pendingSends),
-    [threads, scopeWorkId, noWorkId, pinnedIds, pendingSends],
-  );
-  const settled = threads !== null && !favoriteFeed.isFetching && !favoriteFeed.hasNextPage;
-  return { threads, failed: isError, groups, pinnedIds, settled };
+
+  const derived = useMemo(() => {
+    const states = new Map<string, ChatState>();
+    const pinnedIds = new Set<string>();
+    const scopedPinned: ProjectChatItem[] = [];
+    const scopedRest: ProjectChatItem[] = [];
+    const othersPinned: ProjectChatItem[] = [];
+    const othersRest: ProjectChatItem[] = [];
+    let othersState: ChatStateKind = "your_turn";
+
+    for (const item of scopedFeed.items) {
+      states.set(item.id, effectiveChatState(item.chatState, pendingSends.has(item.id)));
+      if (item.isFavorite) {
+        pinnedIds.add(item.id);
+        scopedPinned.push(item);
+      } else {
+        scopedRest.push(item);
+      }
+    }
+    for (const item of othersFeed.items) {
+      const state = effectiveChatState(item.chatState, pendingSends.has(item.id));
+      states.set(item.id, state);
+      if (ROLLUP_RANK[state.state] < ROLLUP_RANK[othersState]) othersState = state.state;
+      if (item.isFavorite) {
+        pinnedIds.add(item.id);
+        othersPinned.push(item);
+      } else {
+        othersRest.push(item);
+      }
+    }
+    return { states, pinnedIds, scopedPinned, scopedRest, othersPinned, othersRest, othersState };
+  }, [scopedFeed.items, othersFeed.items, pendingSends]);
+
+  const settled = !scopedFeed.isFetching && !othersFeed.isFetching;
+  return {
+    scopedFeed,
+    othersFeed,
+    failed: scopedFeed.isError && !scopedFeed.data,
+    groups: {
+      pinned: derived.scopedPinned,
+      scoped: derived.scopedRest,
+      othersPinned: derived.othersPinned,
+      others: derived.othersRest,
+      othersState: derived.othersState,
+      states: derived.states,
+    },
+    pinnedIds: derived.pinnedIds,
+    settled,
+  };
 }

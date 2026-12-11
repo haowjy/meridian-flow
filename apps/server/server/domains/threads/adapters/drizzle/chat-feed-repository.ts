@@ -18,9 +18,56 @@ export function createDrizzleProjectChatFeedRepository(
     async queryPage(input) {
       const cursorActivity = input.after?.sortAt ?? null;
       const cursorThreadId = input.after?.threadId ?? null;
+      const cursorFavorite = input.after?.isFavorite ?? null;
+      const pinnedFirst = input.pinnedFirst ?? false;
+      const excludeWorkId = input.excludeWorkId ?? null;
+      const noWork = input.noWork ?? false;
       const searchPattern = input.search
         ? `%${input.search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
         : null;
+      const workFilter =
+        input.workId && noWork
+          ? sql`(EXISTS (
+              SELECT 1 FROM thread_works matched_tw
+              WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${input.workId}::uuid
+            ) OR NOT EXISTS (
+              SELECT 1 FROM thread_works matched_tw
+              WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
+            ))`
+          : excludeWorkId && noWork
+            ? sql`EXISTS (
+                SELECT 1 FROM thread_works matched_tw
+                WHERE matched_tw.thread_id = t.id
+                  AND matched_tw.is_primary = true
+                  AND matched_tw.work_id <> ${excludeWorkId}::uuid
+              )`
+            : noWork
+              ? sql`NOT EXISTS (
+                  SELECT 1 FROM thread_works matched_tw
+                  WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
+                )`
+              : input.workId
+                ? sql`EXISTS (
+                    SELECT 1 FROM thread_works matched_tw
+                    WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${input.workId}::uuid
+                  )`
+                : excludeWorkId
+                  ? sql`NOT EXISTS (
+                      SELECT 1 FROM thread_works matched_tw
+                      WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${excludeWorkId}::uuid
+                    )`
+                  : sql`TRUE`;
+      const cursorFilter =
+        cursorActivity === null
+          ? sql`TRUE`
+          : pinnedFirst
+            ? sql`(COALESCE(tus.is_favorite, false), t.last_activity_at, t.id) <
+                (${cursorFavorite}::boolean, ${cursorActivity}::timestamptz, ${cursorThreadId}::uuid)`
+            : sql`(t.last_activity_at, t.id) <
+                (${cursorActivity}::timestamptz, ${cursorThreadId}::uuid)`;
+      const orderBy = pinnedFirst
+        ? sql`ORDER BY COALESCE(tus.is_favorite, false) DESC, t.last_activity_at DESC, t.id DESC`
+        : sql`ORDER BY t.last_activity_at DESC, t.id DESC`;
       const candidates = sql`
         SELECT t.id AS thread_id
         FROM threads t
@@ -33,20 +80,15 @@ export function createDrizzleProjectChatFeedRepository(
           AND t.kind = 'primary'
           AND t.deleted_at IS NULL
           AND (NOT ${input.favorite} OR COALESCE(tus.is_favorite, false))
-          AND (${input.workId}::uuid IS NULL OR EXISTS (
-            SELECT 1 FROM thread_works matched_tw
-            WHERE matched_tw.thread_id = t.id AND matched_tw.work_id = ${input.workId}::uuid
-          ))
+          AND ${workFilter}
           AND (${searchPattern}::text IS NULL OR t.title ILIKE ${searchPattern} ESCAPE '\\')
-          AND (${cursorActivity}::text IS NULL OR
-            (t.last_activity_at, t.id) <
-            (${cursorActivity}::timestamptz, ${cursorThreadId}::uuid))
-        ORDER BY t.last_activity_at DESC, t.id DESC
+          AND ${cursorFilter}
+        ${orderBy}
         LIMIT ${input.limit}
       `;
       const rawRows = Array.from(
         (await currentDrizzleDb(db).execute(
-          chatFeedRowsSql({ candidates, userId: input.userId }),
+          chatFeedRowsSql({ candidates, userId: input.userId, pinnedFirst }),
         )) as unknown as Iterable<ProjectChatSqlRow>,
       );
       const chatStates =
