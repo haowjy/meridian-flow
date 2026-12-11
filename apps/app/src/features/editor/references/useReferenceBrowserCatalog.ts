@@ -1,6 +1,12 @@
 import { t } from "@lingui/core/macro";
-import { parseToolAddress, UNFILED_ROOT } from "@meridian/contracts/address";
-import { sourceAddress, type TreeListRef } from "@meridian/contracts/protocol";
+import { matchOmittedExtension } from "@meridian/contracts";
+import {
+  PERSONAL_SPACE_ALIAS,
+  parseToolAddress,
+  sameMount,
+  UNFILED_ROOT,
+} from "@meridian/contracts/address";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -48,7 +54,9 @@ export function useReferenceBrowserCatalog({
     [workId, rootThreadId],
   );
   useTreeList(projectId ? scratchList : null);
-  const trees = useProjectTrees(projectId ?? "");
+  const trees = useProjectTrees(projectId ?? "", {
+    includeMounts: Boolean(projectId) && !projectPending,
+  });
   const uploads = useChatUploads(projectId ?? "", chatThreadId);
   const flat = useMemo(() => uploadView(uploads.uploads), [uploads.uploads]);
   const { works, nameOf } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
@@ -82,21 +90,40 @@ export function useReferenceBrowserCatalog({
     [works, nameOf, trees.sources],
   );
 
+  const uploadsStatus: "loading" | "ready" | "error" = !chatThreadId
+    ? "ready"
+    : uploads.isError
+      ? "error"
+      : uploads.isLoading
+        ? "loading"
+        : "ready";
+
   const latest = useRef({
     trees,
     workNames,
     warmSources,
     workRows,
     flat,
+    uploadsStatus,
     works,
     aliases,
     documentId,
   });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases, documentId };
+    latest.current = {
+      trees,
+      workNames,
+      warmSources,
+      workRows,
+      flat,
+      uploadsStatus,
+      works,
+      aliases,
+      documentId,
+    };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works, aliases, documentId]);
+  }, [trees, workNames, warmSources, workRows, flat, uploadsStatus, works, aliases, documentId]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -112,24 +139,34 @@ export function useReferenceBrowserCatalog({
           ? latest.current.works?.find(({ id }) => id === owner.workId)
           : null;
       const at = parseToolAddress(tree.root.uri)?.mount;
-      const authority = work?.handle
-        ? { workId: work.id, workHandle: work.handle }
-        : at?.kind === "scratch" && at.owner?.kind === "chat"
-          ? { kind: "lineage" as const, rootThreadRef: at.owner.chatRef }
-          : { kind: "contextual" as const };
+      const authority = source.mount
+        ? ({
+            kind: "mount",
+            projectId: source.mount.targetSpaceId,
+            alias: source.mount.alias,
+          } as const)
+        : work?.handle
+          ? { workId: work.id, workHandle: work.handle }
+          : at?.kind === "scratch" && at.owner?.kind === "chat"
+            ? { kind: "lineage" as const, rootThreadRef: at.owner.chatRef }
+            : { kind: "contextual" as const };
+      const ownerLabel = source.mount
+        ? source.mount.alias === PERSONAL_SPACE_ALIAS
+          ? t`Your files`
+          : source.mount.targetName
+        : owner.kind === "work-scratch"
+          ? names.get(owner.workId)
+          : undefined;
       return {
-        source: referenceSourceOf(
-          { ...source, authority },
-          {
-            projectId,
-            accountId,
-            ownerLabel: owner.kind === "work-scratch" ? names.get(owner.workId) : undefined,
-          },
-        ),
+        source: referenceSourceOf({ ...source, authority }, { projectId, accountId, ownerLabel }),
         tree,
       };
     };
     return {
+      projectId,
+      workId: workId ?? null,
+      rootThreadId: rootThreadId ?? null,
+      chatThreadId: chatThreadId ?? null,
       label,
       resolveReference: (reference) => {
         const { trees: current } = latest.current;
@@ -149,27 +186,49 @@ export function useReferenceBrowserCatalog({
         }
         return null;
       },
-      isReferenceMissing: ({ id, authority }) => {
-        const { trees: current, flat: uploads } = latest.current;
-        if (authority.kind === "chat") {
-          if (!uploads || uploads.source.id !== authority.chatId) return false;
-          return !uploads.tree.entry(id);
+      resolveUri: (uri) => {
+        const requested = parseToolAddress(uri);
+        if (!requested) return null;
+        const { mount, path } = requested;
+        const contextual =
+          (mount.kind === "scratch" && !mount.owner) ||
+          (mount.kind === "uploads" && !mount.chatRef);
+        const uploads = latest.current.flat;
+        if (uploads && mount.kind === "uploads") {
+          const uploadRoot = parseToolAddress(uploads.tree.root.uri);
+          if (uploadRoot && (contextual || sameMount(uploadRoot.mount, mount))) {
+            const match = uploads.tree
+              .children(uploads.tree.root.entryId)
+              .find((entry) => entry.kind === "file" && entry.uri === requested.normalized);
+            if (match?.kind === "file") return referenceRowForFile(match, uploads.source);
+          }
         }
-        const list: TreeListRef | null =
-          authority.kind === "project"
-            ? { kind: "project", projectId: authority.projectId }
-            : authority.kind === "user"
-              ? { kind: "account", userId: authority.userId }
-              : authority.kind === "work"
-                ? { kind: "work-scratch", workId: authority.workId }
-                : authority.kind === "lineage"
-                  ? { kind: "lineage-scratch", rootThreadId: authority.rootThreadId }
-                  : null;
-        if (!list) return false;
-        const sourceId = treeRootId(list);
-        if (!current.isSourceComplete(sourceId)) return false;
-        return !current.tree(sourceId)?.findDocument(id);
+        const { trees: current } = latest.current;
+        for (const source of current.sources) {
+          const tree = current.tree(source.id);
+          if (!tree) continue;
+          const root = parseToolAddress(tree.root.uri);
+          if (!root || (!contextual && !sameMount(root.mount, mount))) continue;
+          if (contextual && root.mount.kind !== mount.kind) continue;
+          const view = read(source.id);
+          if (!view) continue;
+          const found = tree.findPath(path);
+          if (found?.kind === "file") return referenceRowForFile(found, view.source);
+          if (found?.kind === "dir") return referenceRowForFolder(found, view.source);
+          const slash = path.lastIndexOf("/");
+          const folder = tree.findFolder(path.slice(0, Math.max(slash, 0)));
+          const files = folder
+            ? tree.children(folder.entryId).filter((entry) => entry.kind === "file")
+            : [];
+          const omitted = matchOmittedExtension(files, path.slice(slash + 1), (entry) =>
+            entry.path.slice(entry.path.lastIndexOf("/") + 1),
+          );
+          if (omitted) return referenceRowForFile(omitted, view.source);
+        }
+        return null;
       },
+      isComplete: () => latest.current.trees.isComplete,
+      uploadsStatus: () => latest.current.uploadsStatus,
       openContext: () => ({
         warmSources: latest.current.warmSources,
         works: latest.current.workRows,
@@ -181,12 +240,10 @@ export function useReferenceBrowserCatalog({
           listeners.current.add(listener);
           return () => listeners.current.delete(listener);
         },
-        status: () =>
-          latest.current.trees.isError
-            ? "error"
-            : latest.current.trees.isComplete
-              ? "ready"
-              : "loading",
+        status: (sourceId) =>
+          latest.current.flat?.source.id === sourceId
+            ? latest.current.uploadsStatus
+            : latest.current.trees.sourceStatus(sourceId),
         read,
         aliases: () => latest.current.aliases,
         // Read when the menu ranks, so a recents change doesn't re-render every picker host.
@@ -202,7 +259,16 @@ export function useReferenceBrowserCatalog({
           }),
       },
     };
-  }, [accountId, label, projectId, projectPending, queryClient]);
+  }, [
+    accountId,
+    chatThreadId,
+    label,
+    projectId,
+    projectPending,
+    queryClient,
+    rootThreadId,
+    workId,
+  ]);
 }
 
 function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null {

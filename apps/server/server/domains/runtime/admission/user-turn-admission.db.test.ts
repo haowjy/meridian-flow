@@ -171,8 +171,8 @@ if (!RUN) {
         async threadProject() {
           return PROJECT;
         },
-        async verifyChatUpload() {
-          return true;
+        async topPrimaryChatId() {
+          return THREAD;
         },
         producer: createWriterTurnProducer({
           givenAddresses: createDrizzleGivenAddresses(db),
@@ -249,7 +249,6 @@ if (!RUN) {
             documentId,
             uri: referenceUri,
           },
-          { type: "image" as const, documentId, uri: referenceUri },
           { type: "text" as const, text: "\nwith " },
           {
             type: "reference" as const,
@@ -258,14 +257,12 @@ if (!RUN) {
             documentId,
             uri: referenceUri,
           },
-          { type: "image" as const, documentId, uri: referenceUri },
         ],
         references: [
           {
             documentId,
             uri: referenceUri,
             kind: "document" as const,
-            purpose: "reference" as const,
           },
         ],
       });

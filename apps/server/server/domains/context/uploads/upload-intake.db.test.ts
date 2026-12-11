@@ -45,6 +45,7 @@ if (!RUN) {
     const PROJECT = "00000000-0000-4000-8000-000000000a02";
     const NEW_CHAT = "00000000-0000-4000-8000-000000000a03";
     const CHAT = "00000000-0000-4000-8000-000000000a04";
+    const intakeUuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
     const database = useRollbackTestDatabase(DATABASE_URL, {
       prepareSuite: (db) => deleteDrizzleRows(db, [users]),
     });
@@ -101,7 +102,7 @@ if (!RUN) {
         const service = (db: Database) => productionIntake(db, objectStore, collab);
         const content = new TextEncoder().encode("# Concurrent\n");
         const request = () => ({
-          intakeId: "concurrent-service",
+          intakeId: intakeUuid(1),
           actorUserId: USER,
           projectId: PROJECT,
           chatId: NEW_CHAT,
@@ -156,11 +157,13 @@ if (!RUN) {
 
     it("converges idempotency, names the file where it lands, derives the address from the chat's handle, and keeps a taken name as a twin", async () => {
       const repo = await seed();
-      const first = await repo.reserve(reservation("one", NEW_CHAT));
-      const replay = await repo.reserve(reservation("one", NEW_CHAT));
-      const conflict = await repo.reserve(reservation("one", NEW_CHAT, "other.md"));
+      const one = intakeUuid(2);
+      const first = await repo.reserve(reservation(one, NEW_CHAT));
+      const replay = await repo.reserve(reservation(one, NEW_CHAT));
+      const conflict = await repo.reserve(reservation(one, NEW_CHAT, "other.md"));
       if (first.kind !== "reserved") throw new Error(first.kind);
       expect(first.reservation).toMatchObject({
+        documentId: one,
         finalPath: null,
         fileType: null,
         state: "reserved",
@@ -169,7 +172,7 @@ if (!RUN) {
         first.reservation.documentId,
       );
       expect(conflict).toEqual({ kind: "conflict" });
-      const claimed = await repo.claim(claimInput("one"));
+      const claimed = await repo.claim(claimInput(one));
       expect(claimed.kind === "claimed" && claimed.reservation.finalPath).toBe(null);
 
       const objectStore = createInMemoryObjectStore();
@@ -200,7 +203,7 @@ if (!RUN) {
         expect.stringMatching(/^\.meridian\/chats\/c1\/uploads\/notes\.zip~[0-9a-f]{4,}$/),
       ]);
 
-      const finalized = await repo.finalize(PROJECT, "one", "draft");
+      const finalized = await repo.finalize(PROJECT, one, "draft");
       expect(finalized.canonicalUri).toBe(".meridian/uploads/draft");
       await database.current.insert(threads).values({
         id: NEW_CHAT,
@@ -209,7 +212,7 @@ if (!RUN) {
         createdByUserId: USER,
         ref: "c2",
       });
-      const afterSend = await repo.reserve(reservation("one", NEW_CHAT));
+      const afterSend = await repo.reserve(reservation(one, NEW_CHAT));
       expect(afterSend.kind === "existing" && afterSend.reservation.canonicalUri).toBe(
         ".meridian/chats/c2/uploads/draft",
       );
@@ -256,9 +259,9 @@ if (!RUN) {
           ["LICENSE", "application/pdf", "LICENSE", "pdf", "pdf"],
         ];
         const landed = new Set<string>();
-        for (const [filename, mimeType, name, extension, fileType] of cases) {
+        for (const [index, [filename, mimeType, name, extension, fileType]] of cases.entries()) {
           const result = await uploadBytes(service, intakeStore, {
-            intakeId: filename,
+            intakeId: intakeUuid(100 + index),
             actorUserId: USER,
             projectId: PROJECT,
             chatId: NEW_CHAT,
@@ -309,7 +312,7 @@ if (!RUN) {
       });
       const content = new TextEncoder().encode("# Chapter One\n\nIt began.");
       const result = await uploadBytes(service, unusedStore, {
-        intakeId: "tracked",
+        intakeId: intakeUuid(3),
         actorUserId: USER,
         projectId: PROJECT,
         chatId: NEW_CHAT,
@@ -404,20 +407,22 @@ if (!RUN) {
       it("answers each retry by the state the upload has reached", async () => {
         const f = await flow();
         const bytes = f.bytesOf(8);
-        const first = reservedOf(await f.start("retry", 8));
+        const id = intakeUuid(10);
+        const first = reservedOf(await f.start(id, 8));
         expect(first.state).toBe("reserved");
-        expect(reservedOf(await f.start("retry", 8)).documentId).toBe(first.documentId);
-        expect(await f.finish("retry")).toEqual({ ok: false, error: { code: "not_uploaded" } });
+        expect(first.documentId).toBe(id);
+        expect(reservedOf(await f.start(id, 8)).documentId).toBe(first.documentId);
+        expect(await f.finish(id)).toEqual({ ok: false, error: { code: "not_uploaded" } });
         await f.put(first.documentId, bytes);
-        const done = await f.finish("retry");
+        const done = await f.finish(id);
         expect(done).toMatchObject({ ok: true, value: { documentId: first.documentId } });
-        expect(await f.finish("retry")).toEqual(done);
-        expect(await f.start("retry", 8)).toMatchObject({
+        expect(await f.finish(id)).toEqual(done);
+        expect(await f.start(id, 8)).toMatchObject({
           ok: true,
           value: { state: "finalized" },
         });
         expect(await f.keys()).toEqual([`uploads/${PROJECT}/${first.documentId}`]);
-        expect(await f.start("retry", 9)).toEqual({
+        expect(await f.start(id, 9)).toEqual({
           ok: false,
           error: { code: "idempotency_conflict" },
         });
@@ -425,30 +430,31 @@ if (!RUN) {
 
       it("refuses an object of another length, drops it, and lets the writer upload again", async () => {
         const f = await flow();
-        const first = reservedOf(await f.start("short", 8));
+        const id = intakeUuid(11);
+        const first = reservedOf(await f.start(id, 8));
         await f.put(first.documentId, f.bytesOf(4));
-        expect(await f.finish("short")).toEqual({ ok: false, error: { code: "size_mismatch" } });
+        expect(await f.finish(id)).toEqual({ ok: false, error: { code: "size_mismatch" } });
         expect(await f.keys()).toEqual([]);
-        const again = reservedOf(await f.start("short", 8));
+        const again = reservedOf(await f.start(id, 8));
         expect(again.state).toBe("reserved");
         await f.put(first.documentId, f.bytesOf(8));
-        expect((await f.finish("short")).ok).toBe(true);
+        expect((await f.finish(id)).ok).toBe(true);
       });
 
       it("reads type and text from the stored bytes, never from the declared name", async () => {
         const f = await flow();
         const pdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n%%EOF\n");
-        const first = reservedOf(
-          await f.start("liar", pdf.byteLength, "notes.md", "text/markdown"),
-        );
+        const liar = intakeUuid(12);
+        const first = reservedOf(await f.start(liar, pdf.byteLength, "notes.md", "text/markdown"));
         await f.put(first.documentId, pdf, "text/markdown");
-        const result = await f.finish("liar");
+        const result = await f.finish(liar);
         expect(result.ok && result.value.fileType).toBe("pdf");
         expect(f.bound).toEqual([""]);
         const text = "# Real text\n";
-        const second = reservedOf(await f.start("honest", text.length, "real.md", "text/markdown"));
+        const honest = intakeUuid(13);
+        const second = reservedOf(await f.start(honest, text.length, "real.md", "text/markdown"));
         await f.put(second.documentId, new TextEncoder().encode(text), "text/markdown");
-        expect((await f.finish("honest")).ok).toBe(true);
+        expect((await f.finish(honest)).ok).toBe(true);
         expect(f.bound.at(-1)).toBe(text);
       });
 
@@ -460,28 +466,31 @@ if (!RUN) {
               fail ? { ok: false } : { ok: true, finalPath: reservation.finalPath },
           },
         });
-        const first = reservedOf(await f.start("resume", 8));
+        const id = intakeUuid(14);
+        const first = reservedOf(await f.start(id, 8));
         await f.put(first.documentId, f.bytesOf(8));
-        expect(await f.finish("resume")).toEqual({ ok: false, error: { code: "storage_failed" } });
-        expect(await f.start("resume", 8)).toMatchObject({ ok: true, value: { state: "stored" } });
+        expect(await f.finish(id)).toEqual({ ok: false, error: { code: "storage_failed" } });
+        expect(await f.start(id, 8)).toMatchObject({ ok: true, value: { state: "stored" } });
         expect(await f.keys()).toContain(`uploads/${PROJECT}/${first.documentId}`);
         fail = false;
-        expect((await f.finish("resume")).ok).toBe(true);
+        expect((await f.finish(id)).ok).toBe(true);
         expect(await f.keys()).toEqual([`uploads/${PROJECT}/${first.documentId}`]);
       });
 
       it("sweeps uploads untouched for a day, objects and row, and leaves the rest", async () => {
         const f = await flow();
-        const quiet = reservedOf(await f.start("quiet", 8));
+        const quietId = intakeUuid(15);
+        const finishedId = intakeUuid(16);
+        const quiet = reservedOf(await f.start(quietId, 8));
         await f.put(quiet.documentId, f.bytesOf(8));
-        const finished = reservedOf(await f.start("finished", 8));
+        const finished = reservedOf(await f.start(finishedId, 8));
         await f.put(finished.documentId, f.bytesOf(8));
-        expect((await f.finish("finished")).ok).toBe(true);
+        expect((await f.finish(finishedId)).ok).toBe(true);
         expect(await f.intake.sweepAbandoned()).toBe(0);
         const later = new Date(Date.now() + 25 * 60 * 60 * 1000);
         expect(await f.intake.sweepAbandoned(later)).toBe(1);
         expect(await f.keys()).toEqual([`uploads/${PROJECT}/${finished.documentId}`]);
-        expect(await f.start("quiet", 8)).toMatchObject({ ok: true, value: { state: "reserved" } });
+        expect(await f.start(quietId, 8)).toMatchObject({ ok: true, value: { state: "reserved" } });
       });
     });
   });

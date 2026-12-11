@@ -1,4 +1,7 @@
 import { t } from "@lingui/core/macro";
+import { storedHref } from "@meridian/contracts";
+import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
+import { classifyUnavailableReference } from "@meridian/contracts/protocol";
 import {
   createContext,
   isValidElement,
@@ -25,6 +28,7 @@ import {
   type LinkTarget,
   linkChip,
   linkChipAttributes,
+  linkChipDetail,
   linkTargetHref,
   MIDDLE_BUTTON,
   referenceChip,
@@ -32,13 +36,10 @@ import {
 import {
   attachmentHoverProps,
   attachmentKeyForDocument,
-  classifyAttachmentMedia,
+  isFileAttachmentUri,
   isUploadUri,
-  UploadChipMedia,
-  uploadNameFromUri,
 } from "@/features/chat/attachments";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
-import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget, options?: { background?: boolean }): void;
@@ -52,16 +53,7 @@ export const TranscriptLinkNavigationContext = createContext<TranscriptLinkNavig
   undefined,
 );
 
-export type TranscriptReferenceResolution = { kind: "document" | "folder"; id: string } & (
-  | { available: true; uri: string; label: string }
-  | { available: false }
-);
-
-export function referenceKey(kind: "document" | "folder", id: string): string {
-  return `${kind}:${id}`;
-}
 export const TranscriptReferenceContext = createContext<{
-  resolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
   onOpen?: (documentId: string, options?: { background?: boolean; uri?: string }) => void;
 }>({});
 
@@ -82,7 +74,7 @@ export function TranscriptReference({
   "data-authored-label"?: string;
   "data-unavailable"?: string;
 }) {
-  const { resolutions, onOpen } = useContext(TranscriptReferenceContext);
+  const { onOpen } = useContext(TranscriptReferenceContext);
   const navigation = useContext(TranscriptLinkNavigationContext);
   const target = targetHref ? classifyLinkTarget(targetHref) : null;
   const trigger = useRef<HTMLSpanElement>(null);
@@ -92,19 +84,37 @@ export function TranscriptReference({
     : folderId
       ? { kind: "folder" as const, id: folderId }
       : null;
-  const candidate = exact && !notSent ? resolutions?.get(referenceKey(exact.kind, exact.id)) : null;
-  const resolution =
-    candidate && exact && candidate.kind === exact.kind && candidate.id === exact.id
-      ? candidate
-      : null;
   const syntax = !exact && target ? target : null;
   const syntaxFollowable = Boolean(syntax && navigation?.canFollow(syntax));
   const unfollowable = Boolean(syntax && !syntaxFollowable);
-  const answer = useLinkAnswer(
-    syntax && !unfollowable ? navigation : undefined,
-    syntax ? linkTargetHref(syntax) : null,
-  );
-  const gone = Boolean(exact) && (notSent || resolution?.available === false);
+  const exactRef = exact
+    ? exact.kind === "document"
+      ? `doc:${exact.id}`
+      : `folder:${exact.id}`
+    : null;
+  const lookupLink =
+    exact && (!notSent || !isUploadUri(uri ?? ""))
+      ? { ref: exactRef, href: exactLookupHref(exact, targetHref, uri) }
+      : syntax && !unfollowable
+        ? { ref: null, href: linkTargetHref(syntax) }
+        : null;
+  const answer = useLinkAnswer(lookupLink ? navigation : undefined, lookupLink);
+  const exactGone =
+    Boolean(exact) && (notSent || answer?.state === "gone" || answer?.state === "missing");
+  const exactAvailable = Boolean(exact) && !exactGone;
+  const resolvedLabel =
+    exact && !notSent && answer?.state === "document"
+      ? answer.document.title
+      : exact && !notSent && answer?.state === "folder"
+        ? answer.folder.title
+        : null;
+  const resolvedUri =
+    exact && !notSent && answer?.state === "document"
+      ? answer.document.uri
+      : exact && !notSent && answer?.state === "folder"
+        ? answer.folder.uri
+        : (uri ?? "");
+  const gone = exactGone;
   const targetFolderId =
     exact?.kind === "folder"
       ? exact.id
@@ -112,61 +122,74 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
-  const projectId = useProjectDocumentNavigationProjectId();
-  const isUpload = Boolean(
-    exact?.kind === "document" && !notSent && uri && isUploadUri(uri) && !gone,
+  const isFilePill = Boolean(
+    exact?.kind === "document" &&
+      exactAvailable &&
+      ((answer?.state === "document" && Boolean(answer.document.file)) ||
+        (resolvedUri && isFileAttachmentUri(resolvedUri))),
   );
-  const uploadName =
-    isUpload && uri
-      ? (resolution?.available ? resolution.label : plainTextOf(children).trim()) ||
-        uploadNameFromUri(uri, exact?.id ?? "")
-      : "";
-  const uploadMedia = isUpload ? classifyAttachmentMedia({ name: uploadName }) : null;
   const follow = notSent
     ? undefined
     : openFolder && targetFolderId
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
-        ? (resolution?.available || isUpload) && onOpen
+        ? exactAvailable && onOpen
           ? (options?: { background?: boolean }) =>
-              onOpen(exact.id, uri ? { ...options, uri } : options)
+              onOpen(exact.id, resolvedUri ? { ...options, uri: resolvedUri } : options)
           : undefined
         : navigation && syntax && syntaxFollowable
           ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
           : undefined;
-  const label = authoredLabel !== "true" && resolution?.available ? resolution.label : children;
+  const label = authoredLabel !== "true" && resolvedLabel ? resolvedLabel : children;
+  const displayName = resolvedLabel ?? plainTextOf(children).trim();
   const drag = useReferenceDrag(
-    exact && !notSent && resolution?.available
+    exact && exactAvailable
       ? {
           ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
-          name: resolution.label,
+          name: displayName,
+          uri: resolvedUri || undefined,
+          kind: exact.kind === "folder" ? "folder" : isFilePill ? "asset" : "document",
         }
       : null,
   );
   if (unfollowable) return <span title={targetHref}>{label}</span>;
   const chip = exact
-    ? referenceChip(
-        { kind: exact.kind, uri: uri ?? "" },
-        !notSent && (resolution?.available ?? true),
-      )
+    ? answer && !notSent
+      ? linkChip(
+          { kind: "address", addressKind: exact.kind, uri: resolvedUri },
+          answer,
+          navigation?.resolution?.baseUri ?? null,
+        )
+      : referenceChip({ kind: exact.kind, uri: resolvedUri }, exactAvailable)
     : syntax && linkChip(syntax, answer, navigation?.resolution?.baseUri ?? null);
+  const unavailableKind =
+    notSent && exact
+      ? classifyUnavailableReference({
+          kind: exact.kind,
+          uri: resolvedUri,
+          exists: answer?.state === "document",
+        })
+      : null;
   const missing =
     chip?.state === "draft"
       ? t`In a draft`
       : chip?.state !== "dashed"
         ? undefined
-        : notSent
+        : unavailableKind === "image-not-sent"
           ? t`Image wasn't sent`
-          : gone
-            ? t`No longer available`
-            : t`Doesn't exist yet`;
+          : unavailableKind === "file-not-sent"
+            ? t`File wasn't sent`
+            : unavailableKind === "no-longer-available" || gone
+              ? t`No longer available`
+              : t`Doesn't exist yet`;
   const labelText = notSent ? plainTextOf(label).trim() : "";
   const accessibleLabel =
     notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
-  const uploadHover =
-    isUpload && exact?.kind === "document"
+  const attachmentHover =
+    exact?.kind === "document" && exactAvailable
       ? attachmentHoverProps(attachmentKeyForDocument(exact.id))
       : undefined;
+  const detail = notSent ? missing : (linkChipDetail(answer, null) ?? undefined);
   const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
@@ -176,11 +199,10 @@ export function TranscriptReference({
       aria-disabled={!follow}
       aria-label={accessibleLabel}
       aria-description={notSent ? undefined : missing}
-      title={chip?.state === "draft" ? missing : isUpload ? uploadName : undefined}
-      data-link-detail={notSent ? missing : undefined}
-      data-link-chip-media={isUpload ? "" : undefined}
+      title={chip?.state === "draft" ? missing : isFilePill ? displayName : undefined}
+      data-link-detail={detail}
       {...(chip ? linkChipAttributes(chip) : {})}
-      {...uploadHover}
+      {...attachmentHover}
       {...drag}
       onClick={(event) => {
         const background = event.metaKey || event.ctrlKey;
@@ -196,20 +218,7 @@ export function TranscriptReference({
         }
       }}
     >
-      {isUpload && exact?.kind === "document" && uploadMedia ? (
-        <>
-          <UploadChipMedia
-            projectId={projectId}
-            documentId={exact.id}
-            name={uploadName}
-            fileType={uploadMedia.fileType}
-            isImage={uploadMedia.isImage}
-          />
-          <span className="min-w-0 truncate">{label}</span>
-        </>
-      ) : (
-        label
-      )}
+      {label}
     </span>
   );
   return (
@@ -246,11 +255,25 @@ export function InlineCodeReference({
 }) {
   const navigation = useContext(TranscriptLinkNavigationContext);
   const canFollow = Boolean(navigation?.canFollow(target));
-  const answer = useLinkAnswer(canFollow ? navigation : undefined, canFollow ? target.uri : null);
+  const answer = useLinkAnswer(
+    canFollow ? navigation : undefined,
+    canFollow ? { ref: null, href: target.uri } : null,
+  );
   if (answer?.state === "document" || answer?.state === "folder") {
     return <TranscriptReference data-target-href={target.uri}>{children}</TranscriptReference>;
   }
   return <code>{children}</code>;
+}
+
+function exactLookupHref(
+  exact: { kind: "document" | "folder"; id: string },
+  targetHref: string | undefined,
+  uri: string | undefined,
+): string {
+  if (targetHref) return targetHref;
+  if (!uri) return "";
+  const at = parseToolAddress(uri);
+  return at && !isAddressRoot(at) ? storedHref({ kind: exact.kind, uri }, "") : uri;
 }
 
 function plainTextOf(node: ReactNode): string {
@@ -262,19 +285,18 @@ function plainTextOf(node: ReactNode): string {
 
 function useLinkAnswer(
   navigation: TranscriptLinkNavigation | undefined,
-  href: string | null,
+  link: { ref: string | null; href: string } | null,
 ): LinkResolutionEntry | null {
   const resolution = navigation?.resolution ?? null;
   const watch = navigation?.watch;
+  const ref = link?.ref ?? null;
+  const href = link?.href ?? null;
   const subscribe = useCallback(
     (listener: () => void) => resolution?.subscribe(listener) ?? (() => {}),
     [resolution],
   );
-  const entry = useSyncExternalStore(
-    subscribe,
-    () => (resolution && href ? resolution.read({ ref: null, href }) : null),
-    () => null,
-  );
-  useEffect(() => (watch && href ? watch({ ref: null, href }) : undefined), [watch, href]);
+  const read = () => (resolution && href !== null ? resolution.read({ ref, href }) : null);
+  const entry = useSyncExternalStore(subscribe, read, read);
+  useEffect(() => (watch && href !== null ? watch({ ref, href }) : undefined), [watch, ref, href]);
   return entry;
 }

@@ -1,5 +1,5 @@
 import { mountMode, parseToolAddress } from "@meridian/contracts/address";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import { ASSETS_FOLDER, sourceAddress, sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
 
@@ -27,7 +27,14 @@ export function FileDropRuntime({
     const target = (intakeId: string, file: File) => ({ projectId, scheme, query, intakeId, file });
     return registerFileDropHost(editor, {
       hostDocumentId: documentId,
-      scheme,
+      inlineImages: true,
+      uriFor: (name) => {
+        try {
+          return sourceAddress(scheme, `${ASSETS_FOLDER}/${name}`).normalized;
+        } catch {
+          return null;
+        }
+      },
       reserve: async ({ documentId: intakeId, file }) =>
         (await startContextUpload(target(intakeId, file))).name,
       send: ({ documentId: intakeId, file, signal, onProgress }) =>

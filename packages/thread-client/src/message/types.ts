@@ -8,36 +8,39 @@ import type { WorkHandle } from "@meridian/contracts/works";
 
 export type StableReferenceAuthority =
   | { kind: "project"; projectId: ProjectId }
+  | { kind: "mount"; projectId: ProjectId; alias: string }
   | { kind: "user"; userId: UserId }
   | { kind: "work"; projectId: ProjectId; workId: WorkId; workHandle: WorkHandle | null }
   | { kind: "lineage"; projectId: ProjectId; rootThreadId: string; rootThreadRef: string }
   | { kind: "chat"; projectId: ProjectId; chatId: string; chatRef: string | null };
 
-export type MessageReference =
+export type ReferenceNodeInput =
   | {
       kind: "document";
       documentId: Extract<ReferenceOccurrence, { kind: "document" }>["documentId"];
       uri: string;
       label: string;
-      displayText?: string;
-      imageCapable: boolean;
-      upload?: { intakeId: string } | null;
     }
   | {
       kind: "folder";
       folderId: Extract<ReferenceOccurrence, { kind: "folder" }>["folderId"];
       uri: string;
       label: string;
-      displayText?: string;
     };
 
-export type RestorableReference =
-  | (Extract<MessageReference, { kind: "document" }> & {
+export type ParsedReferenceNode =
+  | {
+      kind: "document";
+      documentId: Extract<ReferenceOccurrence, { kind: "document" }>["documentId"];
       uri: string;
-      fileType: string;
-      authority: StableReferenceAuthority;
-    })
-  | (Extract<MessageReference, { kind: "folder" }> & { uri: string });
+      label: string;
+    }
+  | {
+      kind: "folder";
+      folderId: Extract<ReferenceOccurrence, { kind: "folder" }>["folderId"];
+      uri: string;
+      label: string;
+    };
 
 export type MessageSkill = { slug: string; name: string; description: string };
 
@@ -54,16 +57,23 @@ export type MessageDoc = {
   content?: readonly MessageDoc[];
 };
 
+export type MessageReferenceAttrs = {
+  href: string;
+  ref: string | null;
+  title: string | null;
+  label: string;
+};
+
 export type MessageSkillNode = {
   type: "composerSkill";
   attrs: MessageSkill;
 };
 export type MessageReferenceNode = {
-  type: "composerReference";
-  attrs: { reference: MessageReference };
+  type: "reference";
+  attrs: MessageReferenceAttrs;
 };
 export type MessageTextNode = { type: "text"; text: string };
-export type MessageHardBreakNode = { type: "hardBreak" };
+export type MessageHardBreakNode = { type: "hard_break" };
 export type MessageInlineNode =
   | MessageSkillNode
   | MessageReferenceNode

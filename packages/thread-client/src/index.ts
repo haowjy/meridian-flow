@@ -4,16 +4,11 @@ export * from "./commands";
 export { createBatchedFailureLog } from "./failure-log";
 export * from "./hand-back";
 export { buildMessageDoc } from "./message/build";
+export { composerDocFromHandedBack, prependMessageDoc } from "./message/hand-back";
 export {
-  type ChatReferenceScope,
-  chatReferenceResolver,
-  composerDocFromHandedBack,
-  prependMessageDoc,
-  type ReferenceFacts,
-  type ResolveReference,
-} from "./message/hand-back";
-export {
-  imageCapable,
+  parseReferenceNodeAttrs,
+  referenceNode,
+  referenceNodeAttrs,
   referenceOccurrence,
   referenceSpelling,
   skillOccurrence,
@@ -25,12 +20,13 @@ export type {
   MessageHardBreakNode,
   MessageInlineNode,
   MessageParagraphNode,
-  MessageReference,
+  MessageReferenceAttrs,
   MessageReferenceNode,
   MessageSkill,
   MessageSkillNode,
   MessageTextNode,
-  RestorableReference,
+  ParsedReferenceNode,
+  ReferenceNodeInput,
   SerializedMessage,
   StableReferenceAuthority,
 } from "./message/types";

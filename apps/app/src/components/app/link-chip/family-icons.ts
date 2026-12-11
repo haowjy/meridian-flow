@@ -59,6 +59,12 @@ const STICKY_NOTE: IconNode = [
   ["path", { d: "M15 3v5a1 1 0 0 0 1 1h5", key: "6s6qgf" }],
 ];
 
+const IMAGE: IconNode = [
+  ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2", key: "1m3agn" }],
+  ["circle", { cx: "9", cy: "9", r: "2", key: "af1f0g" }],
+  ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21", key: "1xmnt7" }],
+];
+
 const FAMILY_ICON_NODES: Record<LinkChipIcon, { name: string; node: IconNode }> = {
   space: { name: "Folder", node: FOLDER },
   home: { name: "User", node: USER },
@@ -66,6 +72,7 @@ const FAMILY_ICON_NODES: Record<LinkChipIcon, { name: string; node: IconNode }> 
   uploads: { name: "Upload", node: UPLOAD },
   file: { name: "File", node: FILE },
   folder: { name: "Folder", node: FOLDER },
+  image: { name: "Image", node: IMAGE },
   note: { name: "StickyNote", node: STICKY_NOTE },
 };
 

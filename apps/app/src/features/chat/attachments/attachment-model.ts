@@ -1,12 +1,17 @@
+import { parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { filetypeForPath, readSegment } from "@meridian/contracts/protocol";
-import { imageCapable, type WriterReferenceOccurrence } from "@meridian/thread-client";
+import {
+  classifyFiletype,
+  filetypeForKnownPath,
+  filetypeForPath,
+  readSegment,
+  splitExtension,
+} from "@meridian/contracts/protocol";
+import type { WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type {
-  ComposerPendingUploadAttrs,
-  ComposerReferenceAttrs,
-} from "@/client/chat-submissions/composer-document";
+import { isUploadUri } from "@/client/chat-submissions/composer-document";
+import { isImageFile } from "@/core/editor/images/image-workflow";
 import { escapeCssIdent } from "@/lib/css-selector";
 
 export type AttachmentMediaKind = {
@@ -14,34 +19,21 @@ export type AttachmentMediaKind = {
   fileType: string;
 };
 
-export type AttachmentTileItem =
-  | {
-      kind: "pending";
-      key: string;
-      intakeId: string;
-      name: string;
-      fileType: string;
-      isImage: boolean;
-      count: number;
-    }
-  | {
-      kind: "ready";
-      key: string;
-      documentId: string;
-      uri: string;
-      name: string;
-      fileType: string;
-      isImage: boolean;
-      count: number;
-      chatThreadId: string | null;
-    };
+export type AttachmentTileItem = {
+  key: string;
+  documentId: string;
+  uri: string;
+  name: string;
+  fileType: string;
+  isImage: boolean;
+  count: number;
+};
 
-export function isUploadUri(uri: string): boolean {
-  return parseToolAddress(uri)?.mount.kind === "uploads";
-}
-
-export function attachmentKeyForUpload(intakeId: string): string {
-  return `upload:${intakeId}`;
+export function isFileAttachmentUri(uri: string): boolean {
+  if (isUploadUri(uri)) return true;
+  const known = filetypeForKnownPath(uri);
+  if (known !== null) return classifyFiletype(known).kind === "binary";
+  return splitExtension(uploadNameFromUri(uri)).extension.length > 0;
 }
 
 export function attachmentKeyForDocument(documentId: string): string {
@@ -59,7 +51,6 @@ export function classifyAttachmentMedia(input: {
   name: string;
   fileType?: string | null;
   mimeType?: string | null;
-  imageCapable?: boolean;
 }): AttachmentMediaKind {
   const fileType =
     input.fileType && input.fileType !== "binary" && input.fileType !== "unknown"
@@ -69,11 +60,12 @@ export function classifyAttachmentMedia(input: {
         : input.mimeType === "application/pdf"
           ? "pdf"
           : filetypeForPath(input.name);
+  const byType = classifyFiletype(fileType);
+  const byName = classifyFiletype(filetypeForPath(input.name));
   const isImage = Boolean(
-    input.imageCapable ||
-      input.mimeType?.startsWith("image/") ||
-      imageCapable(fileType) ||
-      imageCapable(filetypeForPath(input.name)),
+    isImageFile({ name: input.name, type: input.mimeType ?? "" }) ||
+      (byType.kind === "binary" && byType.fileType === "image") ||
+      (byName.kind === "binary" && byName.fileType === "image"),
   );
   return { isImage, fileType };
 }
@@ -102,57 +94,29 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
   const byKey = new Map<string, AttachmentTileItem>();
 
   doc.descendants((node) => {
-    if (node.type.name === "composerUpload") {
-      const upload = node.attrs.upload as ComposerPendingUploadAttrs | null;
-      if (!upload?.intakeId) return;
-      const key = attachmentKeyForUpload(upload.intakeId);
-      const existing = byKey.get(key);
-      if (existing) {
-        existing.count += 1;
-        return;
-      }
-      const media = classifyAttachmentMedia({ name: upload.name, mimeType: upload.mimeType });
-      const item: AttachmentTileItem = {
-        kind: "pending",
-        key,
-        intakeId: upload.intakeId,
-        name: upload.name,
-        ...media,
-        count: 1,
-      };
-      byKey.set(key, item);
-      items.push(item);
+    if (node.type.name !== "reference") return;
+    const parsedRef = parseLinkRef(node.attrs.ref);
+    const resolved = resolveDocumentHref(String(node.attrs.href ?? ""), null);
+    if (parsedRef?.kind !== "doc" || !resolved || !isFileAttachmentUri(resolved.uri)) return;
+    const key = attachmentKeyForDocument(parsedRef.documentId);
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.count += 1;
       return;
     }
-
-    if (node.type.name === "composerReference") {
-      const ref = node.attrs.reference as ComposerReferenceAttrs | null;
-      if (ref?.kind !== "document" || !isUploadUri(ref.uri)) return;
-      const key = attachmentKeyForDocument(ref.documentId);
-      const existing = byKey.get(key);
-      if (existing) {
-        existing.count += 1;
-        return;
-      }
-      const name = ref.displayText ?? ref.label;
-      const media = classifyAttachmentMedia({
-        name,
-        fileType: ref.fileType,
-        imageCapable: ref.imageCapable,
-      });
-      const item: AttachmentTileItem = {
-        kind: "ready",
-        key,
-        documentId: ref.documentId,
-        uri: ref.uri,
-        name,
-        ...media,
-        count: 1,
-        chatThreadId: ref.authority.kind === "chat" ? ref.authority.chatId : null,
-      };
-      byKey.set(key, item);
-      items.push(item);
-    }
+    const name =
+      String(node.attrs.label ?? "") || uploadNameFromUri(resolved.uri, parsedRef.documentId);
+    const media = classifyAttachmentMedia({ name, fileType: filetypeForPath(resolved.uri) });
+    const item: AttachmentTileItem = {
+      key,
+      documentId: parsedRef.documentId,
+      uri: resolved.uri,
+      name,
+      ...media,
+      count: 1,
+    };
+    byKey.set(key, item);
+    items.push(item);
   });
 
   return items;
@@ -165,7 +129,7 @@ export function deriveSentAttachments(
   const byKey = new Map<string, AttachmentTileItem>();
 
   for (const ref of references) {
-    if (ref.kind !== "document" || ref.unavailable || !isUploadUri(ref.uri)) continue;
+    if (ref.kind !== "document" || ref.unavailable || !isFileAttachmentUri(ref.uri)) continue;
     const key = attachmentKeyForDocument(ref.documentId);
     const existing = byKey.get(key);
     if (existing) {
@@ -173,16 +137,14 @@ export function deriveSentAttachments(
       continue;
     }
     const name = uploadNameFromUri(ref.uri, ref.documentId);
-    const media = classifyAttachmentMedia({ name });
+    const media = classifyAttachmentMedia({ name, fileType: filetypeForPath(ref.uri) });
     const item: AttachmentTileItem = {
-      kind: "ready",
       key,
       documentId: ref.documentId,
       uri: ref.uri,
       name,
       ...media,
       count: 1,
-      chatThreadId: null,
     };
     byKey.set(key, item);
     items.push(item);
@@ -195,16 +157,9 @@ export function removeAttachmentChips(editor: Editor, item: AttachmentTileItem):
   if (editor.isDestroyed || !editor.isEditable) return;
   const ranges: Array<{ from: number; to: number }> = [];
   editor.state.doc.descendants((node, pos) => {
-    if (item.kind === "pending" && node.type.name === "composerUpload") {
-      const upload = node.attrs.upload as ComposerPendingUploadAttrs | null;
-      if (upload?.intakeId === item.intakeId) {
-        ranges.push({ from: pos, to: pos + node.nodeSize });
-      }
-      return;
-    }
-    if (item.kind === "ready" && node.type.name === "composerReference") {
-      const ref = node.attrs.reference as ComposerReferenceAttrs | null;
-      if (ref?.kind === "document" && ref.documentId === item.documentId) {
+    if (node.type.name === "reference") {
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      if (parsedRef?.kind === "doc" && parsedRef.documentId === item.documentId) {
         ranges.push({ from: pos, to: pos + node.nodeSize });
       }
     }

@@ -151,7 +151,7 @@ export function createDrizzleUploadIntakeRepository(
                 ? { chatRef: null }
                 : null;
           if (!placement) return { kind: "owner_unavailable" };
-          const documentId = requester.kind === "source" ? input.intakeId : crypto.randomUUID();
+          const documentId = input.intakeId;
           if (
             requester.kind === "source" &&
             (await createTreeReader(db).ownerOfDocument(documentId as never))

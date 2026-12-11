@@ -19,12 +19,15 @@
   initial-value: 0px;
 }
 
-.meridian-editor {
+.meridian-editor-pane {
   container-type: size;
 }
 
-.meridian-editor .ProseMirror {
+.meridian-editor-pane .ProseMirror {
   --meridian-picture-cap: calc(var(--meridian-pane-height, 100cqh) * 0.6);
+}
+
+.meridian-editor .ProseMirror {
   outline: none;
 }
 
@@ -449,11 +452,6 @@
 
 .meridian-editor .ProseMirror .meridian-comment-draft {
   background: var(--color-comment-bg-active);
-}
-
-/* Omit inline icons inside prose reference pills so sentences read smoothly; kind icons remain in the References panel, hover preview, and picker. */
-.meridian-editor .ProseMirror [data-link-chip]::before {
-  display: none;
 }
 
 /* Clean prose / view mode: hide internal link chip chrome while keeping external links. */

@@ -6,8 +6,6 @@ import type { DecorationSet } from "@tiptap/pm/view";
 import { uploads } from "@/core/uploads/upload-store";
 
 import { resolveAnchorIn } from "../anchors";
-import { wikilinkPasteParsePlugins } from "../links";
-import { markdownClipboardParser, markdownClipboardSerializer } from "../markdown-paste";
 import { startImageImport } from "./image-imports";
 import {
   applyIngressMessage,
@@ -190,10 +188,6 @@ export const ImageIngressExtension = Extension.create<ImageIngressOptions>({
             return true;
           },
 
-          clipboardTextParser: markdownClipboardParser(undefined, () =>
-            wikilinkPasteParsePlugins(editor),
-          ),
-          clipboardTextSerializer: markdownClipboardSerializer,
           transformPasted: (slice, view) => {
             if (view.dragging) {
               pasted = null;

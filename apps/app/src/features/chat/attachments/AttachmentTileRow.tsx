@@ -6,13 +6,13 @@ import { fileKindIcon } from "@/features/project/context/context-file-icon";
 import { fileBadge } from "@/lib/file-type-label";
 import { cn } from "@/lib/utils";
 import { type AttachmentTileItem, attachmentHoverProps, setLinkedHover } from "./attachment-model";
-import { getLocalUploadPreview, useUploadThumbnailUrl } from "./upload-preview-cache";
+import { useUploadThumbnailUrl } from "./upload-preview-cache";
 
 export type AttachmentTileRowProps = {
   items: readonly AttachmentTileItem[];
   variant: "composer" | "sent";
   projectId: string | null;
-  onOpen?: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
+  onOpen?: (item: AttachmentTileItem) => void;
   onRemove?: (item: AttachmentTileItem) => void;
 };
 
@@ -120,35 +120,30 @@ function AttachmentTile({
   item: AttachmentTileItem;
   variant: "composer" | "sent";
   projectId: string | null;
-  onOpen?: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
+  onOpen?: (item: AttachmentTileItem) => void;
   onRemove?: (item: AttachmentTileItem) => void;
 }) {
-  const pendingState = usePendingUploadState(item.kind === "pending" ? item.intakeId : null);
+  const uploadState = usePendingUploadState(variant === "composer" ? item.documentId : null);
 
-  const localPendingUrl =
-    item.kind === "pending" && item.isImage ? getLocalUploadPreview(item.intakeId) : null;
   const remoteThumb = useUploadThumbnailUrl(
     projectId,
-    item.kind === "ready" ? item.documentId : null,
-    item.kind === "ready" && item.isImage,
+    item.documentId,
+    item.isImage && uploadState === null,
   );
-  const thumbnailUrl = item.kind === "pending" ? localPendingUrl : remoteThumb.src;
+  const thumbnailUrl = remoteThumb.src;
 
-  const isUploading = item.kind === "pending" && pendingState?.kind === "uploading";
-  const isFailed = item.kind === "pending" && pendingState?.kind !== "uploading";
-  const retryable =
-    item.kind === "pending" && pendingState?.kind === "failed" && pendingState.retryable;
+  const isUploading = uploadState?.kind === "uploading";
+  const isFailed = uploadState?.kind === "failed";
+  const retryable = uploadState?.kind === "failed" && uploadState.retryable;
   const failedMessage =
-    item.kind === "pending" && pendingState?.kind === "failed"
-      ? pendingState.message
-      : t`The upload was stopped.`;
+    uploadState?.kind === "failed" ? uploadState.message : t`The upload was stopped.`;
 
   const tileState = isUploading ? "uploading" : isFailed ? "failed" : "ready";
   const sizeClass = variant === "composer" ? "size-16 md:size-[72px]" : "size-[76px] md:size-24";
   const badge = !item.isImage ? fileBadge(item.name, item.fileType) : null;
   const Icon = !item.isImage ? fileKindIcon(item.name) : null;
 
-  const openable = item.kind === "ready" && Boolean(onOpen);
+  const openable = uploadState === null && Boolean(onOpen);
 
   const tileBody = item.isImage ? (
     thumbnailUrl ? (
@@ -156,8 +151,8 @@ function AttachmentTile({
         src={thumbnailUrl}
         alt={item.name}
         draggable={false}
-        onLoad={item.kind === "ready" ? remoteThumb.onLoad : undefined}
-        onError={item.kind === "ready" ? remoteThumb.onError : undefined}
+        onLoad={uploadState === null ? remoteThumb.onLoad : undefined}
+        onError={uploadState === null ? remoteThumb.onError : undefined}
         className={cn(
           "block size-full object-cover",
           isUploading && "opacity-45 saturate-[0.7]",
@@ -246,7 +241,7 @@ function AttachmentTile({
 
       {isUploading ? (
         <ProgressRing
-          percent={pendingState.kind === "uploading" ? pendingState.percent : null}
+          percent={uploadState.kind === "uploading" ? uploadState.percent : null}
           label={t`Uploading ${item.name}`}
         />
       ) : null}
@@ -262,7 +257,7 @@ function AttachmentTile({
               onClick={(event) => {
                 event.preventDefault();
                 event.stopPropagation();
-                if (item.kind === "pending") uploads.retry(item.intakeId);
+                uploads.retry(item.documentId);
               }}
             >
               <RotateCw className="size-2.5" aria-hidden />

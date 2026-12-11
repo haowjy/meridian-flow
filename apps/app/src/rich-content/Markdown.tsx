@@ -1,10 +1,7 @@
 import { cn } from "@/lib/utils";
 import { DocumentMarkdown } from "./DocumentMarkdown";
 import type { MarkdownReferenceOccurrence, MarkdownSkillOccurrence } from "./reference-occurrences";
-import {
-  TranscriptReferenceContext,
-  type TranscriptReferenceResolution,
-} from "./TranscriptReference";
+import { TranscriptReferenceContext } from "./TranscriptReference";
 
 type MarkdownBaseProps = {
   children: string;
@@ -13,7 +10,6 @@ type MarkdownBaseProps = {
   breaks?: boolean;
   references?: readonly MarkdownReferenceOccurrence[];
   skills?: readonly MarkdownSkillOccurrence[];
-  referenceResolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
   onOpenReference?: (documentId: string, options?: { background?: boolean; uri?: string }) => void;
 };
 
@@ -29,16 +25,10 @@ export function Markdown({
   breaks = false,
   references,
   skills,
-  referenceResolutions,
   onOpenReference,
 }: MarkdownProps) {
   return (
-    <TranscriptReferenceContext.Provider
-      value={{
-        resolutions: referenceResolutions,
-        onOpen: onOpenReference,
-      }}
-    >
+    <TranscriptReferenceContext.Provider value={{ onOpen: onOpenReference }}>
       <DocumentMarkdown
         source={children}
         breaks={breaks}

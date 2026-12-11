@@ -16,6 +16,11 @@ import { viewGeometry } from "./view-geometry";
 export type LandingOptions = {
   entries?: DropDoor;
   files?: DropDoor;
+  skill?: DropDoor;
+};
+
+const refuseSkillDoor: DropDoor = {
+  plan: () => ({ kind: "refuse" }),
 };
 
 let ownerSequence = 0;
@@ -25,8 +30,8 @@ export const LandingExtension = Extension.create<LandingOptions>({
 
   addProseMirrorPlugins() {
     const editor = this.editor;
-    const { entries, files } = this.options;
-    const doors = { entries, files, none: sliceDoor };
+    const { entries, files, skill } = this.options;
+    const doors = { entries, files, skill: skill ?? refuseSkillDoor, none: sliceDoor };
     const owner = `landing:${++ownerSequence}`;
     let caret: DropCaretView | null = null;
 

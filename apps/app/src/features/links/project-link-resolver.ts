@@ -22,7 +22,7 @@ import type { LinkableDocument, LinkableDocumentIndex } from "./useLinkableDocum
 
 export type LinkResolutionScope = {
   projectId: string;
-  workId: string;
+  workId?: string | null;
   draftId?: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
@@ -96,12 +96,15 @@ export function createProjectLinkResolver(
       if (resolution.kind === "address") {
         const document = address?.kind === "document" ? catalog.documentFor(address.uri) : null;
         const answer = document ? indexedAnswer(document.documentId) : null;
-        if (answer) return answered(answer);
+        if (answer) {
+          if (answer.document.file?.sizeBytes === null) provisional = answer;
+          else return answered(answer);
+        }
       }
       if (resolution.kind === "document") {
         const answer = indexedAnswer(resolution.document.documentId);
         const confirmed = resolution.settled || parsed?.kind === "doc";
-        const sizeUnknown = answer?.document.file && answer.document.file.fileType !== "image";
+        const sizeUnknown = answer?.document.file?.sizeBytes === null;
         if (answer && confirmed && !sizeUnknown) return answered(answer);
         provisional = answer;
       }
@@ -110,7 +113,7 @@ export function createProjectLinkResolver(
 
     async remote(questions) {
       const response = await resolveDocumentLinks(projectId, {
-        ...(rootThreadId ? { rootThreadId } : { workId }),
+        ...(rootThreadId ? { rootThreadId } : workId ? { workId } : {}),
         ...(draftId === undefined ? {} : { draftId }),
         ...(chatThreadId ? { chatId: chatThreadId } : {}),
         baseUri,
@@ -126,7 +129,7 @@ export function createProjectLinkResolver(
         const settledOn = settlementOf(answer);
         if (ref?.kind === "ahead" && settledOn !== undefined && (!draftId || settledOn !== null))
           memo.learn(ref.aheadId, settledOn);
-        const resolved = serverAnswer(answer);
+        const resolved = serverLinkAnswer(answer);
         if (ref?.kind === "doc") {
           if (resolved?.state === "document" && resolved.document.documentId !== ref.documentId) {
             memo.learnSuccessor(ref.documentId, resolved.document.documentId);
@@ -139,7 +142,7 @@ export function createProjectLinkResolver(
   };
 }
 
-function serverAnswer(answer: DocumentLinkAnswer): LinkAnswer | null {
+export function serverLinkAnswer(answer: DocumentLinkAnswer): LinkAnswer | null {
   switch (answer.state) {
     case "document": {
       const { document } = answer;

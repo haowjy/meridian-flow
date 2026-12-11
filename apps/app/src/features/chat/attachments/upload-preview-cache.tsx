@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { useProjectContextRead } from "@/client/query/useProjectContextRead";
-import { LinkChipMedia } from "@/components/app/link-chip/LinkChipMedia";
 import { useSignedImage } from "@/lib/use-signed-image";
 
 const MAX_LOCAL_PREVIEWS = 60;
@@ -39,16 +38,11 @@ function decrement(url: string): void {
   }
 }
 
-export function registerLocalUploadPreview(intakeId: string, file: File): string | null {
+export function registerLocalUploadPreview(documentId: string, file: File): string | null {
   if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") return null;
   const url = URL.createObjectURL(file);
-  setEntry(intakeId, url);
+  setEntry(documentId, url);
   return url;
-}
-
-export function promoteLocalUploadPreview(intakeId: string, documentId: string): void {
-  const url = localPreviews.get(intakeId);
-  if (url) setEntry(documentId, url);
 }
 
 export function getLocalUploadPreview(id: string): string | null {
@@ -81,30 +75,4 @@ export function useUploadThumbnailUrl(
 
   if (localUrl) return { src: localUrl, onLoad: signed.onLoad, onError: signed.onError };
   return signed;
-}
-
-export function UploadChipMedia({
-  projectId,
-  documentId,
-  name,
-  fileType,
-  isImage,
-}: {
-  projectId: string | null;
-  documentId: string;
-  name: string;
-  fileType: string;
-  isImage: boolean;
-}) {
-  const thumb = useUploadThumbnailUrl(projectId, documentId, isImage);
-  return (
-    <LinkChipMedia
-      name={name}
-      fileType={fileType}
-      isImage={isImage}
-      thumbnailUrl={thumb.src}
-      onThumbnailLoad={thumb.onLoad}
-      onThumbnailError={thumb.onError}
-    />
-  );
 }

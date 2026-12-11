@@ -1,19 +1,16 @@
+export { isUploadUri } from "@/client/chat-submissions/composer-document";
 export { ComposerAttachmentTray, SentAttachmentTray } from "./AttachmentTrays";
 export {
   type AttachmentTileItem,
   attachmentHoverProps,
   attachmentKeyForDocument,
-  attachmentKeyForUpload,
   classifyAttachmentMedia,
-  isUploadUri,
+  isFileAttachmentUri,
   setLinkedHover,
   uploadNameFromUri,
 } from "./attachment-model";
-export { ComposerUploadChipView } from "./ComposerUploadChipView";
 export {
   getLocalUploadPreview,
-  promoteLocalUploadPreview,
   registerLocalUploadPreview,
-  UploadChipMedia,
   useUploadThumbnailUrl,
 } from "./upload-preview-cache";

@@ -1,9 +1,9 @@
 import { Trans } from "@lingui/react/macro";
 import type { Editor } from "@tiptap/core";
-import { UploadCloud } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
+import { PaneDropOverlay } from "@/components/app/PaneDropOverlay";
 import {
   type ImageIngressStatus,
   imageIngressStatus as ingressStatusStore,
@@ -32,12 +32,7 @@ export function ImageIngressOverlay({ editor }: { editor: Editor }) {
   return createPortal(
     <>
       {showDropHint ? (
-        <div className="meridian-editor-drop-overlay" aria-hidden>
-          <UploadCloud className="size-8" />
-          <span>
-            <Trans>Drop to insert</Trans>
-          </span>
-        </div>
+        <PaneDropOverlay label={<Trans>Drop to insert</Trans>} overlayKind="files" />
       ) : null}
       {status.notice ? (
         <div className="meridian-image-refusal">

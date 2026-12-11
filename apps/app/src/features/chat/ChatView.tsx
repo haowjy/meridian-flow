@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
+import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import {
@@ -13,7 +13,6 @@ import {
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
   type ChatCards,
-  type ChatReferenceScope,
   chatCards,
   hiddenWriterTurns,
   isAwaitingExecution,
@@ -32,7 +31,6 @@ import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useBillingBalance } from "@/client/query/useBilling";
-import { useLineage } from "@/client/query/useLineageTitle";
 import { useAnthropicProvider, useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
@@ -57,11 +55,7 @@ import {
   isPickable,
   pickableAgents,
 } from "@/features/agents/creation-agent";
-import {
-  type ComposerChatCommand,
-  type ComposerHandle,
-  useFileDrop,
-} from "@/features/chat/composer";
+import type { ComposerChatCommand, ComposerHandle } from "@/features/chat/composer";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { LinkFollowDialog } from "@/features/links";
 import { FolderMenuContext } from "@/features/project/context/FolderMenu";
@@ -101,6 +95,7 @@ import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
 import { useSwitchView } from "./thread-controls/useSwitchView";
 import { useThreadControls } from "./thread-controls/useThreadControls";
+import { useChatPaneDrop } from "./use-chat-pane-drop";
 import { useChatCardAnnouncer } from "./useChatCardAnnouncer";
 import { useChatLinkFollowing } from "./useChatLinkFollowing";
 import { useChatStop } from "./useChatStop";
@@ -164,9 +159,9 @@ export function ChatView({
   const isSharedReadOnly =
     activeThread?.visibility === "space" && activeThread.userId !== accountId;
   const readOnlyChat = isSharedReadOnly || !canEditSpace;
-  const fileDrop = useFileDrop({
+  const paneDrop = useChatPaneDrop({
     enabled: active && !readOnlyChat,
-    onDrop: (entries) => composerRef.current?.attachFiles(entries),
+    composerRef,
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
   const [tailFollowRevision, requestTailFollow] = useReducer((value: number) => value + 1, 0);
@@ -328,45 +323,14 @@ export function ChatView({
   );
 
   const settings = useSettingsNavigation();
-  const lineage = useLineage(
-    projectId,
-    activeThread ? { rootThreadId: activeThread.rootThreadId } : null,
-  );
-  const stopScope = useMemo<ChatReferenceScope | null>(
-    () =>
-      activeThread && activeWork
-        ? {
-            projectId: projectId as ProjectId,
-            userId: accountId as UserId,
-            work: { id: activeWork.id, handle: activeWork.handle },
-            rootThreadId: activeThread.rootThreadId,
-            rootThreadRef: lineage?.rootThreadRef ?? null,
-            chatId: topChat.chatId,
-            chatRef: topChat.chatRef,
-          }
-        : null,
-    [
-      accountId,
-      activeThread,
-      activeWork,
-      lineage?.rootThreadRef,
-      projectId,
-      topChat.chatId,
-      topChat.chatRef,
-    ],
-  );
-  const handBack = useHandBack({ threadId, accountId, scope: stopScope });
+  const handBack = useHandBack({ threadId, accountId });
   const editStopped = useEditStopped({
     threadId,
     accountId,
     turns,
-    scope: stopScope,
     composer: composerRef,
   });
-  const subagentStopScope = useMemo(
-    () => ({ accountId, scope: stopScope }),
-    [accountId, stopScope],
-  );
+  const subagentStopScope = useMemo(() => ({ accountId }), [accountId]);
   const chatStop = useChatStop({ threadId, handBack });
   const queueControls = useQueueControls({ threadId, handBack });
   const sendNow = useSendNow(threadId);
@@ -801,6 +765,7 @@ export function ChatView({
             <ChatSurface
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
+              drop={readOnlyChat ? undefined : paneDrop}
               footer={
                 isSharedReadOnly ? (
                   <SharedChatReadOnlyBar
@@ -845,7 +810,6 @@ export function ChatView({
                         />
                       ) : undefined
                     }
-                    fileDropActive={fileDrop.over}
                     availableSkills={availableSkills.skills}
                     referenceCatalog={referenceCatalog}
                     chatCommands={chatCommands}
@@ -860,10 +824,7 @@ export function ChatView({
                 <SubagentDisclosureProvider>
                   <SubagentActivityProvider nodes={activity.activity.children} turns={turns}>
                     <SubagentStopScope value={subagentStopScope}>
-                      <div
-                        className="relative flex min-h-0 flex-1 flex-col"
-                        {...(readOnlyChat ? {} : fileDrop.dropProps)}
-                      >
+                      <div className="relative flex min-h-0 flex-1 flex-col">
                         <TurnList
                           threadId={threadId}
                           view={view}
