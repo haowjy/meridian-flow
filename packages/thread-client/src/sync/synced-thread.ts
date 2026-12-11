@@ -1,7 +1,7 @@
 import type { FailureOccurrence } from "@meridian/contracts/failures";
 import type { Block } from "@meridian/contracts/protocol";
 import { compareSeq, parseSeq, type Turn, type TurnStatus } from "@meridian/contracts/protocol";
-import type { RunState, ThreadAsk } from "@meridian/contracts/threads";
+import type { RunState, ThreadAsk, ThreadUsage } from "@meridian/contracts/threads";
 import { type ChatAsks, EMPTY_CHAT_ASKS, receiveAsks } from "../asks/asks";
 import { unheldWriterMessages } from "../run-state/fold-messages";
 import {
@@ -28,26 +28,6 @@ import {
   upsertBlockIn,
 } from "../turns/turn-ops";
 import { isOptimisticTurnId } from "../view/optimistic-turn-id";
-
-export type LiveUsageDelta = {
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheReportedInputTokens: number;
-  cacheReportedCalls: number;
-  cacheWriteTokens: number;
-  outputTokens: number;
-  cacheResets: number;
-};
-
-export const EMPTY_LIVE_USAGE_DELTA: LiveUsageDelta = {
-  inputTokens: 0,
-  cacheReadTokens: 0,
-  cacheReportedInputTokens: 0,
-  cacheReportedCalls: 0,
-  cacheWriteTokens: 0,
-  outputTokens: 0,
-  cacheResets: 0,
-};
 
 export type InheritedOwnerInfo = {
   threadId: string;
@@ -78,7 +58,7 @@ export type SyncedThread = {
   eventsApplied: number;
   runState: RunStateSlice;
   asks: ChatAsks;
-  liveUsageDelta: LiveUsageDelta;
+  threadUsage: ThreadUsage | null;
   hasOlderTurns: boolean;
   olderCursor: string | null;
   olderTurnsFailed: boolean;
@@ -104,7 +84,7 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   eventsApplied: 0,
   runState: INITIAL_RUN_STATE_SLICE,
   asks: EMPTY_CHAT_ASKS,
-  liveUsageDelta: EMPTY_LIVE_USAGE_DELTA,
+  threadUsage: null,
   hasOlderTurns: false,
   olderCursor: null,
   olderTurnsFailed: false,
@@ -120,6 +100,7 @@ export type ReadFacts = {
   nextSeq: string;
   runningTurnId: string | null;
   runState: RunState;
+  threadUsage?: ThreadUsage;
   hasOlderTurns?: boolean;
   olderCursor?: string | null;
   olderTurnsFailed?: boolean;
@@ -205,7 +186,7 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
     asks: receiveAsks(synced.asks, read.asks),
-    liveUsageDelta: EMPTY_LIVE_USAGE_DELTA,
+    threadUsage: read.threadUsage ?? synced.threadUsage,
     hasOlderTurns,
     olderCursor,
     olderTurnsFailed,
@@ -261,38 +242,6 @@ export function prependOlderTurns(synced: SyncedThread, page: OlderHistoryPage):
     olderCursor: page.olderCursor,
     olderTurnsFailed: false,
     olderPagesLoaded: synced.olderPagesLoaded + 1,
-  };
-}
-
-export function addLiveUsage(
-  synced: SyncedThread,
-  usage: {
-    inputTokens?: number | null;
-    outputTokens?: number | null;
-    cacheReadTokens?: number | null;
-    cacheWriteTokens?: number | null;
-  },
-): SyncedThread {
-  const inputTokens = usage.inputTokens ?? 0;
-  const outputTokens = usage.outputTokens ?? 0;
-  const cacheReadTokens = usage.cacheReadTokens;
-  const cacheWriteTokens = usage.cacheWriteTokens ?? 0;
-  const prev = synced.liveUsageDelta;
-  return {
-    ...synced,
-    liveUsageDelta: {
-      inputTokens: prev.inputTokens + inputTokens,
-      outputTokens: prev.outputTokens + outputTokens,
-      cacheReadTokens: prev.cacheReadTokens + (cacheReadTokens ?? 0),
-      cacheReportedInputTokens:
-        prev.cacheReportedInputTokens +
-        (cacheReadTokens !== null && cacheReadTokens !== undefined ? inputTokens : 0),
-      cacheReportedCalls:
-        prev.cacheReportedCalls +
-        (cacheReadTokens !== null && cacheReadTokens !== undefined ? 1 : 0),
-      cacheWriteTokens: prev.cacheWriteTokens + cacheWriteTokens,
-      cacheResets: prev.cacheResets,
-    },
   };
 }
 

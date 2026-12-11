@@ -176,8 +176,13 @@ function groupBy<T, K>(items: T[], keyFor: (item: T) => K): Map<K, T[]> {
   return groups;
 }
 
-function sumThreadUsage(
-  responses: readonly ModelResponse[],
+export function sumThreadUsage(
+  responses: readonly Partial<
+    Pick<
+      ModelResponse,
+      "inputTokens" | "cacheReadTokens" | "cacheWriteTokens" | "outputTokens" | "cacheReset"
+    >
+  >[],
 ): ThreadSnapshotResponse["threadUsage"] {
   let inputTokens = 0;
   let cacheReportedInputTokens = 0;

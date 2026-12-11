@@ -8,6 +8,7 @@ import {
   type RunStartedMeta,
   TURNS_FORGOTTEN_EVENT,
   type TurnsForgottenValue,
+  USAGE_EVENT,
   USER_TURN_CREATED_EVENT,
   type UserTurnCreatedValue,
   WRITE_MODE_SWITCHED_EVENT,
@@ -398,7 +399,7 @@ export function createOrchestratorEventProjector() {
         return [
           parseAguiEvent({
             type: EventType.CUSTOM,
-            name: "meridian.usage",
+            name: USAGE_EVENT,
             value: {
               responseId: event.responseId,
               responseSeq: 0,
@@ -410,6 +411,7 @@ export function createOrchestratorEventProjector() {
               cacheWriteTokens: event.cacheWriteTokens ?? null,
               costUsd: event.costUsd,
               turnCostUsd: event.turnCostUsd,
+              ...(event.threadUsage ? { threadUsage: event.threadUsage } : {}),
             },
           }),
         ];

@@ -289,7 +289,20 @@ describe("when the sync asks for a read", () => {
     // Normal execution start/end, RUN_FINISHED, usage, and thread status do not refetch the full chat.
     h.emit(record("1000", "e1"), "1000");
     h.emit(runStarted("a"), "1001");
-    h.emit(custom("meridian.usage", { inputTokens: 100, outputTokens: 20 }), "1002");
+    h.emit(
+      custom("meridian.usage", {
+        threadUsage: {
+          inputTokens: 100,
+          cacheReadTokens: 40,
+          cacheReportedInputTokens: 100,
+          cacheReportedCalls: 1,
+          cacheWriteTokens: 10,
+          outputTokens: 20,
+          cacheResets: 1,
+        },
+      }),
+      "1002",
+    );
     h.emit(runFinished("a"), "1003");
     h.emit(record("2000", null), "2000");
     h.emit(
@@ -302,8 +315,15 @@ describe("when the sync asks for a read", () => {
     );
     await settle();
     expect(h.requests).toEqual([]);
-    expect(h.synced().liveUsageDelta.inputTokens).toBe(100);
-    expect(h.synced().liveUsageDelta.outputTokens).toBe(20);
+    expect(h.synced().threadUsage).toEqual({
+      inputTokens: 100,
+      cacheReadTokens: 40,
+      cacheReportedInputTokens: 100,
+      cacheReportedCalls: 1,
+      cacheWriteTokens: 10,
+      outputTokens: 20,
+      cacheResets: 1,
+    });
 
     // A foreign waiting message not in local turns triggers a refresh even if its inbox item
     // drains before the debounce window elapses.

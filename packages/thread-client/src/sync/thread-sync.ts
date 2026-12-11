@@ -6,6 +6,7 @@ import {
   parseSeq,
   RUN_STATE_EVENT,
   readRunState,
+  readUsageThreadTotals,
   readUserTurnCreated,
   readWriteModeSwitched,
   type SequencedEvent,
@@ -14,6 +15,7 @@ import {
   TURNS_FORGOTTEN_EVENT,
   type Turn,
   type TurnStatus,
+  USAGE_EVENT,
   USER_TURN_CREATED_EVENT,
   WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
@@ -33,7 +35,6 @@ import { type ScheduleFlush, StreamDeltaCoalescer } from "./stream-delta-coalesc
 import {
   acceptDurableBlockSeq,
   acceptsSnapshot,
-  addLiveUsage,
   applyRead,
   missing,
   raiseDeliveryCursor,
@@ -205,21 +206,9 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected) || (sourceThreadId && sourceThreadId !== threadId)) return;
           if ("threadId" in event && event.threadId !== threadId) return;
           observe({ kind: "event", event: sequenced });
-          if (event.type === EventType.CUSTOM && event.name === "meridian.usage") {
-            const val = event.value;
-            if (val && typeof val === "object" && !Array.isArray(val)) {
-              const rec = val as Record<string, unknown>;
-              state.set(
-                addLiveUsage(state.get(), {
-                  inputTokens: typeof rec.inputTokens === "number" ? rec.inputTokens : 0,
-                  outputTokens: typeof rec.outputTokens === "number" ? rec.outputTokens : 0,
-                  cacheReadTokens:
-                    typeof rec.cacheReadTokens === "number" ? rec.cacheReadTokens : null,
-                  cacheWriteTokens:
-                    typeof rec.cacheWriteTokens === "number" ? rec.cacheWriteTokens : 0,
-                }),
-              );
-            }
+          if (event.type === EventType.CUSTOM && event.name === USAGE_EVENT) {
+            const threadUsage = readUsageThreadTotals(event.value);
+            if (threadUsage) state.set({ ...state.get(), threadUsage });
             delivered(seq);
             return;
           }
@@ -418,6 +407,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       nextSeq: read.nextSeq,
       runningTurnId: runState.execution?.currentTurnId ?? null,
       runState,
+      threadUsage: read.threadUsage,
       hasOlderTurns: read.hasOlderTurns,
       olderCursor: read.olderCursor,
       olderTurnsFailed: read.olderTurnsFailed,

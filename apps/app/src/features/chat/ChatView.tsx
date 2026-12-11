@@ -191,30 +191,8 @@ export function ChatView({
   const storedTurns = useThreadStore(
     (state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS,
   );
-  const liveUsageDelta = useThreadStore((state) => state.syncedByThread[threadId]?.liveUsageDelta);
-  const effectiveThreadUsage = useMemo(() => {
-    if (!snapshotThreadUsage) return null;
-    if (
-      !liveUsageDelta ||
-      (liveUsageDelta.inputTokens === 0 &&
-        liveUsageDelta.outputTokens === 0 &&
-        liveUsageDelta.cacheReadTokens === 0 &&
-        liveUsageDelta.cacheWriteTokens === 0)
-    ) {
-      return snapshotThreadUsage;
-    }
-    return {
-      inputTokens: snapshotThreadUsage.inputTokens + liveUsageDelta.inputTokens,
-      cacheReadTokens: snapshotThreadUsage.cacheReadTokens + liveUsageDelta.cacheReadTokens,
-      cacheReportedInputTokens:
-        snapshotThreadUsage.cacheReportedInputTokens + liveUsageDelta.cacheReportedInputTokens,
-      cacheReportedCalls:
-        snapshotThreadUsage.cacheReportedCalls + liveUsageDelta.cacheReportedCalls,
-      cacheWriteTokens: snapshotThreadUsage.cacheWriteTokens + liveUsageDelta.cacheWriteTokens,
-      outputTokens: snapshotThreadUsage.outputTokens + liveUsageDelta.outputTokens,
-      cacheResets: snapshotThreadUsage.cacheResets + liveUsageDelta.cacheResets,
-    };
-  }, [snapshotThreadUsage, liveUsageDelta]);
+  const syncedThreadUsage = useThreadStore((state) => state.syncedByThread[threadId]?.threadUsage);
+  const effectiveThreadUsage = syncedThreadUsage ?? snapshotThreadUsage ?? null;
   const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);

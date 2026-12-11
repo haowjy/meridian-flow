@@ -13,6 +13,7 @@ import type {
   PriceSource,
   ThreadActivity,
   ThreadStatus,
+  ThreadUsage,
   Turn,
 } from "./index.js";
 import type {
@@ -142,6 +143,7 @@ export type OrchestratorEvent =
       threadCostUsd?: string;
       model?: string | null;
       provider?: string | null;
+      threadUsage?: ThreadUsage;
     }
   | {
       type: "agent.spawn";
