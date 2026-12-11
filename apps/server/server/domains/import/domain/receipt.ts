@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { IMPORT_ADMISSION, type ImportFilesFinishEntry } from "@meridian/contracts";
-import { classifyFiletype, type Filetype, splitExtension } from "@meridian/contracts/protocol";
+import { classifyFiletype, type Filetype } from "@meridian/contracts/protocol";
 import type { ImageDimensions } from "@meridian/contracts/threads";
 import { frontmatterAliases, splitFrontmatter } from "@meridian/markup/frontmatter";
 import {
@@ -9,7 +9,6 @@ import {
   inspectImageHead,
   PREVIEW_SOURCE_MAX_BYTES,
   saveImagePreview,
-  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "../../file-intake/index.js";
 import { createObjectStorageUrl, type ObjectStorePort } from "../../storage/index.js";
 import type {
@@ -145,7 +144,7 @@ export async function prepareReceipts(
     let aliases: string[] = [];
     let sha256 = part.sha256;
 
-    if (headWasText && sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
+    if (headWasText) {
       const whole = await objects.get(finalKey, { maxBytes: sizeBytes });
       if (!whole.ok || whole.value.bytes.byteLength !== sizeBytes)
         throw new ImportError(502, "storage_failed");
@@ -156,16 +155,6 @@ export async function prepareReceipts(
           splitFrontmatter(Buffer.from(whole.value.bytes).toString("utf8")).frontmatter?.text ?? "",
         );
       }
-    } else if (headWasText) {
-      const split = splitExtension(filename);
-      keptAsFile = true;
-      facts = {
-        kind: "binary",
-        filetype: "binary",
-        mimeType: headProbe.mimeType,
-        name: split.name,
-        extension: split.extension,
-      };
     } else {
       ({ facts, keptAsFile } = await classify(filename, sample));
     }
