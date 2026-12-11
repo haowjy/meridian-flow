@@ -80,11 +80,10 @@ Adopt existing writer turns without a second append. Activated skills add
 sibling system turns, not blocks on the writer's turn.
 
 Workspace changes (Work edits or rebinds, draft changes, write-mode switches,
-and attached Space changes) are not fanned out on mutation; when a baked chat
-next runs, request preparation compares the live workspace fingerprint against
-the last turn or bake the chat saw and appends one notice if it changed. Tools
-keep the Work and draft shown in their request even if the writer or agent
-changes the binding mid-reply.
+and attached Space changes) are not fanned out on mutation; request preparation
+appends the workspace block when it changed (see
+[request assembly](request-assembly.md)). Tools keep the Work and draft shown in
+their request even if the writer or agent changes the binding mid-reply.
 
 ## References and images
 

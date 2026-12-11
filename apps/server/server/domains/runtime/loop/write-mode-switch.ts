@@ -1,5 +1,5 @@
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
-import type { BlockUpsertedRow, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
+import type { BlockUpsertedRow, Turn } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import { writeModeSwitchMetadata } from "../../threads/index.js";
@@ -25,8 +25,6 @@ export function writeModeSwitchTurn(input: {
   position: number;
   mode: AiWriteMode;
   controlMessageId: string;
-  binding?: ThreadWorkBinding;
-  textContent?: string;
 }): { turn: Turn; block: BlockUpsertedRow } {
   const turn = {
     ...createLocalTurn({
@@ -40,7 +38,6 @@ export function writeModeSwitchTurn(input: {
       metadata: writeModeSwitchMetadata({
         mode: input.mode,
         controlMessageId: input.controlMessageId,
-        ...(input.binding ? { binding: input.binding } : {}),
       }),
     }),
     completedAt: new Date().toISOString(),
@@ -49,8 +46,7 @@ export function writeModeSwitchTurn(input: {
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent:
-      input.textContent ?? `Write mode: ${input.mode === "direct" ? "auto-apply" : "draft"}`,
+    textContent: `Write mode: ${input.mode === "direct" ? "auto-apply" : "draft"}`,
     sequence: 0,
     status: "complete",
   });

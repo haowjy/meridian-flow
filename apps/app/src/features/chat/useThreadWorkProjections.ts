@@ -22,7 +22,6 @@ export function useThreadWorkProjections({
 }: {
   threadId: string;
   projectId: string | null;
-  active?: boolean;
 }) {
   const transport = useThreadTransport();
   const isPendingCreation = useIsThreadPendingCreation(threadId);

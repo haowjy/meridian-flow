@@ -1003,7 +1003,6 @@ export async function createProductionApp(input: {
     threads: threadRepos.threads,
     works: workRepo,
     topPrimaryChats: contextPorts.topPrimaryChats,
-    readChainPermission: readPermission,
     listSpaceMounts: spaceMounts.list,
   });
   const toolRegistry = createToolRegistry();

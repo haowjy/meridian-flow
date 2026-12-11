@@ -106,7 +106,6 @@ async function fixture(
           : null;
       },
     },
-    readChainPermission: async () => "edit" as const,
   });
   const rig = createRuntimeHarness(db, {
     repos,

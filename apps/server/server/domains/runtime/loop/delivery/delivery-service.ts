@@ -3,7 +3,6 @@ import {
   type Block,
   isPendingPlaceholder,
   type Thread,
-  type ThreadWorkBinding,
   type Turn,
 } from "@meridian/contracts/threads";
 import type { RunnerKind } from "@meridian-flow/runtime/loop";
@@ -299,32 +298,12 @@ export function createRuntimeDelivery(
     await assertRetryLeaf(threadId, leaf, retryOf);
     const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
     if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
-    let binding: ThreadWorkBinding | undefined;
-    let textContent: string | undefined;
-    try {
-      const rendered = await deps.workContext.renderStanding({
-        threadId,
-        aiWriteMode: mode,
-      });
-      textContent = rendered.text;
-      binding = {
-        workId: rendered.current.execution.scope.workId,
-        draftId: rendered.current.execution.draftId,
-        ...(rendered.current.workspaceFingerprint
-          ? { workspaceFingerprint: rendered.current.workspaceFingerprint }
-          : {}),
-      };
-    } catch {
-      // Thread without an active Work binding still records the write-mode switch.
-    }
     const { turn, block } = writeModeSwitchTurn({
       threadId,
       prevTurnId: leaf,
       position: nextTurnPosition(leafTurn),
       mode,
       controlMessageId: control.id,
-      binding,
-      textContent,
     });
     await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => {
       await deps.repos.threads.setAiWriteMode(threadId, mode);

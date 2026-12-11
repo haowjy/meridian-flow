@@ -80,7 +80,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             threads: threads.threads,
             works,
             topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-            readChainPermission: async () => "edit" as const,
           }),
         });
         const control = postgres(DATABASE_URL, { max: 1 });

@@ -263,7 +263,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       assembled.held.connections.length > 0
         ? assembled.held.connections.map((connection) => connection.name)
         : undefined;
-    const { text } = await input.deps.workContext.renderStanding({
+    const text = await input.deps.workContext.renderWorkspace({
       threadId: input.threadId,
       workBinding: workspaceUpdate.binding,
       connections,

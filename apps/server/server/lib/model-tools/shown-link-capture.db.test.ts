@@ -360,7 +360,6 @@ async function runTurn(
       threads: h.deps.threads,
       works: h.deps.works,
       topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-      readChainPermission: async () => "edit",
     }),
     referenceReader: control.referenceReader ?? h.referenceReader,
   });

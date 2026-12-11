@@ -27,8 +27,8 @@ function emptyWorkContext(projectId: string): WorkContextReader {
     async readBinding() {
       return current;
     },
-    async renderStanding() {
-      return { text: "", current };
+    async renderWorkspace() {
+      return "";
     },
   };
 }

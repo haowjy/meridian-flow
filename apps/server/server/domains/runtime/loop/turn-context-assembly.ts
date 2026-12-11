@@ -26,7 +26,6 @@ import {
   type MediaContextBreak,
   toolDefinitionHashes,
   WorkUpdateMetadataCodec,
-  WriteModeSwitchMetadataCodec,
 } from "../../threads/index.js";
 import type { ConnectionBake, ConnectionsPort } from "../ports/connections.js";
 import { type MediaResolverPort, unavailableMediaResolver } from "../ports/media-resolver.js";
@@ -125,7 +124,6 @@ export interface AssembledNextTurnContext {
   pendingBake?: {
     kind: "initial" | "swap";
     content: PromptBakeContent;
-    refreshedWorkBinding?: ThreadWorkBinding;
   };
   generateRequest: Pick<
     GenerateRequest,
@@ -447,7 +445,7 @@ export async function prepareNextTurnContext(
     pendingToolUpdate,
     pendingWorkspaceUpdate,
     compactionTrigger,
-    ...(pendingBake ? { pendingBake: { ...pendingBake, refreshedWorkBinding } } : {}),
+    ...(pendingBake ? { pendingBake } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
@@ -499,14 +497,7 @@ function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]
     if (turn.position <= (latest?.position ?? compactionPosition) || !shownTurnIds.has(turn.id))
       continue;
     const workUpdate = WorkUpdateMetadataCodec.safeParse(turn.metadata);
-    if (workUpdate.success) {
-      latest = { position: turn.position, binding: workUpdate.data.binding };
-      continue;
-    }
-    const modeSwitch = WriteModeSwitchMetadataCodec.safeParse(turn.metadata);
-    if (modeSwitch.success && modeSwitch.data.binding) {
-      latest = { position: turn.position, binding: modeSwitch.data.binding };
-    }
+    if (workUpdate.success) latest = { position: turn.position, binding: workUpdate.data.binding };
   }
   return latest?.binding;
 }
@@ -554,14 +545,10 @@ export async function persistPreparedPromptBake(
   assembled.thread = result.thread;
   assembled.baked = true;
   assembled.pendingBake = undefined;
-  applyPersistedBake(assembled, result.bake, pendingBake.refreshedWorkBinding);
+  applyPersistedBake(assembled, result.bake);
 }
 
-export function applyPersistedBake(
-  assembled: AssembledNextTurnContext,
-  bake: PromptBake,
-  refreshedWorkBinding?: ThreadWorkBinding,
-): void {
+export function applyPersistedBake(assembled: AssembledNextTurnContext, bake: PromptBake): void {
   assembled.declaredTools = declaredTools(bake);
   const { systemPrompt, tools } = renderPromptHints(
     bake.staticSystemPrompt,
@@ -569,11 +556,6 @@ export function applyPersistedBake(
     assembled.promptHints,
   );
   assembled.systemPrompt = systemPrompt;
-  assembled.workBinding = workBindingForRequest(
-    assembled.thread,
-    bake.workBinding,
-    refreshedWorkBinding,
-  );
   assembled.held = bakedToolSurface(bake);
   assembled.generateRequest = assembled.rebuildRequest({
     thread: assembled.thread,

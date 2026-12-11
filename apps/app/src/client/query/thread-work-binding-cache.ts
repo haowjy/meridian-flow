@@ -16,28 +16,13 @@ export function patchThreadWorkBinding(
   accountSignal: AbortSignal | null,
 ): void {
   if (accountSignal?.aborted) return;
+  const workOf = (current: { id: string; title: string } | null | undefined) =>
+    workId && title !== undefined ? { id: workId, title } : current?.id === workId ? current : null;
   notifyManager.batch(() => {
     patchChatRow(client, projectId, threadId, {
       workId,
-      threadListItem: (row) => ({
-        ...row,
-        workId,
-        work:
-          workId && title !== undefined
-            ? { id: workId, title }
-            : row.work?.id === workId
-              ? row.work
-              : null,
-      }),
-      projectChatItem: (row) => ({
-        ...row,
-        work:
-          workId && title !== undefined
-            ? { id: workId, title }
-            : row.work?.id === workId
-              ? row.work
-              : null,
-      }),
+      threadListItem: (row) => ({ ...row, workId, work: workOf(row.work) }),
+      projectChatItem: (row) => ({ ...row, work: workOf(row.work) }),
     });
     client.setQueryData<ThreadSnapshotResponse>(threadQueryKeys.snapshot(threadId), (current) =>
       current ? { ...current, thread: { ...current.thread, workId } } : current,

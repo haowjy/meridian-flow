@@ -129,9 +129,6 @@ export type { ThreadLock } from "./loop/thread-lock.js";
 export {
   type CurrentWorkBinding,
   createWorkContextReader,
-  type RenderedWorkContext,
-  type RenderStandingInput,
-  renderStandingText,
   type WorkContextReader,
 } from "./loop/work-context.js";
 export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";

@@ -61,11 +61,12 @@ write mode, scratch pad and upload paths, attached Spaces, and connections) are
 not in the static system prompt, so `system` and `tools` stay byte-identical
 across chats of one Agent on every provider; the static system prompt explains
 draft vs auto-apply and archived Work rules once. Instead, the rendered
-workspace block (`renderStandingText`) is appended as a hidden `<system_update>`
-turn on a chat's first turn, on compaction's first turn in a new epoch, and
-whenever the workspace fingerprint (Work binding/metadata, write mode, or
-attached Spaces) changed since the last shown workspace turn; write-mode
-switches record their own divider turn carrying that full block and the new
-workspace fingerprint.
+workspace block (`renderWorkspaceText`) is appended as a hidden `<system_update>`
+turn whenever the chat has not been shown one since its last compaction (its
+first turn, a subagent's or fork's first turn, the first turn after compaction)
+or the workspace fingerprint (Work binding/metadata, write mode, attached
+Spaces) differs from the last block shown. That is the only trigger: Work edits,
+rebinds and write-mode switches enqueue nothing for it. The live fingerprint is
+read at run start, so a change made during a run shows on the next run.
 
 [prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md

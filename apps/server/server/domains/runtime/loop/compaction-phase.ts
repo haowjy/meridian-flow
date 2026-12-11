@@ -188,7 +188,7 @@ export async function executeCompaction({
   if (successor.context && successor.completed?.promptBakeId) {
     const bake = await deps.repos.promptBakes.findById(successor.completed.promptBakeId);
     if (!bake) throw new Error(`Missing compaction bake: ${successor.completed.promptBakeId}`);
-    applyPersistedBake(successor.context, bake, successor.context.workBinding);
+    applyPersistedBake(successor.context, bake);
   }
   return { successor };
 }
