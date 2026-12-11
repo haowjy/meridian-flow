@@ -591,6 +591,13 @@ export function toolActivityAnnouncement(phrase: ToolActivityPhrase): string {
   return phrase.parameter ? `${phrase.verb} ${phrase.parameter}` : phrase.verb;
 }
 
+export function endedToolActivityLabel(tool: ToolView, names?: OwnerNames): string {
+  return toolActivityAnnouncement(descriptorFor(tool).phrases(tool, names).active).replace(
+    /…$/,
+    "",
+  );
+}
+
 export function liveToolActivityLabel(
   toolName: string,
   input: unknown,

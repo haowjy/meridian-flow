@@ -5,7 +5,12 @@ import {
 } from "@meridian/contracts/agents";
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
-import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
+import {
+  isDoneWriteStatus,
+  isToolNotRunResult,
+  isToolStoppedResult,
+  type JsonValue,
+} from "@meridian/contracts/protocol";
 import type { BashResult, WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
 import type { ToolView } from "./group-delivery-segments";
@@ -279,7 +284,14 @@ function writeCommand(tool: ToolView): ToolCommand {
 }
 
 function settledWriteCommand(tool: ToolView): ToolCommand {
-  if (tool.status !== "complete" || documentToolFailed(tool)) return "create";
+  if (
+    tool.status !== "complete" ||
+    documentToolFailed(tool) ||
+    isToolNotRunResult(tool.result) ||
+    isToolStoppedResult(tool.result)
+  ) {
+    return "create";
+  }
   return isCreatedWriteResult(tool.result) ? "create" : "edit";
 }
 
@@ -400,10 +412,94 @@ export function toolInputObject(tool: ToolView): Record<string, JsonValue> {
         return parsed as Record<string, JsonValue>;
       }
     } catch {
-      return {};
+      return parsePartialJsonStringFields(raw);
     }
   }
   return {};
+}
+
+function skipJsonWhitespace(raw: string, index: number): number {
+  while (index < raw.length && /\s/.test(raw[index] ?? "")) index++;
+  return index;
+}
+
+function readJsonString(raw: string, start: number): { value: string; end: number } | null {
+  if (raw[start] !== '"') return null;
+  for (let index = start + 1; index < raw.length; index++) {
+    if (raw[index] === "\\") {
+      index++;
+      if (index >= raw.length) return null;
+      continue;
+    }
+    if (raw[index] === '"') {
+      try {
+        return { value: JSON.parse(raw.slice(start, index + 1)) as string, end: index + 1 };
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function skipJsonValue(raw: string, start: number): number | null {
+  const first = raw[start];
+  if (first === '"') return readJsonString(raw, start)?.end ?? null;
+  if (first === "{" || first === "[") {
+    const closers = [first === "{" ? "}" : "]"];
+    for (let index = start + 1; index < raw.length; index++) {
+      const ch = raw[index];
+      if (ch === '"') {
+        const str = readJsonString(raw, index);
+        if (!str) return null;
+        index = str.end - 1;
+      } else if (ch === "{" || ch === "[") {
+        closers.push(ch === "{" ? "}" : "]");
+      } else if (ch === "}" || ch === "]") {
+        if (closers.pop() !== ch) return null;
+        if (closers.length === 0) return index + 1;
+      }
+    }
+    return null;
+  }
+  let index = start;
+  while (index < raw.length && !/[\s,}\]]/.test(raw[index] ?? "")) index++;
+  return index > start ? index : null;
+}
+
+function parsePartialJsonStringFields(raw: string): Record<string, JsonValue> {
+  let index = skipJsonWhitespace(raw, 0);
+  if (raw[index] !== "{") return {};
+  index++;
+
+  const result: Record<string, JsonValue> = {};
+  while (index < raw.length) {
+    index = skipJsonWhitespace(raw, index);
+    if (index >= raw.length || raw[index] === "}") break;
+
+    const key = readJsonString(raw, index);
+    if (!key) break;
+    index = skipJsonWhitespace(raw, key.end);
+    if (raw[index] !== ":") break;
+    index = skipJsonWhitespace(raw, index + 1);
+    if (index >= raw.length) break;
+
+    if (raw[index] === '"') {
+      const value = readJsonString(raw, index);
+      if (!value) break;
+      result[key.value] = value.value;
+      index = value.end;
+    } else {
+      const end = skipJsonValue(raw, index);
+      if (end === null) break;
+      index = end;
+    }
+
+    index = skipJsonWhitespace(raw, index);
+    if (raw[index] === ",") index++;
+    else break;
+  }
+  return result;
 }
 
 export function stringInput(input: Record<string, JsonValue>, field: string): string | undefined {

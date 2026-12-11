@@ -1,7 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { isToolNotRunResult } from "@meridian/contracts/protocol";
 import type { ToolView, ViewItem } from "@meridian/thread-client";
-import { liveToolActivityLabel } from "./command-descriptor";
+import { endedToolActivityLabel } from "./command-descriptor";
+import { useOwnerNames } from "./owner-names";
 
 const MOST_NAMED = 3;
 
@@ -19,13 +20,6 @@ export function callsThatDidNotRun(items: readonly ViewItem[]): ToolView[] {
   );
 }
 
-function callLabel(tool: ToolView): string {
-  return liveToolActivityLabel(tool.toolName, tool.input, tool.status === "complete").replace(
-    /…$/,
-    "",
-  );
-}
-
 export function TurnStoppedLine({
   stopped,
   notRun,
@@ -33,7 +27,11 @@ export function TurnStoppedLine({
   stopped: boolean;
   notRun: readonly ToolView[];
 }) {
-  const named = notRun.slice(0, MOST_NAMED).map(callLabel).join(", ");
+  const names = useOwnerNames();
+  const named = notRun
+    .slice(0, MOST_NAMED)
+    .map((tool) => endedToolActivityLabel(tool, names))
+    .join(", ");
   const more = notRun.length - MOST_NAMED;
   const calls = more > 0 ? t`${named} and ${more} more` : named;
   const text = !notRun.length
