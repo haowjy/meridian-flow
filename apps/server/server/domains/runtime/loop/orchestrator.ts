@@ -4,6 +4,7 @@ import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import type { DocumentRevisions } from "../../context/index.js";
 import type { EventSink } from "../../observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../packages/index.js";
+import type { ProviderCredentialsService } from "../../providers/index.js";
 import type {
   BlockRepository,
   LiveEventWriter,
@@ -106,6 +107,10 @@ export interface OrchestratorDeps {
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
   documentEvidence: DocumentEvidence;
   runnerSelection?: RunnerSelectionPolicy;
+  providerCredentials?: Pick<
+    ProviderCredentialsService,
+    "readActiveRoute" | "decryptApiKey" | "markStatusIfVersion"
+  >;
   claudeHarness?: ClaudeHarnessDeps;
 }
 

@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { i18n } from "@/lib/i18n";
 import { formatUsd } from "./amount";
+import { ByoUsageList } from "./ByoUsageList";
 import { CheckoutReturnNotice } from "./CheckoutReturnNotice";
 import { type CheckoutBaseline, checkoutStorage, writeCheckoutBaseline } from "./checkout";
 import { ExtraUsagePicker } from "./ExtraUsagePicker";
@@ -231,6 +232,7 @@ export function BillingPage() {
             ) : null}
           </div>
         </section>
+        <ByoUsageList variant="full" />
       </div>
     </main>
   );
