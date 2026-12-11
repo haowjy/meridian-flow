@@ -15,9 +15,17 @@
   and snapshot refreshes do not shorten the wait. A missing chat without
   attested deletion keeps its pane and journal words; the message card offers
   Copy, not Edit or Retry with a new ID.
+- `ComposerSessionDraft` keeps two separate slots under one monotonic revision
+  floor: the normal unsent draft (`current`) and the active edit (`editSession`).
+  Typing, sending, cancelling, or recovering an edit never overwrites or merges
+  into the normal draft; only closing a modified edit without Cancel or Send
+  prepends its words atop `current`.
 - Edit waits for the server to retire the rejected submission, writes the words
-  to their new owner ahead of newer writing, then retires the local record. A
-  crash in between can repeat words but never lose them.
+  to their new owner, then retires the local record: a plain message prepends
+  ahead of newer writing in `current`, while a rejected message edit calls
+  `recoverEdit` to load into `editSession` when its target is still on the
+  active branch (or prepends to `current` and closes `editSession` if the target
+  left). A crash in between can repeat words but never lose them.
 - Key the optimistic row by journal record ID, since attempt and submission IDs
   change; journal retirement removes that row even if an intervening rebuild
   re-projected it.

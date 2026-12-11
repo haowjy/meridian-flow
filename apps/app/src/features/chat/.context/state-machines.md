@@ -95,17 +95,19 @@ through the chat-submission journal with `editOfTurnId`.
 ```mermaid
 stateDiagram-v2
   [*] --> idle
-  idle --> editing: Edit on a settled writer message, refusal card, or compaction divider
-  editing --> editing: Edit a different turn or recover a rejected edit (prepends changed edit to normal draft)
-  editing --> idle: Cancel or Escape (discards edit; normal draft untouched)
-  editing --> idle: Target leaves active branch (prepends changed edit to normal draft)
+  idle --> editing: Edit on a settled writer message, refusal card, failed-edit card (target on branch), or compaction divider
+  editing --> editing: Edit a different turn or recover a rejected edit whose target is on branch (prepends changed open edit to normal draft)
+  editing --> idle: Cancel or Escape with no picker open (discards edit; normal draft untouched)
+  editing --> idle: Target leaves active branch, or recover a rejected edit whose target left (prepends changed edit to normal draft)
   editing --> submitting: send edited draft with editOfTurnId
   submitting --> idle: journalled in chat-submissions or enqueued in control queue (normal draft untouched)
 ```
 
 Entering `editing` writes the loaded turn and its `loadedRevision` into
-`ComposerSessionDraft.editSession` and highlights `targetTurnId` in the transcript. Cancel or
-Escape discards the edit on purpose and restores the untouched normal draft; finishing
+`ComposerSessionDraft.editSession` and highlights the edited turn (or every turn in a refused
+batch) in the transcript. Cancel or
+Escape (when no `@`/`/` picker or transient chrome layer is open) discards the edit on purpose
+and restores the untouched normal draft; finishing
 `submitting` clears `editSession` and restores the untouched normal draft. Whenever an open
 edit closes for any other reason (its target leaves the active branch, another turn's Edit
 opens, or a rejected edit recovers) and the writer modified it since load,
