@@ -475,10 +475,6 @@
   cursor: text;
 }
 
-.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip-slot] {
-  padding-inline: 0;
-}
-
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
   display: none;

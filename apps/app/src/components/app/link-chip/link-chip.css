@@ -85,13 +85,12 @@
    pill (selection, comment) is the same band as over the text beside it, showing at its sides. */
 [data-link-chip-slot] {
   padding-block: 0.0625rem;
-  padding-inline: 0.125em;
 }
 
 [data-link-chip-slot] > [data-link-chip] {
   margin-inline: 0;
-  padding-block: 0;
-  line-height: 1.25;
+  padding: 0 0.25em;
+  line-height: 1.15;
 }
 
 [data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
