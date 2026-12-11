@@ -17,15 +17,28 @@ describe("presentation source map", () => {
     expect(parse("**intro**__/outline__").sourceMap.map((run) => run.at.offset)).toEqual([0, 5]);
   });
   it("maps a mixed-format link as one complete source run", () => {
-    const source = "[**chapter** one](/manuscript/one.md)";
-    const map = parse(source).sourceMap;
-    expect(ranges(source, "link")).toEqual([source]);
-    expect(map.find((run) => run.kind === "link")?.at.count).toBe(2);
-    expect(ranges(source)).toEqual(["chapter", " one"]);
+    const external = "[**chapter** one](https://example.com/one)";
+    const externalMap = parse(external).sourceMap;
+    expect(ranges(external, "link")).toEqual([external]);
+    expect(externalMap.find((run) => run.kind === "link")?.at.count).toBe(2);
+    expect(ranges(external)).toEqual(["chapter", " one"]);
+
+    const internal = "[**chapter** one](/manuscript/one.md)";
+    const internalMap = parse(internal).sourceMap;
+    expect(ranges(internal, "link")).toEqual([internal]);
+    expect(internalMap.find((run) => run.kind === "link")?.at.count).toBe(1);
   });
-  it("declines provenance across separate equally marked authored links", () => {
-    expect(ranges("[one](/manuscript/a.md)[two](/manuscript/a.md)", "link")).toEqual([null]);
-    expect(ranges("[**one**](/manuscript/a.md)[two](/manuscript/a.md)", "link")).toEqual([null]);
+  it("declines provenance across coalesced external links and keeps adjacent internal references distinct", () => {
+    expect(ranges("[one](https://example.com/a)[two](https://example.com/a)", "link")).toEqual([
+      null,
+    ]);
+    expect(ranges("[**one**](https://example.com/a)[two](https://example.com/a)", "link")).toEqual([
+      null,
+    ]);
+    expect(ranges("[one](/manuscript/a.md)[two](/manuscript/a.md)", "link")).toEqual([
+      "[one](/manuscript/a.md)",
+      "[two](/manuscript/a.md)",
+    ]);
   });
   it("preserves escape/entity source bytes rather than displayed offsets", () => {
     expect(ranges("\\* &amp; /outline")).toEqual(["\\* &amp; /outline"]);

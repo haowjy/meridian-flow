@@ -1,9 +1,8 @@
+import { classifyLinkTarget, linkTargetLabel, normalizeLinkHref } from "@meridian/contracts";
 import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
 import { describe, expect, it, vi } from "vitest";
 
 import { createLinkAnswerCache, type LinkAnswer, type LinkQuestion } from "./link-resolution";
-
-import { classifyLinkTarget, linkTargetLabel, normalizeLinkHref } from "./link-target";
 
 describe("normalizeLinkHref", () => {
   it.each(["Chapter 13"])("keeps the extensionless document name %s internal", (written) => {

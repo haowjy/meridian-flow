@@ -91,6 +91,7 @@ export function createInMemoryCollabDomain(
     transport: {
       rooms: serverRooms,
       documentSchemaVersion: async () => null,
+      upgradeDocumentSchema: async () => null,
       onRoomsEnded: () => () => undefined,
       roomRemoval: async () => null,
     },

@@ -80,7 +80,7 @@ describe("source-authoritative transcript projection", () => {
     const source = "[**Chapter**](/manuscript/chapter.md)";
     const html = render(source, [reference(0, source.length)]);
     expect(html).toContain('data-link-chip="dashed"');
-    expect(html).toContain("<strong>Chapter</strong>");
+    expect(html).toContain(">Chapter</span>");
     expect(render(source, [reference(1, source.length)])).toContain('data-link-chip="filled"');
     expect(render("Chapter", [reference(0, 7)])).not.toContain("data-link-chip");
     expect(render("[[Chapter]]", [reference(0, 11)])).not.toContain("data-link-chip");

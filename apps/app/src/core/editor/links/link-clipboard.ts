@@ -11,7 +11,7 @@ import {
 import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentLinkScope } from "@meridian/markup";
 import { UNSPELLED_UPLOAD } from "@meridian/markup/links";
-import { DOMSerializer, type Mark, type Node as PMNode, type Schema } from "@tiptap/pm/model";
+import { DOMSerializer, type Node as PMNode, type Schema } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 
 import { NestingDOMSerializer } from "../extensions/nesting";
@@ -19,7 +19,7 @@ import { assignPastedSlice, type LinkAssignmentDocument } from "./link-assignmen
 import {
   type LinkAnswerCache,
   type LinkKey,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   pictureKeyOfNode,
 } from "./link-resolution";
 
@@ -218,23 +218,22 @@ function sourceResolution(
 
 export function linkClipboardPlugin(schema: Schema, resolution: LinkAnswerCache): Plugin {
   const base = DOMSerializer.fromSchema(schema);
-  const renderLink = base.marks.link;
-  const marks = renderLink
-    ? {
-        ...base.marks,
-        link: (mark: Mark, inline: boolean) => {
-          const rendered = DOMSerializer.renderSpec(document, renderLink(mark, inline));
-          if (rendered.dom instanceof Element && rendered.dom.hasAttribute("data-meridian-link"))
-            recordLinkMetadata(
-              rendered.dom,
-              linkMetadata(linkKeyOfMark(mark.attrs), resolution),
-              resolution,
-            );
-          return rendered;
-        },
-      }
-    : base.marks;
+  const marks = base.marks;
   const nodes = { ...base.nodes };
+  const renderReference = base.nodes.reference;
+  if (renderReference) {
+    nodes.reference = (node: PMNode) => {
+      const rendered = DOMSerializer.renderSpec(document, renderReference(node));
+      if (rendered.dom instanceof Element && rendered.dom.hasAttribute("data-meridian-link")) {
+        recordLinkMetadata(
+          rendered.dom,
+          linkMetadata(linkKeyOfAttrs(node.attrs), resolution),
+          resolution,
+        );
+      }
+      return rendered;
+    };
+  }
   for (const name of ["image", "figure"]) {
     const renderPicture = base.nodes[name];
     if (!renderPicture) continue;

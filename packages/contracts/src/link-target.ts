@@ -1,5 +1,6 @@
-import { addressTitle, splitDocumentHrefSuffix, storedHref } from "@meridian/contracts";
-import { formatAddress, parseToolAddress, resolveHref } from "@meridian/contracts/address";
+import { formatAddress, parseToolAddress, resolveHref } from "./address.js";
+import { addressTitle, splitDocumentHrefSuffix } from "./document-href.js";
+import { storedHref } from "./document-link.js";
 
 export type InternalLinkTarget =
   | { kind: "address"; addressKind: "document" | "folder"; uri: string }

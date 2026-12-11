@@ -44,6 +44,15 @@ type Stored = { text: string; ref: string | null; href: string };
 function links(target: Editor): Stored[] {
   const out: Stored[] = [];
   target.state.doc.descendants((node) => {
+    if (node.type.name === "reference") {
+      const ref = node.attrs.ref as string | null;
+      out.push({
+        text: String(node.attrs.label ?? ""),
+        ref: ref?.startsWith("ahead:") ? "ahead:*" : ref,
+        href: String(node.attrs.href ?? ""),
+      });
+      return false;
+    }
     const mark = node.marks.find((candidate) => candidate.type.name === "link");
     if (!mark || !node.text) return;
     const ref = mark.attrs.ref as string | null;
@@ -152,13 +161,15 @@ it("assigns what each producer writes", () => {
       "Ctrl+K unchanged submit: the link keeps its ref and stored href",
       () => {
         const target = editor(STALE);
-        target.commands.setTextSelection({ from: 1, to: 5 });
-        target.commands.setMark("link", {
-          href: "/manuscript/volume-1/old-name.md",
-          title: null,
-          ref: `doc:${MOVED}`,
-        });
-        return ctrlK(target, 2, 2, "/manuscript/volume-1/old-name.md");
+        target.view.dispatch(
+          target.state.tr.setNodeMarkup(1, undefined, {
+            href: "/manuscript/volume-1/old-name.md",
+            title: null,
+            ref: `doc:${MOVED}`,
+            label: "Kael",
+          }),
+        );
+        return ctrlK(target, 1, 2, "/manuscript/volume-1/old-name.md");
       },
       [{ text: "Kael", ref: `doc:${MOVED}`, href: "/manuscript/volume-1/old-name.md" }],
     ],
@@ -166,13 +177,15 @@ it("assigns what each producer writes", () => {
       "Ctrl+K retarget to an unwritten address: a fresh ahead ref",
       () => {
         const target = editor(STALE);
-        target.commands.setTextSelection({ from: 1, to: 5 });
-        target.commands.setMark("link", {
-          href: "/manuscript/volume-1/old-name.md",
-          title: null,
-          ref: `doc:${MOVED}`,
-        });
-        return ctrlK(target, 2, 2, "chapter-7");
+        target.view.dispatch(
+          target.state.tr.setNodeMarkup(1, undefined, {
+            href: "/manuscript/volume-1/old-name.md",
+            title: null,
+            ref: `doc:${MOVED}`,
+            label: "Kael",
+          }),
+        );
+        return ctrlK(target, 1, 2, "chapter-7");
       },
       [{ text: "Kael", ref: "ahead:*", href: "/manuscript/volume-1/chapter-7" }],
     ],
@@ -202,13 +215,15 @@ it("assigns what each producer writes", () => {
   ];
   const richPaste = (projectId: string) => {
     const source = editor(STALE);
-    source.commands.setTextSelection({ from: 1, to: 5 });
-    source.commands.setMark("link", {
-      href: "/manuscript/volume-1/old-name.md",
-      title: null,
-      ref: `doc:${MOVED}`,
-    });
-    source.commands.setTextSelection({ from: 1, to: 5 });
+    source.view.dispatch(
+      source.state.tr.setNodeMarkup(1, undefined, {
+        href: "/manuscript/volume-1/old-name.md",
+        title: null,
+        ref: `doc:${MOVED}`,
+        label: "Kael",
+      }),
+    );
+    source.commands.setTextSelection({ from: 1, to: 2 });
     const { dom, text } = source.view.serializeForClipboard(source.state.selection.content());
     return paste(editor("<p></p>", projectId), text, dom.innerHTML);
   };

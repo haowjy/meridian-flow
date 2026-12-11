@@ -1,3 +1,14 @@
+export {
+  classifyInlineCodeTarget,
+  classifyLinkTarget,
+  internalClipboardTarget,
+  isInternalLinkTarget,
+  type LinkTarget,
+  linkInputStepsAsideFromReferences,
+  linkTargetHref,
+  linkTargetLabel,
+  normalizeLinkHref,
+} from "@meridian/contracts";
 export { followLinkFrom, LinkSurfaceExtension, openLinkForm } from "./LinkSurfaceExtension";
 export {
   type CreatableLinkScheme,
@@ -37,7 +48,9 @@ export {
   commitLinkDraft,
   type LinkAnchor,
   type LinkDraft,
+  type LinkIdentity,
   linkAt,
+  linkAtElement,
   linkAttributesAtSelection,
   mapLinkDraft,
   removeLinkAt,
@@ -64,7 +77,7 @@ export {
   type LocalLinkAnswer,
   linkCacheKey,
   linkFolderId,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   pictureKeyOfNode,
 } from "./link-resolution";
 export {
@@ -84,17 +97,6 @@ export {
   type LinkSurfaceState,
   linkMenuRange,
 } from "./link-surface";
-export {
-  classifyInlineCodeTarget,
-  classifyLinkTarget,
-  internalClipboardTarget,
-  isInternalLinkTarget,
-  type LinkTarget,
-  linkInputStepsAsideFromReferences,
-  linkTargetHref,
-  linkTargetLabel,
-  normalizeLinkHref,
-} from "./link-target";
 export {
   WikilinkPasteExtension,
   type WikilinkPasteOptions,

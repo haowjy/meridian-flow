@@ -1,8 +1,7 @@
-import type { Mark } from "@tiptap/pm/model";
+import type { LinkTarget } from "@meridian/contracts";
 
-import type { LinkAnchor } from "./link-commands";
+import type { LinkAnchor, LinkIdentity } from "./link-commands";
 import type { InternalLinkNavigator } from "./link-navigation";
-import type { LinkTarget } from "./link-target";
 
 export type LinkPoint = { x: number; y: number };
 
@@ -29,7 +28,7 @@ export type LinkMenuTarget = {
   href: string;
   ref: string | null;
   target: LinkTarget | null;
-  identity: Mark;
+  identity: LinkIdentity;
 };
 
 export type LinkMenuRequest = LinkMenuTarget & { at: LinkPoint };

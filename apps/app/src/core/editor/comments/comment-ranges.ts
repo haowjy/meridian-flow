@@ -15,7 +15,7 @@ function commentIdOfMark(mark: Mark): string | null {
 export function commentIdsInDoc(doc: ProseMirrorNode): Set<string> {
   const ids = new Set<string>();
   doc.descendants((node) => {
-    if (!node.isText || node.marks.length === 0) return;
+    if (!node.isInline || node.marks.length === 0) return;
     for (const mark of node.marks) {
       const id = commentIdOfMark(mark);
       if (id) ids.add(id);
@@ -27,7 +27,7 @@ export function commentIdsInDoc(doc: ProseMirrorNode): Set<string> {
 export function commentRangesInDoc(doc: ProseMirrorNode): Map<string, CommentMarkRange> {
   const ranges = new Map<string, CommentMarkRange>();
   doc.descendants((node, pos) => {
-    if (!node.isText || node.marks.length === 0) return;
+    if (!node.isInline || node.marks.length === 0) return;
     for (const mark of node.marks) {
       const id = commentIdOfMark(mark);
       if (!id) continue;
@@ -56,7 +56,7 @@ export function innermostCommentAt(
   const $pos = doc.resolve(pos);
   const candidates = new Set<string>();
   for (const node of [$pos.nodeAfter, $pos.nodeBefore]) {
-    if (!node?.isText || node.marks.length === 0) continue;
+    if (!node?.isInline || node.marks.length === 0) continue;
     for (const mark of node.marks) {
       const id = commentIdOfMark(mark);
       if (id && statuses.get(id) === "open") candidates.add(id);

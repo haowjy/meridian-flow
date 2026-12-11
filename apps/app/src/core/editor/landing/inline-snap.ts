@@ -1,6 +1,4 @@
-import { Fragment, type Mark, type Node as PMNode, Slice } from "@tiptap/pm/model";
-
-import { chipLinkTarget } from "../links/link-chip";
+import type { Fragment, Mark, Node as PMNode, Slice } from "@tiptap/pm/model";
 
 import type { Geometry, Point } from "./point-landing";
 
@@ -44,25 +42,13 @@ function codeMark(node: PMNode): Mark | null {
   return node.marks.find((mark) => mark.type.name === "code") ?? null;
 }
 
-function chipLink(node: PMNode): Mark | null {
-  return (
-    node.marks.find((mark) => mark.type.name === "link" && chipLinkTarget(mark.attrs.href)) ?? null
-  );
-}
-
 export function snapOutOfUnits(doc: PMNode, pos: number): number {
   const run = runAround(
     doc,
     pos,
-    (node) => {
-      const code = codeMark(node);
-      const chip = chipLink(node);
-      return code || chip ? { code, chip } : null;
-    },
+    (node) => codeMark(node),
     // Overlapping spans form one unit; touching spans keep a valid edge between them.
-    (before, after) =>
-      (before.code !== null && after.code !== null && before.code.eq(after.code)) ||
-      (before.chip !== null && after.chip !== null && before.chip.eq(after.chip)),
+    (before, after) => before.eq(after),
   );
   return run ? nearerEdge(pos, run) : pos;
 }
@@ -72,40 +58,15 @@ export function inlineLanding(
   pos: number,
   slice: Slice,
 ): { pos: number; slice: Slice } {
-  const chip = chipAround(doc, pos);
-  if (carriesUnit(slice.content, chip)) return { pos: snapOutOfUnits(doc, pos), slice };
-  if (!chip) return { pos, slice };
-  return { pos, slice: new Slice(withMark(slice.content, chip), slice.openStart, slice.openEnd) };
+  if (carriesUnit(slice.content)) return { pos: snapOutOfUnits(doc, pos), slice };
+  return { pos, slice };
 }
 
-function chipAround(doc: PMNode, pos: number): Mark | null {
-  const $pos = doc.resolve(pos);
-  if (!$pos.parent.isTextblock || !$pos.nodeBefore || !$pos.nodeAfter) return null;
-  const before = chipLink($pos.nodeBefore);
-  const after = chipLink($pos.nodeAfter);
-  return before && after && before.eq(after) ? before : null;
-}
-
-function isOtherChip(link: Mark | null, around: Mark | null): boolean {
-  return link !== null && !(around !== null && link.attrs.href === around.attrs.href);
-}
-
-function withMark(content: Fragment, mark: Mark): Fragment {
-  const nodes: PMNode[] = [];
-  content.forEach((node) => {
-    if (node.isText) nodes.push(node.mark(mark.addToSet(node.marks)));
-    else nodes.push(node.copy(withMark(node.content, mark)));
-  });
-  return Fragment.fromArray(nodes);
-}
-
-function carriesUnit(content: Fragment, around: Mark | null): boolean {
+function carriesUnit(content: Fragment): boolean {
   let found = false;
   content.descendants((node) => {
     if (found) return false;
-    found =
-      (node.isInline && !node.isText && !node.type.spec.linebreakReplacement) ||
-      (node.isText && isOtherChip(chipLink(node), around));
+    found = node.isInline && !node.isText && !node.type.spec.linebreakReplacement;
     return !found;
   });
   return found;
@@ -141,7 +102,7 @@ export function snapToWordEdge(doc: PMNode, pos: number): number {
   const run = runAround(
     doc,
     pos,
-    (node) => (node.isText && !chipLink(node) && !codeMark(node) ? true : null),
+    (node) => (node.isText && !codeMark(node) ? true : null),
     () => true,
   );
   if (!run) return pos;
