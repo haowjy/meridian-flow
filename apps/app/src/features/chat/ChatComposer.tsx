@@ -103,6 +103,7 @@ function ChatComposerComponent({
         autoFocus={place === "main" && !mainTabStripHasFocus()}
         initialDraft={draft.editorDraft}
         externalChange={draft.externalChange}
+        draftSlots={draft.session}
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}

@@ -56,14 +56,9 @@ export function restoreOwnDeletedChatWords(
   ownMoves.delete(key);
   const target = () => draft(accountId, { kind: "new-chat", id: move.projectId });
   const source = draft(accountId, { kind: "chat", id: threadId });
-  const restoreSlots = (normalSnapshots: ComposerDraftSnapshot[]): boolean => {
-    const normalBack = normalSnapshots.length === 0 || source.prependSnapshots(normalSnapshots);
-    const editBack = !move.edit || source.startEdit(move.edit.target, move.edit.draft);
-    return normalBack && editBack;
-  };
   if (!move.unmade.length) {
     const normalSnapshots = [...move.journalSnapshots, ...(move.normal ? [move.normal] : [])];
-    if (target().holds(move.after) && restoreSlots(normalSnapshots))
+    if (target().holds(move.after) && source.restoreSlots(normalSnapshots, move.edit))
       target().withdraw(threadId, move.before);
     return Promise.resolve();
   }
@@ -71,7 +66,7 @@ export function restoreOwnDeletedChatWords(
   return rerecord(move.unmade).then((back) => {
     if (!back) return;
     const into = target();
-    const boxBack = restoreSlots(move.normal ? [move.normal] : []);
+    const boxBack = source.restoreSlots(move.normal ? [move.normal] : [], move.edit);
     if (boxBack && into.holds(move.after)) into.withdraw(threadId, move.before, returned);
     else into.keepCopy(threadId, returned, boxBack);
   });

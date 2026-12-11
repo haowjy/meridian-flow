@@ -151,6 +151,15 @@ export function hasUploadReferences(doc: JSONContent): boolean {
   return (doc.content ?? []).some(hasUploadReferences);
 }
 
+export function referencedDocumentIds(doc: JSONContent, ids = new Set<string>()): Set<string> {
+  if (doc.type === "reference") {
+    const ref = doc.attrs?.ref;
+    if (typeof ref === "string" && ref.startsWith("doc:")) ids.add(ref.slice(4));
+  }
+  for (const child of doc.content ?? []) referencedDocumentIds(child, ids);
+  return ids;
+}
+
 export function composerDocHasContent(node: JSONContent): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.trim().length > 0);
   if (node.type === "reference" || node.type === "horizontal_rule") return true;

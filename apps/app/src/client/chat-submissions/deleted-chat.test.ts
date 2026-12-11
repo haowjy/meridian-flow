@@ -433,8 +433,13 @@ it("rescues both normal and edit drafts on chat deletion and restores them separ
   const f = fixture();
   f.source.startEdit(
     { kind: "message", turnId: "u2", preview: "Original u2" },
-    snapshotComposerDraft(plainComposerDoc("Unsent edit")),
+    snapshotComposerDraft(plainComposerDoc("Original u2")),
   );
+  const loadedRev = f.source.editorDraft?.revision ?? 0;
+  f.source.updateDraft({
+    hasContent: true,
+    snapshot: snapshotComposerDraft(plainComposerDoc("Unsent edit"), loadedRev + 1),
+  });
 
   await cleanDeletedChat(
     "owner",
@@ -468,4 +473,26 @@ it("rescues both normal and edit drafts on chat deletion and restores them separ
   expect(serializeComposerDraft(f.source.editorDraft?.doc ?? plainComposerDoc("")).text).toBe(
     "Unsent edit",
   );
+  // Pre-deletion edit changes stay marked dirty so leaving the branch preserves them atop normal draft.
+  expect(f.source.exitEdit({ preserveChanges: true })).toBe(true);
+  expect(serializeComposerDraft(f.source.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Unsent edit\n\nMake the elder colder\n\nAnd quieter",
+  );
+});
+
+it("does not leave normal text in both chats when restoring the edit slot fails on Undo", () => {
+  const draft = new ComposerSessionDraft("owner", { kind: "chat", id: "atomic-restore" });
+  const normal = snapshotComposerDraft(plainComposerDoc("Normal text"), 1);
+  const corruptEdit = {
+    target: { kind: "message" as const, turnId: "u2", preview: "Original u2" },
+    draft: {
+      revision: 2,
+      selection: { anchor: 1, head: 1 },
+      doc: { type: "not_a_doc" },
+    },
+    loadedRevision: 1,
+  };
+  expect(draft.restoreSlots([normal], corruptEdit)).toBe(false);
+  expect(draft.initialDraft).toBeNull();
+  expect(draft.editSession).toBeNull();
 });

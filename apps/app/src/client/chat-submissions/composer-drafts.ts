@@ -7,6 +7,7 @@ import {
   composerDocHasContent,
   hasUploadReferences,
   parseRestorableComposerDraft,
+  referencedDocumentIds,
 } from "./composer-document";
 
 export type ComposerDraftScope = { kind: "chat" | "new-chat" | "side-new-chat"; id: string };
@@ -209,7 +210,6 @@ export class ComposerSessionDraft {
     );
     if (!pending.length) return true;
     const edited = this.withReturned(pending);
-    if (!edited) return false;
     const received = new Set([...this.received, ...recordIds]);
     const notices = notice
       ? [...this.notices.filter((item) => item.threadId !== notice.threadId), notice]
@@ -270,7 +270,6 @@ export class ComposerSessionDraft {
   receiveHandBack(requestId: string, returned: MessageDoc): boolean {
     if (this.hasReceivedHandBack(requestId)) return this.dropHandBack(requestId);
     const edited = this.withReturned([sentWords(returned)]);
-    if (!edited) return false;
     return this.commit(edited, {
       received: new Set([...this.received, handBackReceipt(requestId)]),
       notices: this.notices,
@@ -302,7 +301,6 @@ export class ComposerSessionDraft {
   ): boolean {
     const rescue = this.dirtyEditDraft();
     const nextNormal = rescue ? this.withReturned([rescue]) : this.current;
-    if (rescue && !nextNormal) return false;
     const next = parseRestorableComposerDraft({
       ...snapshot,
       revision: this.nextRevision(snapshot.revision),
@@ -332,13 +330,47 @@ export class ComposerSessionDraft {
     if (target) return this.openEdit(target, snapshot, recordId);
     const rescue = this.dirtyEditDraft();
     const nextNormal = this.withReturned(rescue ? [snapshot, rescue] : [snapshot]);
-    if (!nextNormal) return false;
     return this.commit(nextNormal, {
       received: new Set([...this.received, recordId]),
       notices: this.notices,
       handBacks: this.handBacksPending,
       editSession: null,
       bumpEditor: true,
+    });
+  }
+
+  restoreSlots(
+    normalSnapshots: readonly ComposerDraftSnapshot[],
+    editSession: StoredEditSession | null,
+  ): boolean {
+    if (normalSnapshots.length === 0 && !editSession) return true;
+    const nextEdit = editSession
+      ? parseRestorableComposerDraft({
+          ...editSession.draft,
+          revision: this.nextRevision(editSession.draft.revision),
+        })
+      : null;
+    if (editSession && !nextEdit) return false;
+    const rescue = editSession ? this.dirtyEditDraft() : null;
+    const toPrepend = rescue ? [...normalSnapshots, rescue] : normalSnapshots;
+    const nextNormal = toPrepend.length > 0 ? this.withReturned(toPrepend) : this.current;
+    const editDirty = editSession
+      ? editSession.draft.revision !== editSession.loadedRevision
+      : false;
+    return this.commit(nextNormal, {
+      received: this.received,
+      notices: this.notices,
+      handBacks: this.handBacksPending,
+      ...(editSession && nextEdit
+        ? {
+            editSession: {
+              target: editSession.target,
+              draft: nextEdit,
+              loadedRevision: editDirty ? 0 : nextEdit.revision,
+            },
+            bumpEditor: true,
+          }
+        : {}),
     });
   }
 
@@ -353,7 +385,6 @@ export class ComposerSessionDraft {
             revision: this.nextRevision(),
           }
         : null;
-    if (rescue && !nextNormal) return false;
     return this.commit(nextNormal, {
       received: this.received,
       notices: this.notices,
@@ -367,7 +398,7 @@ export class ComposerSessionDraft {
     return this.current && composerDocHasContent(this.current.doc) ? this.current : null;
   }
 
-  private withReturned(returned: readonly ComposerDraftSnapshot[]): ComposerDraftSnapshot | null {
+  private withReturned(returned: readonly ComposerDraftSnapshot[]): ComposerDraftSnapshot {
     const typed = this.typed();
     const stack = (snapshots: readonly ComposerDraftSnapshot[]) =>
       snapshots.reduceRight<MessageDoc | null>(
@@ -561,6 +592,21 @@ export class ComposerSessionDraft {
     return snapshots;
   }
 
+  hiddenDocumentIds = (): Set<string> => {
+    const ids = new Set<string>();
+    if (this.activeEdit && this.current) referencedDocumentIds(this.current.doc, ids);
+    for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
+    return ids;
+  };
+
+  heldDocumentIds = (): Set<string> => {
+    const ids = new Set<string>();
+    if (this.current) referencedDocumentIds(this.current.doc, ids);
+    if (this.activeEdit) referencedDocumentIds(this.activeEdit.draft.doc, ids);
+    for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
+    return ids;
+  };
+
   updateDraft = (change: ComposerDraftChange): void => {
     this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
     if (this.activeEdit) {
@@ -582,6 +628,7 @@ export class ComposerSessionDraft {
     this.chatId = next ? next.chatId : crypto.randomUUID();
     this.dirty = true;
     this.flush();
+    this.publish();
   }
 
   /** Call only after the submission journal has durably accepted ownership. */

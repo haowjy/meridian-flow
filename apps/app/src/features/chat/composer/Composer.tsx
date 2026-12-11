@@ -24,6 +24,7 @@ import {
   composerSkillContent,
   pickedReference,
   plainComposerDoc,
+  referencedDocumentIds,
   serializeComposerDraft,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
@@ -79,9 +80,16 @@ export type ComposerUploadPort = Readonly<{
   }) => Promise<UploadIntakeResult>;
 }>;
 
+export type ComposerDraftUploadSlots = Readonly<{
+  hiddenDocumentIds: () => ReadonlySet<string>;
+  heldDocumentIds: () => ReadonlySet<string>;
+  subscribe: (listener: () => void) => () => void;
+}>;
+
 export type ComposerProps = {
   initialDraft?: ComposerDraftSnapshot | null;
   externalChange?: { seq: number; draft: ComposerDraftSnapshot | null };
+  draftSlots?: ComposerDraftUploadSlots;
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onOpenReference?: (reference: { documentId: string; uri: string }) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
@@ -132,6 +140,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     submitDisabledReason,
     uploadScope,
     uploadPort,
+    draftSlots,
     referenceCatalog = null,
     availableSkills = null,
     commands = null,
@@ -366,8 +375,25 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }),
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
+  const uploadKind = uploadScope?.kind;
+  const uploadProjectId = uploadScope?.projectId;
+  const uploadChatId = uploadScope?.chatId;
   useEffect(() => {
-    if (!editor || !resolvedUploadPort || !uploadScope) return;
+    if (!draftSlots) return;
+    const watch = uploads.watch(holder, draftSlots.hiddenDocumentIds);
+    const unsubscribe = draftSlots.subscribe(watch.changed);
+    return () => {
+      unsubscribe();
+      watch.release();
+    };
+  }, [draftSlots, holder]);
+  useEffect(() => {
+    if (!editor || !resolvedUploadPort || !uploadKind || !uploadProjectId || !uploadChatId) return;
+    const scope: ComposerUploadScope = {
+      kind: uploadKind,
+      projectId: uploadProjectId,
+      chatId: uploadChatId,
+    };
     const unregister = registerFileDropHost(editor, {
       hostDocumentId: holder,
       inlineImages: false,
@@ -377,18 +403,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       onBegin: (documentId, file) => registerLocalUploadPreview(documentId, file),
       reserve: async ({ documentId, file }) =>
         resolvedUploadPort.reserve
-          ? resolvedUploadPort.reserve({ file, intakeId: documentId, scope: uploadScope })
+          ? resolvedUploadPort.reserve({ file, intakeId: documentId, scope })
           : file.name,
       send: async ({ documentId, file, signal, onProgress }) => {
         const ready = await resolvedUploadPort.intake({
           file,
           intakeId: documentId,
-          scope: uploadScope,
+          scope,
           signal,
           onProgress,
         });
         void queryClient.invalidateQueries({
-          queryKey: projectQueryKeys.chatUploads(uploadScope.projectId, uploadScope.chatId),
+          queryKey: projectQueryKeys.chatUploads(scope.projectId, scope.chatId),
         });
         return ready;
       },
@@ -397,7 +423,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       unregister();
       uploads.discardHeld(holder);
     };
-  }, [editor, holder, queryClient, resolvedUploadPort, uploadScope]);
+  }, [editor, holder, queryClient, resolvedUploadPort, uploadKind, uploadProjectId, uploadChatId]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -423,7 +449,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded) {
-      uploads.discardHeld(holder);
+      const stillHeld = draftSlots?.heldDocumentIds();
+      const discard = new Set<string>();
+      for (const id of referencedDocumentIds(envelope.draft.doc)) {
+        if (!stillHeld?.has(id)) discard.add(id);
+      }
+      if (discard.size > 0) uploads.discardHeld(holder, discard);
       clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });

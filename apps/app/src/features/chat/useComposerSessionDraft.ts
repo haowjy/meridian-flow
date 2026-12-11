@@ -19,6 +19,7 @@ export function useComposerSessionDraft(accountId: string, scope: ComposerDraftS
   }, [owner]);
   return {
     key: owner.key,
+    session: owner,
     notices: owner.notices,
     dismissNotice: owner.dismissNotice,
     editorDraft: owner.editorDraft,

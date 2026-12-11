@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
+import type { JSONContent } from "@tiptap/core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   composerReferenceContent,
   plainComposerDoc,
+  referencedDocumentIds,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { ComposerSessionDraft } from "@/client/chat-submissions/composer-drafts";
+import { uploads } from "@/core/uploads/upload-store";
 import { useComposerSessionDraft } from "./useComposerSessionDraft";
 
 const account = "01900000-0000-7000-8000-000000000002";
@@ -323,5 +326,117 @@ describe("edit session draft isolation and recovery", () => {
     expect(draftText(reloaded.initialDraft)).toBe(
       "Rejected C\n\nChanged B\n\nSecond change A\n\nChanged A\n\nNormal draft",
     );
+  });
+
+  it("keeps hidden-slot uploads alive across Edit >10s and edit-Send while discarding sent-only uploads", () => {
+    vi.useFakeTimers();
+    const holder = "composer-holder-test";
+    const draft = new ComposerSessionDraft(account, { kind: "chat", id: "upload-slots" }, () =>
+      storage(),
+    );
+    const uploadDoc = (text: string, ids: string[]) => ({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [
+            ...(text ? [{ type: "text", text }] : []),
+            ...ids.map((id) =>
+              composerReferenceContent({
+                kind: "document",
+                documentId: id,
+                uri: `.meridian/uploads/${id}.txt`,
+                label: `${id}.txt`,
+              }),
+            ),
+          ],
+        },
+      ],
+    });
+    const uploadChange = (text: string, ids: string[], revision: number) => ({
+      hasContent: true,
+      snapshot: serializeComposerDraft(uploadDoc(text, ids), revision).draft,
+    });
+
+    let visibleDoc: JSONContent = uploadDoc("Normal with files ", ["u-normal", "u-failed"]);
+    const visibleWatch = uploads.watch(holder, () => referencedDocumentIds(visibleDoc));
+    const hiddenWatch = uploads.watch(holder, draft.hiddenDocumentIds);
+    const unsubscribe = draft.subscribe(hiddenWatch.changed);
+    const signals = new Map<string, AbortSignal>();
+    const startUpload = (id: string) =>
+      uploads.begin(
+        id,
+        holder,
+        (signal) =>
+          new Promise(() => {
+            signals.set(id, signal);
+          }),
+      );
+
+    try {
+      // Normal draft holds an in-flight upload and a failed upload.
+      draft.updateDraft(uploadChange("Normal with files ", ["u-normal", "u-failed"], 1));
+      startUpload("u-normal");
+      uploads.refuse("u-failed", holder, "Upload failed");
+      visibleWatch.changed();
+
+      // Scenario A: Open Edit on an earlier message -> visible doc swaps, normal draft is hidden.
+      const target = { kind: "message" as const, turnId: "u2", preview: "Original u2" };
+      expect(draft.startEdit(target, change("Original u2", 0).snapshot)).toBe(true);
+      visibleDoc = draft.editorDraft?.doc ?? plainComposerDoc("");
+      visibleWatch.changed();
+
+      // Advance past GRACE_MS (10 s): hidden normal-slot uploads stay alive and unaborted.
+      vi.advanceTimersByTime(15_000);
+      expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
+      expect(signals.get("u-normal")?.aborted).toBe(false);
+      expect(uploads.read("u-failed")?.kind).toBe("failed");
+
+      // Scenario B: Attach a file in the edit draft, then send the edit while normal uploads remain.
+      const editRev = (draft.editorDraft?.revision ?? 0) + 1;
+      const editWithUpload = uploadChange("Edited with file ", ["u-edit"], editRev);
+      draft.updateDraft(editWithUpload);
+      visibleDoc = editWithUpload.snapshot.doc;
+      startUpload("u-edit");
+      visibleWatch.changed();
+
+      const envelope = serializeComposerDraft(
+        editWithUpload.snapshot.doc,
+        editWithUpload.snapshot.revision,
+        editWithUpload.snapshot.selection,
+      );
+      draft.handoffSubmitted(envelope.draft, { isEdit: true });
+      const stillHeld = draft.heldDocumentIds();
+      const discard = new Set<string>();
+      for (const id of referencedDocumentIds(envelope.draft.doc)) {
+        if (!stillHeld.has(id)) discard.add(id);
+      }
+      if (discard.size > 0) uploads.discardHeld(holder, discard);
+
+      // Sent edit's upload is discarded; normal draft's uploading & failed entries survive.
+      expect(uploads.read("u-edit")).toBeNull();
+      expect(signals.get("u-edit")?.aborted).toBe(true);
+      expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
+      expect(signals.get("u-normal")?.aborted).toBe(false);
+      expect(uploads.read("u-failed")?.kind).toBe("failed");
+
+      // Visible editor restores normal draft; removing u-normal from all text still aborts after 10 s.
+      visibleDoc = draft.editorDraft?.doc ?? plainComposerDoc("");
+      visibleWatch.changed();
+      vi.advanceTimersByTime(15_000);
+      expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
+
+      visibleDoc = plainComposerDoc("Cleared");
+      draft.updateDraft(change("Cleared", (draft.editorDraft?.revision ?? 0) + 1));
+      visibleWatch.changed();
+      vi.advanceTimersByTime(10_000);
+      expect(uploads.read("u-normal")?.kind).toBe("failed");
+      expect(signals.get("u-normal")?.aborted).toBe(true);
+    } finally {
+      unsubscribe();
+      visibleWatch.release();
+      hiddenWatch.release();
+      uploads.discardHeld(holder);
+    }
   });
 });
