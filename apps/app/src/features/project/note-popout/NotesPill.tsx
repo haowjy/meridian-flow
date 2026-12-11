@@ -12,7 +12,7 @@ import { usePortalContainer } from "@/components/ui/portal-container";
 import { followLinkFrom } from "@/core/editor/links";
 import type { ChapterReferenceItem } from "@/features/editor/references/useChapterReferences";
 import { cn } from "@/lib/utils";
-import { type PopoutNote, useNotePillHost, useOptionalNotePopout } from "./note-popout-context";
+import { type PopoutNote, useOptionalNotePopout } from "./note-popout-context";
 
 type PageNotes = {
   pageId: string;
@@ -21,32 +21,12 @@ type PageNotes = {
   references: readonly ChapterReferenceItem[];
 };
 
-/** The notes half of a page's status pill, while that page is on screen. */
-export function NotesPill({
-  projectId,
-  page,
-  active,
-}: {
-  projectId: string;
-  page: PageNotes;
-  active: boolean;
-}) {
-  useNotePillHost(active);
-  return active ? <NotesPillButton projectId={projectId} page={page} /> : null;
-}
-
 /**
- * Names the last note opened from the page and brings the popout forward on it; otherwise "Notes"
- * opens the page's first linked note, or brings back what the popout holds. Hover lists the
- * page's linked notes and the notes open in the popout.
+ * The notes half of a page's status pill. Names the last note opened from the page and brings the
+ * popout forward on it; otherwise "Notes" opens the page's first linked note, or brings back what
+ * the popout holds. Hover lists the page's linked notes and the notes open in the popout.
  */
-export function NotesPillButton({
-  projectId,
-  page,
-}: {
-  projectId: string;
-  page: PageNotes | null;
-}) {
+export function NotesPill({ projectId, page }: { projectId: string; page: PageNotes }) {
   const popout = useOptionalNotePopout();
   const trees = useProjectTrees(projectId);
   const portalContainer = usePortalContainer();
@@ -54,15 +34,15 @@ export function NotesPillButton({
 
   const nameOf = (documentId: string, fallback?: string) =>
     trees.find(documentId)?.file.name ?? fallback ?? t`Note`;
-  const linked = page?.references ?? [];
+  const linked = page.references;
   const linkedIds = new Set(linked.map((item) => item.documentId));
   const otherOpen = popout.notes.filter((note) => !linkedIds.has(note.documentId));
-  const last = page ? popout.lastFromPage[page.pageId] : undefined;
+  const last = popout.lastFromPage[page.pageId];
   if (!last && linked.length === 0 && popout.notes.length === 0) return null;
 
   const showingId = popout.minimized ? null : popout.activeId;
   const openLinked = (item: ChapterReferenceItem) => {
-    if (page) followLinkFrom(page.editor, { ref: item.ref, href: item.href });
+    followLinkFrom(page.editor, { ref: item.ref, href: item.href });
   };
   const first = linked[0];
   const onClick = () => {
@@ -71,7 +51,7 @@ export function NotesPillButton({
     else popout.show();
   };
   const label = last ? nameOf(last.documentId, last.title) : t`Notes`;
-  const pageName = page ? nameOf(page.pageId, t`this page`) : "";
+  const pageName = nameOf(page.pageId, t`this page`);
 
   return (
     <HoverCard.Root openDelay={300} closeDelay={150}>

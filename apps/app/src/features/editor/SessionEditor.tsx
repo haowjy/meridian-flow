@@ -70,7 +70,6 @@ import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
 import { SchemaNotices } from "./SchemaNotices";
 import { SyncStatus } from "./SyncStatus";
-import { statusPillClass } from "./status-pill";
 import { FileDropRuntime } from "./surfaces/files";
 import { ImageIngressRuntime } from "./surfaces/images";
 import { ProjectLinkRuntime } from "./surfaces/link";
@@ -642,8 +641,7 @@ function ActiveSessionEditorView({
           ) : null}
           <div
             className={cn(
-              statusPillClass,
-              "absolute right-4 bottom-3 max-w-[calc(100%-2rem)] select-text empty:hidden",
+              "absolute right-4 bottom-3 flex max-w-[calc(100%-2rem)] items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden",
             )}
           >
             {projectId && documentInTrash ? (
@@ -654,11 +652,10 @@ function ActiveSessionEditorView({
             {editor && showWordCount ? (
               <>
                 <WordCount editor={editor} />
-                {projectId ? (
+                {projectId && active ? (
                   <NotesPill
                     projectId={projectId}
                     page={{ pageId: documentId, editor, references: noteReferences }}
-                    active={active}
                   />
                 ) : null}
               </>

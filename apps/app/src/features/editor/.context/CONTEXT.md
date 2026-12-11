@@ -105,9 +105,11 @@ shows on a fresh load. The editor's scroll pane is its own stacking layer (`isol
 outside it such as the status pill or the deleted-comment notice. Z-indexes inside
 the pane only order things within the pane. Margin panels size to their content
 and catch pointer events only where they draw, so the margin stays live editor
-surface. With no
-pill on screen, the popout host shows one of its own: minimizing must never make
-notes disappear. Only the popout itself drops the word count
+surface. Minimize
+hides the popout and keeps its notes and current note; the notes live only in a
+page's pill, so with no document on screen nothing shows until one is (owner's
+call: notes belong with the editor, and a stand-in pill pinned to the window
+corner covered other panes' controls). Only the popout itself drops the word count
 (`DocumentPresentation.wordCount`), so a note never shows a pill inside it.
 
 ## Review and paint continuity

@@ -32,7 +32,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
-import { statusPillClass } from "@/features/editor/status-pill";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
@@ -50,7 +49,6 @@ import {
   TabCloseButton,
 } from "../shell/MainTabStrip";
 import { useDocumentPaint } from "../views";
-import { NotesPillButton } from "./NotesPill";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -613,11 +611,6 @@ export function NotePopoutHost({
   // On the body so the writer can park it over either sidebar.
   const overlayPortal = createPortal(
     <div ref={containerRef} className="pointer-events-none fixed inset-0 z-40">
-      {open && !windowed && popout?.minimized && popout.pillHosts === 0 ? (
-        <div className={cn(statusPillClass, "pointer-events-auto absolute right-4 bottom-3")}>
-          <NotesPillButton projectId={projectId} page={null} />
-        </div>
-      ) : null}
       {open && !windowed && !popout?.minimized && effectiveGeometry ? (
         <section
           ref={panelRef}
