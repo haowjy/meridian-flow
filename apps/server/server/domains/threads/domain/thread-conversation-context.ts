@@ -37,6 +37,12 @@ export async function loadThreadConversationContext(
   const allTurns = lineage.conversationPath;
   const allTurnIds = allTurns.map((turn) => turn.id as TurnId);
   const allBlocks = allTurnIds.length === 0 ? [] : await deps.blocks.listByTurnIds(allTurnIds);
+  const turnOrder = new Map(allTurns.map((turn, index) => [turn.id as string, index]));
+  allBlocks.sort(
+    (left, right) =>
+      (turnOrder.get(left.turnId) ?? 0) - (turnOrder.get(right.turnId) ?? 0) ||
+      left.sequence - right.sequence,
+  );
   const inheritedIds = new Set(inheritedTurns.map((turn) => turn.id));
   const localIds = new Set(localTurns.map((turn) => turn.id));
   const inheritedBlocks = allBlocks.filter((block) => inheritedIds.has(block.turnId));

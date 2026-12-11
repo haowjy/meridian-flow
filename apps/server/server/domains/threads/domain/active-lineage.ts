@@ -239,7 +239,11 @@ export async function loadActiveLineage(
     return buildActiveLineage(inheritedRaw.slice(0, cutoffIndex + 1), [], handedBack);
   }
 
-  const effectiveLeaf = leafTurnId === null ? null : (thread.activeLeafTurnId ?? null);
+  const freshLeaf =
+    leafTurnId === undefined
+      ? (await deps.threads.findByIdIncludingDeleted(thread.id as ThreadId))?.activeLeafTurnId
+      : undefined;
+  const effectiveLeaf = leafTurnId === null ? null : (freshLeaf ?? thread.activeLeafTurnId ?? null);
   const { inheritedRaw, localRaw, handedBack } = await loadRawSegmentChain(
     deps,
     thread,

@@ -1648,9 +1648,9 @@ else
               });
           },
           duringPreparation(probe: () => Promise<unknown>) {
-            const list = rig.repos.blocks.listByThread.bind(rig.repos.blocks);
+            const list = rig.repos.blocks.listByTurnIds.bind(rig.repos.blocks);
             let armed = true;
-            rig.repos.blocks.listByThread = async (...args) => {
+            rig.repos.blocks.listByTurnIds = async (...args) => {
               const held = await db.execute(
                 sql`select 1 from pg_locks where locktype = 'advisory' and granted and database = (select oid from pg_database where datname = current_database())`,
               );
@@ -2023,12 +2023,12 @@ else
         const latestRead = gate();
         const latestReleased = gate();
         const graph = turnGraph(rig.repos.turns);
-        const latest = graph.latest.bind(graph);
-        graph.latest = async (threadId) => {
-          graph.latest = latest;
+        const findById = graph.findById.bind(graph);
+        graph.findById = async (turnId) => {
+          graph.findById = findById;
           latestRead.open();
           await latestReleased.promise;
-          return latest(threadId);
+          return findById(turnId);
         };
         const statusRead = gate();
         const read = rig.runClaim.read.bind(rig.runClaim);

@@ -135,7 +135,8 @@ export async function resolveTranscriptSpans(
   const leafTurnId =
     leafTurnIdOverride !== undefined
       ? leafTurnIdOverride
-      : ((thread.activeLeafTurnId as TurnId | null) ?? null);
+      : ((((await deps.threads.findByIdIncludingDeleted(threadId))?.activeLeafTurnId ??
+          thread.activeLeafTurnId) as TurnId | null) ?? null);
   if (thread.originType !== "fork") {
     return {
       spans: [{ threadId, leafTurnId, afterPosition: 0, throughPosition: null }],
@@ -577,7 +578,9 @@ export async function countConversationTurnsBefore(
   thread: Thread,
   position: number,
 ): Promise<number> {
-  const resolution = await resolveTranscriptSpans(repos, thread);
+  const currentThread =
+    (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
+  const resolution = await resolveTranscriptSpans(repos, currentThread);
   return repos.turns.countConversationTurns(resolution.spans, position);
 }
 
@@ -587,13 +590,15 @@ export async function readTranscriptTurn(
   ordinal: number,
 ) {
   return repos.readSnapshot(async () => {
-    const resolution = await resolveTranscriptSpans(repos, thread);
+    const currentThread =
+      (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
+    const resolution = await resolveTranscriptSpans(repos, currentThread);
     const turn = await repos.turns.findConversationTurnByOrdinal(resolution.spans, ordinal);
     if (!turn) return null;
     const [turnBlocks, boundaries, firstBake] = await Promise.all([
       repos.blocks.listByTurn(turn.id as TurnId),
       repos.turns.listTranscriptBoundaries(resolution.spans),
-      firstPromptBakeId(repos, resolution.owners, thread),
+      firstPromptBakeId(repos, resolution.owners, currentThread),
     ]);
     const blocks = turnBlocks.sort((left, right) => left.sequence - right.sequence);
     return {

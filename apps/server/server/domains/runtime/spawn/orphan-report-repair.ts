@@ -51,10 +51,20 @@ export function createOrphanReportRepair(
         if (orphanReports.some((report) => report.executionTurnId === executionTurnId)) return;
 
         const childThread = await deps.repos.threads.findByIdIncludingDeleted(childThreadId);
-        const turns = childThread?.activeLeafTurnId
+        const activeTurns = childThread?.activeLeafTurnId
           ? await loadLocalActivePath(deps.repos.turns, childThreadId, childThread.activeLeafTurnId)
           : [];
+        let turns = activeTurns;
         let terminal = turns.find((candidate) => candidate.id === executionTurnId);
+        if (!terminal) {
+          const direct = await deps.repos.turns.findById(executionTurnId);
+          if (direct) {
+            turns = direct.executionId
+              ? await deps.repos.turns.listByExecution(childThreadId, direct.executionId)
+              : [direct];
+            terminal = turns.find((candidate) => candidate.id === executionTurnId) ?? direct;
+          }
+        }
         let leaf = terminal;
         while (leaf) {
           const next = turns.find((candidate) => candidate.prevTurnId === leaf?.id);

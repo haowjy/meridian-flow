@@ -205,9 +205,9 @@ describe("RunSession", () => {
   it("abandons, leaving its row open, an execution whose terminal fallback failed; the next start settles it", async () => {
     const f = await fixture();
     const run = await f.prepare();
-    const listBlocks = f.deps.repos.blocks.listByThread;
+    const listBlocks = f.deps.repos.blocks.listByTurnIds;
     const transaction = f.deps.repos.transaction;
-    f.deps.repos.blocks.listByThread = async () => {
+    f.deps.repos.blocks.listByTurnIds = async () => {
       throw new Error("history unavailable");
     };
     f.deps.repos.transaction = async () => {
@@ -224,7 +224,7 @@ describe("RunSession", () => {
     const abandoned = await f.deps.runClaim.readOpenExecutionId(f.thread.id);
     expect(abandoned).toEqual(expect.any(String));
 
-    f.deps.repos.blocks.listByThread = listBlocks;
+    f.deps.repos.blocks.listByTurnIds = listBlocks;
     f.deps.repos.transaction = transaction;
     await (await f.prepare()).execute();
     expect(await f.repos.turns.findById(run.executionTurnId)).toMatchObject({ status: "error" });
@@ -297,7 +297,7 @@ describe("RunSession", () => {
       prevTurnId: run.executionTurnId,
     });
     f.deps.runClaim.readRunningTurnId = async () => other.id;
-    f.deps.repos.blocks.listByThread = async () => {
+    f.deps.repos.blocks.listByTurnIds = async () => {
       throw new Error("history unavailable");
     };
     const outcome = await run.execute();

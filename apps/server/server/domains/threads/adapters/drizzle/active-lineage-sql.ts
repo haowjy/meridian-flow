@@ -63,7 +63,7 @@ export function activeLineageCteBodySql(seedWhereSql: SQL, cteName = "active_lin
       parent.origin, parent.status, parent.prompt_bake_id, parent.metadata,
       parent.forgotten_by_turn_id, ${cte}.depth + 1
     FROM ${cte}
-    JOIN turns parent ON parent.id = ${cte}.parent_turn_id
+    JOIN turns parent ON parent.id = ${cte}.parent_turn_id AND parent.thread_id = ${cte}.thread_id
     WHERE ${cte}.depth < ${MAX_ACTIVE_LINEAGE_DEPTH}
   )`;
 }
