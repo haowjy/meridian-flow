@@ -530,3 +530,82 @@ it("C7b warm brief preserves the source request and tools, correlating rows to t
     expect.objectContaining({ threadId: "thread", throughTurnId: "cutoff" }),
   );
 });
+
+it("flow_sponsored maintenance skips Anthropic even when warm and COMPACTION_SUMMARIZER_MODEL is Claude", async () => {
+  const claudeModel: ModelInfo = {
+    ...threadModel,
+    id: "claude-opus-5-5",
+    provider: "anthropic",
+    wire: "anthropic",
+    displayName: "Claude Opus",
+  };
+  const requests: GenerateRequest[] = [];
+  const gateway = {
+    getDefaultModel: () => cheapModel.id,
+    listModels: () => [claudeModel, cheapModel],
+  };
+  const service = createConversationSummarizer({
+    keepOpenInstructions: () => [],
+    gateway,
+    modelCall: (async ({
+      request,
+      responseId,
+    }: {
+      request: GenerateRequest;
+      responseId: string;
+    }) => {
+      requests.push(request);
+      return {
+        kind: "dispatched" as const,
+        responseId,
+        error: undefined,
+        provider: cheapModel.provider,
+        model: request.model ?? cheapModel.id,
+        usage: { inputTokens: 10, outputTokens: 5 },
+        cost: {
+          costUsd: "0.000100",
+          millicredits: "0",
+          priceSource: "computed",
+          pricingSnapshot: { billing: "flow_sponsored" },
+        },
+        result: {
+          content: [{ type: "text", text: "## Objective\nKeep going" }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 10, outputTokens: 5 },
+          provider: cheapModel.provider,
+          model: request.model ?? cheapModel.id,
+        },
+      };
+    }) as Parameters<typeof createConversationSummarizer>[0]["modelCall"],
+    eventSink: createInMemoryEventSink(),
+    prefixCacheStateFor: vi.fn(async () => ({ state: "warm", reason: "reusable_prefix" }) as const),
+    modelRequestDebug: createInMemoryModelRequestDebugStore(),
+    toolRegistry: createToolRegistry(),
+    compactionPolicyFor: () => ({
+      budgetTokens: 400_000,
+      outputReserveCeilingTokens: 65_536,
+      wrapUpRoomFraction: 0.5,
+    }),
+    flowBackedProviders: new Set([cheapModel.provider]),
+    config: { model: claudeModel.id },
+  });
+
+  const outcome = await service.summarize({
+    owner: { userId: "writer", rootThreadId: "root", threadId: "thread", turnId: "summary" },
+    source: { threadId: "thread" },
+    instruction: "handoff",
+    funding: "flow_sponsored",
+    requestInHand: {
+      model: claudeModel.id,
+      promptCacheRetention: "short",
+      messages: [{ role: "user", content: [{ type: "text", text: "Task" }] }],
+    },
+    projection: projection(["Facts"]),
+    signal: new AbortController().signal,
+  });
+
+  expect(outcome.kind).toBe("complete");
+  expect(requests).toHaveLength(1);
+  expect(requests[0]?.model).toBe(cheapModel.id);
+});
