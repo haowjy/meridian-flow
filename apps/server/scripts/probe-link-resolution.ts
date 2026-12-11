@@ -1,4 +1,4 @@
-import { readFrontmatter } from "../server/domains/context/frontmatter.js";
+import { readFrontmatter } from "@meridian/markup/frontmatter";
 import {
   createLinkIndex,
   type ImportLinkCandidate,

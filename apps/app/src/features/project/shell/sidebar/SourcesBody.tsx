@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
+import { PERSONAL_SPACE_ALIAS, UNFILED_ROOT } from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
@@ -40,7 +40,7 @@ import { role } from "@/components/ui/roles";
 import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
+import { type TreeFile as ContextFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { expandDeleteOf } from "@/features/agents/agent-entry-actions";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -79,7 +79,7 @@ import { useSidebarUndo } from "./use-sidebar-undo";
 
 const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
-const UNFILED_PATH = "/.meridian/unfiled";
+const UNFILED_PATH = `/${UNFILED_ROOT}`;
 
 const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SidebarSection[];
 
@@ -297,7 +297,7 @@ function UnfiledActions() {
   const { tree } = catalogs.space;
   const folder = tree?.findFolder(UNFILED_PATH);
   if (!writable.space || !tree || !folder) return null;
-  const roots = tree.children(folder.entryId);
+  const roots = withoutHiddenEntries(tree, { rootPath: UNFILED_PATH }).children(folder.entryId);
   if (roots.length === 0) return null;
   return (
     <Button
@@ -920,10 +920,12 @@ function FootSource({
 }) {
   const { label, icon, useDrop } = SOURCES[source];
   const { catalogs } = useWriteSources();
+  const tree = catalogs.space.tree;
   const count =
-    source === "unfiled"
-      ? (catalogs.space.tree?.files().filter(({ path }) => path.startsWith("/.meridian/unfiled/"))
-          .length ?? 0)
+    source === "unfiled" && tree
+      ? withoutHiddenEntries(tree, { rootPath: UNFILED_PATH })
+          .files()
+          .filter(({ path }) => path.startsWith(`${UNFILED_PATH}/`)).length
       : 0;
   const drop = useDrop(onSelect);
   return (

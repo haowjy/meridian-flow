@@ -58,33 +58,30 @@ process that cannot drain.
 
 ## Shared loop and Durable Object shape
 
-`executeLoop` runs on `runAgentLoop` from `@meridian-flow/runtime/loop`: its four seams are
-next step (boundary, cancellation, request build), model call, response settlement and the tool
-batch. Flow state stays in the closure; the runtime loop only orders the seams. A context overflow
-and a finished reply both return `retry`, so the next step compacts or closes the turn at the
-boundary. The run's `RuntimeEventSink` publishes the lease phase and ignores the other events,
-because Flow settles turns through delivery; a harness runner will report through the same sink.
+Loop step transitions and runner-session rules live in
+[runtime state machines](state-machines.md#agent-loop-step). The run's
+`RuntimeEventSink` publishes only the lease phase, because Flow settles turns
+through delivery.
 
-Every turn has a `runner_kind`, writer turns included; the column defaults to `'loop'`.
-`resolveTurnRunner` picks `'claude'` for non-subagent assistant turns on Claude models when a
-`SandboxHost` is configured and the writer is paid (or under non-production `FLOW_CLAUDE_HARNESS_FORCE=1`).
-`executeClaudeHarness` drives `createClaudeHarnessRunner` over Flow's `SandboxHost` and calls the same
-stateless persistence primitives as `executeLoop` (`publishLeasePhase`, `createDeltaJournal`,
-`persistModelResponse`, `persistToolResult`, `delivery.close`). Flow MCP executes tools and returns
-`_meta["meridian.flow/toolResult"]` while writing zero `turn_blocks`; the Claude sink owns all blocks
-and events, buffers `tool.end` until `response.completed` persists `tool_use`, and reconciles errored
-`documentCommand` tool ends without `_meta` against `commands.resolveCommand`.
+Runner choice (`'loop'` or `'claude'`) is decided once at turn reservation in
+`delivery-service.ts` via `resolveTurnRunner` (defaulting to `'loop'`; `'claude'`
+for non-subagent assistant turns on Claude models when a `SandboxHost` is
+configured and the writer is paid, or under non-production
+`FLOW_CLAUDE_HARNESS_FORCE=1`). Compaction always runs on `'loop'` and hands off
+its `'claude'` successor through the single dispatch loop in `run-start.ts`. Swap
+preview calls `resolveTurnRunner` and `resolveRunnerStart` (passing
+`turns.hasSessionBeyond`) so a runner switch reports `history_converted`.
 
-A harness turn holds the `external_session_ref` it can resume from (via `--resume --fork-session`,
-leaving prior sessions immutable on cancel); the finalizer writes the ref only when the turn ends
-`complete` or `awaiting_answer`. Compaction always runs on `'loop'` and hands off its `'claude'`
-successor turn through the single dispatch loop in `run-start.ts`. Swap preview calls
-`resolveTurnRunner` and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) to detect runner
-switches and report `history_converted`.
+Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
+writing `turn_blocks`; the Claude sink owns all blocks and events, buffers
+`tool.end` until `response.completed` persists `tool_use`, and reconciles errored
+`documentCommand` ends without `_meta` against `commands.resolveCommand`. A
+harness turn resumes via `--resume --fork-session` so cancellation leaves prior
+sessions immutable, and the finalizer records `external_session_ref` only when
+the turn ends `complete` or `awaiting_answer`.
 
-`loop/` imports no `node:*` module and uses no `Buffer`, so it can move into a Durable Object;
-a Biome override in `biome.json` holds that. Two operations still cross actors and need a design before that
-move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks several threads in one
-transaction (its lock-order check lives in the Drizzle adapter, so the wiring wraps that
-transaction in `asMultiThreadLocker`), and
+`loop/` stays free of Node APIs and `Buffer` (Biome enforces it) for a future
+Durable Object move. Two operations still cross actors and need a design before
+that move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks
+several threads in one transaction (wrapped in `asMultiThreadLocker`), and
 [run sessions](../loop/run-session.ts) keep a process-wide map of active runs.

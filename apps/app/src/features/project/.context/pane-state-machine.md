@@ -9,8 +9,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [main tabs](../shell/MainTabStrip.tsx)
 - [side picker](../side/DocumentChoices.tsx)
 
-Where an item opens and what each pane shows. Update the rules and diagrams
-with placement code.
+Where an item opens and what each pane shows (product rules:
+[Opening Documents](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/opening-documents.md)).
+Update the rules and diagrams with placement code.
 
 ## State
 
@@ -20,9 +21,13 @@ with placement code.
   holds a chat (empty: a new chat's composer); beside a chat it holds a document (empty: the
   document list). Main's kind is never in the side: no two chats, no two documents on screen.
 - **slots**: one per kind, the last item of that kind on screen in either pane, or none. Main's
-  arrival writes its kind's slot (none on an empty page); a pick or link into the side writes the other. **The side shows the slot of the kind
+  arrival writes its kind's slot (hiding the document slot on Recently opened without clearing
+  history); a pick or link into the side writes the other. **The side shows the slot of the kind
   main is not.** That is the whole of "the side takes what main left": a change of kind needs no
-  swap step, because the slot of the kind main left already holds main's last item.
+  swap step, because the slot of the kind main left already holds main's last item. The document
+  slot also holds the project's shared Back/Forward document history (up to 50 entries; Back
+  persists for the session; Forward stays in memory), used by both Write mode's main pane and
+  Chat mode's side panel.
 - **current document**, **current chat**: the last item of each kind main showed, which is each
   lane's selected tab. A slot is not a current item: the side's pick fills a slot, not a lane.
 - **mode** (Write | Chat) is not stored: it is the kind of main's item. Main keeps tabs per kind
@@ -87,7 +92,11 @@ flowchart TD
 | Pick inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
 | Pick in the side's picker | `openSide(X)`; it lists only the other kind |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
-| Close main's tab | main shows the next tab of its kind, else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
+| Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
+| Back / Forward in main document toolbar (Write) | steps backward or forward through the shared document history without closing open tabs, reopening closed documents into main when needed |
+| Back / Forward in the side document (Chat) | steps backward or forward through the same shared document history |
+| Link, tab switch, or picker choice into a document (Write or Chat) | appends the document to the shared history and drops any forward entries; arriving at the current entry (e.g. Swap with main) preserves both Back and Forward; Browse files, folder links, and Recently opened hide the side document without clearing history |
+| Cmd/Ctrl-click a document link in main | inserts the target tab in the background after the opener's existing children, keeping the current tab selected |
 | The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
 | The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
 | Delete or remove the side's item | the side shows its empty state |
@@ -134,4 +143,37 @@ stateDiagram-v2
     recents --> composer: New chat
     thread --> composer: New chat, or close the last tab
   }
+```
+
+## Tab lane
+
+Each document tab carries at most one persisted `opener` key (the tab whose link opened it), used
+strictly for `×` close-tab return order and Cmd/Ctrl-click background sibling placement. Closing or
+dropping an opener clears `opener` on its remaining children so they become normal tabs.
+
+## Document history
+
+Each project keeps one shared 50-entry Back/Forward document history on the document slot, used by
+both Write mode's main pane and Chat mode's side panel. Back persists for the session and Forward
+stays in memory. Navigating to a different document from either pane appends to the history and
+drops forward entries; arriving at the current entry (such as Swap with main or completing a
+Back/Forward step) leaves both Back and Forward intact. Browse files, a folder link in Chat, or
+landing on Recently opened hides the side document without clearing history so the next pick
+continues it.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  empty: Empty (no entries)
+  atEnd: Showing at end (no forward)
+  middle: Showing in middle (has forward)
+  hidden: Hidden (Browse files or Recently opened, history kept)
+  empty --> atEnd: open doc in main or side
+  atEnd --> atEnd: navigate to new doc (appends)
+  atEnd --> middle: Back (main or side)
+  middle --> middle: Back or Forward (main or side)
+  middle --> atEnd: Forward to end, or navigate to new doc (drops forward)
+  atEnd --> hidden: Browse files, folder link, or Recently opened
+  middle --> hidden: Browse files, folder link, or Recently opened
+  hidden --> atEnd: open doc in main or side
 ```

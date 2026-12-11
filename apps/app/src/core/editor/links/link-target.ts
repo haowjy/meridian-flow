@@ -34,7 +34,8 @@ const EXPLICIT_SCHEME = /^[a-z][a-z\d+.-]*:/i;
 
 export function linkInputStepsAsideFromReferences(input: string): boolean {
   const value = input.trim();
-  if (!value || value.startsWith("//") || /^www\./i.test(value)) return true;
+  if (!value) return false;
+  if (value.startsWith("//") || /^www\./i.test(value)) return true;
   const scheme = EXPLICIT_SCHEME.test(value);
   return scheme && !resolveHref(value, null);
 }

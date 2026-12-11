@@ -17,7 +17,7 @@ import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
-import type { TreeFile } from "@/core/project-tree/tree-view";
+import { type TreeFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import {
   TreeChildren,
   type TreeEnv,
@@ -180,7 +180,8 @@ function AttachedSpaceRow({
     listScope,
     onMountedArea,
   });
-  const { tree, isComplete, isError } = mounted.treeState;
+  const { tree: full, isComplete, isError } = mounted.treeState;
+  const tree = useMemo(() => (full ? withoutHiddenEntries(full) : null), [full]);
   const updateMount = useUpdateSpaceMount(projectId);
   const detachMount = useDetachSpaceMount(projectId);
 

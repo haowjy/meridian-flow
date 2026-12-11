@@ -6,6 +6,7 @@ import type { Editor } from "@tiptap/core";
 import { X } from "lucide-react";
 import { useState } from "react";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import type { PropertyChange } from "@/core/properties/yaml-write";
 import { AgentModelsField } from "./AgentModelsField";
 import { AgentSkillsField, AgentSubagentsField } from "./AgentTokensField";
 import { AgentToolsField } from "./AgentToolsField";
@@ -14,7 +15,6 @@ import { AGENT_OWNED_KEYS, type AnchoredFindings } from "./anchored-findings";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
 import type { WriteField } from "./use-field-write";
 
 type RoleValue = "primary" | "subagent";
@@ -53,12 +53,16 @@ export function AgentFields({
   const handleRoleChange = (nextRole: RoleValue | null) => {
     if (held || !editable || nextRole === effectiveRole) return;
     const ok = write((latest) => {
-      const changes: FieldChange[] = [{ path: ["mode"], value: nextRole ?? undefined }];
+      const changes: PropertyChange[] = [
+        nextRole
+          ? { kind: "set", path: ["mode"], value: nextRole }
+          : { kind: "remove", path: ["mode"] },
+      ];
       if (
         (nextRole === "primary" || nextRole === null) &&
         latest.frontmatter.some(([key, value]) => key === "user-invocable" && value === false)
       ) {
-        changes.push({ path: ["user-invocable"], value: undefined });
+        changes.push({ kind: "remove", path: ["user-invocable"] });
       }
       return changes;
     });

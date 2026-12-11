@@ -38,21 +38,21 @@ import {
   createLinkScopeObserver,
   type DocumentLinkScopes,
 } from "../domains/collab/index.js";
+import { type Comments, createComments } from "../domains/comments/index.js";
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
-  createAgentFilesHints,
   createAgentLevelFiles,
   createChatUploadVerifier,
   createContextUploadContentPort,
   createDocumentAddressResolver,
   createDocumentLinkResolver,
+  createDocumentReadHints,
   createDocumentRevisions,
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
-  createDrizzleDocumentPropertiesReader,
   createDrizzleFigureDocumentRepository,
   createDrizzleLineageScratchLifecycle,
   createDrizzleLinkAheadRegistry,
@@ -68,7 +68,6 @@ import {
   createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
-  type DocumentPropertiesReader,
   type FigureAssetService,
   type ProjectContextAvailabilityPort,
   type ProjectWakeHub,
@@ -316,6 +315,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 export type AppServices = {
   projectExport: ProjectExport;
   outputs: Outputs;
+  comments: Comments;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -401,7 +401,6 @@ export type AppServices = {
   uploadIdentity: UploadIdentityPort;
   chatUploads: ChatUploads;
   figureAssets: FigureAssetService;
-  documentProperties: DocumentPropertiesReader;
   fileAccess: FileAccess;
   fileAccessChanges: FileAccessChanges;
   notices: NoticePort;
@@ -562,6 +561,10 @@ export async function createProductionApp(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
+    commentReader: {
+      readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
+      summaries: (input) => documentSync.readCommentSummaries(input),
+    },
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     fileAccessChanges,
@@ -691,6 +694,12 @@ export async function createProductionApp(input: {
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
   const documentView = numberedView;
+  const documentReadHints = createDocumentReadHints({
+    db,
+    backgroundTasks,
+    wake: projectWakeHub,
+    eventSink,
+  });
   const documentSync = createCollabDomain({
     documentView,
     db,
@@ -705,7 +714,7 @@ export async function createProductionApp(input: {
     threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
-    liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
+    documentReadHints,
     onDraftRemoved: (draftId) => {
       void sandboxHost?.reclaimDestination(`draft:${draftId}`);
     },
@@ -979,6 +988,7 @@ export async function createProductionApp(input: {
       tree: treeLists,
       ahead: linkAheadRegistry,
     }),
+    attachImportedComments: (commentIds) => comments.attachImportedComments(commentIds),
   });
   const workContext = createWorkContextReader({
     threads: threadRepos.threads,
@@ -1054,7 +1064,25 @@ export async function createProductionApp(input: {
     identities: uploadIdentity,
     objects: objectStore,
   });
+  const outputs = createOutputs({
+    modelCall,
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    collab: documentSync,
+    objects: objectStore,
+  });
+  const comments = createComments({
+    db,
+    lists: treeLists,
+    tree,
+    collab: documentSync,
+    files: fileAccess,
+    outputs: outputs.comments,
+    hint: documentReadHints.hint,
+  });
   const coreToolDeps = {
+    comments,
     documentView,
     threads: threadRepos.threads,
     contextPorts,
@@ -1397,14 +1425,8 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
-    outputs: createOutputs({
-      modelCall,
-      db,
-      projects: projectRepo,
-      tree: treeLists,
-      collab: documentSync,
-      objects: objectStore,
-    }),
+    outputs,
+    comments,
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {
@@ -1541,7 +1563,6 @@ export async function createProductionApp(input: {
     uploadIdentity,
     chatUploads,
     figureAssets,
-    documentProperties: createDrizzleDocumentPropertiesReader(db),
     fileAccess,
     fileAccessChanges,
     notices,
@@ -1612,7 +1633,14 @@ function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): Ex
   return {
     async readForExport(documentId, scope) {
       const result = await documents.readForExport(documentId, scope);
-      return result.ok ? { ok: true, value: result.value.markdown } : result;
+      return result.ok
+        ? {
+            ok: true,
+            value: result.value.markdown,
+            commentQuotes: result.value.commentQuotes,
+            chapterRef: result.value.chapterRef,
+          }
+        : result;
     },
   };
 }

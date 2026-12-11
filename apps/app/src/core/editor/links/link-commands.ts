@@ -1,7 +1,7 @@
 import type { DocumentRef, FolderRef } from "@meridian/contracts";
 import { type Editor, getMarkRange } from "@tiptap/core";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
-import type { EditorState } from "@tiptap/pm/state";
+import { type EditorState, TextSelection } from "@tiptap/pm/state";
 import type { Mappable } from "@tiptap/pm/transform";
 import {
   anchorRange,
@@ -209,7 +209,19 @@ export function commitLinkDraft(
     const tr = state.tr;
     if (inserted) tr.replaceWith(from, to, state.schema.text(inserted, marks));
     else tr.delete(from, to);
-    tr.addMark(range.from, tr.mapping.map(range.to), linkType.create(attrs));
+    const mappedTo = tr.mapping.map(range.to);
+    tr.addMark(range.from, mappedTo, linkType.create(attrs));
+    if (draft.needsText) {
+      const $after = tr.doc.resolve(mappedTo);
+      const nextChar = $after.nodeAfter?.isText ? ($after.nodeAfter.text?.[0] ?? "") : "";
+      if (!nextChar || !/[\s.,;:!?)\]}>]/.test(nextChar)) {
+        const plainMarks = marks.filter((mark) => mark.type !== linkType);
+        tr.insert(mappedTo, state.schema.text(" ", plainMarks));
+        tr.setSelection(TextSelection.create(tr.doc, mappedTo + 1));
+      } else {
+        tr.setSelection(TextSelection.create(tr.doc, mappedTo));
+      }
+    }
     editor.view.dispatch(tr);
     editor.commands.focus();
     return true;

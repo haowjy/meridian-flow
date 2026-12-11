@@ -138,6 +138,14 @@ function subscribe(accountId: string, projectId: string, listener: () => void) {
   };
 }
 
+export function useDocumentViews(accountId: string, projectId: string): Views {
+  return useSyncExternalStore(
+    (listener) => subscribe(accountId, projectId, listener),
+    () => read(accountId, projectId),
+    () => EMPTY,
+  );
+}
+
 export function useDocumentView(
   accountId: string,
   projectId: string,

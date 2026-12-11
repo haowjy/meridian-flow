@@ -5,7 +5,6 @@ export { DrizzleContextDocumentStore } from "./adapters/context-fs/drizzle-store
 export { fileRefOfVisible } from "./adapters/context-fs/file-ref.js";
 export { createDrizzleDocumentLinkHistory } from "./adapters/document-link-history.js";
 export { createDrizzleDocumentLinkScopes } from "./adapters/document-link-scope.js";
-export { createDrizzleDocumentPropertiesReader } from "./adapters/drizzle-document-properties-reader.js";
 export { createDrizzleContextImportReveal } from "./adapters/drizzle-import-reveal.js";
 export { createDrizzleLinkAheadRegistry } from "./adapters/drizzle-link-ahead-registry.js";
 export {
@@ -17,7 +16,6 @@ export {
   createDrizzleProjectContextAvailability,
 } from "./adapters/project-context-availability.js";
 export { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
-export { createAgentFilesHints } from "./agent-files-hints.js";
 export { exportFilename, joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
 export {
@@ -33,11 +31,10 @@ export {
 } from "./context-port-resolution.js";
 export { createDocumentAddressResolver } from "./document-address.js";
 export { createDocumentLinkResolver } from "./document-link-resolution.js";
-export { parseDocumentProperties } from "./document-properties.js";
+export { createDocumentReadHints } from "./document-read-hints.js";
 export { createDocumentRevisions } from "./document-revisions.js";
 export { createExtractToSpace } from "./extract-to-space.js";
 export * from "./figures/index.js";
-export { frontmatterAliases, readFrontmatter } from "./frontmatter.js";
 export { type AddressGlob, compileAddressGlob } from "./grep/address-glob.js";
 export { compileGrep, type GrepMatcher } from "./grep/matcher.js";
 export {
@@ -105,7 +102,6 @@ export type {
   ResolveDocumentLinkInput,
   ResolvedDocumentLink,
 } from "./ports/document-link-resolver.js";
-export type { DocumentPropertiesReader } from "./ports/document-properties-reader.js";
 export type { DocumentRevisions } from "./ports/document-revisions.js";
 export type {
   HeldContextNode,

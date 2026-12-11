@@ -1,9 +1,12 @@
+import { t } from "@lingui/core/macro";
 import { type RoomDocs, readDocument, type ShapeBlock } from "@meridian/document-model";
 import { blocksOf, inlineNodes, loroSyncKey, nodeOf } from "@meridian/loro-prosemirror";
-import { Extension } from "@tiptap/core";
+import { type Editor, Extension } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { ReactRenderer } from "@tiptap/react";
+import { PropertiesReviewView } from "@/components/properties/PropertiesReviewView";
 import {
   blockText,
   draftDifferenceRows,
@@ -34,6 +37,7 @@ export type ReviewChangesConfig = {
     take: string;
     moved: string;
     restyled: string;
+    commented: string;
     image: string;
   };
   press: (verdict: ReviewVerdict, row: ReviewRow) => void;
@@ -169,13 +173,18 @@ function noteElement(paragraph: ReviewParagraph, config: ReviewChangesConfig): H
   note.className = "meridian-review-ref meridian-review-note";
   const tag = document.createElement("span");
   tag.className = "meridian-review-tag";
-  tag.textContent = paragraph.kind === "moved" ? config.labels.moved : config.labels.restyled;
+  tag.textContent =
+    paragraph.kind === "moved"
+      ? config.labels.moved
+      : paragraph.kind === "commented"
+        ? config.labels.commented
+        : config.labels.restyled;
   note.append(tag);
   return note;
 }
 
 const textUnchanged = (paragraph: ReviewParagraph) =>
-  paragraph.kind === "moved" || paragraph.kind === "restyled";
+  paragraph.kind === "moved" || paragraph.kind === "restyled" || paragraph.kind === "commented";
 
 /**
  * What a row's widget draws: its target, the reference's text, the words marked, the actions and
@@ -264,12 +273,50 @@ function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, v
   return cell;
 }
 
-function rowWidget(row: ReviewRow, config: ReviewChangesConfig, focused: boolean) {
+function isFrontmatterParagraph(
+  paragraph: ReviewParagraph,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
+): boolean {
+  if (paragraph.reference?.node === "frontmatter") return true;
+  const pos = positions.get(paragraph.id);
+  return pos !== undefined && doc.nodeAt(pos)?.type.name === "frontmatter";
+}
+
+const removedPropertiesViews = new WeakMap<globalThis.Node, ReactRenderer[]>();
+
+function appendRemovedProperties(cell: HTMLElement, editor: Editor, paragraph: ReviewParagraph) {
+  const reference = paragraph.reference;
+  if (paragraph.kind !== "removed" || reference?.kind !== "text") return;
+  const renderer = new ReactRenderer(PropertiesReviewView, {
+    editor,
+    props: { beforeText: blockText(reference), afterText: null },
+    className: "meridian-review-ref",
+  });
+  const mounted = removedPropertiesViews.get(cell) ?? [];
+  mounted.push(renderer);
+  removedPropertiesViews.set(cell, mounted);
+  cell.append(renderer.element);
+}
+
+function rowWidget(
+  editor: Editor,
+  row: ReviewRow,
+  config: ReviewChangesConfig,
+  focused: boolean,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
+) {
   return (view: EditorView) => {
     const wrap = cellOf(row, config, focused, view);
-    for (const paragraph of row.paragraphs)
+    for (const paragraph of row.paragraphs) {
+      if (isFrontmatterParagraph(paragraph, doc, positions)) {
+        appendRemovedProperties(wrap, editor, paragraph);
+        continue;
+      }
       if (textUnchanged(paragraph)) wrap.append(noteElement(paragraph, config));
       else if (paragraph.kind !== "added") wrap.append(referenceElement(paragraph, config.labels));
+    }
     const pair = pairElement(row, config);
     if (pair) wrap.append(pair);
     return wrap;
@@ -277,18 +324,26 @@ function rowWidget(row: ReviewRow, config: ReviewChangesConfig, focused: boolean
 }
 
 function sideCell(
+  editor: Editor,
   row: ReviewRow,
   paragraph: ReviewParagraph,
   config: ReviewChangesConfig,
   focused: boolean,
   first: boolean,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
 ) {
   return (view: EditorView) => {
     const cell = cellOf(row, config, focused, view);
-    cell.append(
-      paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
-    );
-    if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
+    if (isFrontmatterParagraph(paragraph, doc, positions)) {
+      if (paragraph.kind === "removed") appendRemovedProperties(cell, editor, paragraph);
+      else cell.append(emptyCell());
+    } else {
+      cell.append(
+        paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
+      );
+      if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
+    }
     const pair = first ? pairElement(row, config) : null;
     if (pair) cell.append(pair);
     return cell;
@@ -313,12 +368,23 @@ function sideReference(text: string, node: Node) {
     const element = blockElement(Number(node.attrs.level ?? 0));
     element.className = "meridian-review-ref meridian-review-same";
     element.contentEditable = "false";
-    element.textContent = text;
+    element.textContent = node.type.name === "frontmatter" ? t`Properties` : text;
     return element;
   };
 }
 
+const reviewCellEvents = {
+  destroy(dom: globalThis.Node) {
+    for (const renderer of removedPropertiesViews.get(dom) ?? []) renderer.destroy();
+    removedPropertiesViews.delete(dom);
+  },
+  ignoreSelection: true,
+  stopEvent: (event: Event) =>
+    event.target instanceof Element && event.target.closest("button") !== null,
+};
+
 function buildDecorations(
+  editor: Editor,
   state: EditorState,
   config: ReviewChangesConfig,
   rows: readonly ReviewRow[],
@@ -337,11 +403,15 @@ function buildDecorations(
     if (!side) {
       const at = row.anchor ? positions.get(row.anchor) : undefined;
       decorations.push(
-        Decoration.widget(at ?? doc.content.size, rowWidget(row, config, focused), {
-          side: -1,
-          key: `review:${drawn}`,
-          ignoreSelection: true,
-        }),
+        Decoration.widget(
+          at ?? doc.content.size,
+          rowWidget(editor, row, config, focused, doc, positions),
+          {
+            side: -1,
+            key: `review:${drawn}`,
+            ...reviewCellEvents,
+          },
+        ),
       );
     }
     row.paragraphs.forEach((paragraph, index) => {
@@ -350,12 +420,12 @@ function buildDecorations(
         const at = before ?? doc.content.size;
         const removed = paragraph.kind === "removed";
         const key = `review:${paragraph.id}:${drawn}`;
-        const cell = sideCell(row, paragraph, config, focused, index === 0);
+        const cell = sideCell(editor, row, paragraph, config, focused, index === 0, doc, positions);
         decorations.push(
           Decoration.widget(at, cell, {
             side: removed ? order++ : -1,
             key,
-            ignoreSelection: true,
+            ...reviewCellEvents,
           }),
         );
         if (removed)
@@ -380,7 +450,7 @@ function buildDecorations(
           "data-review-row": row.id,
         }),
       );
-      if (!node.isTextblock) return;
+      if (!node.isTextblock || node.type.name === "frontmatter") return;
       const spans =
         paragraph.kind === "added"
           ? [[0, node.textContent.length] as [number, number]]
@@ -471,13 +541,16 @@ export function takeRow(view: EditorView, row: ReviewRow, draftId: string): void
   if (tr.docChanged) view.dispatch(tr);
 }
 
-function paints(config: ReviewChangesConfig | null | undefined): config is ReviewChangesConfig {
+export function isVisibleReview(
+  config: ReviewChangesConfig | null | undefined,
+): config is ReviewChangesConfig {
   return !!config && config.layout !== "count";
 }
 
 export const ReviewChangesExtension = Extension.create({
   name: "reviewChanges",
   addProseMirrorPlugins() {
+    const editor = this.editor;
     return [
       new Plugin<ReviewState>({
         key: reviewChangesKey,
@@ -494,8 +567,8 @@ export const ReviewChangesExtension = Extension.create({
               return {
                 config: meta.config,
                 rows,
-                decorations: paints(meta.config)
-                  ? buildDecorations(next, meta.config, rows)
+                decorations: isVisibleReview(meta.config)
+                  ? buildDecorations(editor, next, meta.config, rows)
                   : DecorationSet.empty,
               };
             }
@@ -503,11 +576,11 @@ export const ReviewChangesExtension = Extension.create({
               return {
                 ...prior,
                 rows: meta.rows,
-                decorations: paints(prior.config)
-                  ? buildDecorations(next, prior.config, meta.rows)
+                decorations: isVisibleReview(prior.config)
+                  ? buildDecorations(editor, next, prior.config, meta.rows)
                   : DecorationSet.empty,
               };
-            if (!tr.docChanged || !paints(prior.config)) return prior;
+            if (!tr.docChanged || !isVisibleReview(prior.config)) return prior;
             return { ...prior, decorations: prior.decorations.map(tr.mapping, tr.doc) };
           },
         },
@@ -515,7 +588,7 @@ export const ReviewChangesExtension = Extension.create({
           decorations: (state) => reviewChangesKey.getState(state)?.decorations,
           attributes: (state): Record<string, string> => {
             const config = reviewChangesKey.getState(state)?.config;
-            return paints(config)
+            return isVisibleReview(config)
               ? { class: `meridian-review meridian-review-${config.layout}` }
               : {};
           },

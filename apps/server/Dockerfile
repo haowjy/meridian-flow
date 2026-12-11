@@ -1,6 +1,6 @@
 # Build context is the repository root. Railway: set RAILWAY_DOCKERFILE_PATH=apps/server/Dockerfile
 # and the pre-deploy command `node /app/migrate.mjs` (docs/deploy/runbook.md).
-FROM node:26.13.1-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 RUN npm install --global pnpm
 WORKDIR /repo
 ENV CI=true
@@ -35,7 +35,7 @@ RUN pnpm --filter @meridian/database exec esbuild src/deploy-migrate.ts --bundle
       --outfile=/migrate/migrate.mjs
 
 # sharp ships per-platform native packages that nitro traces into .output, so the build and run images must match
-FROM node:26.13.1-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production PORT=4000
 WORKDIR /app
 COPY --from=build /repo/apps/server/.output /app

@@ -8,9 +8,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [wording](../chat-card-copy.ts)
 - [transcript announcements](../TranscriptNotice.tsx)
 
-`chatCards` (`@meridian/thread-client`) decides which card exists, its copy key, its
-action and its anchor. [`ChatCards.tsx`](../ChatCards.tsx) draws each card and decides nothing;
-[`chat-card-copy.ts`](../chat-card-copy.ts) words it. Who sees a failure and for how long is in
+Only `chatCards` (`@meridian/thread-client`) decides which card exists, its copy
+key, its action and its anchor. Who sees a failure and for how long is in
 [Failures](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/failures.md).
 
 A running subagent's failed Stop is the exception: its transcript card draws
@@ -25,27 +24,13 @@ call `announceError` for a chat failure.
 
 ## Feed availability
 
-A terminal socket close or refused subscription supplies an `unavailable` occurrence
-through `ThreadSync`, separate from retryable diagnostic errors. Socket recovery
-alone isn't enough: the affected subscription has to acknowledge catchup. The
-composer's connection line (`ConnectionLine`) only describes transient reconnects.
+Recovery from a terminal socket close or refused subscription needs the affected
+subscription to acknowledge catch-up, not just socket reconnect. `ConnectionLine`
+only describes transient reconnects.
 
 ## Failure logging
 
-Command owners call `FailureLog.record` with `phase: "recorded"` and then
-`phase: "ended"` at their transitions, under the card's occurrence key; rendering and
-announcing don't log.
-`FailureLogProvider` keeps a bounded local trace and sends bounded, best-effort
-metadata batches to authenticated `/api/diagnostics/failures`. It fences batches to
-the account and gives each request a two-second deadline; ingestion failure stays
-local and never changes an action's outcome. Missing or foreign targets lose
-thread/turn correlation, not the authenticated failure record; owned deleted targets
-keep it. No message, prompt, response body or exception text enters that route.
-
-## Queued compactions
-
-One owner entry holds admission evidence, enqueue and withdrawal attempts, and
-snapshot removal proof, and reconciles raw server items and transcript answers before
-projecting rows. Optimistic hiding doesn't delete pending-attempt evidence, and a
-snapshot older than admission can't retire an unadmitted enqueue. Write-mode switches
-keep their submission-journal owner.
+Command owners log `FailureLog.record` at transitions under the card's occurrence
+key; rendering and announcing never log. Failure logs never carry message, prompt,
+response or exception text, and ingest failure never changes an outcome. Missing
+or foreign targets lose thread/turn correlation; owned deleted targets keep it.

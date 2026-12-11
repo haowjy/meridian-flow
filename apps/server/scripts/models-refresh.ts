@@ -140,22 +140,28 @@ function section(title: string, lines: readonly string[]): string[] {
 function notFromModelsDev(today: string): string[] {
   const lines: string[] = [];
   const todayMs = Date.parse(today);
+  const add = (
+    target: string,
+    label: string,
+    evidence: { source: string; checked: string; note?: string },
+  ) => {
+    const { source, checked, note } = evidence;
+    const age = Math.floor((todayMs - Date.parse(checked)) / 86_400_000);
+    const flag = age > RECHECK_AFTER_DAYS ? " **re-check**: open the source before merging" : "";
+    lines.push(
+      `- \`${target}\` ${label}: ${source}, checked ${checked} (${age} days ago)${flag}${note ? `. ${note}` : ""}`,
+    );
+  };
   for (const row of PROVIDERS) {
+    if (row.imageLinks) {
+      add(row.id, `imageLinks ${JSON.stringify(row.imageLinks.value)}`, row.imageLinks);
+    }
     for (const [model, { promptHints, ...facts }] of Object.entries(row.models)) {
-      const add = (label: string, evidence: { source: string; checked: string; note?: string }) => {
-        const { source, checked, note } = evidence;
-        const age = Math.floor((todayMs - Date.parse(checked)) / 86_400_000);
-        const flag =
-          age > RECHECK_AFTER_DAYS ? " **re-check**: open the source before merging" : "";
-        lines.push(
-          `- \`${row.id}/${model}\` ${label}: ${source}, checked ${checked} (${age} days ago)${flag}${note ? `. ${note}` : ""}`,
-        );
-      };
       for (const [name, fact] of Object.entries(facts)) {
-        add(`${name} ${JSON.stringify(fact.value)}`, fact);
+        add(`${row.id}/${model}`, `${name} ${JSON.stringify(fact.value)}`, fact);
       }
       for (const [name, provenance] of Object.entries(promptHints ?? {})) {
-        add(`promptHints.${name}`, provenance);
+        add(`${row.id}/${model}`, `promptHints.${name}`, provenance);
       }
     }
   }

@@ -4,7 +4,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [editor boundary](Composer.tsx)
+- [shared editor core](useComposerEditor.tsx)
+- [chat composer shell](Composer.tsx)
 - [durable message shape](../../../client/chat-submissions/composer-document.ts)
 - [composer copy](placeholders.ts)
 - [file ingress](use-file-drop.ts)
@@ -14,6 +15,8 @@ is the authoring boundary; admission and server authority live outside it. The
 model itself is [`client/chat-submissions/composer-document.ts`](../../../client/chat-submissions/composer-document.ts), beside the
 submission journal that persists it.
 
+- `useComposerEditor` is shared with comment boxes, which store Markdown: it holds no chat
+  policy. Uploads, skills and commands stay in the chat shell.
 - A reference is a standard Markdown link to a canonical URI. Rich HTML on the
   clipboard keeps identity but is untrusted: admission, not clipboard metadata,
   authorizes access.

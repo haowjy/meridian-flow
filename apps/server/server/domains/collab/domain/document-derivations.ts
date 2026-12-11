@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { destinationFreeBytes } from "@meridian/agent-edit";
 import { countWords } from "@meridian/agent-edit/diff";
-import type { AgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
+import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import type { JsonValue } from "@meridian/contracts/threads";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { verbatimCodec } from "@meridian/markup";
-import { walkLinkOccurrences } from "@meridian/markup/links";
+import { frontmatterProperties } from "@meridian/markup/frontmatter";
+import { firstBodyParagraphLinkIndex, walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
 import { type DocumentLinkRow, deriveDocumentLinkRows } from "./document-link-rows.js";
@@ -19,11 +21,14 @@ import type {
   DocumentDerivationStore,
 } from "./ports/document-derivations.js";
 
-export type ReadCut = (documentId: DocumentId, doc: LoroDocument) => Promise<CutRead>;
+export type ReadCut = (cut: DocumentDerivationCut) => Promise<CutRead>;
 
 export type CutRead = {
   blocks: DerivedBlock[];
+  wordCount: number;
+  properties: Record<string, JsonValue> | null;
   links: StoredLinkOccurrence[];
+  firstLinkIndex?: number;
   bytes: number;
 };
 
@@ -94,7 +99,8 @@ async function deriveDocument(
       const version = encodeRoomVersion(cut.doc.docs.version());
       const outputs = await deriveDocumentOutputs(cut, input.readCut);
       if (await input.store.certify(cut, outputs, at)) {
-        if (outputs.links.some((row) => row.aheadId)) await input.store.registerAheads(documentId);
+        if (cut.holderUri !== null && outputs.links.some((row) => row.aheadId && row.address))
+          await input.store.registerAheads(documentId);
         return { status: "derived", version };
       }
     } finally {
@@ -108,14 +114,17 @@ async function deriveDocumentOutputs(
   cut: DocumentDerivationCut,
   readCut: ReadCut,
 ): Promise<DocumentDerivationOutputs> {
-  const read = await readCut(cut.documentId, cut.doc);
+  const read = await readCut(cut);
   const { blocks } = read;
-  const links = cut.holderUri
-    ? deriveDocumentLinkRows({ occurrences: read.links, holderUri: cut.holderUri })
-    : [];
+  const links = deriveDocumentLinkRows({
+    occurrences: read.links,
+    holderUri: cut.holderUri,
+    firstLinkIndex: read.firstLinkIndex,
+  });
   return {
     blocks,
-    wordCount: blocks.reduce((sum, block) => sum + countWords(block.text), 0),
+    wordCount: read.wordCount,
+    properties: read.properties,
     documentBytes: read.bytes,
     documentHash: documentHash(blocks, links),
     links,
@@ -123,25 +132,33 @@ async function deriveDocumentOutputs(
 }
 
 export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
-  return async (_documentId, doc) => {
+  return async ({ doc }) => {
     const verbatim = doc.codeFiletype !== null;
     const { markup } = deps.codec();
     const read = grepBlocksOf(doc.project(), markup, verbatim);
     const nodes = read.map(({ block }) => block.node);
     const shown =
       doc.codeFiletype === null ? markup : verbatimCodec(markup, doc.schema, doc.codeFiletype);
+    const occurrences = walkLinkOccurrences(nodes);
     return {
+      wordCount: read.reduce(
+        (sum, { block, text }) =>
+          sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
+        0,
+      ),
+      properties: frontmatterProperties(nodes[0]),
       bytes: destinationFreeBytes(shown, nodes),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,
         text,
         contentHash: sha256(destinationFree),
       })),
-      links: walkLinkOccurrences(nodes).map(({ kind, attrs }) => ({
+      links: occurrences.map(({ kind, attrs }) => ({
         kind,
         ref: attrs.ref,
         href: attrs.href,
       })),
+      firstLinkIndex: firstBodyParagraphLinkIndex(nodes, occurrences),
     };
   };
 }
@@ -157,7 +174,9 @@ export function documentHash(
   const hash = createHash("sha256");
   for (const block of blocks) hash.update(block.contentHash);
   hash.update(Uint8Array.of(0));
-  const facts = links.map((row) => JSON.stringify([row.linkKey, row.address, row.occurrences]));
+  const facts = links.map((row) =>
+    JSON.stringify([row.linkKey, row.address, row.occurrences, row.first]),
+  );
   hash.update(facts.sort().join("\n"), "utf8");
   return hash.digest();
 }

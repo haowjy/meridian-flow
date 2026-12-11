@@ -21,15 +21,11 @@ import {
   EditorMenuLabel,
   EditorMenuSeparator,
 } from "@/features/editor/chrome";
-import {
-  type ClipboardAvailability,
-  clipboardAccess,
-  writeClipboardRichText,
-  writeClipboardText,
-} from "@/features/editor/clipboard";
+import { type ClipboardAvailability, clipboardAccess } from "@/features/editor/clipboard";
 import { shortcutLabel } from "@/lib/shortcut-label";
 
 import { ClipboardMenuItems } from "../formatting";
+import { copyEditorLink } from "./link-helpers";
 import { documentLocationLabel } from "./link-location";
 import { useLinkResolution } from "./useLinkResolution";
 
@@ -94,15 +90,11 @@ export function LinkMenu({
         blockedReason={clipboard === "available" ? null : t`Clipboard unavailable`}
         onSelect={(event) => {
           event.preventDefault();
-          const range = linkMenuRange(menu);
-          const internal = menu.target && menu.target.kind !== "external";
-          const copied = internal
-            ? editor.view.serializeForClipboard(editor.state.doc.slice(range.from, range.to))
-            : null;
-          const write = copied
-            ? writeClipboardRichText(copied.dom.innerHTML, copied.text)
-            : writeClipboardText(menu.href);
-          void write.then((write) => {
+          void copyEditorLink(editor, {
+            href: menu.href,
+            internal: Boolean(menu.target && menu.target.kind !== "external"),
+            range: linkMenuRange(menu),
+          }).then((write) => {
             if (write.status === "done") close();
             else setClipboard("unavailable");
           });

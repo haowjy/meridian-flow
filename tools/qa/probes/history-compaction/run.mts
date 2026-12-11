@@ -12,7 +12,7 @@ import {
   readDocument,
   writeDocument,
 } from "@meridian/document-model";
-import { blocksOf, nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
+import { blocksOf, nodeOf } from "@meridian/loro-prosemirror";
 import {
   buildDocumentSchema,
   COLLAB_SCHEMA_VERSION,
@@ -51,7 +51,7 @@ const raw = postgres(scratch.url, { max: 1 });
 const events: EventRecord[] = [];
 const rooms = createPostgresDocumentRooms({
   db,
-  shape: shapeSchemaOf(schema),
+  schema,
   eventSink: {
     emit: (event) => events.push(event),
     emitBatch: (batch) => events.push(...batch),

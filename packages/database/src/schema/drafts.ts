@@ -38,7 +38,7 @@ export const drafts = pgTable(
   },
   (table) => [
     index("drafts_project").on(table.projectId),
-    index("drafts_work").on(table.workId),
+    index("drafts_work").on(table.workId).where(sql`${table.workId} IS NOT NULL`),
     uniqueIndex("drafts_work_default").on(table.workId).where(sql`${table.isDefault}`),
     foreignKey({
       columns: [table.projectId, table.workId],

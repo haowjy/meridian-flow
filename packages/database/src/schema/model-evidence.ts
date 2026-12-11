@@ -39,6 +39,7 @@ export const threadShownLinks = pgTable(
       columns: [table.threadId, table.documentId, table.showingDigest, table.turnId],
     }),
     index("thread_shown_links_project").on(table.projectId),
+    index("thread_shown_links_document_idx").on(table.documentId),
     check("thread_shown_links_digest_valid", sql`${table.showingDigest} ~ '^[0-9a-f]{64}$'`),
   ],
 );

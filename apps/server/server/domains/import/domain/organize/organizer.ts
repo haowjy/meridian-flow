@@ -1,5 +1,5 @@
 import { IMPORT_AREAS, importAreaPath } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type {
@@ -46,6 +46,7 @@ type OrganizerDeps = {
   reveal: ContextImportReveal;
   diagnostic(cause: unknown, detail: Record<string, unknown>): void;
   previewFailed(reason: ImagePreviewFailureReason): void;
+  attachImportedComments?(commentIds: readonly DocumentId[]): Promise<void>;
 };
 
 function uriMap(tree: OrganizedTree): Map<string, string> {
@@ -217,11 +218,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           planned,
         });
         state = deps.documents.encodeSeed(bound.content, origin);
-        ahead = {
-          ...(converted.properties ? { properties: converted.properties } : {}),
-          ...(converted.aliases.length ? { aliases: converted.aliases } : {}),
-          aheadMints: [...bound.aheadMints],
-        };
+        ahead = { aheadMints: [...bound.aheadMints] };
       }
       const stagedBytes = state.byteLength + Buffer.byteLength(JSON.stringify(ahead), "utf8");
       if (batch.length && bytes + stagedBytes > BUILD_BYTES) break;
@@ -283,8 +280,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           kind: "document",
           name: node.filename,
           filetype: node.filetype,
-          aliases: ahead.aliases ?? [],
-          ...(ahead.properties ? { properties: ahead.properties } : {}),
           aheadMints: ahead.aheadMints,
         },
       ];
@@ -381,6 +376,17 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           .slice(offset, offset + 8)
           .map((documentId) => deps.documents.refreshDocumentProjection({ documentId })),
       );
+    if (deps.attachImportedComments) {
+      const pathById = new Map(tree.nodes.map((node) => [node.id, node.path]));
+      const commentIds = revealedNodes.flatMap((node) =>
+        node.kind === "document" &&
+        node.filetype === "markdown" &&
+        isReservedCommentPath(pathById.get(node.id) ?? "")
+          ? [node.id as DocumentId]
+          : [],
+      );
+      if (commentIds.length > 0) await deps.attachImportedComments(commentIds);
+    }
     return 1;
   }
 

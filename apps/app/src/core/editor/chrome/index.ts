@@ -3,6 +3,7 @@ export {
   editorChromeAttributes,
   getEditorChrome,
   isEditorChromeElement,
+  OWN_CONTEXT_MENU_ATTRIBUTES,
 } from "./ChromeKernelExtension";
 export {
   CHROME_CONTEXT_KINDS,

@@ -46,13 +46,13 @@ No instance follows every rule. Before copying one, check what it does:
 |---|---|---|---|
 | Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
 | Chat submission | Yes, in the account's localStorage journal | Yes, its submission driver replays | New submission id |
-| Creation record | No, memory only | No; one lookup, then `failed` | Same id |
+| Fork and handoff | Yes, same tab (`sessionStorage`) | Re-posts after a reload only | Same id; a refusal and no answer are both `failed` |
 | Import creation | No, memory only | No | Same import id |
 | Queued control | No, memory only | No | Same id; a refusal and no answer are both `failed` |
 | Hand-back and Stop | Yes, in the host's command store | No; Retry or resume | None: a refusal drops the command |
 | Package Save word | No, memory only | No; Retry | None: a failed check is a result, not a refusal |
 
-Before copying an instance, check how it treats uncertainty. Creation
+Before copying an instance, check how it treats uncertainty. Fork and handoff
 and queued control can show failure without a definite refusal. In-memory
 commands cannot recover after reload. A composer Work move rereads the
 binding when the request ends rather than replaying an unanswered move.

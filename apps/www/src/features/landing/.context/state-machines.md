@@ -2,14 +2,9 @@
 
 ## Start here
 
-- [film](../film.ts)
-- [story copy](../story.ts)
-- [scene timing](../timeline.ts)
-- [card progression](../card-store.ts)
+- [transport](../transport.ts)
 
-The public landing page tells a short story as the visitor scrolls. This machine is whether
-the page is scrolling that story by itself (`AutoplayState` in `../transport.ts`). The state
-is mirrored to `html[data-auto]` for styling and to the play button's label.
+Whether the landing page is scrolling its story by itself.
 
 ```mermaid
 stateDiagram-v2
@@ -25,5 +20,4 @@ stateDiagram-v2
   moved more than a few pixels between frames without the transport moving it.
 - **Resume starts where the page is**, not where playback stopped: the time is recomputed from
   the scroll position. At the end of the page, or after `done`, play starts again from the top.
-- The movement after the story's "Send answer" button is a separate flag (`glide.active`),
-  cleared by any interruption.
+- Any interruption also cancels the glide after "Send answer".

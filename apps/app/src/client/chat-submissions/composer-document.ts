@@ -27,6 +27,7 @@ import StarterKit from "@tiptap/starter-kit";
 import type {
   AuthoritativeReference,
   DocumentReference,
+  ReferenceTerminalRow,
   StableReferenceAuthority,
 } from "@/core/completion";
 import { referenceUriForAuthority } from "@/core/completion";
@@ -51,8 +52,8 @@ export type ComposerDraftSnapshot = Readonly<{
   ownedUploads: readonly ComposerOwnedUpload[];
 }>;
 export type ComposerDraftChange = Readonly<{
-  text: string;
   snapshot: ComposerDraftSnapshot;
+  hasContent: boolean;
 }>;
 export type ComposerSubmitEnvelope = Readonly<{
   submissionId: string;
@@ -166,6 +167,15 @@ function parseAuthority(raw: unknown): StableReferenceAuthority | null {
     default:
       return null;
   }
+}
+
+/** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
+export function pickedRowAttrs(row: ReferenceTerminalRow): ComposerReferenceAttrs {
+  const attrs = pickedReferenceAttrs(
+    row.action.reference,
+    row.kind === "file" ? row.fileKind : null,
+  );
+  return row.kind === "file" && row.alias ? { ...attrs, displayText: row.alias } : attrs;
 }
 
 export function pickedReferenceAttrs(
@@ -439,6 +449,49 @@ export function restoreComposerSelection(editor: Editor, selection: ComposerSele
   );
 }
 
+function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
+  const ownedUploads: ComposerOwnedUpload[] = [];
+  const seenIntakes = new Set<string>();
+  const walk = (node: JSONContent) => {
+    if (node.type === "composerReference") {
+      const attrs = node.attrs?.reference as ComposerReferenceAttrs | undefined;
+      const upload = attrs?.kind === "document" ? attrs.upload : null;
+      if (upload && !seenIntakes.has(upload.intakeId)) {
+        seenIntakes.add(upload.intakeId);
+        ownedUploads.push(upload);
+      }
+      return;
+    }
+    node.content?.forEach(walk);
+  };
+  walk(doc);
+  return ownedUploads;
+}
+
+export function composerDocHasContent(node: JSONContent): boolean {
+  if (node.type === "text") return Boolean(node.text && node.text.trim().length > 0);
+  if (node.type === "composerReference" || node.type === "horizontalRule") return true;
+  if (node.type === "composerSkill") {
+    return typeof node.attrs?.slug === "string" && node.attrs.slug.length > 0;
+  }
+  if (node.type === "codeBlock") {
+    return (node.content ?? []).some((child) => Boolean(child.text && child.text.length > 0));
+  }
+  return (node.content ?? []).some(composerDocHasContent);
+}
+
+export function snapshotComposerDraft(
+  doc: JSONContent,
+  revision = 0,
+  selection: ComposerSelection = { anchor: 1, head: 1 },
+): ComposerDraftSnapshot {
+  return { revision, doc, selection, ownedUploads: collectOwnedUploads(doc) };
+}
+
+export function serializeComposerText(doc: JSONContent): string {
+  return serializeMessageDoc(doc).text;
+}
+
 export function serializeComposerDraft(
   doc: JSONContent,
   revision = 0,
@@ -569,11 +622,11 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
     });
     for (const { position, size } of uploads.reverse()) transform.delete(position, position + size);
     const mapped = selection.map(transform.doc, transform.mapping);
-    return serializeComposerDraft(
+    return snapshotComposerDraft(
       transform.doc.toJSON(),
       snapshot.revision,
       composerSelection(mapped),
-    ).draft;
+    );
   } catch {
     return null;
   }

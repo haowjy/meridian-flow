@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { formatAddress } from "@meridian/contracts/address";
+import { formatAddress, UNFILED_ROOT } from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
@@ -15,10 +15,10 @@ export function areaOf(
 ): { area: string; rest: string } {
   const trimmed = path.replace(/^\/+/, "");
   if (scheme === "space") {
-    if (trimmed === ".meridian/unfiled" || trimmed.startsWith(".meridian/unfiled/")) {
+    if (trimmed === UNFILED_ROOT || trimmed.startsWith(`${UNFILED_ROOT}/`)) {
       return {
         area: t`Unfiled`,
-        rest: trimmed.slice(".meridian/unfiled".length).replace(/^\/+/, ""),
+        rest: trimmed.slice(UNFILED_ROOT.length).replace(/^\/+/, ""),
       };
     }
   }

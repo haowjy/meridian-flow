@@ -1,7 +1,6 @@
-import { visibleMountedPath } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo } from "react";
-import { contextRouteRequest } from "@/client/project-shell/project-route";
+import { documentTabKey } from "@/client/project-shell/main-tabs";
 import type { OpenDocumentOutcome } from "@/client/stores";
 import {
   getLinkAnswerCache,
@@ -22,53 +21,34 @@ import {
   useProjectDocumentNavigationProjectId,
 } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
-import { useOpenContextRoute } from "@/features/project/routing/ProjectNavigationContext";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
 import { useEditorScope } from "../../editor-scope";
 
 export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, workId, draftId, mountAlias } = useEditorScope();
+  const { projectId, documentId, workId, draftId, mountAlias } = useEditorScope();
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenProjectDocument(
     (mountAlias ? consumingProject : projectId) ?? undefined,
   );
-  const openRoute = useOpenContextRoute();
   const openLive = useCallback(
-    async (
-      document: LinkDocumentRef,
-      placeBeside?: () => boolean,
-    ): Promise<OpenDocumentOutcome> => {
-      if (mountAlias && document.spacePath && openRoute) {
-        const path = document.spacePath.replace(/^\/+/, "");
-        if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
-        const result = await openRoute(
-          contextRouteRequest({
-            scheme: "space",
-            mountAlias,
-            path,
-            documentId: document.documentId,
-          }),
-        );
-        if (result.kind === "applied")
-          return { kind: "committed", documentId: document.documentId };
-        if (result.kind === "failed") return { kind: "refused", reason: "lookup-failed" };
-        return { kind: "cancelled" };
-      }
-      return openDocument({
+    (document: LinkDocumentRef, placeBeside?: () => boolean): Promise<OpenDocumentOutcome> =>
+      openDocument({
         documentId: document.documentId,
         placeBeside,
         ...(document.trashed ? { trashed: true as const } : {}),
         ...(document.focus ? { focus: true as const } : {}),
+        ...(document.background ? { background: true as const } : {}),
+        ...(document.opener ? { opener: document.opener } : {}),
         workId: workId ?? undefined,
-      });
-    },
-    [mountAlias, openDocument, openRoute, workId],
+      }),
+    [openDocument, workId],
   );
-  const place = useLinkPlacement(projectId, draftId ?? null);
+  const place = useLinkPlacement(projectId, draftId ?? null, mountAlias);
+  const opener = documentId ? documentTabKey(documentId) : undefined;
   return useCallback<LinkDestination>(
-    (document) => place(document, openLive, workId),
-    [place, openLive, workId],
+    (document) => place(opener ? { ...document, opener } : document, openLive, workId),
+    [place, openLive, workId, opener],
   );
 }
 
@@ -127,8 +107,8 @@ export function ProjectLinkRuntime({
 
   useEffect(() => {
     if (!active || !surface || !projectId) return;
-    const navigate: InternalLinkNavigator = ({ target, ref }) => {
-      follower.follow(target, ref);
+    const navigate: InternalLinkNavigator = ({ target, ref, background }) => {
+      follower.follow(target, ref, background ? { background: true } : undefined);
     };
     const unregisterNavigator = surface.registerNavigator(navigate);
     const unregisterDragSource = startDrag

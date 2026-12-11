@@ -1,30 +1,18 @@
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
-import type {
-  ComposerDraftSnapshot,
-  ComposerReferenceAttrs,
-} from "@/client/chat-submissions/composer-document";
+import type { ComposerReferenceAttrs } from "@/client/chat-submissions/composer-document";
 import type { AuthoritativeReference } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 
-export function useLiveReferences(
-  editor: Editor | null,
-  draft: ComposerDraftSnapshot | null | undefined,
-  catalog: ReferenceBrowserCatalog | null,
-) {
+/**
+ * Respells reference atoms as their documents or folders are renamed or moved.
+ * Missing references stay in the draft so the writer's text never disappears silently.
+ */
+export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrowserCatalog | null) {
   useEffect(() => {
     if (!editor || !catalog) return;
-    const restored = new Set<string>();
-    const walk = (node: ComposerDraftSnapshot["doc"]) => {
-      const reference = node.attrs?.reference as ComposerReferenceAttrs | undefined;
-      if (node.type === "composerReference" && reference?.kind === "document")
-        restored.add(JSON.stringify(reference));
-      node.content?.forEach(walk);
-    };
-    if (draft) walk(draft.doc);
     const sync = () => {
       if (editor.isDestroyed) return;
-      const synced = catalog.port.status("") === "ready";
       const transaction = editor.state.tr;
       editor.state.doc.descendants((node, pos) => {
         if (node.type.name !== "composerReference") return;
@@ -35,19 +23,11 @@ export function useLiveReferences(
             ? { kind: "file", id: reference.documentId }
             : { kind: "folder", id: reference.folderId },
         );
-        if (!row) {
-          if (synced && reference.kind === "document" && restored.has(JSON.stringify(reference)))
-            transaction.delete(
-              transaction.mapping.map(pos),
-              transaction.mapping.map(pos + node.nodeSize),
-            );
-          return;
-        }
+        if (!row) return;
         const next = respelled(reference, row.action.reference);
         if (next)
           transaction.setNodeMarkup(transaction.mapping.map(pos), undefined, { reference: next });
       });
-      if (synced) restored.clear();
       if (!transaction.docChanged) return;
       editor.view.dispatch(transaction.setMeta("addToHistory", false));
     };
@@ -69,7 +49,7 @@ export function useLiveReferences(
       stop();
       editor.off("update", schedule);
     };
-  }, [catalog, draft, editor]);
+  }, [catalog, editor]);
 }
 
 function respelled(

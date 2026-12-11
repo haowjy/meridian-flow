@@ -20,7 +20,7 @@ have it:
 
 | Machine | State of | Page |
 |---|---|---|
-| Turn status | One turn: `pending` to `complete`, `cancelled`, `error` or `awaiting_answer` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
+| Turn status | One turn | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Run lease and phase | Whether a thread has a live run, and what it is doing | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Agent loop step | One run's generate, settle and tool cycle on `@meridian-flow/runtime/loop` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#agent-loop-step) |
 | Runner session | Whether a branch starts fresh, resumes its runner session, or must project history | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#runner-session) |
@@ -31,7 +31,7 @@ have it:
 | Media inclusion | Whether one picture or tool-result media part is in the model request | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Spawn status | What became of one subagent, as its parent sees it | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Compaction wrap-up | Whether a chat generates normally, wraps up before compaction, or compacts | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#compaction-wrap-up) |
-| Connection status | Whether a writer's MCP connection works: no result, connected, unreachable, needs sign-in | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md) |
+| Connection status | Whether a writer's MCP connection works | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md) |
 | Connection tool pin | Whether the current address still needs a listing, has a pin, or has no pin | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#tool-selection-and-pin) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
 | Lineage draft | Whether a No Work draft and Scratch are live or frozen | [threads](../../apps/server/server/domains/threads/.context/state-machines.md#lineage-draft) |
@@ -41,9 +41,9 @@ have it:
 | Upload intake | One uploaded file, from a reserved address to a file in the project | [context/uploads](../../apps/server/server/domains/context/uploads/.context/state-machines.md) |
 | Document content | Whether a document is shown, in Trash, in no view, or its content released | [context](../../apps/server/server/domains/context/.context/state-machines.md) |
 | Thread subscription, server half | One subscription on one WebSocket peer | [lib](../../apps/server/server/lib/.context/state-machines.md) |
-| A joined `/ws/loro` room | One room a socket joined (a document's Live or fork, or a tree list): join, batches, how it ends | [lib](../../apps/server/server/lib/.context/state-machines.md) |
+| A joined `/ws/loro` room | One room a socket joined (a document's Live or fork, or a tree list) | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 | Document label snapshot | What paragraph numbers a model response can use, and when results replace them | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#document-label-snapshot) |
-| An agent's caret | One chat's agent shown as a peer where it last wrote: awake, idle, gone | [lib](../../apps/server/server/lib/.context/state-machines.md) |
+| An agent's caret | One chat's agent shown as a peer where it last wrote | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 | Mini-bash call | One `bash` tool call from staging in `FlowDocumentFs` through ordered flush and delete holdback | [lib/model-tools](../../apps/server/server/lib/model-tools/.context/state-machines.md#mini-bash-call) |
 
 ## Packages
@@ -60,12 +60,13 @@ have it:
 | Machine | State of | Page |
 |---|---|---|
 | Document session status | One open document's connection to the server | [core/editor](../../apps/app/src/core/editor/.context/state-machines.md) |
-| Session registry room | What the registry holds for one room of a document: no session, open, in its grace, held until saved, or kept for Undo | [core/editor](../../apps/app/src/core/editor/.context/state-machines.md) |
-| Room connection | One room's socket to `/ws/loro` (a document's Live or fork, or a tree list): connecting, connected, disconnected, or ended | [core/transport](../../apps/app/src/core/transport/.context/state-machines.md) |
+| Session registry room | What the registry holds for one room of a document | [core/editor](../../apps/app/src/core/editor/.context/state-machines.md) |
+| Room connection | One room's socket to `/ws/loro` (a document's Live or fork, or a tree list) | [core/transport](../../apps/app/src/core/transport/.context/state-machines.md) |
 | Release | Whether this tab's code is current, deployed under, or must reload | [client/release](../../apps/app/src/client/release/.context/state-machines.md) |
-| Account lifetime | Whether the signed-in account's features, its document sessions among them, take new work: open, closing, closed | [client/account](../../apps/app/src/client/account/.context/state-machines.md) |
-| Tree list connection | One tab's view of its list's connection: waiting, synced, offline, denied, unauthenticated or broken | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
+| Account lifetime | Whether the signed-in account's features, its document sessions among them, take new work | [client/account](../../apps/app/src/client/account/.context/state-machines.md) |
+| Tree list connection | One tab's view of its list's connection | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
+| Right margin and view mode | Which margin panel is open (comments, references, or closed) under the active view mode | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md#right-margin-and-view-mode) |
 | Upload store | One file being sent from the editor or composer, plus server-status checks for foreign tokens | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
 | Foreign upload status | What an editor learns about an upload token owned elsewhere | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md#foreign-token-server-check) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
@@ -77,12 +78,13 @@ have it:
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
-| A press's Undo | One Apply or Discard: sent, in force, being undone or ended; its result notice and the editor share Undo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
+| Writing comment attachment | Whether chapter text in the selected view links to the comment | [comments](../../apps/server/server/domains/comments/.context/CONTEXT.md) |
+| A press's Undo | One Apply or Discard, shared between its result notice and the editor | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
 | A reply’s Undo and Redo | The card names one Undo across Live and drafts; the stored command ID lets reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-replys-undo-and-redo) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |
 | Save Undo | One package Save’s Undo offer and its settlement | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#save-undo) |
 | Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-fields--source) |
-| Agent import | The import dialog's phases (paste, inspecting, review, importing, result), surviving close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |
+| Agent import | One Agent package import, surviving dialog close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |
 | Package Update | One import package's in-flight Update or Undo update and its last result, surviving dialog close | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#package-update) |
 | Sidebar version | Whether the sidebar and its actions show live or the picked Work's tree, and the focus-scoped sidebar Undo shortcut | [features/project](../../apps/app/src/features/project/.context/tree-version-state-machine.md) |
 | Panes | What main and the side show, and where an opened item lands | [features/project](../../apps/app/src/features/project/.context/pane-state-machine.md) |
@@ -97,10 +99,4 @@ have it:
 
 ## What is left out
 
-Named states that no code steps: they are computed from other state on each read. Examples
-are the handoff brief card and compaction divider (from a turn's status), the import word the
-writer sees, undo part state in agent-edit, the state of an AI edit (drawn in
-[collab reversal](../../apps/server/server/domains/collab/.context/reversal.md)), swap preview
-output (`previewThreadSwap`, computed from `resolveRunnerStart`, prefix cache state and reasoning
-rules) and the Stop button's status. Two-way toggles and
-one-shot results are left out too.
+State computed from other state on each read gets no page (derived status badges, swap previews, undo-part summaries). Two-way toggles and one-shot results are left out too.

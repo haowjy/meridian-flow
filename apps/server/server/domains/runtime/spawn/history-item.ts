@@ -2,6 +2,7 @@ import type { ComponentBlockContent } from "@meridian/contracts/components";
 import { deferredCallTarget } from "@meridian/contracts/mcp";
 import {
   type DocumentRevisionEvidence,
+  referenceLabelText,
   referenceOccurrenceContent,
 } from "@meridian/contracts/protocol";
 import type {
@@ -204,11 +205,15 @@ export function describeBlock(input: {
   let text: string;
   if (modelText) text = modelText;
   else if (reference) {
-    const elidedRead =
-      reference.kind === "document" && reference.read
-        ? ((elideReferenceRead(reference, "history") as JsonObject).read as JsonObject)
-        : null;
-    text = `${reference.text}${elidedRead ? `\n${stringify({ result: elidedRead.result })}` : ""}`;
+    if (reference.kind === "document" && reference.unavailable) {
+      text = `[${referenceLabelText(reference.text)}: image was not included]`;
+    } else {
+      const elidedRead =
+        reference.kind === "document" && reference.read
+          ? ((elideReferenceRead(reference, "history") as JsonObject).read as JsonObject)
+          : null;
+      text = `${reference.text}${elidedRead ? `\n${stringify({ result: elidedRead.result })}` : ""}`;
+    }
   } else if (block.blockType === "media")
     text = `[media: ${(block.content as JsonObject)?.name ?? (block.content as JsonObject)?.uri ?? "attachment"}]`;
   else text = block.textContent ?? stringify(block.content);

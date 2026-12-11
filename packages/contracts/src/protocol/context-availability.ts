@@ -88,7 +88,6 @@ const fileEntry = z
     sourceId: identity,
     parentId: identity,
     name: z.string(),
-    aliases: z.array(z.string()),
     path: z.array(z.string()),
     uri: identity,
     provisionalName: z.boolean(),

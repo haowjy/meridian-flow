@@ -107,6 +107,8 @@ export function createInMemoryCollabDomain(
       },
     },
     documents: {
+      editMarkdownRoom: runtime.markdownDocuments.editMarkdownRoom,
+      readMarkdownRoom: runtime.markdownDocuments.readRoom,
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
       readSourceText: runtime.markdownDocuments.readSourceText,
@@ -138,7 +140,13 @@ export function createInMemoryCollabDomain(
     effectiveReader: {
       ...createEffectiveDocumentReader({
         view: numberedView,
-        blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
+        blockText: {
+          grepTexts: async () => new Map(),
+          wordCounts: async () => new Map(),
+          properties: async () => new Map(),
+          listProperties: async () => [],
+          commentSummaries: async () => ({ fresh: [], staleIds: [] }),
+        },
         documents: runtime.markdownDocuments,
         codec: runtime.codec,
         links,

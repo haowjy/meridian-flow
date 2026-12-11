@@ -61,6 +61,7 @@ export interface RegisteredProvider {
   adapter: BuiltinAdapter;
   apiKeyEnv: string;
   baseUrl?: string;
+  imageLinks?: true;
   offerings: readonly RegisteredOffering[];
 }
 
@@ -370,6 +371,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
       adapter: row.adapter,
       apiKeyEnv: row.apiKeyEnv,
       ...(row.baseUrl === undefined ? {} : { baseUrl: row.baseUrl }),
+      ...(row.imageLinks ? { imageLinks: true as const } : {}),
       offerings: offerings.filter((offering) => offering.providerCost.host === row.id),
     }),
   ).filter((provider) => provider.offerings.length > 0);
@@ -481,6 +483,7 @@ export function toProviderConfig(entry: RegisteredProvider): ProviderConfig {
     id: entry.id,
     adapter: entry.adapter,
     baseUrl: entry.baseUrl,
+    ...(entry.imageLinks ? { imageLinks: true as const } : {}),
     models: entry.offerings.map((offering) => toModelInfo(entry, offering)),
   };
 }

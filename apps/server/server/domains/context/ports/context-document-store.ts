@@ -1,5 +1,5 @@
 import type { DocumentFileType, Filetype } from "@meridian/contracts/protocol";
-import type { PathResolution, TreeView } from "../../tree/index.js";
+import type { CommentChapterReaderDeps, PathResolution, TreeView } from "../../tree/index.js";
 
 export interface ContextFolder {
   id: string;
@@ -22,7 +22,6 @@ export interface ContextDocument {
   sizeBytes: number | null;
   hasPreview: boolean;
   updatedAt: string;
-  metadata: unknown;
   rank?: string | null;
 }
 
@@ -56,6 +55,11 @@ export interface ContextDocumentStore {
    * moved to another source).
    */
   readSubtree(id: string): Promise<ContextSubtree | null>;
+  ownedComments?(
+    view: TreeView,
+    owners: readonly string[],
+    reader: CommentChapterReaderDeps,
+  ): Promise<Array<LocatedContextDocument & { ownerId: string }>>;
   listTree(view: TreeView): Promise<{ folders: ContextFolder[]; documents: ContextDocument[] }>;
   listFolders(view: TreeView, parentId: string | null): Promise<ContextFolder[]>;
   listDocuments(view: TreeView, folderId: string | null): Promise<ContextDocument[]>;

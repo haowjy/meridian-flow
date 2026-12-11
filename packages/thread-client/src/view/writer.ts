@@ -5,7 +5,7 @@ import {
 } from "@meridian/contracts/protocol";
 
 export type WriterReferenceOccurrence = (
-  | { kind: "document"; documentId: string }
+  | { kind: "document"; documentId: string; unavailable?: true }
   | { kind: "folder"; folderId: string }
 ) & { from: number; to: number; uri: string };
 export type WriterSkillOccurrence = {
@@ -54,6 +54,7 @@ export function projectWriterText(turn: Turn): WriterText {
               to: text.length,
               documentId: occurrence.documentId,
               uri: occurrence.uri,
+              ...(occurrence.unavailable ? { unavailable: true as const } : {}),
             }
           : {
               kind: "folder",

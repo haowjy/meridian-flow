@@ -1,5 +1,5 @@
 import { inText } from "./handles.js";
-import { keyBetween, orderKeys } from "./order-key.js";
+import { insertKeysBetween, keyBetween, orderKeys } from "./order-key.js";
 import { derivedEmptyParent, shownUnits } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
@@ -74,7 +74,7 @@ export type ApplyOpsResult =
  * The unstored empty paragraph a reader sees in an empty document or cell (`derivedEmptyParent`)
  * is addressable like any block: a text or attribute op stores a paragraph in its place under a
  * fresh id (`options.newBlockId`), and every later op of the call addressing it writes that one;
- * an insert after it goes first, or after the stored paragraph; deleting it writes nothing. The
+ * an insert after it goes at the end of the child list; deleting it writes nothing. The
  * result's `renamed` maps each placeholder written into to its fresh id: a caller that goes on
  * addressing the paragraph (a later call, a result that lists it) must follow it there.
  */
@@ -159,7 +159,12 @@ export function applyOps(
     if (fresh === undefined) {
       fresh = options.newBlockId();
       stored.set(id, fresh);
-      const key = keyBetween(null, null, random);
+      const last = view.children(parent).at(-1);
+      const key = keyBetween(
+        last === undefined ? null : (view.order(last) as string),
+        null,
+        random,
+      );
       placed.set(fresh, key);
       writer.set("order", fresh, key);
       writer.block(fresh, parent, "paragraph", {});
@@ -210,21 +215,26 @@ export function applyOps(
 
   const chained = new Map<string, BlockId>();
   for (const op of of("insert")) {
-    const anchor =
-      op.after !== null && derived(op.after) === op.parent
-        ? (stored.get(op.after) ?? null)
-        : op.after;
     const siblings = view.children(op.parent);
-    const nextId = anchor === null ? siblings[0] : siblings[siblings.indexOf(anchor) + 1];
+    const afterDerived = op.after !== null && derived(op.after) === op.parent;
+    const anchor = afterDerived
+      ? (stored.get(op.after as BlockId) ?? siblings.at(-1) ?? null)
+      : op.after;
+    const nextId = afterDerived
+      ? undefined
+      : anchor === null
+        ? siblings[0]
+        : siblings[siblings.indexOf(anchor) + 1];
     const upper = nextId === undefined ? null : (view.order(nextId) as string);
     const chain = `${op.parent ?? ""}\u0000${anchor ?? ""}`;
     const last = chained.get(chain) ?? anchor;
-    let key = last === null ? null : (placed.get(last) ?? (view.order(last) as string));
-    for (const block of op.blocks) {
-      key = keyBetween(key, upper, random);
+    const lower = last === null ? null : (placed.get(last) ?? (view.order(last) as string));
+    const keys = insertKeysBetween(lower, upper, op.blocks.length, docs.peer, random);
+    op.blocks.forEach((block, index) => {
+      const key = keys[index];
       placed.set(block.id, key);
       insertBlock(block, op.parent, key);
-    }
+    });
     const end = op.blocks.at(-1);
     if (end) chained.set(chain, end.id);
   }

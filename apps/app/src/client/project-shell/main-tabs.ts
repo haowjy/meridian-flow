@@ -4,7 +4,7 @@ import { browserRecord, isRecord } from "../storage/browser-record";
 import type { OpenDocument } from "../stores";
 
 export type MainTab =
-  | { kind: "document"; document: OpenDocument }
+  | { kind: "document"; document: OpenDocument; opener?: string }
   | { kind: "chat"; chatId: string };
 
 export type MainTabKind = MainTab["kind"];
@@ -21,8 +21,12 @@ export type MainTabs = Readonly<{ [K in MainTabKind]: Lane<K> }>;
 const EMPTY_LANE = { tabs: [], selected: null } as const;
 const EMPTY: MainTabs = { document: EMPTY_LANE, chat: EMPTY_LANE };
 
+export function documentTabKey(documentId: string): string {
+  return `document:${documentId}`;
+}
+
 export function mainTabKey(tab: MainTab): string {
-  return tab.kind === "document" ? `document:${tab.document.documentId}` : `chat:${tab.chatId}`;
+  return tab.kind === "document" ? documentTabKey(tab.document.documentId) : `chat:${tab.chatId}`;
 }
 
 function parseDocument(value: unknown): OpenDocument | undefined {
@@ -64,7 +68,10 @@ function parseTabs(value: unknown): MainTabs | undefined {
   return {
     document: parseLane(value.document, "document", (raw) => {
       const document = parseDocument(raw.document);
-      return document && { kind: "document", document };
+      if (!document) return undefined;
+      return typeof raw.opener === "string"
+        ? { kind: "document", document, opener: raw.opener }
+        : { kind: "document", document };
     }),
     chat: parseLane(value.chat, "chat", (raw) =>
       typeof raw.chatId === "string" ? { kind: "chat", chatId: raw.chatId } : undefined,
@@ -89,6 +96,10 @@ const recordKey = (accountId: string, projectId: string) => `${accountId}:${proj
 const cache = new Map<string, MainTabs>();
 const listeners = new Map<string, Set<() => void>>();
 
+function notify(accountId: string, projectId: string): void {
+  for (const listener of listeners.get(recordKey(accountId, projectId)) ?? []) listener();
+}
+
 export function readMainTabs(accountId: string, projectId: string): MainTabs {
   const key = recordKey(accountId, projectId);
   let tabs = cache.get(key);
@@ -105,7 +116,7 @@ function write(accountId: string, projectId: string, next: MainTabs): void {
   record(accountId, projectId).write(
     next.document.tabs.length > 0 || next.chat.tabs.length > 0 ? next : undefined,
   );
-  for (const listener of listeners.get(key) ?? []) listener();
+  notify(accountId, projectId);
 }
 
 function writeLane<K extends MainTabKind>(
@@ -117,20 +128,100 @@ function writeLane<K extends MainTabKind>(
   write(accountId, projectId, { ...readMainTabs(accountId, projectId), [kind]: lane });
 }
 
-export function arriveMainTab(accountId: string, projectId: string, tab: MainTab): void {
+function openerOf(tab: MainTab): string | undefined {
+  return tab.kind === "document" ? tab.opener : undefined;
+}
+
+function withOpener<T extends MainTab>(tab: T, opener: string | undefined): T {
+  if (tab.kind !== "document") return tab;
+  if (opener) return { kind: "document", document: tab.document, opener } as T;
+  const { opener: _dropped, ...rest } = tab;
+  return rest as T;
+}
+
+function clearRemovedOpeners<T extends MainTab>(
+  tabs: readonly T[],
+  removed: ReadonlySet<string>,
+): readonly T[] {
+  let changed = false;
+  const next = tabs.map((tab) => {
+    const opener = openerOf(tab);
+    if (!opener || !removed.has(opener)) return tab;
+    changed = true;
+    return withOpener(tab, undefined);
+  });
+  return changed ? next : tabs;
+}
+
+function isDescendantOf(tabs: readonly MainTab[], tab: MainTab, ancestorKey: string): boolean {
+  let current = openerOf(tab);
+  for (let steps = 0; current && steps < tabs.length; steps += 1) {
+    if (current === ancestorKey) return true;
+    const parent = tabs.find((member) => mainTabKey(member) === current);
+    current = parent ? openerOf(parent) : undefined;
+  }
+  return false;
+}
+
+export function arriveMainTab(
+  accountId: string,
+  projectId: string,
+  tab: MainTab,
+  options?: { opener?: string },
+): void {
   const current: Lane = readMainTabs(accountId, projectId)[tab.kind];
   const key = mainTabKey(tab);
   const at = current.tabs.findIndex((member) => mainTabKey(member) === key);
   if (at >= 0) {
     const tabs = refreshed(current.tabs, at, tab);
-    if (tabs === current.tabs && current.selected === key) return;
+    if (current.selected === key && tabs === current.tabs) return;
     writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
     return;
   }
+  const openerKey =
+    tab.kind === "document" && options?.opener && options.opener !== key
+      ? options.opener
+      : undefined;
+  const openerExists =
+    openerKey !== undefined && current.tabs.some((member) => mainTabKey(member) === openerKey);
+  const inserted = openerExists ? withOpener(tab, openerKey) : tab;
   const after = current.tabs.findIndex((member) => mainTabKey(member) === current.selected);
   const tabs = [...current.tabs];
-  tabs.splice(after >= 0 ? after + 1 : tabs.length, 0, tab);
+  tabs.splice(after >= 0 ? after + 1 : tabs.length, 0, inserted);
   writeLane(accountId, projectId, tab.kind, { tabs, selected: key });
+}
+
+export function openBackgroundMainTab(
+  accountId: string,
+  projectId: string,
+  tab: TabOf<"document">,
+  openerKey?: string,
+): void {
+  const current = readMainTabs(accountId, projectId).document;
+  const key = mainTabKey(tab);
+  const at = current.tabs.findIndex((member) => mainTabKey(member) === key);
+  if (at >= 0) {
+    const tabs = refreshed(current.tabs, at, tab);
+    if (tabs !== current.tabs) writeLane(accountId, projectId, "document", { ...current, tabs });
+    return;
+  }
+  const anchorKey = openerKey ?? current.selected ?? undefined;
+  const anchorIndex = anchorKey
+    ? current.tabs.findIndex((member) => mainTabKey(member) === anchorKey)
+    : -1;
+  let insertAt = anchorIndex >= 0 ? anchorIndex + 1 : current.tabs.length;
+  if (anchorIndex >= 0 && anchorKey) {
+    while (insertAt < current.tabs.length) {
+      const candidate = current.tabs[insertAt];
+      if (!candidate || !isDescendantOf(current.tabs, candidate, anchorKey)) break;
+      insertAt += 1;
+    }
+  }
+  const inserted =
+    anchorIndex >= 0 && openerKey && openerKey !== key ? withOpener(tab, openerKey) : tab;
+  const tabs = [...current.tabs];
+  tabs.splice(insertAt, 0, inserted);
+  writeLane(accountId, projectId, "document", { tabs, selected: current.selected });
 }
 
 export function refreshMainTab(accountId: string, projectId: string, tab: MainTab): void {
@@ -141,10 +232,11 @@ export function refreshMainTab(accountId: string, projectId: string, tab: MainTa
   if (tabs !== current.tabs) writeLane(accountId, projectId, tab.kind, { ...current, tabs });
 }
 
-function refreshed(tabs: readonly MainTab[], at: number, tab: MainTab): readonly MainTab[] {
-  return JSON.stringify(tabs[at]) === JSON.stringify(tab)
+function refreshed<T extends MainTab>(tabs: readonly T[], at: number, tab: T): readonly T[] {
+  const next = withOpener(tab, openerOf(tabs[at] as T));
+  return JSON.stringify(tabs[at]) === JSON.stringify(next)
     ? tabs
-    : tabs.map((member, i) => (i === at ? tab : member));
+    : tabs.map((member, i) => (i === at ? next : member));
 }
 
 export function closeMainTab(
@@ -156,12 +248,21 @@ export function closeMainTab(
   drawn: readonly MainTab[],
 ): MainTab | null {
   const current: Lane = readMainTabs(accountId, projectId)[kind];
-  if (!current.tabs.some((member) => mainTabKey(member) === key)) return null;
+  const closing = current.tabs.find((member) => mainTabKey(member) === key);
+  if (!closing) return null;
   const shown = drawn.filter((member) => mainTabKey(member) !== key);
   const at = drawn.findIndex((member) => mainTabKey(member) === key);
-  const next = key === mainKey ? (shown[at] ?? shown[at - 1] ?? null) : null;
+  const openerKey = openerOf(closing);
+  const openerTab = openerKey
+    ? shown.find((member) => mainTabKey(member) === openerKey)
+    : undefined;
+  const next = key === mainKey ? (openerTab ?? shown[at] ?? shown[at - 1] ?? null) : null;
+  const remaining = clearRemovedOpeners(
+    current.tabs.filter((member) => mainTabKey(member) !== key),
+    new Set([key]),
+  );
   writeLane(accountId, projectId, kind, {
-    tabs: current.tabs.filter((member) => mainTabKey(member) !== key),
+    tabs: remaining,
     selected: current.selected === key ? null : current.selected,
   });
   return next;
@@ -179,8 +280,14 @@ function dropTabs<K extends MainTabKind>(
   gone: (tab: TabOf<K>) => boolean,
 ): void {
   const current = readMainTabs(accountId, projectId)[kind];
-  const tabs = current.tabs.filter((tab) => !gone(tab));
-  if (tabs.length === current.tabs.length) return;
+  const removed = new Set<string>();
+  const kept: TabOf<K>[] = [];
+  for (const tab of current.tabs) {
+    if (gone(tab)) removed.add(mainTabKey(tab));
+    else kept.push(tab);
+  }
+  if (removed.size === 0) return;
+  const tabs = clearRemovedOpeners(kept, removed);
   const selected = tabs.some((tab) => mainTabKey(tab) === current.selected)
     ? current.selected
     : null;

@@ -13,6 +13,9 @@ walker, with no editor instance ([chat transcript][chat-rendering]).
 - Static and streaming text use the same block components and one document snapshot
   owner. Don't add a second parser, a blank-line splitter or inferred fence state.
 - An open code fence stays code, even at settlement.
+- Stored Markdown a writer reads (chat turns, comment bodies) renders through `Markdown`.
+  Links follow only where the surface provides `TranscriptLinkNavigationContext`, scoped to
+  where those links were written; elsewhere they read as plain text.
 
 Worker protocol and writer occurrences:
 [`.context/CONTEXT.md`](.context/CONTEXT.md).

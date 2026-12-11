@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { apiImageProxyPath } from "@meridian/contracts/protocol";
 import type { PresentationSourceRun } from "@meridian/markup";
 import { type NestedNode, nestNodes, nestTree } from "@meridian/prosemirror-schema";
@@ -122,6 +123,9 @@ function children(
             data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
             data-uri={reference.uri}
             data-authored-label="true"
+            data-unavailable={
+              reference.kind === "document" && reference.unavailable ? "true" : undefined
+            }
           >
             {label}
           </TranscriptReference>
@@ -273,6 +277,15 @@ function renderDocumentNode(
       return <br />;
     case "horizontal_rule":
       return <hr />;
+    case "frontmatter":
+      return (
+        <details>
+          <summary className="cursor-pointer select-none text-sm text-muted-foreground">
+            <Trans>Properties</Trans>
+          </summary>
+          <pre>{node.textContent}</pre>
+        </details>
+      );
     case "code_block":
       return (
         <DocumentCodeBlock node={node} throttle={node === openCode} diagrams={node !== openCode} />

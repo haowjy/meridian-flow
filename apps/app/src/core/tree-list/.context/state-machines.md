@@ -29,10 +29,10 @@ stateDiagram-v2
   offline --> unauthenticated: close 4401
   unauthenticated --> synced: it rejoins and has caught up
   unauthenticated --> waiting: first Join accepted, catch-up not yet in
-  waiting --> broken: a bad-auth or account-changed Join error ends the room
-  synced --> broken: the server ended the room (a corrupt update)
-  offline --> broken: a terminal Join error on rejoin
-  unauthenticated --> broken: a terminal Join error on rejoin
+  waiting --> broken: a terminal or reset Join error ends the room
+  synced --> broken: a terminal or reset room error
+  offline --> broken: a terminal or reset Join error on rejoin
+  unauthenticated --> broken: a terminal or reset Join error on rejoin
   denied --> [*]
   broken --> [*]
 ```

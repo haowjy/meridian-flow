@@ -1,5 +1,5 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
-import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
+import { referenceLabelText, referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type {
   Block,
   StoredMediaPart,
@@ -350,8 +350,13 @@ function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[
 
 function blockToUserPart(block: Block): TextPart | MediaPart | null {
   switch (block.blockType) {
-    case "text":
+    case "text": {
+      const reference = referenceOccurrenceContent(block);
+      if (reference?.kind === "document" && reference.unavailable) {
+        return text(`[${referenceLabelText(reference.text)}: image was not included]`);
+      }
       return block.textContent ? text(block.textContent) : null;
+    }
     case "media": {
       const image = block.content as Partial<MediaPart> | null;
       return image?.type === "media" && image.source ? (image as MediaPart) : null;

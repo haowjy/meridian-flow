@@ -31,6 +31,11 @@ Equal names don't conflict. A later twin has a suffixed path, so open or focus
 what a write produced by id or its replayed path, not the typed name. A folder
 walk uses findFolder at every level; findPath can pick a leaf twin instead.
 
+Hide dot entries in the files sidebar, not in the tree that resolves links or
+grants mounted access. Unfiled and revealed Agent folders are explicit browsing
+roots; their own dot descendants still stay hidden. Writer search always includes
+`.context/` notes, never comments, and does not change the files sidebar.
+
 Trash is a replay of deletes in force; the server supplies author, time and
 retention rather than membership. A folder is restored with what its delete
 took. A mount Restore refreshes Attached Spaces **after** acknowledgement so

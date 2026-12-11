@@ -26,9 +26,8 @@ Compilers, invocation patches and provider mappings project
 [`src/agents/execution-knobs.ts`](../src/agents/execution-knobs.ts) and must not redeclare its value sets.
 
 Every close pair a classifier uses lives in `WS_CLOSE`; transport-local lifecycle closes
-stay with their emitting transport. On the Loro socket one connection carries several rooms, so a
-refusal for one room is a `loro-protocol` frame, not a close: `LORO_JOIN_ERROR` at Join and
-`LORO_ROOM_ERROR` after ([`protocol/loro-ws.ts`](../src/protocol/loro-ws.ts)).
+stay with their emitting transport. On the multi-room Loro socket, refuse one room with a
+frame ([`protocol/loro-ws.ts`](../src/protocol/loro-ws.ts)), never by closing the connection.
 
 ## Boundary shape
 
@@ -42,10 +41,7 @@ does not confer permission to run the chat.
   empty while the upload is pending. Signed URLs are render-time details only, never stored.
 - Blocks describe the writer transcript. Model-only document-text elisions belong in
   compaction metadata, never in transcript block lifecycle fields.
-- The thread contract owns the Work binding carried by a prompt bake: it records
-  Work and draft identity, not how to look them up or change them.
-- Thread snapshots compose the canonical `threadSchema` and `turnSchema`. Identity lookups
-  are explicit projections and cannot stand in for full DTO validation.
+- An identity projection never stands in for full DTO validation.
 
 ## Document names
 
@@ -55,18 +51,17 @@ pass the source extension explicitly, never infer it from filetype.
 
 ## Addresses and owners
 
-A bare tool path starts at the Space root.
-A written href starts at its holder. A leading `/` starts at Home for a Home holder and
-at the Space otherwise. From Home, use `./` or `../` for a relative href; a bare href is
-contextual to the active Space. `~/` names the account root, not a writing Space.
+Writer-facing address grammar is in [Document Addresses](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/addresses.md). Rules for code:
 
 - A wire address is a string. Parse it into an Address where its mount or path is
-  needed. Print plain paths with `formatAddress`. The reader in [`src/address.ts`](../src/address.ts) still
-  accepts legacy schemes in tool input and stored hrefs; do not print them.
+  needed and print plain paths with `formatAddress`. The reader in [`src/address.ts`](../src/address.ts) still
+  accepts legacy schemes and `/spaces/<alias>/` in tool input and stored hrefs; do not print them.
+- Inside a mounted document, `/./notes.md` addresses the viewing Space and `/./spaces/`
+  addresses a rooted literal folder named `spaces/`.
 - Storage adapters use `sourcePathOf` and `sourceAddress` to carry the mount kind and
   the path relative to its list root. A Space folder name is never a mount kind.
-- A Work or chat handle names an owner without granting access. Href traversal
-  never leaves a Scratch owner by using `..`. Flatten a `ContextOwner` to its id
+- Parsing grants no access, and a Work or chat handle names an owner without granting access.
+  Href traversal never leaves a Scratch owner by using `..`. Flatten a `ContextOwner` to its id
   only at HTTP and storage edges.
 
 ## Stored links
@@ -89,11 +84,3 @@ Link identity is in the [Links KB page][links]. In the code:
   `//host/x` is external. Callers do not reimplement relative resolution.
 
 [links]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/links.md#stored-identity-and-spelling
-
-
-`~/spaces/<alias>/path` names a mounted Space in tool paths and hrefs.
-`~/spaces` lists mounts. A `~/spaces/me/` link resolves to the reader's Personal
-Space, not the author's. In a mounted document, a root link like `/notes.md`
-starts at that mount's root. Use `/./notes.md` to address the viewing Space;
-legacy `/spaces/<alias>/` still names a mount.
-Use `/./spaces/` for a rooted literal folder named `spaces/`. Parsing grants no access.

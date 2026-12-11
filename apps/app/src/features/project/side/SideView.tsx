@@ -16,10 +16,11 @@ import {
   useDocumentView,
 } from "@/client/project-shell/document-views";
 import {
+  hideSideDocument,
+  navigateDocument,
   useLastShownChat,
   useLastShownDocument,
   writeLastShownChat,
-  writeLastShownDocument,
 } from "@/client/project-shell/store";
 import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { useTreeList } from "@/client/query/useProjectTree";
@@ -289,7 +290,7 @@ export function SideViewProvider({
   const openFolder = useCallback(
     (folderId: string) => {
       if (!phone && mainMode(mainRef.current) === "chat") {
-        writeLastShownDocument(accountId, projectId, null);
+        hideSideDocument(accountId, projectId);
         browseSeq.current += 1;
         setBrowseFolder({ folderId, seq: browseSeq.current });
         setRevealed((count) => count + 1);
@@ -309,7 +310,7 @@ export function SideViewProvider({
           setDocumentView(accountId, projectId, item.documentId, {
             pin: { draftId: draft.draftId, itemKey: draft.itemKey },
           });
-        writeLastShownDocument(accountId, projectId, {
+        navigateDocument(accountId, projectId, {
           documentId: item.documentId,
           ...(item.workId ? { workId: item.workId } : {}),
           ...(draft?.review ? { review: draft.review } : {}),

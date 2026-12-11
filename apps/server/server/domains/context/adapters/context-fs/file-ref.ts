@@ -1,7 +1,6 @@
 import { classifyFiletype, type TrackedSchemaType } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { VisibleDocument } from "../../../tree/index.js";
-import { documentMetadataFacts } from "../../../tree/index.js";
 import type { AdapterFault, AdapterFileRef } from "../../ports/context-adapter.js";
 import type { ContextDocument } from "../../ports/context-document-store.js";
 import { DEFAULT_EDITABLE_FILETYPE } from "./create-target.js";
@@ -28,7 +27,6 @@ export function fileRefOf(
     documentId: doc.id,
     sizeBytes: doc.sizeBytes ?? undefined,
     updatedAt: doc.updatedAt,
-    ...documentMetadataFacts(doc.metadata),
   };
   if (doc.fileType === null) {
     const filetype = doc.filetype ?? DEFAULT_EDITABLE_FILETYPE;

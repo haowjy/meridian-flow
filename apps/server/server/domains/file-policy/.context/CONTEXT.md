@@ -11,7 +11,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 Routes, tools and rooms use this domain for grants; project membership is
 not enough. The [file policy] and [agent permission] define who can read and
-write. Keep denial copy at the caller, not in the grant.
+write. Keep denial copy at the caller, not in the grant: `authorize` returns
+stable codes because routes, rooms and model tools translate the same denial
+differently (for example, routes answer not found so existence doesn't leak,
+while agents get `permission_denied` with a reason).
 
 A closed Work or frozen chat changes room admission, not the file grant.
 An arrived write still needs the person's grant, the Agent chain and the

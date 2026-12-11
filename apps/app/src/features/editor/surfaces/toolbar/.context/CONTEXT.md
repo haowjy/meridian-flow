@@ -8,7 +8,8 @@ Terms: [Flow glossary](../../../../../../../../.context/glossary.md) and [produc
 - [command catalog](../toolbar-commands.ts)
 - [action feedback](../ToolbarButton.tsx)
 
-Keep a stable control order. A refused control greys with its reason while
+Keep a stable control order so hiding unavailable controls never shifts
+neighbors under the pointer. A refused control greys with its reason while
 remaining focusable and hoverable; native disabled would hide the tooltip.
 Active state is still meaningful in read-only mode. Return focus to the
 editor after a menu, so the next Space types instead of reactivating the

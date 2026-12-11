@@ -33,6 +33,10 @@
   --color-warning-tint: oklch(0.965 0.025 80);
   --color-cinnabar: oklch(0.54 0.17 30);
 
+  /* Comment passage highlight (yellow) */
+  --color-comment-bg: oklch(0.955 0.072 96);
+  --color-comment-bg-active: oklch(0.91 0.12 94);
+
   --color-ink-deep: oklch(0.243 0.006 60);
   --color-cream: oklch(0.961 0.006 60);
   --color-cream-muted: oklch(0.82 0.012 60);

@@ -1,14 +1,19 @@
-import type { DocumentId } from "@meridian/contracts/runtime";
+import type { DraftId } from "@meridian/contracts";
+import type { DocumentId, TreeListId } from "@meridian/contracts/runtime";
+import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import {
   documentBlockRooms,
   documentBlocks,
   documentForks,
+  documentLinks,
   documents,
+  linkAheadRefs,
   treeNodes,
 } from "@meridian/database";
-import { and, eq, inArray, isNull, lte, ne, not, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, not, or, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import { type CommentSummary, LIVE_TREE, listIdOf, visibleDocuments } from "../../tree/index.js";
 import type { BlockText } from "../domain/ports/block-text.js";
 import { DOCUMENT_EXTRACTOR_VERSION } from "../domain/ports/document-derivations.js";
 
@@ -16,15 +21,13 @@ export const liveLocationVersion = sql<bigint>`coalesce(${treeNodes.locationVers
   BigInt,
 );
 
-const cutBehind = [
-  ne(documentBlockRooms.cutContentSeq, documents.contentSeq),
-  sql`${documentBlockRooms.cutLocationVersion} <> coalesce(${treeNodes.locationVersion}, 0)`,
-];
+const contentBehind = ne(documentBlockRooms.cutContentSeq, documents.contentSeq);
+const locationBehind = sql`${documentBlockRooms.cutLocationVersion} <> coalesce(${treeNodes.locationVersion}, 0)`;
 const otherExtractor = ne(documentBlockRooms.extractorVersion, DOCUMENT_EXTRACTOR_VERSION);
 
 export const staleForReaders = or(
   isNull(documentBlockRooms.roomId),
-  ...cutBehind,
+  contentBehind,
   otherExtractor,
 ) as SQL;
 
@@ -37,13 +40,18 @@ export const staleForSweep = or(
   isNull(documentBlockRooms.roomId),
   and(
     lte(documentBlockRooms.extractorVersion, DOCUMENT_EXTRACTOR_VERSION),
-    or(...cutBehind, otherExtractor),
+    or(contentBehind, locationBehind, otherExtractor),
   ),
 ) as SQL;
 
 export function createDrizzleBlockText(db: Database): BlockText {
   const current = (ids: DocumentId[]) =>
     and(inArray(documentBlockRooms.documentId, ids), not(staleForReaders));
+  const unforked = (draft: DraftId | null) =>
+    draft
+      ? sql`not exists (select 1 from ${documentForks} where ${documentForks.documentId} = ${documents.id}
+          and ${documentForks.draftId} = ${draft})`
+      : undefined;
   return {
     async grepTexts(ids, { draft }) {
       if (!ids.length) return new Map();
@@ -60,16 +68,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
         })
         .from(documentBlockRooms)
         .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
-        .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
-        .where(
-          and(
-            current(ids),
-            draft
-              ? sql`not exists (select 1 from ${documentForks} where ${documentForks.documentId} = ${documents.id}
-                  and ${documentForks.draftId} = ${draft})`
-              : undefined,
-          ),
-        );
+        .where(and(current(ids), unforked(draft)));
       return new Map(rows.map((row) => [row.id, row.text]));
     },
     async wordCounts(ids) {
@@ -78,9 +77,111 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .select({ id: documentBlockRooms.documentId, words: documentBlockRooms.wordCount })
         .from(documentBlockRooms)
         .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
-        .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
         .where(current(ids));
       return new Map(rows.map((row) => [row.id, row.words]));
+    },
+    async properties(ids) {
+      if (!ids.length) return new Map();
+      const rows = await currentDrizzleDb(db)
+        .select({ id: documentBlockRooms.documentId, properties: documentBlockRooms.properties })
+        .from(documentBlockRooms)
+        .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
+        .where(current(ids));
+      return new Map(rows.map((row) => [row.id, row.properties]));
+    },
+    async listProperties(list) {
+      const listId = await listIdOf(db, list);
+      if (!listId) return [];
+      const visible = visibleDocuments(LIVE_TREE);
+      const rows = await currentDrizzleDb(db)
+        .select({
+          id: visible.id,
+          properties: documentBlockRooms.properties,
+        })
+        .from(visible)
+        .innerJoin(documents, eq(documents.id, visible.id))
+        .innerJoin(documentBlockRooms, eq(documentBlockRooms.documentId, visible.id))
+        .where(
+          and(
+            eq(visible.listId, listId as TreeListId),
+            eq(visible.fileType, "markdown"),
+            eq(visible.kindInTree, "normal"),
+            not(staleForReaders),
+            isNotNull(documentBlockRooms.properties),
+          ),
+        );
+      return rows.filter(
+        (row): row is { id: DocumentId; properties: Record<string, JsonValue> } =>
+          row.properties !== null,
+      );
+    },
+    async commentSummaries({ listId, view, ownerIds }) {
+      if (ownerIds && !ownerIds.length) return { fresh: [], staleIds: [] };
+      const tx = currentDrizzleDb(db);
+      const visible = visibleDocuments(view);
+      const draft = view.kind === "draft" ? view.draftId : null;
+      const freshCondition = draft
+        ? (and(not(staleForReaders), unforked(draft)) as SQL)
+        : not(staleForReaders);
+      // Matches documentLinkTargets precedence: doc: target, else link_ahead_refs (settled then
+      // draft binding), else the key's fallback id only when no link_ahead_refs row exists.
+      const fallbackOwner = sql`nullif(split_part(${documentLinks.linkKey}, ':', 3), '')::uuid`;
+      const resolvedAhead = draft
+        ? sql`coalesce(${linkAheadRefs.settledDocumentId}, nullif(${linkAheadRefs.draftBindings} ->> ${draft}, '')::uuid)`
+        : sql`${linkAheadRefs.settledDocumentId}`;
+      const ownerExpr = sql<DocumentId | null>`case
+        when ${documentLinks.targetDocumentId} is not null then ${documentLinks.targetDocumentId}
+        when ${documentLinks.aheadId} is not null then
+          case
+            when ${linkAheadRefs.aheadId} is not null then ${resolvedAhead}
+            else ${fallbackOwner}
+          end
+        else null
+      end`;
+      const ownerFilter = ownerIds
+        ? or(
+            not(freshCondition),
+            sql`${ownerExpr} in (${sql.join(
+              ownerIds.map((id) => sql`${id}::uuid`),
+              sql`, `,
+            )})`,
+          )
+        : undefined;
+      // Visible comment files, freshness watermark, owner link, and properties from one snapshot.
+      const rows = await tx
+        .select({
+          id: visible.id,
+          fresh: sql<boolean>`(${freshCondition})`,
+          ownerId: ownerExpr,
+          properties: documentBlockRooms.properties,
+        })
+        .from(visible)
+        .innerJoin(documents, eq(documents.id, visible.id))
+        .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, visible.id))
+        .leftJoin(
+          documentLinks,
+          and(eq(documentLinks.sourceDocumentId, visible.id), eq(documentLinks.first, true)),
+        )
+        .leftJoin(linkAheadRefs, eq(linkAheadRefs.aheadId, documentLinks.aheadId))
+        .where(
+          and(
+            eq(visible.listId, listId),
+            eq(visible.fileType, "markdown"),
+            eq(visible.kindInTree, "comment"),
+            ownerFilter,
+          ),
+        )
+        .orderBy(visible.id);
+      const fresh: CommentSummary[] = [];
+      const staleIds: DocumentId[] = [];
+      for (const row of rows) {
+        if (row.fresh) {
+          fresh.push({ id: row.id, ownerId: row.ownerId, properties: row.properties });
+        } else {
+          staleIds.push(row.id);
+        }
+      }
+      return { fresh, staleIds };
     },
   };
 }

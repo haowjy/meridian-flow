@@ -40,6 +40,17 @@ export function addressedDocument(
   return { document: tab, draftOnly };
 }
 
+export function canonicalAddressIssue(
+  address: ProjectAddress,
+  href: string,
+  result: DocumentAddressResult | undefined,
+): ProjectRouteIssue | undefined {
+  if (!result || result.kind === "unavailable") return "loading";
+  const canonical = canonicalDocumentAddress(address, result.document.entry);
+  if (!canonical) return "unavailable";
+  return projectAddressHref(canonical) === href ? undefined : "loading";
+}
+
 export function ProjectAddressDocument({
   href,
   entryKey,
@@ -70,19 +81,13 @@ export function ProjectAddressDocument({
     const identity = { href, key: entryKey, documentId: result.document.documentId };
     const publish = (issue: ProjectRouteIssue | undefined) => onAdmission({ ...identity, issue });
     const canonical = canonicalDocumentAddress(address, result.document.entry);
-    if (!canonical) {
-      publish("unavailable");
-      return;
-    }
+    if (!canonical) return;
     if (draftItemKey) {
       const next = { ...canonical, itemKey: draftItemKey };
       if (projectAddressHref(next) !== href) void navigation.replaceIfCurrent(ticket, next);
       return;
     }
-    if (projectAddressHref(canonical) === href) {
-      publish(undefined);
-      return;
-    }
+    if (projectAddressHref(canonical) === href) return;
     let current = true;
     publish("loading");
     void navigation.replaceIfCurrent(ticket, canonical).then(

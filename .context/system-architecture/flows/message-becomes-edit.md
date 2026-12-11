@@ -1,8 +1,6 @@
 # A message becomes an edit
 
-The writer sends "tighten chapter 3" in chat and the model edits the chapter. The message travels
-over HTTP, the run streams its reply over the thread socket, and the model's edit reaches the browser
-over the Loro socket. The numbers below are the steps in the list under the picture.
+From a writer's chat message to a saved document edit pushed to open browsers.
 
 ```mermaid
 sequenceDiagram
@@ -54,10 +52,10 @@ sequenceDiagram
 8. Paragraph labels stay fixed throughout the response, even if another call moves their blocks.
 9. The Postgres wakeup is not the thread event; the journal is authoritative.
 10. Subscribers catch up from the journal before receiving live frames.
-11. Runtime dispatches the call; server composition owns the document tool binding.
+11. Server composition owns the document tool binding.
 12. [File policy](../server-documents.md#file-policy) checks actor access. An existing binding may keep a write in a closed owner’s draft.
 13. Read owner lifecycle under the project key. Closed owners keep edits in draft or Scratch; purged owners have nowhere to keep them.
-14. Commit room batch, receipt and stored result in one transaction. The echo records the next label snapshot separately from full showings; neither retargets siblings.
+14. Batch, receipt and stored result commit together ([assumptions](../../assumptions.md)). The echo records the next label snapshot separately from full showings; neither retargets siblings.
 15. Publish Live or fork batches only after commit. The turn attribution lets the browser highlight agent text.
 16. Publish the ephemeral caret separately from the edit receipt.
 

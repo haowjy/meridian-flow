@@ -5,6 +5,7 @@ import type {
   ReferenceCatalogPort,
   ReferenceMenuRow,
   ReferenceTerminalRow,
+  StableReferenceAuthority,
   SuggestionMenu,
 } from "@/core/completion";
 import { createReferenceBrowserController } from "@/core/completion";
@@ -23,6 +24,11 @@ export type ReferenceBrowserCatalog = {
     kind: "file" | "folder";
     id: string;
   }) => ReferenceTerminalRow | null;
+  isReferenceMissing?: (reference: {
+    kind: "file";
+    id: string;
+    authority: StableReferenceAuthority;
+  }) => boolean;
   openContext: () => ReferenceBrowserOpenContext | null;
   label: string;
   linkAhead?: (name: string) => { uri: string } | null;
@@ -43,12 +49,14 @@ export function editorReferenceNode(schema: Schema, row: ReferenceTerminalRow): 
         title: null,
       }) ?? null
     );
-  return documentReferenceNode(schema, reference);
+  return documentReferenceNode(schema, { ...reference, label: row.alias ?? reference.label });
 }
 export type AtReferenceMenu = SuggestionMenu<
   ReferenceMenuRow,
   import("@/core/completion").ReferenceBrowserMeta
 >;
+
+const NO_ALIASES: ReadonlyMap<string, readonly string[]> = new Map();
 
 function insertReference(editor: import("@tiptap/core").Editor, range: Range, node: PMNode) {
   return editor.chain().focus().insertContentAt(range, node).unsetMark("link").run();
@@ -75,6 +83,9 @@ const lane = createSuggestionLane<
         subscribe: (listener) => catalog()?.port.subscribe(listener) ?? (() => {}),
         status: (scope) => catalog()?.port.status(scope) ?? "loading",
         read: (scope) => catalog()?.port.read(scope) ?? null,
+        aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
+        refreshAliases: () => catalog()?.port.refreshAliases(),
+        recent: () => catalog()?.port.recent() ?? [],
       },
       openContext: () => catalog()?.openContext() ?? null,
       label: () => catalog()?.label ?? "References",
@@ -84,7 +95,11 @@ const lane = createSuggestionLane<
         insertLinkAhead(editor, triggerRange, { label: row.label, uri: row.uri });
       },
       onCompleteSegment: ({ prefix, triggerRange }) => {
-        editor.chain().focus().insertContentAt(triggerRange, prefix).run();
+        editor
+          .chain()
+          .focus()
+          .insertContentAt(triggerRange, { type: "text", text: `@${prefix}` })
+          .run();
       },
       onSelect: ({ row, triggerRange }) => {
         endUndoStep(editor.state);

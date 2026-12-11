@@ -1,4 +1,5 @@
 import type { DocumentId, ThreadId } from "@meridian/contracts";
+import { hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
 import {
   classifyFiletype,
   documentFileTypeFor,
@@ -41,7 +42,6 @@ function document(row: ChatUploadRow): ContextDocument {
     sizeBytes: row.sizeBytes,
     hasPreview: row.hasPreview,
     updatedAt: row.updatedAt.toISOString(),
-    metadata: row.metadata,
   };
 }
 
@@ -105,7 +105,9 @@ export function createChatUploadsMount(input: {
       const docs = (await rows()).map(document);
       const counts = options?.wordCounts
         ? await documentSync.readStoredWordCounts(
-            docs.filter((doc) => doc.fileType === null).map((doc) => doc.id as DocumentId),
+            docs
+              .filter((doc) => doc.fileType === null && !hiddenEntry(doc.segment))
+              .map((doc) => doc.id as DocumentId),
           )
         : new Map();
       const entries: AdapterFileEntry[] = [];
@@ -135,6 +137,7 @@ export function createChatUploadsMount(input: {
       const candidates = (await rows()).flatMap((row) =>
         classifyFiletype(row.filetype).kind === "tracked" &&
         (!query.path || query.path === row.path) &&
+        searchableProsePath(row.path) &&
         (!query.glob || query.glob(row.path))
           ? [{ id: row.documentId, path: row.path }]
           : [],

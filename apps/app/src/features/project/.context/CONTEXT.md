@@ -26,10 +26,19 @@ editor. Change grid area instead; a swap animates a transform on the new
 layout, not the grid columns, which would reflow prose every frame.
 
 The main pane’s browser address leads; tabs and the side pane’s saved item for
-each kind follow it. Back and Forward may reopen a closed tab. Closing the current tab prefers its right neighbor,
-then its left, then the lane's empty page. A deleted document's address can
-stay visible without a tab record. While pointer-closing tabs, hold their width
-until the pointer leaves, so the next close button stays under it.
+each kind follow it. Browser Back and Forward follow the URL history and may reopen
+a closed tab. Editor toolbar Back and Forward (`Mod+[` / `Mod+]`) are separate: each
+project keeps one shared 50-entry document history shared by Write mode’s main pane
+and Chat mode’s side panel (see [pane placement](pane-state-machine.md)). Stepping Back
+or Forward never closes open tabs, reopens a closed document into main when needed,
+and survives swapping a document between the side panel and main; Back survives a
+reload and Forward stays in memory only. A tab's `opener` is kept strictly for `×`
+close-tab return order (and Cmd/Ctrl-click opens it in the background after earlier
+siblings from the same opener). Closing the
+current tab prefers its opener if still open, then its right neighbor, then its left,
+then the lane's empty page. A deleted document's address can stay visible without a
+tab record. While pointer-closing tabs, hold their width until the pointer leaves,
+so the next close button stays under it.
 Recents and tabs are options in the side picker, never fallbacks for an empty
 side slot.
 
@@ -43,7 +52,7 @@ section.** A sidebar pick, Show in folder, and Show more in the sidebar from a
 draft dock qualify. Opening a chat or document, following a review link,
 changing a page version, and Undo carrying an open chapter back into Draft do
 not. Main can mark or reveal its row in the tree already showing. If a saved
-source is temporarily unavailable, show Space files without forgetting it.
+source is temporarily unavailable, show Files without forgetting it.
 
 ## Routes
 

@@ -1,13 +1,5 @@
 # Stripe refund status
 
-## Start here
-
-- [holds and grants](../service.ts)
-- [ledger contract](../domain/credit-ledger.ts)
-- [plans and products](../domain/billing-config.ts)
-- [refund and webhook grants](../domain/stripe-webhook-grants.ts)
-- [Stripe boundary](../adapters/stripe/stripe-gateway.ts)
-
 Stripe advances each refund, never a whole charge list at once. Older or missing snapshots cannot erase a recorded result.
 
 ```mermaid

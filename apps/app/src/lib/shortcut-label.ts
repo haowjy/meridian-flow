@@ -16,7 +16,7 @@ const APPLE_KEYS: Readonly<Record<string, string>> = { Mod: "⌘", Alt: "⌥", S
  * the user-agent string spells it `Macintosh` — hence the case-insensitive
  * match rather than the `/Mac/` one three lanes were carrying.
  */
-function onApplePlatform(): boolean {
+export function onApplePlatform(): boolean {
   if (typeof navigator === "undefined") return false;
   const platform = (navigator as { userAgentData?: { platform?: string } }).userAgentData?.platform;
   return APPLE_PLATFORM.test(platform ?? navigator.userAgent);

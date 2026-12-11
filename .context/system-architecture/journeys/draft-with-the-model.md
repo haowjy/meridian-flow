@@ -43,7 +43,7 @@ Sees: Document writes leave a receipt. Stop can return the writer’s words to t
 
 Does: Opens Space files.
 
-Sees: Changes follows the picked Work. Under None the chat dock still reviews its own draft. “Show N more in the sidebar” selects Work, Draft and Space files together.
+Sees: Changes follows the picked Work. Under None the chat dock still reviews its own draft. Expanding more changes in the sidebar selects Work, Draft and Space files together.
 
 - Map: [draft](../draft-review.md#draft), [sidebar Changes](../draft-review-app.md#changes), [mounted Space Changes](../draft-review-app.md#attached)
 - Machines: [Draft review](../../../apps/app/src/features/draft-review/.context/state-machines.md)

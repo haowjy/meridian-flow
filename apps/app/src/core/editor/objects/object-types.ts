@@ -89,7 +89,7 @@ export function objectSurfaceKind(node: PMNode): ObjectSurfaceKind | null {
 }
 
 export function isSourceBlock(node: PMNode): boolean {
-  return node.type.spec.code === true;
+  return node.type.spec.code === true && node.type.name !== "frontmatter";
 }
 
 export function isCodeBlock(node: PMNode): boolean {

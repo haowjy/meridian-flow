@@ -21,18 +21,18 @@ scope. It doesn't hand a key inward to a layer being covered.
 
 ## Escape and backstop
 
-ProseMirror invokes `escStep` through `handleKeyDown`, Radix via
-`onEscapeKeyDown`, and the document backstop handles portals, moved focus and
-pointer-owned gestures. The backstop omits caret steps because focus is outside
-the prose. A surface declaring self-dismissal has to register its layer or it
-survives Escape. Radix content has to carry `useChromeLayer`'s `onEscapeKeyDown`,
-or one Escape closes a dialog and the non-Radix layer inside it.
+Every Escape path must go through the one chain; the document backstop skips
+caret steps because focus is outside the prose. A surface declaring
+self-dismissal has to register its layer or it survives Escape. Radix content
+has to carry `useChromeLayer`'s `onEscapeKeyDown`, or one Escape closes a
+dialog and the non-Radix layer inside it.
 
 Closing a layer removes it from the Escape dismissal traversal before calling
 `close`, so a dismissal that never lands costs one Escape rather than all of them.
 
-Suggestion retreat is keyed by a stable owner ID. A pending owner is honored
-before React registration so a first Escape can't outrun the menu.
+Suggestion dismissal is registered with the kernel so an Escape before React
+registers the popover layer still closes the menu. Escape always closes; there
+is no shared backtrack step.
 
 The backstop can't read `event.defaultPrevented` to decide whether Escape was
 handled: ProseMirror prevents key 27 while dispatching, whether or not the chain
@@ -40,21 +40,20 @@ found a step. Read the resulting kernel state instead.
 
 ## Keymap routes and collisions
 
-The native route runs only after ProseMirror declines. It prepares the model
-selection for browser default without consuming the key. Layers cannot register
-there. Prose and chrome routes overlap for collision checks. Use explicit
-scopes and predicates for fall-through; keep Undo above the kernel.
+The native route must not consume the key, and layers can't register on it.
+Prose and chrome routes overlap for collision checks. Use explicit scopes and
+predicates for fall-through; keep Undo above the kernel.
 
 ## Right-click menus
 
-The [context-claim handlers](../context-claims.ts) choose which menu owns a
-right-click. The formatting handler moves the caret to the pointer synchronously,
+The formatting handler moves the caret to the pointer synchronously,
 because Turn into reads the selection. The router is a capture-phase document
-listener because
-React node views swallow `contextmenu` before ProseMirror handlers run. Chrome
-portalled out of the editor has to spread `editorChromeAttributes(chrome)` or its
-right-clicks reach the browser.
+listener because React node views swallow `contextmenu` before ProseMirror
+handlers run. Chrome portalled out of the editor has to spread
+`editorChromeAttributes(chrome)` or its right-clicks reach the browser. A node view whose controls answer
+right-clicks themselves (the properties form) spreads `OWN_CONTEXT_MENU_ATTRIBUTES` instead: the
+router skips it, and hover stays with the prose. `editorChromeAttributes` would also hold the
+previous block's hover chrome open while the pointer is on it.
 
-A table can't hold a `NodeSelection`; a whole-table `CellSelection` is how a
-selected table is spelled, and `table` key scope goes quiet while `object` scope
-takes over.
+A whole-table `CellSelection` silences `table` key scope while `object` scope
+takes over (see [object selection](../../objects/.context/CONTEXT.md)).

@@ -7,6 +7,10 @@ import {
   type MarkdownReferenceOccurrence,
   type MarkdownSkillOccurrence,
 } from "./reference-occurrences";
+import {
+  type TranscriptLinkNavigation,
+  TranscriptLinkNavigationContext,
+} from "./TranscriptReference";
 
 const skill = (from: number, to = from + 8): MarkdownSkillOccurrence => ({
   from,
@@ -22,6 +26,12 @@ const reference = (from: number, to: number): MarkdownReferenceOccurrence => ({
   documentId: "chapter-id",
   uri: "manuscript/chapter.md",
 });
+const navigation: TranscriptLinkNavigation = {
+  follow: () => {},
+  canFollow: () => true,
+  resolution: null,
+  watch: () => () => {},
+};
 const render = (
   source: string,
   references: MarkdownReferenceOccurrence[] = [],
@@ -29,18 +39,20 @@ const render = (
 ) =>
   renderToStaticMarkup(
     <TooltipProvider>
-      <Markdown
-        breaks
-        references={references}
-        skills={skills}
-        referenceResolutions={
-          new Map([
-            ["document:chapter-id", { kind: "document", id: "chapter-id", available: false }],
-          ])
-        }
-      >
-        {source}
-      </Markdown>
+      <TranscriptLinkNavigationContext.Provider value={navigation}>
+        <Markdown
+          breaks
+          references={references}
+          skills={skills}
+          referenceResolutions={
+            new Map([
+              ["document:chapter-id", { kind: "document", id: "chapter-id", available: false }],
+            ])
+          }
+        >
+          {source}
+        </Markdown>
+      </TranscriptLinkNavigationContext.Provider>
     </TooltipProvider>,
   );
 
@@ -76,6 +88,9 @@ describe("source-authoritative transcript projection", () => {
   });
   it("preserves syntax links without granting submitted identity", () => {
     expect(render("[Chapter](/manuscript/chapter.md)")).toContain('data-link-chip="filled"');
+    expect(
+      renderToStaticMarkup(<Markdown>{"[Chapter](/manuscript/chapter.md)"}</Markdown>),
+    ).not.toContain("data-link-chip");
     expect(render("[web](https://example.com)")).toContain('target="_blank"');
   });
   it("projects exact skill tokens through escapes, entities, and user line breaks", () => {

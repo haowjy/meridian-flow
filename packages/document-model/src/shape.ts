@@ -67,6 +67,7 @@ export interface NodeRule {
   textblock: boolean;
   required: boolean;
   fillable: boolean;
+  needsParagraphAfter?(node: string): boolean;
   accepts(node: string): boolean;
   allowsMark(mark: string): boolean;
   allowsInline(node: string): boolean;

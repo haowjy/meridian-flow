@@ -1,6 +1,6 @@
 # Server: files
 
-The domains that move bytes. An import: the browser uploads the chosen files to `import` (1), which stages their bytes in `storage` (2) and uses `file-intake` to classify them and make image previews (3); a server-owned organizer then writes the whole tree into the documents group and reveals it at once (4). An export runs the other way: `export` reads the document inventory, checks the grant, reads bytes from `storage` and streams a ZIP to the browser. Publishing takes a different path: an output materializes a snapshot once, and readers read that snapshot. Back to the [server](server.md); the import as calls: [an import](flows/an-import.md).
+The domains that move bytes. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ flowchart LR
   outputs -->|"copies and streams release bytes"| storage
   conversation -->|"loads previews and extracted text"| file-intake
   conversation -->|"signs links to the original bytes"| storage
-  note1["Upload and organizing are two separate phases. When the upload finishes the server marks the import organizing and its own organizer builds the tree; the browser does not drive that half."]:::note
+  note1["The browser never drives organizing; the server finishes an import without it."]:::note
   note1 -.- import
 ```
 
@@ -38,7 +38,7 @@ flowchart LR
 
 Upload-first import of a folder or files into a project.
 
-Import IDs are permanent; reveal the whole tree at once.
+Import IDs are permanent tombstones so late replays and cross-account collisions can't recreate a past import; reveal commits the whole tree at once.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/import`
@@ -49,7 +49,7 @@ Import IDs are permanent; reveal the whole tree at once.
 
 Streams a project as a ZIP of live documents.
 
-Drafts are excluded; capture inventory before reading content. No ZIP64.
+Drafts are excluded; capture inventory before reading content. No ZIP64 (`fflate` lacks it).
 
 - Kind: domain
 - Paths: `apps/server/server/domains/export`
@@ -57,10 +57,7 @@ Drafts are excluded; capture inventory before reading content. No ZIP64.
 
 ## outputs
 
-Publishes a selected part of a Space and its mounted Spaces. Readers get the
-frozen text and copied assets by a public slug or revocable token. Web game
-saves and roleplay turns belong to per-player sessions bound to a release.
-Video bundles stream frozen bytes as a ZIP.
+Publishes immutable Space Snapshots (releases) for reading, review, play or ZIP export; see [Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md) and [Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md).
 
 - Kind: domain
 - Paths: `apps/server/server/domains/outputs`
@@ -80,7 +77,7 @@ Republishing must not move an existing player session to the new release.
 
 The shared model and billing path for roleplay turns.
 
-The player pays for model calls, not the publisher.
+The player pays for model calls, not the publisher, so a published game can't drain its writer's credit ([Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md#roleplay-is-not-a-chat)).
 
 - Kind: context
 - See: [models](system.md#models)
@@ -89,7 +86,7 @@ The player pays for model calls, not the publisher.
 
 Classifies uploaded files, makes image previews and extracts text from PDFs and EPUBs.
 
-Build `sharp` on the target platform.
+Build `sharp` on the target platform because it ships per-OS/arch native `.node` and libvips binaries.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/file-intake`

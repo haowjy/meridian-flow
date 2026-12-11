@@ -1,10 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseToolAddress } from "@meridian/contracts/address";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
-import { ChevronLeft, FilePlus2, FileText, Folder, Image } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { ChevronLeft, FilePlus2, FileText, Folder, Image, StickyNote } from "lucide-react";
+import { useMemo, useSyncExternalStore } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { EntryName } from "@/components/ui/entry-name";
@@ -16,8 +15,8 @@ import {
   type ReferenceRow,
 } from "@/core/completion";
 import { getAtReferenceMenu } from "@/core/editor/extensions/at-reference";
-import { documentLocation, schemeLabel } from "@/features/project/context/context-schemes";
 import { SuggestionMenu } from "../../chrome";
+import { FullLocation, locationDepths, locationLabel, rowFolders } from "./reference-location";
 
 const NO_SUBSCRIPTION = () => () => {};
 const closed = () => closedSuggestionMenu<ReferenceMenuRow, ReferenceBrowserMeta>();
@@ -49,10 +48,18 @@ export function ReferenceSuggestionMenu({
     () => menu?.snapshot() ?? closed(),
     closed,
   );
-  const containerLabel =
-    snapshot.meta?.containerLabel ??
-    (snapshot.meta?.containerScheme ? schemeLabel(snapshot.meta.containerScheme) : null);
+  const containerLabel = snapshot.meta?.containerLabel ?? null;
   const query = snapshot.query.trim();
+  // Inside an open folder every row is in it; naming it again on each row says nothing.
+  const browsing = snapshot.meta?.inFolder ?? false;
+  const locations = useMemo(
+    () => snapshot.items.map((row) => (browsing ? [] : rowFolders(row))),
+    [snapshot.items, browsing],
+  );
+  const depths = useMemo(
+    () => locationDepths(snapshot.items, locations),
+    [snapshot.items, locations],
+  );
   if (!menu) return null;
   return (
     <SuggestionMenu
@@ -68,14 +75,14 @@ export function ReferenceSuggestionMenu({
       onDismiss={menu.dismiss}
       className="max-w-96"
       header={
-        snapshot.meta?.canBacktrack ? (
+        snapshot.meta?.onBack ? (
           <Button
             type="button"
             variant="ghost"
             size="sm"
             className="w-full justify-start"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={() => menu.backtrack()}
+            onClick={snapshot.meta.onBack}
           >
             <ChevronLeft aria-hidden />
             <Trans>Back</Trans>
@@ -102,7 +109,11 @@ export function ReferenceSuggestionMenu({
       rows={snapshot.items.map((row, index) => ({
         key: row.rowId,
         note:
-          row.kind === "link-ahead" || row.kind === "folder-mention" ? undefined : rowLocation(row),
+          index === snapshot.activeIndex && locations[index].length > 1 ? (
+            <FullLocation folders={locations[index]} />
+          ) : (
+            locationLabel(locations[index], depths[index])
+          ),
         opens: row.kind !== "link-ahead" && row.kind !== "folder-mention" && row.kind !== "file",
         before:
           row.kind === "link-ahead" && index > 0 ? (
@@ -122,9 +133,18 @@ export function ReferenceSuggestionMenu({
           ) : (
             <>
               <ReferenceIcon row={row} />
-              <span className="min-w-0 truncate">
-                <EntryName name={row.label} suffix={row.suffix} truncate />
-              </span>
+              {row.kind === "file" && row.alias ? (
+                <span className="flex min-w-0 items-baseline gap-1.5">
+                  <span className="min-w-0 shrink truncate">{row.alias}</span>
+                  <span className="min-w-0 max-w-[50%] shrink-0 text-muted-foreground">
+                    <EntryName name={row.label} suffix={row.suffix} truncate />
+                  </span>
+                </span>
+              ) : (
+                <span className="min-w-0 truncate">
+                  <EntryName name={row.label} suffix={row.suffix} truncate />
+                </span>
+              )}
             </>
           ),
       }))}
@@ -132,15 +152,15 @@ export function ReferenceSuggestionMenu({
   );
 }
 
-function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): string {
-  if (row.kind !== "file") return row.location;
-  const parsed = parseToolAddress(row.action.reference.uri);
-  const location = parsed && sourcePathOf(parsed);
-  return location ? documentLocation(location.scheme, row.location) : row.location;
-}
-
 function ReferenceIcon({ row }: { row: Exclude<ReferenceRow, { kind: "folder-mention" }> }) {
-  if (row.kind === "file")
-    return row.fileKind === "asset" ? <Image aria-hidden /> : <FileText aria-hidden />;
+  if (row.kind === "file") {
+    if (row.fileKind === "asset") return <Image aria-hidden />;
+    const path = parseToolAddress(row.action.reference.uri)?.path ?? "";
+    return classifyDocumentKind(path) === "note" ? (
+      <StickyNote aria-hidden />
+    ) : (
+      <FileText aria-hidden />
+    );
+  }
   return <Folder aria-hidden />;
 }

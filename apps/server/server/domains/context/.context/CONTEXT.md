@@ -2,14 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [context operations](../adapters/context-fs/context-fs.ts)
-- [copy traversal](../adapters/context-fs/copy-tree.ts)
-- [tree writes](../adapters/context-fs/tree-writes.ts)
-- [link scope](../adapters/document-link-scope.ts)
-- [import visibility](../adapters/drizzle-import-reveal.ts)
-
 ContextFS reads and writes content behind mount addresses. File policy decides who can read or
 edit and where a model write lands. An address identifies a node, not a grant.
 
@@ -27,8 +19,9 @@ can read it as a hand-made dependency.
 - `/` is the Space root; `.meridian/` also contains virtual mounts. Work and chat handles name
   owners; labels are not identifiers. A chat handle names its lineage's Scratch but only that
   chat's uploads. Bare Scratch follows `scratchOwnerFor`; the locked No Work row never owns it.
-  A handoff starts a new lineage. Writers can take notes out of a lineage but cannot create
-  or move files into it.
+  A handoff starts a new lineage. Writers can take notes out of a lineage but
+  cannot create or move files into it, because lineage Scratch holds the AI's
+  working notes ([Scratch](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/scratch.md#lifecycle)).
 - `~/spaces/me/` is relative to the authenticated viewer and has no mount row. Home's list
   is separate from the Personal Space. Explicit mount aliases use the mount node's Live
   segment; `me` is reserved. Read-only attachments show Live; editable ones may show a
@@ -59,6 +52,10 @@ authority. See the [file policy](../../file-policy/.context/CONTEXT.md) and
 [content lifecycle](state-machines.md) for access and Trash.
 
 ## Grep
+
+Prose search includes `.context/` notes unless another dot folder contains them.
+It skips comments and all other dot entries. That filter is not an access rule
+for mounts or archive export.
 
 Check readability before matching or counting. Use collab's stored text only when it matches
 the reader's view; ContextFS does not read block tables. Match lengths and anchor offsets refer
@@ -98,6 +95,10 @@ tree node or Trash entry.
   The whole identity map exists before binding, so links inside the copied set (including
   settled ahead refs) point to copies; outside links keep their targets. A drafted source
   spells links in its draft tree, even where it reads unmodified Live text.
+- Copy expands the source cut to living comments owned by the chosen chapters. The chapter
+  and its comments share the identity map; each cloned comment names the cloned chapter as
+  its owner but inherits no author-delete grant. Extract uses the same copy and records the
+  cloned comments among the source documents' successors. Freeform notes follow ordinary Copy.
 - A stored command outcome prevents a replay from creating more copies. Only keep staged
   objects named by a committed write; rollback releases them, but a process crash can
   leave an orphan. Copy's Undo deletes the new identities through ordinary tree deletion.
@@ -134,8 +135,7 @@ the chain. Cross-Space links spell through a readable mount or as an `unmounted:
 which is not a Context address. A denied reader gets no target location. Lineage ownership
 does not select a viewing draft, so never use its root chat as a substitute for the reader.
 
-The address endpoint resolves Live paths for `./mf`; the browser resolves Live and review
-addresses from its replay. Neither path grants access.
+Resolving an address grants no access.
 
 ## Import reveal
 

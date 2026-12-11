@@ -9,6 +9,7 @@ import {
 } from "@meridian/contracts";
 import type { PMNode } from "@meridian/markup";
 import { occurrenceIdentity, walkLinkOccurrences } from "@meridian/markup/links";
+import { Fragment } from "prosemirror-model";
 
 export interface CopiedDocument {
   documentId: string;
@@ -81,7 +82,32 @@ export function remapCopiedBlocks(input: {
   const attrs = occurrences.map((occurrence) =>
     remappedAttrs(occurrence, input.map, input.sourceHolderUri, input.aheadSettlements),
   );
-  return rebuildOccurrences(input.blocks, occurrences, attrs);
+  const rebuilt = rebuildOccurrences(input.blocks, occurrences, attrs);
+  return rebuilt.map((block) => remapCommentMarks(block, input.map.documents));
+}
+
+function remapCommentMarks(node: PMNode, documents: ReadonlyMap<string, CopiedDocument>): PMNode {
+  let marksChanged = false;
+  const nextMarks = node.marks.map((mark) => {
+    if (mark.type.name !== "comment" || typeof mark.attrs.id !== "string") return mark;
+    const copied = documents.get(mark.attrs.id);
+    if (!copied || copied.documentId === mark.attrs.id) return mark;
+    marksChanged = true;
+    return mark.type.create({ ...mark.attrs, id: copied.documentId });
+  });
+  if (node.isText || node.childCount === 0) {
+    return marksChanged ? node.mark(nextMarks) : node;
+  }
+  let childrenChanged = false;
+  const children: PMNode[] = [];
+  node.forEach((child) => {
+    const next = remapCommentMarks(child, documents);
+    if (next !== child) childrenChanged = true;
+    children.push(next);
+  });
+  let updated = childrenChanged ? node.copy(Fragment.from(children)) : node;
+  if (marksChanged) updated = updated.mark(nextMarks);
+  return updated;
 }
 
 function remappedAttrs(

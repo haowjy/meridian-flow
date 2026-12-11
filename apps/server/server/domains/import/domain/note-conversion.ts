@@ -1,9 +1,7 @@
-import type { StoredDocumentProperties } from "@meridian/contracts";
 import { formatMarkdownLink, mdxCodec } from "@meridian/markup";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import { scanWikilinks, storedName } from "@meridian/markup/wikilinks";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
-import { readFrontmatter } from "../../context/index.js";
 import {
   decodedDestination,
   type ImportLinkCandidate,
@@ -18,8 +16,6 @@ interface Destination {
   fragment: string;
 }
 export interface ConvertedNote {
-  properties: StoredDocumentProperties | null;
-  aliases: string[];
   template: string;
   targets: Map<number, string>;
   destinations: Map<number, Destination>;
@@ -34,14 +30,7 @@ export function convertNote(
   },
 ): ConvertedNote {
   const scan = scanWikilinks(text);
-  const frontmatter = scan.findings.find((finding) => finding.kind === "frontmatter");
-  const properties: StoredDocumentProperties | null = frontmatter
-    ? { format: "yaml", text: frontmatter.text }
-    : null;
-  const parsed = frontmatter ? readFrontmatter(frontmatter.text) : null;
-  const edits: { from: number; to: number; text: string }[] = frontmatter
-    ? [{ from: 0, to: frontmatter.to, text: "" }]
-    : [];
+  const edits: { from: number; to: number; text: string }[] = [];
   let nonce = "mfimport";
   while (scan.source.includes(nonce)) nonce += "x";
   const written: Destination[] = [];
@@ -110,8 +99,6 @@ export function convertNote(
     if (entry.targetId) targets.set(index, entry.targetId);
   });
   return {
-    properties,
-    aliases: parsed?.readable ? parsed.aliases : [],
     template,
     targets,
     destinations,

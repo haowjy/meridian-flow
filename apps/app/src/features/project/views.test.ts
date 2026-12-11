@@ -12,7 +12,6 @@ const file: TreeFile = {
   path: "/notes/routed.md",
   uri: ".meridian/scratch/project/work/notes/routed.md",
   provisionalName: false,
-  hasProperties: false,
   editable: true,
   filetype: "markdown",
   schemaType: "document",

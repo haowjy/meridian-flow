@@ -2,8 +2,6 @@ export const projectQueryKeys = {
   all: ["projects"] as const,
   list: ["projects", "list"] as const,
   detail: (projectId: string) => ["projects", "detail", projectId] as const,
-  documentProperties: (projectId: string, documentId: string) =>
-    ["projects", projectId, "documents", documentId, "properties"] as const,
   trash: (projectId: string) => ["projects", projectId, "trash"] as const,
   trashedDocument: (projectId: string, documentId: string) =>
     [...projectQueryKeys.trash(projectId), documentId] as const,
@@ -39,6 +37,10 @@ export const projectQueryKeys = {
     ["projects", projectId, "outputs", outputId, "tokens"] as const,
   outputComments: (projectId: string, outputId: string) =>
     ["projects", projectId, "outputs", outputId, "comments"] as const,
+  comments: (projectId: string) => ["projects", projectId, "comments"] as const,
+  documentComments: (projectId: string, documentId: string, draftId: string | null) =>
+    [...projectQueryKeys.comments(projectId), "document", documentId, draftId ?? "live"] as const,
+  properties: (projectId: string) => ["projects", projectId, "properties"] as const,
 };
 
 export function projectIdOfQueryKey(queryKey: readonly unknown[]): string | null {

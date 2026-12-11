@@ -21,6 +21,7 @@ import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
   DocumentStatePortal,
   DocumentStateSlotProvider,
+  DocumentToolbarLeadingPortal,
 } from "@/features/editor/document-state-slot";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { PassageNotice } from "@/features/editor/PassageNotice";
@@ -29,6 +30,7 @@ import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
+import { SideHistoryButtons, TabHistoryButtons } from "../shell/TabHistoryButtons";
 import { pageSheetClass } from "../shell/tab-chip";
 import type { MainDocument } from "../views";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
@@ -176,6 +178,7 @@ function DesktopDocumentFrame({
                 document={document}
                 mounted={mounted}
                 place={place}
+                onScreen={onScreen}
                 editorWorkId={editorWorkId}
               />
               {document.kind === "viewer" ? (
@@ -237,12 +240,14 @@ function DesktopDocumentChrome({
   document,
   mounted,
   place,
+  onScreen,
   editorWorkId,
 }: {
   projectId: string;
   document: OpenDocument;
   mounted: SpaceMountSummary | null;
   place: DocumentPlace;
+  onScreen: boolean;
   editorWorkId: string | null;
 }) {
   const freeze = useEndedWork(projectId, document);
@@ -267,6 +272,15 @@ function DesktopDocumentChrome({
   };
   return (
     <>
+      {place === "main" && openRoute ? (
+        <DocumentToolbarLeadingPortal>
+          <TabHistoryButtons projectId={projectId} open={openRoute} active={onScreen} />
+        </DocumentToolbarLeadingPortal>
+      ) : place === "side" ? (
+        <DocumentToolbarLeadingPortal>
+          <SideHistoryButtons projectId={projectId} active={onScreen} />
+        </DocumentToolbarLeadingPortal>
+      ) : null}
       <DocumentIdentityBar
         key={document.documentId}
         projectId={projectId}

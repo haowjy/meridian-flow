@@ -1,17 +1,18 @@
-import { parseToolAddress } from "@meridian/contracts/address";
-import {
-  classifyFiletype,
-  readSegment,
-  sourceAddress,
-  splitExtension,
-} from "@meridian/contracts/protocol";
+import { t } from "@lingui/core/macro";
+import { parseToolAddress, UNFILED_ROOT } from "@meridian/contracts/address";
+import { sourceAddress, type TreeListRef } from "@meridian/contracts/protocol";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { treeFileFromChatUpload } from "@/client/project-shell/open-document-from-file";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
 import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
 import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjectTree";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
+import { useSpaceProperties } from "@/client/query/useSpaceProperties";
 import { useWorks } from "@/client/query/useWorks";
+import { readAccountRecents } from "@/client/recents";
 import {
   type ReferenceSourceView,
   type ReferenceWork,
@@ -21,16 +22,26 @@ import {
 } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import type { TreeFile } from "@/core/project-tree/tree-view";
-import { schemeLabel } from "@/lib/context-area";
+import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 
-export function useReferenceBrowserCatalog(
-  projectId: string | null | undefined,
-  workId: string | null | undefined,
-  label: string,
-  rootThreadId?: string | null,
-  chatThreadId?: string | null,
-): ReferenceBrowserCatalog | null {
+export function useReferenceBrowserCatalog({
+  projectId,
+  workId,
+  label,
+  rootThreadId,
+  chatThreadId,
+  documentId,
+}: {
+  projectId: string | null | undefined;
+  workId: string | null | undefined;
+  label: string;
+  rootThreadId?: string | null;
+  chatThreadId?: string | null;
+  /** The document being edited, left out of the recent documents `@` leads with. */
+  documentId?: string | null;
+}): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
+  const queryClient = useQueryClient();
   const projectPending = useIsProjectPendingCreation(projectId);
   const scratchList = useMemo(
     () => scratchListOf({ workId, rootThreadId }),
@@ -45,10 +56,14 @@ export function useReferenceBrowserCatalog(
     () => new Map<string, string>(works?.map((work) => [work.id, nameOf(work)])),
     [works, nameOf],
   );
+  const properties = useSpaceProperties(projectId);
+  const aliases = useMemo(() => new Map(properties.aliases), [properties.aliases]);
 
   const warmSources = useMemo(
     () => [
-      ...trees.sources.filter(({ scheme }) => scheme !== "scratch").map(({ id }) => id),
+      ...trees.sources
+        .filter(({ scheme }) => scheme !== "scratch" && scheme !== "home")
+        .map(({ id }) => id),
       ...(scratchList ? [treeRootId(scratchList)] : []),
       ...(flat ? [flat.source.id] : []),
     ],
@@ -67,12 +82,21 @@ export function useReferenceBrowserCatalog(
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works });
+  const latest = useRef({
+    trees,
+    workNames,
+    warmSources,
+    workRows,
+    flat,
+    works,
+    aliases,
+    documentId,
+  });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows, flat, works };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works, aliases, documentId };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works]);
+  }, [trees, workNames, warmSources, workRows, flat, works, aliases, documentId]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -125,9 +149,32 @@ export function useReferenceBrowserCatalog(
         }
         return null;
       },
+      isReferenceMissing: ({ id, authority }) => {
+        const { trees: current, flat: uploads } = latest.current;
+        if (authority.kind === "chat") {
+          if (!uploads || uploads.source.id !== authority.chatId) return false;
+          return !uploads.tree.entry(id);
+        }
+        const list: TreeListRef | null =
+          authority.kind === "project"
+            ? { kind: "project", projectId: authority.projectId }
+            : authority.kind === "user"
+              ? { kind: "account", userId: authority.userId }
+              : authority.kind === "work"
+                ? { kind: "work-scratch", workId: authority.workId }
+                : authority.kind === "lineage"
+                  ? { kind: "lineage-scratch", rootThreadId: authority.rootThreadId }
+                  : null;
+        if (!list) return false;
+        const sourceId = treeRootId(list);
+        if (!current.isSourceComplete(sourceId)) return false;
+        return !current.tree(sourceId)?.findDocument(id);
+      },
       openContext: () => ({
         warmSources: latest.current.warmSources,
         works: latest.current.workRows,
+        unfiledLabel: areaOf("space", UNFILED_ROOT).area,
+        areaMarker: t`area`,
       }),
       port: {
         subscribe: (listener) => {
@@ -141,9 +188,21 @@ export function useReferenceBrowserCatalog(
               ? "ready"
               : "loading",
         read,
+        aliases: () => latest.current.aliases,
+        // Read when the menu ranks, so a recents change doesn't re-render every picker host.
+        recent: () =>
+          readAccountRecents(projectId)
+            .filter((item) => item.documentId !== latest.current.documentId)
+            .map((item) => item.documentId),
+        // Only a copy older than the query's staleTime refetches, so typing doesn't flood the server.
+        refreshAliases: () =>
+          void queryClient.refetchQueries({
+            queryKey: projectQueryKeys.properties(projectId),
+            stale: true,
+          }),
       },
     };
-  }, [accountId, label, projectId, projectPending]);
+  }, [accountId, label, projectId, projectPending, queryClient]);
 }
 
 function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null {
@@ -160,36 +219,8 @@ function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null 
       .normalized,
   };
   const files = uploads.flatMap((row): TreeFile[] => {
-    const address = parseToolAddress(row.uri);
-    if (!address) return [];
-    const { suffix, name } = readSegment(address.path);
-    const type = classifyFiletype(row.fileType);
-    const base = {
-      kind: "file" as const,
-      entryId: row.documentId,
-      documentId: row.documentId,
-      parentId: chatId,
-      name,
-      suffix,
-      extension:
-        type.kind === "tracked" && type.schemaType === "document"
-          ? ""
-          : splitExtension(name).extension,
-      path: address.path,
-      uri: row.uri,
-      provisionalName: false,
-      hasProperties: false,
-    };
-    return [
-      type.kind === "tracked"
-        ? { ...base, editable: true, filetype: row.fileType, schemaType: type.schemaType }
-        : {
-            ...base,
-            editable: false,
-            disposition: type.kind === "custom" ? "custom" : "binary",
-            fileType: type.kind === "unknown" ? "binary" : type.fileType,
-          },
-    ];
+    const file = treeFileFromChatUpload(row, chatId);
+    return file ? [file] : [];
   });
   const byId = new Map(files.map((row) => [row.entryId, row]));
   return {

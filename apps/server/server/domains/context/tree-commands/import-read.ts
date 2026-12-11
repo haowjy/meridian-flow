@@ -1,11 +1,15 @@
 import { importAreaPath } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
+import type { DocumentId } from "@meridian/contracts/runtime";
+import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
+import { aliasesFromProperties, frontmatterProperties } from "@meridian/markup/frontmatter";
 import { and, eq, isNull } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
+import type { CollabDomain } from "../../collab/index.js";
 import {
   createTreeReader,
   LIVE_TREE,
@@ -16,7 +20,13 @@ import {
 } from "../../tree/index.js";
 import type { ContextImportRead } from "../ports/context-import-read.js";
 
-export function createDrizzleContextImportRead(db: Database, projectId: string): ContextImportRead {
+export type ImportReadDocuments = Pick<CollabDomain, "readStoredProperties" | "readMarkdownRoom">;
+
+export function createDrizzleContextImportRead(
+  db: Database,
+  projectId: string,
+  documents: ImportReadDocuments,
+): ContextImportRead {
   const tree = createTreeReader(db);
   return {
     async destinations(input) {
@@ -68,38 +78,58 @@ export function createDrizzleContextImportRead(db: Database, projectId: string):
         }),
       );
     },
-    linkCandidates: () =>
-      runInRootDrizzleReadSnapshot(db, async () => {
+    async linkCandidates() {
+      const snapshot = await runInRootDrizzleReadSnapshot(db, async () => {
         const listId = await listIdOf(db, { kind: "project", projectId });
-        if (!listId) return [];
+        if (!listId) return null;
         const vd = visibleDocuments(LIVE_TREE);
         const rows = await currentDrizzleDb(db)
           .select({
             id: vd.id,
             filetype: vd.fileType,
-            metadata: vd.metadata,
+            storageUrl: vd.storageUrl,
           })
           .from(vd)
           .where(eq(vd.listId, listId));
-        const addresses = new Map(
-          (
-            await loadDocumentAddresses(currentDrizzleDb(db), { ids: rows.map((row) => row.id) })
-          ).map((address) => [address.documentId, address]),
+        const markdownIds = rows
+          .filter((row) => row.filetype === "markdown" && row.storageUrl === null)
+          .map((row) => row.id as DocumentId);
+        const [addressList, storedProperties] = await Promise.all([
+          loadDocumentAddresses(currentDrizzleDb(db), { ids: rows.map((row) => row.id) }),
+          documents.readStoredProperties(markdownIds),
+        ]);
+        const addresses = new Map(addressList.map((address) => [address.documentId, address]));
+        return { rows, markdownIds, addresses, storedProperties };
+      });
+      if (!snapshot) return [];
+      const properties = new Map<DocumentId, Record<string, JsonValue> | null>(
+        snapshot.storedProperties,
+      );
+      const staleIds = snapshot.markdownIds.filter((id) => !properties.has(id));
+      for (let offset = 0; offset < staleIds.length; offset += 8) {
+        const entries = await Promise.all(
+          staleIds.slice(offset, offset + 8).map(async (id) => {
+            const props = await documents.readMarkdownRoom(
+              { kind: "live", documentId: id },
+              (doc) => Promise.resolve(frontmatterProperties(doc.project()[0]?.node)),
+            );
+            return [id, props] as const;
+          }),
         );
-        return rows.map((row) => {
-          const address = addresses.get(row.id);
-          if (!address || address.deleted)
-            throw new Error(`Live import candidate disappeared: ${row.id}`);
-          return {
-            id: row.id,
-            uri: address.uri,
-            path: address.path,
-            aliases: Array.isArray(row.metadata.aliases)
-              ? row.metadata.aliases.filter((alias): alias is string => typeof alias === "string")
-              : [],
-            filetype: row.filetype,
-          };
-        });
-      }),
+        for (const [id, props] of entries) properties.set(id, props);
+      }
+      return snapshot.rows.map((row) => {
+        const address = snapshot.addresses.get(row.id);
+        if (!address || address.deleted)
+          throw new Error(`Live import candidate disappeared: ${row.id}`);
+        return {
+          id: row.id,
+          uri: address.uri,
+          path: address.path,
+          aliases: aliasesFromProperties(properties.get(row.id as DocumentId)),
+          filetype: row.filetype,
+        };
+      });
+    },
   };
 }

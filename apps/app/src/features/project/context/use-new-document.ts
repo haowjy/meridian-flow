@@ -1,3 +1,4 @@
+import { UNFILED_ROOT } from "@meridian/contracts/address";
 import { newId } from "@meridian/project-tree";
 import { useCallback } from "react";
 import { useProjectTreeView } from "@/client/query/useProjectTree";
@@ -26,7 +27,7 @@ export function useNewDocument(
   const { tree } = useProjectTreeView(projectId, "space", { version });
   const create = useCallback(async () => {
     if (!opener || !tree) return;
-    const unfiledId = makeFolders(tree, actions, ".meridian/unfiled");
+    const unfiledId = makeFolders(tree, actions, UNFILED_ROOT);
     const isCurrent = captureNavigation?.();
     const documentId = newId();
     const made = actions.create({

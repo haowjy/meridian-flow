@@ -38,7 +38,7 @@ sequenceDiagram
 8. Use the shared [file-intake](../server-files.md#file-intake) rules.
 9. Bind links against the planned IDs, before placement exists.
 10. Seed text in [collab](../server-documents.md#collab) while no placement makes it reachable.
-11. Reveal placement, register waiting links and mark done together so the writer cannot see a partial tree.
+11. Commit placement, waiting links and completion in one transaction so the writer never sees a partial tree ([import](../server-files.md#import)).
 12. Keep polling until a terminal result.
 
 State machines: [import (server)](../../../apps/server/server/domains/import/.context/state-machines.md), [import (app)](../../../apps/app/src/features/import/.context/state-machines.md), [context uploads](../../../apps/server/server/domains/context/uploads/.context/state-machines.md).

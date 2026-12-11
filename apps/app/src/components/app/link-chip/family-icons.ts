@@ -48,6 +48,17 @@ const FOLDER: IconNode = [
   ],
 ];
 
+const STICKY_NOTE: IconNode = [
+  [
+    "path",
+    {
+      d: "M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z",
+      key: "1dfntj",
+    },
+  ],
+  ["path", { d: "M15 3v5a1 1 0 0 0 1 1h5", key: "6s6qgf" }],
+];
+
 const FAMILY_ICON_NODES: Record<LinkChipIcon, { name: string; node: IconNode }> = {
   space: { name: "Folder", node: FOLDER },
   home: { name: "User", node: USER },
@@ -55,6 +66,7 @@ const FAMILY_ICON_NODES: Record<LinkChipIcon, { name: string; node: IconNode }> 
   uploads: { name: "Upload", node: UPLOAD },
   file: { name: "File", node: FILE },
   folder: { name: "Folder", node: FOLDER },
+  note: { name: "StickyNote", node: STICKY_NOTE },
 };
 
 const components = new Map<IconNode, LucideIcon>();

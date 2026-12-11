@@ -40,6 +40,10 @@ export function useProjectWake(projectId: string): void {
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatUploads(projectId) });
       bumpLinkResolutionEpoch(projectId);
     };
+    const refreshComments = singleFlight(async () => {
+      if (active)
+        await queryClient.invalidateQueries({ queryKey: projectQueryKeys.comments(projectId) });
+    });
     const unsubscribe = transport.subscribeCatalog(projectId, (hint) => {
       if (hint.type === "project-chats-hint") {
         refreshChats();
@@ -53,6 +57,7 @@ export function useProjectWake(projectId: string): void {
         if (hint.recheckTabs) {
           refreshDrafts(undefined);
           refreshSources();
+          refreshComments();
           refreshAgents();
           void invalidateMcpConnections(queryClient, accountId);
         }
@@ -60,6 +65,8 @@ export function useProjectWake(projectId: string): void {
         refreshDrafts(hint.draft);
       } else if (hint.type === "chat-uploads-hint") {
         refreshSources();
+      } else if (hint.type === "comments-hint") {
+        refreshComments();
       } else if (hint.type === "agent-files-hint") {
         refreshAgents();
       } else if (hint.type === "mcp-connections-hint") {
