@@ -3,7 +3,6 @@ import type { Block } from "@meridian/contracts/protocol";
 import { compareSeq, parseSeq, type Turn, type TurnStatus } from "@meridian/contracts/protocol";
 import type { RunState, ThreadAsk, ThreadUsage } from "@meridian/contracts/threads";
 import { type ChatAsks, EMPTY_CHAT_ASKS, receiveAsks } from "../asks/asks";
-import { unheldWriterMessages } from "../run-state/fold-messages";
 import {
   INITIAL_RUN_STATE_SLICE,
   type RunStateAction,
@@ -246,25 +245,7 @@ export function prependOlderTurns(synced: SyncedThread, page: OlderHistoryPage):
 }
 
 export function missing(synced: SyncedThread): boolean {
-  if (dividersAwaitingAnchorIn(synced).length > 0) return true;
-  const { record } = synced.runState.view;
-  if (!record) return false;
-  const held = new Set(synced.turns.map((turn) => turn.id));
-  if (unheldWriterMessages(record, (id) => held.has(id)).length > 0) return true;
-  // A cancelled autocompaction or settled handoff brief emits no RUN_FINISHED, so when
-  // execution is idle while a non-optimistic turn is still pending/streaming, refresh to settle it.
-  if (
-    record.execution === null &&
-    synced.turns.some(
-      (turn) =>
-        !isOptimisticTurnId(turn.id) &&
-        turn.role !== "user" &&
-        (turn.status === "pending" || turn.status === "streaming"),
-    )
-  ) {
-    return true;
-  }
-  return false;
+  return dividersAwaitingAnchorIn(synced).length > 0;
 }
 
 export function acceptDurableBlockSeq(synced: SyncedThread, seq: string): SyncedThread | null {
@@ -295,7 +276,7 @@ export function appendLocalUserTurn(synced: SyncedThread, turn: Turn): SyncedThr
   return { ...synced, turns: [...synced.turns, turn] };
 }
 
-export function receiveUserTurn(synced: SyncedThread, turn: Turn): SyncedThread {
+export function receiveTurn(synced: SyncedThread, turn: Turn): SyncedThread {
   if (synced.tombstones.has(turn.id)) return synced;
   const index = synced.turns.findIndex((existing) => existing.id === turn.id);
   if (index < 0) return { ...synced, turns: [...synced.turns, turn] };

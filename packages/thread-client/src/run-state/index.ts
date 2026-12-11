@@ -13,7 +13,6 @@ export {
   sendNowRequest,
   stopRequest,
   stopStatus,
-  unheldWriterMessages,
   usageBlockedMessages,
   waitingWriterMessages,
   writerMessages,

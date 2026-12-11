@@ -325,26 +325,41 @@ describe("when the sync asks for a read", () => {
       cacheResets: 1,
     });
 
-    // A foreign waiting message not in local turns triggers a refresh even if its inbox item
-    // drains before the debounce window elapses.
-    const waiting = [
-      {
-        id: "foreign-1",
-        intent: "message",
-        seq: 1,
-        provenance: { kind: "writer", actorId: "u1" },
-        deliveryState: "waiting",
-        summary: "M2",
-        enqueuedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ];
-    h.emit(record("2500", "e2", waiting), "2500");
-    h.emit(record("2501", "e2", []), "2501");
+    // Foreign user turns and system/compaction turns arrive on the stream with no snapshot refetch.
+    const foreignTurn: Turn = {
+      id: "foreign-1",
+      threadId: THREAD,
+      prevTurnId: null,
+      position: 2,
+      role: "user",
+      origin: "writer",
+      status: "complete",
+      writeMode: null,
+      executionId: null,
+      reservedForUserTurnIds: [],
+      delivery: null,
+      forgottenBy: null,
+      promptBakeId: null,
+      finishReason: null,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalCostUsd: "0",
+      responseCount: 0,
+      usage: null,
+      error: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      completedAt: "2026-01-01T00:00:00.000Z",
+      blocks: [],
+      siblingIds: [],
+      responses: [],
+    };
+    h.emit(custom("meridian.turn.created", { turn: foreignTurn }), "2500");
     await settle();
-    expect(h.requests).toEqual(["fresh"]);
+    expect(h.requests).toEqual([]);
+    expect(h.turn("foreign-1")?.role).toBe("user");
   });
 
-  it("settles a stopped autocompaction from the record its lease release sends", async () => {
+  it("settles a stopped autocompaction directly from RUN_FINISHED with no snapshot refetch", async () => {
     vi.useFakeTimers();
     const compaction = (status: string) =>
       ({
@@ -365,10 +380,18 @@ describe("when the sync asks for a read", () => {
       } as RunState),
     );
     expect(h.turn("c")?.status).toBe("pending");
-    h.emit(record("2000", null), "2000");
+    h.emit(
+      {
+        type: EventType.RUN_FINISHED,
+        threadId: THREAD,
+        runId: "c",
+        result: { stopReason: "user_cancelled", turnStatus: "cancelled" },
+      },
+      "2000",
+    );
+    h.emit(record("2001", null), "2001");
     await vi.advanceTimersByTimeAsync(300);
-    expect(h.requests).toEqual(["fresh"]);
-    h.sync.receive(read([compaction("cancelled")], "2000", { ...IDLE, version: "2000" }));
+    expect(h.requests).toEqual([]);
     expect(h.turn("c")?.status).toBe("cancelled");
   });
 });
