@@ -204,15 +204,11 @@ export class ImportCoordinator {
     const focus = () => {
       void this.refresh();
     };
-    const offline = () => {
-      this.disconnected = true;
-    };
     const online = () => {
       this.disconnected = true;
       void this.refresh();
     };
     window.addEventListener("focus", focus);
-    window.addEventListener("offline", offline);
     window.addEventListener("online", online);
     void this.refresh();
     return () => {
@@ -221,7 +217,6 @@ export class ImportCoordinator {
       this.channel?.close();
       this.channel = undefined;
       window.removeEventListener("focus", focus);
-      window.removeEventListener("offline", offline);
       window.removeEventListener("online", online);
       for (const record of this.records.values()) this.retire(record);
       this.records.clear();
