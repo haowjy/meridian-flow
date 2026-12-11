@@ -10,9 +10,11 @@ import {
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { entryDragOf } from "@/features/project/context/entry-drag/drag-session";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
-import type { ComposerHandle, DroppedEntry } from "./composer";
+import type { ComposerHandle, DroppedEntry, DroppedEntrySummary } from "./composer";
 
-export type ChatPaneDropKind = "files" | "entries";
+export type ChatPaneDropIntent =
+  | { kind: "files" }
+  | { kind: "entries"; summary: DroppedEntrySummary };
 
 export type ChatPaneDropProps = {
   onDragEnter: (event: DragEvent) => void;
@@ -22,9 +24,21 @@ export type ChatPaneDropProps = {
 };
 
 export type ChatPaneDropState = {
-  kind: ChatPaneDropKind | null;
+  intent: ChatPaneDropIntent | null;
   dropProps: ChatPaneDropProps;
 };
+
+function sameIntent(a: ChatPaneDropIntent | null, b: ChatPaneDropIntent | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === "files" && b.kind === "files") return true;
+  return (
+    a.kind === "entries" &&
+    b.kind === "entries" &&
+    a.summary.kind === b.summary.kind &&
+    a.summary.count === b.summary.count
+  );
+}
 
 // DataTransfer is emptied after the drop handler returns; read it synchronously
 function droppedEntries(transfer: DataTransfer): DroppedEntry[] {
@@ -59,14 +73,14 @@ export function useChatPaneDrop({
 }): ChatPaneDropState {
   const phone = usePhoneShell();
   const active = enabled && phone === false;
-  const [kind, setKind] = useState<ChatPaneDropKind | null>(null);
-  const kindRef = useRef<ChatPaneDropKind | null>(null);
-  kindRef.current = kind;
+  const [intent, setIntent] = useState<ChatPaneDropIntent | null>(null);
+  const intentRef = useRef<ChatPaneDropIntent | null>(null);
+  intentRef.current = intent;
   const latest = useRef({ active, composerRef });
   latest.current = { active, composerRef };
 
   const end = useCallback(() => {
-    setKind(null);
+    setIntent((current) => (current === null ? current : null));
   }, []);
 
   useEffect(() => {
@@ -75,7 +89,7 @@ export function useChatPaneDrop({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && kindRef.current !== null) end();
+      if (event.key === "Escape" && intentRef.current !== null) end();
     };
     window.addEventListener("dragend", end);
     window.addEventListener("drop", end);
@@ -88,10 +102,10 @@ export function useChatPaneDrop({
     };
   }, [end]);
 
-  const resolveKind = useCallback((event: DragEvent): ChatPaneDropKind | null => {
+  const resolveIntent = useCallback((event: DragEvent): ChatPaneDropIntent | null => {
     if (!latest.current.active || event.defaultPrevented) return null;
     const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
-    if (payloadKind === "files") return "files";
+    if (payloadKind === "files") return { kind: "files" };
     if (payloadKind === "entries") {
       // Let the composer editor's LandingExtension handle precise inline drop placement
       // when the pointer is directly over the editor, and ignore drags started inside it.
@@ -99,24 +113,26 @@ export function useChatPaneDrop({
       const composer = latest.current.composerRef.current;
       if (!composer || composer.isDraggingOwnContent()) return null;
       const drag = entryDragOf(event);
-      if (!drag || !composer.canInsertEntries(drag.entries)) return null;
-      return "entries";
+      if (!drag) return null;
+      const summary = composer.describeEntries(drag.entries);
+      if (!summary) return null;
+      return { kind: "entries", summary };
     }
     return null;
   }, []);
 
   const hover = useCallback(
     (event: DragEvent) => {
-      const next = resolveKind(event);
+      const next = resolveIntent(event);
       if (!next) {
-        if (kindRef.current !== null) end();
+        if (intentRef.current !== null) end();
         return;
       }
       event.preventDefault();
       event.dataTransfer.dropEffect = "copy";
-      setKind(next);
+      setIntent((current) => (sameIntent(current, next) ? current : next));
     },
-    [end, resolveKind],
+    [end, resolveIntent],
   );
 
   const dropProps = useMemo<ChatPaneDropProps>(
@@ -124,18 +140,18 @@ export function useChatPaneDrop({
       onDragEnter: hover,
       onDragOver: hover,
       onDragLeave(event) {
-        if (kindRef.current === null) return;
+        if (intentRef.current === null) return;
         // Safari gives no relatedTarget on dragleave, so don't count enter/leave pairs
         const to = event.relatedTarget;
         if (to instanceof Node && event.currentTarget.contains(to)) return;
         end();
       },
       onDrop(event) {
-        const next = resolveKind(event);
+        const next = resolveIntent(event);
         end();
         if (!next) return;
         event.preventDefault();
-        if (next === "files") {
+        if (next.kind === "files") {
           const entries = droppedEntries(event.dataTransfer);
           if (entries.length > 0) latest.current.composerRef.current?.attachFiles(entries);
           return;
@@ -146,8 +162,8 @@ export function useChatPaneDrop({
         }
       },
     }),
-    [end, hover, resolveKind],
+    [end, hover, resolveIntent],
   );
 
-  return { kind, dropProps };
+  return { intent, dropProps };
 }

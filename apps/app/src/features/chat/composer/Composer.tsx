@@ -68,6 +68,11 @@ import {
 
 export type DroppedEntry = { kind: "file"; file: File } | { kind: "folder"; name: string };
 
+export type DroppedEntrySummary = {
+  kind: "document" | "folder" | "asset" | "mixed";
+  count: number;
+};
+
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
 function authorityForUpload(
@@ -137,7 +142,7 @@ export type ComposerProps = {
 export type ComposerHandle = {
   focus: () => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
-  canInsertEntries: (entries: readonly ReferenceDropEntry[]) => boolean;
+  describeEntries: (entries: readonly ReferenceDropEntry[]) => DroppedEntrySummary | null;
   insertEntries: (entries: readonly ReferenceDropEntry[]) => boolean;
   isDraggingOwnContent: () => boolean;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
@@ -323,11 +328,23 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           });
         }
       },
-      canInsertEntries: (entries) => {
+      describeEntries: (entries) => {
         const catalog = referenceCatalogRef.current;
-        if (!editor || editor.isDestroyed || !catalog || entries.length === 0) return false;
-        if (editor.view.dragging) return false;
-        return entries.every((entry) => catalog.resolveReference(entry.ref) !== null);
+        if (!editor || editor.isDestroyed || !catalog || entries.length === 0) return null;
+        if (editor.view.dragging) return null;
+        let kind: DroppedEntrySummary["kind"] | null = null;
+        for (const entry of entries) {
+          const row = catalog.resolveReference(entry.ref);
+          if (!row) return null;
+          const next: DroppedEntrySummary["kind"] =
+            row.kind === "folder-mention"
+              ? "folder"
+              : row.fileKind === "document"
+                ? "document"
+                : "asset";
+          kind = kind === null ? next : kind === next ? kind : "mixed";
+        }
+        return kind ? { kind, count: entries.length } : null;
       },
       insertEntries: (entries) => {
         const catalog = referenceCatalogRef.current;

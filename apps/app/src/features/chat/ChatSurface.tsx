@@ -1,12 +1,12 @@
-import { Trans } from "@lingui/react/macro";
-import { Paperclip, UploadCloud } from "lucide-react";
+import { Plural, Trans } from "@lingui/react/macro";
+import { FileText, Folder, Paperclip, UploadCloud } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 
 import { ChatColumn } from "./ChatColumn";
-import type { ChatPaneDropKind, ChatPaneDropState } from "./use-chat-pane-drop";
+import type { ChatPaneDropIntent, ChatPaneDropState } from "./use-chat-pane-drop";
 
 const ChatSurfaceBottomInsetContext = createContext(0);
 
@@ -81,29 +81,45 @@ export function ChatSurface({
         </div>
       ) : null}
 
-      {drop?.kind ? <ChatPaneDropOverlay kind={drop.kind} /> : null}
+      {drop?.intent ? <ChatPaneDropOverlay intent={drop.intent} /> : null}
     </div>
   );
 }
 
-function ChatPaneDropOverlay({ kind }: { kind: ChatPaneDropKind }) {
+function ChatPaneDropOverlay({ intent }: { intent: ChatPaneDropIntent }) {
+  const entryKind = intent.kind === "entries" ? intent.summary.kind : null;
+  const count = intent.kind === "entries" ? intent.summary.count : 0;
   return (
     <div
       aria-hidden="true"
-      data-chat-drop-overlay={kind}
+      data-chat-drop-overlay={entryKind ?? intent.kind}
       className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[color-mix(in_oklab,var(--color-paper)_88%,transparent)] p-3"
     >
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-focus px-6 text-center">
-        {kind === "files" ? (
+        {intent.kind === "files" ? (
           <UploadCloud className="size-8 text-primary" />
+        ) : entryKind === "document" ? (
+          <FileText className="size-8 text-primary" />
+        ) : entryKind === "folder" ? (
+          <Folder className="size-8 text-primary" />
         ) : (
           <Paperclip className="size-8 text-primary" />
         )}
         <p className={role.pageHeading}>
-          {kind === "files" ? <Trans>Add anything</Trans> : <Trans>Mention in chat</Trans>}
+          {intent.kind === "files" ? (
+            <Trans>Add anything</Trans>
+          ) : entryKind === "document" ? (
+            <Plural value={count} one="Link document" other="Link # documents" />
+          ) : entryKind === "folder" ? (
+            <Plural value={count} one="Link folder" other="Link # folders" />
+          ) : entryKind === "asset" ? (
+            <Plural value={count} one="Link file" other="Link # files" />
+          ) : (
+            <Plural value={count} one="Link item" other="Link # items" />
+          )}
         </p>
         <p className={cn(role.row, role.secondary)}>
-          {kind === "files" ? (
+          {intent.kind === "files" ? (
             <Trans>Drop to attach to this chat</Trans>
           ) : (
             <Trans>Drop to add to your message</Trans>
