@@ -6,7 +6,7 @@ import type { ControlBody } from "./control-body.js";
 import type { HandBackResult, RunState } from "./run-state.js";
 import type { Thread } from "./thread.js";
 import type { Block, ModelResponse, Turn } from "./turn.js";
-import type { ThreadWorkBinding } from "./work-binding.js";
+import type { PromptBakeWorkBinding } from "./work-binding.js";
 
 export type {
   ArtifactId,
@@ -18,7 +18,12 @@ export type {
   UserId,
   WorkId,
 } from "../runtime/ids.js";
-export { type ThreadWorkBinding, threadWorkBindingSchema } from "./work-binding.js";
+export {
+  type PromptBakeWorkBinding,
+  promptBakeWorkBindingSchema,
+  type ThreadWorkBinding,
+  threadWorkBindingSchema,
+} from "./work-binding.js";
 
 export type { JsonValue };
 
@@ -236,7 +241,7 @@ export interface PromptBake {
   agent?: PromptBakeAgent | null;
   id: PromptBakeId;
   ownerThreadId: ThreadId;
-  workBinding?: ThreadWorkBinding | null;
+  workBinding?: PromptBakeWorkBinding | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;

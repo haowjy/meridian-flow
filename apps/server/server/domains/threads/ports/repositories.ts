@@ -32,6 +32,7 @@ import type {
   PriceSource,
   ProjectChatItem,
   PromptBake,
+  PromptBakeWorkBinding,
   RunState,
   SpawnStatus,
   Thread,
@@ -40,7 +41,6 @@ import type {
   ThreadListItem,
   ThreadOverrides,
   ThreadStatus,
-  ThreadWorkBinding,
   Turn,
   TurnDelivery,
   TurnOrigin,
@@ -252,7 +252,7 @@ export interface UpdateSpawnLifecycleInput {
 
 export interface PromptBakeContent {
   agent?: PromptBake["agent"];
-  workBinding?: ThreadWorkBinding | null;
+  workBinding?: PromptBakeWorkBinding | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;

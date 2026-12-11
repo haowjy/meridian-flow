@@ -84,8 +84,14 @@ effective binding, including invisible threads. Creating or deleting a
 Work targets none. A tool that updates, archives or unarchives its bound
 Work skips its own thread because it already returned the new value;
 a switch still refreshes its own thread. Idle delivery materializes
-without starting a model call. Tools keep the Work and draft shown in
-their request even if the writer or agent changes the binding mid-reply.
+without starting a model call. At run start (after any due write-mode
+switch), one current Work/mode read reconciles the active path against
+its effective bake and later update turns, appending `work_context` or
+`write_mode_switch` turns only when they differ and acknowledging
+pending `work_context_refresh` rows; writer-send prefix materialization
+defers Work refreshes to that check so branch edits and linear sends
+share one rule. Tools keep the Work and draft shown in their request
+even if the writer or agent changes the binding mid-reply.
 
 ## References and images
 

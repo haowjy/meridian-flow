@@ -4,11 +4,15 @@ import type {
   JsonValue,
   PromptBake,
   PromptBakeAgent,
-  ThreadWorkBinding,
+  PromptBakeWorkBinding,
 } from "@meridian/contracts/threads";
 
+export function hashWorkContext(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
 export function hashPromptBakeContent(input: {
-  workBinding?: ThreadWorkBinding | null;
+  workBinding?: PromptBakeWorkBinding | null;
   agent?: PromptBakeAgent | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];

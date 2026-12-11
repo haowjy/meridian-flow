@@ -41,8 +41,13 @@ Agent identity in a bake is immutable and may differ from the selected
 Agent. The declared tool array can't reconstruct held access: deferred
 definitions and connection grants are separate. Tool updates replace held
 access, not the bake; failed and stopped replies don't carry announcements
-forward. Keep requested and resolved model setup separate so previews can
-describe the request actually sent.
+forward. `prompt_bakes.work_binding` stores optional `aiWriteMode` and
+`workContextHash` alongside `workId`/`draftId`, and `work_context` turn
+metadata stores optional `workContextHash` so run-start setup sync can
+compare any branch's active path against current setup without rebaking
+(older rows without a hash fall back to `workId`/`draftId`). Keep requested
+and resolved model setup separate so previews can describe the request
+actually sent.
 
 ## Durable state and event spine
 

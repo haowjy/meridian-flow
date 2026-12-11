@@ -1,5 +1,5 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ProjectId, TurnId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../observability/index.js";
 import {
@@ -35,6 +35,7 @@ import {
 } from "./run-turn-port.js";
 import { resolveTurnRunnerForDeps } from "./runner-selection.js";
 import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
+import { type RenderedWorkContext } from "./work-context.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
 export async function prepareLoop(
@@ -167,7 +168,16 @@ async function runDrainTurn(
           return { retire: [requestControl.id] };
         }
       }
+      let currentWork: RenderedWorkContext | undefined;
       let preparationError: Error | MeridianError | null = ctx.contextError;
+      if (!preparationError) {
+        try {
+          currentWork = await deps.workContext.renderForThread(setupThread.id as ThreadId);
+        } catch (error) {
+          if (input.signal?.aborted) throw error;
+          preparationError = asPreparationFailure(error);
+        }
+      }
       const forgetting = anchoredCompact
         ? { forget: [], reason: null, ends: [] }
         : decideForgetting(
@@ -232,7 +242,6 @@ async function runDrainTurn(
           prevTurnId: skillBody?.turn.id ?? prevTurnId,
           prevTurnPosition: skillBody?.turn.position ?? previousTurn?.position ?? null,
           knownTurnIds,
-          workContext: anchoredCompact ? undefined : selection.workContext,
           notices: anchoredCompact ? [] : notices,
         });
       const activatedSkillSlugs = anchoredCompact
@@ -301,6 +310,8 @@ async function runDrainTurn(
               ],
             },
             baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
+            currentWork,
+            syncSetup: !anchoredCompact,
             signal: input.signal,
           };
           preflight = await prepareBoundaryRequest(prepareInput);
@@ -466,6 +477,9 @@ async function runDrainTurn(
           if (
             current?.overrides.model !== setupThread.overrides.model ||
             current?.overrides.effort !== setupThread.overrides.effort ||
+            current?.aiWriteMode !== setupThread.aiWriteMode ||
+            current?.workId !== setupThread.workId ||
+            current?.draftId !== setupThread.draftId ||
             binding?.revision?.id !== selectedBinding?.revision?.id ||
             binding?.configuration.catalogSlug !== selectedBinding?.configuration.catalogSlug
           ) {

@@ -51,7 +51,7 @@ export {
   createOrchestratorEventProjector,
   projectOrchestratorEvents,
 } from "./domain/orchestrator-event-projector.js";
-export { hashPromptBakeContent } from "./domain/prompt-bake-hash.js";
+export { hashPromptBakeContent, hashWorkContext } from "./domain/prompt-bake-hash.js";
 export {
   bakeAt,
   bakedToolSurface,

@@ -49,7 +49,12 @@ export async function resolveRetainedThreadContext(
 ): Promise<ThreadContextResolution | null> {
   const thread = await deps.threads.findByIdIncludingDeleted(threadId);
   return thread?.project && !thread.project.deletedAt
-    ? resolveThreadContextFor(deps, workBinding ? { ...thread, ...workBinding } : thread)
+    ? resolveThreadContextFor(
+        deps,
+        workBinding
+          ? { ...thread, workId: workBinding.workId, draftId: workBinding.draftId }
+          : thread,
+      )
     : null;
 }
 

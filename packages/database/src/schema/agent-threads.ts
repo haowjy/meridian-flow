@@ -23,8 +23,8 @@ import type {
   PrefixCachePredictionState,
   PriceSource,
   PromptBakeAgent,
+  PromptBakeWorkBinding,
   ThreadVisibility,
-  ThreadWorkBinding,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import { sql } from "drizzle-orm";
@@ -420,7 +420,7 @@ export const promptBakes = pgTable(
       .$type<ThreadId>()
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
-    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
+    workBinding: jsonb("work_binding").$type<PromptBakeWorkBinding>(),
     composedSystemPrompt: text("composed_system_prompt").notNull(),
     agent: jsonb("agent").$type<PromptBakeAgent>(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),

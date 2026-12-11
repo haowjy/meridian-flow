@@ -142,7 +142,6 @@ export type DeliverySelectionFields = {
   deferred: InboxMessage[];
   continueTask?: boolean;
   outstanding: InboxMessage[];
-  workContext?: RenderedWorkContext;
   notices: Notice[];
   activeLeafTurnId: TurnId | null;
 };
@@ -150,6 +149,7 @@ export type DeliverySelection = DeliverySelectionFields & {
   next: InboxWorkSelection;
 };
 export type DeliveryBoundarySelection = DeliverySelectionFields & {
+  workContext?: RenderedWorkContext;
   yieldReply: boolean;
 };
 export type AdoptedBatch<TCurrent = undefined> = {

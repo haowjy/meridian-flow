@@ -147,7 +147,7 @@ export function createOrchestratorEventProjector() {
                 value: {
                   threadId: event.turn.threadId,
                   mode: switched.data.mode,
-                  controlId: switched.data.controlMessageId,
+                  controlId: switched.data.controlMessageId ?? event.turn.id,
                   turnId: event.turn.id,
                   prevTurnId: event.turn.prevTurnId ?? null,
                   position: event.turn.position,

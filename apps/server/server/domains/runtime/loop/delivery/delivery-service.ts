@@ -100,11 +100,14 @@ export function createRuntimeDelivery(
   async function selectForPreparation(
     threadId: ThreadId,
     at: "boundary" | "prefix",
+    retry?: boolean,
+    workMode?: "render" | "defer",
   ): Promise<SelectedDelivery<DeliveryBoundarySelection>>;
   async function selectForPreparation(
     threadId: ThreadId,
     at: "run_start" | "boundary" | "prefix",
     retry = false,
+    workMode: "render" | "defer" = "render",
   ): Promise<SelectedDelivery<DeliverySelection | DeliveryBoundarySelection>> {
     const { pendingBatch, boundIds, eligible, eligibilityKey } = await eligiblePending(threadId);
     const nextWork: InboxWorkSelection =
@@ -113,7 +116,7 @@ export function createRuntimeDelivery(
     const rows = nextWork.kind === "batch" || nextWork.kind === "control" ? nextWork.rows : [];
     const selectedIds = new Set([...rows.map((row) => row.id), ...(control ? [control.id] : [])]);
     const [work, notices, thread] = await Promise.all([
-      workBatch(threadId, rows),
+      workBatch(threadId, rows, at === "run_start" ? "ack_only" : workMode),
       deps.notices.peek(threadId),
       deps.repos.threads.findById(threadId),
     ]);
@@ -126,14 +129,17 @@ export function createRuntimeDelivery(
       outstanding: pendingBatch.filter(
         (row) => row.intent === "message" && (boundIds.has(row.id) || selectedIds.has(row.id)),
       ),
-      workContext: work.workContext,
       notices,
       activeLeafTurnId: thread.activeLeafTurnId,
     };
     const selection: DeliverySelection | DeliveryBoundarySelection =
       at === "run_start"
         ? { ...selectionFields, next: nextWork }
-        : { ...selectionFields, yieldReply: nextWork.kind === "yield" };
+        : {
+            ...selectionFields,
+            workContext: work.workContext,
+            yieldReply: nextWork.kind === "yield",
+          };
     return { selection, pendingBatch, work, eligibilityKey };
   }
   async function eligiblePending(threadId: ThreadId) {
@@ -249,10 +255,21 @@ export function createRuntimeDelivery(
     return message;
   };
   let workCursor: ThreadId | undefined;
-  async function workBatch(threadId: ThreadId, batch: InboxMessage[]) {
+  async function workBatch(
+    threadId: ThreadId,
+    batch: InboxMessage[],
+    mode: "render" | "ack_only" | "defer",
+  ) {
     const ids = batch
       .filter((message) => message.body.kind === "work_context_refresh")
       .map(({ id }) => id);
+    if (mode !== "render") {
+      return {
+        ids: mode === "ack_only" ? ids : [],
+        workContext: undefined,
+        batch: batch.filter((message) => message.body.kind !== "work_context_refresh"),
+      };
+    }
     const visible = ids.length > 0 && (await inbox.canMaterializeWork(threadId));
     let first = true;
     return {
@@ -266,8 +283,8 @@ export function createRuntimeDelivery(
       }),
     };
   }
-  async function materializePrefix(threadId: ThreadId) {
-    const selected = await selectForPreparation(threadId, "prefix");
+  async function materializePrefix(threadId: ThreadId, workMode: "render" | "defer" = "render") {
+    const selected = await selectForPreparation(threadId, "prefix", false, workMode);
     const { selection, work } = selected;
     const leaf = selection.activeLeafTurnId;
     const [turns, leafTurn] = await Promise.all([
@@ -966,7 +983,7 @@ export function createRuntimeDelivery(
     withThreadLock: <T>(threadId: ThreadId, operation: (tx: DeliveryTransaction) => Promise<T>) =>
       threadLock.withThreadLock(threadId, () =>
         operation({
-          materializePrefix: () => materializePrefix(threadId),
+          materializePrefix: () => materializePrefix(threadId, "defer"),
           publishRunState: () => inbox.publishRunState(threadId),
           departAndBranch: (input) =>
             departAndBranch(threadId, {
