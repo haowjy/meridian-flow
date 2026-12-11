@@ -139,6 +139,14 @@ export function createMemoryDocumentRooms(shape: ShapeSchema): MemoryDocumentRoo
     async read(room, options) {
       return load(room).docs.fork(options?.peer ?? freshServerPeerId());
     },
+    async readMany(requested) {
+      const out = new Map<string, RoomDocs>();
+      for (const room of requested) {
+        const name = loroRoomName(room);
+        if (!out.has(name)) out.set(name, load(room).docs.fork(freshServerPeerId()));
+      }
+      return out;
+    },
     async sync(room, version) {
       const { docs, saved } = load(room);
       const update = docs.exportSince(decodeRoomVersion(version));

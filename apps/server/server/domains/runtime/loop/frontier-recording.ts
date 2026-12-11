@@ -107,22 +107,8 @@ export function frontierLookup(
   blockIds: () => readonly TurnBlockId[] | Promise<readonly TurnBlockId[]>,
   correlation: { threadId: string; turnId: string },
 ): FrontierLookup {
-  return async (documentId) => {
-    try {
-      return documentObservation(
-        await deps.documentEvidence.frontiersIn({ documentId }, await blockIds()),
-      );
-    } catch (error) {
-      emitEvent(deps.eventSink, {
-        level: "warn",
-        source: "runtime.orchestrator",
-        name: "observation_frontier.lookup_failed",
-        correlation,
-        payload: unknownToEventPayload(error),
-      });
-      return null;
-    }
-  };
+  const many = frontierLookupMany(deps, blockIds, correlation);
+  return async (documentId) => (await many([documentId])).get(documentId) ?? null;
 }
 
 export function frontierLookupMany(

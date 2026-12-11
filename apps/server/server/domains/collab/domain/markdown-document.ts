@@ -251,15 +251,7 @@ export function createMarkdownDocumentEngine<Tx>(
         };
       }),
     );
-    const loaded = deps.rooms.readMany
-      ? await deps.rooms.readMany(formats.map(({ room }) => room))
-      : new Map(
-          await Promise.all(
-            formats.map(
-              async ({ room }) => [loroRoomName(room), await deps.rooms.read(room)] as const,
-            ),
-          ),
-        );
+    const loaded = await deps.rooms.readMany(formats.map(({ room }) => room));
     try {
       const wrapped = new Map<string, LoroDocument>();
       for (const { room, code } of formats) {

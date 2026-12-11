@@ -257,6 +257,7 @@ const NO_EDIT_HISTORY: DocumentEdits = {
 function memoryServerRooms(memory: MemoryDocumentRooms): ServerDocumentRooms {
   return {
     read: memory.read,
+    readMany: memory.readMany,
     sync: memory.sync,
     write: memory.write,
     commit: (_tx, room, batch, origin) =>

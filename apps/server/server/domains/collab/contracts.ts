@@ -359,7 +359,7 @@ export type EffectiveDocumentReader = {
       threadId?: ThreadId | null;
     } & EffectiveReadVersion,
   ): Promise<Result<SearchBlocksRead, SyncError>>;
-  readEffectiveSearchBlocksMany?(
+  readEffectiveSearchBlocksMany(
     inputs: readonly ({
       documentId: DocumentId;
       threadId?: ThreadId | null;

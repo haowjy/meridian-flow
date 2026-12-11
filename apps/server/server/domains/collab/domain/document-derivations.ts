@@ -71,15 +71,8 @@ export function createDocumentDerivationService(input: {
       let cuts: DocumentDerivationCut[];
       try {
         cuts = await input.store.captureBatch(slice);
-      } catch {
-        // Fall back per document if one entry in the batch fails to capture.
-        for (const id of slice) {
-          try {
-            await derive(id, at);
-          } catch (singleCause) {
-            input.failed(id, singleCause);
-          }
-        }
+      } catch (cause) {
+        for (const id of slice) input.failed(id, cause);
         continue;
       }
       const prepared: { cut: DocumentDerivationCut; outputs: DocumentDerivationOutputs }[] = [];
@@ -99,14 +92,8 @@ export function createDocumentDerivationService(input: {
       let certified: boolean[];
       try {
         certified = await input.store.certifyBatch(prepared, at);
-      } catch {
-        for (const { cut } of prepared) {
-          try {
-            await derive(cut.documentId, at);
-          } catch (cause) {
-            input.failed(cut.documentId, cause);
-          }
-        }
+      } catch (cause) {
+        for (const { cut } of prepared) input.failed(cut.documentId, cause);
         continue;
       }
       for (let i = 0; i < prepared.length; i++) {
@@ -116,11 +103,7 @@ export function createDocumentDerivationService(input: {
           if (hasAheads(entry.cut, entry.outputs))
             await input.store.registerAheads(entry.cut.documentId);
         } else {
-          try {
-            await derive(entry.cut.documentId, at);
-          } catch (cause) {
-            input.failed(entry.cut.documentId, cause);
-          }
+          input.deferred(entry.cut.documentId);
         }
       }
     }
