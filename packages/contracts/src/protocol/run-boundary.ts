@@ -10,6 +10,7 @@ export const RUN_STATE_EVENT = "meridian.run_state" as const;
 
 export type RunStartedMeta = {
   writeMode: AiWriteMode | null;
+  retryOf?: string;
 };
 
 export type WriteModeSwitchedValue = {
@@ -41,6 +42,7 @@ export function readWriteModeSwitched(
 
 const runStartedMetaSchema = z.object({
   writeMode: aiWriteModeSchema.nullable().optional(),
+  retryOf: z.string().optional(),
 });
 
 const turnsForgottenSchema = z.object({
@@ -52,10 +54,11 @@ const turnsForgottenSchema = z.object({
 const messagesHandedBackSchema = z.object({ userTurnIds: z.array(z.string()) });
 
 export function readRunStartedMeta(rawEvent: unknown): {
-  writeMode: AiWriteMode | null | undefined;
+  writeMode?: AiWriteMode | null;
+  retryOf?: string;
 } {
   const parsed = runStartedMetaSchema.safeParse(rawEvent);
-  return { writeMode: parsed.success ? parsed.data.writeMode : undefined };
+  return parsed.success ? parsed.data : {};
 }
 
 export type MessagesHandedBackValue = { userTurnIds: string[] };

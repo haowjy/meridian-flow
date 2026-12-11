@@ -38,9 +38,9 @@ import {
   missing,
   raiseDeliveryCursor,
   receiveRunState,
+  receiveUserTurn,
   type SyncedThread,
   syncedTurnStore,
-  upsertServerTurn,
 } from "./synced-thread";
 
 export const REFRESH_DEBOUNCE_MS = 250;
@@ -235,9 +235,13 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           }
           if (event.type === EventType.CUSTOM && event.name === USER_TURN_CREATED_EVENT) {
             const created = readUserTurnCreated(event.value);
-            if (created && created.turn.threadId === threadId && parseSeq(seq) !== null) {
+            if (
+              created?.turn.role === "user" &&
+              created.turn.threadId === threadId &&
+              parseSeq(seq) !== null
+            ) {
               flush();
-              state.set(upsertServerTurn(state.get(), created.turn));
+              state.set(receiveUserTurn(state.get(), created.turn));
               seenUnheldWriterIds.delete(created.turn.id);
               delivered(seq);
             }
@@ -288,8 +292,13 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             event.type === EventType.RUN_ERROR && error
               ? { ...event, message: error.message }
               : event;
-          if ("runId" in effective && typeof effective.runId === "string")
+          if (
+            effective.type !== EventType.RUN_STARTED &&
+            "runId" in effective &&
+            typeof effective.runId === "string"
+          ) {
             store.ensureAssistantTurn(threadId, effective.runId);
+          }
           if (
             effective.type === EventType.RUN_STARTED ||
             effective.type === EventType.RUN_FINISHED ||

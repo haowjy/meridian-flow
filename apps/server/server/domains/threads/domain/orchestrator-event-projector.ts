@@ -17,6 +17,7 @@ import {
   ASK_UPDATED_EVENT,
   type BlockUpsertedRow,
   type OrchestratorEvent,
+  retryTargetOf,
   toolContentText,
 } from "@meridian/contracts/threads";
 import {
@@ -171,6 +172,7 @@ export function createOrchestratorEventProjector() {
         state.activeRunId = event.turn.id;
         state.activeThreadId = event.turn.threadId;
         state.nextBlockSequence = event.turn.blocks.length;
+        const retryOf = retryTargetOf(event.turn);
         return [
           parseAguiEvent({
             type: EventType.RUN_STARTED,
@@ -178,6 +180,7 @@ export function createOrchestratorEventProjector() {
             runId: event.turn.id,
             rawEvent: {
               writeMode: event.turn.writeMode,
+              ...(retryOf !== null ? { retryOf } : {}),
             } satisfies RunStartedMeta,
           }),
         ];

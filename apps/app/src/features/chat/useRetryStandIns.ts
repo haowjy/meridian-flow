@@ -145,7 +145,7 @@ export function useRetryStandIns(input: {
     optionsRef.current = input;
   }, [input, local, storedTurns]);
   const queryClient = useQueryClient();
-  const { dispatchRunState, upsertServerTurn } = useThreadActions();
+  const { dispatchRunState } = useThreadActions();
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -204,7 +204,6 @@ export function useRetryStandIns(input: {
         (answer) => {
           if (answer.runState)
             dispatchRunState(threadId, { type: "snapshot", runState: answer.runState });
-          if (answer.turn) upsertServerTurn(threadId, answer.turn);
           patch(id, (entry) => ({
             ...entry,
             turn: answer.turn ?? entry.turn,
@@ -259,7 +258,7 @@ export function useRetryStandIns(input: {
         },
       );
     },
-    [dispatchRunState, upsertServerTurn, patch, refresh, threadId, log, setLocal, setRefusals],
+    [dispatchRunState, patch, refresh, threadId, log, setLocal, setRefusals],
   );
   const sendRef = useRef(send);
   useLayoutEffect(() => {

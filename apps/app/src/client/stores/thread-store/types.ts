@@ -33,7 +33,6 @@ export type ThreadStoreActions = {
     snapshotFloorNextSeq: string,
   ): void;
   removeOptimisticUserTurn(threadId: string, optimisticTurnId: string): boolean;
-  upsertServerTurn(threadId: string, turn: Turn): void;
   prependOlderTurns(threadId: string, page: OlderHistoryPage): void;
   invalidateThreadSnapshot(threadId: string): void;
   patchTurnStatus(
