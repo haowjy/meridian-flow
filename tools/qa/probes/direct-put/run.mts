@@ -15,6 +15,8 @@ const env = (name: string, fallback?: string) => {
 const endpoint = env("S3_ENDPOINT");
 const bucket = env("S3_BUCKET", "probe-direct-put");
 const credentials = { accessKeyId: env("S3_ACCESS_KEY"), secretAccessKey: env("S3_SECRET_KEY") };
+// A hosted bucket's CORS rule is what is under test, and its token can't create buckets.
+const hosted = Boolean(process.env.PROBE_ORIGIN);
 const origin = process.env.PROBE_ORIGIN ?? "http://localhost:5173";
 const store = (ttl: number) =>
   createS3ObjectStore({
@@ -25,7 +27,7 @@ const store = (ttl: number) =>
     secretAccessKey: credentials.secretAccessKey,
     forcePathStyle: true,
     signedUrlTtlSeconds: ttl,
-    createBucketIfMissing: true,
+    createBucketIfMissing: !hosted,
   });
 
 let failed = 0;
@@ -42,7 +44,7 @@ const put = (url: string, body: Uint8Array<ArrayBuffer>, headers: Record<string,
   fetch(url, { method: "PUT", body, headers });
 const run = Date.now().toString(36);
 
-async function main() {
+async function prepareDisposableBucket() {
   const s3 = new S3Client({ region: "us-east-1", endpoint, forcePathStyle: true, credentials });
   await s3.send(new CreateBucketCommand({ Bucket: bucket })).catch((error: Error) => {
     if (!/AlreadyOwned|AlreadyExists/.test(error.name)) throw error;
@@ -66,6 +68,11 @@ async function main() {
     (error: Error) =>
       console.log(`INFO  PutBucketCors refused (${error.name}); CORS is the server's setting`),
   );
+}
+
+async function main() {
+  if (hosted) console.log(`INFO  hosted bucket: its own CORS rule is checked for ${origin}`);
+  else await prepareDisposableBucket();
 
   const main = store(300);
   const incoming = `incoming/probe-${run}/doc`;
