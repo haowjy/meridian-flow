@@ -431,6 +431,17 @@ export async function createProductionApp(input: {
   const isProductionEnv =
     environment.NODE_ENV === "production" || environment.APP_ENV === "production";
   const useLocalSandbox = !isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local";
+  if (isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local") {
+    emitEvent(eventSink, {
+      level: "warn",
+      source: "compose",
+      name: "sandbox.local_backend_ignored_in_production",
+      payload: {
+        message:
+          "Ignoring FLOW_SANDBOX_BACKEND=local in production; hosted Claude runner is disabled",
+      },
+    });
+  }
   const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || tmpdir();
   const sandboxHost: SandboxHost | undefined = useLocalSandbox
     ? createSandboxHost({
