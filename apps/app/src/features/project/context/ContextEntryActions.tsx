@@ -15,15 +15,10 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import type { RowMenu, RowMenuEntry, RowMenuItem } from "@/components/ui/row-menu";
 import type { DragEntry } from "./entry-drag/entry";
-import {
-  type EntryList,
-  type SelectionGrant,
-  type SelectionGroup,
-  useOptionalEntrySelection,
-} from "./entry-drag/selection";
+import { type SelectionGroup, useOptionalEntrySelection } from "./entry-drag/selection";
 
 export type EntryAction =
   | "new-file"
@@ -144,21 +139,13 @@ function selectionActions(group: SelectionGroup): EntryActionSpec[] {
   return specs;
 }
 
-const SELECTION_GRANTS = ["move", "delete", "restore"] as const satisfies readonly SelectionGrant[];
-
 export function useEntryMenu(
   entry: DragEntry,
   actions: readonly EntryAction[],
   run: (action: EntryAction, selection: readonly DragEntry[] | null) => void,
-  list: EntryList,
 ): RowMenu | undefined {
   const selection = useOptionalEntrySelection();
   const [group, setGroup] = useState<SelectionGroup | null>(null);
-  const grants = SELECTION_GRANTS.filter((grant) => actions.includes(grant)).join(" ");
-  useLayoutEffect(
-    () => selection?.grant(entry, grants ? (grants.split(" ") as SelectionGrant[]) : [], list),
-    [selection, entry, grants, list],
-  );
   if (actions.length === 0) return undefined;
   const items = group
     ? selectionActions(group)

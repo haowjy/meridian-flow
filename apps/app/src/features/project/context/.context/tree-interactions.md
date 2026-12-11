@@ -69,8 +69,7 @@ not the picker's old trigger.
 
 Selection keys have kind and id but no location, so a move retains selection.
 Delete and Restore remove keys across lists (including descendants) because
-Trash uses the same keys. Shift selection follows visible expanded tree order
-(supplied via `registerSource` for the pane's virtualized tree, and DOM order otherwise), not
+Trash uses the same keys. Shift selection follows visible expanded tree order supplied by each list's `SelectionSource` (`registerSource`), not
 the collapsed tree beneath it. Don't silently drop selected rows lacking a grant or
 that disappear during the gesture.
 

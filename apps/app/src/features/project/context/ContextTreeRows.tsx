@@ -39,8 +39,8 @@ import { EntryNameField } from "./EntryNameField";
 import { buildDragEntry, type DragEntry } from "./entry-drag/entry";
 import {
   type SelectionGrant,
+  type SelectionSource,
   useOptionalEntrySelection,
-  type VirtualSelectionSource,
 } from "./entry-drag/selection";
 import { useEntryRow } from "./entry-drag/use-entry-row";
 import {
@@ -126,6 +126,81 @@ function isTextField(target: EventTarget | null): boolean {
   );
 }
 
+function useFlattenedSelectionSource(
+  flattened: ReturnType<typeof flattenTree>,
+  activeDocId: string | null,
+  scrollToKey?: (key: string, align?: "start" | "auto") => void,
+) {
+  const selection = useOptionalEntrySelection();
+  const shell = useShellTreeVersion();
+  const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
+  const selectionDataRef = useRef({ flattened, activeDocId, draftId, scrollToKey });
+  selectionDataRef.current = { flattened, activeDocId, draftId, scrollToKey };
+  useEffect(() => {
+    if (!selection) return;
+    const source: SelectionSource = {
+      order() {
+        const keys: string[] = [];
+        for (const row of selectionDataRef.current.flattened.rows) {
+          if (isSelectableRow(row)) keys.push(row.entryKey);
+        }
+        return keys;
+      },
+      entry(key) {
+        const { flattened: cur, draftId: curDraft } = selectionDataRef.current;
+        const idx = cur.indexByFocusKey.get(key);
+        if (idx === undefined) return null;
+        const row = cur.rows[idx];
+        if (!row || !isSelectableRow(row)) return null;
+        const curEnv = row.env;
+        const node = row.kind === "dir" ? row.dir : row.file;
+        const active = row.kind === "file" && row.file.documentId === curEnv.activeDocumentId;
+        return {
+          entry: buildDragEntry(node, curEnv.scheme, curEnv.owner, curDraft),
+          active,
+        };
+      },
+      grant(key) {
+        const { flattened: cur, draftId: curDraft } = selectionDataRef.current;
+        const idx = cur.indexByFocusKey.get(key);
+        if (idx === undefined) return null;
+        const row = cur.rows[idx];
+        if (!row || !isSelectableRow(row)) return null;
+        const curEnv = row.env;
+        const node = row.kind === "dir" ? row.dir : row.file;
+        const actions = entryActions(
+          curEnv.capabilities,
+          curEnv.creation?.request,
+          undefined,
+          node.kind === "dir" && Boolean(curEnv.onExtractToSpace),
+          Boolean(curEnv.editCopy?.(node)),
+        );
+        const grants = SELECTION_GRANTS.filter((grant) => actions.includes(grant));
+        const list = curEnv.scheme === "home" ? "account" : "project";
+        return {
+          entry: buildDragEntry(node, curEnv.scheme, curEnv.owner, curDraft),
+          grants,
+          list,
+        };
+      },
+      openKey() {
+        const { flattened: cur, activeDocId: curActive } = selectionDataRef.current;
+        if (!curActive) return null;
+        const idx = cur.indexByDocumentId.get(curActive);
+        if (idx === undefined) return null;
+        const row = cur.rows[idx];
+        return row && isSelectableRow(row) ? row.entryKey : null;
+      },
+      scrollTo: scrollToKey
+        ? (key) => {
+            selectionDataRef.current.scrollToKey?.(key, "auto");
+          }
+        : undefined,
+    };
+    return selection.registerSource(source);
+  }, [selection, scrollToKey]);
+}
+
 export function VirtualContextTree({
   env,
   rootId,
@@ -145,8 +220,6 @@ export function VirtualContextTree({
 }) {
   const scrollElement = useScrollContainer();
   const { records: copyRecords, notSent: copiesNotSent } = useDriverSnapshot();
-  const selection = useOptionalEntrySelection();
-  const shell = useShellTreeVersion();
   const coarse = useCoarsePointer();
   const listRef = useRef<HTMLDivElement>(null);
   const [focusedKey, setFocusedKey] = useState<string | null>(null);
@@ -179,6 +252,7 @@ export function VirtualContextTree({
     env.activeDocumentId && flattened.indexByDocumentId.has(env.activeDocumentId)
       ? env.activeDocumentId
       : null;
+  useFlattenedSelectionSource(flattened, activeDocId);
   const tabStopIndex =
     (focusedKey ? flattened.indexByFocusKey.get(focusedKey) : undefined) ??
     (activeDocId ? flattened.indexByDocumentId.get(activeDocId) : undefined) ??
@@ -279,71 +353,7 @@ export function VirtualContextTree({
     virtualizer.scrollToIndex(idx, { align: "auto" });
   }, [activeDocId, flattened.indexByDocumentId, scrollElement, virtualizer]);
 
-  // Register full flattened order with selection so Shift+click, drag, and bulk menu actions work across unmounted rows.
-  const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
-  const selectionDataRef = useRef({ flattened, activeDocId, draftId, scrollToKey });
-  selectionDataRef.current = { flattened, activeDocId, draftId, scrollToKey };
-  useEffect(() => {
-    if (!selection) return;
-    const source: VirtualSelectionSource = {
-      order() {
-        const keys: string[] = [];
-        for (const row of selectionDataRef.current.flattened.rows) {
-          if (isSelectableRow(row)) keys.push(row.entryKey);
-        }
-        return keys;
-      },
-      entry(key) {
-        const { flattened: cur, draftId: curDraft } = selectionDataRef.current;
-        const idx = cur.indexByFocusKey.get(key);
-        if (idx === undefined) return null;
-        const row = cur.rows[idx];
-        if (!row || !isSelectableRow(row)) return null;
-        const curEnv = row.env;
-        const node = row.kind === "dir" ? row.dir : row.file;
-        const active = row.kind === "file" && row.file.documentId === curEnv.activeDocumentId;
-        return {
-          entry: buildDragEntry(node, curEnv.scheme, curEnv.owner, curDraft),
-          active,
-        };
-      },
-      grant(key) {
-        const { flattened: cur, draftId: curDraft } = selectionDataRef.current;
-        const idx = cur.indexByFocusKey.get(key);
-        if (idx === undefined) return null;
-        const row = cur.rows[idx];
-        if (!row || !isSelectableRow(row)) return null;
-        const curEnv = row.env;
-        const node = row.kind === "dir" ? row.dir : row.file;
-        const actions = entryActions(
-          curEnv.capabilities,
-          curEnv.creation?.request,
-          undefined,
-          node.kind === "dir" && Boolean(curEnv.onExtractToSpace),
-          Boolean(curEnv.editCopy?.(node)),
-        );
-        const grants = SELECTION_GRANTS.filter((grant) => actions.includes(grant));
-        const list = curEnv.scheme === "home" ? "account" : "project";
-        return {
-          entry: buildDragEntry(node, curEnv.scheme, curEnv.owner, curDraft),
-          grants,
-          list,
-        };
-      },
-      openKey() {
-        const { flattened: cur, activeDocId: curActive } = selectionDataRef.current;
-        if (!curActive) return null;
-        const idx = cur.indexByDocumentId.get(curActive);
-        if (idx === undefined) return null;
-        const row = cur.rows[idx];
-        return row && isSelectableRow(row) ? row.entryKey : null;
-      },
-      scrollTo(key) {
-        selectionDataRef.current.scrollToKey(key, "auto");
-      },
-    };
-    return selection.registerSource(source);
-  }, [selection]);
+  useFlattenedSelectionSource(flattened, activeDocId, scrollToKey);
 
   const moveFocusToIndex = useCallback(
     (index: number) => {
@@ -631,6 +641,7 @@ export function PlainContextTree({
     env.activeDocumentId && flattened.indexByDocumentId.has(env.activeDocumentId)
       ? env.activeDocumentId
       : null;
+  useFlattenedSelectionSource(flattened, activeDocId);
   useEffect(() => {
     if (!activeDocId) {
       lastRevealedDoc.current = null;
@@ -837,7 +848,7 @@ function DirRow({
       subscribeState: false,
     },
   );
-  const row = useEntryRow(interaction.entry, { active: false });
+  const row = useEntryRow(interaction.entry);
   if (interaction.renaming) {
     return (
       <RenameRow options={interaction.rename} depth={depth} icon={isOpen ? FolderOpen : Folder} />
@@ -951,7 +962,7 @@ function FileRow({
   }, [onPinChange, entryKey, pinned]);
 
   const active = file.documentId === env.activeDocumentId;
-  const row = useEntryRow(interaction.entry, { active });
+  const row = useEntryRow(interaction.entry);
   if (interaction.renaming) {
     return <RenameRow options={interaction.rename} depth={depth} icon={fileKindIcon(file)} />;
   }

@@ -4,7 +4,7 @@ import { COMMENT_FOLDER, isReservedCommentPath } from "@meridian/contracts/addre
 import { readSegment } from "@meridian/contracts/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Folder, Link2, MessageSquare } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useAccountEpochSignal,
   useAccountId,
@@ -35,7 +35,11 @@ import { useEntryMenu } from "../../context/ContextEntryActions";
 import { fileKindIcon } from "../../context/context-file-icon";
 import { schemeLocation } from "../../context/context-schemes";
 import { useDocumentTrashRestore } from "../../context/DocumentTrashRestoreProvider";
-import { trashDragEntry, trashRef } from "../../context/entry-drag/entry";
+import { entryKey, trashDragEntry, trashRef } from "../../context/entry-drag/entry";
+import {
+  type SelectionSource,
+  useOptionalEntrySelection,
+} from "../../context/entry-drag/selection";
 import { useEntryRow } from "../../context/entry-drag/use-entry-row";
 import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { type SourceDrop, SourcePane } from "./SourcePane";
@@ -111,6 +115,45 @@ export function TrashSource({
       .filter(({ nodeId }) => deletion.isPending || purged.has(nodeId))
       .map(({ nodeId, deleteId }) => [nodeId, deleteId]),
   );
+  const selection = useOptionalEntrySelection();
+  const selectionDataRef = useRef({ entries, shown: trash.shown, purging });
+  selectionDataRef.current = { entries, shown: trash.shown, purging };
+  useEffect(() => {
+    if (!selection) return;
+    const activeEntries = () =>
+      selectionDataRef.current.entries.filter(
+        (entry) => selectionDataRef.current.purging.get(entry.nodeId) !== entry.deleteId,
+      );
+    const find = (key: string) =>
+      activeEntries().find((entry) => entryKey(trashRef(entry)) === key) ?? null;
+    const source: SelectionSource = {
+      order: () => activeEntries().map((entry) => entryKey(trashRef(entry))),
+      entry(key) {
+        const hit = find(key);
+        if (!hit) return null;
+        return {
+          entry: trashDragEntry(hit),
+          active: hit.nodeId === selectionDataRef.current.shown,
+        };
+      },
+      grant(key) {
+        const hit = find(key);
+        if (!hit) return null;
+        return {
+          entry: trashDragEntry(hit),
+          grants: ["restore"],
+          list: hit.scheme === "home" ? "account" : "project",
+        };
+      },
+      openKey() {
+        const { shown } = selectionDataRef.current;
+        if (!shown) return null;
+        const hit = activeEntries().find((entry) => entry.nodeId === shown);
+        return hit ? entryKey(trashRef(hit)) : null;
+      },
+    };
+    return selection.registerSource(source);
+  }, [selection]);
   const eligible = entries.filter(
     (entry) => purging.get(entry.nodeId) !== entry.deleteId && !isHeld(entry),
   );
@@ -265,15 +308,11 @@ function TrashRow({
   const location = trashLocation(entry);
   const dragged = useMemo(() => trashDragEntry(entry), [entry]);
   const row = useEntryRow(dragged, {
-    active,
     draggable: !comment && entry.kind !== "mount",
     source: "trash",
   });
-  const menu = useEntryMenu(
-    dragged,
-    RESTORE,
-    (_action, rows) => onRestore(rows ? rows.map(({ ref }) => ref.id) : [entry.nodeId]),
-    entry.scheme === "home" ? "account" : "project",
+  const menu = useEntryMenu(dragged, RESTORE, (_action, rows) =>
+    onRestore(rows ? rows.map(({ ref }) => ref.id) : [entry.nodeId]),
   );
   return (
     <ListRow

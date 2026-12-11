@@ -124,20 +124,15 @@ export function useEntryInteraction({
       );
     else if (action === "delete") onRequestDelete([entry]);
   };
-  const menu = useEntryMenu(
-    entry,
-    actions,
-    (action, selection) => {
-      if (!selection) {
-        setPickedSelection(null);
-        onAction(action);
-      } else if (action === "move" || action === "copy") {
-        setPickedSelection(selection);
-        setPicking(action);
-      } else if (action === "delete") onRequestDelete(selection);
-    },
-    scheme === "home" ? "account" : "project",
-  );
+  const menu = useEntryMenu(entry, actions, (action, selection) => {
+    if (!selection) {
+      setPickedSelection(null);
+      onAction(action);
+    } else if (action === "move" || action === "copy") {
+      setPickedSelection(selection);
+      setPicking(action);
+    } else if (action === "delete") onRequestDelete(selection);
+  });
   const rename: UseRenameEntryFormOptions = {
     projectId,
     entryId: id,
