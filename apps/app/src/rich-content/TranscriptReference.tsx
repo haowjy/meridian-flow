@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import {
   createContext,
+  isValidElement,
   type ReactNode,
   useCallback,
   useContext,
@@ -139,6 +140,9 @@ export function TranscriptReference({
           : gone
             ? t`No longer available`
             : t`Doesn't exist yet`;
+  const labelText = notSent ? plainTextOf(label).trim() : "";
+  const accessibleLabel =
+    notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
   const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
@@ -146,8 +150,9 @@ export function TranscriptReference({
       role="link"
       tabIndex={0}
       aria-disabled={!follow}
-      aria-description={missing}
-      title={notSent || chip?.state === "draft" ? missing : undefined}
+      aria-label={accessibleLabel}
+      aria-description={notSent ? undefined : missing}
+      title={chip?.state === "draft" ? missing : undefined}
       data-link-detail={notSent ? missing : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
       {...drag}
@@ -207,6 +212,13 @@ export function InlineCodeReference({
     return <TranscriptReference data-target-href={target.uri}>{children}</TranscriptReference>;
   }
   return <code>{children}</code>;
+}
+
+function plainTextOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plainTextOf).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) return plainTextOf(node.props.children);
+  return "";
 }
 
 function useLinkAnswer(

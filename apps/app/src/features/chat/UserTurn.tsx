@@ -17,6 +17,7 @@ import type { TurnQueueControls } from "./TurnList";
 import { TURN_ACTION_TOOLTIP_SIDE } from "./turn-action-tooltip";
 
 export type UserTurnProps = {
+  threadId: string;
   turn: Turn;
   writer: WriterText;
   queued?: boolean;
@@ -28,6 +29,7 @@ export type UserTurnProps = {
 };
 
 function UserTurnComponent({
+  threadId,
   turn,
   writer: projected,
   submissionRecovery = null,
@@ -55,6 +57,7 @@ function UserTurnComponent({
       ],
       [projected.references],
     ),
+    threadId,
   );
 
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";

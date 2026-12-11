@@ -1,6 +1,7 @@
 import { makeAddress, parseToolAddress } from "@meridian/contracts/address";
 import {
   type CatalogFileEntry,
+  type ChatUploadsResult,
   type ContextOwner,
   classifyFiletype,
   type DocumentFileType,
@@ -10,6 +11,7 @@ import {
   filetypeForPath,
   type ProjectContextTreeScheme,
   readSegment,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import type { OpenDocument, OpenDocumentOwner, ServerOpenDocument } from "@/client/stores";
 import type { TreeFile } from "@/core/project-tree/tree-view";
@@ -95,6 +97,39 @@ export function treeFileFromCatalogEntry(entry: CatalogFileEntry): TreeFile {
     ...(entry.disposition === "custom" ? { filetype: entry.filetype } : {}),
     ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
   };
+}
+
+export function treeFileFromChatUpload(
+  row: ChatUploadsResult["uploads"][number],
+  parentId: string,
+): TreeFile | null {
+  const address = parseToolAddress(row.uri);
+  if (!address) return null;
+  const { suffix, name } = readSegment(address.path);
+  const type = classifyFiletype(row.fileType);
+  const base = {
+    kind: "file" as const,
+    entryId: row.documentId,
+    documentId: row.documentId,
+    parentId,
+    name,
+    suffix,
+    extension:
+      type.kind === "tracked" && type.schemaType === "document"
+        ? ""
+        : splitExtension(name).extension,
+    path: address.path,
+    uri: row.uri,
+    provisionalName: false,
+  };
+  return type.kind === "tracked"
+    ? { ...base, editable: true, filetype: row.fileType, schemaType: type.schemaType }
+    : {
+        ...base,
+        editable: false,
+        disposition: type.kind === "custom" ? "custom" : "binary",
+        fileType: type.kind === "unknown" ? "binary" : type.fileType,
+      };
 }
 
 export function treeFileFromMountedLink(input: {

@@ -465,6 +465,7 @@ const TranscriptRow = memo(function TranscriptRow({
   } else if (writer) {
     content = (
       <UserTurn
+        threadId={row.inherited?.ownerThreadId ?? threadId}
         turn={turn}
         writer={writer}
         submissionRecovery={submissionRecovery}
