@@ -562,7 +562,7 @@ module run_lease {
   action handBack(p: int, queueTarget: int, seenFailedExec: int): bool = {
     val editing = seenFailedExec != 0
     val canRetractFailed = editing and seenFailedExec == failedAttemptExecId
-      and not(isCarried(lease)) and pendingMsgs(msgs).size() == 0
+      and not(lease.present) and pendingMsgs(msgs).size() == 0
     val covered =
       if (editing) {
         if (canRetractFailed) MSGS.filter(m =>

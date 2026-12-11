@@ -1,6 +1,11 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/threads";
-import { deliveriesUnder, replyDrawsNothing } from "@meridian/thread-client/view";
+import {
+  deliveriesUnder,
+  failedAttemptChain,
+  isFailedAttemptTurn,
+  replyDrawsNothing,
+} from "@meridian/thread-client/view";
 import { type BlockRepository, toClientSafeBlock } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { latestRowAt } from "./latest-row.js";
@@ -59,10 +64,6 @@ function isHandoffSeed(turn: Turn): boolean {
     metadata.kind === "derivation_seed" &&
     metadata.derivation === "handoff"
   );
-}
-
-function isFailedAttemptTurn(turn: Turn): boolean {
-  return turn.status === "error" && (turn.role === "assistant" || turn.role === "compaction");
 }
 
 export function decideForgetting(
@@ -127,35 +128,10 @@ export async function loadForgettingFacts(
   if (!latest || !isFailedAttemptTurn(latest)) return none;
 
   const graph = await turnGraph(deps.turns).listByThread(threadId);
-  const byId = new Map(graph.map((turn) => [turn.id as string, turn]));
   const nextByPrev = new Map<string, Turn>();
   for (const turn of graph)
     if (turn.prevTurnId && !nextByPrev.has(turn.prevTurnId)) nextByPrev.set(turn.prevTurnId, turn);
-  const reservationFor = new Map<string, Turn>();
-  for (const turn of graph) {
-    const metadata = turn.metadata;
-    const replyId =
-      metadata && typeof metadata === "object" && !Array.isArray(metadata)
-        ? metadata.retryReplyId
-        : undefined;
-    if (typeof replyId === "string" && !reservationFor.has(replyId))
-      reservationFor.set(replyId, turn);
-  }
-
-  const chain: Turn[] = [];
-  const seen = new Set<string>();
-  let cursor: Turn | undefined = byId.get(latest.id);
-  while (cursor && !seen.has(cursor.id)) {
-    seen.add(cursor.id);
-    if (isFailedAttemptTurn(cursor)) chain.push(cursor);
-    const target = retryTargetOf(cursor);
-    const next: Turn | undefined = target
-      ? byId.get(target)
-      : cursor.role === "assistant"
-        ? reservationFor.get(cursor.id)
-        : undefined;
-    cursor = next && next.id !== cursor.id ? next : undefined;
-  }
+  const chain = failedAttemptChain(graph, latest);
 
   const visitedBy = new Map<string, Turn[]>();
   for (const turn of chain) {

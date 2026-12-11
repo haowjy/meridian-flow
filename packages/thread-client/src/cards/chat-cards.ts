@@ -16,7 +16,7 @@ import { usageBlockedMessages } from "../run-state/fold-messages";
 import type { RunStateView } from "../run-state/run-state-view";
 import { latestRow, retryableHandoffSeed } from "../view/latest-row";
 import type { NormalizedTurns } from "../view/normalize-turns";
-import { replyDrawsNothing } from "../view/reply-draws-nothing";
+import { canRetractFailedAttempt, failedAttemptMembers } from "../view/retractable-failed-attempt";
 import { classifyTurn } from "../view/transcript-model";
 import { handBackCards } from "./hand-back-cards";
 import type { BriefStopFailure, ChatCard, ChatCardAnchor, ChatCards, RetryOutcome } from "./types";
@@ -137,9 +137,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         ? replyProviderError(turn.metadata)?.message.trim() || null
         : null;
       const canEditMessage =
-        declined &&
-        !turn.blocks.some((block) => block.blockType === "tool_use") &&
-        replyDrawsNothing(turn, []) &&
+        canRetractFailedAttempt(turn, failedAttemptMembers(normalized.placed, turn)) &&
         turn.reservedForUserTurnIds.some((id) => {
           const writer = turnsById.get(id);
           return (

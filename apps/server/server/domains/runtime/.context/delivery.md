@@ -42,7 +42,7 @@ Replayed Stop returns the stored decision with a fresh RunState; it never reclas
 
 A hand-back can target a provider-declined reply rather than queued IDs. Under the same
 chat lock, match the reply the writer saw against the current failed attempt. When no run
-has bound a turn, no writer message is pending, and the failed attempt drew nothing and
+lease is held, no writer message is pending, and the failed attempt drew nothing and
 called no tools, take back its whole writer receipt and forget the attempt together.
 A queued-ID hand-back never touches a delivered message. Only the first request for
 the failed reply takes it back; replaying that request returns its stored decision.

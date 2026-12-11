@@ -239,8 +239,8 @@ msgstr "{0, plural, one {# 项未保存的更改} other {# 项未保存的更改
 
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
-msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
-msgstr "{0, plural, one {无法移动你排队的消息。} other {无法移动你排队的消息。}}"
+msgid "{0, plural, one {Couldn't move your message.} other {Couldn't move your messages.}}"
+msgstr "{0, plural, one {无法移动你的消息。} other {无法移动你的消息。}}"
 
 #. placeholder {0}: files.length
 #: src/features/agents/AgentImportDialog.tsx
