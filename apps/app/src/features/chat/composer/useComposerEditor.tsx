@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { AnyExtension, Editor } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
-import { Plugin } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -19,7 +18,6 @@ import {
   type ComposerDraftChange,
   type ComposerDraftRevision,
   type ComposerDraftSnapshot,
-  type ComposerReferenceAttrs,
   ComposerReferenceNode,
   composerDocHasContent,
   composerReferenceContent,
@@ -30,20 +28,20 @@ import {
   snapshotComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
-import type { DocumentReference, ReferenceTerminalRow } from "@/core/completion";
+import type { ReferenceTerminalRow } from "@/core/completion";
 import { ChromeKernelExtension, getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
 import type { DropDoor } from "@/core/editor/landing/drop-plan";
-import { loneInlinePill } from "@/core/editor/landing/inline-snap";
 import { LandingExtension } from "@/core/editor/landing/LandingExtension";
+import { LinkSurfaceExtension } from "@/core/editor/links";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
-import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { cn } from "@/lib/utils";
-import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
+import { ComposerUploadReferenceView, isComposerUploadReference } from "../attachments";
+import { type OpenComposerReference, useComposerLinkRuntime } from "./useComposerLinkRuntime";
 import { useLiveReferences } from "./useLiveReferences";
 
 const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
@@ -55,7 +53,8 @@ export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow)
 type UseComposerEditorOptions = {
   initialDraft?: ComposerDraftSnapshot | null;
   referenceCatalog?: ReferenceBrowserCatalog | null;
-  onOpenReference?: (reference: DocumentReference) => void;
+  uploadProjectId?: string | null;
+  onOpenReference?: OpenComposerReference;
   onDraftChange?: (change: ComposerDraftChange) => void;
   onDocChange?: () => void;
   ariaLabel: string;
@@ -75,6 +74,7 @@ type UseComposerEditorOptions = {
 export function useComposerEditor(options: UseComposerEditorOptions) {
   const {
     referenceCatalog = null,
+    uploadProjectId = null,
     ariaLabel,
     editorClassName,
     autoFocus,
@@ -88,19 +88,10 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const suppressDraftChangeRef = useRef(false);
   const onOpenReferenceRef = useRef(options.onOpenReference);
   onOpenReferenceRef.current = options.onOpenReference;
-  const startDrag = useReferenceDragStart();
-  const startDragRef = useRef(startDrag);
-  startDragRef.current = startDrag;
+  const uploadProjectIdRef = useRef(uploadProjectId);
+  uploadProjectIdRef.current = uploadProjectId;
   const referenceCatalogRef = useRef(referenceCatalog);
   referenceCatalogRef.current = referenceCatalog;
-  const catalogSubscribers = useRef(new Set<() => void>());
-  useEffect(() => {
-    const notify = () => {
-      for (const listener of [...catalogSubscribers.current]) listener();
-    };
-    notify();
-    return referenceCatalog?.port.subscribe(notify);
-  }, [referenceCatalog]);
 
   const [hasContent, setHasContent] = useState(() =>
     initialDraft ? composerDocHasContent(initialDraft.doc) : false,
@@ -131,62 +122,41 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   );
 
   const extensions = useMemo(() => {
-    const subscribeCatalog = (listener: () => void) => {
-      catalogSubscribers.current.add(listener);
-      return () => {
-        catalogSubscribers.current.delete(listener);
-      };
-    };
-    const readRuntime = () => ({
-      onOpen: onOpenReferenceRef.current,
-      catalog: referenceCatalogRef.current,
-      subscribeCatalog,
+    const ReferenceExtension = ComposerReferenceNode.extend({
+      addNodeView() {
+        const baseNodeView = this.parent?.();
+        const uploadNodeView = ReactNodeViewRenderer(
+          (nodeProps) => (
+            <ComposerUploadReferenceView {...nodeProps} projectId={uploadProjectIdRef.current} />
+          ),
+          {
+            attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
+            update: ({ oldNode, newNode }) =>
+              isComposerUploadReference(newNode.attrs) && oldNode.eq(newNode),
+          },
+        );
+        return (props) => {
+          if (isComposerUploadReference(props.node.attrs)) return uploadNodeView(props);
+          const view = baseNodeView?.(props);
+          if (!view) return uploadNodeView(props);
+          const originalUpdate = view.update?.bind(view);
+          return {
+            ...view,
+            update: (updatedNode, decorations, innerDecorations) => {
+              if (isComposerUploadReference(updatedNode.attrs)) return false;
+              return originalUpdate
+                ? originalUpdate(updatedNode, decorations, innerDecorations)
+                : false;
+            },
+          };
+        };
+      },
     });
     return [
       StarterKit.configure({ hardBreak: {}, dropcursor: false }),
       ChromeKernelExtension,
-      ComposerReferenceNode.extend({
-        addNodeView: () =>
-          ReactNodeViewRenderer(
-            (nodeProps) => <ComposerReferenceMenu {...nodeProps} readRuntime={readRuntime} />,
-            {
-              attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
-              update: ({ oldNode, newNode }) => oldNode.eq(newNode),
-            },
-          ),
-        addProseMirrorPlugins() {
-          return [
-            ...(this.parent?.() ?? []),
-            new Plugin({
-              view: (view) => {
-                // Announce dragged composer references to other drop targets after ProseMirror's
-                // own dragstart has populated `view.dragging`, so drops back into this composer
-                // move the node instead of inserting a duplicate.
-                const announceDrag = (event: DragEvent) => {
-                  if (!view.dragging || !startDragRef.current) return;
-                  const dragged = loneInlinePill(view.dragging.slice);
-                  if (dragged?.type.name !== "composerReference") return;
-                  const reference = dragged.attrs.reference as ComposerReferenceAttrs | null;
-                  if (!reference) return;
-                  startDragRef.current(event, {
-                    ref:
-                      reference.kind === "folder"
-                        ? { kind: "folder", id: reference.folderId }
-                        : { kind: "file", id: reference.documentId },
-                    name: reference.displayText ?? reference.label,
-                  });
-                };
-                view.dom.addEventListener("dragstart", announceDrag);
-                return {
-                  destroy() {
-                    view.dom.removeEventListener("dragstart", announceDrag);
-                  },
-                };
-              },
-            }),
-          ];
-        },
-      }),
+      ReferenceExtension,
+      LinkSurfaceExtension,
       SelectionHighlightExtension,
       AtReferenceExtension.configure({
         catalog: () => {
@@ -247,6 +217,13 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     },
   });
 
+  const readOnOpenReference = useCallback(() => onOpenReferenceRef.current, []);
+  useComposerLinkRuntime({
+    editor,
+    catalog: referenceCatalog,
+    projectId: uploadProjectId,
+    onOpenReference: readOnOpenReference,
+  });
   useLiveReferences(editor, referenceCatalog);
 
   useEffect(() => {

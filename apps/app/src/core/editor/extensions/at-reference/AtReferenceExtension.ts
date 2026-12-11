@@ -19,6 +19,7 @@ import {
 } from "./document-link-insertion";
 
 export type ReferenceBrowserCatalog = {
+  projectId?: string | null;
   port: ReferenceCatalogPort;
   resolveReference: (reference: {
     kind: "file" | "folder";

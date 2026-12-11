@@ -47,7 +47,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   the takeover holds off and shows `askStrip` (`Answer`) above the visible
   composer so the writer's keys never drop and they don't race against a popup.
 - A context row drop resolves through the same live trees as `@` and
-  inserts the same `composerReference` atom. The shared editor drop extension
+  inserts the same `reference` atom. The shared editor drop extension
   owns word snapping, spacing, one-step Undo, and the drop caret.
 - A desktop file dropped anywhere on the chat pane (`ChatSurface`, via
   `useChatPaneDrop`) attaches through `attachFiles`, the paperclip's one door into

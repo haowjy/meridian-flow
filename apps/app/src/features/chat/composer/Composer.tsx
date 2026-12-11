@@ -32,7 +32,7 @@ import {
 } from "@/client/chat-submissions/composer-document";
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
-import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
+import type { DocumentReference } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { placeNodes } from "@/core/editor/extensions/reference-drop";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
@@ -41,6 +41,7 @@ import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
 import { joinMain } from "@/features/editor/focus-on-open";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
+import { LinkSurfaces } from "@/features/editor/surfaces/link/LinkSurfaces";
 import { skillDragOf } from "@/features/project/context/entry-drag/drag-session";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
@@ -69,19 +70,6 @@ import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
 export type DroppedEntry = { kind: "file"; file: File } | { kind: "folder"; name: string };
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
-
-function authorityForUpload(
-  scope: ComposerUploadScope,
-  uri: UploadIntakeResult["uri"],
-): StableReferenceAuthority {
-  const parsed = parseToolAddress(uri);
-  return {
-    kind: "chat",
-    projectId: scope.projectId,
-    chatId: scope.chatId,
-    chatRef: parsed?.mount.kind === "uploads" ? (parsed.mount.chatRef ?? null) : null,
-  };
-}
 
 function uploadChips(editor: Editor): Map<string, number> {
   const chips = new Map<string, number>();
@@ -112,7 +100,7 @@ export type ComposerProps = {
   initialDraft?: ComposerDraftSnapshot | null;
   externalChange?: { seq: number; draft: ComposerDraftSnapshot | null };
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
-  onOpenReference?: (reference: DocumentReference) => void;
+  onOpenReference?: (reference: { documentId: string; uri: string }) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
   onStop?: () => void;
   running?: boolean;
@@ -184,14 +172,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   commandsRef.current = commands;
   const resolvedUploadPort = uploadPort;
   const openPlacedDocument = useOpenPlacedDocument(uploadScope?.projectId);
-  const openReference = (reference: DocumentReference) => {
+  const openReference = (reference: { documentId: string; uri: string }) => {
     if (isUploadUri(reference.uri) && uploadScope) {
       void openPlacedDocument(reference.documentId, {
         uri: reference.uri,
-        chatId:
-          reference.authority.kind === "chat" && reference.authority.chatId
-            ? reference.authority.chatId
-            : uploadScope.chatId,
+        chatId: uploadScope.chatId,
       });
       return;
     }
@@ -288,6 +273,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   } = useComposerEditor({
     initialDraft: props.initialDraft,
     referenceCatalog,
+    uploadProjectId: uploadScope?.projectId ?? null,
     onOpenReference: props.onOpenReference ? openReference : undefined,
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
@@ -460,15 +446,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         .insertContent(
           composerReferenceContent({
             kind: "document",
-            ...ready,
-            authority: authorityForUpload(scope, ready.uri),
+            documentId: ready.documentId,
+            uri: ready.uri,
             label: uploadLabel(ready.uri, file.name),
             imageCapable: imageCapable(ready.fileType),
-            upload: {
-              intakeId,
-              documentId: ready.documentId,
-              uri: ready.uri,
-            },
+            upload: { intakeId },
           }),
         )
         .run();
@@ -501,9 +483,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const keyDown = (event: React.KeyboardEvent) => {
     if (
       event.target instanceof Element &&
-      event.target.closest(
-        "[data-composer-reference], [data-composer-skill], [data-composer-upload]",
-      )
+      event.target.closest("[data-meridian-link], [data-composer-skill], [data-composer-upload]")
     )
       return;
     if (event.key === "Escape" && showStop && !stopInProgress) {
@@ -582,6 +562,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             />
           </div>
           {editor ? <AtReferenceMenu editor={editor} /> : null}
+          {editor ? <LinkSurfaces editor={editor} catalog={referenceCatalog} /> : null}
           {editor ? <ComposerCommandMenu editor={editor} /> : null}
           <ConnectionLine />
           <div className="mt-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-inline)]">

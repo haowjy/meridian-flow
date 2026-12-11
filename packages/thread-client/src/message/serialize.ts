@@ -19,12 +19,7 @@ function longestBacktickRun(value: string): number {
 
 function hasAuthoredContent(node: MessageDoc): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.length > 0);
-  if (
-    node.type === "reference" ||
-    node.type === "composerReference" ||
-    node.type === "composerSkill"
-  )
-    return true;
+  if (node.type === "reference" || node.type === "composerSkill") return true;
   if (node.type === "horizontalRule") return true;
   return (node.content ?? []).some(hasAuthoredContent);
 }
@@ -139,11 +134,8 @@ export function serializeMessageDoc(
       }
       return;
     }
-    if (node.type === "reference" || node.type === "composerReference") {
-      const value =
-        node.type === "reference"
-          ? messageReferenceFromNodeAttrs(node.attrs)
-          : (node.attrs?.reference as MessageReference | undefined);
+    if (node.type === "reference") {
+      const value = messageReferenceFromNodeAttrs(node.attrs);
       if (!value) {
         const href = typeof node.attrs?.href === "string" ? node.attrs.href : "";
         const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";

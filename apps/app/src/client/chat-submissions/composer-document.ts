@@ -1,40 +1,33 @@
 import { t } from "@lingui/core/macro";
-import { storedHref } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import {
+  classifyLinkTarget,
+  isInternalLinkTarget,
+  parseLinkRef,
+  resolveDocumentHref,
+} from "@meridian/contracts";
 import type {
   SubmittedReference,
   UploadIntakeResult,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { classifyFiletype, sourcePathOf } from "@meridian/contracts/protocol";
+import { filetypeForPath } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
-import { decodeWorkHandle } from "@meridian/contracts/works";
-import { formatMarkdownLink } from "@meridian/markup/links";
 import {
   imageCapable,
+  type MessageReference,
   type MessageSkill,
-  type RestorableReference,
-  referenceSpelling,
+  messageReferenceFromNodeAttrs,
+  referenceNode,
   serializeMessageDoc,
 } from "@meridian/thread-client";
 import type { Editor, JSONContent } from "@tiptap/core";
 import { getSchema, mergeAttributes, Node } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
-import { Plugin, Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
+import { Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
 import StarterKit from "@tiptap/starter-kit";
-import type {
-  AuthoritativeReference,
-  DocumentReference,
-  ReferenceTerminalRow,
-  StableReferenceAuthority,
-} from "@/core/completion";
-import { referenceUriForAuthority } from "@/core/completion";
-import {
-  clipboardLinkAddress,
-  internalClipboardTarget,
-  LINK_ADDRESS_ATTRIBUTE,
-} from "@/core/editor/links";
+import type { AuthoritativeReference, ReferenceTerminalRow } from "@/core/completion";
+import { MeridianReference } from "@/core/editor/extensions/meridian-extensions";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
 
 export type ComposerDraftRevision = number;
@@ -64,120 +57,11 @@ export type ComposerSubmitEnvelope = Readonly<{
   activatedSkillSlugs: readonly string[];
 }>;
 
-type ComposerDocumentReferenceAttrs = DocumentReference &
-  Extract<RestorableReference, { kind: "document" }> & {
-    upload: ComposerOwnedUpload | null;
-  };
-export type ComposerReferenceAttrs =
-  | ComposerDocumentReferenceAttrs
-  | Extract<RestorableReference, { kind: "folder" }>;
 export type ComposerPendingUploadAttrs = { intakeId: string; name: string; mimeType?: string };
 export type ComposerSkillAttrs = MessageSkill;
 
-// Clipboard metadata is untrusted; turn admission must authorize reference identity
-function parseClipboardReference(raw: string | null): ComposerReferenceAttrs | null {
-  if (!raw) return null;
-  let value: Record<string, unknown>;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (
-    !value ||
-    typeof value !== "object" ||
-    typeof value.uri !== "string" ||
-    typeof value.label !== "string" ||
-    (value.displayText !== undefined && typeof value.displayText !== "string")
-  )
-    return null;
-  const shared = {
-    label: value.label,
-    ...(value.displayText !== undefined ? { displayText: value.displayText as string } : {}),
-  };
-  if (value.kind === "folder") {
-    const folderId = parseRequestId(value.folderId);
-    const uri = parseToolAddress(value.uri);
-    if (!folderId || !uri || uri.normalized !== value.uri) return null;
-    if (!sourcePathOf(uri)?.path && !(uri.mount.kind === "mount" && uri.path)) return null;
-    return { kind: "folder", folderId, uri: uri.normalized, ...shared };
-  }
-  if (
-    value.kind !== "document" ||
-    typeof value.fileType !== "string" ||
-    typeof value.imageCapable !== "boolean"
-  )
-    return null;
-  const documentId = parseRequestId(value.documentId);
-  const authority = parseAuthority(value.authority);
-  if (!documentId || !authority) return null;
-  const uri = referenceUriForAuthority(value.uri, authority);
-  const classification = classifyFiletype(value.fileType);
-  if (!uri || classification.kind === "unknown") return null;
-  return {
-    kind: "document",
-    documentId,
-    authority,
-    uri,
-    fileType: value.fileType as DocumentReference["fileType"],
-    ...shared,
-    upload: null,
-    imageCapable: imageCapable(value.fileType),
-  };
-}
-
-function parseAuthority(raw: unknown): StableReferenceAuthority | null {
-  if (!raw || typeof raw !== "object") return null;
-  const rawAuthority = raw as Record<string, unknown>;
-  switch (rawAuthority.kind) {
-    case "user": {
-      const userId = parseRequestId(rawAuthority.userId);
-      return userId ? { kind: "user", userId } : null;
-    }
-    case "project": {
-      const projectId = parseRequestId(rawAuthority.projectId);
-      return projectId ? { kind: "project", projectId } : null;
-    }
-    case "mount": {
-      const projectId = parseRequestId(rawAuthority.projectId);
-      const alias = rawAuthority.alias;
-      return projectId && typeof alias === "string" && alias.length > 0
-        ? { kind: "mount", projectId, alias }
-        : null;
-    }
-    case "work": {
-      const projectId = parseRequestId(rawAuthority.projectId);
-      const workId = parseRequestId(rawAuthority.workId);
-      const workHandle =
-        rawAuthority.workHandle === null
-          ? null
-          : typeof rawAuthority.workHandle === "string"
-            ? decodeWorkHandle(rawAuthority.workHandle)
-            : null;
-      if (!projectId || !workId || (rawAuthority.workHandle !== null && !workHandle)) return null;
-      return { kind: "work", projectId, workId, workHandle };
-    }
-    case "lineage": {
-      const projectId = parseRequestId(rawAuthority.projectId);
-      const rootThreadId = parseRequestId(rawAuthority.rootThreadId);
-      const rootThreadRef = rawAuthority.rootThreadRef;
-      if (!projectId || !rootThreadId || typeof rootThreadRef !== "string") return null;
-      return { kind: "lineage", projectId, rootThreadId, rootThreadRef };
-    }
-    case "chat": {
-      const projectId = parseRequestId(rawAuthority.projectId);
-      const chatId = parseRequestId(rawAuthority.chatId);
-      const chatRef = rawAuthority.chatRef;
-      if (!projectId || !chatId || (chatRef !== null && typeof chatRef !== "string")) return null;
-      return { kind: "chat", projectId, chatId, chatRef };
-    }
-    default:
-      return null;
-  }
-}
-
 /** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
-export function pickedRowAttrs(row: ReferenceTerminalRow): ComposerReferenceAttrs {
+export function pickedRowAttrs(row: ReferenceTerminalRow): MessageReference {
   const attrs = pickedReferenceAttrs(
     row.action.reference,
     row.kind === "file" ? row.fileKind : null,
@@ -188,10 +72,20 @@ export function pickedRowAttrs(row: ReferenceTerminalRow): ComposerReferenceAttr
 export function pickedReferenceAttrs(
   reference: AuthoritativeReference,
   fileKind: "document" | "asset" | null,
-): ComposerReferenceAttrs {
-  if (reference.kind === "folder") return reference;
+): MessageReference {
+  if (reference.kind === "folder") {
+    return {
+      kind: "folder",
+      folderId: reference.folderId,
+      uri: reference.uri,
+      label: reference.label,
+    };
+  }
   return {
-    ...reference,
+    kind: "document",
+    documentId: reference.documentId,
+    uri: reference.uri,
+    label: reference.label,
     imageCapable: fileKind === "asset" && imageCapable(reference.fileType),
     upload: null,
   };
@@ -217,69 +111,25 @@ function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
   return { slug: value.slug, name: value.name, description: value.description };
 }
 
-export const ComposerReferenceNode = Node.create({
-  name: "composerReference",
-  group: "inline pill",
-  inline: true,
-  atom: true,
-  selectable: true,
-  draggable: true,
-  addAttributes: () => ({
-    reference: {
-      default: null,
-      rendered: false,
-      parseHTML: (element) =>
-        parseClipboardReference(element.getAttribute("data-composer-reference")),
-    },
-  }),
-  parseHTML: () => [
-    {
-      tag: "span[data-composer-reference]",
-      getAttrs: (element) =>
-        parseClipboardReference(element.getAttribute("data-composer-reference")) ? {} : false,
-    },
-  ],
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        props: {
-          transformPastedHTML(html) {
-            const container = document.createElement("div");
-            container.innerHTML = html;
-            for (const element of container.querySelectorAll("[data-meridian-link]")) {
-              if (parseClipboardReference(element.getAttribute("data-composer-reference")))
-                continue;
-              const target =
-                clipboardLinkAddress(element.getAttribute(LINK_ADDRESS_ATTRIBUTE)) ??
-                internalClipboardTarget(element.getAttribute("data-meridian-link"));
-              if (!target) continue;
-              element.replaceWith(
-                document.createTextNode(formatMarkdownLink(element.textContent ?? target, target)),
-              );
-            }
-            return container.innerHTML;
-          },
+export const ComposerReferenceNode = MeridianReference.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      imageCapable: {
+        default: false,
+        rendered: false,
+        parseHTML: (element: HTMLElement) => {
+          const raw =
+            element.getAttribute("data-meridian-link") ?? element.getAttribute("href") ?? "";
+          const resolved = resolveDocumentHref(raw, null);
+          return resolved?.kind === "document" && imageCapable(filetypeForPath(resolved.uri));
         },
-      }),
-    ];
-  },
-  renderText: ({ node }) => referenceSpelling(node.attrs.reference as ComposerReferenceAttrs),
-  renderHTML: ({ node, HTMLAttributes }) => {
-    const value = node.attrs.reference as ComposerReferenceAttrs;
-    return [
-      "span",
-      mergeAttributes(HTMLAttributes, {
-        "data-composer-reference": JSON.stringify(
-          value.kind === "document" ? { ...value, upload: null } : value,
-        ),
-        "data-meridian-link": storedHref({ kind: value.kind, uri: value.uri }, ""),
-        role: "link",
-        tabindex: "0",
-        "aria-label": value.displayText ?? value.label,
-        "aria-disabled": "true",
-      }),
-      value.displayText ?? value.label,
-    ];
+      },
+      uploadIntakeId: {
+        default: null,
+        rendered: false,
+      },
+    };
   },
 });
 
@@ -389,8 +239,8 @@ export const ComposerUploadNode = Node.create({
   },
 });
 
-export function composerReferenceContent(reference: ComposerReferenceAttrs): JSONContent {
-  return { type: "composerReference", attrs: { reference } };
+export function composerReferenceContent(reference: MessageReference): JSONContent {
+  return referenceNode(reference);
 }
 
 export function composerSkillContent(skill: ComposerSkillAttrs): JSONContent {
@@ -413,12 +263,16 @@ function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
   const ownedUploads: ComposerOwnedUpload[] = [];
   const seenIntakes = new Set<string>();
   const walk = (node: JSONContent) => {
-    if (node.type === "composerReference") {
-      const attrs = node.attrs?.reference as ComposerReferenceAttrs | undefined;
-      const upload = attrs?.kind === "document" ? attrs.upload : null;
-      if (upload && !seenIntakes.has(upload.intakeId)) {
-        seenIntakes.add(upload.intakeId);
-        ownedUploads.push(upload);
+    if (node.type === "reference") {
+      const ref = messageReferenceFromNodeAttrs(node.attrs);
+      const intakeId = ref?.kind === "document" ? ref.upload?.intakeId : null;
+      if (ref?.kind === "document" && intakeId && !seenIntakes.has(intakeId)) {
+        seenIntakes.add(intakeId);
+        ownedUploads.push({
+          intakeId,
+          documentId: ref.documentId,
+          uri: ref.uri as UploadIntakeResult["uri"],
+        });
       }
       return;
     }
@@ -430,7 +284,7 @@ function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
 
 export function composerDocHasContent(node: JSONContent): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.trim().length > 0);
-  if (node.type === "composerReference" || node.type === "horizontalRule") return true;
+  if (node.type === "reference" || node.type === "horizontalRule") return true;
   if (node.type === "composerSkill") {
     return typeof node.attrs?.slug === "string" && node.attrs.slug.length > 0;
   }
@@ -461,11 +315,14 @@ export function serializeComposerDraft(
   const seenIntakes = new Set<string>();
   const message = serializeMessageDoc(doc, {
     onReference(reference) {
-      const attrs = reference as ComposerReferenceAttrs;
-      const upload = attrs.kind === "document" ? attrs.upload : null;
-      if (upload && !seenIntakes.has(upload.intakeId)) {
-        seenIntakes.add(upload.intakeId);
-        ownedUploads.push(upload);
+      const intakeId = reference.kind === "document" ? reference.upload?.intakeId : null;
+      if (reference.kind === "document" && intakeId && !seenIntakes.has(intakeId)) {
+        seenIntakes.add(intakeId);
+        ownedUploads.push({
+          intakeId,
+          documentId: reference.documentId,
+          uri: reference.uri as UploadIntakeResult["uri"],
+        });
       }
     },
   });
@@ -509,6 +366,72 @@ export function composerDocEnd(doc: JSONContent): number {
   return Math.max(1, restorableSchema().nodeFromJSON(doc).content.size - 1);
 }
 
+/** Migrates drafts saved in sessionStorage before `composerReference` merged into `reference`. */
+function migrateLegacyComposerReference(raw: unknown): JSONContent | null {
+  if (!raw || typeof raw !== "object") return null;
+  const value = raw as Record<string, unknown>;
+  if (
+    typeof value.uri !== "string" ||
+    typeof value.label !== "string" ||
+    (value.displayText !== undefined && typeof value.displayText !== "string")
+  )
+    return null;
+  const label = (value.displayText as string | undefined) ?? value.label;
+  if (value.kind === "folder") {
+    const folderId = parseRequestId(value.folderId);
+    if (!folderId || !value.uri) return null;
+    return composerReferenceContent({
+      kind: "folder",
+      folderId,
+      uri: value.uri,
+      label,
+    });
+  }
+  if (value.kind !== "document") return null;
+  const documentId = parseRequestId(value.documentId);
+  if (!documentId || !value.uri) return null;
+  const upload = value.upload as ComposerOwnedUpload | null | undefined;
+  if (
+    upload &&
+    (typeof upload.intakeId !== "string" ||
+      upload.documentId !== documentId ||
+      upload.uri !== value.uri)
+  )
+    return null;
+  return composerReferenceContent({
+    kind: "document",
+    documentId,
+    uri: value.uri,
+    label,
+    imageCapable: Boolean(value.imageCapable),
+    upload: upload ? { intakeId: upload.intakeId } : null,
+  });
+}
+
+function validateReferenceNode(attrs: Record<string, unknown> | undefined): JSONContent | null {
+  if (!attrs) return null;
+  const href = typeof attrs.href === "string" ? attrs.href : "";
+  const target = href ? classifyLinkTarget(href) : null;
+  if (!target || !isInternalLinkTarget(target)) return null;
+  const parsedRef = attrs.ref == null ? null : parseLinkRef(attrs.ref);
+  if (attrs.ref != null && !parsedRef) return null;
+  if (typeof attrs.label !== "string") return null;
+  const uploadIntakeId =
+    typeof attrs.uploadIntakeId === "string" && attrs.uploadIntakeId ? attrs.uploadIntakeId : null;
+  if (uploadIntakeId && parsedRef?.kind !== "doc") return null;
+  return {
+    type: "reference",
+    attrs: {
+      href,
+      ref: attrs.ref ?? null,
+      title: typeof attrs.title === "string" ? attrs.title : null,
+      label: attrs.label,
+      imageCapable: Boolean(attrs.imageCapable),
+      uploadIntakeId,
+    },
+  };
+}
+
 export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnapshot | null {
   try {
     if (!value || typeof value !== "object") return null;
@@ -524,26 +447,15 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
       if (!node || typeof node !== "object" || typeof node.type !== "string")
         throw new Error("Invalid node");
 
+      if (node.type === "reference") {
+        const valid = validateReferenceNode(node.attrs);
+        if (!valid) throw new Error("Invalid reference");
+        return valid;
+      }
       if (node.type === "composerReference") {
-        const reference = parseClipboardReference(JSON.stringify(node.attrs?.reference));
-        if (!reference) throw new Error("Invalid reference");
-        if (reference.kind === "folder") return composerReferenceContent(reference);
-        const upload = node.attrs?.reference?.upload as ComposerOwnedUpload | null;
-        if (
-          upload &&
-          (typeof upload.intakeId !== "string" ||
-            upload.documentId !== reference.documentId ||
-            upload.uri !== reference.uri)
-        )
-          throw new Error("Invalid upload");
-        return composerReferenceContent({
-          ...reference,
-          upload: upload && {
-            intakeId: upload.intakeId,
-            documentId: upload.documentId,
-            uri: upload.uri,
-          },
-        });
+        const migrated = migrateLegacyComposerReference(node.attrs?.reference);
+        if (!migrated) throw new Error("Invalid legacy reference");
+        return migrated;
       }
       if (node.type === "composerSkill" && !parseClipboardSkill(JSON.stringify(node.attrs)))
         throw new Error("Invalid skill");
@@ -576,11 +488,13 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
       ? TextSelection.create(parsed, saved.anchor, saved.head)
       : PMSelection.atStart(parsed);
     const transform = new Transform(parsed);
-    const uploads: { position: number; size: number }[] = [];
+    const pendingUploads: { position: number; size: number }[] = [];
     parsed.descendants((node, position) => {
-      if (node.type.name === "composerUpload") uploads.push({ position, size: node.nodeSize });
+      if (node.type.name === "composerUpload")
+        pendingUploads.push({ position, size: node.nodeSize });
     });
-    for (const { position, size } of uploads.reverse()) transform.delete(position, position + size);
+    for (const { position, size } of pendingUploads.reverse())
+      transform.delete(position, position + size);
     const mapped = selection.map(transform.doc, transform.mapping);
     return snapshotComposerDraft(
       transform.doc.toJSON(),

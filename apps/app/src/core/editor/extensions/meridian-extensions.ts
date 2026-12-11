@@ -793,7 +793,7 @@ export const MeridianReference = Node.create({
         const { selection } = state;
         if (!(selection instanceof TextSelection) || !selection.empty) return false;
         const after = selection.$from.nodeAfter;
-        if (after?.type.name !== "reference") return false;
+        if (!after?.type.isInGroup("pill")) return false;
         this.editor.view.dispatch(
           state.tr.setSelection(TextSelection.create(state.doc, selection.from + after.nodeSize)),
         );
@@ -804,7 +804,7 @@ export const MeridianReference = Node.create({
         const { selection } = state;
         if (!(selection instanceof TextSelection) || !selection.empty) return false;
         const before = selection.$from.nodeBefore;
-        if (before?.type.name !== "reference") return false;
+        if (!before?.type.isInGroup("pill")) return false;
         this.editor.view.dispatch(
           state.tr.setSelection(TextSelection.create(state.doc, selection.from - before.nodeSize)),
         );

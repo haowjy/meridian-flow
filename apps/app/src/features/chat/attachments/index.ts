@@ -11,6 +11,10 @@ export {
 } from "./attachment-model";
 export { ComposerUploadChipView } from "./ComposerUploadChipView";
 export {
+  ComposerUploadReferenceView,
+  isComposerUploadReference,
+} from "./ComposerUploadReferenceView";
+export {
   getLocalUploadPreview,
   promoteLocalUploadPreview,
   registerLocalUploadPreview,

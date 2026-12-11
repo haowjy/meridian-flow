@@ -184,12 +184,7 @@ export function composerDocFromHandedBack(
 
 function hasContent(node: MessageDoc): boolean {
   if (node.type === "text") return !!node.text;
-  if (
-    node.type === "composerSkill" ||
-    node.type === "reference" ||
-    node.type === "composerReference" ||
-    node.type === "hardBreak"
-  )
+  if (node.type === "composerSkill" || node.type === "reference" || node.type === "hardBreak")
     return true;
   return (node.content ?? []).some(hasContent);
 }

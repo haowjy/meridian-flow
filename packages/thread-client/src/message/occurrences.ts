@@ -1,11 +1,4 @@
-import {
-  documentRef,
-  folderRef,
-  parseLinkRef,
-  resolveDocumentHref,
-  spellDocumentHref,
-  storedHref,
-} from "@meridian/contracts";
+import { resolveDocumentHref, spellDocumentHref, storedHref } from "@meridian/contracts";
 import type { ReferenceOccurrence, SkillOccurrence } from "@meridian/contracts/protocol";
 import { classifyFiletype } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
@@ -25,9 +18,7 @@ export function referenceNodeAttrs(reference: MessageReference): MessageReferenc
   return {
     href: storedHref({ kind: reference.kind, uri: reference.uri }, ""),
     ref:
-      reference.kind === "folder"
-        ? folderRef(reference.folderId)
-        : documentRef(reference.documentId),
+      reference.kind === "folder" ? `folder:${reference.folderId}` : `doc:${reference.documentId}`,
     title: null,
     label: reference.displayText ?? reference.label,
     imageCapable: reference.kind === "document" ? reference.imageCapable : false,
@@ -44,26 +35,30 @@ export function messageReferenceFromNodeAttrs(
 ): MessageReference | null {
   if (!attrs) return null;
   const href = typeof attrs.href === "string" ? attrs.href : "";
-  const parsedRef = parseLinkRef(attrs.ref);
+  const rawRef = typeof attrs.ref === "string" ? attrs.ref : "";
   const resolved = href ? resolveDocumentHref(href, null) : null;
-  if (!parsedRef || !resolved) return null;
+  if (!rawRef || !resolved) return null;
   const label = typeof attrs.label === "string" && attrs.label ? attrs.label : resolved.uri;
-  if (parsedRef.kind === "folder") {
+  if (rawRef.startsWith("folder:")) {
+    const folderId = rawRef.slice("folder:".length);
+    if (!folderId) return null;
     return {
       kind: "folder",
-      folderId: parsedRef.folderId,
+      folderId,
       uri: resolved.uri,
       label,
     };
   }
-  if (parsedRef.kind === "doc") {
+  if (rawRef.startsWith("doc:")) {
+    const documentId = rawRef.slice("doc:".length);
+    if (!documentId) return null;
     const uploadIntakeId =
       typeof attrs.uploadIntakeId === "string" && attrs.uploadIntakeId
         ? attrs.uploadIntakeId
         : null;
     return {
       kind: "document",
-      documentId: parsedRef.documentId,
+      documentId,
       uri: resolved.uri,
       label,
       imageCapable: Boolean(attrs.imageCapable),

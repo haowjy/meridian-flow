@@ -20,9 +20,11 @@ submission journal that persists it.
 - A reference is a standard Markdown link to a canonical URI. Rich HTML on the
   clipboard keeps identity but is untrusted: admission, not clipboard metadata,
   authorizes access.
-- One `composerReference` atom whose `reference` is a union on `kind`: a
-  document (with authority and an optional owned upload) or a folder (identity
-  and URI only). Narrow on `kind`; only documents own uploads or follow.
+- References use the shared `reference` atom (`MeridianReference`, extended with
+  non-rendered `imageCapable` and `uploadIntakeId`) and `LinkSurfaceExtension` /
+  `LinkSurfaces` so selection, drag, smart spacing, click, right-click menu, and
+  copy-paste match document editors. Only serialization (`serializeMessageDoc`) maps
+  the pill to `MessageReference`.
 - Only registered command atoms execute; typed `/slug` prose never activates a
   skill. `compact`, `handoff` and `clear` are reserved slugs.
 - Usage waiting comes from the chat's `RunState`, never a client balance guess.

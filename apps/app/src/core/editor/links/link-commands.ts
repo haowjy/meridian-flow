@@ -331,7 +331,16 @@ export function commitLinkDraft(
       const linkType = state.schema.marks.link;
       const tr = state.tr;
       if (draft.existing && draft.identity && isReferenceNode(draft.identity)) {
-        tr.setNodeMarkup(range.from, undefined, { ...attrs, label });
+        const sameTarget =
+          attrs.ref === draft.identity.attrs.ref && attrs.href === draft.identity.attrs.href;
+        const composerAttrs =
+          "uploadIntakeId" in draft.identity.attrs
+            ? {
+                uploadIntakeId: sameTarget ? draft.identity.attrs.uploadIntakeId : null,
+                imageCapable: sameTarget ? Boolean(draft.identity.attrs.imageCapable) : false,
+              }
+            : {};
+        tr.setNodeMarkup(range.from, undefined, { ...attrs, ...composerAttrs, label });
       } else {
         const marks = sharedInlineMarks(state, range.from, range.to).filter(
           (mark) => mark.type !== linkType,

@@ -147,6 +147,7 @@ export function useReferenceBrowserCatalog({
       };
     };
     return {
+      projectId,
       label,
       resolveReference: (reference) => {
         const { trees: current } = latest.current;

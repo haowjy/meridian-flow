@@ -1,11 +1,21 @@
+import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { readSegment } from "@meridian/contracts/protocol";
+import { imageCapable } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
-import type { ComposerReferenceAttrs } from "@/client/chat-submissions/composer-document";
-import type { AuthoritativeReference } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 
+function defaultLabelFromHref(href: string): string | null {
+  const resolved = resolveDocumentHref(href, null);
+  if (!resolved) return null;
+  const parsed = parseToolAddress(resolved.uri);
+  const segment = (parsed?.path ?? resolved.uri).split("/").filter(Boolean).at(-1) ?? "";
+  return segment ? readSegment(segment).name || segment : null;
+}
+
 /**
- * Respells reference atoms as their documents or folders are renamed or moved.
+ * Respells `reference` atoms as their documents or folders are renamed or moved.
  * Missing references stay in the draft so the writer's text never disappears silently.
  */
 export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrowserCatalog | null) {
@@ -15,18 +25,41 @@ export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrows
       if (editor.isDestroyed) return;
       const transaction = editor.state.tr;
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name !== "composerReference") return;
-        const reference = node.attrs.reference as ComposerReferenceAttrs;
-        if (reference.kind === "document" && reference.upload) return;
+        if (node.type.name !== "reference") return;
+        if (node.attrs.uploadIntakeId) return;
+        const parsedRef = parseLinkRef(node.attrs.ref);
+        if (!parsedRef || parsedRef.kind === "ahead") return;
         const row = catalog.resolveReference(
-          reference.kind === "document"
-            ? { kind: "file", id: reference.documentId }
-            : { kind: "folder", id: reference.folderId },
+          parsedRef.kind === "doc"
+            ? { kind: "file", id: parsedRef.documentId }
+            : { kind: "folder", id: parsedRef.folderId },
         );
         if (!row) return;
-        const next = respelled(reference, row.action.reference);
-        if (next)
-          transaction.setNodeMarkup(transaction.mapping.map(pos), undefined, { reference: next });
+        const target = row.action.reference;
+        const nextHref = storedHref({ kind: target.kind, uri: target.uri }, "");
+        const nextImageCapable =
+          row.kind === "file" &&
+          row.fileKind === "asset" &&
+          imageCapable(row.action.reference.fileType);
+        const currentHref = String(node.attrs.href ?? "");
+        const currentLabel = String(node.attrs.label ?? "");
+        const previousDefault = defaultLabelFromHref(currentHref);
+        const nextLabel =
+          !currentLabel || (previousDefault !== null && currentLabel === previousDefault)
+            ? target.label
+            : currentLabel;
+        if (
+          nextHref === currentHref &&
+          nextLabel === currentLabel &&
+          Boolean(node.attrs.imageCapable) === nextImageCapable
+        )
+          return;
+        transaction.setNodeMarkup(transaction.mapping.map(pos), undefined, {
+          ...node.attrs,
+          href: nextHref,
+          label: nextLabel,
+          imageCapable: nextImageCapable,
+        });
       });
       if (!transaction.docChanged) return;
       editor.view.dispatch(transaction.setMeta("addToHistory", false));
@@ -50,29 +83,4 @@ export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrows
       editor.off("update", schedule);
     };
   }, [catalog, editor]);
-}
-
-function respelled(
-  reference: ComposerReferenceAttrs,
-  current: AuthoritativeReference,
-): ComposerReferenceAttrs | null {
-  if (reference.kind === "folder" && current.kind === "folder") {
-    if (reference.label === current.label && reference.uri === current.uri) return null;
-    return { ...reference, label: current.label, uri: current.uri };
-  }
-  if (reference.kind === "document" && current.kind === "document") {
-    if (
-      reference.label === current.label &&
-      reference.uri === current.uri &&
-      JSON.stringify(reference.authority) === JSON.stringify(current.authority)
-    )
-      return null;
-    return {
-      ...reference,
-      label: current.label,
-      uri: current.uri,
-      authority: current.authority,
-    };
-  }
-  return null;
 }

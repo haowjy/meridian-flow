@@ -9,6 +9,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { getEditorChrome } from "@/core/editor/chrome";
 import { ComposerExpandButton, useComposerEditor } from "@/features/chat/composer";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
+import { LinkSurfaces } from "@/features/editor/surfaces/link/LinkSurfaces";
 import { cn } from "@/lib/utils";
 import { useCommentComposerRuntime } from "./CommentSurfaceProvider";
 
@@ -179,6 +180,7 @@ export function CommentComposer({
         />
       </div>
       {editor ? <AtReferenceMenu editor={editor} /> : null}
+      {editor ? <LinkSurfaces editor={editor} catalog={referenceCatalog} /> : null}
       <div className="flex flex-col items-center justify-between gap-1 self-stretch">
         <ComposerExpandButton
           editor={editor}

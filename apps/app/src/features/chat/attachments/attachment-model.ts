@@ -1,12 +1,10 @@
+import { parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { filetypeForPath, readSegment } from "@meridian/contracts/protocol";
 import { imageCapable, type WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import type {
-  ComposerPendingUploadAttrs,
-  ComposerReferenceAttrs,
-} from "@/client/chat-submissions/composer-document";
+import type { ComposerPendingUploadAttrs } from "@/client/chat-submissions/composer-document";
 import { escapeCssIdent } from "@/lib/css-selector";
 
 export type AttachmentMediaKind = {
@@ -125,30 +123,31 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
       return;
     }
 
-    if (node.type.name === "composerReference") {
-      const ref = node.attrs.reference as ComposerReferenceAttrs | null;
-      if (ref?.kind !== "document" || !isUploadUri(ref.uri)) return;
-      const key = attachmentKeyForDocument(ref.documentId);
+    if (node.type.name === "reference") {
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      const resolved = resolveDocumentHref(String(node.attrs.href ?? ""), null);
+      if (parsedRef?.kind !== "doc" || !resolved || !isUploadUri(resolved.uri)) return;
+      const key = attachmentKeyForDocument(parsedRef.documentId);
       const existing = byKey.get(key);
       if (existing) {
         existing.count += 1;
         return;
       }
-      const name = ref.displayText ?? ref.label;
+      const name =
+        String(node.attrs.label ?? "") || uploadNameFromUri(resolved.uri, parsedRef.documentId);
       const media = classifyAttachmentMedia({
         name,
-        fileType: ref.fileType,
-        imageCapable: ref.imageCapable,
+        imageCapable: Boolean(node.attrs.imageCapable),
       });
       const item: AttachmentTileItem = {
         kind: "ready",
         key,
-        documentId: ref.documentId,
-        uri: ref.uri,
+        documentId: parsedRef.documentId,
+        uri: resolved.uri,
         name,
         ...media,
         count: 1,
-        chatThreadId: ref.authority.kind === "chat" ? ref.authority.chatId : null,
+        chatThreadId: null,
       };
       byKey.set(key, item);
       items.push(item);
@@ -202,9 +201,9 @@ export function removeAttachmentChips(editor: Editor, item: AttachmentTileItem):
       }
       return;
     }
-    if (item.kind === "ready" && node.type.name === "composerReference") {
-      const ref = node.attrs.reference as ComposerReferenceAttrs | null;
-      if (ref?.kind === "document" && ref.documentId === item.documentId) {
+    if (item.kind === "ready" && node.type.name === "reference") {
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      if (parsedRef?.kind === "doc" && parsedRef.documentId === item.documentId) {
         ranges.push({ from: pos, to: pos + node.nodeSize });
       }
     }

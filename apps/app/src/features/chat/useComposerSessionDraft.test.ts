@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  composerReferenceContent,
   plainComposerDoc,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
@@ -56,21 +57,16 @@ describe("session composer drafts", () => {
     const write = vi.spyOn(tab, "setItem");
     owner.updateDraft(change("old"));
     const doc = plainComposerDoc("Compare ");
-    doc.content?.[0]?.content?.push({
-      type: "composerReference",
-      attrs: {
-        reference: {
-          kind: "document",
-          documentId: "01900000-0000-7000-8000-000000000001",
-          uri: "manuscript/chapter.md",
-          authority: { kind: "project", projectId: account },
-          fileType: "markdown",
-          label: "chapter.md",
-          imageCapable: false,
-          upload: null,
-        },
-      },
-    });
+    doc.content?.[0]?.content?.push(
+      composerReferenceContent({
+        kind: "document",
+        documentId: "01900000-0000-7000-8000-000000000001",
+        uri: "manuscript/chapter.md",
+        label: "chapter.md",
+        imageCapable: false,
+        upload: null,
+      }),
+    );
     doc.content?.[0]?.content?.push({
       type: "composerUpload",
       attrs: {
