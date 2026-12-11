@@ -222,6 +222,7 @@ describe("loadForgettingFacts", () => {
             leafId as never,
           ),
       },
+      listHandedBackIds: async () => new Set<string>(),
       linked,
     };
   }

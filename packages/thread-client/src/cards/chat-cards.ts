@@ -7,7 +7,7 @@ import {
   usageFailure,
 } from "@meridian/contracts/failures";
 import type { Turn } from "@meridian/contracts/protocol";
-import { isProviderDeclined } from "@meridian/contracts/protocol";
+import { isProviderDeclined, replyProviderError } from "@meridian/contracts/protocol";
 import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
@@ -57,6 +57,27 @@ function card(
     Partial<Pick<ChatCard, "count" | "text" | "requestId">>,
 ): ChatCard {
   return { count: 1, text: null, requestId: null, ...fields };
+}
+
+/**
+ * Local writer message batch that a provider-declined assistant turn answered, in transcript order.
+ * Empty when the reply is inherited or had no local writer turn (e.g. a system/handoff run).
+ */
+export function refusedReplyEditableBatch(
+  turns: readonly Turn[],
+  threadId: string,
+  failedTurn: Turn,
+): Turn[] {
+  if (failedTurn.threadId !== threadId || failedTurn.role !== "assistant") return [];
+  if (failedTurn.reservedForUserTurnIds.length === 0) return [];
+  const reserved = new Set(failedTurn.reservedForUserTurnIds);
+  return turns.filter(
+    (candidate) =>
+      reserved.has(candidate.id) &&
+      candidate.threadId === threadId &&
+      candidate.role === "user" &&
+      candidate.origin === "writer",
+  );
 }
 
 export function chatCards(input: ChatCardsInput): ChatCards {
@@ -131,13 +152,20 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         }),
       );
     } else if (turn.role === "assistant" && classifyTurn(turn) === "bubble") {
+      const declined = isProviderDeclined(turn.metadata);
+      const providerMessage = declined
+        ? replyProviderError(turn.metadata)?.message.trim() || null
+        : null;
+      const canEditMessage =
+        declined && refusedReplyEditableBatch(turns, input.threadId, turn).length > 0;
       cards.push(
         card({
           key: turn.id,
           failure: replyFailure(turn),
-          copy: isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed",
-          action: "retry",
+          copy: declined ? "reply-declined" : "reply-failed",
+          action: canEditMessage ? "edit_message" : "retry",
           anchor: onTurn(turn.id),
+          text: providerMessage,
         }),
       );
     }

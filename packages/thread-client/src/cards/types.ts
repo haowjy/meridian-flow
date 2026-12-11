@@ -27,6 +27,7 @@ export type ChatCardCopy =
 export type ChatCardAction =
   | "reload"
   | "retry"
+  | "edit_message"
   | "retry_brief"
   | "try_again"
   | "add_usage"

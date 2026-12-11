@@ -22,6 +22,7 @@ import {
   isAwaitingExecution,
   isBusy,
   normalizeTurns,
+  refusedReplyEditableBatch,
   switchState,
   type TurnFacts,
   usageBlockedMessages,
@@ -30,6 +31,7 @@ import {
 } from "@meridian/thread-client";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
+import { announce } from "@/client/announcements";
 import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
 import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
@@ -465,6 +467,18 @@ export function ChatView({
   const { operation: handBackOperation } = handBack;
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
+  const editMessageCard = useCommittedEvent((turnId: string) => {
+    if (readOnlyChat) return;
+    const failedTurn = turns.find((candidate) => candidate.id === turnId);
+    if (!failedTurn) return;
+    const batch = refusedReplyEditableBatch(turns, threadId, failedTurn);
+    const first = batch[0];
+    if (!first) return;
+    messageEdit.startEditMessage(
+      first.id,
+      batch.map((item) => item.id),
+    );
+  });
   const retryReplyCard = useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);
     if (!turn) return;
@@ -489,7 +503,11 @@ export function ChatView({
   });
   const retryBriefStopCard = useCommittedEvent((turnId: string) => stopBrief(turnId));
   const retryHandBackCard = useCommittedEvent((requestId: string) => {
-    void handBackOperation.retry(requestId);
+    void handBackOperation.retry(requestId).then((outcome) => {
+      if (outcome?.kind !== "confirmed" || outcome.result.handedBack.length === 0) return;
+      announce(t`Moved to the message box`);
+      requestAnimationFrame(() => composerRef.current?.focus());
+    });
   });
   const dismissHandBackCard = useCommittedEvent((requestId: string) =>
     handBackOperation.dismiss(requestId),
@@ -505,6 +523,7 @@ export function ChatView({
   const cardHandlers = useMemo<ChatCardHandlers>(
     () => ({
       retryReply: retryReplyCard,
+      editMessage: editMessageCard,
       tryAgainCompaction: retryCompactionCard,
       retryLost: retryLostCard,
       retryBriefStop: retryBriefStopCard,
@@ -517,6 +536,7 @@ export function ChatView({
       addUsageCard,
       dismissHandBackCard,
       dismissSendNowCard,
+      editMessageCard,
       retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,

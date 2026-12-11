@@ -6,8 +6,7 @@ import {
   loadLocalActivePath,
   toClientSafeBlock,
 } from "../../threads/index.js";
-import type { turnGraph } from "../../threads/ports/turn-graph.js";
-import { latestRowAt } from "./latest-row.js";
+import { type LatestRowTurns, latestRowAt } from "./latest-row.js";
 
 export interface AppendedTurns {
   closes: boolean;
@@ -111,7 +110,7 @@ export function decideForgetting(
 }
 
 export interface ForgettingDeps {
-  turns: Parameters<typeof turnGraph>[0];
+  turns: LatestRowTurns;
   blocks: Pick<BlockRepository, "listByTurnIds">;
 }
 

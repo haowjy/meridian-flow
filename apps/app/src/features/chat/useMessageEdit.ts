@@ -23,7 +23,7 @@ export type EditTarget =
 
 export type MessageEditSession = {
   target: EditTarget | null;
-  startEditMessage: (turnId: string) => void;
+  startEditMessage: (turnId: string, preloadTurnIds?: readonly string[]) => void;
   startEditCompaction: (turnId: string) => void;
   cancelEdit: () => void;
   finishEdit: (minRevision?: number) => void;
@@ -62,26 +62,40 @@ export function useMessageEdit(input: {
     stashedRef.current = { threadId, draft: held };
   };
 
-  const startEditMessage = useCommittedEvent((turnId: string) => {
-    const turn = turns.find((candidate) => candidate.id === turnId);
-    if (turn?.role !== "user") return;
-    captureStashIfIdle();
-    const resolve = scope ? chatReferenceResolver(scope) : () => null;
-    const doc = composerDocFromHandedBack(
-      [{ userTurnId: turn.id, blocks: userMessageBlocksFromTurn(turn.blocks) }],
-      resolve,
-    ) as ComposerDraftSnapshot["doc"];
-    const end = composerDocEnd(doc);
-    draft.replaceDraft({
-      revision: 0,
-      selection: { anchor: end, head: end },
-      ownedUploads: [],
-      doc,
-    });
-    const preview = oneLinePreview(projectWriterText(turn).text);
-    setActive({ threadId, target: { kind: "message", turnId: turn.id, preview } });
-    requestAnimationFrame(() => composer.current?.focus());
-  });
+  const startEditMessage = useCommittedEvent(
+    (turnId: string, preloadTurnIds?: readonly string[]) => {
+      const turn = turns.find((candidate) => candidate.id === turnId);
+      if (turn?.role !== "user") return;
+      captureStashIfIdle();
+      const resolve = scope ? chatReferenceResolver(scope) : () => null;
+      const batch =
+        preloadTurnIds && preloadTurnIds.length > 0
+          ? preloadTurnIds
+              .map((id) => turns.find((candidate) => candidate.id === id))
+              .filter((candidate): candidate is Turn => candidate?.role === "user")
+          : [turn];
+      const turnsToLoad = batch.length > 0 ? batch : [turn];
+      const doc = composerDocFromHandedBack(
+        turnsToLoad.map((item) => ({
+          userTurnId: item.id,
+          blocks: userMessageBlocksFromTurn(item.blocks),
+        })),
+        resolve,
+      ) as ComposerDraftSnapshot["doc"];
+      const end = composerDocEnd(doc);
+      draft.replaceDraft({
+        revision: 0,
+        selection: { anchor: end, head: end },
+        ownedUploads: [],
+        doc,
+      });
+      const preview = oneLinePreview(
+        turnsToLoad.map((item) => projectWriterText(item).text).join(" "),
+      );
+      setActive({ threadId, target: { kind: "message", turnId: turn.id, preview } });
+      requestAnimationFrame(() => composer.current?.focus());
+    },
+  );
 
   const startEditCompaction = useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);

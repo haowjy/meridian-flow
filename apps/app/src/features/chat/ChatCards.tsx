@@ -8,6 +8,7 @@ import { chatCardText } from "./chat-card-copy";
 
 export type ChatCardHandlers = {
   retryReply: (turnId: string) => void;
+  editMessage: (turnId: string) => void;
   tryAgainCompaction: (turnId: string) => void;
   retryLost: (turnId: string) => void;
   retryBriefStop: (turnId: string) => void;
@@ -175,6 +176,8 @@ function CardView({
       note={
         card.copy === "updates-disconnected" ? (
           <p>{t`Reload to see the latest replies.`}</p>
+        ) : card.copy === "reply-declined" && card.text ? (
+          <p className="text-xs text-muted-foreground break-words">{card.text}</p>
         ) : undefined
       }
     >
@@ -232,6 +235,12 @@ function CardAction({
       if (typeof anchor !== "string" && "queuedControl" in anchor) {
         const controlId = anchor.queuedControl;
         return button(t`Retry`, () => handlers.control.retry(controlId));
+      }
+      return null;
+    case "edit_message":
+      if (typeof anchor !== "string" && "turn" in anchor) {
+        const turnId = anchor.turn;
+        return button(t`Edit message`, () => handlers.editMessage(turnId));
       }
       return null;
     case "try_again":
