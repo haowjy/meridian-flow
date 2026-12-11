@@ -98,14 +98,13 @@ export async function previewThreadSwap(
     isPaidUser: () => deps.isPaidUser?.(thread.userId) ?? Promise.resolve(false),
     devForceRunner: deps.devForceRunner,
   });
-  const targetRoute = model
-    ? resolveEffectiveModelRoute({
-        runner,
-        model,
-        resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
-        userId: thread.userId,
-      })
-    : undefined;
+  const targetRoute = resolveEffectiveModelRoute({
+    runner,
+    model,
+    modelId: setup.model,
+    resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+    userId: thread.userId,
+  });
   const targetProvider = targetRoute?.provider;
   const targetModel = targetRoute?.model;
   const targetWire = targetRoute?.wire;
@@ -134,14 +133,13 @@ export async function previewThreadSwap(
   const previousModel = response
     ? deps.resolveDispatchModel(lastSetup?.modelId ?? response.model)
     : undefined;
-  const previousRoute = previousModel
-    ? resolveEffectiveModelRoute({
-        runner: previousRunner,
-        model: previousModel,
-        resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
-        userId: thread.userId,
-      })
-    : undefined;
+  const previousRoute = resolveEffectiveModelRoute({
+    runner: previousRunner,
+    model: previousModel,
+    modelId: lastSetup?.modelId ?? response?.model,
+    resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+    userId: thread.userId,
+  });
   const previousSessionId = lastTurn?.externalSessionRef?.sessionId;
   const previousSessionAvailable =
     previousRunner !== "claude" ||

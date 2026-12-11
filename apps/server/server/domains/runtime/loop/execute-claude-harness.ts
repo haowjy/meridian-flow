@@ -45,8 +45,9 @@ import {
 import { errorTerminal } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import {
-  type ClaudeModelEndpoint,
+  type EffectiveModelRoute,
   type ResolveClaudeModelEndpoint,
+  resolveEffectiveModelRoute,
   sinceLastCompaction,
 } from "./runner-selection.js";
 import { mapStreamEvent } from "./streaming.js";
@@ -135,11 +136,18 @@ export async function executeClaudeHarness({
     return closeRun(errorTerminal("No model is configured for this chat", "execution_error"));
   }
 
-  const endpoint = claudeDeps.resolveModelEndpoint({
+  const route = resolveEffectiveModelRoute({
+    runner: "claude",
+    model: preparedContext.resolvedModel,
     modelId,
-    turnId: currentTurn.id,
+    resolveClaudeModelEndpoint: claudeDeps.resolveModelEndpoint,
     userId: thread.userId,
+    turnId: currentTurn.id,
   });
+  const endpoint = route?.endpoint;
+  if (!route || !endpoint) {
+    throw new Error("Claude harness route could not be resolved");
+  }
   const timeoutSeconds = claudeDeps.timeoutSeconds ?? DEFAULT_CLAUDE_TIMEOUT_SECONDS;
 
   const priorBranch = sinceLastCompaction(allTurns.filter((turn) => turn.id !== currentTurn.id));
@@ -382,7 +390,7 @@ export async function executeClaudeHarness({
             }
             case "response.completed": {
               await deltaJournal.flush();
-              const normalizedResult = normalizeGenerateResult(event.response, endpoint);
+              const normalizedResult = normalizeGenerateResult(event.response, route);
               const responseId = crypto.randomUUID();
               const computedCost = computeModelCost({
                 provider: normalizedResult.provider,
@@ -411,14 +419,11 @@ export async function executeClaudeHarness({
                 try {
                   predictedCacheState = await prefixCacheStateFor({
                     threadId: input.threadId,
-                    model: preparedContext.resolvedModel
-                      ? {
-                          ...preparedContext.resolvedModel,
-                          id: endpoint.canonicalModel,
-                          provider: endpoint.canonicalProvider,
-                          ...(endpoint.promptCache ? { promptCache: endpoint.promptCache } : {}),
-                        }
-                      : null,
+                    model: {
+                      id: route.model,
+                      provider: route.provider,
+                      promptCache: route.promptCache,
+                    },
                     now: Date.now(),
                     knownLocalTurns: allTurns,
                   });
@@ -436,7 +441,7 @@ export async function executeClaudeHarness({
 
               const requestParams: JsonObject = {
                 modelId,
-                wire: endpoint.wire,
+                wire: route.wire,
                 effort: preparedContext.gatewayParams.reasoning ?? null,
                 resolvedEffort: resolvedEffort(
                   preparedContext.resolvedModel ?? undefined,
@@ -680,16 +685,16 @@ function normalizeStreamEvent(event: StreamEvent): StreamEvent {
 
 function normalizeGenerateResult(
   result: GenerateResult,
-  endpoint: ClaudeModelEndpoint,
+  route: EffectiveModelRoute,
 ): GenerateResult {
-  const canonicalize = !result.model || result.model === endpoint.wireModel;
+  const canonicalize = !result.model || result.model === route.endpoint?.wireModel;
   const content: ContentPart[] = result.content.map((part) =>
     part.type === "tool_use" ? { ...part, toolName: stripFlowMcpPrefix(part.toolName) } : part,
   );
   return {
     ...result,
-    provider: canonicalize ? endpoint.canonicalProvider : result.provider,
-    model: canonicalize ? endpoint.canonicalModel : result.model,
+    provider: canonicalize ? route.provider : result.provider,
+    model: canonicalize ? route.model : result.model,
     content,
     toolCalls: result.toolCalls.map((call) => ({ ...call, name: stripFlowMcpPrefix(call.name) })),
   };

@@ -20,7 +20,7 @@ export interface EffectiveModelRoute {
   provider: string;
   model: string;
   wire: ModelInfo["wire"];
-  promptCache: PromptCacheDescriptor;
+  promptCache?: PromptCacheDescriptor;
   endpoint?: ClaudeModelEndpoint;
 }
 
@@ -32,14 +32,17 @@ export type ResolveClaudeModelEndpoint = (input: {
 
 export function resolveEffectiveModelRoute(input: {
   runner: RunnerKind;
-  model: Pick<ModelInfo, "id" | "provider" | "wire" | "promptCache">;
+  model?: Pick<ModelInfo, "id" | "provider" | "wire" | "promptCache"> | null;
+  modelId?: string;
   resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
   userId?: UserId;
   turnId?: TurnId;
-}): EffectiveModelRoute {
+}): EffectiveModelRoute | undefined {
   if (input.runner === "claude" && input.resolveClaudeModelEndpoint) {
+    const modelId = input.model?.id ?? input.modelId;
+    if (!modelId) return undefined;
     const endpoint = input.resolveClaudeModelEndpoint({
-      modelId: input.model.id,
+      modelId,
       userId: input.userId,
       turnId: input.turnId,
     });
@@ -47,10 +50,11 @@ export function resolveEffectiveModelRoute(input: {
       provider: endpoint.canonicalProvider,
       model: endpoint.canonicalModel,
       wire: endpoint.wire,
-      promptCache: endpoint.promptCache ?? input.model.promptCache,
+      promptCache: endpoint.promptCache ?? input.model?.promptCache,
       endpoint,
     };
   }
+  if (!input.model) return undefined;
   return {
     provider: input.model.provider,
     model: input.model.id,
