@@ -3,6 +3,8 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 export type PopoutNote = {
   documentId: string;
   title?: string;
+  /** The chapter the note was opened from; focus returns there when the popout closes. */
+  from?: string;
 };
 
 export type NotePopoutGeometry = {
@@ -22,7 +24,7 @@ export const NOTE_POPOUT_DEFAULT_HEIGHT = 460;
 export const NOTE_POPOUT_MIN_WIDTH = 280;
 export const NOTE_POPOUT_MIN_HEIGHT = 240;
 export const NOTE_POPOUT_INSET = 12;
-/** First open sits at the window's right edge, over the side panel, clear of the tab row. */
+/** Clear of the tab row. */
 const NOTE_POPOUT_DEFAULT_TOP = 48;
 
 function storageKeyFor(accountId: string | null): string {
@@ -80,12 +82,18 @@ export function clampGeometry(
   return { x, y, width, height };
 }
 
-export function defaultGeometry(bounds: ContainerBounds): NotePopoutGeometry {
+/** Beside the source chapter on its roomier side; with no source, the window's right edge. */
+export function defaultGeometry(
+  bounds: ContainerBounds,
+  source: { left: number; right: number } | null,
+): NotePopoutGeometry {
   const width = NOTE_POPOUT_DEFAULT_WIDTH;
   const height = NOTE_POPOUT_DEFAULT_HEIGHT;
+  const rightEdge = bounds.width - width - NOTE_POPOUT_INSET;
+  const x = source && source.left > bounds.width - source.right ? source.left - width : rightEdge;
   return clampGeometry(
     {
-      x: bounds.width - width - NOTE_POPOUT_INSET,
+      x,
       y: NOTE_POPOUT_DEFAULT_TOP,
       width,
       height,
@@ -95,9 +103,12 @@ export function defaultGeometry(bounds: ContainerBounds): NotePopoutGeometry {
 }
 
 export type NotePopoutContextValue = {
-  hostDocumentId: string;
+  returnTo: string | null;
   notes: readonly PopoutNote[];
   activeId: string | null;
+  /** Collapsed into the chapter's status pill; opening a note shows it again. */
+  minimized: boolean;
+  setMinimized: (minimized: boolean) => void;
   openNote: (note: PopoutNote) => void;
   selectNote: (documentId: string) => void;
   closeNote: (documentId: string) => void;
@@ -106,17 +117,15 @@ export type NotePopoutContextValue = {
 
 const NotePopoutContext = createContext<NotePopoutContextValue | null>(null);
 
-export function NotePopoutProvider({
-  hostDocumentId,
-  children,
-}: {
-  hostDocumentId: string;
-  children: ReactNode;
-}) {
+export function NotePopoutProvider({ children }: { children: ReactNode }) {
   const [notes, setNotes] = useState<readonly PopoutNote[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  const [minimized, setMinimized] = useState(false);
 
   const openNote = useCallback((note: PopoutNote) => {
+    if (note.from) setReturnTo(note.from);
+    setMinimized(false);
     setNotes((current) => {
       const exists = current.some((item) => item.documentId === note.documentId);
       if (exists) {
@@ -154,19 +163,22 @@ export function NotePopoutProvider({
   const closeAll = useCallback(() => {
     setNotes([]);
     setActiveId(null);
+    setMinimized(false);
   }, []);
 
   const value = useMemo<NotePopoutContextValue>(
     () => ({
-      hostDocumentId,
+      returnTo,
       notes,
       activeId,
+      minimized,
+      setMinimized,
       openNote,
       selectNote,
       closeNote,
       closeAll,
     }),
-    [hostDocumentId, notes, activeId, openNote, selectNote, closeNote, closeAll],
+    [returnTo, notes, activeId, minimized, openNote, selectNote, closeNote, closeAll],
   );
 
   return <NotePopoutContext.Provider value={value}>{children}</NotePopoutContext.Provider>;

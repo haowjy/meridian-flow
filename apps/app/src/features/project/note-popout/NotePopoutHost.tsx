@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
-import { AppWindow, ArrowUpRight, Loader2, Minimize2, StickyNote, X } from "lucide-react";
+import { useRouterState } from "@tanstack/react-router";
+import { AppWindow, Loader2, Maximize2, Minus, PictureInPicture2, X } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -20,10 +21,9 @@ import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
 import { DocumentHost } from "../context/DocumentHost";
-import {
-  useDescribeProjectDocument,
-  useOpenProjectDocument,
-} from "../context/open-project-document";
+import { useDescribeProjectDocument } from "../context/open-project-document";
+import { useOpenPlacedDocument } from "../review-launch";
+import { TabChipFrame, TabCloseButton } from "../shell/MainTabStrip";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -37,6 +37,8 @@ import {
   useOptionalNotePopout,
 } from "./note-popout-context";
 import { useNoteWindow } from "./note-window";
+
+const PANE_SETTLE_MS = 350;
 
 type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -68,9 +70,18 @@ const RESIZE_HANDLES: ReadonlyArray<{ edge: ResizeEdge; className: string }> = [
   { edge: "se", className: "bottom-0 right-0 size-3 cursor-nwse-resize" },
 ];
 
-function focusHostChapter(hostDocumentId: string): void {
+function chapterRect(chapterId: string): DOMRect | null {
+  for (const el of document.querySelectorAll<HTMLElement>(
+    `[data-context-editor-document-id="${escapeCssIdent(chapterId)}"]`,
+  )) {
+    if (!el.closest("[inert]") && el.offsetParent) return el.getBoundingClientRect();
+  }
+  return null;
+}
+
+function focusHostChapter(chapterId: string): void {
   const candidates = document.querySelectorAll<HTMLElement>(
-    `[data-context-editor-document-id="${escapeCssIdent(hostDocumentId)}"] [contenteditable="true"]`,
+    `[data-context-editor-document-id="${escapeCssIdent(chapterId)}"] [contenteditable="true"]`,
   );
   for (const el of candidates) {
     if (!el.closest("[inert]")) {
@@ -83,17 +94,15 @@ function focusHostChapter(hostDocumentId: string): void {
 export function NotePopoutHost({
   projectId,
   editorWorkId,
-  visible,
 }: {
   projectId: string;
   editorWorkId: string | null;
-  visible: boolean;
 }) {
   const popout = useOptionalNotePopout();
   const accountId = useAccountId();
   const trees = useProjectTrees(projectId);
   const describeDocument = useDescribeProjectDocument(projectId);
-  const openDocument = useOpenProjectDocument(projectId);
+  const openInEditor = useOpenPlacedDocument(projectId);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
@@ -121,11 +130,28 @@ export function NotePopoutHost({
     return () => observer.disconnect();
   }, []);
 
+  // Until the writer drags it, each fresh open lands beside the chapter it came from.
+  const [placedFor, setPlacedFor] = useState<DOMRect | null>(null);
+  const returnTo = popout?.returnTo ?? null;
+  // Write/Chat moves the chapter between main and the side panel: the route changes with it.
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  useLayoutEffect(() => {
+    if (!open || !pathname) return;
+    const measure = () => setPlacedFor(returnTo ? chapterRect(returnTo) : null);
+    const frame = requestAnimationFrame(measure);
+    // The panes slide into place after the route changes; measure again once they settle.
+    const settled = setTimeout(measure, PANE_SETTLE_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(settled);
+    };
+  }, [open, returnTo, pathname]);
+
   const effectiveGeometry = useMemo(() => {
     if (bounds.width <= 0 || bounds.height <= 0) return null;
-    const base = geometry ?? defaultGeometry(bounds);
+    const base = geometry ?? defaultGeometry(bounds, placedFor);
     return clampGeometry(base, bounds);
-  }, [bounds, geometry]);
+  }, [bounds, geometry, placedFor]);
 
   latestGeometryRef.current = effectiveGeometry;
 
@@ -190,8 +216,8 @@ export function NotePopoutHost({
       const hadFocus = Boolean(panel?.contains(panel.ownerDocument.activeElement));
       popout.closeNote(documentId);
       if (closingLast && hadFocus) {
-        const hostId = popout.hostDocumentId;
-        requestAnimationFrame(() => focusHostChapter(hostId));
+        const returnTo = popout.returnTo;
+        if (returnTo) requestAnimationFrame(() => focusHostChapter(returnTo));
       }
     },
     [popout],
@@ -201,23 +227,20 @@ export function NotePopoutHost({
     if (!popout) return;
     const panel = panelRef.current;
     const hadFocus = Boolean(panel?.contains(panel.ownerDocument.activeElement));
-    const hostId = popout.hostDocumentId;
+    const returnTo = popout.returnTo;
     setWindowed(false);
     popout.closeAll();
-    if (hadFocus) {
-      requestAnimationFrame(() => focusHostChapter(hostId));
+    if (hadFocus && returnTo) {
+      requestAnimationFrame(() => focusHostChapter(returnTo));
     }
   }, [popout]);
 
-  const handleOpenInTab = useCallback(() => {
+  const handleOpenInEditor = useCallback(() => {
     if (!popout || !activeId) return;
     const id = activeId;
     popout.closeNote(id);
-    void openDocument({
-      documentId: id,
-      workId: editorWorkId ?? undefined,
-    });
-  }, [activeId, editorWorkId, openDocument, popout]);
+    void openInEditor(id);
+  }, [activeId, openInEditor, popout]);
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
@@ -233,7 +256,7 @@ export function NotePopoutHost({
       if (event.defaultPrevented && !inProse) return;
       event.preventDefault();
       event.stopPropagation();
-      focusHostChapter(popout.hostDocumentId);
+      if (popout.returnTo) focusHostChapter(popout.returnTo);
     },
     [popout, windowed],
   );
@@ -374,63 +397,67 @@ export function NotePopoutHost({
     <div
       role="tablist"
       aria-label={t`Open notes`}
-      className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex h-full min-w-0 flex-1 items-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      {popout.notes.map((note) => {
+      {popout.notes.map((note, index) => {
         const isActive = note.documentId === activeId;
         const title = resolveNoteTitle(note.documentId, note.title);
+        const previousActive = popout.notes[index - 1]?.documentId === activeId;
         return (
-          <div
+          <TabChipFrame
             key={note.documentId}
-            data-note-popout-tab={note.documentId}
-            data-active={isActive ? "true" : undefined}
+            active={isActive}
+            divider={index > 0 && !isActive && !previousActive}
             className={cn(
-              "group flex h-6 max-w-44 shrink-0 items-center rounded-md border transition-colors",
-              isActive
-                ? "border-border-subtle bg-card text-foreground shadow-raise"
-                : "border-transparent text-muted-foreground hover:bg-ink-fill hover:text-foreground",
+              "@container/tab w-40 max-w-48 shrink",
+              isActive ? "min-w-24" : "min-w-16",
             )}
           >
             <button
               type="button"
               role="tab"
               aria-selected={isActive}
+              aria-label={title}
+              data-note-popout-tab={note.documentId}
               onClick={() => popout.selectNote(note.documentId)}
-              className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-l-md pl-2 pr-1 text-left focus-visible:outline-2 focus-visible:outline-focus"
-            >
-              <StickyNote className="size-3 shrink-0 opacity-75" aria-hidden />
-              <span className="truncate text-xs leading-none font-medium">{title}</span>
-            </button>
-            <button
-              type="button"
-              aria-label={t`Close ${title}`}
-              onClick={() => handleCloseNote(note.documentId)}
-              className={cn(
-                "mr-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus",
-                !isActive && "opacity-70 group-hover:opacity-100",
-              )}
-            >
-              <X className="size-3" aria-hidden />
-            </button>
-          </div>
+              className="focus-ring absolute inset-0"
+            />
+            <span aria-hidden className="min-w-0 flex-1 truncate text-left text-xs">
+              {title}
+            </span>
+            <TabCloseButton
+              name={title}
+              active={isActive}
+              onClose={() => handleCloseNote(note.documentId)}
+            />
+          </TabChipFrame>
         );
       })}
     </div>
   ) : null;
 
   const actions = (
-    <div className="flex shrink-0 items-center gap-0.5 pl-1">
+    <div className="flex shrink-0 items-center gap-0.5 px-1">
       {windowed ? (
         <IconButton size="xs" label={t`Back into the app`} onClick={() => setWindowed(false)}>
-          <Minimize2 className="size-3.5" aria-hidden />
+          <PictureInPicture2 className="size-3.5" aria-hidden />
         </IconButton>
       ) : (
-        <IconButton size="xs" label={t`Open in window`} onClick={() => setWindowed(true)}>
-          <AppWindow className="size-3.5" aria-hidden />
-        </IconButton>
+        <>
+          <IconButton
+            size="xs"
+            label={t`Minimize notes`}
+            onClick={() => popout?.setMinimized(true)}
+          >
+            <Minus className="size-3.5" aria-hidden />
+          </IconButton>
+          <IconButton size="xs" label={t`Open in window`} onClick={() => setWindowed(true)}>
+            <AppWindow className="size-3.5" aria-hidden />
+          </IconButton>
+        </>
       )}
-      <IconButton size="xs" label={t`Open in tab`} onClick={handleOpenInTab}>
-        <ArrowUpRight className="size-3.5" aria-hidden />
+      <IconButton size="xs" label={t`Open in editor`} onClick={handleOpenInEditor}>
+        <Maximize2 className="size-3.5" aria-hidden />
       </IconButton>
       <IconButton size="xs" label={t`Close notes`} onClick={handleCloseAll}>
         <X className="size-3.5" aria-hidden />
@@ -439,7 +466,7 @@ export function NotePopoutHost({
   );
 
   const body = (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-card">
+    <div className="page-sheet relative rounded-none border-x-0">
       {activeDocument ? (
         <DocumentHost
           key={activeDocument.documentId}
@@ -471,9 +498,9 @@ export function NotePopoutHost({
               ref={panelRef}
               data-note-window
               aria-label={t`Notes`}
-              className="flex h-full flex-col bg-card text-foreground"
+              className="flex h-full flex-col bg-chrome text-foreground"
             >
-              <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border-subtle bg-muted/35 px-1.5">
+              <div className="tab-band flex shrink-0 items-stretch">
                 {tabs}
                 {actions}
               </div>
@@ -484,13 +511,10 @@ export function NotePopoutHost({
         )
       : null;
 
-  // On the body so the writer can park it over either sidebar; a hidden kept-alive chapter hides its popout.
+  // On the body so the writer can park it over either sidebar.
   const overlayPortal = createPortal(
-    <div
-      ref={containerRef}
-      className={cn("pointer-events-none fixed inset-0 z-40", !visible && "hidden")}
-    >
-      {open && !windowed && effectiveGeometry ? (
+    <div ref={containerRef} className="pointer-events-none fixed inset-0 z-40">
+      {open && !windowed && !popout?.minimized && effectiveGeometry ? (
         <section
           ref={panelRef}
           data-note-popout
@@ -503,7 +527,7 @@ export function NotePopoutHost({
             height: effectiveGeometry.height,
           }}
           className={cn(
-            "pointer-events-auto absolute flex flex-col overflow-hidden rounded-lg border border-border bg-card text-foreground",
+            "pointer-events-auto absolute flex flex-col overflow-hidden rounded-lg border border-border bg-chrome text-foreground",
             dragging ? "shadow-modal" : "shadow-float",
           )}
         >
@@ -513,7 +537,7 @@ export function NotePopoutHost({
             onPointerMove={handlePointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            className="flex h-9 shrink-0 cursor-grab items-center gap-1 border-b border-border-subtle bg-muted/35 px-1.5 select-none active:cursor-grabbing"
+            className="tab-band flex shrink-0 cursor-grab items-stretch select-none active:cursor-grabbing"
           >
             {tabs}
             {actions}

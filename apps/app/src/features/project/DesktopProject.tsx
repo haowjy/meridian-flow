@@ -28,7 +28,10 @@ import {
   useProjectSurfacePrefsActions,
 } from "./layout";
 import { pathLeafName } from "./mobile/context-location";
+import { NotePopoutHost } from "./note-popout/NotePopoutHost";
+import { NotePopoutProvider } from "./note-popout/note-popout-context";
 import type { ReviewScopedProjectProps } from "./ProjectView";
+import { PanePlaceContext } from "./pane-place";
 import { RecentDocumentsLanding } from "./RecentDocumentsLanding";
 import { useChatNavigation } from "./routing/chat-navigation";
 import { useTrashNavigation } from "./routing/ProjectNavigationContext";
@@ -338,13 +341,19 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
 
   return (
     <TreeCreationProvider expandSidebar={() => setSlotOpenHere("rail-l", true)}>
-      <ProjectShell
-        panels={panels}
-        hosts={hosts}
-        onSetSlotWidth={setSlotWidth}
-        onSetSlotOpen={setSlotOpenHere}
-        sidebarOver={sidebarOver}
-      />
+      <NotePopoutProvider>
+        <ProjectShell
+          panels={panels}
+          hosts={hosts}
+          onSetSlotWidth={setSlotWidth}
+          onSetSlotOpen={setSlotOpenHere}
+          sidebarOver={sidebarOver}
+        />
+        {/* The popout opens like a pane, by the pane rule; only the left sidebar always opens in main. */}
+        <PanePlaceContext.Provider value="side">
+          <NotePopoutHost projectId={projectId} editorWorkId={props.editorWorkId} />
+        </PanePlaceContext.Provider>
+      </NotePopoutProvider>
     </TreeCreationProvider>
   );
 }

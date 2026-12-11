@@ -39,6 +39,7 @@ import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
+import { MinimizedNotes } from "@/features/project/note-popout/MinimizedNotes";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -634,7 +635,10 @@ function ActiveSessionEditorView({
               <SyncStatus session={session} />
             )}
             {editor && !(holderUri && classifyDocumentKind(holderUri) === "note") ? (
-              <WordCount editor={editor} />
+              <>
+                <WordCount editor={editor} />
+                {projectId ? <MinimizedNotes projectId={projectId} /> : null}
+              </>
             ) : null}
           </div>
           <EditorChromeHost editor={editor} active={active} />

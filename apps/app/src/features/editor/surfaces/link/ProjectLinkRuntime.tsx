@@ -61,12 +61,13 @@ export function useEditorLinkDestination(onOpenInPopout?: () => void): LinkDesti
         notePopout.openNote({
           documentId: document.documentId,
           title: document.title ?? document.review?.documentName,
+          ...(documentId ? { from: documentId } : {}),
         });
         return Promise.resolve({ kind: "committed", documentId: document.documentId });
       }
       return place(opener ? { ...document, opener } : document, openLive, workId);
     },
-    [notePopout, onOpenInPopout, place, openLive, workId, opener],
+    [notePopout, onOpenInPopout, place, openLive, workId, opener, documentId],
   );
 }
 

@@ -28,8 +28,6 @@ import { PassageNotice } from "@/features/editor/PassageNotice";
 import { cn } from "@/lib/utils";
 import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
-import { NotePopoutHost } from "../note-popout/NotePopoutHost";
-import { NotePopoutProvider } from "../note-popout/note-popout-context";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
 import { SideHistoryButtons, TabHistoryButtons } from "../shell/TabHistoryButtons";
@@ -168,8 +166,7 @@ function DesktopDocumentFrame({
   popout = false,
 }: DocumentHostProps & { onScreen: boolean }) {
   const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
-  const hostNotePopout = place === "main" && !popout;
-  const content = (
+  return (
     <div
       className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col"
       role={place === "main" ? "main" : undefined}
@@ -200,13 +197,6 @@ function DesktopDocumentFrame({
                 editorWorkId={editorWorkId}
                 popout={popout}
               />
-              {hostNotePopout ? (
-                <NotePopoutHost
-                  projectId={projectId}
-                  editorWorkId={editorWorkId}
-                  visible={onScreen}
-                />
-              ) : null}
               {document.kind === "viewer" ? (
                 <div className="flex min-h-0 flex-1 flex-col">
                   <ContextViewerHost
@@ -232,11 +222,6 @@ function DesktopDocumentFrame({
         </PaintHold>
       </PaintScope>
     </div>
-  );
-  return hostNotePopout ? (
-    <NotePopoutProvider hostDocumentId={document.documentId}>{content}</NotePopoutProvider>
-  ) : (
-    content
   );
 }
 
