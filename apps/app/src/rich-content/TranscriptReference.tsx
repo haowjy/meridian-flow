@@ -1,4 +1,6 @@
 import { t } from "@lingui/core/macro";
+import { storedHref } from "@meridian/contracts";
+import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
 import { classifyUnavailableReference } from "@meridian/contracts/protocol";
 import {
   createContext,
@@ -92,7 +94,7 @@ export function TranscriptReference({
     : null;
   const lookupLink =
     exact && (!notSent || !isUploadUri(uri ?? ""))
-      ? { ref: exactRef, href: targetHref ?? uri ?? "" }
+      ? { ref: exactRef, href: exactLookupHref(exact, targetHref, uri) }
       : syntax && !unfollowable
         ? { ref: null, href: linkTargetHref(syntax) }
         : null;
@@ -261,6 +263,17 @@ export function InlineCodeReference({
     return <TranscriptReference data-target-href={target.uri}>{children}</TranscriptReference>;
   }
   return <code>{children}</code>;
+}
+
+function exactLookupHref(
+  exact: { kind: "document" | "folder"; id: string },
+  targetHref: string | undefined,
+  uri: string | undefined,
+): string {
+  if (targetHref) return targetHref;
+  if (!uri) return "";
+  const at = parseToolAddress(uri);
+  return at && !isAddressRoot(at) ? storedHref({ kind: exact.kind, uri }, "") : uri;
 }
 
 function plainTextOf(node: ReactNode): string {

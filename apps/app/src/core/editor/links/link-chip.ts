@@ -13,6 +13,7 @@ import {
   resolveHref,
 } from "@meridian/contracts/address";
 import {
+  classifyFiletype,
   documentFileTypeFor,
   filetypeForPath,
   PROJECT_CONTEXT_TREE_SCHEMES,
@@ -49,12 +50,14 @@ export function linkChip(
 ): LinkChip | null {
   if (target.kind === "external") return null;
   if (entry?.state === "document") {
+    const fileType = classifyFiletype(entry.document.file?.fileType);
     return {
       state: entry.draft ? "draft" : "filled",
       icon: documentIcon(
         parseToolAddress(entry.document.uri),
         entry.document.path,
-        entry.document.file?.fileType === "image",
+        (fileType.kind === "binary" && fileType.fileType === "image") ||
+          Boolean(entry.document.file?.mimeType?.startsWith("image/")),
       ),
     };
   }
@@ -128,6 +131,6 @@ export function linkChipDetail(
   if (entry?.state !== "document") return null;
   const { file, title, unmounted, path } = entry.document;
   if (unmounted) return `${unmounted.title} / ${path}`;
-  if (!file || file.fileType === "image") return null;
+  if (!file) return null;
   return fileFacts(title, file.mimeType ?? "", file.sizeBytes);
 }

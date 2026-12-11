@@ -96,12 +96,15 @@ export function createProjectLinkResolver(
       if (resolution.kind === "address") {
         const document = address?.kind === "document" ? catalog.documentFor(address.uri) : null;
         const answer = document ? indexedAnswer(document.documentId) : null;
-        if (answer) return answered(answer);
+        if (answer) {
+          if (answer.document.file?.sizeBytes === null) provisional = answer;
+          else return answered(answer);
+        }
       }
       if (resolution.kind === "document") {
         const answer = indexedAnswer(resolution.document.documentId);
         const confirmed = resolution.settled || parsed?.kind === "doc";
-        const sizeUnknown = answer?.document.file && answer.document.file.fileType !== "image";
+        const sizeUnknown = answer?.document.file?.sizeBytes === null;
         if (answer && confirmed && !sizeUnknown) return answered(answer);
         provisional = answer;
       }
