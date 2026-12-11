@@ -522,8 +522,8 @@ CREATE TABLE "documents" (
 	"content_seq" bigint DEFAULT 0 NOT NULL,
 	CONSTRAINT "documents_stored_mime_type" CHECK ("documents"."storage_url" IS NULL OR "documents"."mime_type" IS NOT NULL),
 	CONSTRAINT "documents_size_bytes_nonneg" CHECK ("documents"."size_bytes" IS NULL OR "documents"."size_bytes" >= 0),
-	CONSTRAINT "documents_image_dimensions" CHECK (("documents"."image_width" IS NULL AND "documents"."image_height" IS NULL) OR ("documents"."image_width" > 0 AND "documents"."image_height" > 0)),
-	CONSTRAINT "documents_preview_dimensions" CHECK (("documents"."preview_width" IS NULL AND "documents"."preview_height" IS NULL) OR ("documents"."preview_width" > 0 AND "documents"."preview_height" > 0)),
+	CONSTRAINT "documents_image_dimensions" CHECK (("documents"."image_width" IS NULL AND "documents"."image_height" IS NULL) OR ("documents"."image_width" IS NOT NULL AND "documents"."image_height" IS NOT NULL AND "documents"."image_width" > 0 AND "documents"."image_height" > 0)),
+	CONSTRAINT "documents_preview_dimensions" CHECK (("documents"."preview_width" IS NULL AND "documents"."preview_height" IS NULL) OR ("documents"."preview_width" IS NOT NULL AND "documents"."preview_height" IS NOT NULL AND "documents"."preview_width" > 0 AND "documents"."preview_height" > 0)),
 	CONSTRAINT "documents_one_owner" CHECK (num_nonnulls("documents"."project_id", "documents"."user_id") = 1)
 );
 --> statement-breakpoint

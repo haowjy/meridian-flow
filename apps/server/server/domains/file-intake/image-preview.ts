@@ -57,10 +57,6 @@ export async function inspectImageHead(
   return { dimensions, needsPreview };
 }
 
-export async function needsPreviewConversion(head: Uint8Array): Promise<boolean> {
-  return (await inspectImageHead(head)).needsPreview;
-}
-
 export type ImagePreviewFailureReason =
   | "worker_unavailable"
   | "timeout"
@@ -158,6 +154,7 @@ export async function saveImagePreview(input: {
   bytes: Uint8Array;
   onFailure?: (reason: ImagePreviewFailureReason) => void;
 }): Promise<SavedImagePreview> {
+  let dimensions: ImageDimensions | null = null;
   try {
     const key = objectStoreKeyFromStorageUrl(input.storageUrl);
     if (!key) return { hasPreview: false, dimensions: null, previewDimensions: null };
@@ -177,8 +174,9 @@ export async function saveImagePreview(input: {
       maxDimension: PREVIEW_MAX_DIMENSION,
       ...(RESIZABLE.has(mime) ? { onlyIfLarger: true as const } : {}),
     });
+    dimensions = output.dimensions;
     if (!output.preview) {
-      return { hasPreview: false, dimensions: output.dimensions, previewDimensions: null };
+      return { hasPreview: false, dimensions, previewDimensions: null };
     }
     const stored = await putDerivedObject(input.objectStore, {
       originalKey: key,
@@ -189,11 +187,11 @@ export async function saveImagePreview(input: {
     if (!stored) throw new Error("The preview was not stored");
     return {
       hasPreview: true,
-      dimensions: output.dimensions,
+      dimensions,
       previewDimensions: output.previewDimensions,
     };
   } catch (error) {
     input.onFailure?.(error instanceof ImagePreviewError ? error.reason : "decode_failed");
-    return { hasPreview: false, dimensions: null, previewDimensions: null };
+    return { hasPreview: false, dimensions, previewDimensions: null };
   }
 }

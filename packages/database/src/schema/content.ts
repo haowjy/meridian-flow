@@ -182,11 +182,11 @@ export const documents = pgTable(
     ),
     check(
       "documents_image_dimensions",
-      sql`(${table.imageWidth} IS NULL AND ${table.imageHeight} IS NULL) OR (${table.imageWidth} > 0 AND ${table.imageHeight} > 0)`,
+      sql`(${table.imageWidth} IS NULL AND ${table.imageHeight} IS NULL) OR (${table.imageWidth} IS NOT NULL AND ${table.imageHeight} IS NOT NULL AND ${table.imageWidth} > 0 AND ${table.imageHeight} > 0)`,
     ),
     check(
       "documents_preview_dimensions",
-      sql`(${table.previewWidth} IS NULL AND ${table.previewHeight} IS NULL) OR (${table.previewWidth} > 0 AND ${table.previewHeight} > 0)`,
+      sql`(${table.previewWidth} IS NULL AND ${table.previewHeight} IS NULL) OR (${table.previewWidth} IS NOT NULL AND ${table.previewHeight} IS NOT NULL AND ${table.previewWidth} > 0 AND ${table.previewHeight} > 0)`,
     ),
     check("documents_one_owner", sql`num_nonnulls(${table.projectId}, ${table.userId}) = 1`),
     index("documents_project").on(table.projectId).where(sql`${table.projectId} IS NOT NULL`),

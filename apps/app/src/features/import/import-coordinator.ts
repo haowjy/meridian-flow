@@ -557,7 +557,7 @@ export class ImportCoordinator {
             signal,
             progress,
           );
-          if (live()) this.install(record, answer.summary);
+          if (live() && answer.summary) this.install(record, answer.summary);
           return answer;
         } finally {
           progress(0);

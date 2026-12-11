@@ -73,7 +73,6 @@ export {
   type ImagePreviewFailureReason,
   inspectImageHead,
   measureImageDimensions,
-  needsPreviewConversion,
   PREVIEW_SOURCE_MAX_BYTES,
   type SavedImagePreview,
   saveImagePreview,

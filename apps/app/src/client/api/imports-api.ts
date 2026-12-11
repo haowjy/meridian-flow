@@ -10,6 +10,7 @@ import type {
   ImportSummary,
 } from "@meridian/contracts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
+import { sha256File } from "@/features/import/local-read";
 import { putFile } from "./direct-upload";
 import { apiFetch, readResponsePayload } from "./http-client";
 
@@ -66,9 +67,10 @@ export function createImport(projectId: string, selection: ImportSelection, sign
 }
 const PUT_CONCURRENCY = 4;
 
-async function sha256Blob(blob: Blob): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+export interface ImportFilesSendResult {
+  summary?: ImportSummary;
+  entries: ImportFilesResult["entries"];
+  failed?: { entryId: number; cause: unknown }[];
 }
 
 /** Uploads import files directly to object storage via signed PUT, then receipts the batch. */
@@ -78,7 +80,7 @@ export async function sendImportFiles(
   parts: readonly { entryId: number; file: Blob; name: string; changed?: boolean }[],
   signal?: AbortSignal,
   onProgress?: (bytes: number) => void,
-): Promise<ImportFilesResult> {
+): Promise<ImportFilesSendResult> {
   const base = importsPath(projectId, importId);
   const byId = new Map(parts.map((part) => [part.entryId, part]));
   const started = await request<ImportFilesStartResult>(`${base}/files/start`, {
@@ -96,6 +98,7 @@ export async function sendImportFiles(
 
   const finished: ImportFilesFinishEntry[] = [];
   const unchanged: ImportFilesResult["entries"] = [];
+  const failed: { entryId: number; cause: unknown }[] = [];
   const toPut: Extract<ImportFilesStartResult["entries"][number], { state: "put" }>[] = [];
   for (const slot of started.entries) {
     if (slot.state === "oversize") {
@@ -118,29 +121,41 @@ export async function sendImportFiles(
   let cursor = 0;
   const worker = async () => {
     while (cursor < toPut.length) {
+      if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
       const slot = toPut[cursor++];
       const part = byId.get(slot.entryId);
       if (!part) continue;
-      const [sha256] = await Promise.all([
-        sha256Blob(part.file),
-        putFile(slot.put, part.file, signal, undefined, (loaded) =>
-          reportBytes(slot.entryId, loaded),
-        ),
-      ]);
-      reportBytes(slot.entryId, part.file.size);
-      finished.push({
-        kind: "stored",
-        entryId: slot.entryId,
-        objectKey: slot.objectKey,
-        sizeBytes: part.file.size,
-        sha256,
-        ...(part.changed ? { changedAfterPick: true } : {}),
-      });
+      try {
+        const [sha256] = await Promise.all([
+          sha256File(part.file),
+          putFile(slot.put, part.file, signal, undefined, (loaded) =>
+            reportBytes(slot.entryId, loaded),
+          ),
+        ]);
+        reportBytes(slot.entryId, part.file.size);
+        finished.push({
+          kind: "stored",
+          entryId: slot.entryId,
+          objectKey: slot.objectKey,
+          sizeBytes: part.file.size,
+          sha256,
+          ...(part.changed ? { changedAfterPick: true } : {}),
+        });
+      } catch (cause) {
+        if (signal?.aborted) throw cause;
+        reportBytes(slot.entryId, 0);
+        failed.push({ entryId: slot.entryId, cause });
+      }
     }
   };
   await Promise.all(
     Array.from({ length: Math.min(PUT_CONCURRENCY, toPut.length) }, () => worker()),
   );
+  if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
+
+  if (!finished.length && failed.length) {
+    return { entries: unchanged, failed };
+  }
 
   const result = await request<ImportFilesResult>(`${base}/files`, {
     method: "POST",
@@ -148,7 +163,8 @@ export async function sendImportFiles(
     body: JSON.stringify({ entries: finished }),
     signal,
   });
-  return unchanged.length ? { ...result, entries: [...result.entries, ...unchanged] } : result;
+  const entries = unchanged.length ? [...result.entries, ...unchanged] : result.entries;
+  return failed.length ? { summary: result.summary, entries, failed } : { ...result, entries };
 }
 export function skipImportFiles(
   projectId: string,
