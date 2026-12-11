@@ -15,16 +15,17 @@ import { markdownCodec, mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "./index.js";
 it.each([markdownCodec({ schema }), mdxCodec({ schema })])(
   "preserves a link around code and a bold run spanning code",
   (codec) => {
-    const input = "[`file[1].md`](chapter.md) **Full `classDef` with fill**\n\n[` `](space.md)";
+    const input =
+      "[`file[1].md`](https://example.com/chapter) **Full `classDef` with fill**\n\n[` `](https://example.com/space)";
     const blocks = [
       paragraph(
-        t("file[1].md", [m("code"), m("link", { href: "chapter.md" })]),
+        t("file[1].md", [m("code"), m("link", { href: "https://example.com/chapter" })]),
         t(" "),
         t("Full ", [m("strong")]),
         t("classDef", [m("strong"), m("code")]),
         t(" with fill", [m("strong")]),
       ),
-      paragraph(t(" ", [m("code"), m("link", { href: "space.md" })])),
+      paragraph(t(" ", [m("code"), m("link", { href: "https://example.com/space" })])),
     ];
     expect(codec.serialize(codec.parse(input).blocks, UNSCOPED_DOCUMENT_LINKS)).toBe(`${input}\n`);
     expect(docFrom(codec.parse(input).blocks).toJSON()).toEqual(docFrom(blocks).toJSON());
@@ -35,16 +36,18 @@ describe.each([
   ["Markdown", markdownCodec({ schema })],
   ["MDX", mdxCodec({ schema })],
 ])("%s adjacent code spans", (_name, codec) => {
-  it.each(["`a`**`b`**", "`a`[`b`](x.md)", "**`a`**`b`", "[`a`](x.md)`b`"])(
-    "keeps both spans and their marks: %s",
-    (input) => {
-      const parsed = codec.parse(input).blocks;
-      expect(parsed[0]?.textContent).toBe("ab");
-      const wire = codec.serialize(parsed, UNSCOPED_DOCUMENT_LINKS);
-      expect(wire).toBe(`${input}\n`);
-      expect(docFrom(codec.parse(wire).blocks).toJSON()).toEqual(docFrom(parsed).toJSON());
-    },
-  );
+  it.each([
+    "`a`**`b`**",
+    "`a`[`b`](https://example.com/x)",
+    "**`a`**`b`",
+    "[`a`](https://example.com/x)`b`",
+  ])("keeps both spans and their marks: %s", (input) => {
+    const parsed = codec.parse(input).blocks;
+    expect(parsed[0]?.textContent).toBe("ab");
+    const wire = codec.serialize(parsed, UNSCOPED_DOCUMENT_LINKS);
+    expect(wire).toBe(`${input}\n`);
+    expect(docFrom(codec.parse(wire).blocks).toJSON()).toEqual(docFrom(parsed).toJSON());
+  });
 });
 
 describe("markdown codec round-trip corpus", () => {
@@ -79,7 +82,7 @@ describe("markdown codec round-trip corpus", () => {
   it.each(["a(b.md", "folder\\ notes.md", "a\\<b> c.md"])(
     "carries destination %j through the wire unchanged",
     (href) => {
-      const doc = [paragraph(t("x", [m("link", { href, title: null })]))];
+      const doc = [paragraph(schema.node("reference", { href, title: null, label: "x" }))];
       const wire = codec.serialize(doc, UNSCOPED_DOCUMENT_LINKS);
       expect(codec.parse(wire).blocks[0]?.toJSON()).toEqual(doc[0]?.toJSON());
       expectStable(codec, wire);
@@ -87,10 +90,13 @@ describe("markdown codec round-trip corpus", () => {
   );
 
   it("never lets a destination span lines", () => {
-    const doc = [paragraph(t("x", [m("link", { href: "a\nb\r\nc.md", title: null })]))];
+    const doc = [
+      paragraph(schema.node("reference", { href: "a\nb\r\nc.md", title: null, label: "x" })),
+    ];
     const wire = codec.serialize(doc, UNSCOPED_DOCUMENT_LINKS);
     expect(wire).toBe("[x](a%0Ab%0D%0Ac.md)\n");
-    expect(codec.parse(wire).blocks[0]?.firstChild?.marks[0]?.attrs.href).toBe("a%0Ab%0D%0Ac.md");
+    expect(codec.parse(wire).blocks[0]?.firstChild?.type.name).toBe("reference");
+    expect(codec.parse(wire).blocks[0]?.firstChild?.attrs.href).toBe("a%0Ab%0D%0Ac.md");
   });
 
   it("parses mixed task list item checked attrs", () => {
@@ -198,7 +204,8 @@ describe("markdown codec round-trip corpus", () => {
       "- ```md\n  code\n\n[label](<A B.md>)",
     ]) {
       const fenceParsed = codec.parse(input).blocks;
-      expect(fenceParsed.at(-1)?.firstChild?.marks[0]?.attrs.href).toBe("A B.md");
+      expect(fenceParsed.at(-1)?.firstChild?.type.name).toBe("reference");
+      expect(fenceParsed.at(-1)?.firstChild?.attrs.href).toBe("A B.md");
     }
   });
 
@@ -224,7 +231,9 @@ describe("explicit links and bare URL round trips", () => {
       codec: mdxCodec({ schema: schema }),
     },
   ];
-  const addressLink = paragraph(t("kb/a.md", [m("link", { href: "/kb/a.md", title: null })]));
+  const addressLink = paragraph(
+    schema.node("reference", { href: "/kb/a.md", title: null, label: "kb/a.md" }),
+  );
 
   it.each([
     {

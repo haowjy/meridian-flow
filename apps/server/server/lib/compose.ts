@@ -832,6 +832,7 @@ export async function createProductionApp(input: {
     documents: {
       roomRemoval: documentSync.roomRemoval,
       schemaVersion: documentSync.documentSchemaVersion,
+      upgradeSchema: documentSync.upgradeDocumentSchema,
       onRoomsEnded: documentSync.onRoomsEnded,
     },
     eventSink,

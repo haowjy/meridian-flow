@@ -11,6 +11,7 @@ import {
   horizontalRuleCodec,
   imageCodec,
   paragraphCodec,
+  referenceCodec,
   tableCodec,
 } from "./blocks/index.js";
 import { prepareGfmTableHardBreaks } from "./blocks/table.js";
@@ -29,6 +30,7 @@ export const markdownBlockCodecs: readonly BlockCodec[] = [
   paragraphCodec,
   codeBlockCodec,
   imageCodec,
+  referenceCodec,
   hardBreakCodec,
   horizontalRuleCodec,
 ];

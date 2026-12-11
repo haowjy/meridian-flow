@@ -42,6 +42,12 @@ import {
   savedAtLoad,
 } from "@meridian/document-model/rooms";
 import { shapeSchemaOf } from "@meridian/loro-prosemirror";
+import {
+  type CollabSchemaVersion,
+  cmpMajorMinor,
+  packCollabSchemaVersion,
+  unpackCollabSchemaVersion,
+} from "@meridian/prosemirror-schema";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
@@ -55,6 +61,7 @@ import {
 } from "../../../shared/document-snapshots.js";
 import {
   currentDrizzleDb,
+  currentWriteKeys,
   type DrizzleDb,
   deferUntilDrizzleRollback,
   isInDrizzleTransaction,
@@ -71,6 +78,18 @@ import {
   type WriteKeys,
 } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
+import { upgradeRoomDocsInternalLinks } from "./upgrade-internal-links.js";
+
+const REFERENCE_ATOM_VERSION: CollabSchemaVersion = { major: 4, minor: 2, patch: 0 };
+const PACKED_REFERENCE_ATOM_VERSION = packCollabSchemaVersion(REFERENCE_ATOM_VERSION);
+
+function needsInternalLinkUpgrade(packedVersion: number): boolean {
+  const version = unpackCollabSchemaVersion(packedVersion);
+  return (
+    version.major === REFERENCE_ATOM_VERSION.major &&
+    cmpMajorMinor(version, REFERENCE_ATOM_VERSION) < 0
+  );
+}
 
 export interface RoomBounds {
   debounceMs: number;
@@ -109,6 +128,12 @@ export interface PostgresDocumentRooms extends DocumentRooms<DrizzleDb> {
   end(documentIds: readonly DocumentId[]): Promise<void>;
   endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
   retireEmptyForks(now?: Date): Promise<number>;
+  /**
+   * Upgrades a document's Live and fork text docs from legacy internal `link` marks
+   * to `reference` inline atoms when its stored schema stamp is below 4.2, then stamps 4.2.
+   * Serialized under the document's write key; no-op when already at or above 4.2.
+   */
+  ensureUpgraded(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
 }
 
 interface Loaded {
@@ -224,6 +249,7 @@ export function createPostgresDocumentRooms(input: {
   const bounds = { ...DEFAULT_ROOM_BOUNDS, ...input.bounds };
   const rooms = new Map<string, Loaded>();
   const loading = new Map<string, InFlightLoad>();
+  const upgrading = new Map<DocumentId, Promise<CollabSchemaVersion | null>>();
   const listeners = new Map<string, Set<(batch: RoomBatch) => void>>();
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
@@ -312,6 +338,112 @@ export function createPostgresDocumentRooms(input: {
     }
   }
 
+  async function upgradeDocumentInTx(
+    tx: DrizzleDb,
+    documentId: DocumentId,
+  ): Promise<CollabSchemaVersion | null> {
+    const [docRow] = await tx
+      .select({
+        schemaVersion: documents.schemaVersion,
+        purgedAt: documents.contentPurgedAt,
+        projectId: documents.projectId,
+        userId: documents.userId,
+      })
+      .from(documents)
+      .where(eq(documents.id, documentId));
+    if (!docRow) return null;
+    if (docRow.purgedAt || !needsInternalLinkUpgrade(docRow.schemaVersion)) {
+      return unpackCollabSchemaVersion(docRow.schemaVersion);
+    }
+    requireWriteKeys(keysForOwner(docRow));
+
+    const liveRoom: DocumentRoom = { kind: "live", documentId };
+    const liveName = loroRoomName(liveRoom);
+    const liveRows = await readRows(tx, liveName);
+    const liveDocs = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(liveRows), null);
+    try {
+      const changedLive = upgradeRoomDocsInternalLinks(liveDocs);
+      if (changedLive.length > 0) {
+        const rowsToWrite = changedLive.flatMap((docKey) => {
+          const doc = liveDocs.doc(docKey);
+          return doc ? [{ roomKey: liveName, docKey, doc }] : [];
+        });
+        if (rowsToWrite.length > 0) await writeSnapshots(tx, rowsToWrite);
+      }
+
+      const forks = await tx
+        .select({ draftId: documentForks.draftId })
+        .from(documentForks)
+        .where(eq(documentForks.documentId, documentId));
+      for (const { draftId } of forks) {
+        const forkRoom: ForkRoom = { kind: "fork", draftId, documentId };
+        const forkName = loroRoomName(forkRoom);
+        const forkRows = await readRows(tx, forkName);
+        if (!forkRows.some((row) => row.docKey !== STRUCTURE_KEY)) continue;
+        const forkDocs = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(forkRows), liveDocs);
+        try {
+          const changedFork = upgradeRoomDocsInternalLinks(forkDocs);
+          if (changedFork.length > 0) {
+            const rowsToWrite = changedFork.flatMap((docKey) => {
+              const doc = forkDocs.doc(docKey);
+              return doc ? [{ roomKey: forkName, docKey, doc }] : [];
+            });
+            if (rowsToWrite.length > 0) await writeSnapshots(tx, rowsToWrite);
+          }
+        } finally {
+          forkDocs.free();
+        }
+      }
+    } finally {
+      liveDocs.free();
+    }
+
+    await tx
+      .update(documents)
+      .set({
+        schemaVersion: sql`greatest(${documents.schemaVersion}, ${PACKED_REFERENCE_ATOM_VERSION})`,
+      })
+      .where(eq(documents.id, documentId));
+    return REFERENCE_ATOM_VERSION;
+  }
+
+  async function ensureUpgraded(documentId: DocumentId): Promise<CollabSchemaVersion | null> {
+    const inFlight = upgrading.get(documentId);
+    if (inFlight) return inFlight;
+    const [row] = await runOutsideDrizzleTransaction(() =>
+      db
+        .select({
+          schemaVersion: documents.schemaVersion,
+          purgedAt: documents.contentPurgedAt,
+        })
+        .from(documents)
+        .where(eq(documents.id, documentId)),
+    );
+    if (!row) return null;
+    if (row.purgedAt || !needsInternalLinkUpgrade(row.schemaVersion)) {
+      return unpackCollabSchemaVersion(row.schemaVersion);
+    }
+    const run = (async () => {
+      const writeKeys = await documentWriteKeys(db, documentId);
+      if (!namesOfWriteKeys(writeKeys).length) {
+        return unpackCollabSchemaVersion(row.schemaVersion);
+      }
+      return runOutsideDrizzleTransaction(() =>
+        runInDrizzleTransaction(
+          db,
+          { label: "room.upgrade_internal_links", writeKeys, retryMissingWriteKeys: true },
+          () => upgradeDocumentInTx(currentDrizzleDb(db), documentId),
+        ),
+      );
+    })();
+    upgrading.set(documentId, run);
+    try {
+      return await run;
+    } finally {
+      if (upgrading.get(documentId) === run) upgrading.delete(documentId);
+    }
+  }
+
   // Any use of a room's docs that spans an await must hold the room (`withLoaded`, or acquire then
   // release): eviction and idle unloads skip held rooms, and teardown waits for them before free().
   async function acquire(room: DocumentRoom): Promise<Loaded> {
@@ -345,6 +477,7 @@ export function createPostgresDocumentRooms(input: {
         }
         const live = room.kind === "fork" ? await acquire(liveRoomOf(room)) : null;
         try {
+          if (room.kind === "live") await ensureUpgraded(room.documentId);
           const [rows, writeKeys] = await Promise.all([
             runOutsideDrizzleTransaction(() => readRows(db, name)),
             roomWriteKeys(room),
@@ -964,7 +1097,31 @@ export function createPostgresDocumentRooms(input: {
       }
       return copy;
     }
-    if (room.kind === "live") return build(tx, room, null, peer);
+    if (room.kind === "live") {
+      const [docRow] = await tx
+        .select({
+          schemaVersion: documents.schemaVersion,
+          purgedAt: documents.contentPurgedAt,
+          projectId: documents.projectId,
+          userId: documents.userId,
+        })
+        .from(documents)
+        .where(eq(documents.id, room.documentId));
+      if (docRow && !docRow.purgedAt && needsInternalLinkUpgrade(docRow.schemaVersion)) {
+        const held = currentWriteKeys();
+        const canWrite =
+          held !== undefined &&
+          namesOfWriteKeys(keysForOwner(docRow)).every((key) => held.has(key));
+        if (canWrite) {
+          await upgradeDocumentInTx(tx, room.documentId);
+          return build(tx, room, null, peer);
+        }
+        const docs = await build(tx, room, null, peer);
+        upgradeRoomDocsInternalLinks(docs);
+        return docs;
+      }
+      return build(tx, room, null, peer);
+    }
     const live = await copyInTransaction(tx, liveRoomOf(room), freshServerPeerId());
     try {
       const docs = await build(tx, room, live, peer);
@@ -1185,6 +1342,8 @@ export function createPostgresDocumentRooms(input: {
       }
       return retired;
     },
+
+    ensureUpgraded,
 
     async close() {
       closed = true;

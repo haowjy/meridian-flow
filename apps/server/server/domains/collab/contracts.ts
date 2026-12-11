@@ -58,6 +58,8 @@ export type CollabTransport = {
   rooms: ServerDocumentRooms;
   /** The newest collab schema that wrote the document; null when there is no such document. */
   documentSchemaVersion(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
+  /** Upgrades a document's room below 4.2 to 4.2 before Join and returns its schema version. */
+  upgradeDocumentSchema(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
   /** Documents whose rooms end for good (a purge), after the purge commits. */
   onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
   /**
