@@ -70,7 +70,7 @@ export interface ToolWiringDeps {
   works: WorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContext: WorkContextReader;
-  listSpaceMounts?: (scope: {
+  listSpaceMounts: (scope: {
     spaceId: string;
     userId: string;
   }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;

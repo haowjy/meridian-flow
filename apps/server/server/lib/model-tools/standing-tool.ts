@@ -11,7 +11,7 @@ export function createStandingHandler(deps: ToolWiringDeps) {
     const connectionGrant = ctx.held?.connections.grant;
     const heldConnections = ctx.held?.connections.triples;
     const [attachedSpaces, connectionsCatalogue] = await Promise.all([
-      deps.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId }) ?? [],
+      deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId }),
       (async () => {
         if (!deps.connections) return null;
         if (connectionGrant) {
