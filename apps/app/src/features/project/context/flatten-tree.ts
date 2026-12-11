@@ -378,16 +378,11 @@ export function flattenTreeSections({
   copyRecords?: readonly CommandRecord[];
 }): FlattenedTree {
   const acc = createAcc();
-  const hasMultiple = sections.length > 1;
 
   let rootSetSize = 0;
-  if (hasMultiple) {
-    for (const section of sections) {
-      if (section.header) rootSetSize += 1;
-      else if (section.tree) rootSetSize += countTopLevelTreeItems(section.tree);
-    }
-  } else if (sections[0]?.header) {
-    rootSetSize = 1;
+  for (const section of sections) {
+    if (section.header) rootSetSize += 1;
+    else if (section.tree) rootSetSize += countTopLevelTreeItems(section.tree);
   }
 
   let rootPosInSet = 0;
@@ -447,7 +442,7 @@ export function flattenTreeSections({
           initialParentIndex: headerIndex,
           ariaLevelBase: section.header ? 2 : 1,
           rootPosOffset: section.header ? 0 : rootPosInSet,
-          rootSetSizeOverride: section.header ? undefined : hasMultiple ? rootSetSize : undefined,
+          rootSetSizeOverride: section.header ? undefined : rootSetSize,
           copiesByParent,
         });
         if (!section.header) rootPosInSet += addedRootItems;

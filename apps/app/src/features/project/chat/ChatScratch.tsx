@@ -103,8 +103,8 @@ export function MenuScratchSection({
 
 function ChatScratchStatus({ scratch }: { scratch: ChatScratch }) {
   if (scratch.isError) return <InlineErrorRow message={t`Scratch couldn’t load`} />;
-  if (scratch.hasRows) return null;
   if (!scratch.ready) return <div aria-busy className="min-h-8" />;
+  if (scratch.hasRows) return null;
   return <ListLine density="menu">{t`No scratch notes yet.`}</ListLine>;
 }
 
@@ -119,7 +119,7 @@ function ChatScratchTree({
   depth: number;
   onPicked?: () => void;
 }) {
-  const { source, primary, earlier, editable, hasEarlier, ready } = scratch;
+  const { source, primary, earlier, editable, hasEarlier, ready, isError } = scratch;
   const openId = useOpenDocumentId();
   const openNote = useOpenDocumentInEditor();
   const deleteEntries = useDeleteContextEntries(projectId);
@@ -284,7 +284,9 @@ function ChatScratchTree({
     primaryEnv,
   ]);
 
-  if (!source || sections.length === 0) return null;
+  // Wait for both trees: Earlier notes arriving above current Scratch would push the open note
+  // out of view after the tree already revealed it.
+  if (!source || !(ready || isError) || sections.length === 0) return null;
   return <VirtualContextTree sections={sections} label={source.heading} />;
 }
 
