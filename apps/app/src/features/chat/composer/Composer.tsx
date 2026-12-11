@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protocol";
 import { imageCapable } from "@meridian/thread-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { TextSelection } from "@tiptap/pm/state";
 import { type Editor, EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
@@ -25,11 +26,12 @@ import {
   ComposerUploadNode,
   composerReferenceContent,
   composerSkillContent,
-  pickedReferenceAttrs,
+  pickedReference,
   plainComposerDoc,
   serializeComposerDraft,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference } from "@/core/completion";
@@ -171,6 +173,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
   const resolvedUploadPort = uploadPort;
+  const queryClient = useQueryClient();
   const openPlacedDocument = useOpenPlacedDocument(uploadScope?.projectId);
   const openReference = (reference: { documentId: string; uri: string }) => {
     if (isUploadUri(reference.uri) && uploadScope) {
@@ -331,7 +334,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         editor
           .chain()
           .focus()
-          .insertContent(composerReferenceContent(pickedReferenceAttrs(reference, fileKind)))
+          .insertContent(composerReferenceContent(pickedReference(reference, fileKind)))
           .run();
         if (revealing) {
           requestAnimationFrame(() => {
@@ -438,6 +441,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     uploads.begin(intakeId, holder, async (signal, onProgress) => {
       const ready = await port.intake({ file, intakeId, scope, signal, onProgress });
       promoteLocalUploadPreview(intakeId, ready.documentId);
+      void queryClient.invalidateQueries({
+        queryKey: projectQueryKeys.chatUploads(scope.projectId, scope.chatId),
+      });
       const position = editor.isDestroyed ? undefined : uploadChips(editor).get(intakeId);
       if (position === undefined) throw new Error(t`The upload was stopped.`);
       editor
@@ -450,7 +456,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             uri: ready.uri,
             label: uploadLabel(ready.uri, file.name),
             imageCapable: imageCapable(ready.fileType),
-            upload: { intakeId },
+            uploadIntakeId: intakeId,
           }),
         )
         .run();
@@ -534,7 +540,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 ? (item) => {
                     void openPlacedDocument(item.documentId, {
                       uri: item.uri,
-                      chatId: item.chatThreadId ?? uploadScope.chatId,
+                      chatId: uploadScope.chatId,
                     });
                   }
                 : undefined

@@ -20,11 +20,9 @@ submission journal that persists it.
 - A reference is a standard Markdown link to a canonical URI. Rich HTML on the
   clipboard keeps identity but is untrusted: admission, not clipboard metadata,
   authorizes access.
-- References use the shared `reference` atom (`MeridianReference`, extended with
-  non-rendered `imageCapable` and `uploadIntakeId`) and `LinkSurfaceExtension` /
-  `LinkSurfaces` so selection, drag, smart spacing, click, right-click menu, and
-  copy-paste match document editors. Only serialization (`serializeMessageDoc`) maps
-  the pill to `MessageReference`.
+- A composer pill always carries a `doc:` or `folder:` id, and `serializeMessageDoc`
+  is the only mapping from pill to message. `imageCapable` is set once when a pill
+  gets its target and never rewritten by live respelling.
 - Only registered command atoms execute; typed `/slug` prose never activates a
   skill. `compact`, `handoff` and `clear` are reserved slugs.
 - Usage waiting comes from the chat's `RunState`, never a client balance guess.

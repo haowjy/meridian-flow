@@ -8,21 +8,10 @@ import {
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { HandBackResult } from "@meridian/contracts/threads";
 import type { WorkHandle } from "@meridian/contracts/works";
-import { imageCapable as imageFile, referenceNode } from "./occurrences";
-import type {
-  BuiltMessageDoc,
-  MessageDoc,
-  MessageInlineNode,
-  MessageParagraphNode,
-  RestorableReference,
-  StableReferenceAuthority,
-} from "./types";
+import { referenceNode } from "./occurrences";
+import type { BuiltMessageDoc, MessageDoc, MessageInlineNode, MessageParagraphNode } from "./types";
 
-type RestorableDocumentReference = Extract<RestorableReference, { kind: "document" }>;
-export type ReferenceFacts = Pick<RestorableDocumentReference, "fileType" | "authority">;
-export type ResolveReference = (
-  target: Pick<RestorableDocumentReference, "documentId" | "uri">,
-) => ReferenceFacts | null;
+export type ResolveReference = (target: { documentId: string; uri: string }) => boolean;
 
 export type ChatReferenceScope = {
   projectId: ProjectId;
@@ -43,42 +32,18 @@ export function chatReferenceResolver(scope: ChatReferenceScope): ResolveReferen
       parsed.normalized !== uri ||
       parsed.path.split("/").some((part) => part.startsWith("@"))
     )
-      return null;
+      return false;
     const name = parsed.path.split("/").at(-1) ?? "";
     const fileType = name.includes(".")
       ? filetypeForExtension(name.slice(name.lastIndexOf(".") + 1))
       : DEFAULT_FILETYPE;
-    if (!fileType || classifyFiletype(fileType).kind === "unknown") return null;
+    if (!fileType || classifyFiletype(fileType).kind === "unknown") return false;
     const { mount } = parsed;
-    let owner: StableReferenceAuthority | null = null;
-    if (mount.kind === "space") owner = { kind: "project", projectId: scope.projectId };
-    else if (mount.kind === "mount") return null;
-    else if (mount.kind === "home") owner = { kind: "user", userId: scope.userId };
-    else if (mount.kind === "uploads") {
-      if (mount.chatRef && scope.chatRef === mount.chatRef)
-        owner = {
-          kind: "chat",
-          projectId: scope.projectId,
-          chatId: scope.chatId,
-          chatRef: mount.chatRef,
-        };
-    } else if (mount.owner?.kind === "work") {
-      if (mount.owner.workHandle === scope.work.handle)
-        owner = {
-          kind: "work",
-          projectId: scope.projectId,
-          workId: scope.work.id,
-          workHandle: mount.owner.workHandle,
-        };
-    } else if (mount.owner?.kind === "chat" && mount.owner.chatRef === scope.rootThreadRef) {
-      owner = {
-        kind: "lineage",
-        projectId: scope.projectId,
-        rootThreadId: scope.rootThreadId,
-        rootThreadRef: mount.owner.chatRef,
-      };
-    }
-    return owner && { fileType, authority: owner };
+    if (mount.kind === "space" || mount.kind === "home") return true;
+    if (mount.kind === "mount") return false;
+    if (mount.kind === "uploads") return Boolean(mount.chatRef && scope.chatRef === mount.chatRef);
+    if (mount.owner?.kind === "work") return mount.owner.workHandle === scope.work.handle;
+    return mount.owner?.kind === "chat" && mount.owner.chatRef === scope.rootThreadRef;
   };
 }
 
@@ -150,23 +115,20 @@ function paragraphsOf(
 const textOf = (text: string): MessageInlineNode => ({ type: "text", text });
 
 function chip(
-  target: Pick<RestorableDocumentReference, "documentId" | "uri">,
+  target: { documentId: string; uri: string },
   resolve: ResolveReference,
   label: string,
-  imageCapable: boolean,
+  hasImage: boolean,
 ): MessageInlineNode | null {
   if (!parseRequestId(target.documentId)) return null;
-  const facts = resolve(target);
-  if (!facts) return null;
-  const known: ReferenceFacts =
-    imageCapable && !imageFile(facts.fileType) ? { ...facts, fileType: "image" } : facts;
+  if (!resolve(target)) return null;
   return referenceNode({
     kind: "document",
     documentId: target.documentId,
     uri: target.uri,
     label,
-    imageCapable: imageCapable || imageFile(known.fileType),
-    upload: null,
+    imageCapable: hasImage,
+    uploadIntakeId: null,
   });
 }
 

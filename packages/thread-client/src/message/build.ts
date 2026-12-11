@@ -1,10 +1,10 @@
 import { referenceNode } from "./occurrences";
-import type { BuiltMessageDoc, MessageInlineNode, MessageReference, MessageSkill } from "./types";
+import type { BuiltMessageDoc, MessageInlineNode, MessageSkill, ReferenceNodeInput } from "./types";
 
 export function buildMessageDoc(input: {
   text: string;
   skills?: readonly MessageSkill[];
-  references?: readonly MessageReference[];
+  references?: readonly ReferenceNodeInput[];
 }): BuiltMessageDoc {
   const content: MessageInlineNode[] = (input.skills ?? []).map((skill) => ({
     type: "composerSkill",

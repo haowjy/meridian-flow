@@ -101,13 +101,15 @@ it("projects unique owned uploads in occurrence order without changing the submi
     uri: upload.uri,
     label: "notes",
     imageCapable: false,
-    upload: null,
+    uploadIntakeId: null,
   };
   const doc = plainComposerDoc("Compare ");
   doc.content?.[0]?.content?.push(
-    ...[reference, { ...reference, upload }, { ...reference, upload }].map((value) =>
-      composerReferenceContent(value),
-    ),
+    ...[
+      reference,
+      { ...reference, uploadIntakeId: upload.intakeId },
+      { ...reference, uploadIntakeId: upload.intakeId },
+    ].map((value) => composerReferenceContent(value)),
   );
   const message = serializeComposerDraft(doc, 7, { anchor: 2, head: 2 });
   expect(message.draft).toEqual({

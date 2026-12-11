@@ -1,5 +1,11 @@
 import { t } from "@lingui/core/macro";
-import { PERSONAL_SPACE_ALIAS, parseToolAddress, UNFILED_ROOT } from "@meridian/contracts/address";
+import { matchOmittedExtension } from "@meridian/contracts";
+import {
+  PERSONAL_SPACE_ALIAS,
+  parseToolAddress,
+  sameMount,
+  UNFILED_ROOT,
+} from "@meridian/contracts/address";
 import { sourceAddress, type TreeListRef } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
@@ -84,12 +90,21 @@ export function useReferenceBrowserCatalog({
     [works, nameOf, trees.sources],
   );
 
+  const uploadsStatus: "loading" | "ready" | "error" = !chatThreadId
+    ? "ready"
+    : uploads.isError
+      ? "error"
+      : uploads.isLoading
+        ? "loading"
+        : "ready";
+
   const latest = useRef({
     trees,
     workNames,
     warmSources,
     workRows,
     flat,
+    uploadsStatus,
     works,
     aliases,
     documentId,
@@ -102,12 +117,13 @@ export function useReferenceBrowserCatalog({
       warmSources,
       workRows,
       flat,
+      uploadsStatus,
       works,
       aliases,
       documentId,
     };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows, flat, works, aliases, documentId]);
+  }, [trees, workNames, warmSources, workRows, flat, uploadsStatus, works, aliases, documentId]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
@@ -167,6 +183,48 @@ export function useReferenceBrowserCatalog({
         }
         return null;
       },
+      resolveUri: (uri) => {
+        const requested = parseToolAddress(uri);
+        if (!requested) return null;
+        const { mount, path } = requested;
+        const contextual =
+          (mount.kind === "scratch" && !mount.owner) ||
+          (mount.kind === "uploads" && !mount.chatRef);
+        const uploads = latest.current.flat;
+        if (uploads && mount.kind === "uploads") {
+          const uploadRoot = parseToolAddress(uploads.tree.root.uri);
+          if (uploadRoot && (contextual || sameMount(uploadRoot.mount, mount))) {
+            const match = uploads.tree
+              .children(uploads.tree.root.entryId)
+              .find((entry) => entry.kind === "file" && entry.uri === requested.normalized);
+            if (match?.kind === "file") return referenceRowForFile(match, uploads.source);
+          }
+        }
+        const { trees: current } = latest.current;
+        for (const source of current.sources) {
+          const tree = current.tree(source.id);
+          if (!tree) continue;
+          const root = parseToolAddress(tree.root.uri);
+          if (!root || (!contextual && !sameMount(root.mount, mount))) continue;
+          if (contextual && root.mount.kind !== mount.kind) continue;
+          const view = read(source.id);
+          if (!view) continue;
+          const found = tree.findPath(path);
+          if (found?.kind === "file") return referenceRowForFile(found, view.source);
+          if (found?.kind === "dir") return referenceRowForFolder(found, view.source);
+          const slash = path.lastIndexOf("/");
+          const folder = tree.findFolder(path.slice(0, Math.max(slash, 0)));
+          const files = folder
+            ? tree.children(folder.entryId).filter((entry) => entry.kind === "file")
+            : [];
+          const omitted = matchOmittedExtension(files, path.slice(slash + 1), (entry) =>
+            entry.path.slice(entry.path.lastIndexOf("/") + 1),
+          );
+          if (omitted) return referenceRowForFile(omitted, view.source);
+        }
+        return null;
+      },
+      uploadsStatus: () => latest.current.uploadsStatus,
       isReferenceMissing: ({ id, authority }) => {
         const { trees: current, flat: uploads } = latest.current;
         if (authority.kind === "chat") {
@@ -199,7 +257,10 @@ export function useReferenceBrowserCatalog({
           listeners.current.add(listener);
           return () => listeners.current.delete(listener);
         },
-        status: (sourceId) => latest.current.trees.sourceStatus(sourceId),
+        status: (sourceId) =>
+          latest.current.flat?.source.id === sourceId
+            ? latest.current.uploadsStatus
+            : latest.current.trees.sourceStatus(sourceId),
         read,
         aliases: () => latest.current.aliases,
         // Read when the menu ranks, so a recents change doesn't re-render every picker host.

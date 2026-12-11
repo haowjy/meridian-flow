@@ -31,7 +31,6 @@ export type AttachmentTileItem =
       fileType: string;
       isImage: boolean;
       count: number;
-      chatThreadId: string | null;
     };
 
 export function isUploadUri(uri: string): boolean {
@@ -147,7 +146,6 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
         name,
         ...media,
         count: 1,
-        chatThreadId: null,
       };
       byKey.set(key, item);
       items.push(item);
@@ -181,7 +179,6 @@ export function deriveSentAttachments(
       name,
       ...media,
       count: 1,
-      chatThreadId: null,
     };
     byKey.set(key, item);
     items.push(item);

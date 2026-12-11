@@ -67,7 +67,7 @@ export function useHandBack(input: {
       record: (command) => draft.recordHandBack(command),
       accept: (requestId, handedBack) => {
         const where = latest.current.scope;
-        const resolve = where ? chatReferenceResolver(where) : () => null;
+        const resolve = where ? chatReferenceResolver(where) : () => false;
         return draft.receiveHandBack(requestId, composerDocFromHandedBack(handedBack, resolve));
       },
       drop: (requestId) => draft.dropHandBack(requestId),

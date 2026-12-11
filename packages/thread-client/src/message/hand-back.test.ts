@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildMessageDoc } from "./build";
 import { chatReferenceResolver, composerDocFromHandedBack, prependMessageDoc } from "./hand-back";
 import { serializeMessageDoc } from "./serialize";
-import type { RestorableReference } from "./types";
+import type { ReferenceNodeInput } from "./types";
 
 const scope = {
   projectId: "p1",
@@ -16,15 +16,13 @@ const resolve = chatReferenceResolver(scope);
 
 const uuid = (n: number) => `01900000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
-const reference = (id: number, name: string, imageCapable: boolean): RestorableReference => ({
+const reference = (id: number, name: string, imageCapable: boolean): ReferenceNodeInput => ({
   kind: "document",
   documentId: uuid(id),
   uri: `.meridian/chats/c1/scratch/${name}` as never,
-  fileType: name.endsWith(".png") ? "png" : "markdown",
-  authority: { kind: "lineage", projectId: "p1", rootThreadId: "t1", rootThreadRef: "c1" } as never,
   label: `the [${name}]`,
   imageCapable,
-  upload: null,
+  uploadIntakeId: null,
 });
 
 describe("hand-back composer content", () => {
@@ -51,10 +49,7 @@ describe("hand-back composer content", () => {
     const chips = JSON.stringify(returned).match(/"type":"reference"/g);
     expect(chips).toHaveLength(3);
     expect(JSON.stringify(returned)).toContain('"imageCapable":true');
-    expect(resolve({ documentId: "doc-m", uri: "manuscript/Chapter 1" as never })).toMatchObject({
-      fileType: "markdown",
-      authority: { kind: "project", projectId: "p1" },
-    });
+    expect(resolve({ documentId: "doc-m", uri: "manuscript/Chapter 1" as never })).toBe(true);
     const foreign: UserMessageBlock[] = [
       {
         type: "reference",

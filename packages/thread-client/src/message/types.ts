@@ -14,31 +14,37 @@ export type StableReferenceAuthority =
   | { kind: "lineage"; projectId: ProjectId; rootThreadId: string; rootThreadRef: string }
   | { kind: "chat"; projectId: ProjectId; chatId: string; chatRef: string | null };
 
-export type MessageReference =
+export type ReferenceNodeInput =
   | {
       kind: "document";
       documentId: Extract<ReferenceOccurrence, { kind: "document" }>["documentId"];
       uri: string;
       label: string;
-      displayText?: string;
-      imageCapable: boolean;
-      upload?: { intakeId: string } | null;
+      imageCapable?: boolean;
+      uploadIntakeId?: string | null;
     }
   | {
       kind: "folder";
       folderId: Extract<ReferenceOccurrence, { kind: "folder" }>["folderId"];
       uri: string;
       label: string;
-      displayText?: string;
     };
 
-export type RestorableReference =
-  | (Extract<MessageReference, { kind: "document" }> & {
+export type ParsedReferenceNode =
+  | {
+      kind: "document";
+      documentId: Extract<ReferenceOccurrence, { kind: "document" }>["documentId"];
       uri: string;
-      fileType: string;
-      authority: StableReferenceAuthority;
-    })
-  | (Extract<MessageReference, { kind: "folder" }> & { uri: string });
+      label: string;
+      imageCapable: boolean;
+      uploadIntakeId: string | null;
+    }
+  | {
+      kind: "folder";
+      folderId: Extract<ReferenceOccurrence, { kind: "folder" }>["folderId"];
+      uri: string;
+      label: string;
+    };
 
 export type MessageSkill = { slug: string; name: string; description: string };
 

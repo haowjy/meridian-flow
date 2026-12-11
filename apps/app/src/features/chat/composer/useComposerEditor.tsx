@@ -1,8 +1,14 @@
 import { t } from "@lingui/core/macro";
-import type { AnyExtension, Editor } from "@tiptap/core";
-import type { Node as PMNode, Schema } from "@tiptap/pm/model";
+import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
+import { filetypeForPath } from "@meridian/contracts/protocol";
+import { formatMarkdownLink } from "@meridian/markup/links";
+import { imageCapable } from "@meridian/thread-client";
+import { useQueryClient } from "@tanstack/react-query";
+import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
+import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
-import { ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
+import { useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
@@ -22,7 +28,8 @@ import {
   composerDocHasContent,
   composerReferenceContent,
   composerSelection,
-  pickedRowAttrs,
+  isCatalogRowImageCapable,
+  pickedRowReference,
   plainComposerDoc,
   restoreComposerSelection,
   snapshotComposerDraft,
@@ -40,14 +47,93 @@ import { LinkSurfaceExtension } from "@/core/editor/links";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
-import { ComposerUploadReferenceView, isComposerUploadReference } from "../attachments";
+import { createComposerUploadMediaSlot, isUploadUri } from "../attachments";
 import { type OpenComposerReference, useComposerLinkRuntime } from "./useComposerLinkRuntime";
 import { useLiveReferences } from "./useLiveReferences";
 
 const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
 export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
-  return schema.nodeFromJSON(composerReferenceContent(pickedRowAttrs(row)));
+  return schema.nodeFromJSON(composerReferenceContent(pickedRowReference(row)));
+}
+
+const composerPasteKey = new PluginKey("composerReferencePaste");
+
+/**
+ * A composer pill always carries a `doc:` or `folder:` id. On paste, resolve
+ * address-only and ahead links through the catalog, derive `imageCapable` once
+ * from the catalog, and turn anything that can't be resolved into plain text.
+ */
+function normalizePastedComposerSlice(
+  slice: Slice,
+  schema: Schema,
+  catalog: ReferenceBrowserCatalog | null,
+): Slice {
+  let changed = false;
+  const mapNode = (node: PMNode): PMNode | null => {
+    if (node.type.name === "reference") {
+      const href = String(node.attrs.href ?? "");
+      const label = String(node.attrs.label ?? "");
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      const resolved = href ? resolveDocumentHref(href, null) : null;
+      if (parsedRef?.kind === "doc" || parsedRef?.kind === "folder") {
+        const row = catalog?.resolveReference(
+          parsedRef.kind === "doc"
+            ? { kind: "file", id: parsedRef.documentId }
+            : { kind: "folder", id: parsedRef.folderId },
+        );
+        const nextImageCapable = row
+          ? isCatalogRowImageCapable(row)
+          : resolved && isUploadUri(resolved.uri)
+            ? imageCapable(filetypeForPath(resolved.uri))
+            : Boolean(node.attrs.imageCapable);
+        if (
+          Boolean(node.attrs.imageCapable) === nextImageCapable &&
+          (node.attrs.uploadIntakeId ?? null) === null
+        )
+          return node;
+        changed = true;
+        return node.type.create(
+          { ...node.attrs, imageCapable: nextImageCapable, uploadIntakeId: null },
+          node.content,
+          node.marks,
+        );
+      }
+      changed = true;
+      const row = resolved ? catalog?.resolveUri?.(resolved.uri) : null;
+      if (row) {
+        const target = row.action.reference;
+        return node.type.create(
+          {
+            href: storedHref({ kind: target.kind, uri: target.uri }, ""),
+            ref:
+              target.kind === "folder" ? `folder:${target.folderId}` : `doc:${target.documentId}`,
+            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
+            label: label || target.label,
+            imageCapable: isCatalogRowImageCapable(row),
+            uploadIntakeId: null,
+          },
+          null,
+          node.marks,
+        );
+      }
+      const plain = href ? formatMarkdownLink(label || href, href) : label;
+      return plain ? schema.text(plain, node.marks) : null;
+    }
+    if (node.isLeaf) return node;
+    const children: PMNode[] = [];
+    node.content.forEach((child) => {
+      const mapped = mapNode(child);
+      if (mapped) children.push(mapped);
+    });
+    return node.type.create(node.attrs, Fragment.fromArray(children), node.marks);
+  };
+  const nodes: PMNode[] = [];
+  slice.content.forEach((node) => {
+    const mapped = mapNode(node);
+    if (mapped) nodes.push(mapped);
+  });
+  return changed ? new Slice(Fragment.fromArray(nodes), slice.openStart, slice.openEnd) : slice;
 }
 
 type UseComposerEditorOptions = {
@@ -83,6 +169,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     skillDoor,
     handleDOMEvents,
   } = options;
+  const queryClient = useQueryClient();
   const [initialDraft] = useState(options.initialDraft);
   const revision = useRef(initialDraft?.revision ?? 0);
   const suppressDraftChangeRef = useRef(false);
@@ -122,41 +209,36 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   );
 
   const extensions = useMemo(() => {
-    const ReferenceExtension = ComposerReferenceNode.extend({
-      addNodeView() {
-        const baseNodeView = this.parent?.();
-        const uploadNodeView = ReactNodeViewRenderer(
-          (nodeProps) => (
-            <ComposerUploadReferenceView {...nodeProps} projectId={uploadProjectIdRef.current} />
-          ),
-          {
-            attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
-            update: ({ oldNode, newNode }) =>
-              isComposerUploadReference(newNode.attrs) && oldNode.eq(newNode),
-          },
-        );
-        return (props) => {
-          if (isComposerUploadReference(props.node.attrs)) return uploadNodeView(props);
-          const view = baseNodeView?.(props);
-          if (!view) return uploadNodeView(props);
-          const originalUpdate = view.update?.bind(view);
-          return {
-            ...view,
-            update: (updatedNode, decorations, innerDecorations) => {
-              if (isComposerUploadReference(updatedNode.attrs)) return false;
-              return originalUpdate
-                ? originalUpdate(updatedNode, decorations, innerDecorations)
-                : false;
+    const mediaSlot = createComposerUploadMediaSlot({
+      queryClient,
+      projectId: () => uploadProjectIdRef.current,
+    });
+    const ComposerPasteExtension = Extension.create({
+      name: "composerReferencePaste",
+      addProseMirrorPlugins() {
+        return [
+          new Plugin({
+            key: composerPasteKey,
+            props: {
+              transformPasted: (slice, view) =>
+                view.dragging
+                  ? slice
+                  : normalizePastedComposerSlice(
+                      slice,
+                      view.state.schema,
+                      referenceCatalogRef.current,
+                    ),
             },
-          };
-        };
+          }),
+        ];
       },
     });
     return [
       StarterKit.configure({ hardBreak: {}, dropcursor: false }),
       ChromeKernelExtension,
-      ReferenceExtension,
+      ComposerReferenceNode.configure({ mediaSlot }),
       LinkSurfaceExtension,
+      ComposerPasteExtension,
       SelectionHighlightExtension,
       AtReferenceExtension.configure({
         catalog: () => {
@@ -175,7 +257,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       }),
       ...(extraExtensions ?? []),
     ];
-  }, [entriesDoor, extraExtensions, skillDoor]);
+  }, [entriesDoor, extraExtensions, queryClient, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({

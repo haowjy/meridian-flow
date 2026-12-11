@@ -12,7 +12,7 @@ import {
 } from "@/core/editor/links";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
-import { isUploadUri, uploadNameFromUri } from "../attachments";
+import { isUploadUri } from "../attachments";
 
 export type OpenComposerReference = (reference: { documentId: string; uri: string }) => void;
 
@@ -57,17 +57,10 @@ function createComposerLinkResolver(catalog: ReferenceBrowserCatalog | null): In
           };
         }
         if (resolved && isUploadUri(resolved.uri)) {
-          return {
-            kind: "answered",
-            answer: {
-              state: "document",
-              document: resolvedDocument(
-                parsedRef.documentId,
-                resolved.uri,
-                uploadNameFromUri(resolved.uri, parsedRef.documentId),
-              ),
-            },
-          };
+          if (catalog?.uploadsStatus?.() === "ready") {
+            return { kind: "answered", answer: { state: "gone", document: null } };
+          }
+          return { kind: "unasked" };
         }
         if (catalog && catalogSourcesReady(catalog)) {
           return { kind: "answered", answer: { state: "gone", document: null } };

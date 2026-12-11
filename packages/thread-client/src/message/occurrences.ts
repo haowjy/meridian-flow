@@ -3,10 +3,11 @@ import type { ReferenceOccurrence, SkillOccurrence } from "@meridian/contracts/p
 import { classifyFiletype } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
 import type {
-  MessageReference,
   MessageReferenceAttrs,
   MessageReferenceNode,
   MessageSkill,
+  ParsedReferenceNode,
+  ReferenceNodeInput,
 } from "./types";
 
 export function imageCapable(fileType: string | null | undefined): boolean {
@@ -14,25 +15,25 @@ export function imageCapable(fileType: string | null | undefined): boolean {
   return classification.kind === "binary" && classification.fileType === "image";
 }
 
-export function referenceNodeAttrs(reference: MessageReference): MessageReferenceAttrs {
+export function referenceNodeAttrs(reference: ReferenceNodeInput): MessageReferenceAttrs {
   return {
     href: storedHref({ kind: reference.kind, uri: reference.uri }, ""),
     ref:
       reference.kind === "folder" ? `folder:${reference.folderId}` : `doc:${reference.documentId}`,
     title: null,
-    label: reference.displayText ?? reference.label,
-    imageCapable: reference.kind === "document" ? reference.imageCapable : false,
-    uploadIntakeId: reference.kind === "document" ? (reference.upload?.intakeId ?? null) : null,
+    label: reference.label,
+    imageCapable: reference.kind === "document" ? Boolean(reference.imageCapable) : false,
+    uploadIntakeId: reference.kind === "document" ? (reference.uploadIntakeId ?? null) : null,
   };
 }
 
-export function referenceNode(reference: MessageReference): MessageReferenceNode {
+export function referenceNode(reference: ReferenceNodeInput): MessageReferenceNode {
   return { type: "reference", attrs: referenceNodeAttrs(reference) };
 }
 
-export function messageReferenceFromNodeAttrs(
+export function parseReferenceNodeAttrs(
   attrs: Record<string, unknown> | undefined,
-): MessageReference | null {
+): ParsedReferenceNode | null {
   if (!attrs) return null;
   const href = typeof attrs.href === "string" ? attrs.href : "";
   const rawRef = typeof attrs.ref === "string" ? attrs.ref : "";
@@ -62,20 +63,24 @@ export function messageReferenceFromNodeAttrs(
       uri: resolved.uri,
       label,
       imageCapable: Boolean(attrs.imageCapable),
-      upload: uploadIntakeId ? { intakeId: uploadIntakeId } : null,
+      uploadIntakeId,
     };
   }
   return null;
 }
 
-export function referenceSpelling(value: MessageReference): string {
+export function referenceSpelling(value: {
+  kind: "document" | "folder";
+  uri: string;
+  label: string;
+}): string {
   return formatMarkdownLink(
-    value.displayText ?? value.label,
+    value.label,
     spellDocumentHref(null, { kind: value.kind, uri: value.uri }),
   );
 }
 
-export function referenceOccurrence(value: MessageReference): ReferenceOccurrence {
+export function referenceOccurrence(value: ParsedReferenceNode): ReferenceOccurrence {
   return value.kind === "document"
     ? {
         type: "reference",

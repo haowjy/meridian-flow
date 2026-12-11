@@ -4,15 +4,14 @@ import { referenceNode } from "./occurrences";
 import { serializeMessageDoc } from "./serialize";
 
 describe("serializeMessageDoc reference occurrences", () => {
-  const reference = (uri: string, label: string, displayText?: string) =>
+  const reference = (uri: string, label: string) =>
     referenceNode({
       kind: "document",
       documentId: "01900000-0000-7000-8000-000000000001",
       uri,
       label,
-      ...(displayText === undefined ? {} : { displayText }),
       imageCapable: false,
-      upload: null,
+      uploadIntakeId: null,
     });
 
   it("spells a reference as a standard link to its canonical URI, which the model reads", () => {
@@ -25,7 +24,7 @@ describe("serializeMessageDoc reference occurrences", () => {
             { type: "text", text: "Compare " },
             reference("kb/characters/Lin Feng.md", "Lin Feng.md"),
             { type: "text", text: " with " },
-            reference("manuscript/volume-1/chapter-1.md", "chapter-1.md", "the [first] chapter"),
+            reference("manuscript/volume-1/chapter-1.md", "the [first] chapter"),
           ],
         },
       ],
@@ -138,7 +137,7 @@ describe("non-editor CLI-shaped message documents", () => {
             { type: "composerSkill", attrs: skill },
             { type: "text", text: "Compare\n" },
             referenceNode(reference),
-            referenceNode({ ...reference, displayText: "again" }),
+            referenceNode({ ...reference, label: "again" }),
             referenceNode(folder),
           ],
         },
@@ -185,9 +184,9 @@ it("visits every reference once while uploads win admission in either order", ()
     uri: "kb/notes.md",
     label: "notes",
     imageCapable: false,
-    upload: null,
+    uploadIntakeId: null,
   };
-  const uploaded = { ...reference, upload: { intakeId: "intake-1" } };
+  const uploaded = { ...reference, uploadIntakeId: "intake-1" };
   for (const occurrences of [
     [reference, uploaded, reference],
     [uploaded, reference, uploaded],

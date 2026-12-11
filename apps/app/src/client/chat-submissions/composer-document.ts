@@ -1,22 +1,16 @@
 import { t } from "@lingui/core/macro";
-import {
-  classifyLinkTarget,
-  isInternalLinkTarget,
-  parseLinkRef,
-  resolveDocumentHref,
-} from "@meridian/contracts";
+import { classifyLinkTarget, isInternalLinkTarget, parseLinkRef } from "@meridian/contracts";
 import type {
   SubmittedReference,
   UploadIntakeResult,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { filetypeForPath } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import {
   imageCapable,
-  type MessageReference,
   type MessageSkill,
-  messageReferenceFromNodeAttrs,
+  parseReferenceNodeAttrs,
+  type ReferenceNodeInput,
   referenceNode,
   serializeMessageDoc,
 } from "@meridian/thread-client";
@@ -60,19 +54,25 @@ export type ComposerSubmitEnvelope = Readonly<{
 export type ComposerPendingUploadAttrs = { intakeId: string; name: string; mimeType?: string };
 export type ComposerSkillAttrs = MessageSkill;
 
+export function isCatalogRowImageCapable(row: ReferenceTerminalRow): boolean {
+  return (
+    row.kind === "file" && row.fileKind === "asset" && imageCapable(row.action.reference.fileType)
+  );
+}
+
 /** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
-export function pickedRowAttrs(row: ReferenceTerminalRow): MessageReference {
-  const attrs = pickedReferenceAttrs(
+export function pickedRowReference(row: ReferenceTerminalRow): ReferenceNodeInput {
+  const reference = pickedReference(
     row.action.reference,
     row.kind === "file" ? row.fileKind : null,
   );
-  return row.kind === "file" && row.alias ? { ...attrs, displayText: row.alias } : attrs;
+  return row.kind === "file" && row.alias ? { ...reference, label: row.alias } : reference;
 }
 
-export function pickedReferenceAttrs(
+export function pickedReference(
   reference: AuthoritativeReference,
   fileKind: "document" | "asset" | null,
-): MessageReference {
+): ReferenceNodeInput {
   if (reference.kind === "folder") {
     return {
       kind: "folder",
@@ -87,7 +87,7 @@ export function pickedReferenceAttrs(
     uri: reference.uri,
     label: reference.label,
     imageCapable: fileKind === "asset" && imageCapable(reference.fileType),
-    upload: null,
+    uploadIntakeId: null,
   };
 }
 
@@ -118,12 +118,6 @@ export const ComposerReferenceNode = MeridianReference.extend({
       imageCapable: {
         default: false,
         rendered: false,
-        parseHTML: (element: HTMLElement) => {
-          const raw =
-            element.getAttribute("data-meridian-link") ?? element.getAttribute("href") ?? "";
-          const resolved = resolveDocumentHref(raw, null);
-          return resolved?.kind === "document" && imageCapable(filetypeForPath(resolved.uri));
-        },
       },
       uploadIntakeId: {
         default: null,
@@ -239,7 +233,7 @@ export const ComposerUploadNode = Node.create({
   },
 });
 
-export function composerReferenceContent(reference: MessageReference): JSONContent {
+export function composerReferenceContent(reference: ReferenceNodeInput): JSONContent {
   return referenceNode(reference);
 }
 
@@ -264,8 +258,8 @@ function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
   const seenIntakes = new Set<string>();
   const walk = (node: JSONContent) => {
     if (node.type === "reference") {
-      const ref = messageReferenceFromNodeAttrs(node.attrs);
-      const intakeId = ref?.kind === "document" ? ref.upload?.intakeId : null;
+      const ref = parseReferenceNodeAttrs(node.attrs);
+      const intakeId = ref?.kind === "document" ? ref.uploadIntakeId : null;
       if (ref?.kind === "document" && intakeId && !seenIntakes.has(intakeId)) {
         seenIntakes.add(intakeId);
         ownedUploads.push({
@@ -315,7 +309,7 @@ export function serializeComposerDraft(
   const seenIntakes = new Set<string>();
   const message = serializeMessageDoc(doc, {
     onReference(reference) {
-      const intakeId = reference.kind === "document" ? reference.upload?.intakeId : null;
+      const intakeId = reference.kind === "document" ? reference.uploadIntakeId : null;
       if (reference.kind === "document" && intakeId && !seenIntakes.has(intakeId)) {
         seenIntakes.add(intakeId);
         ownedUploads.push({
@@ -404,7 +398,7 @@ function migrateLegacyComposerReference(raw: unknown): JSONContent | null {
     uri: value.uri,
     label,
     imageCapable: Boolean(value.imageCapable),
-    upload: upload ? { intakeId: upload.intakeId } : null,
+    uploadIntakeId: upload ? upload.intakeId : null,
   });
 }
 
@@ -413,17 +407,17 @@ function validateReferenceNode(attrs: Record<string, unknown> | undefined): JSON
   const href = typeof attrs.href === "string" ? attrs.href : "";
   const target = href ? classifyLinkTarget(href) : null;
   if (!target || !isInternalLinkTarget(target)) return null;
-  const parsedRef = attrs.ref == null ? null : parseLinkRef(attrs.ref);
-  if (attrs.ref != null && !parsedRef) return null;
+  const parsedRef = parseLinkRef(attrs.ref);
+  if (parsedRef?.kind !== "doc" && parsedRef?.kind !== "folder") return null;
   if (typeof attrs.label !== "string") return null;
   const uploadIntakeId =
     typeof attrs.uploadIntakeId === "string" && attrs.uploadIntakeId ? attrs.uploadIntakeId : null;
-  if (uploadIntakeId && parsedRef?.kind !== "doc") return null;
+  if (uploadIntakeId && parsedRef.kind !== "doc") return null;
   return {
     type: "reference",
     attrs: {
       href,
-      ref: attrs.ref ?? null,
+      ref: attrs.ref,
       title: typeof attrs.title === "string" ? attrs.title : null,
       label: attrs.label,
       imageCapable: Boolean(attrs.imageCapable),

@@ -20,7 +20,7 @@ export function useEditStopped(input: {
   return useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);
     if (!turn) return;
-    const resolve = scope ? chatReferenceResolver(scope) : () => null;
+    const resolve = scope ? chatReferenceResolver(scope) : () => false;
     const doc = composerDocFromHandedBack(
       [{ userTurnId: turnId, blocks: userMessageBlocksFromTurn(turn.blocks) }],
       resolve,

@@ -11,6 +11,7 @@ export function drawReferenceAnswer(
   element: HTMLElement,
   link: { readonly [attribute: string]: unknown },
   links: MountedLinks | null,
+  visualTarget: HTMLElement = element,
 ): () => void {
   const stored = linkKeyOfAttrs(link);
   const target = chipLinkTarget(stored.href);
@@ -24,9 +25,9 @@ export function drawReferenceAnswer(
     const upload = uploadOf === null ? null : uploads.of(uploadOf);
     const entry = resolution.read(key);
 
-    draw(element, "data-link-detail", linkChipDetail(entry, upload));
-    draw(element, "data-link-upload", upload?.kind ?? null);
-    element.style.setProperty(
+    draw(visualTarget, "data-link-detail", linkChipDetail(entry, upload));
+    draw(visualTarget, "data-link-upload", upload?.kind ?? null);
+    visualTarget.style.setProperty(
       "--link-upload-progress",
       upload?.kind === "uploading" && upload.percent !== null ? `${upload.percent}%` : "0%",
     );
@@ -37,8 +38,8 @@ export function drawReferenceAnswer(
       parseLinkRef(stored.ref)?.kind === "folder" ||
       target.addressKind === "folder" ||
       entry?.state === "folder";
-    draw(element, "data-link-chip", attributes?.["data-link-chip"] ?? null);
-    draw(element, "data-link-chip-icon", attributes?.["data-link-chip-icon"] ?? null);
+    draw(visualTarget, "data-link-chip", attributes?.["data-link-chip"] ?? null);
+    draw(visualTarget, "data-link-chip-icon", attributes?.["data-link-chip-icon"] ?? null);
     draw(element, "role", folder ? "button" : "link");
     draw(element, "aria-haspopup", folder ? "menu" : null);
 

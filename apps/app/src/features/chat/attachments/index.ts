@@ -10,10 +10,7 @@ export {
   uploadNameFromUri,
 } from "./attachment-model";
 export { ComposerUploadChipView } from "./ComposerUploadChipView";
-export {
-  ComposerUploadReferenceView,
-  isComposerUploadReference,
-} from "./ComposerUploadReferenceView";
+export { createComposerUploadMediaSlot } from "./upload-media-slot";
 export {
   getLocalUploadPreview,
   promoteLocalUploadPreview,

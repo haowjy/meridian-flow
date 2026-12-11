@@ -25,6 +25,8 @@ export type ReferenceBrowserCatalog = {
     kind: "file" | "folder";
     id: string;
   }) => ReferenceTerminalRow | null;
+  resolveUri?: (uri: string) => ReferenceTerminalRow | null;
+  uploadsStatus?: () => "loading" | "ready" | "error";
   isReferenceMissing?: (reference: {
     kind: "file";
     id: string;

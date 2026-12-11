@@ -1,7 +1,6 @@
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
-import { formatMarkdownLink } from "@meridian/markup/links";
-import { messageReferenceFromNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
-import type { MessageDoc, MessageMark, MessageReference, SerializedMessage } from "./types";
+import { parseReferenceNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
+import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
 
 function longestBacktickRun(value: string): number {
   let max = 0;
@@ -53,7 +52,7 @@ function formatMarkedText(raw: string, marks?: readonly MessageMark[]): string {
 
 export function serializeMessageDoc(
   doc: MessageDoc,
-  options: { onReference?: (reference: MessageReference) => void } = {},
+  options: { onReference?: (reference: ParsedReferenceNode) => void } = {},
 ): SerializedMessage {
   const blocks: UserMessageBlock[] = [];
   const references = new Map<string, SubmittedReference>();
@@ -135,14 +134,8 @@ export function serializeMessageDoc(
       return;
     }
     if (node.type === "reference") {
-      const value = messageReferenceFromNodeAttrs(node.attrs);
-      if (!value) {
-        const href = typeof node.attrs?.href === "string" ? node.attrs.href : "";
-        const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
-        if (href) emitText(formatMarkdownLink(label || href, href));
-        else if (label) emitText(label);
-        return;
-      }
+      const value = parseReferenceNodeAttrs(node.attrs);
+      if (!value) return;
       options.onReference?.(value);
       const occurrence = referenceOccurrence(value);
       blocks.push(occurrence);
@@ -155,13 +148,13 @@ export function serializeMessageDoc(
       if (value.imageCapable)
         blocks.push({ type: "image", documentId: value.documentId, uri: value.uri });
       const key = `document:${value.documentId}\0${value.uri}`;
-      const proposed: SubmittedReference = value.upload
+      const proposed: SubmittedReference = value.uploadIntakeId
         ? {
             kind: "document",
             documentId: value.documentId,
             uri: value.uri,
             purpose: "upload",
-            intakeId: value.upload.intakeId,
+            intakeId: value.uploadIntakeId,
           }
         : {
             kind: "document",

@@ -64,7 +64,7 @@ describe("session composer drafts", () => {
         uri: "manuscript/chapter.md",
         label: "chapter.md",
         imageCapable: false,
-        upload: null,
+        uploadIntakeId: null,
       }),
     );
     doc.content?.[0]?.content?.push({

@@ -12,6 +12,7 @@ import {
   isNested,
 } from "@meridian/prosemirror-schema";
 import {
+  type Editor,
   getAttributesFromExtensions,
   getRenderedAttributes,
   isiOS,
@@ -680,13 +681,34 @@ export const MeridianLink = Link.extend({
   HTMLAttributes: { target: null, rel: "noopener noreferrer" },
 });
 
-export const MeridianReference = Node.create({
+export type ReferenceMediaSlotInstance = {
+  wrapper: HTMLSpanElement;
+  labelEl: HTMLSpanElement;
+  update: (node: ProseMirrorNode) => boolean;
+  destroy: () => void;
+};
+
+export type ReferenceMediaSlot = {
+  matches: (node: ProseMirrorNode) => boolean;
+  mount: (input: {
+    editor: Editor;
+    node: ProseMirrorNode;
+    getPos: () => number | undefined;
+    chip: HTMLAnchorElement;
+  }) => ReferenceMediaSlotInstance;
+};
+
+export const MeridianReference = Node.create<{ mediaSlot: ReferenceMediaSlot | null }>({
   name: "reference",
   inline: true,
   group: "inline pill",
   atom: true,
   selectable: true,
   draggable: true,
+
+  addOptions() {
+    return { mediaSlot: null };
+  },
 
   addAttributes() {
     return {
@@ -739,33 +761,48 @@ export const MeridianReference = Node.create({
 
   addNodeView() {
     const { editor } = this;
-    return ({ node }) => {
+    const mediaSlot = this.options.mediaSlot;
+    return ({ node, getPos }) => {
       const dom = document.createElement("span");
       dom.setAttribute("data-link-chip-slot", "");
-      const chip = dom.appendChild(document.createElement("a"));
+      const chip = document.createElement("a");
+      const media = mediaSlot?.matches(node)
+        ? mediaSlot.mount({ editor, node, getPos, chip })
+        : null;
+      const visualTarget: HTMLElement = media ? media.wrapper : chip;
+      dom.appendChild(visualTarget);
 
       const links = mountedLinks(editor);
       let current = node;
 
       const applyStatic = (next: ProseMirrorNode) => {
         const href = String(next.attrs.href ?? "");
+        const label = String(next.attrs.label ?? "");
         const target = classifyLinkTarget(href);
         if (target && isInternalLinkTarget(target)) {
           chip.setAttribute("data-meridian-link", href);
         } else {
           chip.removeAttribute("data-meridian-link");
         }
-        chip.textContent = String(next.attrs.label ?? "");
+        if (media) {
+          media.labelEl.textContent = label;
+          chip.setAttribute("aria-label", label);
+        } else {
+          chip.textContent = label;
+        }
       };
 
       applyStatic(node);
-      let release = drawReferenceAnswer(chip, node.attrs, links);
+      let release = drawReferenceAnswer(chip, node.attrs, links, visualTarget);
 
       return {
         dom,
         update(updatedNode) {
           if (updatedNode.type !== current.type) return false;
           if (updatedNode.eq(current)) return true;
+          const wantsMedia = Boolean(mediaSlot?.matches(updatedNode));
+          if (wantsMedia !== Boolean(media)) return false;
+          if (media && !media.update(updatedNode)) return false;
           const sameKey =
             updatedNode.attrs.href === current.attrs.href &&
             updatedNode.attrs.ref === current.attrs.ref &&
@@ -774,13 +811,14 @@ export const MeridianReference = Node.create({
           applyStatic(updatedNode);
           if (!sameKey) {
             release();
-            release = drawReferenceAnswer(chip, updatedNode.attrs, links);
+            release = drawReferenceAnswer(chip, updatedNode.attrs, links, visualTarget);
           }
           return true;
         },
         ignoreMutation: () => true,
         destroy() {
           release();
+          media?.destroy();
         },
       };
     };
