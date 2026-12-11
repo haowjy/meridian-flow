@@ -153,12 +153,16 @@ function sliceDropTransaction(
 ): BuiltDrop | null {
   if (invisibleBoundaryRange(source.selection)) return null;
   const transaction = state.tr;
-  deleteSource(transaction, source);
-  const mapped = transaction.mapping.map(pos);
   const single =
     slice.openStart === 0 && slice.openEnd === 0 && slice.content.childCount === 1
       ? slice.content.firstChild
       : null;
+  const pill = single?.type.name === "reference";
+  deleteSource(transaction, source);
+  if (pill && source.moved && source.selection) {
+    closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
+  }
+  const mapped = transaction.mapping.map(pos);
   const beforeInsert = transaction.doc;
   const $mapped = transaction.doc.resolve(mapped);
   const blocks = single ? null : blocksAtLanding($mapped.parent, slice, source.selection);
@@ -192,6 +196,16 @@ function sliceDropTransaction(
   }
   from = transaction.mapping.slice(insertAt + 1).map(from, 1);
   end = transaction.mapping.slice(insertAt + 1).map(end, -1);
+  if (pill) {
+    if (touchesWord(transaction.doc.resolve(end).nodeAfter, "first")) {
+      transaction.insert(end, state.schema.text(" "));
+    }
+    if (touchesWord(transaction.doc.resolve(from).nodeBefore, "last")) {
+      transaction.insert(from, state.schema.text(" "));
+      from++;
+      end++;
+    }
+  }
   const $landing = transaction.doc.resolve(from);
   if (single && NodeSelection.isSelectable(single) && $landing.nodeAfter?.sameMarkup(single)) {
     transaction.setSelection(new NodeSelection($landing));
@@ -199,6 +213,29 @@ function sliceDropTransaction(
     transaction.setSelection(TextSelection.between($landing, transaction.doc.resolve(end)));
   }
   return { transaction, from, to: end };
+}
+
+// Dropped pills get the spacing Google Docs gives dragged words: one space
+// where the pill would touch a word, and no doubled or dangling space where it left.
+function touchesWord(node: PMNode | null | undefined, side: "first" | "last"): boolean {
+  if (!node) return false;
+  if (!node.isText) return node.isInline && node.isLeaf && !node.type.spec.linebreakReplacement;
+  const text = node.text ?? "";
+  return /[\p{L}\p{N}]/u.test(side === "first" ? text.slice(0, 1) : text.slice(-1));
+}
+
+function closeGap(transaction: Transaction, gap: number): void {
+  const $gap = transaction.doc.resolve(gap);
+  if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
+  const before = $gap.nodeBefore?.isText ? ($gap.nodeBefore.text ?? "").slice(-1) : "";
+  const after = $gap.nodeAfter?.isText ? ($gap.nodeAfter.text ?? "").slice(0, 1) : "";
+  const atStart = $gap.parentOffset === 0;
+  const atEnd = $gap.parentOffset === $gap.parent.content.size;
+  if (before === " " && (after === " " || atEnd || /[.,;:!?)\]}”’]/u.test(after))) {
+    transaction.delete(gap - 1, gap);
+  } else if (after === " " && atStart) {
+    transaction.delete(gap, gap + 1);
+  }
 }
 
 function invisibleBoundaryRange(selection: Selection | null): boolean {
