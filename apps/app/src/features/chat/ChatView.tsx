@@ -441,7 +441,9 @@ export function ChatView({
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
   const editMessageCard = useCommittedEvent((turnId: string) => {
-    void handBackOperation.press({ kind: "failed", turnId }).then((outcome) => {
+    const turn = turns.find((candidate) => candidate.id === turnId);
+    const count = Math.max(1, turn?.reservedForUserTurnIds.length ?? 1);
+    void handBackOperation.press({ kind: "failed", turnId, count }).then((outcome) => {
       if (outcome.kind !== "confirmed") return;
       if (outcome.result.handedBack.length > 0) {
         announce(t`Moved to the message box`);

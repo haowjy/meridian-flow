@@ -1,4 +1,3 @@
-import type { TurnId } from "@meridian/contracts/runtime";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
@@ -10,24 +9,18 @@ export type WriterRow = {
   handedBackBy: string | null;
 };
 
-export type RetractableFailedAttempt = {
-  writerIds: string[];
-  latestTurnId: TurnId;
-  forgetTurnIds: TurnId[];
-};
-
 export type StopFacts = {
   execution: { id: string; holder: "assistant" | "compaction" | null } | null;
   receipt: readonly string[];
   rows: readonly WriterRow[];
   continuesWriterAnswer: boolean;
-  failedAttempt?: RetractableFailedAttempt | null;
 };
 
 export type HandBackScopeFacts =
   | { kind: "ids"; ids: readonly string[] }
-  | { kind: "failed"; turnId: string }
   | { kind: "seen"; seenThrough: number; mine: readonly string[] };
+
+export type HandBackFingerprintScope = HandBackScopeFacts | { kind: "failed"; turnId: string };
 
 export type StopPress = {
   seenThrough: number;
@@ -39,17 +32,13 @@ export type HandBackDecision = {
   handBack: string[];
   answered: string[];
   gone: string[];
-  forgetAttempt?: Pick<RetractableFailedAttempt, "latestTurnId" | "forgetTurnIds">;
 };
 
 export type StopDecision = HandBackDecision & {
   cancelExecutionId: string | null;
 };
 
-function covered(
-  rows: readonly WriterRow[],
-  scope: Exclude<HandBackScopeFacts, { kind: "failed" }>,
-): WriterRow[] {
+function covered(rows: readonly WriterRow[], scope: HandBackScopeFacts): WriterRow[] {
   const picked =
     scope.kind === "ids"
       ? new Set(scope.ids)
@@ -70,16 +59,6 @@ export function decideHandBack(
   cancels: boolean,
 ): HandBackDecision {
   const decision: HandBackDecision = { handBack: [], answered: [], gone: [] };
-  if (scope.kind === "failed") {
-    const attempt = facts.failedAttempt;
-    if (!attempt || facts.execution !== null || attempt.latestTurnId !== scope.turnId)
-      return decision;
-    return {
-      ...decision,
-      handBack: attempt.writerIds,
-      forgetAttempt: { latestTurnId: attempt.latestTurnId, forgetTurnIds: attempt.forgetTurnIds },
-    };
-  }
   for (const row of covered(facts.rows, scope)) {
     const inReceipt = facts.receipt.includes(row.id);
     if (row.handedBackBy !== null) decision.gone.push(row.id);
@@ -136,7 +115,7 @@ export function decideSendNow(
 
 export function handBackFingerprint(body: {
   kind: "hand_back" | "stop";
-  scope: HandBackScopeFacts;
+  scope: HandBackFingerprintScope;
   seenExecutionId?: string | null;
 }): string {
   const scope = body.scope;

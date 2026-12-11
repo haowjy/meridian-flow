@@ -76,7 +76,11 @@ it("shows a failed reply's card only while it is the latest row, and a Retry rep
           failed("p", "u1", {
             blocks: [],
             reservedForUserTurnIds: ["u1"],
-            metadata: { retryable: false, providerError: { status: 400, message: "bad image" } },
+            metadata: {
+              retryable: false,
+              retractable: true,
+              providerError: { status: 400, message: "bad image" },
+            },
           }),
         ],
       },

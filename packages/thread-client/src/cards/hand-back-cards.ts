@@ -49,7 +49,7 @@ export function handBackCards(
           : "hand-back-failed",
       action: refused ? "dismiss" : "try_again",
       anchor: "composer",
-      count: entry.commandKind === "failed" ? 1 : entry.count,
+      count: entry.count,
       text: null,
       requestId: entry.requestId,
     });

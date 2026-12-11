@@ -7,7 +7,11 @@ import {
   usageFailure,
 } from "@meridian/contracts/failures";
 import type { Turn } from "@meridian/contracts/protocol";
-import { isProviderDeclined, replyProviderError } from "@meridian/contracts/protocol";
+import {
+  isProviderDeclined,
+  isReplyRetractable,
+  replyProviderError,
+} from "@meridian/contracts/protocol";
 import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
@@ -16,7 +20,6 @@ import { usageBlockedMessages } from "../run-state/fold-messages";
 import type { RunStateView } from "../run-state/run-state-view";
 import { latestRow, retryableHandoffSeed } from "../view/latest-row";
 import type { NormalizedTurns } from "../view/normalize-turns";
-import { canRetractFailedAttempt, failedAttemptMembers } from "../view/retractable-failed-attempt";
 import { classifyTurn } from "../view/transcript-model";
 import { handBackCards } from "./hand-back-cards";
 import type { BriefStopFailure, ChatCard, ChatCardAnchor, ChatCards, RetryOutcome } from "./types";
@@ -136,16 +139,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
       const providerMessage = declined
         ? replyProviderError(turn.metadata)?.message.trim() || null
         : null;
-      const canEditMessage =
-        canRetractFailedAttempt(turn, failedAttemptMembers(normalized.placed, turn)) &&
-        turn.reservedForUserTurnIds.some((id) => {
-          const writer = turnsById.get(id);
-          return (
-            writer?.role === "user" &&
-            writer.origin === "writer" &&
-            writer.threadId === input.threadId
-          );
-        });
+      const canEditMessage = turn.threadId === input.threadId && isReplyRetractable(turn.metadata);
       cards.push(
         card({
           key: turn.id,

@@ -36,14 +36,14 @@ import {
 export type HandBackReplay =
   | { kind: "stop"; requestId: string; body: StopRequest }
   | { kind: "queue"; requestId: string; ids: readonly string[] }
-  | { kind: "failed"; requestId: string; turnId: string };
+  | { kind: "failed"; requestId: string; turnId: string; count?: number };
 
 export type HandBackCommand = HandBackReplay & { occurrence: Occurrence };
 
 export type HandBackPressInput =
   | { kind: "stop"; view: RunStateView }
   | { kind: "queue"; ids: readonly string[] }
-  | { kind: "failed"; turnId: string };
+  | { kind: "failed"; turnId: string; count?: number };
 
 export type RunStatePort = {
   receive(record: RunState): void;
@@ -112,13 +112,17 @@ export type HandBackOperation = {
   subscribe(listener: () => void): () => void;
 };
 
-type Held = { command: HandBackCommand; candidates: readonly string[] };
+type Held = { command: HandBackCommand; candidates: readonly string[]; count: number };
 type Entry = Held & { status: UnresolvedStatus; failure: CommandFailure };
 
 const failedStopOf = (e: Held): FailedStop => ({
   targetExecutionId: e.command.kind === "stop" ? e.command.body.seenExecutionId : null,
   candidates: e.candidates.length,
 });
+
+function countOf(command: HandBackReplay, candidates: readonly string[]): number {
+  return command.kind === "failed" ? Math.max(1, command.count ?? 1) : candidates.length;
+}
 
 function idsOf(command: HandBackReplay): readonly string[] {
   switch (command.kind) {
@@ -247,7 +251,8 @@ export function createHandBackOperation(options: {
   async function post(held: Held): Promise<HandBackOutcome> {
     const { command, candidates } = held;
     const requestId = command.requestId;
-    runState.addIntent(requestId, candidates);
+    const tracksRunState = command.kind !== "failed";
+    if (tracksRunState) runState.addIntent(requestId, candidates);
     const request = wire(threadId, command);
     const verdict = classifyAnswer(
       await postFrozen(ports.http, request),
@@ -256,18 +261,18 @@ export function createHandBackOperation(options: {
 
     if (verdict.kind === "refused") {
       store.drop(requestId);
-      runState.dropIntent(requestId);
+      if (tracksRunState) runState.dropIntent(requestId);
       fail(held, "refused", verdict.status);
       return { kind: "refused", command, status: verdict.status };
     }
     if (verdict.kind === "ambiguous") {
       // A remount may confirm the command while this owner posts; drop the intent when its store entry is gone
       if (!store.pending().some((pending) => pending.requestId === requestId)) {
-        runState.dropIntent(requestId);
+        if (tracksRunState) runState.dropIntent(requestId);
         retire(requestId, "resolved");
         return { kind: "ambiguous", command, request };
       }
-      runState.failIntent(requestId);
+      if (tracksRunState) runState.failIntent(requestId);
       fail(held, "ambiguous");
       return { kind: "ambiguous", command, request };
     }
@@ -281,11 +286,11 @@ export function createHandBackOperation(options: {
         ? store.accept(requestId, result.handedBack)
         : store.drop(requestId);
     if (result.handedBack.length > 0 && !written) {
-      runState.failIntent(requestId);
+      if (tracksRunState) runState.failIntent(requestId);
       fail(held, "unwritten");
       return { kind: "unwritten", command };
     }
-    runState.answerIntent(requestId, record.version);
+    if (tracksRunState) runState.answerIntent(requestId, record.version);
     retire(requestId, "resolved");
     if (command.kind === "stop") cancelledByStop = cancelledExecutionId;
     return { kind: "confirmed", command, result, cancelledExecutionId };
@@ -321,28 +326,25 @@ export function createHandBackOperation(options: {
             store.drop(id);
           }
       }
-      if (input.kind !== "queue") {
-        const owed = [...entries.values()].find(
-          (e) => targetOf(e.command) === target && e.status !== "refused",
-        );
-        if (owed) return replay(owed);
-      }
+      const owed = [...entries.values()].find(
+        (e) => targetOf(e.command) === target && e.status !== "refused",
+      );
+      if (owed) return replay(owed);
       const requestId = mint();
       const occurrence = nextOccurrence(0, requestId);
       let held: Held;
       if (input.kind === "stop") {
         const body = stopRequest(input.view, requestId);
-        held = {
-          command: { kind: "stop", requestId, body, occurrence },
-          candidates: handBackCandidates(input.view, body),
-        };
+        const candidates = handBackCandidates(input.view, body);
+        const command: HandBackCommand = { kind: "stop", requestId, body, occurrence };
+        held = { command, candidates, count: countOf(command, candidates) };
       } else if (input.kind === "queue") {
-        held = {
-          command: { kind: "queue", requestId, ids: [...input.ids], occurrence },
-          candidates: [...input.ids],
-        };
+        const candidates = [...input.ids];
+        const command: HandBackCommand = { kind: "queue", requestId, ids: candidates, occurrence };
+        held = { command, candidates, count: countOf(command, candidates) };
       } else {
-        held = { command: { ...input, requestId, occurrence }, candidates: [] };
+        const command: HandBackCommand = { ...input, requestId, occurrence };
+        held = { command, candidates: [], count: countOf(command, []) };
       }
       const { command } = held;
       for (const [id, entry] of entries)
@@ -358,7 +360,10 @@ export function createHandBackOperation(options: {
       const outcomes: HandBackOutcome[] = [];
       for (const command of store.pending()) {
         if (!store.pending().some((held) => held.requestId === command.requestId)) continue;
-        outcomes.push(await attempt({ command, candidates: idsOf(command) }, false));
+        const candidates = idsOf(command);
+        outcomes.push(
+          await attempt({ command, candidates, count: countOf(command, candidates) }, false),
+        );
       }
       return outcomes;
     },
@@ -407,7 +412,7 @@ export function createHandBackOperation(options: {
         requestId: e.command.requestId,
         commandKind: e.command.kind,
         status: e.status,
-        count: e.candidates.length,
+        count: e.count,
         targetExecutionId: e.command.kind === "stop" ? e.command.body.seenExecutionId : null,
         occurrence: e.command.occurrence,
       }));

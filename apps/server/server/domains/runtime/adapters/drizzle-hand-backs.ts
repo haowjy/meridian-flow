@@ -1,13 +1,16 @@
 import { type UserMessageBlock, userMessageBlocksFromTurn } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
-import { canRetractFailedAttempt } from "@meridian/thread-client/view";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { ThreadRepository } from "../../threads/index.js";
 import type { HandBackStore, StoredHandBack } from "../loop/delivery/delivery-ports.js";
-import { type ForgettingDeps, loadForgettingFacts } from "../loop/forget-failed-attempt.js";
-import type { RetractableFailedAttempt, StopFacts, WriterRow } from "../loop/stop-rule.js";
+import {
+  type FailedAttemptRetractionFacts,
+  type ForgettingDeps,
+  loadForgettingFacts,
+} from "../loop/forget-failed-attempt.js";
+import type { StopFacts, WriterRow } from "../loop/stop-rule.js";
 
 export type HandBackReadRepos = ForgettingDeps & {
   threads: Pick<ThreadRepository, "findById">;
@@ -78,56 +81,6 @@ export function createDrizzleHandBacks(
         eq(inbox.intent, "message"),
         sql`${inbox.provenance}->>'kind' = 'writer'`,
       );
-      if (scope.kind === "failed") {
-        let failedAttempt: RetractableFailedAttempt | null = null;
-        const [pendingWriter] = lease
-          ? []
-          : await db_()
-              .select({ id: inbox.id })
-              .from(inbox)
-              .where(and(writer, isNull(inbox.deliveredAt)))
-              .limit(1);
-        if (!lease && !pendingWriter) {
-          const thread = await repos.threads.findById(threadId);
-          const forgetting = await loadForgettingFacts(
-            repos,
-            threadId,
-            thread?.activeLeafTurnId ?? null,
-          );
-          const latest = forgetting.latest;
-          if (latest?.id === scope.turnId && canRetractFailedAttempt(latest, forgetting.members)) {
-            const pending = forgetting.members.filter(({ turn }) => turn.forgottenBy == null);
-            const writers = await db_()
-              .select({ id: inbox.id })
-              .from(inbox)
-              .where(
-                and(
-                  writer,
-                  inArray(
-                    inbox.deliveredByTurnId,
-                    forgetting.members.map(({ turn }) => turn.id),
-                  ),
-                  isNull(inbox.handedBackBy),
-                ),
-              )
-              .orderBy(asc(inbox.seq));
-            if (writers.length > 0) {
-              failedAttempt = {
-                writerIds: writers.map(({ id }) => id),
-                latestTurnId: latest.id,
-                forgetTurnIds: pending.map(({ turn }) => turn.id),
-              };
-            }
-          }
-        }
-        return {
-          execution: carried ? { id: lease.executionId, holder } : null,
-          receipt: lease?.receipt ?? [],
-          continuesWriterAnswer: false,
-          rows: [],
-          failedAttempt,
-        };
-      }
       const byExecution =
         executionTurnIds.length > 0
           ? inArray(inbox.deliveredByTurnId, executionTurnIds as TurnId[])
@@ -183,6 +136,52 @@ export function createDrizzleHandBacks(
             handedBackBy: row.handedBackBy,
           }),
         ),
+      };
+    },
+
+    async readFailedAttemptFacts(threadId): Promise<FailedAttemptRetractionFacts> {
+      const [lease] = await db_()
+        .select({ executionId: schema.threadRunLeases.executionId })
+        .from(schema.threadRunLeases)
+        .where(eq(schema.threadRunLeases.threadId, threadId))
+        .for("update");
+      const writer = and(
+        eq(inbox.threadId, threadId),
+        eq(inbox.intent, "message"),
+        sql`${inbox.provenance}->>'kind' = 'writer'`,
+      );
+      const [pendingWriter] = await db_()
+        .select({ id: inbox.id })
+        .from(inbox)
+        .where(and(writer, isNull(inbox.deliveredAt)))
+        .limit(1);
+      const thread = await repos.threads.findById(threadId);
+      const forgetting = await loadForgettingFacts(
+        repos,
+        threadId,
+        thread?.activeLeafTurnId ?? null,
+      );
+      const memberTurnIds = forgetting.members.map(({ turn }) => turn.id);
+      const writers =
+        memberTurnIds.length > 0
+          ? await db_()
+              .select({ id: inbox.id })
+              .from(inbox)
+              .where(
+                and(
+                  writer,
+                  inArray(inbox.deliveredByTurnId, memberTurnIds),
+                  isNull(inbox.handedBackBy),
+                ),
+              )
+              .orderBy(asc(inbox.seq))
+          : [];
+      return {
+        hasLease: lease !== undefined,
+        hasPendingWriter: pendingWriter !== undefined,
+        latest: forgetting.latest,
+        members: forgetting.members,
+        writerIds: writers.map(({ id }) => id),
       };
     },
 

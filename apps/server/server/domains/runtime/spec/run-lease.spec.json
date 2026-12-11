@@ -43,6 +43,7 @@
       "symbols": [
         "createDrizzleHandBacks.find",
         "createDrizzleHandBacks.readFacts",
+        "createDrizzleHandBacks.readFailedAttemptFacts",
         "createDrizzleHandBacks.record",
         "createDrizzleHandBacks.cancelExecution"
       ]
@@ -50,6 +51,10 @@
     {
       "file": "apps/server/server/domains/runtime/loop/stop-rule.ts",
       "symbols": ["decideHandBack", "decideStop", "decideSendNow"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/loop/forget-failed-attempt.ts",
+      "symbols": ["canRetractFailedAttempt", "decideFailedAttemptRetraction"]
     },
     {
       "file": "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts",
@@ -110,8 +115,8 @@
     }
   ],
   "approval": {
-    "fingerprint": "2d19fc2c187067d3e18efe24213e9018b36c9dcca821fdceca039bb6a1f89767",
-    "specFingerprint": "3a7f156886f968787b3f2701f77805512a86ec76f0bbce4c7c6336c1691d2248",
+    "fingerprint": "532d2a227797b48ad1875d7b58000a4c80a8bb18a681883426b82050be922abd",
+    "specFingerprint": "eb0eefbea8be1a6a603f31ecbc974738cb1bbf50690d9fb8173b2341bc4ab013",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",
@@ -124,17 +129,20 @@
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.abandon": "7cbf1a11237029eb6bc63ad0896c23d60158d4cffec60df731654981fedfe510",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.release": "0c0ae118472a11a73db8a384ab5b655054640ff4f1ee0e98d17576d8d47bcc44",
       "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.find": "7fb365550de34b93701297d1b7a29f66019b06d36118d149a69a0c4560ecf204",
-      "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.readFacts": "0d7dd7cbc304c7eeb0a05cea908a41c3023489bd3cfef119e318b064e888343f",
+      "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.readFacts": "e1ccff542174ea20cde10b7b3ef11dbc859ed005d6a27aed44904551ebd03b96",
+      "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.readFailedAttemptFacts": "cb0776560090c1819ccaa0762f721dc1eafb8cceab5278601d34add599cc3921",
       "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.record": "d569236a286c27c89c0a5ec6e3003579203ec3219f233a1ef65f131fbc33a41d",
       "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.cancelExecution": "da2244857197f196ab7f75648590a2988b419fb8cbcfc17d1b95146b4c43037e",
-      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideHandBack": "2383ca2e616a2dc29c7e3938b062895035e9d741d3b52797f76477abace3a60d",
+      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideHandBack": "da752615a0f0d928bb8fbb684fc447e86a897c760ae25604331b2b427e98a70f",
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideStop": "af78b3c6db56599eeafe76626d26d269754c83c04910caa2263cbfb4b73a254b",
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideSendNow": "c4399124cde290556c160cf4ccb4e6db6558547ad139f9d0edf0fe44bb4fc7c0",
-      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBackRequest": "995b2047d175767560b97c29c8f955496ce9b499938577267b93fc50beedb2d2",
-      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBack": "c6371aa43b99ed69d6fc300da90373860f9f5ed4841a41cc4d44ef1437fa3dec",
-      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.stop": "1726ef5a72d3681108ad0eee4006905910d8c6b1b8a32ea2a09dd028de81f1b3",
+      "apps/server/server/domains/runtime/loop/forget-failed-attempt.ts#canRetractFailedAttempt": "4477a8e87a779c26d59baf9241e0eec0570c4bbc4bfe8ee19cac98efc75fadbd",
+      "apps/server/server/domains/runtime/loop/forget-failed-attempt.ts#decideFailedAttemptRetraction": "0fac0d34c50e95b10d76581770bca3cec52d488c128eec782dd3112984a4add5",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBackRequest": "52f0f53636c437c20809d48710293dada42e2b91965ae7fe3acfa7aa164354b6",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBack": "798bca763a43694048c3df22fb947e8fa750c1b27139d01e146288a81596ae53",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.stop": "cf5433b8546ebf2e4d7d3951d33224568f773c31749a2a05bb15b7cf72301501",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.sendNow": "916d93be6ba7a5ffcf599cfe123815d95139ab0f47292f328617ed694112bafa",
-      "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.settleTerminal": "8cff5aa9910be3b8d32649260d67347060a0ce93f39117e636e89b15543b2bf0",
+      "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.settleTerminal": "6e2ea2ecb574b0dd18cad1f1fde94869dc353162291a331a3acb2bbffcb311a3",
       "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.closeCause": "6bcf9f823eb0f02388d8e0e92c9b96ebf95aff075177c49894a029c401d64dea",
       "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.settleClosed": "dae9bfab9352fd8de586ef3981952b7769c2a432b0434c2f9f9f820edb902ec3",
       "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.ackWithResponse": "f0dd57bba57169ec894775c6c17e1046a0b3422f3fda1f0d9fb195f8bea0ae8c",

@@ -1,5 +1,6 @@
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { HandBackResponse, RunState } from "@meridian/contracts/threads";
+import type { FailedAttemptRetractionFacts } from "../forget-failed-attempt.js";
 import type { InboxMessage, InboxReader, Lease, MessageDraft } from "../ports.js";
 import type { HandBackScopeFacts, StopFacts } from "../stop-rule.js";
 
@@ -19,6 +20,11 @@ export interface DeliveryStore extends InboxReader {
     byTurnId?: TurnId | null,
     options?: { handedBackBy?: string },
   ): Promise<string[]>;
+  hasRetractableWriterMessages(
+    threadId: ThreadId,
+    attemptTurnIds: readonly TurnId[],
+    receiptIds: readonly string[],
+  ): Promise<boolean>;
 }
 
 export type StoredHandBack = {
@@ -32,6 +38,7 @@ export type StoredHandBack = {
 export interface HandBackStore {
   find(threadId: ThreadId, requestId: string): Promise<StoredHandBack | null>;
   readFacts(threadId: ThreadId, scope: HandBackScopeFacts): Promise<StopFacts>;
+  readFailedAttemptFacts(threadId: ThreadId): Promise<FailedAttemptRetractionFacts>;
   record(
     threadId: ThreadId,
     requestId: string,

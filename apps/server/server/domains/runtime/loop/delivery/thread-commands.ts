@@ -7,14 +7,14 @@ import type {
   StopRequest,
   StopResponse,
 } from "@meridian/contracts/threads";
+import { decideFailedAttemptRetraction } from "../forget-failed-attempt.js";
 import {
   decideHandBack,
   decideSendNow,
   decideStop,
+  type HandBackFingerprintScope,
   type HandBackScopeFacts,
   handBackFingerprint,
-  type StopDecision,
-  type StopFacts,
 } from "../stop-rule.js";
 import type { ThreadLock } from "../thread-lock.js";
 import type {
@@ -55,13 +55,20 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       runState: await inbox.answerRunState(threadId),
     };
   }
+  type HandBackPlan = {
+    handBack: string[];
+    answered: string[];
+    gone: string[];
+    cancelExecutionId: string | null;
+    receipt: readonly string[];
+    forgetAttempt?: { latestTurnId: TurnId; forgetTurnIds: readonly TurnId[] };
+  };
   function handBackRequest(
     threadId: ThreadId,
     input: {
       requestId: string;
       fingerprint: string;
-      scope: HandBackScopeFacts;
-      decide(facts: StopFacts): StopDecision;
+      plan(store: HandBackStore): Promise<HandBackPlan>;
     },
   ) {
     return threadLock.withThreadLock(threadId, async () => {
@@ -72,15 +79,14 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
           throw new HandBackConflictError(input.requestId);
         return { ...(await storedHandBack(threadId, stored)), applied: false };
       }
-      const facts = await store.readFacts(threadId, input.scope);
-      const decision = input.decide(facts);
+      const decision = await input.plan(store);
       await store.record(threadId, input.requestId, input.fingerprint, {
         ...decision,
         cancelledExecutionId: decision.cancelExecutionId,
       });
       if (decision.handBack.length > 0) {
         await ports.ack(threadId, decision.handBack, { handedBackBy: input.requestId });
-        const taken = decision.handBack.filter((id) => facts.receipt.includes(id));
+        const taken = decision.handBack.filter((id) => decision.receipt.includes(id));
         if (taken.length > 0) {
           const receipt = await leaseStore.lockThreadReceipt(threadId);
           if (receipt)
@@ -116,15 +122,40 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
 
   return {
     async handBack(threadId: ThreadId, request: HandBackRequest): Promise<HandBackResponse> {
-      const scope: HandBackScopeFacts =
+      const scope: HandBackFingerprintScope =
         "failedTurnId" in request
           ? { kind: "failed", turnId: request.failedTurnId }
           : { kind: "ids", ids: request.ids };
       const { handedBack, answered, gone, runState } = await handBackRequest(threadId, {
         requestId: request.requestId,
         fingerprint: handBackFingerprint({ kind: "hand_back", scope }),
-        scope,
-        decide: (facts) => ({ ...decideHandBack(facts, scope, false), cancelExecutionId: null }),
+        plan: async (store) => {
+          if (scope.kind === "failed") {
+            const facts = await store.readFailedAttemptFacts(threadId);
+            const decision = decideFailedAttemptRetraction(facts, scope.turnId);
+            return {
+              handBack: decision.handBack,
+              answered: [],
+              gone: [],
+              cancelExecutionId: null,
+              receipt: [],
+              ...(decision.latestTurnId && decision.forgetTurnIds.length > 0
+                ? {
+                    forgetAttempt: {
+                      latestTurnId: decision.latestTurnId,
+                      forgetTurnIds: decision.forgetTurnIds,
+                    },
+                  }
+                : {}),
+            };
+          }
+          const facts = await store.readFacts(threadId, scope);
+          return {
+            ...decideHandBack(facts, scope, false),
+            cancelExecutionId: null,
+            receipt: facts.receipt,
+          };
+        },
       });
       return { handedBack, answered, gone, runState };
     },
@@ -144,13 +175,17 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
           scope,
           seenExecutionId: request.seenExecutionId,
         }),
-        scope,
-        decide: (facts) =>
-          decideStop(facts, {
-            seenThrough: request.seenThrough,
-            seenExecutionId: request.seenExecutionId,
-            mine: request.mine,
-          }),
+        plan: async (store) => {
+          const facts = await store.readFacts(threadId, scope);
+          return {
+            ...decideStop(facts, {
+              seenThrough: request.seenThrough,
+              seenExecutionId: request.seenExecutionId,
+              mine: request.mine,
+            }),
+            receipt: facts.receipt,
+          };
+        },
       });
       return { applied, response: { threadId, ...result } };
     },
