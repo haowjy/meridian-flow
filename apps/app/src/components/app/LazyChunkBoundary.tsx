@@ -31,15 +31,12 @@ type LazyChunkBoundaryProps = {
   children: ReactNode;
 };
 
-type LazyChunkBoundaryState = {
-  failed: boolean;
-  attempt: number;
-};
+type LazyChunkBoundaryState = { failed: boolean };
 
 export class LazyChunkBoundary extends Component<LazyChunkBoundaryProps, LazyChunkBoundaryState> {
-  state: LazyChunkBoundaryState = { failed: false, attempt: 0 };
+  state: LazyChunkBoundaryState = { failed: false };
 
-  static getDerivedStateFromError(): Partial<LazyChunkBoundaryState> {
+  static getDerivedStateFromError(): LazyChunkBoundaryState {
     return { failed: true };
   }
 
@@ -49,7 +46,7 @@ export class LazyChunkBoundary extends Component<LazyChunkBoundaryProps, LazyChu
 
   private readonly retry = () => {
     this.props.onReset?.();
-    this.setState((prev) => ({ failed: false, attempt: prev.attempt + 1 }));
+    this.setState({ failed: false });
   };
 
   render(): ReactNode {

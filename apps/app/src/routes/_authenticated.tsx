@@ -17,6 +17,7 @@ import { bindAccountRecents } from "@/client/recents";
 import { FailureToaster } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { LazyChunkBoundary, retryableLazy } from "@/components/app/LazyChunkBoundary";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import { deleteStaleYjsCopies } from "@/core/stale-yjs-copies";
 import { useSettingsNavigation } from "@/features/account/settings-navigation";
@@ -165,19 +166,19 @@ function SettingsDialogHost() {
     <LazyChunkBoundary
       onReset={settingsDialogLazy.reset}
       fallback={(retry) => (
-        <div
-          role="dialog"
-          aria-modal="true"
-          className="fixed inset-0 z-50 grid place-items-center bg-background/60 p-4"
+        <Dialog
+          open
+          onOpenChange={(next) => {
+            if (!next) close();
+          }}
         >
-          <div className="w-full max-w-sm rounded-lg border border-border bg-card p-3 shadow-lg">
-            <InlineErrorRow
-              message={<Trans>Couldn't open Settings.</Trans>}
-              onRetry={retry}
-              onDismiss={close}
-            />
-          </div>
-        </div>
+          <DialogContent className="max-w-sm gap-2 p-3" aria-describedby={undefined}>
+            <DialogTitle className="px-2">
+              <Trans>Settings</Trans>
+            </DialogTitle>
+            <InlineErrorRow message={<Trans>Couldn't open Settings.</Trans>} onRetry={retry} />
+          </DialogContent>
+        </Dialog>
       )}
     >
       <Suspense fallback={null}>
