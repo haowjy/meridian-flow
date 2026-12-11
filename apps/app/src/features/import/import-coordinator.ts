@@ -8,16 +8,29 @@ import { probeReadable } from "./local-read";
 import { buildSelection, type HeldFile } from "./manifest";
 import { matchContinue, type PickedReceived } from "./match-continue";
 import { type PendingRootMemory, pendingRoot } from "./pending-roots";
-import { refusalSentence } from "./reason-copy";
+import { isOfflineUploadError, refusalSentence, uploadFailureMessage } from "./reason-copy";
 import type { Selection } from "./selection";
 import { UploadAttempt } from "./upload-attempt";
 import { UploadPresence } from "./upload-presence";
 import { UploadQueue } from "./uploader";
 
 export type SelectionRead = (options: { signal: AbortSignal }) => Promise<Selection>;
+export type FailedUploadFile = {
+  entryId: number;
+  path: string;
+  message: string;
+};
 export type LocalUpload = {
-  phase?: "reading" | "creating" | "uploading" | "stalled" | "missing" | "wrong-root";
+  phase?:
+    | "reading"
+    | "creating"
+    | "uploading"
+    | "stalled"
+    | "upload-failed"
+    | "missing"
+    | "wrong-root";
   missing?: number[];
+  failedFiles?: FailedUploadFile[];
   sendingBytes?: number;
   error?: string;
   stopAsked?: boolean;
@@ -144,7 +157,13 @@ export class ImportCoordinator {
       ...record.view,
       summary,
       local: doneUpload
-        ? { ...record.view.local, phase: undefined, missing: undefined, sendingBytes: undefined }
+        ? {
+            ...record.view.local,
+            phase: undefined,
+            missing: undefined,
+            failedFiles: undefined,
+            sendingBytes: undefined,
+          }
         : record.view.local,
     };
     this.publish();
@@ -419,17 +438,20 @@ export class ImportCoordinator {
   }
   private async command(record: RecordState, run: () => Promise<void>) {
     if (record.view.local.busy) return;
-    this.local(record, { busy: true, error: undefined });
+    this.local(record, { busy: true, error: undefined, failedFiles: undefined });
     try {
       await run();
     } catch (error) {
-      if (this.current(record))
+      if (this.current(record)) {
+        const uploading = record.view.summary.state === "uploading" && record.held.size > 0;
+        const offline = isOfflineUploadError(error);
         this.local(record, {
-          error: refusalSentence(error),
-          ...(record.view.summary.state === "uploading" && record.held.size
-            ? { phase: "stalled" as const }
+          error: uploading && offline ? undefined : refusalSentence(error),
+          ...(uploading
+            ? { phase: offline ? ("stalled" as const) : ("upload-failed" as const) }
             : {}),
         });
+      }
     } finally {
       if (this.current(record)) this.local(record, { busy: false });
     }
@@ -477,9 +499,14 @@ export class ImportCoordinator {
       this.local(record, { phase: missing?.length ? "missing" : undefined });
       return;
     }
-    this.local(record, { phase: missing?.length ? "missing" : "uploading", error: undefined });
+    this.local(record, {
+      phase: missing?.length ? "missing" : "uploading",
+      error: undefined,
+      failedFiles: undefined,
+    });
     const live = () => this.live(record, attempt);
     const reported = owed ? this.report(record, attempt) : undefined;
+    const failed = new Map<number, FailedUploadFile>();
     let drained!: () => void;
     const sent = new Promise<void>((resolve) => {
       drained = resolve;
@@ -488,7 +515,7 @@ export class ImportCoordinator {
       signal: attempt.signal,
       gate: reported,
       send: async (parts, signal) => {
-        // Probe a one-byte read before the multipart request to detect a file removed since picking, and stream the file instead of buffering the batch in memory.
+        // Probe a one-byte read before uploading to detect a file removed since picking.
         const probes = await Promise.all(
           parts.map((part) =>
             probeReadable(part.file).then(
@@ -538,9 +565,19 @@ export class ImportCoordinator {
       },
       onOutcome: (outcomes) => {
         if (!live()) return;
-        for (const outcome of outcomes)
-          if (outcome.kind === "answered" && outcome.entry.state !== "awaiting")
+        for (const outcome of outcomes) {
+          if (outcome.kind === "answered" && outcome.entry.state !== "awaiting") {
             record.held.delete(outcome.entry.entryId);
+            failed.delete(outcome.entry.entryId);
+          } else if (outcome.kind === "failed" && !isOfflineUploadError(outcome.cause)) {
+            const held = record.held.get(outcome.entryId);
+            failed.set(outcome.entryId, {
+              entryId: outcome.entryId,
+              path: held?.path || held?.file.name || "",
+              message: uploadFailureMessage(outcome.cause),
+            });
+          }
+        }
       },
       onIdle: drained,
     });
@@ -548,14 +585,18 @@ export class ImportCoordinator {
     else drained();
     attempt.holdUntil(
       Promise.all([sent, reported]).then(() => {
-        if (live())
-          this.local(record, {
-            phase: missing?.length
-              ? "missing"
+        if (!live()) return;
+        const failedFiles = [...failed.values()];
+        this.local(record, {
+          phase: missing?.length
+            ? "missing"
+            : failedFiles.length
+              ? "upload-failed"
               : record.held.size || record.picked.length
                 ? "stalled"
                 : undefined,
-          });
+          failedFiles: failedFiles.length ? failedFiles : undefined,
+        });
       }),
     );
   }

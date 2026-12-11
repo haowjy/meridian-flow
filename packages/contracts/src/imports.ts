@@ -185,7 +185,9 @@ export type ImportRefusalCode =
   | "invalid_import_file_parts"
   | "duplicate_import_entry_id"
   | "too_many_parts"
-  | "import_request_too_large"
+  | "storage_failed"
+  | "not_uploaded"
+  | "size_mismatch"
   | "open_filter_required"
   | "export_marker_root"
   | "export_marker_invalid";

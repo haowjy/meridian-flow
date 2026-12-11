@@ -160,7 +160,7 @@ export function createImportUploadService(deps: {
             sizeBytes: item.sizeBytes,
             mimeType,
           });
-          if (!signed.ok) throw new Error(signed.error.message);
+          if (!signed.ok) throw new ImportError(502, "storage_failed");
           return { entryId: item.entryId, state: "put", objectKey: key, put: signed.value };
         }),
       );

@@ -4,7 +4,7 @@ import { IMPORT_LIMITS, ImportError } from "../domains/import/index.js";
 export async function readBoundedBody(
   event: Pick<H3Event, "req">,
   maxBytes: number,
-  code: "manifest_too_large" | "import_request_too_large",
+  code: "manifest_too_large",
   signal?: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () => new ImportError(413, code, { limit: maxBytes });

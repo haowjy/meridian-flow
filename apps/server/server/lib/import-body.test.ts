@@ -38,8 +38,8 @@ describe("bounded import bodies", () => {
   });
   it("refuses a declared length over the bound without reading", async () => {
     const { event, pulled } = streamed([new Uint8Array(10)], { "content-length": "999999" });
-    expect(await refusal(readBoundedBody(event, 4096, "import_request_too_large"))).toMatchObject({
-      code: "import_request_too_large",
+    expect(await refusal(readBoundedBody(event, 4096, "manifest_too_large"))).toMatchObject({
+      code: "manifest_too_large",
     });
     expect(pulled()).toBeLessThanOrEqual(1);
   });

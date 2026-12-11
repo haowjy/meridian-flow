@@ -13,6 +13,7 @@ export type ImportState =
   | "missing"
   | "wrong-root"
   | "stalled"
+  | "upload-failed"
   | "stop"
   | "waiting"
   | "organizing"
@@ -38,7 +39,12 @@ export function importState(summary: ImportSummary, local: LocalUpload): ImportS
       ? "adding"
       : "organizing";
   }
-  if (local.phase === "missing" || local.phase === "wrong-root" || local.phase === "stalled")
+  if (
+    local.phase === "missing" ||
+    local.phase === "wrong-root" ||
+    local.phase === "stalled" ||
+    local.phase === "upload-failed"
+  )
     return local.phase;
   if (local.phase === "uploading") return "uploading";
   return local.elsewhere ? "elsewhere" : "paused";
@@ -123,6 +129,7 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
       detail: t`Pick the folder named ${name} to continue.`,
     },
     stalled: { title: t`Upload paused`, detail: t`Check your connection.`, progress },
+    "upload-failed": { title: t`Upload failed`, detail: files ? count : undefined },
     stop: { title: t`Stop and discard this import?`, detail: t`Nothing from it will be kept.` },
     waiting: {
       title: t`Waiting to organize ${name}`,

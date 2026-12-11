@@ -15,6 +15,8 @@ export type DirectUpload = {
 
 export class UploadRefusedError extends Error {}
 
+export class UploadStorageError extends Error {}
+
 // XMLHttpRequest rather than fetch: only it reports bytes sent.
 export function putFile(
   put: UploadSignedPut,
@@ -41,12 +43,12 @@ export function putFile(
     };
     // A failed or expired PUT cannot be told apart in the browser (the store sends no CORS
     // headers on a refused request), so every failure reads the same.
-    xhr.onerror = () => reject(new Error(t`The upload to storage failed.`));
+    xhr.onerror = () => reject(new UploadStorageError(t`The upload to storage failed.`));
     xhr.onabort = () => reject(cancelled());
     xhr.onload = () =>
       xhr.status >= 200 && xhr.status < 300
         ? resolve()
-        : reject(new Error(t`The upload to storage failed.`));
+        : reject(new UploadStorageError(t`The upload to storage failed.`));
     xhr.onloadend = () => signal?.removeEventListener("abort", abort);
     xhr.send(file);
   });

@@ -113,21 +113,20 @@ export async function prepareReceipts(
     // Copy to a fresh server-only key before inspecting: a late PUT to the signed URL cannot mutate it.
     const copied = await objects.copy(part.objectKey, finalKey);
     if (!copied.ok) {
-      if (copied.error.code === "not_found")
-        throw new ImportError(400, "invalid_import_file_parts");
-      throw new Error(copied.error.message);
+      if (copied.error.code === "not_found") throw new ImportError(409, "not_uploaded");
+      throw new ImportError(502, "storage_failed");
     }
     void objects.delete(part.objectKey).catch(() => {});
 
     const stored = await objects.readHead(finalKey, HEAD_BYTES);
     if (!stored.ok) {
       void objects.delete(finalKey).catch(() => {});
-      throw new Error(stored.error.message);
+      throw new ImportError(502, "storage_failed");
     }
     const sizeBytes = stored.value.sizeBytes;
     if (sizeBytes !== part.sizeBytes) {
       void objects.delete(finalKey).catch(() => {});
-      throw new ImportError(400, "invalid_import_file_parts");
+      throw new ImportError(400, "size_mismatch");
     }
 
     const root = record.roots.find((root) => root.rootId === entry.selection.rootId);
@@ -149,7 +148,7 @@ export async function prepareReceipts(
     if (headWasText && sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
       const whole = await objects.get(finalKey, { maxBytes: sizeBytes });
       if (!whole.ok || whole.value.bytes.byteLength !== sizeBytes)
-        throw new Error("Could not read staged import text");
+        throw new ImportError(502, "storage_failed");
       ({ facts, keptAsFile } = await classify(filename, whole.value.bytes));
       sha256 = createHash("sha256").update(whole.value.bytes).digest("hex");
       if (facts.kind === "note") {
