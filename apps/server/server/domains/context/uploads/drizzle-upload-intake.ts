@@ -286,11 +286,10 @@ export function createDrizzleUploadIntakeRepository(
           })
           .from(threads)
           .where(eq(threads.id, row.ownerThreadId));
-        if (thread)
-          hints.publishChatUploadsHint(
-            projectId,
-            thread.visibility === "private" ? thread.creator : undefined,
-          );
+        hints.publishChatUploadsHint(
+          projectId,
+          thread ? (thread.visibility === "private" ? thread.creator : undefined) : row.actorUserId,
+        );
       }
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },
