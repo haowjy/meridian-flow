@@ -21,6 +21,7 @@ const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const CHECK_TIMEOUT_MS = 5_000;
 const ANTHROPIC_API_VERSION = "2023-06-01";
 export const ANTHROPIC_OUT_OF_CREDIT_REASON = "Your Anthropic account is out of credit.";
+export const REMOVED_CREDENTIAL_RETENTION_MS = 24 * 60 * 60_000;
 
 export class ProviderCredentialError extends Error {
   constructor(
@@ -54,6 +55,7 @@ export interface ProviderCredentialsServiceDeps {
   anthropicBaseUrl?: string;
   fetchImpl?: typeof fetch;
   onApiKeyActivated?: (userId: UserId, provider: AiProviderId) => void;
+  now?: () => Date;
 }
 
 export function formatKeyHint(rawKey: string): string {
@@ -132,6 +134,8 @@ export async function checkAnthropicApiKey(
 }
 
 export function createProviderCredentialsService(deps: ProviderCredentialsServiceDeps) {
+  const now = deps.now ?? (() => new Date());
+
   async function readProviderView(
     userId: UserId,
     provider: AiProviderId,
@@ -328,6 +332,12 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         statusReason,
         checkedAt: new Date(),
       });
+    },
+
+    async purgeRemoved(): Promise<number> {
+      return deps.store.purgeRemovedBefore(
+        new Date(now().getTime() - REMOVED_CREDENTIAL_RETENTION_MS),
+      );
     },
   };
 }

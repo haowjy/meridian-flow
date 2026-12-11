@@ -6,7 +6,7 @@ import type {
   ProviderRoute,
 } from "@meridian/contracts/providers";
 import { providerCredentials, providerRouting } from "@meridian/database/schema";
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -365,6 +365,15 @@ export function createDrizzleProviderCredentialsStore(
           return updated.length > 0;
         },
       );
+    },
+
+    async purgeRemovedBefore(cutoff: Date) {
+      const client = currentDrizzleDb(db);
+      const purged = await client
+        .delete(providerCredentials)
+        .where(lt(providerCredentials.removedAt, cutoff))
+        .returning({ id: providerCredentials.id });
+      return purged.length;
     },
   };
 }

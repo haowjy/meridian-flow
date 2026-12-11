@@ -93,4 +93,6 @@ export interface ProviderCredentialsStore {
     statusReason: string | null;
     checkedAt: Date;
   }): Promise<boolean>;
+
+  purgeRemovedBefore(cutoff: Date): Promise<number>;
 }
