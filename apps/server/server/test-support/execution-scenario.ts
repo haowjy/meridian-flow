@@ -3,6 +3,7 @@ import type { ReturnResultCapture } from "@meridian/contracts/spawn";
 import type { Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import * as schema from "@meridian/database/schema";
+import { eq } from "drizzle-orm";
 import { invocationCardProps } from "../domains/runtime/spawn/spawn-output.js";
 import type {
   AdmitExecutionReportInput,
@@ -47,6 +48,10 @@ export async function executionScenario(db: Database, ids = executionIds()) {
       origin: "assistant",
       status: "complete",
     });
+    await db
+      .update(schema.threads)
+      .set({ activeLeafTurnId: ids.rootTurn })
+      .where(eq(schema.threads.id, ids.root));
   }
   await db.insert(schema.threads).values({
     rootThreadId: ids.caller,
@@ -73,6 +78,10 @@ export async function executionScenario(db: Database, ids = executionIds()) {
     origin: "assistant",
     status: "complete",
   });
+  await db
+    .update(schema.threads)
+    .set({ activeLeafTurnId: ids.callerTurn })
+    .where(eq(schema.threads.id, ids.caller));
   await db.insert(schema.threads).values({
     id: ids.child,
     projectId: ids.project,

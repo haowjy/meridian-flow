@@ -102,6 +102,7 @@ else
                 role: "compaction",
                 origin: "system",
                 status: "pending",
+                executionId: crypto.randomUUID(),
               })
             : null;
         const stalePlaceholders = placeholder
@@ -746,6 +747,7 @@ else
         role: "compaction",
         origin: "system",
         status: "pending",
+        executionId: crypto.randomUUID(),
       });
       const childC = await repos.turns.create({
         threadId: ids.child,
@@ -753,6 +755,7 @@ else
         role: "compaction",
         origin: "system",
         status: "pending",
+        executionId: crypto.randomUUID(),
       });
       await repos.executionReports.captureOnce(ids.child, ids.execution, "candidate-before-c", {
         summary: "Captured candidate is not an orphan report.",
@@ -821,6 +824,7 @@ else
         role: "compaction",
         origin: "system",
         status: "pending",
+        executionId: crypto.randomUUID(),
       });
       await repos.executionReports.admit({
         childThreadId: ids.child,
@@ -929,6 +933,7 @@ else
         role: "compaction",
         origin: "system",
         status: "pending",
+        executionId: crypto.randomUUID(),
       });
       const authority = createDrizzleRunClaim(db, { holderId: "child-placeholder-run-start" });
       const runDelivery = createTestDrizzleDelivery(db, {
