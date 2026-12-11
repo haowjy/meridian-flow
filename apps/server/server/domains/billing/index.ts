@@ -1,7 +1,9 @@
+export { createDrizzleByoUsageReader } from "./adapters/drizzle/byo-usage-reader.js";
 export { createDrizzleCreditLedger } from "./adapters/drizzle/credit-ledger.js";
 export { createStripeCustomerProvisioner } from "./adapters/drizzle/stripe-customer-provisioner.js";
 export { createInMemoryCreditLedger } from "./adapters/in-memory/credit-ledger.js";
 export { BILLING_MARGIN } from "./domain/billing-config.js";
+export type { ByoUsageReader } from "./domain/byo-usage-reader.js";
 export type {
   BillingCatalogServerEntry,
   BillingPlanCatalogEntry,

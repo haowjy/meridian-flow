@@ -1,5 +1,6 @@
 import type {
   BillingBalanceResponse,
+  BillingByoUsageResponse,
   BillingProductsResponse,
   BillingSubscriptionResponse,
   BillingTransaction,
@@ -10,6 +11,7 @@ import type {
   CreatePortalSessionResponse,
 } from "@meridian/contracts/protocol";
 import { exactCredits } from "../../shared/credits.js";
+import type { ByoUsageReader } from "./domain/byo-usage-reader.js";
 import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
@@ -44,6 +46,7 @@ export { BillingRequestError } from "./domain/errors.js";
 
 export interface BillingServiceDeps {
   ledger: CreditLedger;
+  byoUsageReader?: ByoUsageReader;
   usagePolicy: BillingUsagePolicy;
   stripeGateway: StripeBillingGateway | null;
   stripeCustomers: StripeCustomers;
@@ -126,6 +129,15 @@ async function billingTransactions(
   await ensureFreeTier(deps.ledger, input.userId);
   const transactions = await deps.ledger.listTransactions({ ...input, arrivalsOnly: true });
   return { transactions: transactions.map(billingTransaction) };
+}
+
+async function billingByoUsage(
+  deps: BillingServiceDeps,
+  input: { userId: string; limit?: number },
+): Promise<BillingByoUsageResponse> {
+  if (!deps.byoUsageReader) return { entries: [] };
+  const entries = await deps.byoUsageReader.listByoUsage(input);
+  return { entries };
 }
 
 function billingProducts(
@@ -315,6 +327,7 @@ async function handleBillingWebhook(
 export interface BillingService {
   balance(input: { userId: string }): Promise<BillingBalanceResponse>;
   transactions(input: { userId: string; limit?: number }): Promise<BillingTransactionsResponse>;
+  byoUsage(input: { userId: string; limit?: number }): Promise<BillingByoUsageResponse>;
   products(): BillingProductsResponse;
   createCheckoutSession(input: {
     userId: string;
@@ -335,6 +348,7 @@ function createBillingService(deps: BillingServiceDeps): BillingService {
   return {
     balance: (input) => billingBalance(deps, input),
     transactions: (input) => billingTransactions(deps, input),
+    byoUsage: (input) => billingByoUsage(deps, input),
     products: () => billingProducts(deps, planPrices),
     createCheckoutSession: (input) => createBillingCheckoutSession(deps, planPrices, input),
     subscription: (input) => billingSubscription(deps, planPrices, input),

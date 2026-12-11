@@ -221,6 +221,67 @@ export function findModelTokenRate(
   return rate;
 }
 
+export function byoModelCost(input: {
+  provider: string;
+  model: string;
+  usage: Usage;
+  meteringStatus?: "missing_usage";
+  rateSource: ModelTokenRateSource;
+}): ComputedModelCost {
+  assertValidUsage(input.usage);
+
+  const rate =
+    input.meteringStatus === "missing_usage"
+      ? undefined
+      : input.rateSource.findRate(input.provider, input.model);
+  const providerSchedule = rate?.providerCost;
+  if (!rate || !providerSchedule) {
+    return {
+      costUsd: "0.000000",
+      millicredits: "0",
+      priceSource: "unknown",
+      pricingSnapshot: {
+        billing: "byo",
+        authMode: "api_key",
+        provider: input.provider,
+        model: input.model,
+        estimatedListPriceUsd: "0.000000",
+        source: "unknown",
+        ...(input.meteringStatus === "missing_usage"
+          ? { usageMeteringStatus: "missing_usage" }
+          : {}),
+      },
+    };
+  }
+
+  const cacheReadTokens = input.usage.cacheReadTokens ?? 0;
+  const cacheWriteTokens = input.usage.cacheWriteTokens ?? 0;
+  const cacheWriteLongTokens = input.usage.cacheWriteLongTokens ?? 0;
+  const split: UsageSplit = {
+    inputTokens: input.usage.inputTokens,
+    uncachedInput: input.usage.inputTokens - cacheReadTokens - cacheWriteTokens,
+    cacheRead: cacheReadTokens,
+    cacheWrite: cacheWriteTokens - cacheWriteLongTokens,
+    cacheWriteLong: cacheWriteLongTokens,
+    output: input.usage.outputTokens,
+  };
+  const costUsd = formatUsdFromMicros(scheduleMicros(split, providerSchedule.schedule));
+
+  return {
+    costUsd,
+    millicredits: "0",
+    priceSource: "computed",
+    pricingSnapshot: {
+      billing: "byo",
+      authMode: "api_key",
+      provider: rate.provider,
+      model: rate.model,
+      estimatedListPriceUsd: costUsd,
+      source: providerSchedule.source,
+    },
+  };
+}
+
 export function computeModelCost(input: {
   provider: string;
   model: string;

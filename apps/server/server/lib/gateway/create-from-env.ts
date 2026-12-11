@@ -27,6 +27,7 @@ export interface GatewayFromEnv {
   gateway: Gateway;
   resolveDispatchModel(id: string | undefined): ModelInfo | undefined;
   defaultModel: string;
+  flowBackedProviders: ReadonlySet<string>;
   cleanup?: () => Promise<void>;
   mockScript?: MockScriptQueue;
 }
@@ -78,10 +79,18 @@ export async function createGatewayFromEnv(
 ): Promise<GatewayFromEnv> {
   let cleanup: (() => Promise<void>) | undefined;
   let mockScript: MockScriptQueue | undefined;
-  const { providers, defaultModel: registryDefaultModel } = buildProviderConfigs(env);
-
   const liveTestModel = env.LIVE_TEST_MODEL || undefined;
   const production = isProductionEnv({ rawNodeEnv: env.NODE_ENV, rawAppEnv: env.APP_ENV });
+  const anthropicBaseUrl = env.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined;
+  if (anthropicBaseUrl && production) {
+    throw new Error("FLOW_ANTHROPIC_BASE_URL: not allowed in production; unset it.");
+  }
+  const {
+    providers,
+    defaultModel: registryDefaultModel,
+    flowBackedProviders,
+  } = buildProviderConfigs(env, { anthropicBaseUrl });
+
   if (liveTestModel && production) {
     throw new Error(
       "LIVE_TEST_MODEL: not allowed in production; unset it. On staging, set APP_ENV=staging.",
@@ -98,7 +107,12 @@ export async function createGatewayFromEnv(
       `No usable default model in production: ${MODEL_REGISTRY.defaultModel} is served by ${host?.id}; set ${host?.apiKeyEnv}.`,
     );
   }
-  if (liveTestModel && !providers.some((p) => p.models.some((m) => m.id === liveTestModel))) {
+  if (
+    liveTestModel &&
+    !providers.some(
+      (p) => flowBackedProviders.has(p.id) && p.models.some((m) => m.id === liveTestModel),
+    )
+  ) {
     const inRegistry = MODEL_REGISTRY.providers.some((p) =>
       p.offerings.some((o) => o.model.id === liveTestModel),
     );
@@ -109,7 +123,7 @@ export async function createGatewayFromEnv(
     );
   }
 
-  if (providers.length === 0) {
+  if (flowBackedProviders.size === 0) {
     let baseUrl = options?.mockBaseUrl;
     if (!baseUrl) {
       mockScript = createMockScriptQueue();
@@ -123,9 +137,14 @@ export async function createGatewayFromEnv(
       cleanup = mock.close;
     }
     providers.push(mockProviderConfig(baseUrl));
+    flowBackedProviders.add("mock");
   }
 
-  const gatewayOptions = defaultGatewayOptions(providers, registryDefaultModel);
+  const gatewayOptions = defaultGatewayOptions(
+    providers,
+    registryDefaultModel,
+    flowBackedProviders,
+  );
   const defaultModel = gatewayOptions.defaultModel;
   if (!defaultModel) throw new Error("Gateway configuration has no default model");
   const startupInfo = formatGatewayStartupInfo(providers, defaultModel, liveTestModel);
@@ -133,20 +152,22 @@ export async function createGatewayFromEnv(
     options.onInfo(startupInfo);
   }
 
-  const gateway = createGateway({
+  const baseGatewayConfig = {
     providers,
     reasoningLevels: effortLevels(),
     ...gatewayOptions,
     attemptStallMs: parseEnvMs(env.MODEL_CALL_STALL_MS) ?? gatewayOptions.attemptStallMs,
     attemptCeilingMs: parseEnvMs(env.MODEL_CALL_TIMEOUT_MS) ?? gatewayOptions.attemptCeilingMs,
     onWarning: options?.onWarning,
-  });
+  };
+  const gateway: Gateway = createGateway(baseGatewayConfig);
 
   const dispatchModels = new Map(gateway.listModels().map((model) => [model.id, model]));
   return {
     resolveDispatchModel: (id) => dispatchModels.get(liveTestModel ?? id ?? defaultModel),
     gateway: liveTestModel ? withLiveTestModel(gateway, liveTestModel) : gateway,
     defaultModel,
+    flowBackedProviders,
     cleanup,
     ...(mockScript ? { mockScript } : {}),
   };

@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { PhoneTakeover } from "@/components/ui/phone-shell";
 import { cn } from "@/lib/utils";
 import type { SettingsSection } from "./settings-sections";
-import { useScrollActiveIntoView } from "./useScrollActiveIntoView";
 
 export type PhoneSettingsSectionItem = {
   section: SettingsSection;
@@ -32,7 +31,7 @@ export function PhoneSettingsContent({
       closeLabel={t`Close settings`}
       belowTitle={
         <nav
-          className="flex items-center gap-2 overflow-x-auto pb-2"
+          className="flex flex-wrap items-center gap-1.5 pb-2.5"
           aria-label={t`Settings sections`}
           style={{
             paddingLeft: "calc(0.75rem + env(safe-area-inset-left))",
@@ -74,23 +73,21 @@ function SectionChip({
   onSelect: (section: SettingsSection) => void;
 }) {
   const isActive = item.section === active;
-  const ref = useScrollActiveIntoView(isActive);
   const Icon = item.icon;
 
   return (
     <button
-      ref={ref}
       type="button"
       onClick={() => onSelect(item.section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex h-11 shrink-0 scroll-mx-3 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm transition-colors active:scale-[0.98]",
+        "focus-ring flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs transition-colors active:scale-[0.98]",
         isActive
           ? "border-transparent bg-ink-fill-strong font-medium text-foreground"
           : "border-border-subtle text-muted-foreground",
       )}
     >
-      <Icon className="size-4 shrink-0" aria-hidden />
+      <Icon className="size-3.5 shrink-0" aria-hidden />
       {item.label}
     </button>
   );

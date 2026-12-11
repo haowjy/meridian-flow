@@ -1,5 +1,6 @@
 import { createReplyMutations } from "@meridian/agent-edit/integration";
-import { meridianErrorFromGateway } from "@meridian/contracts/errors";
+import { meridianErrorFromGateway, meridianErrorFromSystem } from "@meridian/contracts/errors";
+import type { ProviderCredentialStatus } from "@meridian/contracts/providers";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
@@ -11,7 +12,7 @@ import {
 } from "@meridian-flow/runtime/loop";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";
-import { creditsExhaustedError, type ModelCall } from "../model-call.js";
+import { creditsExhaustedError, type ModelCallOutcome } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
@@ -60,9 +61,21 @@ import {
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import {
+  deriveTurnPayerForModel,
+  fundingForRoute,
+  readTurnPayer,
+  type TurnPayer,
+  type TurnRouteDecision,
+} from "./runner-selection.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
-import { LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
+import {
+  byoCachePartition,
+  FLOW_CACHE_PARTITION,
+  LOOP_RUNNER,
+  resolvedEffort,
+} from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import { resolveHeldTools } from "./tool-updates.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
@@ -109,6 +122,7 @@ export type ExecuteLoopResult =
       turn: Turn;
       thread: Thread;
       context: AssembledNextTurnContext;
+      payer: TurnPayer;
       turns: Turn[];
       blocks: Block[];
       inboxAckIds: string[];
@@ -122,6 +136,7 @@ export async function executeLoop({
   initialTurns,
   inheritedBlocks,
   initialContext,
+  initialPayer,
   initialCompaction,
   initialExecutionAdmitted,
   carriedReservedFor: initialCarriedReservedFor,
@@ -133,6 +148,7 @@ export async function executeLoop({
   initialTurns: Turn[];
   inheritedBlocks: Block[];
   initialContext: AssembledNextTurnContext | undefined;
+  initialPayer: TurnPayer;
   initialCompaction: CompactionDecision;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
@@ -152,6 +168,7 @@ export async function executeLoop({
   };
 
   let currentTurn: Turn = reservedTurn;
+  let currentTurnPayer: TurnPayer = readTurnPayer(reservedTurn) ?? initialPayer;
   let carriedReservedFor = initialCarriedReservedFor;
   const requestedReplyTurnId = "replyTurnId" in input ? input.replyTurnId : undefined;
   let preferredSuccessorTurnId =
@@ -257,6 +274,7 @@ export async function executeLoop({
           signal: input.signal,
         }),
       prepareNextContext: async (drain, _current, selection) => {
+        const activePayer = readTurnPayer(currentTurn) ?? currentTurnPayer;
         if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
           return {
             events: [],
@@ -264,6 +282,7 @@ export async function executeLoop({
             blocks: [],
             requiresSplit: false,
             context: preparedContext,
+            payer: activePayer,
           };
         }
         const latestUserTurn =
@@ -290,6 +309,13 @@ export async function executeLoop({
           ...(overflow ? { compactionOverflow: true } : {}),
           outstanding: selection.outstanding,
         });
+        const nextModelId =
+          prepared.assembled.resolvedModel?.id ?? prepared.assembled.generateRequest.model;
+        const nextPayer = deriveTurnPayerForModel(
+          activePayer,
+          nextModelId,
+          deps.runnerSelection?.modelMaker,
+        );
         return {
           events: prepared.events,
           turns: prepared.turns,
@@ -297,6 +323,7 @@ export async function executeLoop({
           requiresSplit: prepared.events.length > 0,
           compaction: prepared.compaction,
           context: prepared.assembled,
+          payer: nextPayer,
         };
       },
     };
@@ -352,6 +379,8 @@ export async function executeLoop({
       const next = result.next;
       allTurns.push(next);
       currentTurn = next;
+      const nextPayer = readTurnPayer(next) ?? result.payer;
+      if (nextPayer) currentTurnPayer = nextPayer;
       if (next.role === "assistant") {
         carriedReservedFor = [];
         continuingTask = false;
@@ -379,6 +408,7 @@ export async function executeLoop({
         turn: currentTurn,
         thread,
         context: preparedContext,
+        payer: readTurnPayer(currentTurn) ?? currentTurnPayer,
         turns: allTurns,
         blocks: allBlocks,
         inboxAckIds: result.drain.ackIds,
@@ -396,6 +426,7 @@ export async function executeLoop({
       input,
       thread,
       currentTurn: currentTurn,
+      payer: readTurnPayer(currentTurn) ?? currentTurnPayer,
       allTurns,
       allBlocks,
       boundary: boundaryInput(),
@@ -469,16 +500,24 @@ export async function executeLoop({
 
   type LoopStep = {
     built: BuiltGenerateRequest;
+    route: TurnRouteDecision;
     inboxAckIds: string[];
     gatewayCallId: string;
     planningBlockIds: readonly string[];
-    requestParams: RequestParams;
+    mediaLinkWindowSeconds: number | undefined;
+    requestParams: Omit<RequestParams, "cachePartition">;
+  };
+  type DispatchedCredential = { version: number; status: ProviderCredentialStatus };
+  type StepCallOutcome = {
+    call: ModelCallOutcome<"byo" | "writer_credits">;
+    dispatchedCredential: DispatchedCredential | null;
+    cachePartition: string;
     predictedCacheState: PrefixCacheState;
   };
   type ToolBatchCall = PersistedResponse["toolCalls"][number] & { response: PersistedResponse };
   const stop = { kind: "stop", outcome: undefined } as const;
 
-  const loop: AgentLoopConfig<LoopStep, Awaited<ReturnType<ModelCall>>, ToolBatchCall, void> = {
+  const loop: AgentLoopConfig<LoopStep, StepCallOutcome, ToolBatchCall, void> = {
     events,
     ...(input.signal ? { signal: input.signal } : {}),
 
@@ -571,6 +610,7 @@ export async function executeLoop({
       const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
         ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
         : undefined;
+      const stepRoute = (readTurnPayer(currentTurn) ?? currentTurnPayer).route;
       const requestParams = {
         mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
         modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
@@ -587,25 +627,6 @@ export async function executeLoop({
         ...(built.agentSlug ? { agentSlug: built.agentSlug } : {}),
       };
 
-      let predictedCacheState: PrefixCacheState;
-      try {
-        predictedCacheState = await prefixCacheStateFor({
-          threadId: input.threadId,
-          model: built.resolvedModel,
-          now: Date.now(),
-          knownLocalTurns: allTurns,
-          mediaLinkWindowSeconds,
-        });
-      } catch (cause) {
-        predictedCacheState = { state: "cold", reason: "facts_unavailable" };
-        emitEvent(eventSink, {
-          level: "warn",
-          source: "runtime.orchestrator",
-          name: "prefix_cache_state.derive_failed",
-          correlation: { threadId: input.threadId, turnId: currentTurn.id },
-          payload: unknownToEventPayload(cause),
-        });
-      }
       deps.agentPresence?.requested(input.threadId, {
         agentName: thread.agentName,
       });
@@ -636,17 +657,61 @@ export async function executeLoop({
         kind: "generate",
         step: {
           built,
+          route: stepRoute,
           inboxAckIds: drain.ackIds,
           gatewayCallId,
           planningBlockIds,
+          mediaLinkWindowSeconds,
           requestParams,
-          predictedCacheState,
         },
       };
     },
 
-    async invokeModel({ built, gatewayCallId }, ctx) {
+    async invokeModel({ built, route, gatewayCallId, mediaLinkWindowSeconds }, ctx) {
       await ctx.emit({ type: "phase", phase: "generating" });
+      let dispatchRequest = built.request;
+      let dispatchedCredential: DispatchedCredential | null = null;
+      if (route.kind === "byo_loop") {
+        // Decrypt writer key strictly at exec time on a shallow copy; built.request stays secret-free.
+        // Pin the credential slot (id), not version, so replacing the key mid-turn continues on the new key.
+        const decrypted = route.credentialId
+          ? await deps.providerCredentials?.decryptApiKey(
+              thread.userId,
+              "anthropic",
+              route.credentialId,
+            )
+          : null;
+        if (decrypted) {
+          dispatchedCredential = { version: decrypted.version, status: decrypted.status };
+          dispatchRequest = { ...built.request, auth: { anthropic: { apiKey: decrypted.apiKey } } };
+        } else {
+          dispatchRequest = { ...built.request };
+        }
+      }
+      const cachePartition =
+        route.kind === "byo_loop"
+          ? byoCachePartition(route.credentialId, dispatchedCredential?.version ?? 0)
+          : FLOW_CACHE_PARTITION;
+      let predictedCacheState: PrefixCacheState;
+      try {
+        predictedCacheState = await prefixCacheStateFor({
+          threadId: input.threadId,
+          model: built.resolvedModel,
+          cachePartition,
+          now: Date.now(),
+          knownLocalTurns: allTurns,
+          mediaLinkWindowSeconds,
+        });
+      } catch (cause) {
+        predictedCacheState = { state: "cold", reason: "facts_unavailable" };
+        emitEvent(eventSink, {
+          level: "warn",
+          source: "runtime.orchestrator",
+          name: "prefix_cache_state.derive_failed",
+          correlation: { threadId: input.threadId, turnId: currentTurn.id },
+          payload: unknownToEventPayload(cause),
+        });
+      }
       const partialToolCalls = new Map<
         string,
         { toolName: string; arguments: string; targetRecorded: boolean }
@@ -659,15 +724,16 @@ export async function executeLoop({
       });
       let streamFailure: { cause: unknown } | undefined;
       try {
-        return await deps.modelCall({
+        const call = await deps.modelCall({
           owner: {
             userId: thread.userId,
             rootThreadId: thread.rootThreadId,
             threadId: input.threadId,
             turnId: currentTurn.id,
           },
-          request: built.request,
+          request: dispatchRequest,
           responseId: gatewayCallId,
+          funding: fundingForRoute(route),
           async beforeDispatch() {
             if (await cancellationRequested()) throw new CompactionCancelledError();
             iteration += 1;
@@ -733,6 +799,7 @@ export async function executeLoop({
             }
           },
         });
+        return { call, dispatchedCredential, cachePartition, predictedCacheState };
       } catch (cause) {
         streamFailure = { cause };
         throw cause;
@@ -754,12 +821,24 @@ export async function executeLoop({
       }
     },
 
-    async settleResponse(call, step, ctx) {
-      const { built, requestParams, predictedCacheState } = step;
+    async settleResponse(outcome, step, ctx) {
+      const { call, dispatchedCredential, cachePartition, predictedCacheState } = outcome;
+      const { built } = step;
+      const requestParams: RequestParams = { ...step.requestParams, cachePartition };
       const request = built.request;
       if (call.kind === "credits_exhausted") {
         if (await cancellationRequested()) await cancelExit();
         else await closeRun(errorTerminal(creditsExhaustedError()));
+        return stop;
+      }
+      if (call.kind === "byo_unavailable") {
+        if (await cancellationRequested()) await cancelExit();
+        else
+          await closeRun({
+            kind: "failed",
+            reason: "byo_unavailable",
+            error: meridianErrorFromSystem("byo_unavailable", call.message),
+          });
         return stop;
       }
       const { result, error: event } = call;
@@ -794,6 +873,96 @@ export async function executeLoop({
           compactionOverflow = true;
           return { kind: "retry" };
         }
+        if (step.route.kind === "byo_loop") {
+          // Never persist raw provider diagnostic text from a credential-bearing request;
+          // record only HTTP status and classified reason.
+          const providerStatus = event.providerError?.status ?? null;
+          if (event.code === "auth_error") {
+            if (step.route.credentialId && dispatchedCredential) {
+              await deps.providerCredentials
+                ?.markStatusIfVersion(
+                  thread.userId,
+                  step.route.credentialId,
+                  dispatchedCredential.version,
+                  "invalid",
+                  "Anthropic rejected this key.",
+                )
+                .catch(() => {});
+            }
+            await closeRun({
+              kind: "failed",
+              reason: "byo_auth_failed",
+              error: meridianErrorFromSystem(
+                "byo_auth_failed",
+                "Your Anthropic API key wasn't accepted.",
+              ),
+              ...(event.providerError
+                ? {
+                    providerError: {
+                      status: providerStatus,
+                      message: "Anthropic rejected this key.",
+                    },
+                  }
+                : {}),
+            });
+            return stop;
+          }
+          const rawDetail = event.providerError?.message ?? event.message;
+          const lowCreditBalance =
+            event.code === "invalid_request" && /credit balance is too low/i.test(rawDetail);
+          if (lowCreditBalance) {
+            if (step.route.credentialId && dispatchedCredential) {
+              await deps.providerCredentials
+                ?.markStatusIfVersion(
+                  thread.userId,
+                  step.route.credentialId,
+                  dispatchedCredential.version,
+                  "out_of_credit",
+                  "Your Anthropic account is out of credit.",
+                )
+                .catch(() => {});
+            }
+            await closeRun({
+              kind: "failed",
+              reason: "byo_credits_exhausted",
+              error: meridianErrorFromSystem(
+                "byo_credits_exhausted",
+                "Your Anthropic account is out of credit.",
+              ),
+              ...(event.providerError
+                ? { providerError: { status: providerStatus, message: "" } }
+                : {}),
+            });
+            return stop;
+          }
+          if (event.code === "rate_limited") {
+            await closeRun({
+              kind: "failed",
+              reason: "byo_limit_reached",
+              error: meridianErrorFromSystem(
+                "byo_limit_reached",
+                "Your Anthropic limit was reached.",
+              ),
+              ...(event.providerError
+                ? { providerError: { status: providerStatus, message: "" } }
+                : {}),
+            });
+            return stop;
+          }
+          await closeRun({
+            kind: "failed",
+            reason: event.code,
+            error: meridianErrorFromGateway(
+              event.code,
+              "Anthropic couldn't complete this request.",
+              event.retryable,
+            ),
+            ...(event.providerError
+              ? { providerError: { status: providerStatus, message: "" } }
+              : {}),
+          });
+          return stop;
+        }
         await closeRun({
           kind: "failed",
           reason: event.code,
@@ -827,6 +996,24 @@ export async function executeLoop({
       if (!result) {
         await closeRun(errorTerminal("Stream ended without result"));
         return stop;
+      }
+
+      if (
+        step.route.kind === "byo_loop" &&
+        step.route.credentialId &&
+        result.finishReason !== "error" &&
+        dispatchedCredential &&
+        dispatchedCredential.status !== "accepted"
+      ) {
+        await deps.providerCredentials
+          ?.markStatusIfVersion(
+            thread.userId,
+            step.route.credentialId,
+            dispatchedCredential.version,
+            "accepted",
+            null,
+          )
+          .catch(() => {});
       }
 
       const { held } = built;

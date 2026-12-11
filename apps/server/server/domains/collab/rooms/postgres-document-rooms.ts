@@ -51,6 +51,7 @@ import {
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
+import { chunks } from "../../../shared/chunks.js";
 import { processDetachedWork } from "../../../shared/detached-work.js";
 import {
   holdsFrontiers,
@@ -118,6 +119,7 @@ const DEFAULT_ROOM_BOUNDS: RoomBounds = {
 const LOADED_SIZE_FACTOR = 10;
 
 const FORK_RETIRE_BATCH = 200;
+const SNAPSHOT_READ_BATCH = 1_000;
 
 export interface PostgresDocumentRooms extends DocumentRooms<DrizzleDb> {
   close(): Promise<void>;
@@ -259,18 +261,31 @@ export function createPostgresDocumentRooms(input: {
   let closed = false;
 
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
-    const where = keys
-      ? and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys]))
-      : eq(documentSnapshots.roomKey, name);
-    const rows = await tx
-      .select({
-        docKey: documentSnapshots.docKey,
-        snapshot: documentSnapshots.snapshot,
-        frontiers: documentSnapshots.frontiers,
-      })
-      .from(documentSnapshots)
-      .where(where);
-    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    if (!keys) {
+      const rows = await tx
+        .select({
+          docKey: documentSnapshots.docKey,
+          snapshot: documentSnapshots.snapshot,
+          frontiers: documentSnapshots.frontiers,
+        })
+        .from(documentSnapshots)
+        .where(eq(documentSnapshots.roomKey, name));
+      return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    }
+    if (keys.length === 0) return [];
+    const out: Row[] = [];
+    for (const chunk of chunks(keys, SNAPSHOT_READ_BATCH)) {
+      const rows = await tx
+        .select({
+          docKey: documentSnapshots.docKey,
+          snapshot: documentSnapshots.snapshot,
+          frontiers: documentSnapshots.frontiers,
+        })
+        .from(documentSnapshots)
+        .where(and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, chunk)));
+      for (const row of rows) out.push({ ...row, docKey: row.docKey as DocKey });
+    }
+    return out;
   }
 
   async function readFrontiers(tx: DrizzleDb, name: string) {

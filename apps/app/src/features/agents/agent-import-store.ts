@@ -146,6 +146,14 @@ export function firstImportedFile(
         candidates.push({ level: pkg.level, path: entry.path });
       }
     }
+    if (pkg.outcome.changes.length === 0) {
+      for (const file of pkg.textFiles ?? []) {
+        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
+      }
+      for (const file of pkg.outcome.leftOut) {
+        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
+      }
+    }
   }
   const skill = candidates.find(({ path }) => /(?:^|\/)SKILL\.md$/.test(path));
   if (skill) return skill;

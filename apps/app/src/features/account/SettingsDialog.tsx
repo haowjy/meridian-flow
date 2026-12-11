@@ -18,7 +18,7 @@ import { Trans } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import type { LucideIcon } from "lucide-react";
-import { CircleUserRound, CreditCard, Plug, SlidersHorizontal } from "lucide-react";
+import { CircleUserRound, CreditCard, KeyRound, Plug, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useCallback, useEffect } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import type { AccountPreference, SettingKey } from "@/client/account/useAccountSettings";
@@ -42,8 +42,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ByoUsageList } from "@/features/billing/ByoUsageList";
 import { UsageCard } from "@/features/billing/UsageCard";
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
+import { AiAccountsSection } from "@/features/providers/AiAccountsSection";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { useTextSize } from "@/hooks/use-text-size";
 import { SUPPORTED_LOCALES, type SupportedLocale } from "@/lib/i18n";
@@ -52,7 +54,6 @@ import { UI_THEMES, type UiTheme } from "@/lib/ui-theme";
 import { cn } from "@/lib/utils";
 import { PhoneSettingsContent, type PhoneSettingsSectionItem } from "./PhoneSettings";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections";
-import { useScrollActiveIntoView } from "./useScrollActiveIntoView";
 
 export function useSettingsNavigation() {
   const navigate = useNavigate();
@@ -86,6 +87,7 @@ export function useSettingsNavigation() {
 const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   profile: CircleUserRound,
   preferences: SlidersHorizontal,
+  "ai-accounts": KeyRound,
   connections: Plug,
   usage: CreditCard,
 };
@@ -96,6 +98,8 @@ function SectionLabel({ section }: { section: SettingsSection }) {
       return <Trans>Profile</Trans>;
     case "preferences":
       return <Trans>Preferences</Trans>;
+    case "ai-accounts":
+      return <Trans>AI accounts</Trans>;
     case "connections":
       return <Trans>Connections</Trans>;
     case "usage":
@@ -114,6 +118,7 @@ function phoneSections(): PhoneSettingsSectionItem[] {
 const SECTION_CONTENT: Record<SettingsSection, (presentation: SectionPresentation) => ReactNode> = {
   profile: (presentation) => <ProfileSection presentation={presentation} />,
   preferences: (presentation) => <PreferencesSection presentation={presentation} />,
+  "ai-accounts": () => <AiAccountsSection />,
   connections: () => <ConnectionsSection />,
   usage: () => <UsageSection />,
 };
@@ -162,11 +167,11 @@ export function SettingsDialog() {
           <SectionContent section={section} presentation="phone" />
         </PhoneSettingsContent>
       ) : (
-        <DialogContent className="@container/settings flex h-[540px] max-w-[min(48rem,calc(100%-2rem))] gap-0 overflow-hidden rounded-lg p-0">
+        <DialogContent className="@container/settings flex h-[min(48rem,calc(100svh-3rem))] max-w-[min(60rem,calc(100%-2rem))] gap-0 overflow-hidden rounded-lg p-0">
           {/* A container can't query itself, so the direction switch lives one level in. */}
           <div className="flex min-h-0 min-w-0 flex-1 flex-col @[40rem]/settings:flex-row">
-            <aside className="flex shrink-0 flex-col gap-3 border-b border-border-subtle bg-ink-fill px-3 pt-4 pb-2 @[40rem]/settings:w-52 @[40rem]/settings:gap-4 @[40rem]/settings:border-r @[40rem]/settings:border-b-0 @[40rem]/settings:py-4">
-              <DialogTitle className="px-2">
+            <aside className="flex shrink-0 flex-col gap-3 border-b border-border-subtle bg-ink-fill px-3 pt-4 pb-2 @[40rem]/settings:w-52 @[40rem]/settings:gap-4 @[40rem]/settings:border-r @[40rem]/settings:border-b-0 @[40rem]/settings:py-5 @[52rem]/settings:w-56">
+              <DialogTitle className="px-2 pr-10 @[40rem]/settings:pr-2">
                 <Trans>Settings</Trans>
               </DialogTitle>
               <DialogDescription className="sr-only">
@@ -185,7 +190,7 @@ export function SettingsDialog() {
                 </SectionGroup>
               </nav>
             </aside>
-            <DialogBody className="mx-0 min-w-0 flex-1 py-5 pr-12 pl-4 @[40rem]/settings:pl-6">
+            <DialogBody className="mx-0 min-w-0 flex-1 px-5 py-5 @[40rem]/settings:px-11 @[40rem]/settings:py-7">
               <SectionContent section={section} presentation="desktop" />
             </DialogBody>
           </div>
@@ -199,7 +204,7 @@ function SectionGroup({ label, children }: { label: ReactNode; children: ReactNo
   return (
     <div className="flex flex-col gap-1">
       <UiSectionLabel className="hidden px-2 @[40rem]/settings:block">{label}</UiSectionLabel>
-      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 @[40rem]/settings:mx-0 @[40rem]/settings:flex-col @[40rem]/settings:overflow-visible @[40rem]/settings:p-0">
+      <div className="flex flex-wrap gap-1 py-1 @[40rem]/settings:flex-col @[40rem]/settings:flex-nowrap @[40rem]/settings:p-0">
         {children}
       </div>
     </div>
@@ -217,15 +222,13 @@ function SectionLink({
 }) {
   const Icon = SECTION_ICONS[section];
   const isActive = section === active;
-  const ref = useScrollActiveIntoView(isActive);
   return (
     <button
-      ref={ref}
       type="button"
       onClick={() => onSelect(section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex shrink-0 scroll-mx-2 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
         isActive
           ? "bg-ink-fill-strong font-medium text-foreground"
           : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
@@ -457,6 +460,7 @@ function UsageSection() {
 
       <div className="space-y-5">
         <UsageCard variant="compact" />
+        <ByoUsageList variant="compact" />
 
         <Button asChild variant="outline">
           <Link to="/billing">

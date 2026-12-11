@@ -1,10 +1,12 @@
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
+  decodeLoroControl,
   decodeLoroJoinExtra,
+  encodeLoroControl,
   encodeLoroJoinAuth,
+  LORO_CONTROL_CRDT,
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
-  LORO_SAVED_CRDT,
   LORO_WS_PATH,
   type LoroRoom,
   loroRoomErrorOf,
@@ -148,6 +150,7 @@ export function createLoroRoomTransport({
   let readOnlyWhy: ClosedOwnerWhy | undefined;
   let socket: WebSocket | null = null;
   let joined = false;
+  let pendingJoin: { permission: "read" | "write"; readOnlyWhy?: ClosedOwnerWhy } | null = null;
   let destroyed = false;
   let attempt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -226,10 +229,7 @@ export function createLoroRoomTransport({
   const write = (message: ProtocolMessage) => {
     if (socket?.readyState === WebSocket.OPEN) transmit(socket, message);
   };
-  const sendBatch = (
-    crdt: typeof CrdtType.Loro | typeof CrdtType.LoroEphemeralStore,
-    bytes: Uint8Array,
-  ) => {
+  const sendBatch = (crdt: CrdtType, bytes: Uint8Array) => {
     const batchId = randomBatchId();
     if (bytes.length <= FRAGMENT_BYTES) {
       write({ type: MessageType.DocUpdate, crdt, roomId, updates: [bytes], batchId });
@@ -276,8 +276,47 @@ export function createLoroRoomTransport({
     emitSaved();
   };
 
+  const receiveJoinVersion = (bytes: Uint8Array) => {
+    if (!pendingJoin) return;
+    const { permission, readOnlyWhy: why } = pendingJoin;
+    pendingJoin = null;
+    joined = true;
+    attempt = 0;
+    server.clear();
+    const joinVersion = decodeRoomVersion(bytes);
+    mergeVersion(server, joinVersion);
+    // Nothing counts as saved on this connection until the server's saved frame says so.
+    saved.clear();
+    if (permission === "write") emitAccess("edit");
+    else emitAccess("read", why);
+    if (presence) {
+      presence.resetRemote();
+      write({
+        type: MessageType.JoinRequest,
+        crdt: CrdtType.LoroEphemeralStore,
+        roomId,
+        auth: new Uint8Array(),
+        version: new Uint8Array(),
+      });
+      const local = presence.encodeSelf();
+      if (local.length > 0) sendBatch(CrdtType.LoroEphemeralStore, local);
+    }
+    sendLacking();
+    catchUp = { want: joinVersion, handed: new Map(copy.version()) };
+    settleCatchUp();
+    emitStatus({ kind: "connected" });
+    emitSaved();
+  };
+
+  const receiveControl = (bytes: Uint8Array) => {
+    const control = decodeLoroControl(bytes);
+    if (!control) return;
+    if (control.kind === "version") receiveJoinVersion(control.payload);
+    else if (control.kind === "saved") receiveSaved(control.payload);
+  };
+
   const receive = (crdt: CrdtType, bytes: Uint8Array) => {
-    if (crdt === LORO_SAVED_CRDT) receiveSaved(bytes);
+    if (crdt === LORO_CONTROL_CRDT) receiveControl(bytes);
     else receiveBatch(bytes);
   };
 
@@ -304,32 +343,13 @@ export function createLoroRoomTransport({
           socket?.close(1000, "rejoin");
           return;
         }
-        joined = true;
-        attempt = 0;
-        server.clear();
-        const joinVersion = decodeRoomVersion(message.version);
-        mergeVersion(server, joinVersion);
-        // Nothing counts as saved on this connection until the server's saved frame says so.
-        saved.clear();
-        if (message.permission === "write") emitAccess("edit");
-        else emitAccess("read", decodeLoroJoinExtra(message.extra).readOnlyWhy);
-        if (presence) {
-          presence.resetRemote();
-          write({
-            type: MessageType.JoinRequest,
-            crdt: CrdtType.LoroEphemeralStore,
-            roomId,
-            auth: new Uint8Array(),
-            version: new Uint8Array(),
-          });
-          const local = presence.encodeSelf();
-          if (local.length > 0) sendBatch(CrdtType.LoroEphemeralStore, local);
-        }
-        sendLacking();
-        catchUp = { want: joinVersion, handed: new Map(copy.version()) };
-        settleCatchUp();
-        emitStatus({ kind: "connected" });
-        emitSaved();
+        pendingJoin = {
+          permission: message.permission,
+          readOnlyWhy:
+            message.permission === "write"
+              ? undefined
+              : decodeLoroJoinExtra(message.extra).readOnlyWhy,
+        };
         return;
       }
       case MessageType.JoinError: {
@@ -389,7 +409,7 @@ export function createLoroRoomTransport({
               "read",
               CLOSED_OWNER_WHYS.find((why) => message.message === `${known.reason}:${why}`),
             );
-          socket?.close(1000, "rejoin");
+          socket?.close(1000, known === LORO_ROOM_ERROR.SERVER_ERROR ? "server-error" : "rejoin");
           return;
         }
         return end({ kind: "terminal", reason: known?.reason ?? message.message });
@@ -420,8 +440,9 @@ export function createLoroRoomTransport({
           account,
           saved: true,
         }),
-        version: encodeRoomVersion(copy.version()),
+        version: new Uint8Array(),
       });
+      sendBatch(LORO_CONTROL_CRDT, encodeLoroControl("version", encodeRoomVersion(copy.version())));
     };
     ws.onmessage = (event) => {
       if (socket !== ws) return;
@@ -453,6 +474,7 @@ export function createLoroRoomTransport({
     clearTimeout(silence);
     socket = null;
     joined = false;
+    pendingJoin = null;
     unacked.clear();
     fragments.clear();
     if (destroyed || ended()) return;
@@ -462,7 +484,8 @@ export function createLoroRoomTransport({
         : { kind: "disconnected" },
     );
     connectivityHints?.reportDisconnected(source);
-    const delay = reason === "rejoin" ? 0 : RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
+    const delay =
+      reason === "rejoin" && attempt <= 1 ? 0 : RETRY_MS[Math.min(attempt, RETRY_MS.length - 1)];
     retryTimer = setTimeout(connect, delay);
   };
 
@@ -472,6 +495,7 @@ export function createLoroRoomTransport({
     const ws = socket;
     socket = null;
     joined = false;
+    pendingJoin = null;
     ws?.close(1000, "room-ended");
   };
 
