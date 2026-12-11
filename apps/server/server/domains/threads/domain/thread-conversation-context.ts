@@ -19,7 +19,7 @@ export interface ThreadConversationContext {
   turns: Turn[];
   blocks: Block[];
   inherited: { turns: Turn[]; blocks: Block[] };
-  local: { turns: Turn[]; blocks: Block[] };
+  local: { raw: Turn[]; turns: Turn[]; blocks: Block[] };
 }
 
 export async function loadThreadConversationContext(
@@ -51,7 +51,7 @@ export async function loadThreadConversationContext(
     turns: allTurns,
     blocks: [...inheritedBlocks, ...localBlocks],
     inherited: { turns: inheritedTurns, blocks: inheritedBlocks },
-    local: { turns: localTurns, blocks: localBlocks },
+    local: { raw: lineage.local.raw, turns: localTurns, blocks: localBlocks },
   };
 }
 

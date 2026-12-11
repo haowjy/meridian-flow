@@ -47,9 +47,10 @@ export function isForgottenOnLineageSql(turnAlias: string, liveLineageCteName: s
 
 /**
  * Recursive CTE body walking `parent_turn_id` from one or more leaf turn IDs.
- * Because `parent_turn_id` stays within a single thread, seeding with each fork segment's
- * leaf (`origin_turn_id` for ancestors, `active_leaf_turn_id` locally) walks the entire
- * active lineage in one PK-indexed recursive scan.
+ * A fork's first local turn points `parent_turn_id` at the inherited leaf, so the
+ * `parent.thread_id = cte.thread_id` guard keeps each segment within its own thread while
+ * seeding with each fork segment's leaf (`origin_turn_id` for ancestors, `active_leaf_turn_id`
+ * locally) walks the entire active lineage in one PK-indexed recursive scan.
  */
 export function activeLineageCteBodySql(seedWhereSql: SQL, cteName = "active_lineage"): SQL {
   const cte = sql.raw(cteName);
@@ -97,17 +98,7 @@ export function isTurnOnLocalActiveLineageSql(
   targetTurnIdSql: SQL,
 ): SQL<boolean> {
   return sql<boolean>`EXISTS (
-    WITH RECURSIVE lineage AS (
-      SELECT tr.id, tr.parent_turn_id, 0 AS depth
-      FROM turns tr
-      WHERE tr.id = ${activeLeafTurnIdSql}
-      UNION ALL
-      SELECT parent.id, parent.parent_turn_id, lineage.depth + 1
-      FROM lineage
-      JOIN turns parent ON parent.id = lineage.parent_turn_id
-      WHERE lineage.id <> ${targetTurnIdSql}
-        AND lineage.depth < ${MAX_ACTIVE_LINEAGE_DEPTH}
-    )
+    WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${activeLeafTurnIdSql}`, "lineage")}
     SELECT 1 FROM lineage WHERE id = ${targetTurnIdSql}
   )`;
 }

@@ -4,10 +4,10 @@ import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../observability/index.js";
 import {
   agentRequestMetadata,
+  buildLocalActiveLineage,
   compactionTurnMetadata,
-  forgottenIdsOnPath,
-  loadActiveLineage,
   loadLocalActivePath,
+  loadThreadConversationContext,
   nextTurnPosition,
   ThreadConversationContextError,
   TurnStartConflictError,
@@ -632,31 +632,17 @@ async function loadRunStartContext(
 }> {
   const { repos } = deps;
   try {
-    const lineage = await loadActiveLineage({ threads: repos.threads, turns: repos.turns }, thread);
-    const allConversationTurnIds = lineage.conversationPath.map((turn) => turn.id as TurnId);
-    const allBlocks =
-      allConversationTurnIds.length === 0
-        ? []
-        : await repos.blocks.listByTurnIds(allConversationTurnIds);
-    const turnOrder = new Map(
-      lineage.conversationPath.map((turn, index) => [turn.id as string, index]),
+    const context = await loadThreadConversationContext(
+      { threads: repos.threads, turns: repos.turns, blocks: repos.blocks },
+      thread,
     );
-    allBlocks.sort(
-      (left, right) =>
-        (turnOrder.get(left.turnId) ?? 0) - (turnOrder.get(right.turnId) ?? 0) ||
-        left.sequence - right.sequence,
-    );
-    const inheritedIds = new Set(lineage.inherited.conversation.map((turn) => turn.id));
-    const localIds = new Set(lineage.local.conversation.map((turn) => turn.id));
-    const inheritedBlocks = allBlocks.filter((block) => inheritedIds.has(block.turnId));
-    const localBlocks = allBlocks.filter((block) => localIds.has(block.turnId));
-    const prevTurnId = thread.activeLeafTurnId ?? lineage.inherited.conversation.at(-1)?.id ?? null;
+    const prevTurnId = thread.activeLeafTurnId ?? context.inherited.turns.at(-1)?.id ?? null;
     return {
-      priorTurns: lineage.local.raw,
-      localTurns: lineage.local.conversation,
-      localBlocks,
-      inheritedTurns: lineage.inherited.conversation,
-      inheritedBlocks,
+      priorTurns: context.local.raw,
+      localTurns: context.local.turns,
+      localBlocks: context.local.blocks,
+      inheritedTurns: context.inherited.turns,
+      inheritedBlocks: context.inherited.blocks,
       prevTurnId,
       contextError: null,
     };
@@ -677,16 +663,14 @@ async function loadRunStartContext(
       loadLocalActivePath(repos.turns, thread.id, thread.activeLeafTurnId ?? null),
       repos.turns.listHandedBackIds(thread.id),
     ]);
-    const localLive = priorTurns.filter((turn) => !handedBack.has(turn.id));
-    const forgotten = forgottenIdsOnPath(localLive);
-    const localTurns = localLive.filter((turn) => !forgotten.has(turn.id));
+    const local = buildLocalActiveLineage(priorTurns, handedBack);
     const localBlocks =
-      localTurns.length === 0
+      local.conversation.length === 0
         ? []
-        : await repos.blocks.listByTurnIds(localTurns.map((turn) => turn.id as TurnId));
+        : await repos.blocks.listByTurnIds(local.conversation.map((turn) => turn.id as TurnId));
     return {
-      priorTurns,
-      localTurns,
+      priorTurns: local.raw,
+      localTurns: local.conversation,
       localBlocks,
       inheritedTurns: [],
       inheritedBlocks: [],

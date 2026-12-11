@@ -15,6 +15,7 @@ export {
   type ActiveLineage,
   type ActiveLineageDeps,
   type ActiveLineagePart,
+  buildLocalActiveLineage,
   forgottenIdsOnPath,
   isOnActiveLineage,
   loadActiveLineage,

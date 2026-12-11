@@ -135,8 +135,7 @@ export async function resolveTranscriptSpans(
   const leafTurnId =
     leafTurnIdOverride !== undefined
       ? leafTurnIdOverride
-      : ((((await deps.threads.findByIdIncludingDeleted(threadId))?.activeLeafTurnId ??
-          thread.activeLeafTurnId) as TurnId | null) ?? null);
+      : ((thread.activeLeafTurnId as TurnId | null) ?? null);
   if (thread.originType !== "fork") {
     return {
       spans: [{ threadId, leafTurnId, afterPosition: 0, throughPosition: null }],

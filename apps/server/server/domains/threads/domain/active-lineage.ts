@@ -109,8 +109,7 @@ export async function loadLocalActivePath(
   if (!leafTurnId) return [];
   const graph = turnGraph(turns);
   if (graph.listAncestors) {
-    const ancestors = await graph.listAncestors(leafTurnId);
-    return ancestors.filter((turn) => turn.threadId === threadId);
+    return graph.listAncestors(leafTurnId);
   }
   const all = await graph.listByThread(threadId);
   const byId = new Map(all.map((turn) => [turn.id as string, turn]));
@@ -199,6 +198,13 @@ function buildActiveLineage(
   };
 }
 
+export function buildLocalActiveLineage(
+  localRaw: Turn[],
+  handedBack: ReadonlySet<string>,
+): ActiveLineagePart {
+  return buildActiveLineage([], localRaw, handedBack).local;
+}
+
 /**
  * Walk `parent_turn_id` from `leafTurnId` (default: `thread.activeLeafTurnId`) to the root of
  * `thread`, recursively following `thread.originTurnId` across forks.
@@ -239,11 +245,7 @@ export async function loadActiveLineage(
     return buildActiveLineage(inheritedRaw.slice(0, cutoffIndex + 1), [], handedBack);
   }
 
-  const freshLeaf =
-    leafTurnId === undefined
-      ? (await deps.threads.findByIdIncludingDeleted(thread.id as ThreadId))?.activeLeafTurnId
-      : undefined;
-  const effectiveLeaf = leafTurnId === null ? null : (freshLeaf ?? thread.activeLeafTurnId ?? null);
+  const effectiveLeaf = leafTurnId === null ? null : (thread.activeLeafTurnId ?? null);
   const { inheritedRaw, localRaw, handedBack } = await loadRawSegmentChain(
     deps,
     thread,

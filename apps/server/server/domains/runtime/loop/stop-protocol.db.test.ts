@@ -649,12 +649,12 @@ else
 
     it("row 37: a handed-back message is in no conversation read, and the repository ports return the conversation by default", async () => {
       const rig = await rigWith();
-      const main = await rig.repos.threads.findById(rig.threadId);
-      if (!main) throw new Error("Expected the chat");
       const m2 = (await rig.send(rig.threadId, "M2 hidden words")).userTurnId;
       const m3 = (await rig.send(rig.threadId, "M3 kept words")).userTurnId;
       const r1 = crypto.randomUUID();
       await handBack(rig, r1, [m2]);
+      const main = await rig.repos.threads.findById(rig.threadId);
+      if (!main) throw new Error("Expected the chat");
       const fork = (
         await rig.repos.threads.createDerivedPrimary({
           overrides: NO_OVERRIDES,

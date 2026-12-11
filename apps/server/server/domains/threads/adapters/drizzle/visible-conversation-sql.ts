@@ -1,6 +1,7 @@
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
 import type { ChatState, ProjectChatItem } from "@meridian/contracts/threads";
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { activeLineageCteBodySql } from "./active-lineage-sql.js";
 
 export type ProjectChatSqlRow = {
   thread_id: string;
@@ -12,8 +13,6 @@ export type ProjectChatSqlRow = {
   last_activity_at_exact: string;
   is_favorite: boolean;
 };
-
-const MAX_ACTIVE_LINEAGE_DEPTH = 10_000;
 
 export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState): ProjectChatItem {
   return {
@@ -32,20 +31,12 @@ type ActionRequiredColumns = { activeLeafTurnId: SQLWrapper };
 
 export function threadActionRequiredSql(columns: ActionRequiredColumns): SQL<boolean> {
   return sql<boolean>`COALESCE((
-    WITH RECURSIVE active_lineage AS (
-      SELECT tr.id, tr.parent_turn_id, tr.role, tr.status, 0 AS depth
-      FROM turns tr WHERE tr.id = ${columns.activeLeafTurnId}
-      UNION ALL
-      SELECT parent.id, parent.parent_turn_id, parent.role, parent.status,
-        active_lineage.depth + 1
-      FROM active_lineage
-      JOIN turns parent ON parent.id = active_lineage.parent_turn_id
-      WHERE active_lineage.role <> 'assistant'
-        AND active_lineage.depth < ${MAX_ACTIVE_LINEAGE_DEPTH}
-    )
+    WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${columns.activeLeafTurnId}`)}
     SELECT nearest.status = 'awaiting_answer'
     FROM active_lineage nearest
     WHERE nearest.role = 'assistant'
+    ORDER BY nearest.depth ASC
+    LIMIT 1
   ), false)`;
 }
 

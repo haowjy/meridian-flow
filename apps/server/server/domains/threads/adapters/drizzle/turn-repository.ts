@@ -146,16 +146,15 @@ export function createDrizzleTurnRepository(
       return row ? mapTurn(row) : null;
     },
     async listAncestors(leafTurnId) {
-      const idResult = await active().execute(sql`
-        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${leafTurnId}::uuid`)}
-        SELECT id FROM active_lineage ORDER BY position ASC
-      `);
-      const ids = Array.from(idResult as unknown as Iterable<{ id: string }>).map((row) => row.id);
-      if (ids.length === 0) return [];
       const rows = await active()
         .select()
         .from(schema.turns)
-        .where(inArray(schema.turns.id, ids))
+        .where(
+          sql`${schema.turns.id} IN (
+            WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${leafTurnId}::uuid`)}
+            SELECT id FROM active_lineage
+          )`,
+        )
         .orderBy(asc(schema.turns.position));
       return rows.map(mapTurn);
     },

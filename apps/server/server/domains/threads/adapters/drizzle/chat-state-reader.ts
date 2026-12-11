@@ -6,7 +6,7 @@ import { chatDraftId } from "../../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import { deriveChatState } from "../../domain/chat-state.js";
 import type { ChatStateReader } from "../../ports/repositories.js";
-import { MAX_ACTIVE_LINEAGE_DEPTH } from "./active-lineage-sql.js";
+import { activeLineageCteBodySql } from "./active-lineage-sql.js";
 import { threadActionRequiredSql } from "./visible-conversation-sql.js";
 
 export type ColdAtResolver = (
@@ -99,21 +99,17 @@ export function createDrizzleChatStateReader(
           provider: string;
           started_at: Date | string | null;
         }>(sql`
-          WITH RECURSIVE active_lineage AS (
-            SELECT tr.id, tr.thread_id, tr.parent_turn_id, tr.position, tr.role, 0 AS depth
-            FROM threads th
-            JOIN turns tr ON tr.id = th.active_leaf_turn_id
-            WHERE th.id IN (${sql.join(
-              ids.map((id) => sql`${id}::uuid`),
-              sql`, `,
-            )})
-            UNION ALL
-            SELECT parent.id, parent.thread_id, parent.parent_turn_id, parent.position, parent.role,
-              active_lineage.depth + 1
-            FROM active_lineage
-            JOIN turns parent ON parent.id = active_lineage.parent_turn_id
-            WHERE active_lineage.depth < ${MAX_ACTIVE_LINEAGE_DEPTH}
-          )
+          WITH RECURSIVE ${activeLineageCteBodySql(
+            sql`tr.id IN (
+              SELECT th.active_leaf_turn_id
+              FROM threads th
+              WHERE th.id IN (${sql.join(
+                ids.map((id) => sql`${id}::uuid`),
+                sql`, `,
+              )})
+                AND th.active_leaf_turn_id IS NOT NULL
+            )`,
+          )}
           SELECT DISTINCT ON (al.thread_id)
             al.thread_id,
             mr.model,
