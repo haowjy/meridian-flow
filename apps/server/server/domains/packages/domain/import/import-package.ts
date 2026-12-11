@@ -14,6 +14,7 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
+import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import type { PackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
@@ -312,13 +313,27 @@ export function createPackageImporter(deps: {
                   });
                 }
               }
+              const writesByFolder = new Map(writes.map(({ folder, files }) => [folder, files]));
               return {
                 ok: true,
-                packages: outcomes.map((saved) => ({
-                  level,
-                  folder: saved.folder,
-                  outcome: saved,
-                })),
+                packages: outcomes.map((saved) => {
+                  const writtenFiles = writesByFolder.get(saved.folder);
+                  const textFiles =
+                    saved.outcome === "unchanged" &&
+                    writtenFiles &&
+                    !Object.hasOwn(writtenFiles, MANIFEST_PATH) &&
+                    saved.findings.every((item) => item.severity !== "error")
+                      ? Object.keys(writtenFiles)
+                          .filter((path) => path !== IMPORT_RECORD_PATH)
+                          .sort()
+                      : undefined;
+                  return {
+                    level,
+                    folder: saved.folder,
+                    outcome: saved,
+                    ...(textFiles?.length ? { textFiles } : {}),
+                  };
+                }),
               };
             },
           };

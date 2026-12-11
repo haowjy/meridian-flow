@@ -105,6 +105,20 @@ function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackag
 const byFolder = (a: string, b: string) =>
   a === b ? 0 : a === "" ? -1 : b === "" ? 1 : a < b ? -1 : 1;
 
+function isTextOnlyPackage(
+  pkg: CompiledPackage | undefined,
+  saved: CompiledPackage | undefined,
+): boolean {
+  return (
+    pkg !== undefined &&
+    saved === undefined &&
+    !Object.hasOwn(pkg.files, MANIFEST_PATH) &&
+    !Object.hasOwn(pkg.problems, MANIFEST_PATH) &&
+    pkg.agents.length === 0 &&
+    pkg.skills.length === 0
+  );
+}
+
 export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
@@ -167,6 +181,12 @@ export function createPackageSaver(input: {
     const leftOut: string[] = [];
     const held: PackageDiagnostic[] = [];
     if (!pkg) return { effective: undefined, kept, leftOut, findings: held };
+    if (isTextOnlyPackage(pkg, saved)) {
+      const findings = findingsOf(pkg, dependencyNames).filter(
+        (item) => item.code !== "flow.manifest-missing",
+      );
+      return { effective: undefined, kept, leftOut, findings: orderedFindings(findings) };
+    }
 
     let effective = pkg;
     const hold = (findings: PackageDiagnostic[]) => {
@@ -293,8 +313,11 @@ export function createPackageSaver(input: {
             owns && hasPrevious(liveRecord) ? history(liveRecord.previous) : undefined,
           ]);
           if (baseline) baselines.set(`${level}:${folder}`, baseline);
+          const textOnly = isTextOnlyPackage(pkg, savedPackage);
           const findings = findingsOf(pkg, held).filter(
-            ({ file }) => !current.unwritten?.has(`${folder}${file}`),
+            ({ file, code }) =>
+              !current.unwritten?.has(`${folder}${file}`) &&
+              (!textOnly || code !== "flow.manifest-missing"),
           );
           if (owner && !owns)
             findings.push({
@@ -304,7 +327,7 @@ export function createPackageSaver(input: {
               path: [],
               message: `Another folder already holds the "${liveRecord?.name}" import.`,
             });
-          const changes = changesOf(savedPackage?.files, pkg, level, folder);
+          const changes = textOnly ? [] : changesOf(savedPackage?.files, pkg, level, folder);
           const record = (pkg ?? savedPackage)?.importRecord;
           const unsaved = changes.length > 0 || findings.some(isError);
           const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";

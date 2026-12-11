@@ -590,31 +590,19 @@ function DetailsSection({
   );
 }
 
-function isTextOnlyImport(outcome: SaveOutcome): boolean {
-  if (outcome.outcome === "saved") return false;
-  const errors = outcome.findings.filter((item) => item.severity === "error");
-  return (
-    errors.some((item) => item.code === "flow.manifest-missing") &&
-    errors.every(
-      (item) => item.code === "flow.manifest-missing" || item.code === "flow.manifest-required",
-    )
-  );
-}
-
 function TextOnlyImportResult({
   outcome,
+  files,
   projectId,
   onOpenFile,
   onClose,
 }: {
   outcome: SaveOutcome;
+  files: readonly string[];
   projectId: string;
   onOpenFile: (level: AgentsLevel, path: string) => void;
   onClose: () => void;
 }) {
-  const files = outcome.findings
-    .filter((item) => item.code === "flow.manifest-required" && item.file !== "import.toml")
-    .map((item) => item.file);
   return (
     <div className="flex flex-col gap-1">
       <p className="px-2 py-1 text-xs text-muted-foreground">
@@ -665,7 +653,8 @@ function ResultStep({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <DialogBody className="flex min-h-0 flex-1 flex-col gap-3">
         {phase.packages.map((pkg) => {
-          const textOnly = isTextOnlyImport(pkg.outcome);
+          const textFiles = pkg.textFiles;
+          const textOnly = Boolean(textFiles?.length);
           const empty =
             pkg.outcome.outcome === "unchanged" &&
             pkg.outcome.findings.length === 0 &&
@@ -677,9 +666,10 @@ function ResultStep({
                   ? t`Imported as text in ${packageLabel(pkg.outcome)}`
                   : saveResultHeading(pkg.outcome)}
               </p>
-              {textOnly ? (
+              {textOnly && textFiles ? (
                 <TextOnlyImportResult
                   outcome={pkg.outcome}
+                  files={textFiles}
                   projectId={projectId}
                   onOpenFile={onOpenFile}
                   onClose={onClose}

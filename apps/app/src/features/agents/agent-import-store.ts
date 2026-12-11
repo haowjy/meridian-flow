@@ -147,6 +147,9 @@ export function firstImportedFile(
       }
     }
     if (pkg.outcome.changes.length === 0) {
+      for (const file of pkg.textFiles ?? []) {
+        candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
+      }
       for (const file of pkg.outcome.leftOut) {
         candidates.push({ level: pkg.level, path: `${pkg.folder}${file}` });
       }
