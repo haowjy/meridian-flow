@@ -38,7 +38,7 @@ type ThreadHubState = {
   draining: Promise<void> | null;
   drainRequested: boolean;
   listeners: Set<(event: SequencedEventInternal) => void>;
-  framesLostListeners: Set<() => void>;
+  framesLostListeners: Set<(through: bigint) => void>;
 };
 
 type ThreadEventHubDeps = {
@@ -198,11 +198,17 @@ export function createThreadEventHub(
 
   async function* readThrough(threadId: ThreadId, after: bigint, through: bigint) {
     let cursor = after;
+    const gap = () =>
+      new ThreadEventReplayGapError(
+        cursorSeqForJournalHead(cursor),
+        cursorSeqForJournalHead(through),
+      );
     while (cursor < through) {
       const entries = await deps.journalReader.readAfter(threadId, cursor, JOURNAL_PAGE_SIZE);
-      if (entries.length === 0) return;
+      if (entries.length === 0) throw gap();
       for (const entry of entries) {
-        if (entry.seq > through) return;
+        if (cursor === through) return;
+        if (entry.seq !== cursor + 1n) throw gap();
         yield entry;
         cursor = entry.seq;
       }
@@ -286,22 +292,20 @@ export function createThreadEventHub(
         await initializeFromJournal(threadId, state, head);
         return;
       }
-      for await (const entry of readThrough(threadId, state.journalCursor, head)) {
-        if (
-          entry.seq !== state.journalCursor + 1n &&
-          state.journalCursor + 1n < (await retainedTransportFloor(threadId, head))
-        ) {
-          for (const framesLost of [...state.framesLostListeners]) framesLost();
-          await initializeFromJournal(threadId, state, head);
-          return;
+      try {
+        for await (const entry of readThrough(threadId, state.journalCursor, head)) {
+          const event = entry.payload as OrchestratorEvent;
+          const projected = toSequencedEvents(entry.seq, state.projector.project(event), event);
+          state.journalCursor = entry.seq;
+          cacheHot(state, projected);
+          for (const sequenced of projected) notifyListeners(state, sequenced);
         }
-        const event = entry.payload as OrchestratorEvent;
-        const projected = toSequencedEvents(entry.seq, state.projector.project(event), event);
-        state.journalCursor = entry.seq;
-        cacheHot(state, projected);
-        for (const sequenced of projected) notifyListeners(state, sequenced);
+      } catch (error) {
+        if (!(error instanceof ThreadEventReplayGapError)) throw error;
+        for (const framesLost of [...state.framesLostListeners]) framesLost(error.toSeq);
+        state.initialized = false;
+        await initializeFromJournal(threadId, state, await deps.journalReader.headSeq(threadId));
       }
-      state.journalCursor = head;
     })().finally(() => {
       state.draining = null;
       if (state.drainRequested) {
@@ -395,16 +399,27 @@ export function createThreadEventHub(
       const guardListener = (entry: SequencedEventInternal) => {
         if (entry.seq > afterSeq) bufferedLive.push(entry);
       };
+      let framesLostThrough = 0n;
+      const guardFramesLost = (through: bigint) => {
+        framesLostThrough = through;
+      };
       state.listeners.add(guardListener);
+      state.framesLostListeners.add(guardFramesLost);
 
       let catchupEvents: SequencedEventInternal[];
       try {
         await drainCommittedJournal(threadId);
         catchupEvents = await readCatchup(threadId, afterSeq);
+        if (afterSeq < framesLostThrough)
+          throw new ThreadEventReplayGapError(afterSeq, framesLostThrough);
       } catch (error) {
         state.listeners.delete(guardListener);
         onListenerRemoved(threadId);
+        if (error instanceof ThreadEventReplayGapError)
+          throw new ThreadEventReplayGapError(afterSeq, error.toSeq);
         throw error;
+      } finally {
+        state.framesLostListeners.delete(guardFramesLost);
       }
       state.listeners.delete(guardListener);
       state.listeners.add(listener);
