@@ -44,6 +44,7 @@ import { useSidebarTabs } from "./shell/sidebar/sidebar-tabs-store";
 import { pageSheetClass } from "./shell/tab-chip";
 import { DocumentChoices } from "./side/DocumentChoices";
 import { SideChatHeader, SideDocumentHeader, SideEmptyHeader } from "./side/SideHeader";
+import { SideNoteBody } from "./side/SideNoteBody";
 import {
   useBrowseFolder,
   useChatOnScreen,
@@ -52,6 +53,7 @@ import {
   useSideItem,
   useSideRevealed,
 } from "./side/SideView";
+import { SideNotesContext, useSideNotesController } from "./side/side-notes-context";
 import { useMainItem } from "./views";
 
 /** Below sidebar (264) + side panel (360) + 360 for main, the side panel folds so main keeps its room. */
@@ -118,6 +120,14 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const trashed = useDocumentStanding(projectId, trashedId ?? null);
   const trashedName = trashed.kind === "in-trash" ? trashed.node.name : undefined;
   const mainTab = !mainChat && !masked && props.contextLive ? main.document.document : null;
+  const sideNotes = useSideNotesController({
+    projectId,
+    enabled: !mainChat,
+    hostDocumentId: mainTab?.documentId ?? null,
+    onRevealSide: () => {
+      if (!sideOpen) setSlotOpenHere("side", true);
+    },
+  });
 
   const shown = useShownDocuments(projectId);
   const side = useSideItem();
@@ -199,6 +209,16 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
             presentation="desktop"
             visible={chatInMain || (sideChat !== null && sideOpen)}
             onOpenContextTarget={(target) => void open(target)}
+            showingSideNote={!chatInMain && sideNotes.selectedId !== null}
+            sideNote={
+              !chatInMain && sideNotes.selectedId !== null ? (
+                <SideNoteBody
+                  projectId={projectId}
+                  editorWorkId={props.editorWorkId}
+                  visible={sideChat !== null && sideOpen}
+                />
+              ) : null
+            }
             header={
               chatInMain ? (
                 <ChatPaneController
@@ -337,15 +357,17 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     });
 
   return (
-    <TreeCreationProvider expandSidebar={() => setSlotOpenHere("rail-l", true)}>
-      <ProjectShell
-        panels={panels}
-        hosts={hosts}
-        onSetSlotWidth={setSlotWidth}
-        onSetSlotOpen={setSlotOpenHere}
-        sidebarOver={sidebarOver}
-      />
-    </TreeCreationProvider>
+    <SideNotesContext.Provider value={sideNotes}>
+      <TreeCreationProvider expandSidebar={() => setSlotOpenHere("rail-l", true)}>
+        <ProjectShell
+          panels={panels}
+          hosts={hosts}
+          onSetSlotWidth={setSlotWidth}
+          onSetSlotOpen={setSlotOpenHere}
+          sidebarOver={sidebarOver}
+        />
+      </TreeCreationProvider>
+    </SideNotesContext.Provider>
   );
 }
 

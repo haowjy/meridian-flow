@@ -22,10 +22,11 @@ import {
 } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
+import { useOptionalSideNotes } from "@/features/project/side/side-notes-context";
 
 import { useEditorScope } from "../../editor-scope";
 
-export function useEditorLinkDestination(): LinkDestination {
+export function useEditorLinkDestination(onOpenBeside?: () => void): LinkDestination {
   const { projectId, documentId, workId, draftId, mountAlias } = useEditorScope();
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenProjectDocument(
@@ -45,10 +46,27 @@ export function useEditorLinkDestination(): LinkDestination {
     [openDocument, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null, mountAlias);
+  const sideNotes = useOptionalSideNotes();
   const opener = documentId ? documentTabKey(documentId) : undefined;
   return useCallback<LinkDestination>(
-    (document) => place(opener ? { ...document, opener } : document, openLive, workId),
-    [place, openLive, workId, opener],
+    (document) => {
+      if (
+        sideNotes?.enabled &&
+        document.isNote &&
+        !document.background &&
+        !document.trashed &&
+        !document.crossSpace
+      ) {
+        onOpenBeside?.();
+        sideNotes.openNote({
+          documentId: document.documentId,
+          title: document.title ?? document.review?.documentName,
+        });
+        return Promise.resolve({ kind: "committed", documentId: document.documentId });
+      }
+      return place(opener ? { ...document, opener } : document, openLive, workId);
+    },
+    [sideNotes, onOpenBeside, place, openLive, workId, opener],
   );
 }
 
@@ -68,7 +86,8 @@ export function ProjectLinkRuntime({
   const { projectId, workId, rootThreadId, draftId } = useEditorScope();
   const resolution = useMemo(() => getLinkAnswerCache(editor), [editor]);
   const surface = useMemo(() => getLinkSurface(editor), [editor]);
-  const open = useEditorLinkDestination();
+  const clearHint = useCallback(() => surface?.showHint(null), [surface]);
+  const open = useEditorLinkDestination(clearHint);
   const openFolder = useOptionalOpenProjectFolder();
   const startDrag = useReferenceDragStart();
 

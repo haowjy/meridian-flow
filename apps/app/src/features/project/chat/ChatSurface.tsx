@@ -16,6 +16,8 @@ export type ChatSurfaceProps = {
   visible: boolean;
   onOpenContextTarget?: (target: ContextRouteRequest) => void;
   header?: ReactNode;
+  showingSideNote?: boolean;
+  sideNote?: ReactNode;
 };
 
 export function ChatSurface({
@@ -28,7 +30,10 @@ export function ChatSurface({
   visible,
   onOpenContextTarget,
   header,
+  showingSideNote = false,
+  sideNote,
 }: ChatSurfaceProps) {
+  const showNote = place === "side" && showingSideNote && Boolean(sideNote);
   return (
     <PanePlaceContext.Provider value={place}>
       <div
@@ -44,18 +49,25 @@ export function ChatSurface({
           className={cn(
             "main-pane flex min-h-0 flex-1 flex-col overflow-hidden",
             presentation === "desktop"
-              ? pageSheetClass(place === "side", place === "side")
+              ? pageSheetClass(place === "side", place === "side" && !showNote)
               : "paper",
           )}
         >
-          <ChatScreen
-            projectId={projectId}
-            threadId={threadId}
-            activeWork={activeWork}
-            availableWorks={availableWorks}
-            onOpenContextTarget={onOpenContextTarget}
-            visible={visible}
-          />
+          <div
+            aria-hidden={showNote || undefined}
+            inert={showNote || undefined}
+            className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", showNote && "hidden")}
+          >
+            <ChatScreen
+              projectId={projectId}
+              threadId={threadId}
+              activeWork={activeWork}
+              availableWorks={availableWorks}
+              onOpenContextTarget={onOpenContextTarget}
+              visible={visible && !showNote}
+            />
+          </div>
+          {showNote ? sideNote : null}
         </div>
       </div>
     </PanePlaceContext.Provider>

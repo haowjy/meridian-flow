@@ -38,7 +38,11 @@ import { ContextDocumentHost, type EditableOpenDocument } from "./ContextDocumen
 import { ContextViewerHost } from "./ContextViewerHost";
 import { DocumentIdentityBar } from "./DocumentIdentityBar";
 import { DocumentPaneChrome } from "./DocumentPaneChrome";
-import { PHONE_DOCUMENT_PRESENTATION } from "./document-presentation";
+import {
+  DESKTOP_DOCUMENT_PRESENTATION,
+  EMBEDDED_DOCUMENT_PRESENTATION,
+  PHONE_DOCUMENT_PRESENTATION,
+} from "./document-presentation";
 import { recentOpening } from "./recent-opening";
 import { useDocumentLiveness } from "./use-draft-only-presentation";
 import {
@@ -60,13 +64,14 @@ export type DocumentHostProps = {
   presentation: "desktop" | "phone";
   header?: ReactNode;
   editorWorkId: string | null;
+  embedded?: boolean;
 };
 
 export function DocumentHost(props: DocumentHostProps) {
-  const { projectId, place } = props;
+  const { projectId, place, embedded = false } = props;
   const tab = useCurrentDescriptor(projectId, props.document, place === "main");
   const onScreen = place !== "kept" && props.visible;
-  useMountDocument(projectId, tab, place);
+  useMountDocument(projectId, tab, place, !embedded);
   return (
     <PanePlaceContext.Provider value={place === "side" ? "side" : "main"}>
       <DocumentReviewProvider projectId={projectId} document={tab} showing={onScreen}>
@@ -109,12 +114,18 @@ function useCurrentDescriptor(projectId: string, tab: OpenDocument, main: boolea
   return placed.kind === "projected" ? placed.document : tab;
 }
 
-function useMountDocument(projectId: string, tab: OpenDocument, place: DocumentPlace) {
+function useMountDocument(
+  projectId: string,
+  tab: OpenDocument,
+  place: DocumentPlace,
+  enabled = true,
+) {
   const presented = useOptionalPresentedDocuments();
   const [token] = useState(() => crypto.randomUUID());
   useLayoutEffect(() => {
+    if (!enabled) return;
     presented?.mount(token, projectId, tab, place);
-  }, [presented, token, projectId, tab, place]);
+  }, [enabled, presented, token, projectId, tab, place]);
   useLayoutEffect(() => () => presented?.unmount(token), [presented, token]);
 }
 
@@ -152,6 +163,7 @@ function DesktopDocumentFrame({
   header,
   onScreen,
   editorWorkId,
+  embedded = false,
 }: DocumentHostProps & { onScreen: boolean }) {
   const { mounted, blocked } = useMountedDocumentSpace(projectId, document);
   return (
@@ -163,7 +175,10 @@ function DesktopDocumentFrame({
       <PaintScope active={onScreen}>
         <PaintHold
           status={t`Opening ${document.name}`}
-          className={cn(pageSheetClass(place === "side"), "relative flex min-h-0 flex-1 flex-col")}
+          className={cn(
+            embedded ? "bg-transparent" : pageSheetClass(place === "side"),
+            "relative flex min-h-0 flex-1 flex-col",
+          )}
         >
           <PaintCapture surface={document.documentId} />
           {blocked ? (
@@ -180,6 +195,7 @@ function DesktopDocumentFrame({
                 place={place}
                 onScreen={onScreen}
                 editorWorkId={editorWorkId}
+                embedded={embedded}
               />
               {document.kind === "viewer" ? (
                 <div className="flex min-h-0 flex-1 flex-col">
@@ -197,6 +213,7 @@ function DesktopDocumentFrame({
                     mounted={mounted}
                     active={onScreen}
                     inMain={place === "main"}
+                    embedded={embedded}
                   />
                 </div>
               )}
@@ -214,12 +231,14 @@ function EditableDocument({
   mounted,
   active,
   inMain,
+  embedded,
 }: {
   projectId: string;
   document: EditableOpenDocument;
   mounted: SpaceMountSummary | null;
   active: boolean;
   inMain: boolean;
+  embedded: boolean;
 }) {
   const freeze = useEndedWork(projectId, document);
   const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
@@ -231,6 +250,7 @@ function EditableDocument({
       active={active}
       readOnly={freeze !== null || spaceReadOnly}
       inMain={inMain}
+      presentation={embedded ? EMBEDDED_DOCUMENT_PRESENTATION : DESKTOP_DOCUMENT_PRESENTATION}
     />
   );
 }
@@ -242,6 +262,7 @@ function DesktopDocumentChrome({
   place,
   onScreen,
   editorWorkId,
+  embedded = false,
 }: {
   projectId: string;
   document: OpenDocument;
@@ -249,6 +270,7 @@ function DesktopDocumentChrome({
   place: DocumentPlace;
   onScreen: boolean;
   editorWorkId: string | null;
+  embedded?: boolean;
 }) {
   const freeze = useEndedWork(projectId, document);
   const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
@@ -276,7 +298,7 @@ function DesktopDocumentChrome({
         <DocumentToolbarLeadingPortal>
           <TabHistoryButtons projectId={projectId} open={openRoute} active={onScreen} />
         </DocumentToolbarLeadingPortal>
-      ) : place === "side" ? (
+      ) : place === "side" && !embedded ? (
         <DocumentToolbarLeadingPortal>
           <SideHistoryButtons projectId={projectId} active={onScreen} />
         </DocumentToolbarLeadingPortal>

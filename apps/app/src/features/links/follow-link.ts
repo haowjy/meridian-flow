@@ -1,5 +1,5 @@
 import { draftItemKey, resolveStoredLinkAddress } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import {
   type DocumentAnswer as DocumentEntry,
@@ -15,6 +15,7 @@ export const CHECKING_DELAY_MS = 250;
 
 export type LinkDocumentRef = {
   documentId: string;
+  isNote?: true;
   trashed?: true;
   focus?: true;
   background?: true;
@@ -134,9 +135,11 @@ export async function followProjectLink({
 
 function documentRef(found: DocumentEntry): LinkDocumentRef {
   const { document, draft } = found;
+  const isNote = classifyDocumentKind(document.path) === "note" ? ({ isNote: true } as const) : {};
   if (!draft) {
     const { documentId, path, title, file } = document;
     const meta = {
+      ...isNote,
       ...(title ? { title } : {}),
       ...(file ? { file: { fileType: file.fileType, mimeType: file.mimeType } } : {}),
     };
@@ -149,6 +152,7 @@ function documentRef(found: DocumentEntry): LinkDocumentRef {
   }
   return {
     documentId: document.documentId,
+    ...isNote,
     review: {
       draftId: draft.draftId,
       itemKey: draftItemKey(draft.draftId, document.documentId),

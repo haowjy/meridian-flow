@@ -79,7 +79,7 @@ export function ContextDocumentHost({
       // the body, where `hidden` on an ancestor means nothing.
       active,
       editable,
-      showToolbar: editable,
+      showToolbar: editable && presentation.toolbar,
       detached: document.kind === "new",
       localContentReady,
       schemaType: document.kind === "tracked" ? document.schemaType : "document",
