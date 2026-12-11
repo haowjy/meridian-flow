@@ -81,7 +81,7 @@ else
         .where(eq(schema.works.id, ids.targetWorkId));
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
       const content = {
-        composedSystemPrompt: "frozen prompt",
+        staticSystemPrompt: "frozen prompt",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -166,7 +166,7 @@ else
       expect(blocks[0]?.textContent).toContain('current: w3 "Rebound target"');
       expect(blocks[0]?.textContent).not.toContain("latest");
       expect(await notices.selectPending(ids.threadId)).toEqual([]);
-      expect((await currentBake())?.composedSystemPrompt).toBe("frozen prompt");
+      expect((await currentBake())?.staticSystemPrompt).toBe("frozen prompt");
       await notices.sweepWorkNotices();
       expect(await updates()).toHaveLength(1);
     });
@@ -317,7 +317,7 @@ else
         expect((await notices.selectPending(ids.threadId)).map((row) => row.id)).toEqual([
           message.id,
         ]);
-        expect((await currentBake())?.composedSystemPrompt).toBe("frozen prompt");
+        expect((await currentBake())?.staticSystemPrompt).toBe("frozen prompt");
         await notices.threadChanged(ids.threadId);
         const noticeOnly = await notices.advanceBoundary({
           lease,

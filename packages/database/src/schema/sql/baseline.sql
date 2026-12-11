@@ -11,15 +11,6 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.enforce_prompt_bake_content_immutable() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-BEGIN
-  RAISE EXCEPTION 'Prompt bake contents are immutable'
-    USING ERRCODE = '23514', CONSTRAINT = 'prompt_bake_contents_immutable';
-END;
-$$;
-
 CREATE FUNCTION public.enforce_prompt_bake_insert_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -199,8 +190,6 @@ ALTER TABLE public.document_block_rooms SET (fillfactor = 90);
 
 CREATE TRIGGER mcp_pins_insert_only BEFORE DELETE OR UPDATE ON public.mcp_pins FOR EACH ROW EXECUTE FUNCTION public.enforce_mcp_pin_insert_only();
 
-CREATE TRIGGER prompt_bake_contents_immutable BEFORE UPDATE ON public.prompt_bake_contents FOR EACH ROW EXECUTE FUNCTION public.enforce_prompt_bake_content_immutable();
-
 CREATE TRIGGER prompt_bakes_insert_only BEFORE DELETE OR UPDATE ON public.prompt_bakes FOR EACH ROW EXECUTE FUNCTION public.enforce_prompt_bake_insert_only();
 
 CREATE TRIGGER recompute_thread_chat_activity_on_active_leaf AFTER UPDATE OF active_leaf_turn_id ON public.threads FOR EACH ROW WHEN ((new.active_leaf_turn_id IS DISTINCT FROM old.active_leaf_turn_id)) EXECUTE FUNCTION public.recompute_thread_chat_activity_from_thread();
@@ -223,9 +212,6 @@ CREATE TRIGGER turns_prompt_bake_write_once BEFORE UPDATE OF prompt_bake_id ON p
 
 ALTER TABLE ONLY public.mcp_connections
     ALTER CONSTRAINT mcp_connections_current_pin_id_mcp_pins_id_fk DEFERRABLE INITIALLY DEFERRED;
-
-ALTER TABLE ONLY public.prompt_bakes
-    ALTER CONSTRAINT prompt_bakes_content_blob_fk DEFERRABLE INITIALLY DEFERRED;
 
 ALTER TABLE ONLY public.threads
     ALTER CONSTRAINT threads_initial_prompt_bake_id_prompt_bakes_id_fk DEFERRABLE INITIALLY DEFERRED;

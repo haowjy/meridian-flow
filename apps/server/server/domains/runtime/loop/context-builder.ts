@@ -90,7 +90,7 @@ export function buildContext(input: BuildContextInput): {
 
   if (isThreadPromptFrozen(input.thread) && input.systemPrompt === undefined)
     throw new Error(`Prompt bake is required for frozen thread ${input.thread.id}`);
-  messages.push(system(input.systemPrompt ?? assembleComposedSystemPrompt({})));
+  messages.push(system(input.systemPrompt ?? assembleComposedSystemPrompt({}).staticSystemPrompt));
   if (input.dynamicPrompt) {
     messages.push({ role: "user", content: [text(input.dynamicPrompt)] });
   }

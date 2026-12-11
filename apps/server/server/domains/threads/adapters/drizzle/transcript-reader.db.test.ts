@@ -197,7 +197,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("uses the unsettled and epoch-boundary partial indexes", async () => {
       const bake = await repos.promptBakes.create({
         ownerThreadId: THREAD_ID,
-        composedSystemPrompt: "index plan bake",
+        staticSystemPrompt: "index plan bake",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],

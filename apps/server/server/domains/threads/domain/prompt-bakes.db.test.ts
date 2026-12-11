@@ -31,7 +31,7 @@ else {
 
     function content(prompt: string) {
       const parts = {
-        composedSystemPrompt: prompt,
+        staticSystemPrompt: prompt,
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -97,7 +97,7 @@ else {
 
     it("reuses identical current bytes while completing and journaling the boundary", async () => {
       const parts = {
-        composedSystemPrompt: "unchanged bytes",
+        staticSystemPrompt: "unchanged bytes",
         bakedSkillSlugs: ["voice"],
         bakedConnections: [],
         bakedTools: [{ type: "function", name: "write" }],

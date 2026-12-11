@@ -884,21 +884,34 @@
       },
       "isRLSEnabled": false
     },
-    "public.prompt_bake_contents": {
-      "name": "prompt_bake_contents",
+    "public.prompt_bakes": {
+      "name": "prompt_bakes",
       "schema": "",
       "columns": {
-        "account_id": {
-          "name": "account_id",
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_thread_id": {
+          "name": "owner_thread_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "hash": {
-          "name": "hash",
-          "type": "text",
+        "agent": {
+          "name": "agent",
+          "type": "jsonb",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "work_binding": {
+          "name": "work_binding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "static_system_prompt": {
           "name": "static_system_prompt",
@@ -906,9 +919,9 @@
           "primaryKey": false,
           "notNull": true
         },
-        "agent": {
-          "name": "agent",
-          "type": "jsonb",
+        "dynamic_system_prompt": {
+          "name": "dynamic_system_prompt",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },
@@ -936,85 +949,6 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "prompt_bake_contents_account_id_users_id_fk": {
-          "name": "prompt_bake_contents_account_id_users_id_fk",
-          "tableFrom": "prompt_bake_contents",
-          "tableTo": "users",
-          "columnsFrom": [
-            "account_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "prompt_bake_contents_account_id_hash_pk": {
-          "name": "prompt_bake_contents_account_id_hash_pk",
-          "columns": [
-            "account_id",
-            "hash"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.prompt_bakes": {
-      "name": "prompt_bakes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "owner_thread_id": {
-          "name": "owner_thread_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "account_id": {
-          "name": "account_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "content_blob_hash": {
-          "name": "content_blob_hash",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dynamic_system_prompt": {
-          "name": "dynamic_system_prompt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "work_binding": {
-          "name": "work_binding",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "content_hash": {
           "name": "content_hash",
@@ -1051,27 +985,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "prompt_bakes_account_blob_hash": {
-          "name": "prompt_bakes_account_blob_hash",
-          "columns": [
-            {
-              "expression": "account_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "content_blob_hash",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1086,21 +999,6 @@
             "id"
           ],
           "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "prompt_bakes_content_blob_fk": {
-          "name": "prompt_bakes_content_blob_fk",
-          "tableFrom": "prompt_bakes",
-          "tableTo": "prompt_bake_contents",
-          "columnsFrom": [
-            "account_id",
-            "content_blob_hash"
-          ],
-          "columnsTo": [
-            "account_id",
-            "hash"
-          ],
-          "onDelete": "no action",
           "onUpdate": "no action"
         }
       },
