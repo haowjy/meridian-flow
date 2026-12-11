@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type { OpenDocument } from "@/client/stores";
 
 export type PopoutNote = {
@@ -126,9 +134,12 @@ export type NotePopoutContextValue = {
   returnTo: string | null;
   notes: readonly PopoutNote[];
   activeId: string | null;
-  /** Collapsed into the chapter's status pill; opening a note shows it again. */
+  /** Collapsed into a status pill; opening a note shows it again. */
   minimized: boolean;
   setMinimized: (minimized: boolean) => void;
+  /** Status pills on screen that can hold the minimized notes; with none, the host shows its own. */
+  pillHosts: number;
+  registerPillHost: () => () => void;
   openNote: (note: PopoutNote) => void;
   selectNote: (documentId: string) => void;
   closeNote: (documentId: string) => void;
@@ -142,6 +153,12 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);
+  const [pillHosts, setPillHosts] = useState(0);
+
+  const registerPillHost = useCallback(() => {
+    setPillHosts((count) => count + 1);
+    return () => setPillHosts((count) => count - 1);
+  }, []);
 
   const openNote = useCallback((note: PopoutNote) => {
     if (note.from) setReturnTo(note.from);
@@ -195,12 +212,25 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
       activeId,
       minimized,
       setMinimized,
+      pillHosts,
+      registerPillHost,
       openNote,
       selectNote,
       closeNote,
       closeAll,
     }),
-    [returnTo, notes, activeId, minimized, openNote, selectNote, closeNote, closeAll],
+    [
+      returnTo,
+      notes,
+      activeId,
+      minimized,
+      pillHosts,
+      registerPillHost,
+      openNote,
+      selectNote,
+      closeNote,
+      closeAll,
+    ],
   );
 
   return <NotePopoutContext.Provider value={value}>{children}</NotePopoutContext.Provider>;
@@ -208,4 +238,10 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
 
 export function useOptionalNotePopout(): NotePopoutContextValue | null {
   return useContext(NotePopoutContext);
+}
+
+/** Marks a status pill on screen as the home for minimized notes while `active`. */
+export function useNotePillHost(active: boolean) {
+  const register = useOptionalNotePopout()?.registerPillHost;
+  useEffect(() => (active && register ? register() : undefined), [active, register]);
 }

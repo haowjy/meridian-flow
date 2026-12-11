@@ -1,10 +1,15 @@
 import { t } from "@lingui/core/macro";
 import { StickyNote } from "lucide-react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
-import { useOptionalNotePopout } from "./note-popout-context";
+import { useNotePillHost, useOptionalNotePopout } from "./note-popout-context";
 
-/** The minimized popout, shown inside a chapter's status pill; a click brings the popout back. */
-export function MinimizedNotes({ projectId }: { projectId: string }) {
+/** The minimized popout inside a document's status pill; a click brings the popout back. */
+export function MinimizedNotes({ projectId, active }: { projectId: string; active: boolean }) {
+  useNotePillHost(active);
+  return active ? <MinimizedNotesButton projectId={projectId} /> : null;
+}
+
+export function MinimizedNotesButton({ projectId }: { projectId: string }) {
   const popout = useOptionalNotePopout();
   const trees = useProjectTrees(projectId);
   if (!popout?.minimized || popout.notes.length === 0) return null;

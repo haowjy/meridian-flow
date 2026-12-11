@@ -80,6 +80,7 @@ export function ContextDocumentHost({
       active,
       editable,
       showToolbar: editable && presentation.toolbar,
+      showWordCount: presentation.wordCount,
       detached: document.kind === "new",
       localContentReady,
       schemaType: document.kind === "tracked" ? document.schemaType : "document",

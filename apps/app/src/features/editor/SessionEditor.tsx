@@ -70,6 +70,7 @@ import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
 import { SchemaNotices } from "./SchemaNotices";
 import { SyncStatus } from "./SyncStatus";
+import { statusPillClass } from "./status-pill";
 import { FileDropRuntime } from "./surfaces/files";
 import { ImageIngressRuntime } from "./surfaces/images";
 import { ProjectLinkRuntime } from "./surfaces/link";
@@ -82,6 +83,7 @@ import "./editor.css";
 export type EditorSurfaceOptions = {
   editable?: boolean;
   showToolbar?: boolean;
+  showWordCount?: boolean;
   active?: boolean;
   ariaLabel?: string;
   localContentReady?: boolean;
@@ -194,6 +196,7 @@ function ActiveSessionEditorView({
   const {
     editable = true,
     showToolbar = true,
+    showWordCount = true,
     active: hostActive = true,
     ariaLabel,
     held = false,
@@ -633,16 +636,21 @@ function ActiveSessionEditorView({
               />
             </div>
           ) : null}
-          <div className="absolute right-4 bottom-3 z-10 flex max-w-[calc(100%-2rem)] select-text items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise empty:hidden">
+          <div
+            className={cn(
+              statusPillClass,
+              "absolute right-4 bottom-3 z-10 max-w-[calc(100%-2rem)] select-text empty:hidden",
+            )}
+          >
             {projectId && documentInTrash ? (
               <InTrashStatus documentId={documentId} />
             ) : (
               <SyncStatus session={session} />
             )}
-            {editor && !isNote ? (
+            {editor && showWordCount ? (
               <>
                 <WordCount editor={editor} />
-                {projectId ? <MinimizedNotes projectId={projectId} /> : null}
+                {projectId ? <MinimizedNotes projectId={projectId} active={active} /> : null}
               </>
             ) : null}
           </div>

@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
+import { statusPillClass } from "@/features/editor/status-pill";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
@@ -49,6 +50,7 @@ import {
   TabCloseButton,
 } from "../shell/MainTabStrip";
 import { useDocumentPaint } from "../views";
+import { MinimizedNotesButton } from "./MinimizedNotes";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -148,7 +150,20 @@ export function NotePopoutHost({
   visibleDocumentId: string | null;
 }) {
   const popout = useOptionalNotePopout();
-  useRegisterNotePopout(popout?.openNote ?? null);
+  const windowMountRef = useRef<HTMLElement | null>(null);
+  const openNote = popout?.openNote;
+  // A note picked while the notes window is open lands there, so bring that window forward.
+  const openNoteAndRaise = useMemo(
+    () =>
+      openNote
+        ? (note: PopoutNote) => {
+            openNote(note);
+            windowMountRef.current?.ownerDocument.defaultView?.focus();
+          }
+        : null,
+    [openNote],
+  );
+  useRegisterNotePopout(openNoteAndRaise);
   const accountId = useAccountId();
   const trees = useProjectTrees(projectId);
   const describeDocument = useDescribeProjectDocument(projectId);
@@ -515,6 +530,7 @@ export function NotePopoutHost({
     activeTitle,
     () => setWindowed(false),
   );
+  windowMountRef.current = windowMount;
 
   const tabs = popout ? (
     <NotePopoutTabStrip
@@ -605,6 +621,11 @@ export function NotePopoutHost({
   // On the body so the writer can park it over either sidebar.
   const overlayPortal = createPortal(
     <div ref={containerRef} className="pointer-events-none fixed inset-0 z-40">
+      {open && !windowed && popout?.minimized && popout.pillHosts === 0 ? (
+        <div className={cn(statusPillClass, "pointer-events-auto absolute right-4 bottom-3")}>
+          <MinimizedNotesButton projectId={projectId} />
+        </div>
+      ) : null}
       {open && !windowed && !popout?.minimized && effectiveGeometry ? (
         <section
           ref={panelRef}
