@@ -17,9 +17,7 @@ export function createStandingHandler(deps: ToolWiringDeps) {
         if (connectionGrant) {
           if (!connectionGrant.call && !connectionGrant.describe) return null;
           if (!heldConnections?.length) return null;
-          return deps.connections.catalogue
-            ? deps.connections.catalogue(heldConnections)
-            : (await deps.connections.bake(thread)).catalogue;
+          return deps.connections.catalogue(heldConnections);
         }
         return (await deps.connections.bake(thread)).catalogue;
       })(),

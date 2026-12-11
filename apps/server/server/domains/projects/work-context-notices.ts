@@ -6,7 +6,7 @@ export interface WorkChangeOrigin {
 
 export interface WorkContextNotices {
   workChanged(workId: WorkId, origin?: WorkChangeOrigin): Promise<void>;
-  spaceChanged?(spaceId: ProjectId): Promise<void>;
+  spaceChanged(spaceId: ProjectId): Promise<void>;
   threadChanged(threadId: ThreadId): Promise<void>;
   materializeIdle(threadId: ThreadId): Promise<Exclude<WorkContextUpdateStatus, "not_required">>;
   sweepWorkNotices(): Promise<number>;

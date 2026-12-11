@@ -30,7 +30,7 @@ export interface ScriptLimitsPort {
 export interface ConnectionsPort {
   scriptLimits: ScriptLimitsPort;
   bake(thread: Thread): Promise<ConnectionBake>;
-  catalogue?(connections: readonly McpBakedConnection[]): Promise<string | null>;
+  catalogue(connections: readonly McpBakedConnection[]): Promise<string | null>;
   current(thread: Thread): Promise<McpBakedConnection[]>;
   saved(thread: Thread, baked: readonly McpBakedConnection[]): void;
   ownNameRefusal(connections: readonly McpBakedConnection[], name: string): Promise<string | null>;
