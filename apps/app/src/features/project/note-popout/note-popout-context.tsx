@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { OpenDocument } from "@/client/stores";
@@ -134,9 +135,15 @@ export type NotePopoutContextValue = {
   returnTo: string | null;
   notes: readonly PopoutNote[];
   activeId: string | null;
+  /** The last note opened from each page, by page document id; the page's pill names it. */
+  lastFromPage: Readonly<Record<string, PopoutNote>>;
   /** Collapsed into a status pill; opening a note shows it again. */
   minimized: boolean;
   setMinimized: (minimized: boolean) => void;
+  /** Un-minimizes the popout and brings its window forward when it has one. */
+  show: () => void;
+  /** The notes window, while the popout is detached into one; `show` and `openNote` focus it. */
+  registerWindow: (window: Window | null) => void;
   /** Status pills on screen that can hold the minimized notes; with none, the host shows its own. */
   pillHosts: number;
   registerPillHost: () => () => void;
@@ -154,32 +161,50 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [minimized, setMinimized] = useState(false);
   const [pillHosts, setPillHosts] = useState(0);
+  const [lastFromPage, setLastFromPage] = useState<Readonly<Record<string, PopoutNote>>>({});
+  const windowRef = useRef<Window | null>(null);
+
+  const registerWindow = useCallback((window: Window | null) => {
+    windowRef.current = window;
+  }, []);
+
+  const show = useCallback(() => {
+    setMinimized(false);
+    windowRef.current?.focus();
+  }, []);
 
   const registerPillHost = useCallback(() => {
     setPillHosts((count) => count + 1);
     return () => setPillHosts((count) => count - 1);
   }, []);
 
-  const openNote = useCallback((note: PopoutNote) => {
-    if (note.from) setReturnTo(note.from);
-    setMinimized(false);
-    setNotes((current) => {
-      const exists = current.some((item) => item.documentId === note.documentId);
-      if (exists) {
-        return current.map((item) =>
-          item.documentId === note.documentId
-            ? {
-                ...item,
-                title: item.title ?? note.title,
-                document: note.document ?? item.document,
-              }
-            : item,
-        );
+  const openNote = useCallback(
+    (note: PopoutNote) => {
+      const from = note.from;
+      if (from) {
+        setReturnTo(from);
+        setLastFromPage((current) => ({ ...current, [from]: note }));
       }
-      return [...current, note];
-    });
-    setActiveId(note.documentId);
-  }, []);
+      show();
+      setNotes((current) => {
+        const exists = current.some((item) => item.documentId === note.documentId);
+        if (exists) {
+          return current.map((item) =>
+            item.documentId === note.documentId
+              ? {
+                  ...item,
+                  title: item.title ?? note.title,
+                  document: note.document ?? item.document,
+                }
+              : item,
+          );
+        }
+        return [...current, note];
+      });
+      setActiveId(note.documentId);
+    },
+    [show],
+  );
 
   const selectNote = useCallback((documentId: string) => {
     setActiveId(documentId);
@@ -210,8 +235,11 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
       returnTo,
       notes,
       activeId,
+      lastFromPage,
       minimized,
       setMinimized,
+      show,
+      registerWindow,
       pillHosts,
       registerPillHost,
       openNote,
@@ -223,7 +251,10 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
       returnTo,
       notes,
       activeId,
+      lastFromPage,
       minimized,
+      show,
+      registerWindow,
       pillHosts,
       registerPillHost,
       openNote,
@@ -240,7 +271,7 @@ export function useOptionalNotePopout(): NotePopoutContextValue | null {
   return useContext(NotePopoutContext);
 }
 
-/** Marks a status pill on screen as the home for minimized notes while `active`. */
+/** Marks a status pill on screen as the one showing notes while `active`. */
 export function useNotePillHost(active: boolean) {
   const register = useOptionalNotePopout()?.registerPillHost;
   useEffect(() => (active && register ? register() : undefined), [active, register]);

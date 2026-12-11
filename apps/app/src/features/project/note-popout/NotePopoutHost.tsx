@@ -50,7 +50,7 @@ import {
   TabCloseButton,
 } from "../shell/MainTabStrip";
 import { useDocumentPaint } from "../views";
-import { MinimizedNotesButton } from "./MinimizedNotes";
+import { NotesPillButton } from "./NotesPill";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -150,20 +150,7 @@ export function NotePopoutHost({
   visibleDocumentId: string | null;
 }) {
   const popout = useOptionalNotePopout();
-  const windowMountRef = useRef<HTMLElement | null>(null);
-  const openNote = popout?.openNote;
-  // A note picked while the notes window is open lands there, so bring that window forward.
-  const openNoteAndRaise = useMemo(
-    () =>
-      openNote
-        ? (note: PopoutNote) => {
-            openNote(note);
-            windowMountRef.current?.ownerDocument.defaultView?.focus();
-          }
-        : null,
-    [openNote],
-  );
-  useRegisterNotePopout(openNoteAndRaise);
+  useRegisterNotePopout(popout?.openNote ?? null);
   const accountId = useAccountId();
   const trees = useProjectTrees(projectId);
   const describeDocument = useDescribeProjectDocument(projectId);
@@ -530,7 +517,12 @@ export function NotePopoutHost({
     activeTitle,
     () => setWindowed(false),
   );
-  windowMountRef.current = windowMount;
+  const registerWindow = popout?.registerWindow;
+  useEffect(() => {
+    if (!registerWindow) return;
+    registerWindow(windowMount?.ownerDocument.defaultView ?? null);
+    return () => registerWindow(null);
+  }, [registerWindow, windowMount]);
 
   const tabs = popout ? (
     <NotePopoutTabStrip
@@ -623,7 +615,7 @@ export function NotePopoutHost({
     <div ref={containerRef} className="pointer-events-none fixed inset-0 z-40">
       {open && !windowed && popout?.minimized && popout.pillHosts === 0 ? (
         <div className={cn(statusPillClass, "pointer-events-auto absolute right-4 bottom-3")}>
-          <MinimizedNotesButton projectId={projectId} />
+          <NotesPillButton projectId={projectId} pageId={null} />
         </div>
       ) : null}
       {open && !windowed && !popout?.minimized && effectiveGeometry ? (

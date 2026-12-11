@@ -39,7 +39,7 @@ import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
-import { MinimizedNotes } from "@/features/project/note-popout/MinimizedNotes";
+import { NotesPill } from "@/features/project/note-popout/NotesPill";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -650,7 +650,9 @@ function ActiveSessionEditorView({
             {editor && showWordCount ? (
               <>
                 <WordCount editor={editor} />
-                {projectId ? <MinimizedNotes projectId={projectId} active={active} /> : null}
+                {projectId ? (
+                  <NotesPill projectId={projectId} pageId={documentId} active={active} />
+                ) : null}
               </>
             ) : null}
           </div>

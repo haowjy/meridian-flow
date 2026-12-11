@@ -95,11 +95,13 @@ the writer to a file that doesn't exist in Live. On desktop, notes opened from
 panes open in the floating popout (not as tabs, and outside the editor margin),
 while left-sidebar clicks, Cmd/Ctrl-click background tabs, "Open in editor",
 and draft review targets use the panes (see
-[pane state machine](../../project/.context/pane-state-machine.md)). Minimized
-notes collapse into the status pill (`MinimizedNotes`) of whichever document is
-on screen in main or the side, note or chapter. With no pill on screen, the
-popout host shows one of its own: minimizing must never make notes disappear.
-Only the popout itself drops the word count (`DocumentPresentation.wordCount`).
+[pane state machine](../../project/.context/pane-state-machine.md)). Every page's
+status pill has a notes half (`NotesPill`), set apart by a divider: it names the
+last note opened from that page (or "Notes" while the popout holds others) and
+brings the popout forward on it, minimized, behind or detached alike. With no
+pill on screen, the popout host shows one of its own: minimizing must never make
+notes disappear. Only the popout itself drops the word count
+(`DocumentPresentation.wordCount`), so a note never shows a pill inside it.
 
 ## Review and paint continuity
 

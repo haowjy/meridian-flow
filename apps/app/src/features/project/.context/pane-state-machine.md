@@ -37,7 +37,7 @@ Update the rules and diagrams with placement code.
   (two lanes); the band draws the mode's lane.
 - **note popout**: one floating desktop overlay per project for `.context/` notes (`place="popout"`),
   portaled to `document.body` so it can be dragged over either sidebar and resized, minimized into
-  the visible document's status pill (or a pill of its own when none is on screen), or detached into a bare window (Document Picture-in-Picture
+  the visible document's status pill, whose notes half names the page's last opened note (or a pill of its own when none is on screen), or detached into a bare window (Document Picture-in-Picture
   with popup fallback). Notes stay out of the editor margin and open in the popout instead of as
   tabs, unless the caller asks for `to: "main"` (sidebar), `background` (Cmd-click), `to: "editor"`
   ("Open in editor" from the popout), or a review target (an open carrying `draft.review`, such as

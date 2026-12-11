@@ -48,6 +48,7 @@ export function EditorView(props: EditorViewProps) {
               surfaceOptions={{
                 editable: props.editable,
                 showToolbar: props.showToolbar,
+                showWordCount: props.showWordCount,
                 active: props.active,
                 ariaLabel: props.ariaLabel,
                 localContentReady: props.localContentReady,
