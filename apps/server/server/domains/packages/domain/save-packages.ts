@@ -112,7 +112,7 @@ function isTextOnlyPackage(
   saved: CompiledPackage | undefined,
 ): boolean {
   return (
-    pkg !== undefined &&
+    pkg?.importRecord !== undefined &&
     saved === undefined &&
     !Object.hasOwn(pkg.files, MANIFEST_PATH) &&
     !Object.hasOwn(pkg.problems, MANIFEST_PATH) &&

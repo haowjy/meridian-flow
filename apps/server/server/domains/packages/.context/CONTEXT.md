@@ -34,7 +34,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
 - Only Save publishes. Preserve the last good file on an error, including
   its skill support directory. A rejected manifest uses the last good one
   (or the default for a level root); an import with Agents or skills and no
-  usable manifest can't publish yet, while an unsaved folder with no
+  usable manifest can't publish yet, while a never-saved import with no
   `mars.toml`, Agents or skills is treated as plain text (no manifest error
   or unsaved changes). Warn about names against the whole resulting saved
   catalog, after the packages settle. Files queries compare raw edits with
