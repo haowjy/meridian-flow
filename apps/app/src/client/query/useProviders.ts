@@ -9,6 +9,7 @@ import {
   checkProviderApiKey,
   listProviders,
   removeProviderApiKey,
+  restoreProviderApiKey,
   saveProviderApiKey,
   setProviderRouting,
 } from "@/client/api/providers-api";
@@ -49,6 +50,7 @@ export function useProviders() {
     queryKey: providersQueryKey(accountId),
     queryFn: ({ signal }) => listProviders(AbortSignal.any([accountSignal, signal])),
     staleTime: 60_000,
+    refetchOnMount: "always",
     refetchInterval: (query) =>
       query.state.data?.some((item) => item.apiKey?.status === "unchecked") ? 1_000 : false,
   });
@@ -84,7 +86,19 @@ export function useCheckProviderApiKey(provider: AiProviderId = "anthropic") {
 }
 
 export function useRemoveProviderApiKey(provider: AiProviderId = "anthropic") {
-  return useProviderMutation<void>(() => removeProviderApiKey(provider));
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  return useMutation({
+    mutationFn: () => removeProviderApiKey(provider),
+    onSuccess: (result) => {
+      upsertProvider(queryClient, accountId, result.provider);
+      invalidateProviderDependents(queryClient, accountId);
+    },
+  });
+}
+
+export function useRestoreProviderApiKey(provider: AiProviderId = "anthropic") {
+  return useProviderMutation((undoToken: string) => restoreProviderApiKey(provider, { undoToken }));
 }
 
 export function useSetProviderRouting(provider: AiProviderId = "anthropic") {

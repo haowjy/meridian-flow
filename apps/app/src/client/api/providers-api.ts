@@ -5,6 +5,8 @@ import type {
   ProvidersListResponse,
   PutProviderApiKeyRequest,
   PutProviderRoutingRequest,
+  RemoveProviderApiKeyResponse,
+  RestoreProviderApiKeyRequest,
 } from "@meridian/contracts/providers";
 import { deleteJson, getJson, postJson, putJson } from "./http-client";
 
@@ -28,8 +30,19 @@ export async function checkProviderApiKey(provider: AiProviderId): Promise<Provi
     .provider;
 }
 
-export async function removeProviderApiKey(provider: AiProviderId): Promise<ProviderAccountView> {
-  return (await deleteJson<ProviderAccountResponse>(`${providerPath(provider)}/api-key`)).provider;
+export async function removeProviderApiKey(
+  provider: AiProviderId,
+): Promise<RemoveProviderApiKeyResponse> {
+  return deleteJson<RemoveProviderApiKeyResponse>(`${providerPath(provider)}/api-key`);
+}
+
+export async function restoreProviderApiKey(
+  provider: AiProviderId,
+  body: RestoreProviderApiKeyRequest,
+): Promise<ProviderAccountView> {
+  return (
+    await postJson<ProviderAccountResponse>(`${providerPath(provider)}/api-key/restore`, body)
+  ).provider;
 }
 
 export async function setProviderRouting(

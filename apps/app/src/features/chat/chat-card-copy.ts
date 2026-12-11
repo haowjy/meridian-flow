@@ -14,6 +14,8 @@ export function chatCardText(card: ChatCard): string {
       return t`Your Anthropic API key wasn't accepted.`;
     case "byo-limit-reached":
       return t`Your Anthropic limit was reached.`;
+    case "byo-credits-exhausted":
+      return t`Your Anthropic account is out of credit.`;
     case "byo-unavailable":
       return t`Your own Anthropic connection isn't available here.`;
     case "compaction-failed":

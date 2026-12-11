@@ -14,9 +14,24 @@ export function isSwapBannerVisible(preview: ThreadSwapPreview | null): boolean 
   return preview.cacheState === "cold" && preview.estimatedExtraInputCredits !== null;
 }
 
-function bannerMessage(preview: ThreadSwapPreview): string | null {
+function bannerMessage(preview: ThreadSwapPreview, isRoutingOnly: boolean): string | null {
   if (!isSwapBannerVisible(preview)) return null;
   const credits = preview.estimatedExtraInputCredits;
+  if (isRoutingOnly) {
+    if (preview.contextDegradation === "history_converted") {
+      return credits !== null
+        ? t`Billing changed (about ${credits} extra credits): AI rereads a shortened copy.`
+        : t`Billing changed: AI rereads a shortened copy.`;
+    }
+    if (preview.contextDegradation === "reasoning_dropped") {
+      return credits !== null
+        ? t`Billing changed (about ${credits} extra credits): rereads chat without earlier thinking.`
+        : t`Billing changed: rereads chat without earlier thinking.`;
+    }
+    return credits !== null
+      ? t`Billing changed (about ${credits} extra credits): AI has to reread this chat.`
+      : t`Billing changed: AI has to reread this chat.`;
+  }
   if (preview.contextDegradation === "history_converted") {
     return credits !== null
       ? t`About ${credits} extra credits: AI rereads a shortened copy.`
@@ -62,8 +77,6 @@ export function AdaptiveSwapBanner({
   onStartNewChat?: () => void;
 }) {
   if (!preview) return null;
-  const message = bannerMessage(preview);
-  if (!message) return null;
 
   const prev = preview.previousWarmSetup;
   const isRoutingOnly =
@@ -71,6 +84,8 @@ export function AdaptiveSwapBanner({
     prev.agentSlug === currentAgentSlug &&
     prev.modelId === currentModelId &&
     (currentEffort === undefined || prev.effort === currentEffort);
+  const message = bannerMessage(preview, isRoutingOnly);
+  if (!message) return null;
   const showRevert = Boolean(prev && onRevert && !isRoutingOnly);
   const showOpenAiAccounts = Boolean(isRoutingOnly && onOpenAiAccounts);
   const hasPrimaryAction = showRevert || showOpenAiAccounts;

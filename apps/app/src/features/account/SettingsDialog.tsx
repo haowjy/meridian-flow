@@ -54,7 +54,6 @@ import { UI_THEMES, type UiTheme } from "@/lib/ui-theme";
 import { cn } from "@/lib/utils";
 import { PhoneSettingsContent, type PhoneSettingsSectionItem } from "./PhoneSettings";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections";
-import { useScrollActiveIntoView } from "./useScrollActiveIntoView";
 
 export function useSettingsNavigation() {
   const navigate = useNavigate();
@@ -205,7 +204,7 @@ function SectionGroup({ label, children }: { label: ReactNode; children: ReactNo
   return (
     <div className="flex flex-col gap-1">
       <UiSectionLabel className="hidden px-2 @[40rem]/settings:block">{label}</UiSectionLabel>
-      <div className="-mx-1 flex gap-1 overflow-x-auto px-1 py-1 @[40rem]/settings:mx-0 @[40rem]/settings:flex-col @[40rem]/settings:overflow-visible @[40rem]/settings:p-0">
+      <div className="flex flex-wrap gap-1 py-1 @[40rem]/settings:flex-col @[40rem]/settings:flex-nowrap @[40rem]/settings:p-0">
         {children}
       </div>
     </div>
@@ -223,15 +222,13 @@ function SectionLink({
 }) {
   const Icon = SECTION_ICONS[section];
   const isActive = section === active;
-  const ref = useScrollActiveIntoView(isActive);
   return (
     <button
-      ref={ref}
       type="button"
       onClick={() => onSelect(section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex shrink-0 scroll-mx-2 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
         isActive
           ? "bg-ink-fill-strong font-medium text-foreground"
           : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",

@@ -33,7 +33,7 @@ import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useBillingBalance } from "@/client/query/useBilling";
 import { useLineage } from "@/client/query/useLineageTitle";
-import { useSetProviderRouting } from "@/client/query/useProviders";
+import { useAnthropicProvider, useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -481,8 +481,11 @@ export function ChatView({
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
   const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
   const billingBalance = useBillingBalance();
+  const anthropicProvider = useAnthropicProvider();
   const setProviderRouting = useSetProviderRouting("anthropic");
   const canSwitchToFlowCredits = billingBalance.data?.canStartTurn ?? false;
+  const hasPausedAnthropicKey =
+    anthropicProvider.account?.apiKey !== null && anthropicProvider.account?.route === "flow";
   const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
     setProviderRouting.mutate("flow", {
       onSuccess: () => retryReplyCard(turnId),
@@ -490,6 +493,17 @@ export function ChatView({
         notifyFailure({
           key: "byo-switch-flow",
           title: t`Couldn't switch to Flow credits`,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
+  });
+  const useAnthropicApiKeyCard = useCommittedEvent(() => {
+    setProviderRouting.mutate("api_key", {
+      onError: (error) => {
+        notifyFailure({
+          key: "byo-switch-api-key",
+          title: t`Couldn't switch to your Anthropic API key`,
           detail: error instanceof Error ? error.message : String(error),
         });
       },
@@ -508,6 +522,8 @@ export function ChatView({
       byo: {
         openAiAccounts: openAiAccountsCard,
         switchToFlowCredits: switchToFlowCreditsCard,
+        useAnthropicApiKey: useAnthropicApiKeyCard,
+        hasPausedAnthropicKey,
         canSwitchToFlowCredits,
         switchingToFlowCredits: setProviderRouting.isPending,
       },
@@ -517,6 +533,7 @@ export function ChatView({
       canSwitchToFlowCredits,
       dismissHandBackCard,
       dismissSendNowCard,
+      hasPausedAnthropicKey,
       openAiAccountsCard,
       retryBriefStopCard,
       retryCompactionCard,
@@ -528,6 +545,7 @@ export function ChatView({
       setProviderRouting.isPending,
       stopControlCard,
       switchToFlowCreditsCard,
+      useAnthropicApiKeyCard,
     ],
   );
 

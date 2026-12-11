@@ -116,7 +116,7 @@ function ByoUsageRow({ entry, modelLabel }: { entry: BillingByoUsageEntry; model
           {formatListPriceUsd(entry.estimatedListPriceUsd)}
         </p>
         <p className="text-xs text-muted-foreground">
-          <Trans>$0 Flow credits</Trans>
+          <Trans>0 Flow credits</Trans>
         </p>
       </div>
     </div>
