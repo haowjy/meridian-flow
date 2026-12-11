@@ -2,11 +2,15 @@ import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { HandBackResult } from "@meridian/contracts/threads";
 import { UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
-import { createSentinel, messageMarkdownCodec, type Sentinel } from "./codec";
+import {
+  COMPOSER_MARKS,
+  createSentinel,
+  isPlainParagraph,
+  messageMarkdownCodec,
+  type Sentinel,
+} from "./codec";
 import { referenceNode } from "./occurrences";
 import type { MessageDoc, MessageInlineNode, MessageMark } from "./types";
-
-const COMPOSER_MARKS = new Set(["strong", "em", "code", "strike", "link"]);
 
 type InlinePlaceholder = {
   node: MessageInlineNode;
@@ -124,12 +128,6 @@ function normalizeCodeBlock(
     ...(node.attrs ? { attrs: node.attrs } : {}),
     ...(text ? { content: [{ type: "text", text }] } : {}),
   };
-}
-
-function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (node?.type !== "paragraph") return false;
-  if (node.attrs?.level != null) return false;
-  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
 }
 
 function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {

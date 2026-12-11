@@ -202,6 +202,7 @@ export function parseRecognizedBlockAst(
 }
 
 export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): MdastInline[] {
+  const isHeading = node.type.name === "paragraph" && node.attrs.level !== null;
   const tokens: InlineToken[] = [];
   node.forEach((child) => {
     switch (child.type.name) {
@@ -209,7 +210,12 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
         tokens.push({ type: "text", value: child.text ?? "", marks: child.marks });
         break;
       case "hard_break":
-        tokens.push({ type: "break", marks: child.marks });
+        if (isHeading) {
+          ensureBlockCodecRegistered("hard_break", ctx);
+          tokens.push({ type: "html", value: HARD_BREAK_TAG, marks: child.marks });
+        } else {
+          tokens.push({ type: "break", marks: child.marks });
+        }
         break;
       case "image": {
         ensureBlockCodecRegistered("image", ctx);
@@ -560,6 +566,43 @@ type InlineToken =
   | (MdastLink & { marks: readonly Mark[] })
   | { type: "html"; value: string; marks: readonly Mark[] };
 
+const EDGE_TRIM_MARKS = new Set(["strong", "em", "strike"]);
+
+function trimEdgeWhitespace(group: InlineToken[]): {
+  leading: InlineToken[];
+  core: InlineToken[];
+  trailing: InlineToken[];
+} {
+  const core = [...group];
+  const leading: InlineToken[] = [];
+  while (core.length > 0 && core[0].type === "text") {
+    const match = core[0].value.match(/^[ \t]+/);
+    if (!match) break;
+    if (match[0].length === core[0].value.length) {
+      leading.push(core.shift() as InlineToken);
+    } else {
+      leading.push({ ...core[0], value: match[0] });
+      core[0] = { ...core[0], value: core[0].value.slice(match[0].length) };
+      break;
+    }
+  }
+  const trailing: InlineToken[] = [];
+  while (core.length > 0) {
+    const last = core[core.length - 1];
+    if (last.type !== "text") break;
+    const match = last.value.match(/[ \t]+$/);
+    if (!match) break;
+    if (match[0].length === last.value.length) {
+      trailing.unshift(core.pop() as InlineToken);
+    } else {
+      trailing.unshift({ ...last, value: match[0] });
+      core[core.length - 1] = { ...last, value: last.value.slice(0, -match[0].length) };
+      break;
+    }
+  }
+  return { leading, core, trailing };
+}
+
 function inlineTokensToMdast(tokens: readonly InlineToken[], ctx: SerializeContext): MdastInline[] {
   const out: MdastInline[] = [];
   const { markMap } = getRuntime(ctx);
@@ -589,7 +632,14 @@ function inlineTokensToMdast(tokens: readonly InlineToken[], ctx: SerializeConte
       index++;
     }
 
-    out.push(...serialize(inlineTokensToMdast(group, ctx), mark.attrs, ctx));
+    if (EDGE_TRIM_MARKS.has(mark.type.name)) {
+      const { leading, core, trailing } = trimEdgeWhitespace(group);
+      if (leading.length > 0) out.push(...inlineTokensToMdast(leading, ctx));
+      if (core.length > 0) out.push(...serialize(inlineTokensToMdast(core, ctx), mark.attrs, ctx));
+      if (trailing.length > 0) out.push(...inlineTokensToMdast(trailing, ctx));
+    } else {
+      out.push(...serialize(inlineTokensToMdast(group, ctx), mark.attrs, ctx));
+    }
   }
 
   return out;

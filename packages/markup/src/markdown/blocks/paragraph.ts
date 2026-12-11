@@ -10,6 +10,7 @@ import {
 } from "../../helpers.js";
 import type { BlockCodec } from "../../types.js";
 import { markQuoteLead } from "../export-text.js";
+import { markListLead } from "../minimal-text.js";
 
 export const paragraphCodec: BlockCodec<MdastParagraph | MdastHeading> = {
   name: "paragraph",
@@ -29,6 +30,13 @@ export const paragraphCodec: BlockCodec<MdastParagraph | MdastHeading> = {
     if (isSentinelParagraph(paragraph))
       paragraph.children = [{ type: "text", value: EMPTY_PARAGRAPH_SENTINEL }];
     if (ctx.leadsQuote) markQuoteLead(paragraph.children[0]);
+    if (
+      typeof node.attrs.path === "string" &&
+      node.attrs.path.length > 0 &&
+      !node.attrs.path.endsWith(">")
+    ) {
+      markListLead(paragraph);
+    }
     return stringifyBlock(ctx, paragraph);
   },
 

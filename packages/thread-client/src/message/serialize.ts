@@ -5,11 +5,15 @@ import type {
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
 import { type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
-import { createSentinel, messageDocumentSchema, messageMarkdownCodec } from "./codec";
+import {
+  COMPOSER_MARKS,
+  createSentinel,
+  isPlainParagraph,
+  messageDocumentSchema,
+  messageMarkdownCodec,
+} from "./codec";
 import { parseReferenceNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
-
-const COMPOSER_MARKS = new Set(["strong", "em", "code", "strike", "link"]);
 
 function longestBacktickRun(value: string): number {
   let max = 0;
@@ -38,41 +42,13 @@ function hasAuthoredContent(node: MessageDoc): boolean {
   return (node.content ?? []).some(hasAuthoredContent);
 }
 
-function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (!node || node.type !== "paragraph") return false;
-  if (node.attrs?.level != null) return false;
-  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
-}
-
-function nestingAttrs(attrs: Record<string, unknown> | undefined) {
-  if (!attrs) return {};
-  return {
-    path: typeof attrs.path === "string" ? attrs.path : null,
-    kind: typeof attrs.kind === "string" ? attrs.kind : null,
-    marker: typeof attrs.marker === "string" ? attrs.marker : null,
-    start: typeof attrs.start === "number" ? attrs.start : null,
-    loose: typeof attrs.loose === "boolean" ? attrs.loose : null,
-  };
-}
-
-function cellAttrs(attrs: Record<string, unknown> | undefined) {
-  if (!attrs) return {};
-  return {
-    alignment: typeof attrs.alignment === "string" ? attrs.alignment : null,
-    colspan: typeof attrs.colspan === "number" ? attrs.colspan : 1,
-    rowspan: typeof attrs.rowspan === "number" ? attrs.rowspan : 1,
-    colwidth: Array.isArray(attrs.colwidth) ? attrs.colwidth : null,
-  };
-}
-
-function toPmMarks(
-  schema: ReturnType<typeof messageDocumentSchema>,
+function normalizeMarks(
   marks: readonly MessageMark[] | undefined,
   options: { allowLink?: boolean } = {},
-) {
+): MessageMark[] | undefined {
   if (!marks?.length) return undefined;
   const allowLink = options.allowLink ?? true;
-  const out = [];
+  const out: MessageMark[] = [];
   for (const mark of marks) {
     if (!COMPOSER_MARKS.has(mark.type)) continue;
     if (mark.type === "link") {
@@ -80,12 +56,10 @@ function toPmMarks(
       const href = mark.attrs?.href;
       if (typeof href !== "string" || href.length === 0) continue;
       const title = typeof mark.attrs?.title === "string" ? mark.attrs.title : null;
-      const markType = schema.marks.link;
-      if (markType) out.push(markType.create({ href, title }));
+      out.push({ type: "link", attrs: { href, title } });
       continue;
     }
-    const markType = schema.marks[mark.type];
-    if (markType) out.push(markType.create());
+    out.push({ type: mark.type });
   }
   return out.length > 0 ? out : undefined;
 }
@@ -113,19 +87,28 @@ export function serializeMessageDoc(
     else blocks.push({ type: "text", text: value });
   };
 
-  const convertInlines = (nodes: readonly MessageDoc[]): PMNode[] => {
-    const out: PMNode[] = [];
+  const prepareInlines = (nodes: readonly MessageDoc[], inHeading: boolean): MessageDoc[] => {
+    const out: MessageDoc[] = [];
     for (const node of nodes) {
       if (node.type === "text") {
         if (typeof node.text === "string" && node.text.length > 0) {
-          out.push(schema.text(node.text, toPmMarks(schema, node.marks)));
+          const marks = normalizeMarks(node.marks);
+          out.push(
+            marks ? { type: "text", text: node.text, marks } : { type: "text", text: node.text },
+          );
         }
         continue;
       }
       if (node.type === "hard_break") {
-        // Chat messages treat Shift+Enter as a plain newline rather than a Markdown `\` break,
-        // so passing `\n` in text lets the codec escape line-start syntax and trailing `\`.
-        out.push(schema.text("\n", toPmMarks(schema, node.marks)));
+        const marks = normalizeMarks(node.marks);
+        // Inside a heading, keep `hard_break` so the codec emits `<br/>` inside an ATX heading
+        // rather than a setext underline. In paragraphs, `\n` lets the codec escape line-start
+        // syntax and trailing `\` without emitting `\` hard breaks.
+        if (inHeading) {
+          out.push(marks ? { type: "hard_break", marks } : { type: "hard_break" });
+        } else {
+          out.push(marks ? { type: "text", text: "\n", marks } : { type: "text", text: "\n" });
+        }
         continue;
       }
       if (node.type === "composerSkill") {
@@ -142,8 +125,13 @@ export function serializeMessageDoc(
           });
           const id = occurrences.length;
           occurrences.push(occurrence);
-          // Leading `/` lets the codec escape a preceding `\` as `\\`, matching `/slug` on the wire.
-          out.push(schema.text(`/${sentinel.format(id)}`, toPmMarks(schema, node.marks)));
+          const marks = normalizeMarks(node.marks);
+          const placeholder = sentinel.formatSkill(id);
+          out.push(
+            marks
+              ? { type: "text", text: placeholder, marks }
+              : { type: "text", text: placeholder },
+          );
         }
         continue;
       }
@@ -163,83 +151,67 @@ export function serializeMessageDoc(
             references.set(key, { kind: "document", documentId: value.documentId, uri: value.uri });
           }
         }
-        const marks = toPmMarks(schema, node.marks, { allowLink: false });
-        if (marks?.some((mark) => mark.type.name === "code")) {
-          const backticks = "`".repeat(longestBacktickRun(occurrence.text));
-          out.push(schema.text(`\uE000${sentinel.tag}:${id}${backticks}\uE001`, marks));
+        const marks = normalizeMarks(node.marks, { allowLink: false });
+        if (marks?.some((mark) => mark.type === "code")) {
+          out.push({
+            type: "text",
+            text: sentinel.formatCodePill(id, longestBacktickRun(occurrence.text)),
+            marks,
+          });
         } else {
           const token = sentinel.format(id);
           // Using a `reference` node lets the codec see `[...](...)` boundaries and escape
           // adjacent `\`, `!`, `*`, `_`, `[` the same way it does around document links.
-          out.push(
-            schema.node(
-              "reference",
-              { href: token, ref: null, title: null, label: token },
-              undefined,
-              marks,
-            ),
-          );
+          out.push({
+            type: "reference",
+            attrs: { href: token, ref: null, title: null, label: token },
+            ...(marks ? { marks } : {}),
+          });
         }
         continue;
       }
-      if (node.content?.length) out.push(...convertInlines(node.content));
+      if (node.content?.length) out.push(...prepareInlines(node.content, inHeading));
     }
     return out;
   };
 
-  const convertBlock = (node: MessageDoc): PMNode | null => {
+  const prepareBlock = (node: MessageDoc): PMNode | null => {
     if (node.type === "horizontal_rule") {
-      return schema.node("horizontal_rule", nestingAttrs(node.attrs));
+      return schema.nodeFromJSON({
+        type: "horizontal_rule",
+        ...(node.attrs ? { attrs: node.attrs } : {}),
+      });
     }
     if (node.type === "code_block") {
       const body = (node.content ?? []).map((child) => child.text ?? "").join("");
       if (!body) return null;
       const language = typeof node.attrs?.language === "string" ? node.attrs.language : null;
-      return schema.node("code_block", { ...nestingAttrs(node.attrs), language }, [
-        schema.text(body),
-      ]);
+      return schema.nodeFromJSON({
+        type: "code_block",
+        attrs: { ...node.attrs, language },
+        content: [{ type: "text", text: body }],
+      });
     }
     if (node.type === "paragraph") {
       const rawLevel = typeof node.attrs?.level === "number" ? node.attrs.level : null;
       const level = rawLevel !== null ? Math.max(1, Math.min(6, Math.round(rawLevel))) : null;
-      const inlines = convertInlines(node.content ?? []);
-      if (level !== null && inlines.length === 0) return null;
-      return schema.node(
-        "paragraph",
-        { ...nestingAttrs(node.attrs), level },
-        inlines.length > 0 ? inlines : undefined,
-      );
+      const content = prepareInlines(node.content ?? [], level !== null);
+      if (level !== null && content.length === 0) return null;
+      return schema.nodeFromJSON({
+        type: "paragraph",
+        attrs: { ...node.attrs, level },
+        ...(content.length > 0 ? { content } : {}),
+      });
     }
-    if (node.type === "table") {
-      const rows = (node.content ?? [])
-        .filter((row) => row.type === "table_row")
-        .map((row) => {
-          const cells = (row.content ?? [])
-            .filter((cell) => cell.type === "table_header" || cell.type === "table_cell")
-            .map((cell) => {
-              const cellBlocks = (cell.content ?? [])
-                .map(convertBlock)
-                .filter((block): block is PMNode => block !== null);
-              return schema.node(
-                cell.type as "table_header" | "table_cell",
-                cellAttrs(cell.attrs),
-                cellBlocks.length > 0 ? cellBlocks : [schema.node("paragraph")],
-              );
-            });
-          return cells.length > 0 ? schema.node("table_row", undefined, cells) : null;
-        })
-        .filter((row): row is PMNode => row !== null);
-      return rows.length > 0 ? schema.node("table", nestingAttrs(node.attrs), rows) : null;
-    }
-    const inlines = convertInlines([node]);
-    return inlines.length > 0 ? schema.node("paragraph", undefined, inlines) : null;
+    const content = prepareInlines([node], false);
+    return content.length > 0 ? schema.nodeFromJSON({ type: "paragraph", content }) : null;
   };
 
   const keptRawChildren: MessageDoc[] = [];
   const pmBlocks: PMNode[] = [];
   for (const child of doc.content ?? []) {
     if (!isPlainParagraph(child) && !hasAuthoredContent(child)) continue;
-    const converted = convertBlock(child);
+    const converted = prepareBlock(child);
     if (!converted) continue;
     keptRawChildren.push(child);
     pmBlocks.push(converted);
@@ -260,12 +232,8 @@ export function serializeMessageDoc(
     rawMarkdown += entry.body;
   });
 
-  const occurrenceRe = new RegExp(
-    `\\[\uE000${sentinel.tag}:(\\d+)\uE001\\]\\(\uE000${sentinel.tag}:\\1\uE001\\)|\\/\uE000${sentinel.tag}:(\\d+)\uE001|\uE000${sentinel.tag}:(\\d+)\`*\uE001`,
-    "g",
-  );
   let cursor = 0;
-  for (const match of rawMarkdown.matchAll(occurrenceRe)) {
+  for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
     const index = match.index;
     if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
     const id = Number(match[1] ?? match[2] ?? match[3]);
