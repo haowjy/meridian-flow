@@ -1,4 +1,3 @@
-import type { ThreadId } from "@meridian/contracts";
 import { handoffThreadRequestSchema, serializeTransport } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import {
@@ -45,9 +44,6 @@ export default defineEventHandler(async (event) => {
         overrides: body.overrides,
       },
     );
-    if (result.created) {
-      await app.publishChatRow(result.thread.id as ThreadId);
-    }
     event.res.status = result.created ? 201 : 200;
     return serializeTransport(result.thread);
   } catch (error) {
