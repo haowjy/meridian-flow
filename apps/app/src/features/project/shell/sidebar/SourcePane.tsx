@@ -35,7 +35,9 @@ export function SourcePane({
       <div {...drop?.dropProps} className="flex min-h-0 flex-1 flex-col outline-none">
         {search ? <div className="shrink-0 px-2 pb-1">{search}</div> : null}
         <ListSectionHeader level={2} label={label} title={title} actions={actions} />
-        {beforeList ? <div className="shrink-0">{beforeList}</div> : null}
+        {beforeList ? (
+          <div className="max-h-[45%] shrink-0 overflow-y-auto">{beforeList}</div>
+        ) : null}
         <SidebarScroll>{children}</SidebarScroll>
         {footer ? <div className="shrink-0">{footer}</div> : null}
       </div>
