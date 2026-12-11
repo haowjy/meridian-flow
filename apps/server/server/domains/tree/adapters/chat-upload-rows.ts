@@ -2,7 +2,7 @@ import type { DocumentId, UserId } from "@meridian/contracts";
 import { type Filetype, sourceAddress } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { documents, projects, threads, uploadIntakes } from "@meridian/database/schema";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 
@@ -59,6 +59,7 @@ export async function loadChatUploadRows(
         isNotNull(uploadIntakes.ownerThreadId),
         isNotNull(uploadIntakes.finalPath),
         isNotNull(uploadIntakes.fileType),
+        or(isNull(threads.id), eq(threads.createdByUserId, uploadIntakes.actorUserId)),
         "ids" in selection
           ? inArray(uploadIntakes.documentId, ids as DocumentId[])
           : and(
