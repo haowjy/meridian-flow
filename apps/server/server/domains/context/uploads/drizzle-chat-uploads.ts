@@ -6,7 +6,7 @@ export interface ChatUploads {
   byDocumentId(
     documentId: string,
   ): Promise<Awaited<ReturnType<typeof loadChatUploadRows>>[number] | null>;
-  list(projectId: string, chatId: string): Promise<ChatUploadsResult>;
+  list(projectId: string, chatId: string, viewerUserId: string): Promise<ChatUploadsResult>;
 }
 
 export function createDrizzleChatUploads(db: Database): ChatUploads {
@@ -15,11 +15,17 @@ export function createDrizzleChatUploads(db: Database): ChatUploads {
       const [row] = await loadChatUploadRows(db, { ids: [documentId] });
       return row && !row.hidden && !row.contentPurgedAt && !row.projectDeletedAt ? row : null;
     },
-    async list(projectId, chatId) {
+    async list(projectId, chatId, viewerUserId) {
       const rows = await loadChatUploadRows(db, { projectId, chatId });
       return {
         uploads: rows
-          .filter((row) => !row.hidden && !row.contentPurgedAt)
+          .filter(
+            (row) =>
+              !row.hidden &&
+              !row.contentPurgedAt &&
+              !row.projectDeletedAt &&
+              (row.visibility === "space" || row.createdByUserId === viewerUserId),
+          )
           .map((row) => ({
             documentId: row.documentId,
             attachedAt: row.attachedAt.toISOString(),

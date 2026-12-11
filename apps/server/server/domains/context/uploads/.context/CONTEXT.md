@@ -20,9 +20,11 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   fence: even a few megabytes can make the editor unusable, and the byte cap does not
   bound the cost of binding each line.
 - The intake ID binds the actor, owner, filename and size. New-chat attachments may reserve
-  against a chat ID before its row exists; the owner is the primary chat, not a subagent.
-  A retained deleted chat can receive an upload hidden until Restore. Attachments are
-  flat, read-only, and never enter the tree or Trash.
+  and finalize against a chat ID before its row exists; until that thread exists, the upload
+  is private to `actor_user_id` with no chat ref, publishes its uploads hint to that user, and
+  is swept (intake row, document content and objects) if the chat is still absent after 24h.
+  The owner is the primary chat, not a subagent. A retained deleted chat can receive an upload
+  hidden until Restore. Attachments are flat, read-only, and never enter the tree or Trash.
 - A source upload has no chat owner. The browser can put its stable document ID in a chip
   before the file lands; finish places it in `assets/` in the authorized source. Replay
   keeps both files when names repeat. The chip's label belongs to the writer once inserted,

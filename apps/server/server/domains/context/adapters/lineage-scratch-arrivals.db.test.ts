@@ -164,7 +164,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       await expect(placed(upload)).resolves.toMatchObject({
         entry: { uri: ".meridian/chats/c1/uploads/pic.png" },
       });
-      await expect(createDrizzleChatUploads(db).list(p, root)).resolves.toEqual({
+      await expect(createDrizzleChatUploads(db).list(p, root, u)).resolves.toEqual({
         uploads: [
           {
             documentId: upload,

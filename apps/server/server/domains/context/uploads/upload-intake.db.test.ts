@@ -49,6 +49,11 @@ if (!RUN) {
       prepareSuite: (db) => deleteDrizzleRows(db, [users]),
     });
 
+    const NO_CONTENT_END = {
+      endRooms: async () => {},
+      evidence: { forgetFrontiers: async () => {} },
+    };
+
     async function seed(db: Database = database.current) {
       await db.insert(users).values(conformanceUserValues(USER, "upload-intake"));
       await db.insert(projects).values({ id: PROJECT, userId: USER, name: "Project" });
@@ -59,7 +64,7 @@ if (!RUN) {
         createdByUserId: USER,
         ref: "c1",
       });
-      return createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS);
+      return createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS, NO_CONTENT_END);
     }
 
     const reservation = (intakeId: string, chatId: string, filename = "chapter.md") => ({
@@ -83,7 +88,7 @@ if (!RUN) {
       collab = createInMemoryCollabDomain(),
     ) {
       return createUploadIntake({
-        repository: createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS),
+        repository: createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS, NO_CONTENT_END),
         content: createContextUploadContentPort(db, collab),
         objectStore,
         release: createObjectRelease({ objectStore, onFailure() {} }),
@@ -232,7 +237,10 @@ if (!RUN) {
         });
         const intakeStore = createInMemoryObjectStore();
         const service = createUploadIntake({
-          repository: createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS),
+          repository: createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS, {
+            endRooms: collab.endDocumentRooms,
+            evidence: collab.modelEvidence(),
+          }),
           content: createContextUploadContentPort(db, collab),
           objectStore: intakeStore,
           release: createObjectRelease({ objectStore: intakeStore, onFailure() {} }),
@@ -301,7 +309,11 @@ if (!RUN) {
       const collab = createInMemoryCollabDomain();
       const unusedStore = createInMemoryObjectStore();
       const service = createUploadIntake({
-        repository: createDrizzleUploadIntakeRepository(database.current, NO_PROJECT_HINTS),
+        repository: createDrizzleUploadIntakeRepository(
+          database.current,
+          NO_PROJECT_HINTS,
+          NO_CONTENT_END,
+        ),
         content: createContextUploadContentPort(database.current, collab),
         objectStore: unusedStore,
         release: createObjectRelease({ objectStore: unusedStore, onFailure() {} }),
@@ -345,7 +357,7 @@ if (!RUN) {
     describe("start, PUT, finish", () => {
       type Content = UploadContentPort;
 
-      async function flow(overrides: { content?: Partial<Content> } = {}) {
+      async function flow(overrides: { content?: Partial<Content>; chatId?: string } = {}) {
         const repo = await seed();
         const store = createInMemoryObjectStore();
         const bound: string[] = [];
@@ -363,7 +375,11 @@ if (!RUN) {
           release: createObjectRelease({ objectStore: store, onFailure() {} }),
           eventSink: createNoopEventSink(),
         });
-        const owner = { kind: "chat" as const, projectId: PROJECT, chatId: NEW_CHAT };
+        const owner = {
+          kind: "chat" as const,
+          projectId: PROJECT,
+          chatId: overrides.chatId ?? NEW_CHAT,
+        };
         const bytesOf = (size: number, text = "") =>
           new Uint8Array(size).map((_, i) => text.charCodeAt(i) || 0x78);
         return {
@@ -471,7 +487,7 @@ if (!RUN) {
       });
 
       it("sweeps uploads untouched for a day, objects and row, and leaves the rest", async () => {
-        const f = await flow();
+        const f = await flow({ chatId: CHAT });
         const quiet = reservedOf(await f.start("quiet", 8));
         await f.put(quiet.documentId, f.bytesOf(8));
         const finished = reservedOf(await f.start("finished", 8));

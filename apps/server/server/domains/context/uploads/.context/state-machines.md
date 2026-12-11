@@ -17,6 +17,7 @@ stateDiagram-v2
   object_stored --> finalized: place file and commit its final path atomically
   reserved --> [*]: abandoned for 24 hours, row dropped by the sweep
   object_stored --> [*]: abandoned for 24 hours, row dropped by the sweep
+  finalized --> [*]: unsent chat upload (no thread row) untouched for 24 hours, dropped and released by the sweep
 ```
 
 - Placement and finalization commit together. Recording a chat attachment's path before

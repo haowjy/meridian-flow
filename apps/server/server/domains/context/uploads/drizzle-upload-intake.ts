@@ -1,10 +1,15 @@
 import type { Filetype, UploadOwner } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lt, notExists, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
-import { chatUploadUri, createTreeReader } from "../../tree/index.js";
+import {
+  chatUploadUri,
+  createTreeReader,
+  type DocumentContentEnd,
+  releaseDocumentContent,
+} from "../../tree/index.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import {
   claimedOf,
@@ -93,7 +98,22 @@ async function resolveOwner(
 export function createDrizzleUploadIntakeRepository(
   db: Database,
   hints: Pick<ProjectHintPort, "publishChatUploadsHint">,
+  collab: DocumentContentEnd,
 ): UploadIntakeRepository {
+  const abandonedPredicate = () =>
+    or(
+      sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
+      and(
+        eq(uploadIntakes.state, "finalized"),
+        isNotNull(uploadIntakes.ownerThreadId),
+        notExists(
+          currentDrizzleDb(db)
+            .select({ one: sql`1` })
+            .from(threads)
+            .where(eq(threads.id, uploadIntakes.ownerThreadId)),
+        ),
+      ),
+    );
   async function chatRefOf(chatId: string | null): Promise<string | null> {
     if (chatId === null) return null;
     const [thread] = await currentDrizzleDb(db)
@@ -286,11 +306,10 @@ export function createDrizzleUploadIntakeRepository(
           })
           .from(threads)
           .where(eq(threads.id, row.ownerThreadId));
-        if (thread)
-          hints.publishChatUploadsHint(
-            projectId,
-            thread.visibility === "private" ? thread.creator : undefined,
-          );
+        hints.publishChatUploadsHint(
+          projectId,
+          thread ? (thread.visibility === "private" ? thread.creator : undefined) : row.actorUserId,
+        );
       }
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },
@@ -303,29 +322,32 @@ export function createDrizzleUploadIntakeRepository(
           objectKey: uploadIntakes.objectKey,
         })
         .from(uploadIntakes)
-        .where(
-          and(
-            sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
-            lt(uploadIntakes.updatedAt, cutoff),
-          ),
-        )
+        .where(and(abandonedPredicate(), lt(uploadIntakes.updatedAt, cutoff)))
         .orderBy(uploadIntakes.updatedAt)
         .limit(limit);
     },
     async dropAbandoned(projectId, intakeId, cutoff) {
       const drop = async () => {
-        const dropped = await currentDrizzleDb(db)
+        const [dropped] = await currentDrizzleDb(db)
           .delete(uploadIntakes)
           .where(
             and(
               eq(uploadIntakes.projectId, projectId as never),
               eq(uploadIntakes.intakeId, intakeId),
-              sql`${uploadIntakes.state} IN ('reserved', 'object_stored')`,
+              abandonedPredicate(),
               lt(uploadIntakes.updatedAt, cutoff),
             ),
           )
-          .returning({ intakeId: uploadIntakes.intakeId });
-        return dropped.length > 0;
+          .returning({
+            intakeId: uploadIntakes.intakeId,
+            documentId: uploadIntakes.documentId,
+            state: uploadIntakes.state,
+          });
+        if (!dropped) return false;
+        if (dropped.state === "finalized") {
+          await releaseDocumentContent(db, collab, [dropped.documentId]);
+        }
+        return true;
       };
       const scope = { label: "upload.drop_abandoned", writeKeys: { projects: [projectId] } };
       return runInDrizzleTransaction(db, scope, drop);
