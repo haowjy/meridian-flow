@@ -128,14 +128,6 @@ export async function resolveThreadPreloadedSkills(input: {
   return loaded;
 }
 
-export function unavailableActivatedSkillSlugs(
-  available: readonly AvailableSkillListing[],
-  requested: readonly string[],
-): string[] {
-  const allowed = new Set(available.map((skill) => skill.slug));
-  return requested.filter((slug) => !allowed.has(slug));
-}
-
 export async function loadUserSkillBody(input: {
   thread: Thread;
   slug: string;

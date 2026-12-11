@@ -20,17 +20,12 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import { markdownLinkDestination } from "@meridian/markup/links";
 import type { ProjectContextAvailabilityPort } from "../../context/index.js";
 import type { ThreadRepository } from "../../threads/index.js";
-import {
-  resolveThreadUserInvocableSkills,
-  unavailableActivatedSkillSlugs,
-} from "../loop/available-skills.js";
+import { resolveThreadUserInvocableSkills } from "../loop/available-skills.js";
 import type { ChatMediaPort } from "../ports/chat-media.js";
 
 export class InvalidAdmissionError extends Error {
   readonly code = "invalid_message" as const;
 }
-
-const attachmentFailed = () => new InvalidAdmissionError("The upload failed.");
 
 export class AdmissionConflictError extends Error {
   readonly code = "idempotency_conflict" as const;
@@ -351,17 +346,17 @@ export function activatedSkillAuthorizer(
   deps: Omit<Parameters<typeof resolveThreadUserInvocableSkills>[0], "thread"> & {
     threads: Pick<ThreadRepository, "findById">;
   },
-): (input: { threadId: string; slugs: readonly string[] }) => Promise<void> {
+): (input: { threadId: string; slugs: readonly string[] }) => Promise<string[]> {
   return async ({ threadId, slugs }) => {
     const thread = await deps.threads.findById(threadId as ThreadId);
-    if (!thread) throw new InvalidAdmissionError("thread is unavailable");
+    if (!thread) return [];
     const available = await resolveThreadUserInvocableSkills({
       thread,
       agentCatalog: deps.agentCatalog,
       agentRevisions: deps.agentRevisions,
     });
-    const missing = unavailableActivatedSkillSlugs(available, slugs);
-    if (missing[0]) throw new InvalidAdmissionError(`Skill "${missing[0]}" is not available`);
+    const allowed = new Set(available.map((skill) => skill.slug));
+    return slugs.filter((slug) => allowed.has(slug));
   };
 }
 
@@ -374,7 +369,10 @@ export function createUserTurnAdmission(deps: {
     reference: Extract<SubmittedReference, { kind: "document" }> & { intakeId: string },
     threadId: string,
   ): Promise<boolean>;
-  authorizeActivatedSkills?(input: { threadId: string; slugs: readonly string[] }): Promise<void>;
+  authorizeActivatedSkills?(input: {
+    threadId: string;
+    slugs: readonly string[];
+  }): Promise<readonly string[]>;
   producer: AdmissionWriterProducer;
 }): UserTurnAdmission {
   return {
@@ -401,14 +399,28 @@ export function createUserTurnAdmission(deps: {
       const existing = await deps.records.lookup(input.threadId, input.submissionId);
       if (existing) return replayAdmission(existing, input.submissionId, fingerprint);
 
-      if (activatedSkillSlugs.length > 0) {
+      const requestedSkillSlugs = [
+        ...new Set([
+          ...activatedSkillSlugs,
+          ...blocks.flatMap((block) => (block.type === "skill" ? [block.slug] : [])),
+        ]),
+      ];
+      let admittedSkillSlugs = activatedSkillSlugs;
+      let allowedSkillSet: ReadonlySet<string> | null = null;
+      if (requestedSkillSlugs.length > 0) {
         if (!deps.authorizeActivatedSkills) {
-          throw new Error("activated skill authorization is not configured");
+          if (activatedSkillSlugs.length > 0) {
+            throw new Error("activated skill authorization is not configured");
+          }
+        } else {
+          allowedSkillSet = new Set(
+            await deps.authorizeActivatedSkills({
+              threadId: input.threadId,
+              slugs: requestedSkillSlugs,
+            }),
+          );
+          admittedSkillSlugs = activatedSkillSlugs.filter((slug) => allowedSkillSet?.has(slug));
         }
-        await deps.authorizeActivatedSkills({
-          threadId: input.threadId,
-          slugs: activatedSkillSlugs,
-        });
       }
 
       const documentIds = [
@@ -440,19 +452,8 @@ export function createUserTurnAdmission(deps: {
         { projectId: projectId as never, documentIds, folderIds },
         { userId: input.actorUserId },
       );
-      const submittedUploadKeys = new Set(
-        references
-          .filter(
-            (
-              reference,
-            ): reference is Extract<SubmittedReference, { kind: "document"; purpose: "upload" }> =>
-              reference.kind === "document" && reference.purpose === "upload",
-          )
-          .map(referenceIdentity),
-      );
       const admittedReferences: AuthorizedReference[] = [];
       const admittedUris = new Map<string, string>();
-      const admittedUploadKeys = new Set<string>();
       for (const reference of references) {
         if (reference.kind === "folder") {
           const identity = availableFolders.get(reference.folderId);
@@ -479,9 +480,6 @@ export function createUserTurnAdmission(deps: {
         }
         const admittedUri = chatUpload ? identity.entry.uri : reference.uri;
         admittedUris.set(referenceIdentity(reference), admittedUri);
-        if (chatUpload) {
-          admittedUploadKeys.add(referenceIdentity({ ...reference, uri: admittedUri }));
-        }
         admittedReferences.push({
           ...reference,
           uri: admittedUri,
@@ -489,14 +487,15 @@ export function createUserTurnAdmission(deps: {
         });
       }
       const admittedBlocks = blocks.flatMap((block): UserMessageBlock[] => {
-        if (block.type === "text" || block.type === "skill") return [block];
+        if (block.type === "text") return [block];
+        if (block.type === "skill") {
+          return !allowedSkillSet || allowedSkillSet.has(block.slug)
+            ? [block]
+            : [{ type: "text", text: block.text }];
+        }
         const key = referenceIdentity(block);
         const admittedUri = admittedUris.get(key);
         if (admittedUri === undefined) {
-          if (block.type === "image") {
-            if (submittedUploadKeys.has(key)) throw attachmentFailed();
-            return [];
-          }
           return block.type === "reference"
             ? [{ type: "text", text: referenceLabelText(block.text) }]
             : [];
@@ -522,15 +521,12 @@ export function createUserTurnAdmission(deps: {
         if (!media.has(block.documentId))
           media.set(block.documentId, await deps.chatMedia.admit(input.threadId, block.documentId));
         const sent = media.get(block.documentId);
-        if (!sent) {
-          if (admittedUploadKeys.has(referenceIdentity(block))) throw attachmentFailed();
-          continue;
-        }
+        if (!sent) continue;
         storedBlocks.push({ ...block, ...sent });
       }
       const admittedText = userMessageText(admittedBlocks);
       return deps.producer.enqueue({
-        admission: { ...input, activatedSkillSlugs },
+        admission: { ...input, activatedSkillSlugs: admittedSkillSlugs },
         text: admittedText,
         fingerprint,
         blocks: storedBlocks,

@@ -82,7 +82,7 @@ function harness(
   authorizeActivatedSkills?: (input: {
     threadId: string;
     slugs: readonly string[];
-  }) => Promise<void>,
+  }) => Promise<readonly string[]>,
 ) {
   const lookup = vi.fn(async () => existing);
   let capturedStart: Parameters<AdmissionWriterProducer["enqueue"]>[0] | null = null;
@@ -377,9 +377,19 @@ describe("UserTurnAdmission", () => {
   ])(
     "degrades %s identity in place without veto or retargeting",
     async (_label, resolutions, chatUploadMatches) => {
-      await expect(
-        harness(null, resolutions, chatUploadMatches).service.admit(input()),
-      ).rejects.toThrow("The upload failed.");
+      const withUploadImage = harness(null, resolutions, chatUploadMatches);
+      await expect(withUploadImage.service.admit(input())).resolves.toMatchObject({
+        kind: "accepted",
+      });
+      expect(withUploadImage.captured()?.blocks).toEqual([
+        { type: "text", text: "see " },
+        { type: "text", text: "map" },
+        { type: "text", text: "map" },
+      ]);
+      expect(withUploadImage.captured()?.references).toEqual([]);
+      expect(withUploadImage.captured()?.text).toBe("see mapmap");
+      expect(withUploadImage.availability.placed).toHaveBeenCalledTimes(1);
+
       const h = harness(null, resolutions, chatUploadMatches);
       const mentionsOnly = input({
         blocks: (input().blocks as { type: string }[]).filter((block) => block.type !== "image"),
@@ -488,12 +498,10 @@ describe("UserTurnAdmission", () => {
     ).rejects.toBeInstanceOf(InvalidAdmissionError);
   });
 
-  it("authorizes activated skill slugs and rejects unknown ones", async () => {
-    const authorize = vi.fn(async ({ slugs }: { slugs: readonly string[] }) => {
-      if (slugs.includes("missing-skill")) {
-        throw new InvalidAdmissionError('Skill "missing-skill" is not available');
-      }
-    });
+  it("authorizes activated skill slugs and degrades unavailable ones", async () => {
+    const authorize = vi.fn(async ({ slugs }: { slugs: readonly string[] }) =>
+      slugs.filter((slug) => slug !== "missing-skill"),
+    );
     const acceptedHarness = harness(null, [availableResolution()], true, authorize);
     await acceptedHarness.service.admit(
       input({
@@ -510,17 +518,30 @@ describe("UserTurnAdmission", () => {
       "creative-writing-modes",
     ]);
 
-    const rejected = harness(null, [availableResolution()], true, authorize);
+    const degraded = harness(null, [availableResolution()], true, authorize);
     await expect(
-      rejected.service.admit(
+      degraded.service.admit(
         input({
-          blocks: [{ type: "text", text: "plain" }],
+          blocks: [
+            {
+              type: "skill",
+              text: "/missing-skill",
+              slug: "missing-skill",
+              name: "Missing",
+              description: "",
+            },
+            { type: "text", text: " plain" },
+          ],
           references: [],
           activatedSkillSlugs: ["missing-skill"],
         }),
       ),
-    ).rejects.toBeInstanceOf(InvalidAdmissionError);
-    expect(rejected.captured()).toBeNull();
+    ).resolves.toMatchObject({ kind: "accepted" });
+    expect(degraded.captured()?.admission.activatedSkillSlugs).toEqual([]);
+    expect(degraded.captured()?.blocks).toEqual([
+      { type: "text", text: "/missing-skill" },
+      { type: "text", text: " plain" },
+    ]);
   });
 });
 
