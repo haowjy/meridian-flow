@@ -16,6 +16,7 @@ import {
   WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus, type RunState } from "@meridian/contracts/threads";
+import { writerMessages } from "../run-state/fold-messages";
 import type { ThreadGapEvent, ThreadTransport } from "../socket/thread-transport";
 import { systemTimers, type Timers } from "../timers";
 import {
@@ -98,7 +99,10 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   let unsubscribe: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unconditional = false;
-  let seen: { version: string; executionId: string | null } | null = null;
+  // Writer message IDs observed in runState before we hold them; kept across debounce so a
+  // foreign send whose inbox item drains before the timer fires still triggers a snapshot read,
+  // while a local send acknowledged via acknowledgeAdmission before the timer fires does not.
+  const seenUnheldWriterIds = new Set<string>();
 
   const current = (expected: number) => started && !signal.aborted && generation === expected;
 
@@ -155,24 +159,38 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   const dispatchRunState = (action: Parameters<typeof receiveRunState>[1]) =>
     state.set(receiveRunState(state.get(), action));
 
+  const noteUnheldWriters = (runState: RunState) => {
+    const synced = state.get();
+    const held = new Set(synced.turns.map((turn) => turn.id));
+    for (const item of writerMessages(runState)) {
+      if (!held.has(item.id) && !synced.tombstones.has(item.id)) {
+        seenUnheldWriterIds.add(item.id);
+      }
+    }
+  };
+
+  const hasMissing = () => {
+    const synced = state.get();
+    if (seenUnheldWriterIds.size > 0) {
+      const held = new Set(synced.turns.map((turn) => turn.id));
+      for (const id of seenUnheldWriterIds) {
+        if (held.has(id) || synced.tombstones.has(id)) seenUnheldWriterIds.delete(id);
+      }
+      if (seenUnheldWriterIds.size > 0) return true;
+    }
+    return missing(synced);
+  };
+
   const schedule = (expected: number, onlyIfGap = false) => {
     if (!current(expected)) return;
     if (!onlyIfGap) unconditional = true;
     if (timer) return;
     timer = timers.setTimeout(() => {
       timer = null;
-      const run = unconditional || missing(state.get());
+      const run = unconditional || hasMissing();
       unconditional = false;
       if (current(expected) && run) requestSnapshot("fresh");
     }, REFRESH_DEBOUNCE_MS);
-  };
-
-  const noteRecord = (runState: RunState): boolean => {
-    const newer = seen === null || compareSeq(runState.version, seen.version) > 0;
-    const executionId = runState.execution?.executionId ?? null;
-    const changed = newer && seen !== null && seen.executionId !== executionId;
-    if (newer) seen = { version: runState.version, executionId };
-    return changed;
   };
 
   const subscribe = (expected: number, after: string): (() => void) =>
@@ -207,7 +225,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             if (runState && parseSeq(seq) !== null) {
               dispatchRunState({ type: "record", runState });
               delivered(seq);
-              noteRecord(runState);
+              noteUnheldWriters(runState);
               schedule(expected, true);
             }
             return;
@@ -275,7 +293,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
         onLiveState: (live) => {
           if (!current(expected)) return;
           dispatchRunState({ type: "snapshot", runState: live.runState });
-          noteRecord(live.runState);
+          noteUnheldWriters(live.runState);
           observe({ kind: "live", state: live });
           schedule(expected, true);
         },
@@ -369,9 +387,9 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     });
     if (!next) return "stale";
     state.set(next);
+    seenUnheldWriterIds.clear();
     for (const check of checks) observe(check);
     observe({ kind: "read", read, applied: true, cached });
-    noteRecord(runState);
     if (joining) {
       const resume = read.liveState.resumeAfterSeq;
       const expected = generation;
@@ -400,6 +418,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       if (timer) timers.clearTimeout(timer);
       timer = null;
       unconditional = false;
+      seenUnheldWriterIds.clear();
       unsubscribe?.();
       unsubscribe = null;
     },

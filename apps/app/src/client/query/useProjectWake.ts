@@ -54,7 +54,7 @@ export function useProjectWake(projectId: string): void {
           !hint.removedChatIds?.length
         ) {
           const patch = hint.threadPatch;
-          patchChatRow(queryClient, projectId, patch.threadId, {
+          const { feedMatched } = patchChatRow(queryClient, projectId, patch.threadId, {
             threadListItem: (item) => ({
               ...item,
               title: patch.title,
@@ -69,7 +69,7 @@ export function useProjectWake(projectId: string): void {
               chatState: patch.chatState,
             }),
           });
-          return;
+          if (feedMatched) return;
         }
         refreshChats();
         if (hint.threadSetupChanged) {

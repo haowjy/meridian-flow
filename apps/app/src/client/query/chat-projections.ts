@@ -72,10 +72,14 @@ function patchFeedQueries(
   queryKeyPrefix: readonly unknown[],
   threadId: string,
   update: (item: ProjectChatItem) => ProjectChatItem | null,
-): void {
-  client.setQueriesData<ChatFeedData>({ queryKey: queryKeyPrefix }, (current) =>
-    patchFeedData(current, threadId, update),
-  );
+): boolean {
+  let matched = false;
+  client.setQueriesData<ChatFeedData>({ queryKey: queryKeyPrefix }, (current) => {
+    const next = patchFeedData(current, threadId, update);
+    if (next !== current) matched = true;
+    return next;
+  });
+  return matched;
 }
 
 export function patchChatRow(
@@ -83,7 +87,8 @@ export function patchChatRow(
   projectId: string | undefined,
   threadId: string,
   update: ChatRowPatch,
-): void {
+): { feedMatched: boolean } {
+  let feedMatched = false;
   notifyManager.batch(() => {
     if (update.threadListItem) {
       const threadListItem = update.threadListItem;
@@ -101,20 +106,28 @@ export function patchChatRow(
     if (update.projectChatItem) {
       const projectChatItem = update.projectChatItem;
       if (projectId) {
-        patchFeedQueries(client, projectQueryKeys.chatFeed(projectId), threadId, projectChatItem);
+        feedMatched = patchFeedQueries(
+          client,
+          projectQueryKeys.chatFeed(projectId),
+          threadId,
+          projectChatItem,
+        );
       } else {
         for (const query of client.getQueryCache().findAll({ queryKey: projectQueryKeys.all })) {
           const [, id, scope] = query.queryKey;
           if (typeof id !== "string") continue;
           if (scope === "chat-feed") {
-            client.setQueryData<ChatFeedData>(query.queryKey, (current) =>
-              patchFeedData(current, threadId, projectChatItem),
-            );
+            client.setQueryData<ChatFeedData>(query.queryKey, (current) => {
+              const next = patchFeedData(current, threadId, projectChatItem);
+              if (next !== current) feedMatched = true;
+              return next;
+            });
           }
         }
       }
     }
   });
+  return { feedMatched };
 }
 
 export function removeChatRow(client: QueryClient, projectId: string, threadId: string): void {

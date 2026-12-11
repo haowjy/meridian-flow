@@ -305,7 +305,8 @@ describe("when the sync asks for a read", () => {
     expect(h.synced().liveUsageDelta.inputTokens).toBe(100);
     expect(h.synced().liveUsageDelta.outputTokens).toBe(20);
 
-    // A foreign waiting message not in local turns triggers a refresh.
+    // A foreign waiting message not in local turns triggers a refresh even if its inbox item
+    // drains before the debounce window elapses.
     const waiting = [
       {
         id: "foreign-1",
@@ -318,6 +319,7 @@ describe("when the sync asks for a read", () => {
       },
     ];
     h.emit(record("2500", "e2", waiting), "2500");
+    h.emit(record("2501", "e2", []), "2501");
     await settle();
     expect(h.requests).toEqual(["fresh"]);
   });

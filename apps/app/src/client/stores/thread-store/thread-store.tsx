@@ -111,12 +111,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           if (next !== current) writeCell(threadId, next);
         };
 
-        const turnChanged = (
-          threadId: string,
-          _turnId: string,
-          status: TurnStatus,
-          _options: { snapshot: boolean },
-        ) => {
+        const turnChanged = (threadId: string, _turnId: string, status: TurnStatus) => {
           const patch = liveThreadListPatchForTurnStatus(status);
           if (patch) {
             threadCache.patchThread(threadId, patch);
@@ -135,7 +130,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
         const observe = (threadId: string, observation: SyncObservation) => {
           switch (observation.kind) {
             case "turn":
-              turnChanged(threadId, observation.turnId, observation.status, { snapshot: false });
+              turnChanged(threadId, observation.turnId, observation.status);
               break;
             case "read":
               if (observation.applied && !observation.cached)
@@ -228,7 +223,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
             if (!before) return;
             update(threadId, (synced) => sync.patchTurnStatus(synced, turnId, status, patch));
             if (before.role === "user" && isOptimisticTurnId(turnId)) return;
-            turnChanged(threadId, turnId, status, { snapshot: true });
+            turnChanged(threadId, turnId, status);
           },
 
           dispatchRunState(threadId, action) {
