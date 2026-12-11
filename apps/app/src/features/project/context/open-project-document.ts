@@ -1,5 +1,12 @@
 import { t } from "@lingui/core/macro";
-import { parseToolAddress } from "@meridian/contracts/address";
+import {
+  classifyDocumentKind,
+  isReservedCommentPath,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
+import type { DraftItemsResponse } from "@meridian/contracts/drafts";
+import type { EventRecord } from "@meridian/contracts/observability";
 import {
   type ChatUploadsResult,
   type ContextOwner,
@@ -14,33 +21,46 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { useAccountId, useProjectStandings } from "@/client/account/account-context";
-import { setDocumentView } from "@/client/project-shell/document-views";
+import { type DraftPin, setDocumentView } from "@/client/project-shell/document-views";
 import {
   openDocumentFromFile,
   treeFileFromChatUpload,
+  treeFileFromMountedLink,
 } from "@/client/project-shell/open-document-from-file";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
+import type { ShownMount } from "@/client/project-shell/store";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
+import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
+import { projectWorkDraftFiles, type ReviewFileTarget } from "@/client/query/work-draft-files";
 import {
   isEditorScheme,
   type OpenDocument,
   type OpenDocumentOutcome,
   type ServerOpenDocument,
 } from "@/client/stores";
+import { appendTraceEvent } from "@/client/trace-store";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
+import { claimDocumentTarget, whenEditorMounted } from "@/core/editor/reading-position-navigation";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import type { ProjectStandings } from "@/core/tree-list/project-standings";
+import type { LinkDocumentRef } from "@/features/links";
+import type { TreeLocation } from "@/lib/tree-address";
+import type { PanePlace } from "../pane-place";
 import {
   type OpenContextRoute,
   useOpenContextRoute,
   useTrashNavigation,
 } from "../routing/ProjectNavigationContext";
+import type { ReviewTarget } from "../routing/project-address";
+import { openDocumentFromDraftGroup } from "./open-document-from-draft";
 import { UploadViewerDialog } from "./UploadViewerDialog";
 
 export type KnownDocumentIdentity = ContextOwner & {
@@ -48,23 +68,56 @@ export type KnownDocumentIdentity = ContextOwner & {
   file: TreeFile;
 };
 
-export type OpenProjectDocumentRequest = {
+export type MountedDocumentRef = {
+  alias: string;
+  path: string;
+  title?: string;
+  file?: { fileType: string; mimeType: string | null };
+};
+
+export type DraftItemRef = {
+  draftId: string;
+  itemKey: string;
+  contextLocation: TreeLocation;
+  documentName?: string;
+  draftOnly?: boolean;
+  review?: ReviewTarget;
+  changeId?: string;
+};
+
+export type NotePopoutOpenRequest = {
+  documentId: string;
+  title?: string;
+  from?: string;
+  document?: OpenDocument;
+};
+
+export type DocumentPlacementPort = (
+  item: { kind: "document"; documentId: string; workId?: string; mount?: ShownMount },
+  draft?: DraftPin & { review?: ReviewTarget; changeId?: string },
+) => PanePlace;
+
+export type OpenInEditorRequest = {
   documentId: string;
   known?: KnownDocumentIdentity;
+  mount?: MountedDocumentRef;
+  draftId?: string | null;
+  draft?: DraftItemRef;
   workId?: string;
   focus?: true;
+  in?: "main";
   fromSidebar?: true;
+  destination?: "editor";
+  fromDocumentId?: string;
+  title?: string;
   replace?: true;
   background?: true;
   opener?: string;
-  placeBeside?: () => boolean;
   fallsBack?: true;
   signal?: AbortSignal;
 };
 
-export type OpenProjectDocument = (
-  request: OpenProjectDocumentRequest,
-) => Promise<OpenDocumentOutcome>;
+export type OpenInEditor = (request: OpenInEditorRequest) => Promise<OpenDocumentOutcome>;
 
 type NavigationAdapterDependencies = {
   standings: Pick<ProjectStandings, "standing" | "whenReadable">;
@@ -73,12 +126,45 @@ type NavigationAdapterDependencies = {
   openTrash(documentId: string, options: { replace?: boolean }): Promise<unknown>;
   locate(documentId: string): KnownDocumentIdentity | null;
   whenLocatable(signal: AbortSignal): Promise<void>;
+  findDraftFile(
+    draftId: string,
+    documentId: string,
+    options?: { fetchIfMissing?: boolean },
+  ): Promise<ReviewFileTarget | null>;
   clearPageVersion: (documentId: string) => void;
+  pinDraft: (documentId: string, pin: DraftPin) => void;
+  place: () => DocumentPlacementPort | null;
+  openNote: () => ((note: NotePopoutOpenRequest) => void) | null;
   viewUpload(tab: ServerOpenDocument): void;
   refused(outcome: Extract<OpenDocumentOutcome, { kind: "refused" }>, retry: () => void): void;
 };
 
 type CommitResult = { kind: "applied" } | { kind: "cancelled" } | { kind: "failed" };
+
+function reportDraftRouteSettlement(
+  projectId: string,
+  target: { draftId: string; documentId: string; itemKey: string },
+  kind: "applied" | "cancelled" | "superseded" | "failed",
+  attempt: number,
+): void {
+  if (!DEBUG_FEATURE_ALLOWED) return;
+  const event: EventRecord = {
+    timestamp: new Date().toISOString(),
+    level: kind === "failed" ? "error" : kind === "applied" ? "info" : "warn",
+    source: "project.review",
+    name: "editor_review.route_settlement",
+    sensitivity: "safe",
+    correlation: { projectId },
+    payload: {
+      kind,
+      attempt,
+      draftId: target.draftId,
+      documentId: target.documentId,
+      itemKey: target.itemKey,
+    },
+  };
+  appendTraceEvent(event);
+}
 
 export class ProjectDocumentNavigationAdapter {
   private attempt = 0;
@@ -94,7 +180,7 @@ export class ProjectDocumentNavigationAdapter {
     this.current = null;
   }
 
-  async open(projectId: string, request: OpenProjectDocumentRequest): Promise<OpenDocumentOutcome> {
+  async open(projectId: string, request: OpenInEditorRequest): Promise<OpenDocumentOutcome> {
     let outcome: OpenDocumentOutcome;
     try {
       outcome = await this.run(projectId, request);
@@ -109,21 +195,29 @@ export class ProjectDocumentNavigationAdapter {
     return outcome;
   }
 
-  private async run(
-    projectId: string,
-    {
+  private async run(projectId: string, request: OpenInEditorRequest): Promise<OpenDocumentOutcome> {
+    const {
       documentId,
       known,
+      mount,
+      draftId,
+      draft: explicitDraft,
       workId,
       focus,
+      in: targetPane,
       fromSidebar,
+      destination,
+      fromDocumentId,
+      title,
       replace,
       background,
       opener,
-      placeBeside,
       signal,
-    }: OpenProjectDocumentRequest,
-  ): Promise<OpenDocumentOutcome> {
+    } = request;
+    if (explicitDraft && isReservedCommentPath(explicitDraft.contextLocation.path)) {
+      return { kind: "cancelled" };
+    }
+
     const navigationIsCurrent = background ? undefined : this.dependencies.captureNavigation?.();
     const token = background ? this.attempt : ++this.attempt;
     const controller = new AbortController();
@@ -139,7 +233,90 @@ export class ProjectDocumentNavigationAdapter {
       !controller.signal.aborted && (background ? true : token === this.attempt);
     const isCurrent = () => canCommit() && navigationIsCurrent?.() !== false;
 
+    const mayPopout =
+      !fromSidebar && targetPane !== "main" && !background && destination !== "editor";
+    const mayPlaceSide = !background && targetPane !== "main";
+
     try {
+      // 1. Identify the document.
+      if (explicitDraft) {
+        return await this.openDraftItem({
+          projectId,
+          documentId,
+          draft: explicitDraft,
+          workId,
+          focus,
+          replace,
+          background,
+          opener,
+          title,
+          fromDocumentId,
+          mayPopout,
+          mayPlaceSide,
+          isCurrent,
+          canCommit,
+        });
+      }
+
+      if (mount) {
+        const path = mount.path.replace(/^\/+/, "");
+        if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
+        const file = treeFileFromMountedLink({
+          documentId,
+          mountAlias: mount.alias,
+          path,
+          title: mount.title ?? title,
+          file: mount.file,
+        });
+        if (!isCurrent()) return { kind: "cancelled" };
+
+        const tab = openDocumentFromFile("space", file);
+        if (mayPopout && classifyDocumentKind(path) === "note") {
+          const openNote = this.dependencies.openNote();
+          if (openNote) {
+            openNote({
+              documentId,
+              title: title ?? file.name,
+              from: fromDocumentId,
+              document: tab,
+            });
+            return { kind: "committed", documentId };
+          }
+        }
+
+        if (mayPlaceSide) {
+          const place = this.dependencies.place();
+          if (
+            place?.({
+              kind: "document",
+              documentId,
+              mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
+            }) === "side"
+          ) {
+            return { kind: "committed", documentId };
+          }
+        }
+
+        const committed = await this.commitFile({
+          projectId,
+          scheme: "space",
+          file,
+          workId: undefined,
+          focus,
+          fromSidebar,
+          replace,
+          background,
+          opener,
+          isCurrent,
+          canCommit,
+        });
+        if (committed.kind === "failed")
+          return { kind: "refused", reason: "lookup-failed", name: file.name };
+        return committed.kind === "applied"
+          ? { kind: "committed", documentId }
+          : { kind: "cancelled" };
+      }
+
       const identified = await this.identify(projectId, {
         documentId,
         known,
@@ -147,11 +324,44 @@ export class ProjectDocumentNavigationAdapter {
         isCurrent,
       });
       if (identified.kind === "cancelled") return identified;
-      if (identified.kind === "refused") return identified;
+      // 2. Trash page, or upload viewer.
       if (identified.kind === "trashed")
         return this.openTrash(documentId, controller.signal, isCurrent, replace);
-      const { identity } = identified;
+      if (identified.kind === "refused") {
+        if (identified.reason === "gone" && draftId) {
+          const drafted = await this.dependencies.findDraftFile(draftId, documentId, {
+            fetchIfMissing: true,
+          });
+          if (!isCurrent()) return { kind: "cancelled" };
+          if (drafted?.contextLocation && !isReservedCommentPath(drafted.contextLocation.path)) {
+            return await this.openDraftItem({
+              projectId,
+              documentId,
+              draft: {
+                draftId,
+                itemKey: drafted.item.itemKey,
+                contextLocation: drafted.contextLocation,
+                documentName: drafted.documentName ?? undefined,
+                draftOnly: drafted.draftOnly,
+              },
+              workId,
+              focus,
+              replace,
+              background,
+              opener,
+              title,
+              fromDocumentId,
+              mayPopout,
+              mayPlaceSide,
+              isCurrent,
+              canCommit,
+            });
+          }
+        }
+        return identified;
+      }
 
+      const { identity } = identified;
       if (!isEditorScheme(identity.scheme)) {
         if (!isCurrent()) return { kind: "cancelled" };
         this.dependencies.viewUpload(
@@ -160,10 +370,84 @@ export class ProjectDocumentNavigationAdapter {
         return { kind: "committed", documentId };
       }
 
+      // 3 & 4. Resolve draft if scoped, and route notes to the popout when eligible.
+      const drafted =
+        draftId && identity.scheme === "space"
+          ? await this.dependencies.findDraftFile(draftId, documentId)
+          : null;
       if (!isCurrent()) return { kind: "cancelled" };
-      if (placeBeside?.()) return { kind: "committed", documentId };
-      if (!this.dependencies.openRoute)
-        throw new Error("Opening a project document requires the project route owner");
+      const resolvedDraft: DraftItemRef | null =
+        draftId && drafted?.contextLocation && !isReservedCommentPath(drafted.contextLocation.path)
+          ? {
+              draftId,
+              itemKey: drafted.item.itemKey,
+              contextLocation: drafted.contextLocation,
+              documentName: drafted.documentName ?? undefined,
+              draftOnly: drafted.draftOnly,
+            }
+          : null;
+
+      const resolvedPath = resolvedDraft?.contextLocation.path ?? identity.file.path;
+      if (mayPopout && classifyDocumentKind(resolvedPath) === "note") {
+        const openNote = this.dependencies.openNote();
+        if (openNote) {
+          if (resolvedDraft) {
+            this.dependencies.pinDraft(documentId, {
+              draftId: resolvedDraft.draftId,
+              itemKey: resolvedDraft.itemKey,
+            });
+          }
+          const owner: ContextOwner = identity.rootThreadId
+            ? { rootThreadId: identity.rootThreadId }
+            : { workId: identity.workId ?? workId ?? null };
+          const tab =
+            (resolvedDraft ? openDocumentFromDraftGroup({ documentId, ...resolvedDraft }) : null) ??
+            openDocumentFromFile(identity.scheme, identity.file, owner);
+          openNote({
+            documentId,
+            title: title ?? identity.file.name,
+            from: fromDocumentId,
+            document: tab,
+          });
+          return { kind: "committed", documentId };
+        }
+      }
+
+      if (resolvedDraft) {
+        return await this.openDraftItem({
+          projectId,
+          documentId,
+          draft: resolvedDraft,
+          workId: identity.workId ?? workId,
+          focus,
+          replace,
+          background,
+          opener,
+          title: title ?? identity.file.name,
+          fromDocumentId,
+          mayPopout: false,
+          mayPlaceSide,
+          isCurrent,
+          canCommit,
+        });
+      }
+
+      // 5. Pane: placeIn, or main when requested.
+      if (mayPlaceSide) {
+        const place = this.dependencies.place();
+        const effectiveWorkId = identity.workId ?? workId;
+        if (
+          place?.({
+            kind: "document",
+            documentId,
+            ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
+          }) === "side"
+        ) {
+          return { kind: "committed", documentId };
+        }
+      }
+
+      // 6. Route main.
       const committed = await this.commitFile({
         projectId,
         scheme: identity.scheme,
@@ -190,6 +474,159 @@ export class ProjectDocumentNavigationAdapter {
     }
   }
 
+  private async openDraftItem(input: {
+    projectId: string;
+    documentId: string;
+    draft: DraftItemRef;
+    workId: string | undefined;
+    focus?: true;
+    replace?: true;
+    background?: true;
+    opener?: string;
+    title?: string;
+    fromDocumentId?: string;
+    mayPopout: boolean;
+    mayPlaceSide: boolean;
+    isCurrent: () => boolean;
+    canCommit: () => boolean;
+  }): Promise<OpenDocumentOutcome> {
+    const {
+      projectId,
+      documentId,
+      draft,
+      workId,
+      focus,
+      replace,
+      background,
+      opener,
+      title,
+      fromDocumentId,
+      mayPopout,
+      mayPlaceSide,
+      isCurrent,
+      canCommit,
+    } = input;
+    if (!isCurrent()) return { kind: "cancelled" };
+
+    // Review items always open in the editor pane so the review bar and diff UI render.
+    if (mayPopout && !draft.review && classifyDocumentKind(draft.contextLocation.path) === "note") {
+      const openNote = this.dependencies.openNote();
+      if (openNote) {
+        this.dependencies.pinDraft(documentId, {
+          draftId: draft.draftId,
+          itemKey: draft.itemKey,
+        });
+        const tab = openDocumentFromDraftGroup({ documentId, ...draft }) ?? undefined;
+        openNote({
+          documentId,
+          title: title ?? draft.documentName,
+          from: fromDocumentId,
+          document: tab,
+        });
+        return { kind: "committed", documentId };
+      }
+    }
+
+    if (mayPlaceSide) {
+      const place = this.dependencies.place();
+      if (
+        place?.(
+          { kind: "document", documentId, ...(workId ? { workId } : {}) },
+          {
+            draftId: draft.draftId,
+            itemKey: draft.itemKey,
+            ...(draft.review
+              ? { review: draft.review, ...(draft.changeId ? { changeId: draft.changeId } : {}) }
+              : {}),
+          },
+        ) === "side"
+      ) {
+        return { kind: "committed", documentId };
+      }
+    }
+
+    return this.commitDraft({
+      projectId,
+      documentId,
+      draft,
+      focus,
+      replace,
+      background,
+      opener,
+      isCurrent,
+      canCommit,
+    });
+  }
+
+  private async commitDraft(input: {
+    projectId: string;
+    documentId: string;
+    draft: DraftItemRef;
+    focus?: true;
+    replace?: true;
+    background?: true;
+    opener?: string;
+    isCurrent: () => boolean;
+    canCommit: () => boolean;
+  }): Promise<OpenDocumentOutcome> {
+    if (!input.isCurrent()) return { kind: "cancelled" };
+    const openRoute = this.dependencies.openRoute;
+    if (!openRoute) throw new Error("Opening a draft requires the project route owner");
+    const { projectId, documentId, draft } = input;
+    const pin = () =>
+      this.dependencies.pinDraft(documentId, { draftId: draft.draftId, itemKey: draft.itemKey });
+    const tab = openDocumentFromDraftGroup({ documentId, ...draft });
+    this.current = null;
+    const releaseTarget = claimDocumentTarget(documentId);
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const result = await openRoute(
+          contextRouteRequest({
+            ...draft.contextLocation,
+            documentId,
+          }),
+          {
+            ...(input.replace ? { replace: true } : { replaceIfSameDocument: true }),
+            document: tab ?? undefined,
+            draftOnly: draft.draftOnly,
+            itemKey: draft.itemKey,
+            review: draft.review,
+            changeId: draft.review ? draft.changeId : undefined,
+            ...(input.focus ? { focus: true as const } : {}),
+            ...(input.background ? { background: true as const } : {}),
+            ...(input.opener ? { opener: input.opener } : {}),
+            isCurrent: input.isCurrent,
+            canCommit: input.canCommit,
+            afterCommit: pin,
+          },
+        );
+        reportDraftRouteSettlement(
+          projectId,
+          { draftId: draft.draftId, documentId, itemKey: draft.itemKey },
+          result.kind,
+          attempt + 1,
+        );
+        if (result.kind === "failed") {
+          console.error("[editor-review] launch failed", result.error);
+          return { kind: "cancelled" };
+        }
+        if (result.kind === "applied") {
+          if (!input.background) {
+            await whenEditorMounted(documentId, AbortSignal.timeout(5_000));
+          }
+          return { kind: "committed", documentId };
+        }
+        if (result.kind !== "superseded" || !input.canCommit()) return { kind: "cancelled" };
+      }
+    } catch (error) {
+      console.error("[editor-review] launch failed", error);
+      return { kind: "cancelled" };
+    } finally {
+      releaseTarget();
+    }
+    return { kind: "cancelled" };
+  }
+
   private async identify(
     projectId: string,
     {
@@ -197,7 +634,7 @@ export class ProjectDocumentNavigationAdapter {
       known,
       signal,
       isCurrent,
-    }: Pick<OpenProjectDocumentRequest, "documentId" | "known"> & {
+    }: Pick<OpenInEditorRequest, "documentId" | "known"> & {
       signal: AbortSignal;
       isCurrent: () => boolean;
     },
@@ -338,6 +775,8 @@ export class ProjectDocumentNavigationAdapter {
 type ProjectDocumentNavigationOwner = {
   projectId: string;
   adapter: ProjectDocumentNavigationAdapter;
+  setPlace: (place: DocumentPlacementPort | null) => void;
+  setOpenNote: (openNote: ((note: NotePopoutOpenRequest) => void) | null) => void;
 };
 
 const ProjectDocumentNavigationContext = createContext<ProjectDocumentNavigationOwner | null>(null);
@@ -358,6 +797,8 @@ export function ProjectDocumentNavigationProvider({
   const trees = useProjectTrees(projectId);
   const treesRef = useRef(trees);
   treesRef.current = trees;
+  const placeRef = useRef<DocumentPlacementPort | null>(null);
+  const openNoteRef = useRef<((note: NotePopoutOpenRequest) => void) | null>(null);
   const locatable = useRef(new Set<() => void>());
   useEffect(() => {
     if (!trees.ready || !trees.isCurrent()) return;
@@ -370,6 +811,12 @@ export function ProjectDocumentNavigationProvider({
   const owner = useMemo<ProjectDocumentNavigationOwner>(
     () => ({
       projectId,
+      setPlace: (next) => {
+        placeRef.current = next;
+      },
+      setOpenNote: (next) => {
+        openNoteRef.current = next;
+      },
       adapter: new ProjectDocumentNavigationAdapter({
         standings,
         openRoute: openContextRoute,
@@ -410,7 +857,29 @@ export function ProjectDocumentNavigationProvider({
             locatable.current.add(located);
             signal.addEventListener("abort", abort, { once: true });
           }),
+        findDraftFile: async (draftId, documentId, options) => {
+          let data = queryClient.getQueryData<DraftItemsResponse>(
+            projectQueryKeys.drafts(projectId, draftId),
+          );
+          if (!data && options?.fetchIfMissing) {
+            data = await queryClient
+              .fetchQuery(ownerDraftsQueryOptions(projectId, draftId))
+              .catch(() => undefined);
+          }
+          if (!data?.items.length) return null;
+          const scopesByList = new Map(data.lists.map((scope) => [scope.listId, scope]));
+          const files = projectWorkDraftFiles(
+            data.items,
+            { findDocument: (id) => treesRef.current.find(id)?.file ?? null },
+            undefined,
+            scopesByList,
+          );
+          return files.find((file) => file.documentId === documentId) ?? null;
+        },
         clearPageVersion: (documentId) => setDocumentView(accountId, projectId, documentId, null),
+        pinDraft: (documentId, pin) => setDocumentView(accountId, projectId, documentId, { pin }),
+        place: () => placeRef.current,
+        openNote: () => openNoteRef.current,
         viewUpload: setUpload,
         refused: (outcome, retry) =>
           notifyFailure({
@@ -439,7 +908,72 @@ export function ProjectDocumentNavigationProvider({
   );
 }
 
-export function useOpenProjectDocument(projectId: string | undefined): OpenProjectDocument {
+export function useRegisterDocumentPlacement(place: DocumentPlacementPort | null): void {
+  const owner = useContext(ProjectDocumentNavigationContext);
+  useLayoutEffect(() => {
+    if (!owner) return;
+    owner.setPlace(place);
+    return () => owner.setPlace(null);
+  }, [owner, place]);
+}
+
+export function useRegisterNotePopout(
+  openNote: ((note: NotePopoutOpenRequest) => void) | null,
+): void {
+  const owner = useContext(ProjectDocumentNavigationContext);
+  useLayoutEffect(() => {
+    if (!owner) return;
+    owner.setOpenNote(openNote);
+    return () => owner.setOpenNote(null);
+  }, [owner, openNote]);
+}
+
+export function openRequestFromLink(
+  document: LinkDocumentRef,
+  context?: {
+    workId?: string | null;
+    draftId?: string | null;
+    mountAlias?: string | null;
+    opener?: string;
+    fromDocumentId?: string;
+    signal?: AbortSignal;
+  },
+): OpenInEditorRequest {
+  const mountAlias =
+    document.crossSpace && "alias" in document.crossSpace
+      ? document.crossSpace.alias
+      : (context?.mountAlias ?? undefined);
+  const mountPath =
+    document.crossSpace && "alias" in document.crossSpace
+      ? document.crossSpace.path
+      : document.spacePath;
+  const opener = document.opener ?? context?.opener;
+  return {
+    documentId: document.documentId,
+    ...(document.review
+      ? { draft: { ...document.review, draftOnly: true } }
+      : mountAlias && mountPath
+        ? {
+            mount: {
+              alias: mountAlias,
+              path: mountPath,
+              title: document.title,
+              file: document.file,
+            },
+          }
+        : {}),
+    ...(context?.draftId ? { draftId: context.draftId } : {}),
+    ...(context?.workId ? { workId: context.workId } : {}),
+    ...(document.focus ? { focus: true as const } : {}),
+    ...(document.background ? { background: true as const } : {}),
+    ...(opener ? { opener } : {}),
+    ...(context?.fromDocumentId ? { fromDocumentId: context.fromDocumentId } : {}),
+    ...(document.title ? { title: document.title } : {}),
+    ...(context?.signal ? { signal: context.signal } : {}),
+  };
+}
+
+export function useOpenInEditor(projectId: string | undefined): OpenInEditor {
   const owner = useContext(ProjectDocumentNavigationContext);
 
   return useCallback(

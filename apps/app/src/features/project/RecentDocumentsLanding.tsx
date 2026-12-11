@@ -2,7 +2,7 @@ import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { DraftNoticeLine, useDocumentNotice } from "@/features/draft-review/CommandNotice";
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
-import { useOpenProjectDocument } from "./context/open-project-document";
+import { useOpenInEditor } from "./context/open-project-document";
 import { DocumentChoices } from "./side/DocumentChoices";
 
 type RecentDocumentsLandingProps = {
@@ -16,7 +16,7 @@ export function RecentDocumentsLanding({
   editorWorkId = null,
   onNewDocument,
 }: RecentDocumentsLandingProps) {
-  const openDocument = useOpenProjectDocument(projectId);
+  const openDocument = useOpenInEditor(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
   const discarded = useDocumentNotice(projectId, null);
 
@@ -39,6 +39,7 @@ export function RecentDocumentsLanding({
             void openDocument({
               documentId,
               workId: editorWorkId ?? undefined,
+              in: "main",
             });
           }}
         />

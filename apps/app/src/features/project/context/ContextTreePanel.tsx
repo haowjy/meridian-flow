@@ -189,7 +189,7 @@ export function useContextTree({
     [requestTreeCreate, scheme, mountAlias],
   );
 
-  const openCreated = useOpenCreatedDocument();
+  const openCreated = useOpenCreatedDocument(undefined, { in: "main", fromSidebar: true });
   useEffect(() => {
     if (!pendingOpen || !tree) return;
     const entry = tree.entry(pendingOpen.id);

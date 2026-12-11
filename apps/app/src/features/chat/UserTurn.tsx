@@ -6,8 +6,10 @@ import { memo, useMemo } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
+import {
+  useOpenInEditor,
+  useProjectDocumentNavigationProjectId,
+} from "@/features/project/context/open-project-document";
 import { Markdown } from "@/rich-content/Markdown";
 import { referenceKey } from "@/rich-content/TranscriptReference";
 import { AnchoredCards } from "./ChatCards";
@@ -41,7 +43,7 @@ function UserTurnComponent({
 }: UserTurnProps) {
   const handoff = useTurnDerivation() !== null && !queued && turn.status === "complete";
   const projectId = useProjectDocumentNavigationProjectId();
-  const openDocument = useOpenPlacedDocument(projectId ?? undefined);
+  const openDocument = useOpenInEditor(projectId ?? undefined);
   const resolutions = useReferenceAvailability(
     useMemo(
       () => [
@@ -67,7 +69,12 @@ function UserTurnComponent({
       references={projected.references}
       skills={projected.skills}
       referenceResolutions={resolutions}
-      onOpenReference={(documentId, options) => void openDocument(documentId, options)}
+      onOpenReference={(documentId, options) =>
+        void openDocument({
+          documentId,
+          ...(options?.background ? { background: true as const } : {}),
+        })
+      }
     >
       {projected.text}
     </Markdown>

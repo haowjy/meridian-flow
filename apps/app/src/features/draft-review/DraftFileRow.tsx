@@ -31,6 +31,7 @@ export function DraftFileRow({
   canDiscard,
   controller,
   touch,
+  fromSidebar,
   onPicked,
 }: {
   projectId: string;
@@ -43,9 +44,12 @@ export function DraftFileRow({
   canDiscard: boolean;
   controller: WorkDraftCommands;
   touch: boolean;
+  fromSidebar?: boolean;
   onPicked?: () => void;
 }) {
-  const { openReviewFile } = useItemLauncher();
+  const { openReviewFile } = useItemLauncher(
+    fromSidebar ? { in: "main", fromSidebar: true } : undefined,
+  );
   const [previewing, setPreviewing] = useState(false);
   const discard = () => {
     void controller.pressDocument("discard", {

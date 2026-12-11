@@ -34,7 +34,6 @@ import { WindowDropGuard } from "./context/tree-drop/WindowDropGuard";
 import { DesktopProject } from "./DesktopProject";
 import { useProjectSurfacePrefsStore } from "./layout";
 import { MobileProject } from "./mobile/MobileProject";
-import { ReviewLaunchProvider } from "./review-launch";
 import type { ChatDisplay } from "./routing/chat-navigation";
 import type { MainReviewControls } from "./routing/main-review";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
@@ -192,12 +191,12 @@ export type ReviewScopedProjectProps = ResolvedProjectViewProps &
 
 function HydratedReviewProject(props: ResolvedProjectViewProps & ProjectIdentityProps) {
   return (
-    <ReviewLaunchProvider projectId={props.projectId} openContextRoute={props.onOpenContextTarget}>
+    <>
       <HydratedReviewScopes {...props} />
       <ManageWorksDialogHost projectId={props.projectId} />
       <AgentImportDialogHost projectId={props.projectId} />
       <DragHint />
-    </ReviewLaunchProvider>
+    </>
   );
 }
 

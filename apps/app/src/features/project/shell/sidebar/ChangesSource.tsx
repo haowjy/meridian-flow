@@ -486,6 +486,7 @@ function DraftChangesSection({
                 canDiscard={canDiscard}
                 controller={controller}
                 touch={touch}
+                fromSidebar
                 onPicked={onPicked}
               />
             );
