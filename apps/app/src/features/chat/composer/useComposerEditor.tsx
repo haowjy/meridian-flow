@@ -8,7 +8,6 @@ import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/mo
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { useEditor, useEditorState } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
   type MouseEvent as ReactMouseEvent,
@@ -35,15 +34,18 @@ import {
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
 import type { ReferenceTerminalRow } from "@/core/completion";
-import { ChromeKernelExtension, getEditorChrome } from "@/core/editor/chrome";
+import { getEditorChrome } from "@/core/editor/chrome";
+import { createComposerEditorExtensions } from "@/core/editor/config";
+import "@/features/editor/editor.css";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
-import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
-import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
 import type { DropDoor } from "@/core/editor/landing/drop-plan";
-import { LandingExtension } from "@/core/editor/landing/LandingExtension";
-import { LinkSurfaceExtension } from "@/core/editor/links";
-import { editorSuggestionHost } from "@/core/editor/suggestion-host";
+import {
+  LINK_ADDRESS_ATTRIBUTE,
+  LINK_PROJECT_ATTRIBUTE,
+  LINK_REF_ATTRIBUTE,
+} from "@/core/editor/links";
+import { sanitizePastedHTML } from "@/core/editor/sanitize-paste";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
 import { isUploadUri } from "../attachments";
@@ -54,6 +56,93 @@ const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
 export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
   return schema.nodeFromJSON(composerReferenceContent(pickedRowReference(row)));
+}
+
+function tableToMarkdownLines(table: HTMLTableElement): string[] {
+  const rows = Array.from(table.querySelectorAll("tr")).map((tr) =>
+    Array.from(tr.children)
+      .filter((el) => el.tagName === "TH" || el.tagName === "TD")
+      .map((cell) => (cell.textContent ?? "").trim().replace(/\|/g, "\\|").replace(/\s+/g, " ")),
+  );
+  const nonEmpty = rows.filter((row) => row.length > 0);
+  if (nonEmpty.length === 0) return [];
+  const cols = Math.max(...nonEmpty.map((row) => row.length));
+  const pad = (row: string[]) => [...row, ...Array(Math.max(0, cols - row.length)).fill("")];
+  const header = pad(nonEmpty[0] ?? []);
+  const lines = [
+    `| ${header.join(" | ")} |`,
+    `| ${header.map(() => "---").join(" | ")} |`,
+    ...nonEmpty.slice(1).map((row) => `| ${pad(row).join(" | ")} |`),
+  ];
+  return lines;
+}
+
+function imageElementToReferenceOrMarkdown(doc: Document, el: Element): HTMLElement | Text | null {
+  const img = el.tagName === "IMG" ? el : el.querySelector("img");
+  const ref = img?.getAttribute(LINK_REF_ATTRIBUTE) ?? el.getAttribute(LINK_REF_ATTRIBUTE) ?? null;
+  const project =
+    img?.getAttribute(LINK_PROJECT_ATTRIBUTE) ?? el.getAttribute(LINK_PROJECT_ATTRIBUTE) ?? null;
+  const address =
+    img?.getAttribute(LINK_ADDRESS_ATTRIBUTE) ?? el.getAttribute(LINK_ADDRESS_ATTRIBUTE) ?? null;
+  const src = address ?? img?.getAttribute("data-remote-src") ?? img?.getAttribute("src") ?? "";
+  const alt = img?.getAttribute("alt") ?? "";
+  const parsedRef = parseLinkRef(ref);
+  if (parsedRef?.kind === "doc") {
+    const a = doc.createElement("a");
+    const label = alt || src.split("/").filter(Boolean).at(-1) || "image";
+    a.setAttribute("data-meridian-link", src || `space://assets/${label}`);
+    if (ref) a.setAttribute(LINK_REF_ATTRIBUTE, ref);
+    if (project) a.setAttribute(LINK_PROJECT_ATTRIBUTE, project);
+    if (address) a.setAttribute(LINK_ADDRESS_ATTRIBUTE, address);
+    a.textContent = label;
+    return a;
+  }
+  if (src) return doc.createTextNode(`![${alt}](${src})`);
+  return alt ? doc.createTextNode(alt) : null;
+}
+
+/**
+ * Converts document-only HTML elements (tables, figures, images) into composer-native
+ * references or Markdown text before ProseMirror parses the pasted HTML.
+ */
+function transformComposerPastedHTML(html: string): string {
+  if (!/<(?:img|figure|table)\b/i.test(html)) return html;
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  for (const figure of Array.from(parsed.body.querySelectorAll("figure"))) {
+    const replacement = imageElementToReferenceOrMarkdown(parsed, figure);
+    const caption = (
+      figure.getAttribute("data-caption") ??
+      figure.querySelector("figcaption")?.textContent ??
+      ""
+    ).trim();
+    const p = parsed.createElement("p");
+    if (replacement) p.appendChild(replacement);
+    if (caption) {
+      if (replacement) p.appendChild(parsed.createTextNode(` ${caption}`));
+      else p.appendChild(parsed.createTextNode(caption));
+    }
+    figure.replaceWith(p);
+  }
+  for (const img of Array.from(parsed.body.querySelectorAll("img"))) {
+    const replacement = imageElementToReferenceOrMarkdown(parsed, img);
+    if (replacement) img.replaceWith(replacement);
+    else img.remove();
+  }
+  for (const table of Array.from(parsed.body.querySelectorAll("table"))) {
+    const lines = tableToMarkdownLines(table);
+    if (lines.length === 0) {
+      table.remove();
+      continue;
+    }
+    const fragment = parsed.createDocumentFragment();
+    for (const line of lines) {
+      const p = parsed.createElement("p");
+      p.textContent = line;
+      fragment.appendChild(p);
+    }
+    table.replaceWith(fragment);
+  }
+  return parsed.body.innerHTML;
 }
 
 const composerPasteKey = new PluginKey("composerReferencePaste");
@@ -225,14 +314,9 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         ];
       },
     });
-    return [
-      StarterKit.configure({ hardBreak: {}, dropcursor: false }),
-      ChromeKernelExtension,
-      ComposerReferenceNode,
-      LinkSurfaceExtension,
-      ComposerPasteExtension,
-      SelectionHighlightExtension,
-      AtReferenceExtension.configure({
+    return createComposerEditorExtensions({
+      referenceExtension: ComposerReferenceNode,
+      atReferences: {
         catalog: () => {
           const catalog = referenceCatalogRef.current;
           if (!catalog) return null;
@@ -241,19 +325,19 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
             referenceNode: composerReferenceNode,
           };
         },
-        suggestionHost: (current) => editorSuggestionHost(current, "prose"),
-      }),
-      LandingExtension.configure({
+      },
+      landing: {
         entries: entriesDoor,
         skill: skillDoor,
-      }),
-      ...(extraExtensions ?? []),
-    ];
+      },
+      extraExtensions: [ComposerPasteExtension, ...(extraExtensions ?? [])],
+    });
   }, [entriesDoor, extraExtensions, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({
       handleDOMEvents,
+      transformPastedHTML: (html) => transformComposerPastedHTML(sanitizePastedHTML(html)),
       attributes: {
         "aria-label": ariaLabel,
         class: editorClassName,
@@ -345,7 +429,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       let hasBreak = doc.childCount > 1;
       if (!hasBreak) {
         doc.descendants((node) => {
-          if (node.type.name === "hardBreak") {
+          if (node.type.name === "hard_break") {
             hasBreak = true;
             return false;
           }

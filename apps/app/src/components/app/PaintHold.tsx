@@ -34,7 +34,9 @@ export class PaintHold extends Component<FrameProps, Hold> {
     if (!node || !paint) return;
     node.innerHTML = paint.html;
     lockCover(node);
-    for (const [index, editor] of node.querySelectorAll<HTMLElement>(".meridian-editor").entries())
+    for (const [index, editor] of node
+      .querySelectorAll<HTMLElement>(".meridian-editor-pane")
+      .entries())
       editor.scrollTop = paint.scrolls[index] ?? 0;
   };
 
@@ -56,7 +58,7 @@ export class PaintHold extends Component<FrameProps, Hold> {
     this.lastPainted = {
       kind: refresh ? "painted" : "captured",
       html: copy.innerHTML,
-      scrolls: Array.from(page.querySelectorAll<HTMLElement>(".meridian-editor"))
+      scrolls: Array.from(page.querySelectorAll<HTMLElement>(".meridian-editor-pane"))
         .filter((node) => !node.closest('[data-paint-scope="inactive"]'))
         .map((node) => node.scrollTop),
       focused: page.contains(document.activeElement),
@@ -147,9 +149,9 @@ export class PaintHold extends Component<FrameProps, Hold> {
 
 function lockCover(node: Element): void {
   for (const child of Array.from(node.children)) {
-    if (child.classList.contains("meridian-editor"))
+    if (child.classList.contains("meridian-editor-pane"))
       for (const inner of Array.from(child.children)) inner.setAttribute("inert", "");
-    else if (child.querySelector(".meridian-editor")) lockCover(child);
+    else if (child.querySelector(".meridian-editor-pane")) lockCover(child);
     else child.setAttribute("inert", "");
   }
 }

@@ -283,7 +283,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onSubmit: () => void submit(),
     ariaLabel: t`Message`,
     editorClassName:
-      "composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
+      "prose-tokens composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
     autoFocus: autoFocus ? undefined : false,
     extraExtensions: chatExtensions,
@@ -549,7 +549,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 : undefined
             }
           />
-          <div className="relative">
+          <div className="meridian-editor relative">
             <ComposerExpandButton
               editor={editor}
               expanded={expanded}

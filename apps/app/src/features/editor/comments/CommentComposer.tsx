@@ -84,7 +84,8 @@ export function CommentComposer({
     onOpenReference,
     onDraftChange: (change) => onDraftChange(change.hasContent ? change.snapshot : null),
     ariaLabel: placeholder,
-    editorClassName: "composer-input max-h-40 min-w-0 overflow-y-auto py-0.5 outline-none",
+    editorClassName:
+      "prose-tokens composer-input max-h-40 min-w-0 overflow-y-auto py-0.5 outline-none",
     autoFocus: false,
     editable: !disabled,
     onFocus,
@@ -172,7 +173,7 @@ export function CommentComposer({
       onMouseDown={focusFromFrame}
       className={cn("text-tier-compact flex cursor-text items-end gap-1.5", className)}
     >
-      <div className="relative min-w-0 flex-1">
+      <div className="meridian-editor relative min-w-0 flex-1">
         <EditorContent
           editor={editor}
           data-placeholder={editorEmpty ? placeholder : undefined}

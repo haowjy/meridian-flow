@@ -19,12 +19,15 @@
   initial-value: 0px;
 }
 
-.meridian-editor {
+.meridian-editor-pane {
   container-type: size;
 }
 
-.meridian-editor .ProseMirror {
+.meridian-editor-pane .ProseMirror {
   --meridian-picture-cap: calc(var(--meridian-pane-height, 100cqh) * 0.6);
+}
+
+.meridian-editor .ProseMirror {
   outline: none;
 }
 

@@ -71,9 +71,10 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
 
     const commentId =
       sourceName === "span" ? commentSpanId(child.getAttribute("data-comment-id")) : null;
+    const composerSkill = sourceName === "span" ? child.getAttribute("data-composer-skill") : null;
     const outputName = internalClipboardTarget(child.getAttribute("data-meridian-link"))
       ? "a"
-      : commentId
+      : commentId || composerSkill
         ? "span"
         : declaresNormalWeight(child)
           ? undefined
@@ -86,6 +87,8 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
     const clean = output.createElement(outputName);
     if (outputName === "a") copyLinkHref(child, clean);
     if (outputName === "span" && commentId) clean.setAttribute("data-comment-id", commentId);
+    if (outputName === "span" && composerSkill)
+      clean.setAttribute("data-composer-skill", composerSkill);
     if (outputName === "img" && !copyImageAttributes(child, clean)) continue;
     if (outputName === "figure") copyFigureAttributes(child, clean);
     copyNesting(child, clean);

@@ -79,7 +79,7 @@ export type MessageReferenceNode = {
   attrs: MessageReferenceAttrs;
 };
 export type MessageTextNode = { type: "text"; text: string };
-export type MessageHardBreakNode = { type: "hardBreak" };
+export type MessageHardBreakNode = { type: "hard_break" };
 export type MessageInlineNode =
   | MessageSkillNode
   | MessageReferenceNode

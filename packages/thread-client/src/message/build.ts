@@ -11,7 +11,7 @@ export function buildMessageDoc(input: {
     attrs: skill,
   }));
   input.text.split("\n").forEach((line, index) => {
-    if (index) content.push({ type: "hardBreak" });
+    if (index) content.push({ type: "hard_break" });
     if (line) content.push({ type: "text", text: line });
   });
   for (const reference of input.references ?? []) content.push(referenceNode(reference));

@@ -19,8 +19,8 @@ import { getSchema, mergeAttributes, Node } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
-import StarterKit from "@tiptap/starter-kit";
 import type { AuthoritativeReference, ReferenceTerminalRow } from "@/core/completion";
+import { createComposerEditorExtensions } from "@/core/editor/config";
 import { MeridianReference } from "@/core/editor/extensions/meridian-extensions";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
 
@@ -278,11 +278,11 @@ function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
 
 export function composerDocHasContent(node: JSONContent): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.trim().length > 0);
-  if (node.type === "reference" || node.type === "horizontalRule") return true;
+  if (node.type === "reference" || node.type === "horizontal_rule") return true;
   if (node.type === "composerSkill") {
     return typeof node.attrs?.slug === "string" && node.attrs.slug.length > 0;
   }
-  if (node.type === "codeBlock") {
+  if (node.type === "code_block") {
     return (node.content ?? []).some((child) => Boolean(child.text && child.text.length > 0));
   }
   return (node.content ?? []).some(composerDocHasContent);
@@ -331,28 +331,30 @@ export function serializeComposerDraft(
 
 export function plainComposerDoc(text: string): JSONContent {
   const lines = text.split("\n");
-  return {
-    type: "doc",
-    content: [
-      {
-        type: "paragraph",
-        content: lines.flatMap((line, index) => [
-          ...(index ? [{ type: "hardBreak" }] : []),
-          ...(line ? [{ type: "text", text: line }] : []),
-        ]),
-      },
-    ],
-  };
+  return restorableSchema()
+    .nodeFromJSON({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: lines.flatMap((line, index) => [
+            ...(index ? [{ type: "hard_break" }] : []),
+            ...(line ? [{ type: "text", text: line }] : []),
+          ]),
+        },
+      ],
+    })
+    .toJSON();
 }
 
 let restorableDraftSchema: ReturnType<typeof getSchema> | null = null;
 function restorableSchema(): ReturnType<typeof getSchema> {
-  restorableDraftSchema ??= getSchema([
-    StarterKit,
-    ComposerReferenceNode,
-    ComposerSkillNode,
-    ComposerUploadNode,
-  ]);
+  restorableDraftSchema ??= getSchema(
+    createComposerEditorExtensions({
+      referenceExtension: ComposerReferenceNode,
+      extraExtensions: [ComposerSkillNode, ComposerUploadNode],
+    }),
+  );
   return restorableDraftSchema;
 }
 
