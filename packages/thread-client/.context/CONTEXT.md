@@ -48,9 +48,16 @@ Return a link instead of guessing a document chip's owner or authority.
 - A turn's end-of-stream check compares status and own text with the first
   covering read. A turn seeded or rewritten by a read cannot later pass as
   independent stream evidence, even if replay opens and ends it again.
-- Tombstones and held dividers are covered only by a snapshot with a
-  `nextSeq` past their frame. Don't guess a divider's anchor: hold it and
-  request a read when the stream did not carry its writer turn.
+- Tombstones, held dividers, and forgotten stamps are covered only by a snapshot
+  with a `nextSeq` past their frame. `forgottenBy` is path-relative: a covering
+  snapshot is authoritative and may clear a stamp when switching branches. Don't
+  guess a divider's anchor: hold it and request a read when the stream did not
+  carry its writer turn.
+- On `meridian.thread.branched`, trim turns after `branchParentTurnId` (keeping
+  optimistic edits anchored there) and request a fresh snapshot when `seq` is
+  newer than the last applied snapshot. Fence turn-scoped stream frames and
+  local-only running turns against the active branch so a dying run on an
+  abandoned branch never revives rows on the active branch.
 
 ## Run state
 

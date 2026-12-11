@@ -6,8 +6,10 @@ import {
   parseSeq,
   RUN_STATE_EVENT,
   readRunState,
+  readThreadBranched,
   readWriteModeSwitched,
   type SequencedEvent,
+  THREAD_BRANCHED_EVENT,
   type ThreadLiveState,
   type ThreadSnapshotResponse,
   TURNS_FORGOTTEN_EVENT,
@@ -222,6 +224,18 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             }
             return;
           }
+          if (event.type === EventType.CUSTOM && event.name === THREAD_BRANCHED_EVENT) {
+            const branched = readThreadBranched(event.value);
+            if (branched && parseSeq(seq) !== null) {
+              flush();
+              const floor = state.get().floor;
+              const needsSnapshot = floor === null || compareSeq(seq, floor) >= 0;
+              reducer.applyEvent(threadId, event, seq);
+              delivered(seq);
+              if (needsSnapshot) requestSnapshot("fresh");
+            }
+            return;
+          }
           if (event.type === EventType.CUSTOM && event.name === TURNS_FORGOTTEN_EVENT) {
             flush();
             reducer.applyEvent(threadId, event, seq);
@@ -245,8 +259,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             event.type === EventType.RUN_ERROR && error
               ? { ...event, message: error.message }
               : event;
-          if ("runId" in effective && typeof effective.runId === "string")
-            store.ensureAssistantTurn(threadId, effective.runId);
           coalescer.push(effective, seq);
         },
         onLiveState: (live) => {

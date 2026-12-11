@@ -64,8 +64,6 @@ export function reconcileSnapshotTurns(
     if (!localTurn) return serverTurn;
     const nextTurn = {
       ...serverTurn,
-      // Forgetting is write-once; an older snapshot must not clear a stamp the store already holds
-      forgottenBy: localTurn.forgottenBy ?? serverTurn.forgottenBy,
       blocks: reconcileBlocks(localTurn.blocks, serverTurn.blocks, serverTurn.status),
     };
     return sameTurn(localTurn, nextTurn) ? localTurn : nextTurn;
@@ -99,9 +97,15 @@ export function reconcileSnapshotTurns(
 
   localTurns.forEach((localTurn, localIndex) => {
     if (reconciledIds.has(localTurn.id)) return;
-    if (!isOptimisticTurnId(localTurn.id) && localTurn.id !== runningTurnId) {
+    if (isOptimisticTurnId(localTurn.id)) {
+      insertLocalOnlyTurn(localTurn, localIndex);
       return;
     }
+    if (localTurn.id !== runningTurnId) return;
+    // Fence abandoned streaming turns: only keep a local-only running turn anchored on this branch
+    const prev = localTurn.prevTurnId ?? null;
+    const anchoredOnBranch = prev === null ? reconciled.length === 0 : reconciledIds.has(prev);
+    if (!anchoredOnBranch) return;
     insertLocalOnlyTurn(localTurn, localIndex);
   });
 

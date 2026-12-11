@@ -393,10 +393,16 @@ describe("the end-of-turn check", () => {
       ["turn-e", true],
     ]);
 
-    const kept = harness({
-      ...EMPTY_SYNCED_THREAD,
-      turns: [reply("turn-f", "streaming", "Part")],
-    });
+    const kept = harness(
+      {
+        ...EMPTY_SYNCED_THREAD,
+        turns: [reply("turn-f", "streaming", "Part")],
+      },
+      { join: false },
+    );
+    kept.sync.receive(
+      read([], "0", { ...IDLE, execution: { executionId: "ex-1", currentTurnId: "turn-f" } }),
+    );
     kept.emit(runFinished("turn-f"), "2100");
     kept.sync.receive(read([reply("turn-f", "complete", "Part")], "3000"));
     expect(kept.checks().map((check) => [check.turnId, check.rewritten])).toEqual([
