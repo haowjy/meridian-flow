@@ -51,29 +51,31 @@ async function runUpdate(
   states.set(key, { kind: "updating" });
   publish();
   await runAgentWrite(projectId, async () => {
+    let response: Awaited<ReturnType<typeof updateAgentImport>>;
     try {
-      const response = await updateAgentImport({
+      response = await updateAgentImport({
         level: ref.level,
         folder: ref.folder,
         ...(ref.level === "project" ? { projectId } : {}),
       });
-      if (!response.ok) {
-        states.set(key, { kind: "failed", message: response.error.message });
-        publish();
-        return;
-      }
-      if (response.status === "up-to-date") {
-        states.set(key, { kind: "up-to-date" });
-        publish();
-        return;
-      }
-      await invalidateAgentReads(queryClient, projectId, accountId);
-      states.set(key, { kind: "updated", packages: response.packages });
-      publish();
     } catch {
       states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
       publish();
+      return;
     }
+    if (!response.ok) {
+      states.set(key, { kind: "failed", message: response.error.message });
+      publish();
+      return;
+    }
+    if (response.status === "up-to-date") {
+      states.set(key, { kind: "up-to-date" });
+      publish();
+      return;
+    }
+    states.set(key, { kind: "updated", packages: response.packages });
+    publish();
+    await invalidateAgentReads(queryClient, projectId, accountId);
   });
 }
 
@@ -89,28 +91,30 @@ async function runUndo(
   states.set(key, { kind: "undoing" });
   publish();
   await runAgentWrite(projectId, async () => {
+    let response: Awaited<ReturnType<typeof undoAgentUpdate>>;
     try {
-      const response = await undoAgentUpdate({
+      response = await undoAgentUpdate({
         level: ref.level,
         folder: ref.folder,
         ...(ref.level === "project" ? { projectId } : {}),
       });
-      if (!response.ok) {
-        states.set(key, { kind: "failed", message: response.error.message });
-        publish();
-        return;
-      }
-      for (const folder of response.packages) {
-        const siblingKey = keyOf(projectId, { level: ref.level, folder });
-        if (siblingKey !== key) states.delete(siblingKey);
-      }
-      await invalidateAgentReads(queryClient, projectId, accountId);
-      states.set(key, { kind: "undone", packages: response.packages });
-      publish();
     } catch {
       states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
       publish();
+      return;
     }
+    if (!response.ok) {
+      states.set(key, { kind: "failed", message: response.error.message });
+      publish();
+      return;
+    }
+    for (const folder of response.packages) {
+      const siblingKey = keyOf(projectId, { level: ref.level, folder });
+      if (siblingKey !== key) states.delete(siblingKey);
+    }
+    states.set(key, { kind: "undone", packages: response.packages });
+    publish();
+    await invalidateAgentReads(queryClient, projectId, accountId);
   });
 }
 

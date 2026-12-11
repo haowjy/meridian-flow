@@ -109,7 +109,7 @@ Closing the details dialog never cancels an in-flight update or undo.
 stateDiagram-v2
   [*] --> updating: Update
   updating --> upToDate: server answers up-to-date
-  updating --> updated: server writes new upstream files and agent reads refresh
+  updating --> updated: server writes new upstream files (agent reads refresh in background)
   updated --> [*]: Dismiss or project change / unmount
   upToDate --> [*]: project change / unmount
   failed --> [*]: project change / unmount
@@ -121,12 +121,13 @@ stateDiagram-v2
   updated --> updating: Update
   updated --> undoing: Undo update
   [*] --> undoing: Undo update (when status.import.undoable after reload)
-  undoing --> undone: server restores previous version and agent reads refresh
+  undoing --> undone: server restores previous version (agent reads refresh in background)
   undoing --> failed: baseline unavailable or network error
   undone --> updating: Update
 ```
 
-- **Undo availability comes from the files query (`status.import.undoable`)**, so the offer
-  survives reloads. Only the in-flight request and last result live in memory.
+- **Undo availability follows the tracker while active, then the files query (`status.import.undoable`)**,
+  so `updated` offers Undo at once, `updating`/`undoing`/`undone` hide it even before agent reads
+  refresh, and the offer survives reloads. Only the in-flight request and last result live in memory.
 - **Undoing an update that moved shared dependencies** clears any stale `updated` result on the
   other folders the server reports undone, and invalidates agent reads so every package refreshes.

@@ -32,7 +32,7 @@ import { invalidateAfterWrite } from "./when-read";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
 
-const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-files"] as const;
+export const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-files"] as const;
 
 const pendingWrites = new Map<string, number>();
 

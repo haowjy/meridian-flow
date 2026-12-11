@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
 import type { AgentPackageStatus, AgentsLevel, SaveOutcome } from "@meridian/contracts/agents";
 import { notifyManager, type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { saveAgentPackages, undoAgentSave } from "@/client/api/agents-api";
 import {
+  agentFilesKey,
   invalidateAgentReads,
   latestAgentFiles,
   runAgentWrite,
@@ -214,6 +215,20 @@ async function undo(
   });
 }
 
+function pruneExpired(projectId: string, packages: readonly AgentPackageStatus[] | undefined) {
+  if (!packages) return;
+  const prefix = `${projectId}|project|`;
+  let changed = false;
+  for (const [key, entry] of entries) {
+    if (entry.ref.level === "project" && !key.startsWith(prefix)) continue;
+    if (!heldWord(entry, statusOf(packages, entry.ref))) {
+      entries.delete(key);
+      changed = true;
+    }
+  }
+  if (changed) publish();
+}
+
 export function usePackageSaves(projectId: string) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
@@ -222,14 +237,27 @@ export function usePackageSaves(projectId: string) {
     () => revision,
     () => revision,
   );
+  useEffect(() => {
+    if (!projectId) return;
+    const key = agentFilesKey(projectId);
+    const prune = () => pruneExpired(projectId, latestAgentFiles(queryClient, projectId)?.packages);
+    prune();
+    return queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === "updated" &&
+        event.action.type === "success" &&
+        event.query.queryKey[0] === key[0] &&
+        event.query.queryKey[1] === key[1] &&
+        event.query.queryKey[2] === key[2]
+      ) {
+        prune();
+      }
+    });
+  }, [projectId, queryClient]);
   return {
     wordOf: (ref: PackageRef, status: AgentPackageStatus | undefined) => {
-      const key = keyOf(projectId, ref);
-      const entry = entries.get(key);
-      if (!entry) return null;
-      const word = heldWord(entry, status);
-      if (!word) entries.delete(key);
-      return word;
+      const entry = entries.get(keyOf(projectId, ref));
+      return entry ? heldWord(entry, status) : null;
     },
     save: (statuses: readonly AgentPackageStatus[]) =>
       save(queryClient, accountId, projectId, statuses),

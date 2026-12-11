@@ -16,6 +16,7 @@ import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
 import { BILLING_MARGIN } from "../../../billing/index.js";
 import {
+  compilePackage,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
 } from "../../../packages/index.js";
@@ -667,13 +668,15 @@ describe("frozen prompt provider requests", () => {
   it("refuses forking or handing off a subagent thread", async () => {
     const rig = await fixture();
     const agent = (
-      await rig.derive.agentRevisions.installSource({
-        coordinate: "fixture/helper",
-        files: {
-          "mars.toml": '[package]\nname = "helper"\nversion = "0.1.0"\nschema = 1\n',
-          "agents/helper.md": "---\nname: Helper\nmode: subagent\n---\n\nHelper.",
-        },
-      })
+      await rig.derive.agentRevisions.installSource(
+        compilePackage({
+          coordinate: "fixture/helper",
+          files: {
+            "mars.toml": '[package]\nname = "helper"\nversion = "0.1.0"\nschema = 1\n',
+            "agents/helper.md": "---\nname: Helper\nmode: subagent\n---\n\nHelper.",
+          },
+        }),
+      )
     ).definitions[0];
     const parentTurn = await rig.repos.turns.create({
       threadId: rig.thread.id,

@@ -8,12 +8,11 @@ import {
 } from "@meridian/contracts/agents";
 import { InMemoryTransactionOwner } from "../../../shared/in-memory-transaction.js";
 import {
+  AgentSourceError,
   type AgentSourceSnapshot,
-  compilePackage,
   sourceDigest,
 } from "../domain/compile-package.js";
 import { agentRevisionId } from "../domain/helpers.js";
-import { GRAMMAR_VERSION } from "../domain/mars.js";
 import type {
   AgentRevision,
   AgentRevisionStore,
@@ -100,11 +99,13 @@ export function createInMemoryAgentRevisionStore(input: {
     async readSourceByDigest(coordinate, digest) {
       return copy(sourceByDigest(coordinate, digest)?.[1].source);
     },
-    installSource(source, grammarVersion = GRAMMAR_VERSION) {
-      const compiled =
-        "contentDigest" in source && source.grammarVersion === grammarVersion
-          ? source
-          : compilePackage(source, grammarVersion);
+    async installSource(compiled) {
+      if (Object.keys(compiled.problems).length > 0) {
+        throw new AgentSourceError(
+          `Cannot install compiled package ${compiled.coordinate} with unreadable files`,
+        );
+      }
+      const { grammarVersion } = compiled;
       return store.transaction(async () => {
         const packageRevisionId = keep(
           { coordinate: compiled.coordinate, files: compiled.files },

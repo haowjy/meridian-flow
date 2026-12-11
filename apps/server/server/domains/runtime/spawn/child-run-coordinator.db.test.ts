@@ -10,7 +10,11 @@ import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
-import { createDrizzleAgentRevisionStore, generalAgentSource } from "../../packages/index.js";
+import {
+  compilePackage,
+  createDrizzleAgentRevisionStore,
+  generalAgentSource,
+} from "../../packages/index.js";
 import {
   type LiveEventWriter,
   readThreadActivity,
@@ -128,28 +132,32 @@ async function fixture(
     })
     .returning();
 
-  await revisions.installSource(generalAgentSource("general-model"));
+  await revisions.installSource(compilePackage(generalAgentSource("general-model")));
 
   const source = agentFixture();
-  const installed = await revisions.installSource({
-    ...source,
-    files: {
-      ...source.files,
-      "agents/hidden.md": "---\nname: Hidden\nmodel: hidden-model\nmodel-invocable: false\n---\n",
-    },
-  });
+  const installed = await revisions.installSource(
+    compilePackage({
+      ...source,
+      files: {
+        ...source.files,
+        "agents/hidden.md": "---\nname: Hidden\nmodel: hidden-model\nmodel-invocable: false\n---\n",
+      },
+    }),
+  );
   const reviewer = installed.definitions.find((entry) => entry.slug === "fixture-reviewer");
   const hidden = installed.definitions.find((entry) => entry.slug === "hidden");
   if (!reviewer || !hidden) throw new Error("Missing installed test agents");
 
-  const parentInstalled = await revisions.installSource({
-    coordinate: "test/parent",
-    files: {
-      "mars.toml": '[package]\nname = "test-parent"\nversion = "0.1.0"\nschema = 1\n',
-      "agents/parent.md":
-        "---\nname: Parent\nmode: primary\nmodel: parent-model\neffort: high\ntools:\n  write: allow\n  ask_user: deny\n---\n",
-    },
-  });
+  const parentInstalled = await revisions.installSource(
+    compilePackage({
+      coordinate: "test/parent",
+      files: {
+        "mars.toml": '[package]\nname = "test-parent"\nversion = "0.1.0"\nschema = 1\n',
+        "agents/parent.md":
+          "---\nname: Parent\nmode: primary\nmodel: parent-model\neffort: high\ntools:\n  write: allow\n  ask_user: deny\n---\n",
+      },
+    }),
+  );
   const parentRevision = parentInstalled.definitions[0];
   if (!parentRevision) throw new Error("Missing parent revision");
 

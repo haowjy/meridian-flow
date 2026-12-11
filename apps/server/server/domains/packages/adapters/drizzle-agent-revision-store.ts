@@ -9,13 +9,12 @@ import {
 import { and, desc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import {
+  AgentSourceError,
   type CompiledAgentDefinition,
-  compilePackage,
   type PackageDiagnostic,
   sourceDigest,
 } from "../domain/compile-package.js";
 import { agentRevisionId } from "../domain/helpers.js";
-import { GRAMMAR_VERSION } from "../domain/mars.js";
 import type { SkillFiles } from "../domain/types.js";
 import type {
   AgentRevision,
@@ -121,12 +120,13 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
       const row = await sourceByDigest(coordinate, digest);
       return row && snapshotOf(row);
     },
-    async installSource(input, grammarVersion = GRAMMAR_VERSION) {
-      const compiled =
-        "contentDigest" in input && input.grammarVersion === grammarVersion
-          ? input
-          : compilePackage(input, grammarVersion);
-      const { coordinate, contentDigest, files } = compiled;
+    async installSource(compiled) {
+      if (Object.keys(compiled.problems).length > 0) {
+        throw new AgentSourceError(
+          `Cannot install compiled package ${compiled.coordinate} with unreadable files`,
+        );
+      }
+      const { coordinate, contentDigest, files, grammarVersion } = compiled;
       return runInDrizzleTransaction(database, async () => {
         const [inserted] = await keep(coordinate, contentDigest, files).returning({
           id: agentPackageRevisions.id,

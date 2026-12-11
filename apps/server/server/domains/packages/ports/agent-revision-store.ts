@@ -55,8 +55,7 @@ export interface AgentRevisionStore {
   keepSource(coordinate: string, files: SkillFiles): Promise<string>;
   readSourceByDigest(coordinate: string, digest: string): Promise<AgentSourceSnapshot | undefined>;
   installSource(
-    source: AgentSourceSnapshot | CompiledPackage,
-    grammarVersion?: string,
+    pkg: CompiledPackage,
   ): Promise<{ packageRevisionId: string; definitions: CatalogRevision[] }>;
   savePackage(
     owner: SaveOwner,
