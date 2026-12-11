@@ -978,7 +978,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
             );
           return;
         }
-        if (event.name === "meridian.work_context.changed" || event.name === RUN_STATE_EVENT) {
+        if (event.name === RUN_STATE_EVENT) {
           return;
         }
         const turn = activeAssistantTurn(store, threadId);
