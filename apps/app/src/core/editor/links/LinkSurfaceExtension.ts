@@ -264,7 +264,7 @@ export const LinkSurfaceExtension = Extension.create({
                 origin: { x: event.clientX, y: event.clientY },
                 selection: anchorRange(view.state, { from, to }),
               };
-              return event.button === 0 && !event.shiftKey && selectFromPill(view, event);
+              return false;
             },
 
             click(view, event) {
@@ -405,39 +405,4 @@ function restoreSelection(view: EditorView, selection: EditorAnchor | undefined)
 function caretPoint(view: EditorView): LinkPoint {
   const coords = view.coordsAtPos(view.state.selection.from);
   return { x: coords.left, y: coords.bottom };
-}
-
-/**
- * A drag that starts on a pill selects text from the pill's nearer edge. The browser can't
- * start a selection inside the pill, which isn't editable text, and the caret it would place
- * is read back over this selection on mouse-up, so the press is taken from the browser and
- * ProseMirror and the sweep is followed here. A click still follows the link.
- */
-function selectFromPill(view: EditorView, press: MouseEvent): boolean {
-  const slot =
-    press.target instanceof Element ? press.target.closest("[data-link-chip-slot]") : null;
-  if (!slot || !view.dom.contains(slot)) return false;
-  const pos = view.posAtDOM(slot, 0);
-  if (view.state.doc.nodeAt(pos)?.type.name !== "reference") return false;
-  press.preventDefault();
-  if (!view.hasFocus()) view.focus();
-  const box = slot.getBoundingClientRect();
-  const anchor = press.clientX < box.left + box.width / 2 ? pos : pos + 1;
-
-  const move = (event: MouseEvent) => {
-    if (!pastSlop(event.clientX - press.clientX, event.clientY - press.clientY)) return;
-    const head = view.posAtCoords({ left: event.clientX, top: event.clientY });
-    if (!head) return;
-    const { doc } = view.state;
-    view.dispatch(
-      view.state.tr.setSelection(TextSelection.between(doc.resolve(anchor), doc.resolve(head.pos))),
-    );
-  };
-  const end = () => {
-    window.removeEventListener("mousemove", move);
-    window.removeEventListener("mouseup", end);
-  };
-  window.addEventListener("mousemove", move);
-  window.addEventListener("mouseup", end);
-  return true;
 }
