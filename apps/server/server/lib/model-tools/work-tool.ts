@@ -313,7 +313,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     );
     return rebound.changed
       ? { handle: rebound.after.handle, name: rebound.after.name }
-      : { message: `This chat is already in ${rebound.after.handle ?? "No Work"}.` };
+      : { message: `This chat's current Work is already ${rebound.after.handle ?? "None"}.` };
   },
   async write_mode(deps, thread, { mode }) {
     await deps.controls.enqueueControl({

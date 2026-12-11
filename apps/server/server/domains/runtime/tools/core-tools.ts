@@ -90,10 +90,10 @@ const WORK_FIELDS = {
   show: { required: ["work"], optional: ["verbose"] },
   create: { required: ["name"], optional: ["goal"] },
   update: { required: ["work"], optional: ["name", "goal", "status"] },
-  archive: { required: ["work"], note: "chats continue; blocks switches in" },
+  archive: { required: ["work"], note: "chats continue; blocks switching to it" },
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files; restorable 30d" },
-  switch: { optional: ["work"], note: "omit, null or none for No Work" },
+  switch: { optional: ["work"], note: "omit, null or none for no current Work" },
   write_mode: { required: ["mode"], note: "next reply" },
 } as const;
 
@@ -408,7 +408,7 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "work",
-        description: "Manage the project's Works and which Work this chat is in.",
+        description: "Manage the project's Works and set this chat's current Work.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
       input: WorkCommandSchema,

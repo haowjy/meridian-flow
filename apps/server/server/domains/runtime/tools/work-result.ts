@@ -61,8 +61,8 @@ export function renderWorkResult(value: JsonValue, input: JsonObject): string {
     typeof value.name === "string"
   ) {
     return value.handle === null
-      ? "This chat is now in No Work."
-      : `This chat is now in ${value.handle} (${value.name}).`;
+      ? "This chat's current Work is now None."
+      : `This chat's current Work is now ${JSON.stringify(value.name)} (${value.handle}).`;
   }
   if (isObject(value) && typeof value.name === "string" && command in DONE) {
     const work = value as unknown as ModelWork;

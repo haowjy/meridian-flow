@@ -119,7 +119,7 @@ export function renderWorkspaceText(input: {
     ...currentWorkLines(input.current),
     `Write mode: ${writeMode}`,
     ...(workScratch
-      ? [`Scratch pad: ${workScratch} (this Work)`]
+      ? [`Scratch pad: ${workScratch} (current Work)`]
       : lineage
         ? [`Scratch pad: ${lineage} (this chat lineage)`]
         : []),
