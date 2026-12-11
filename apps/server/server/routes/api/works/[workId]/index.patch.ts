@@ -30,7 +30,6 @@ export default defineEventHandler(async (event) => {
       commands: app.commands,
       works: app.workRepo,
       projects: app.projectRepo,
-      workContextNotices: app.workContextNotices,
     },
     {
       commandId,

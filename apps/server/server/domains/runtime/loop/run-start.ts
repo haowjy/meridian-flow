@@ -188,7 +188,6 @@ async function runDrainTurn(
           prevTurnId: skillBody?.turn.id ?? prevTurnId,
           prevTurnPosition: skillBody?.turn.position ?? previousTurn?.position ?? null,
           knownTurnIds,
-          workContext: selection.workContext,
           notices,
         });
       const activatedSkillSlugs = [

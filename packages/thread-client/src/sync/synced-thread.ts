@@ -1,6 +1,12 @@
 import type { FailureOccurrence } from "@meridian/contracts/failures";
 import type { Block } from "@meridian/contracts/protocol";
-import { compareSeq, parseSeq, type Turn, type TurnStatus } from "@meridian/contracts/protocol";
+import {
+  compareSeq,
+  parseSeq,
+  type Turn,
+  type TurnStatus,
+  type UsageEventValue,
+} from "@meridian/contracts/protocol";
 import type { RunState, ThreadAsk, ThreadUsage } from "@meridian/contracts/threads";
 import { type ChatAsks, EMPTY_CHAT_ASKS, receiveAsks } from "../asks/asks";
 import {
@@ -290,6 +296,27 @@ export function receiveTurn(synced: SyncedThread, turn: Turn): SyncedThread {
   const turns = synced.turns.slice();
   turns[index] = turn;
   return { ...synced, turns };
+}
+
+export function receiveUsage(synced: SyncedThread, usage: UsageEventValue): SyncedThread {
+  const { response, threadUsage } = usage;
+  if (!response) return { ...synced, threadUsage };
+  const index = synced.turns.findIndex((turn) => turn.id === response.turnId);
+  if (index < 0) return { ...synced, threadUsage };
+  const turn = synced.turns[index];
+  const existing = turn.responses.findIndex((entry) => entry.id === response.id);
+  const responses =
+    existing >= 0
+      ? turn.responses.map((entry, at) => (at === existing ? response : entry))
+      : [...turn.responses, response].sort((a, b) => a.sequence - b.sequence);
+  const turns = synced.turns.slice();
+  turns[index] = {
+    ...turn,
+    responses,
+    responseCount: responses.length,
+    model: response.model,
+  };
+  return { ...synced, turns, threadUsage };
 }
 
 export function acknowledgeAdmission(

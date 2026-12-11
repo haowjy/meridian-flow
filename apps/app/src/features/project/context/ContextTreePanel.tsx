@@ -37,7 +37,7 @@ import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/fi
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
-import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "./tree-reveal";
+import { revealPlaced, useTreeReveal } from "./tree-reveal";
 import { useDeleteContextEntries } from "./use-delete-context-entries";
 import type { EntryCapabilities } from "./use-entry-interaction";
 import { useTreeExpansion } from "./use-tree-expansion";
@@ -122,8 +122,6 @@ export function useContextTree({
   );
   const shell = useShellTreeVersion();
   const changed = shell?.showing === "live" && shell.offered ? shell.changed : null;
-  const activeLocationPath =
-    (activeDocumentId && tree?.findDocument(activeDocumentId)?.path) || null;
   const [pendingOpen, setPendingOpen] = useState<{ id: string; live: boolean } | null>(null);
   const openWhenListed = useCallback((id: string, options?: { live?: true }) => {
     setPendingOpen({ id, live: options?.live === true });
@@ -132,7 +130,6 @@ export function useContextTree({
   const [place, setPlace] = useState<{ folderPath: string; activePath: string | null } | null>(
     null,
   );
-  const revealed = useRef<string | null>(null);
   const treeHandle = useRef<VirtualTreeHandle | null>(null);
   const queuedFocus = useRef<string | null>(null);
   const setTreeHandle = useCallback((handle: VirtualTreeHandle | null) => {
@@ -152,51 +149,14 @@ export function useContextTree({
     }
   }, []);
 
-  const revealPath = useCallback(
-    (path: string) => {
-      if (!tree) return;
-      const segments = path.split("/").filter(Boolean);
-      if (segments.length === 0) return;
-      setExpandedEntryIds((current) => {
-        const next = { ...current };
-        for (let at = 1; at < segments.length; at += 1) {
-          const folder = tree.findFolder(segments.slice(0, at).join("/"));
-          if (folder) next[folder.entryId] = true;
-        }
-        const entry = tree.findPath(path);
-        if (entry?.kind === "dir") next[entry.entryId] = true;
-        return next;
-      });
+  const { revealPath, openFolder, activeLocationPath } = useTreeReveal({
+    tree,
+    activeDocumentId,
+    setExpandedEntryIds,
+    onFolderRevealed: ({ folderId, openSidebar }) => {
+      if (openSidebar) focusRow(`folder:${folderId}`);
     },
-    [tree, setExpandedEntryIds],
-  );
-
-  const openFolder = useCallback(
-    (folderId: string) => {
-      const entry = tree?.entry(folderId);
-      if (entry?.kind !== "dir") return;
-      revealPath(entry.path);
-    },
-    [tree, revealPath],
-  );
-
-  const onReveal = useRef<(event: TreeReveal) => void>(() => undefined);
-  onReveal.current = ({ folderId, openSidebar }) => {
-    if (tree?.entry(folderId)?.kind !== "dir") return;
-    openFolder(folderId);
-    if (openSidebar) focusRow(`folder:${folderId}`);
-  };
-  useEffect(() => subscribeTreeReveal((event) => onReveal.current(event)), []);
-
-  useEffect(() => {
-    if (!activeLocationPath) {
-      revealed.current = null;
-      return;
-    }
-    if (revealed.current === activeLocationPath) return;
-    revealed.current = activeLocationPath;
-    revealPath(parentContextEntryPath(activeLocationPath));
-  }, [activeLocationPath, tree, revealPath]);
+  });
 
   const creatingParent = creating?.parentPath;
   useEffect(() => {

@@ -31,7 +31,6 @@ export function createDrizzleRepositories(
   db: DrizzleDatabase,
   workActivity: Pick<WorkProjectionMutation, "touchWorks" | "recountAtCommit">,
   lineageScratch: LineageScratchLifecycle,
-  threadWorkContextChanged: (threadId: ThreadId) => Promise<void>,
   chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
   chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): InternalThreadRepositories {
@@ -41,12 +40,7 @@ export function createDrizzleRepositories(
     threads: createDrizzleThreadRepository(db, { chatStateReader, lineageScratch, chatHints }),
     chatFeed: createDrizzleProjectChatFeedRepository(db, chatStateReader),
     threadUserState: createDrizzleThreadUserStateRepository(db, chatHints),
-    threadWorks: createDrizzleThreadWorksRepository(
-      db,
-      workActivity,
-      threadWorkContextChanged,
-      chatHints,
-    ),
+    threadWorks: createDrizzleThreadWorksRepository(db, workActivity, chatHints),
     turns: createDrizzleTurnRepository(db, workActivity),
     promptBakes: createDrizzlePromptBakeRepository(db),
     blocks: createDrizzleBlockRepository(db),

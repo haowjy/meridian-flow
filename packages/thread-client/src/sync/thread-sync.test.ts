@@ -291,6 +291,28 @@ describe("when the sync asks for a read", () => {
     h.emit(runStarted("a"), "1001");
     h.emit(
       custom("meridian.usage", {
+        response: {
+          id: "resp-1",
+          turnId: "a",
+          sequence: 0,
+          provider: "deepseek",
+          model: "deepseek-chat",
+          inputTokens: 100,
+          outputTokens: 20,
+          reasoningTokens: null,
+          cacheReadTokens: 40,
+          cacheWriteTokens: 10,
+          cacheReset: true,
+          costUsd: "0.001",
+          latencyMs: 500,
+          requestMessageCount: 2,
+          requestStartedAt: "2026-01-01T00:00:00.000Z",
+          timeToFirstTokenMs: 120,
+          generationMs: 380,
+          predictedCacheState: "warm",
+          predictedCacheReason: "reusable_prefix",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
         threadUsage: {
           inputTokens: 100,
           cacheReadTokens: 40,
@@ -315,6 +337,8 @@ describe("when the sync asks for a read", () => {
     );
     await settle();
     expect(h.requests).toEqual([]);
+    expect(h.turn("a")?.responses).toHaveLength(1);
+    expect(h.turn("a")?.responses[0]?.model).toBe("deepseek-chat");
     expect(h.synced().threadUsage).toEqual({
       inputTokens: 100,
       cacheReadTokens: 40,

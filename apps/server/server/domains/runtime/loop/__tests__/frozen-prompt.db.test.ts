@@ -131,7 +131,6 @@ async function fixture(
     agentRevisions,
     agentCatalog,
     eventWriter: rig.deps.eventWriter,
-    workContextNotices: rig.delivery,
     effectiveWriteMode: (id) => rig.delivery.effectiveWriteMode(id),
     handoffBriefs: {
       async hold() {
@@ -552,7 +551,6 @@ describe("frozen prompt provider requests", () => {
       {
         ...rig.repos,
         works: rig.works,
-        workContextNotices: rig.delivery,
       },
       { threadId: rig.thread.id, workId: work.id },
     );

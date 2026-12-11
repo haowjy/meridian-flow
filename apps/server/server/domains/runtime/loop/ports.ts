@@ -30,8 +30,7 @@ export type MessageBody =
   | ControlBody
   | AskResolvedBody
   | { kind: "text"; text: string }
-  | { kind: "context"; parts: ContextPart[] }
-  | { kind: "work_context_refresh" };
+  | { kind: "context"; parts: ContextPart[] };
 
 export interface MessageDraft {
   threadId: ThreadId;

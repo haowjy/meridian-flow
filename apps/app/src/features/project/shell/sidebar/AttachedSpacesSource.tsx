@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   useDetachSpaceMount,
   useSpaceMounts,
@@ -19,11 +19,11 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { type TreeFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { PlainContextTree, PlainTreeRoot, type TreeEnv } from "../../context/ContextTreeRows";
-import { parentContextEntryPath } from "../../context/context-entry-name";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type TreeDropTarget, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { treeFolderIds } from "../../context/tree-expansion-state";
+import { useTreeReveal } from "../../context/tree-reveal";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
@@ -213,30 +213,13 @@ function AttachedSpaceMount({
     folderIds,
   );
 
-  const activeLocationPath = activeDocumentId
-    ? (tree?.findDocument(activeDocumentId)?.path ?? null)
-    : null;
-  const revealed = useRef<string | null>(null);
-  useEffect(() => {
-    if (!activeLocationPath || !tree) {
-      revealed.current = null;
-      return;
-    }
-    if (revealed.current === activeLocationPath) return;
-    revealed.current = activeLocationPath;
-    setOpen(true);
-    const parentPath = parentContextEntryPath(activeLocationPath);
-    const segments = parentPath.split("/").filter(Boolean);
-    if (segments.length === 0) return;
-    setExpandedEntryIds((current) => {
-      const next = { ...current };
-      for (let at = 1; at <= segments.length; at += 1) {
-        const folder = tree.findFolder(segments.slice(0, at).join("/"));
-        if (folder) next[folder.entryId] = true;
-      }
-      return next;
-    });
-  }, [activeLocationPath, tree, setExpandedEntryIds]);
+  useTreeReveal({
+    tree,
+    activeDocumentId,
+    setExpandedEntryIds,
+    onActiveRevealed: revealOpen,
+    onFolderRevealed: revealOpen,
+  });
 
   const notices = useTreeFeedback(tree);
   const env = useMemo<TreeEnv | null>(

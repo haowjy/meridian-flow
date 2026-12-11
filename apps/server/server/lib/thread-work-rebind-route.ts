@@ -6,7 +6,7 @@ import {
   workLifecycleState,
 } from "@meridian/contracts/works";
 import { createError } from "nitro/h3";
-import type { WorkContextNotices, WorkRepository } from "../domains/projects/index.js";
+import type { WorkRepository } from "../domains/projects/index.js";
 import {
   RebindThreadWorkError,
   rebindThreadWork,
@@ -22,7 +22,6 @@ export interface ThreadWorkRebindRouteDeps {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
-  workContextNotices: Pick<WorkContextNotices, "threadChanged" | "materializeIdle">;
   transaction: ThreadRepositories["transaction"];
 }
 
@@ -82,7 +81,5 @@ export async function handleRebindThreadWorkRequest(
     }
     throwHttpInterrupt(meridianErrorFromSystem("not_found", "Thread or Work not found"), 404);
   }
-  if (!transition.changed) return { ...transition, contextUpdate: "not_required" };
-  const contextUpdate = await deps.workContextNotices.materializeIdle(transition.threadId);
-  return { ...transition, contextUpdate };
+  return transition;
 }

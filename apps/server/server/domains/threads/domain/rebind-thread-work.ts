@@ -6,7 +6,7 @@ import {
   workLifecycleState,
 } from "@meridian/contracts/works";
 import { WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle.js";
-import type { WorkContextNotices, WorkRepository } from "../../projects/index.js";
+import type { WorkRepository } from "../../projects/index.js";
 import type { ThreadRepository, ThreadWorksRepository } from "../ports/repositories.js";
 import {
   ThreadMembershipUnavailableError,
@@ -34,7 +34,6 @@ interface RebindThreadWorkDeps {
   threads: Pick<ThreadRepository, "findById">;
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
-  workContextNotices: Pick<WorkContextNotices, "threadChanged">;
 }
 
 export interface RebindThreadWorkInput {
@@ -106,7 +105,6 @@ export async function rebindThreadWork(
 
   const before = receiptState(previousWork);
   const after = receiptState(targetWork);
-  if (rebound.changed) await deps.workContextNotices.threadChanged(thread.id);
 
   return {
     threadId: thread.id as ThreadId,

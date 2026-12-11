@@ -170,7 +170,6 @@ import {
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createDrizzleThreadLock,
-  createDrizzleWorkContextRefreshPublisher,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -210,7 +209,6 @@ import {
   type TurnRunner,
   threadHasLiveWork,
   type UserTurnAdmission,
-  type WorkContextNotices,
   type WorkContextReader,
 } from "../domains/runtime/index.js";
 import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
@@ -349,7 +347,6 @@ export type AppServices = {
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContext: WorkContextReader;
-  workContextNotices: WorkContextNotices;
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
@@ -560,11 +557,6 @@ export async function createProductionApp(input: {
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
   const laneWake = createLaneWakeHub();
-  const onWorkNoticeEnqueued = () => runAfterDrizzleCommit(() => laneWake.wake("work-notices"));
-  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(
-    db,
-    onWorkNoticeEnqueued,
-  );
   const projectWakeHub = createProjectWakeHub(db);
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
@@ -626,7 +618,6 @@ export async function createProductionApp(input: {
     db,
     workProjectionMutation,
     lineageScratch,
-    threadWorkContextChanged,
     chatStateReader,
     chatHints,
   );
@@ -749,7 +740,6 @@ export async function createProductionApp(input: {
     eventSink,
     notices,
     workProjectionMutation,
-    threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
     onMoreDerivations: () => laneWake.wake("document-derivations"),
@@ -758,10 +748,7 @@ export async function createProductionApp(input: {
       void sandboxHost?.reclaimDestination(`draft:${draftId}`);
     },
   });
-  let notifySpaceChanged: ((spaceId: ProjectId) => Promise<void>) | undefined;
-  const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges, (spaceId) =>
-    notifySpaceChanged ? notifySpaceChanged(spaceId) : Promise.resolve(),
-  );
+  const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({
     db,
     projects: projectRepo,
@@ -1017,6 +1004,7 @@ export async function createProductionApp(input: {
     works: workRepo,
     topPrimaryChats: contextPorts.topPrimaryChats,
     readChainPermission: readPermission,
+    listSpaceMounts: spaceMounts.list,
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
@@ -1065,7 +1053,6 @@ export async function createProductionApp(input: {
     runClaim,
     notices,
     runStarter,
-    onWorkNoticeEnqueued,
     workContext,
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
@@ -1078,8 +1065,6 @@ export async function createProductionApp(input: {
     },
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
-  const workContextNotices = delivery;
-  notifySpaceChanged = (spaceId) => delivery.spaceChanged(spaceId);
   const chatMedia = createChatMedia({
     identities: uploadIdentity,
     objects: objectStore,
@@ -1114,7 +1099,6 @@ export async function createProductionApp(input: {
     listSpaceMounts: spaceMounts.list,
     connections,
     drafts: documentSync,
-    workContextNotices,
     controls: delivery,
     transaction: threadRepos.transaction,
     stopThreads,
@@ -1513,7 +1497,6 @@ export async function createProductionApp(input: {
     workRepo,
     workAuthorityResolver,
     workContext,
-    workContextNotices,
     billing,
     agentRevisions,
     agentCatalog,

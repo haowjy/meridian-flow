@@ -19,7 +19,6 @@ import { createDrizzleLineageScratchLifecycle } from "../context/adapters/lineag
 import { createDocumentRevisions } from "../context/index.js";
 import { createLocalFileAccessChanges } from "../file-policy/index.js";
 import { createDrizzleProjectWorkRepository } from "../projects/index.js";
-import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createDrizzleThreadRepository } from "../threads/adapters/drizzle/thread-repository.js";
 import { createDrizzleThreadWorksRepository } from "../threads/adapters/drizzle/thread-works-repository.js";
 import { scopeEffectiveReader } from "./domain/document-link-scope-doors.js";
@@ -108,11 +107,7 @@ async function fixture(
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
     }),
-    threadWorks: createDrizzleThreadWorksRepository(
-      db,
-      quietWorkActivity(db),
-      createDrizzleWorkContextRefreshPublisher(db),
-    ),
+    threadWorks: createDrizzleThreadWorksRepository(db, quietWorkActivity(db)),
   });
   const core = f.collab.agentEdit();
   const context = {

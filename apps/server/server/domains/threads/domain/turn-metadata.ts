@@ -217,6 +217,7 @@ export const WriteModeSwitchMetadataCodec = z.object({
   kind: z.literal("write_mode_switch"),
   mode: aiWriteModeSchema,
   controlMessageId: z.string().min(1),
+  binding: threadWorkBindingSchema.optional(),
 });
 export type WriteModeSwitchMetadata = z.infer<typeof WriteModeSwitchMetadataCodec>;
 
@@ -302,7 +303,12 @@ export function workUpdateMetadata(binding: ThreadWorkBinding): JsonObject {
 }
 
 export function writeModeSwitchMetadata(input: Omit<WriteModeSwitchMetadata, "kind">): JsonObject {
-  return { kind: "write_mode_switch", mode: input.mode, controlMessageId: input.controlMessageId };
+  return {
+    kind: "write_mode_switch",
+    mode: input.mode,
+    controlMessageId: input.controlMessageId,
+    ...(input.binding ? { binding: input.binding } : {}),
+  };
 }
 
 export function isWriteModeSwitchTurn(turn: Pick<Turn, "role" | "metadata">): boolean {

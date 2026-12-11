@@ -6,7 +6,6 @@ import {
   inboxMessageMetadata,
   nextTurnPosition,
   noticesMetadata,
-  workUpdateMetadata,
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
@@ -20,7 +19,6 @@ import {
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
 } from "./reference-context.js";
-import { type CurrentWorkBinding, WORKSPACE_CHANGED_NOTICE } from "./work-context.js";
 
 export interface AdoptedTurnPreparation {
   blocks: Block[];
@@ -40,7 +38,6 @@ export interface InboxDrain {
 export async function drainInbox(input: {
   persistence: PersistenceDeps;
   batch: InboxMessage[];
-  workContext?: CurrentWorkBinding;
   notices: readonly Notice[];
   threadId: ThreadId;
   knownTurnIds: ReadonlySet<TurnId>;
@@ -54,7 +51,7 @@ export async function drainInbox(input: {
   const adoptedEventsByMessageId = new Map<string, OrchestratorEvent[]>();
   let evidence: ReferenceEvidence = NO_REFERENCE_EVIDENCE;
   for (const message of batch) {
-    if (message.intent !== "message" && message.body.kind !== "work_context_refresh") {
+    if (message.intent !== "message") {
       fresh.push(message);
       continue;
     }
@@ -95,9 +92,7 @@ export async function drainInbox(input: {
     fresh.push(message);
   }
   const needsAppend =
-    fresh.some(
-      (message) => message.intent === "message" || message.body.kind === "work_context_refresh",
-    ) ||
+    fresh.some((message) => message.intent === "message") ||
     input.notices.length > 0 ||
     fresh.some((message) => message.intent === "notice");
   const activeLeaf = needsAppend
@@ -110,7 +105,6 @@ export async function drainInbox(input: {
   const plan = planMessageTurns({
     threadId: input.threadId,
     batch: fresh,
-    workContext: input.workContext,
     notices: input.notices,
     prevTurnId: activeLeaf,
     prevTurnPosition: activeLeafTurn?.position ?? null,
@@ -123,9 +117,7 @@ export async function drainInbox(input: {
         ? event.turn.id
         : event.type === "block.upserted"
           ? (event.block.turnId as TurnId)
-          : event.type === "work_context.changed"
-            ? (event.turnId as TurnId)
-            : null;
+          : null;
     if (!turnId) continue;
     const events = planEventsByTurnId.get(turnId) ?? [];
     events.push(event);
@@ -165,7 +157,6 @@ export async function drainInbox(input: {
 export function planMessageTurns(input: {
   threadId: ThreadId;
   batch: readonly InboxMessage[];
-  workContext?: CurrentWorkBinding;
   notices?: readonly Notice[];
   prevTurnId: TurnId | null;
   prevTurnPosition: number | null;
@@ -183,42 +174,23 @@ export function planMessageTurns(input: {
   let leafTurnId = input.prevTurnId;
   let leafPosition = input.prevTurnPosition;
   for (const message of input.batch) {
-    if (
-      message.intent !== "message" &&
-      !(message.body.kind === "work_context_refresh" && input.workContext)
-    )
-      continue;
+    if (message.intent !== "message") continue;
     if (input.knownTurnIds.has(message.id)) continue;
     const { turn, block } = messageTurnFor(
       message,
       leafTurnId,
       nextTurnPosition(leafPosition === null ? null : { position: leafPosition }),
-      input.workContext,
     );
     turns.push(turn);
     blocks.push(block);
     events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
-    if (message.body.kind === "work_context_refresh" && input.workContext) {
-      const { scope } = input.workContext.execution;
-      events.push({
-        type: "work_context.changed",
-        turnId: turn.id,
-        threadId: message.threadId,
-        projectId: input.workContext.projectId,
-        scope: { workId: scope.workId, workHandle: scope.workHandle },
-      });
-    }
     leafTurnId = turn.id;
     leafPosition = turn.position;
   }
   let noticesTurnId: TurnId | null = null;
   const notices = [
     ...(input.notices ?? []),
-    ...input.batch
-      .filter(
-        (message) => message.intent === "notice" && message.body.kind !== "work_context_refresh",
-      )
-      .map(inboxMessageNotice),
+    ...input.batch.filter((message) => message.intent === "notice").map(inboxMessageNotice),
   ];
   const noticeText = formatNotices(notices).trim();
   if (noticeText) {
@@ -238,17 +210,10 @@ export function planMessageTurns(input: {
   return { turns, blocks, events, leafTurnId, noticesTurnId };
 }
 
-function workBindingOf(workContext: CurrentWorkBinding | undefined) {
-  if (!workContext) throw new Error("A Work refresh requires its current binding");
-  const { draftId, scope } = workContext.execution;
-  return { workId: scope.workId, draftId };
-}
-
 export function messageTurnFor(
   message: InboxMessage,
   prevTurnId: TurnId | null,
   position: number,
-  workContext?: CurrentWorkBinding,
 ): { turn: Turn; block: BlockUpsertedRow } {
   const isChildNotification = message.provenance.kind === "child";
   const turn = createLocalTurn({
@@ -268,30 +233,24 @@ export function messageTurnFor(
             childThreadId: message.provenance.threadId,
             agentName: message.provenance.agentName,
           })
-        : message.body.kind === "work_context_refresh"
-          ? workUpdateMetadata(workBindingOf(workContext))
-          : message.provenance.kind === "writer"
-            ? null
-            : inboxMessageMetadata(
-                message.provenance.kind === "agent" && message.provenance.sender
-                  ? {
-                      sender: {
-                        threadId: message.provenance.threadId,
-                        ...message.provenance.sender,
-                      },
-                    }
-                  : {},
-              ),
+        : message.provenance.kind === "writer"
+          ? null
+          : inboxMessageMetadata(
+              message.provenance.kind === "agent" && message.provenance.sender
+                ? {
+                    sender: {
+                      threadId: message.provenance.threadId,
+                      ...message.provenance.sender,
+                    },
+                  }
+                : {},
+            ),
   });
-  const text =
-    message.body.kind === "work_context_refresh"
-      ? WORKSPACE_CHANGED_NOTICE
-      : inboxMessageText(message);
   const block = contentForBlockInput({
     id: message.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: text,
+    textContent: inboxMessageText(message),
     sequence: 0,
     status: "complete",
   });
@@ -334,8 +293,6 @@ export function inboxMessageText(message: InboxMessage): string {
       return message.body.mode === "direct"
         ? "Switch this chat to auto-apply"
         : "Switch this chat to draft mode";
-    case "work_context_refresh":
-      return "";
     case "text":
       return message.body.text;
     case "context":

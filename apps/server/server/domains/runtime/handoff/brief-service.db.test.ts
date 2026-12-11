@@ -638,7 +638,7 @@ else
         body: { kind: "text", text: "Where were we?" },
         idempotencyKey: "first-message",
       });
-      await runner.delivery.materializeIdle(fixture.destination.id);
+      await runner.delivery.withThreadLock(fixture.destination.id, (tx) => tx.materializePrefix());
       await runner.backgroundTasks.drain();
       const turns = await fixture.repos.turns.listByThread(fixture.destination.id);
       expect(turns.map((turn) => turn.role).slice(0, 2)).toEqual(["system", "user"]);

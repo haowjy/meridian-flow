@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
       },
       async () => {
         const { after, changed } = await restoreWork(
-          { works: app.workRepo, workContextNotices: app.workContextNotices },
+          { works: app.workRepo },
           workId,
           owned.projectId,
         );

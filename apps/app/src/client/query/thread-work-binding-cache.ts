@@ -18,9 +18,19 @@ export function patchThreadWorkBinding(
   if (accountSignal?.aborted) return;
   notifyManager.batch(() => {
     patchChatRow(client, projectId, threadId, {
+      workId,
       threadListItem: (row) => ({
         ...row,
         workId,
+        work:
+          workId && title !== undefined
+            ? { id: workId, title }
+            : row.work?.id === workId
+              ? row.work
+              : null,
+      }),
+      projectChatItem: (row) => ({
+        ...row,
         work:
           workId && title !== undefined
             ? { id: workId, title }

@@ -129,10 +129,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               threads: threads.threads,
               threadWorks: threads.threadWorks,
               works,
-              workContextNotices: {
-                threadChanged: delivery.threadChanged,
-                materializeIdle: async () => "pending",
-              },
               transaction: threads.transaction,
             },
             { threadId: THREAD_ID, userId: USER_ID, body: { workId: TARGET_WORK_ID } },
@@ -195,10 +191,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             threads: threads.threads,
             threadWorks: threads.threadWorks,
             works,
-            workContextNotices: {
-              threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-              materializeIdle: async () => "pending" as const,
-            },
             transaction: threads.transaction,
           },
           {
@@ -237,10 +229,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             threads: threads.threads,
             threadWorks: threads.threadWorks,
             works: stalePreflightWorks,
-            workContextNotices: {
-              threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-              materializeIdle: async () => "delivered" as const,
-            },
             transaction: threads.transaction,
           },
           {
@@ -301,10 +289,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               threads: threads.threads,
               threadWorks: failingThreads.threadWorks,
               works,
-              workContextNotices: {
-                threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-                materializeIdle: async () => "delivered" as const,
-              },
               transaction: async (operation) => operation(),
             },
             {
@@ -326,72 +310,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await blocker.end();
         await failingDb.close();
       }
-    });
-
-    it("commits the writer binding and workspace-changed notice in the same transaction", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
-
-      await handleRebindThreadWorkRequest(
-        {
-          threads: threads.threads,
-          threadWorks: threads.threadWorks,
-          works,
-          workContextNotices: {
-            threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-            materializeIdle: async () => "pending" as const,
-          },
-          transaction: threads.transaction,
-        },
-        {
-          threadId: THREAD_ID,
-          userId: USER_ID,
-          body: { workId: TARGET_WORK_ID },
-        },
-      );
-
-      await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
-        workId: TARGET_WORK_ID,
-      });
-      await expect(
-        createTestDrizzleDelivery(db)
-          .selectPending(THREAD_ID)
-          .then((rows) => rows.length > 0),
-      ).resolves.toBe(true);
-    });
-
-    it("rolls back binding and context obligation on notice failure", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
-
-      await expect(
-        handleRebindThreadWorkRequest(
-          {
-            threads: threads.threads,
-            threadWorks: threads.threadWorks,
-            works,
-            workContextNotices: {
-              threadChanged: async () => {
-                throw new Error("injected Notice failure");
-              },
-              materializeIdle: async () => "delivered" as const,
-            },
-            transaction: threads.transaction,
-          },
-          {
-            threadId: THREAD_ID,
-            userId: USER_ID,
-            body: { workId: TARGET_WORK_ID },
-          },
-        ),
-      ).rejects.toThrow("injected Notice failure");
-
-      await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
-        workId: WORK_ID,
-      });
-      await expect(
-        createTestDrizzleDelivery(db)
-          .selectPending(THREAD_ID)
-          .then((rows) => rows.length > 0),
-      ).resolves.toBe(false);
     });
   });
 }

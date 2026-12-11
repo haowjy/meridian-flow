@@ -268,7 +268,6 @@ export type {
   BlockUpsertedRow,
   ModelResponseReceivedRow,
   OrchestratorEvent,
-  WorkContextChangedEvent,
 } from "./orchestrator-events.js";
 export type {
   PrefixCachePredictionReason,

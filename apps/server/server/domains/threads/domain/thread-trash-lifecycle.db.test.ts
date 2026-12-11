@@ -89,9 +89,6 @@ describe.skipIf(!enabled || !databaseUrl)("thread trash lifecycle (postgres)", a
         repos: threadRepos,
         projects,
         works: { findById: async () => null, findNoWork: async () => null },
-        workContextNotices: {
-          threadChanged: async () => {},
-        },
         workAuthorityResolver: {} as never,
         stopThreads: async (threadIds) => {
           for (const threadId of threadIds) {

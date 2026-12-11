@@ -26,6 +26,7 @@ import {
   type MediaContextBreak,
   toolDefinitionHashes,
   WorkUpdateMetadataCodec,
+  WriteModeSwitchMetadataCodec,
 } from "../../threads/index.js";
 import type { ConnectionBake, ConnectionsPort } from "../ports/connections.js";
 import { type MediaResolverPort, unavailableMediaResolver } from "../ports/media-resolver.js";
@@ -67,7 +68,7 @@ import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import { reasoningBeforeAgentSwap } from "./thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "./tool-updates.js";
-import type { WorkContextReader } from "./work-context.js";
+import type { CurrentWorkBinding, WorkContextReader } from "./work-context.js";
 
 export interface AssembleNextTurnContextInput {
   thread: Thread;
@@ -119,6 +120,7 @@ export interface AssembledNextTurnContext {
   baked: boolean;
   held: HeldToolSurface;
   pendingToolUpdate?: PendingToolUpdate;
+  pendingWorkspaceUpdate?: { binding: ThreadWorkBinding };
   compactionTrigger: CompactionTrigger | null;
   pendingBake?: {
     kind: "initial" | "swap";
@@ -181,7 +183,7 @@ export async function composeLivePromptBake(
 
   const content = {
     agent: agentContext.agent,
-    workBinding: { workId: current.execution.scope.workId, draftId: current.execution.draftId },
+    workBinding: bindingFromCurrent(current),
     staticSystemPrompt,
     bakedSkillSlugs: availableSkills.map((skill) => skill.slug),
     bakedTools: tools as unknown as PromptBake["bakedTools"],
@@ -280,6 +282,7 @@ export async function prepareNextTurnContext(
   let pendingBake: AssembledNextTurnContext["pendingBake"];
   let held: HeldToolSurface;
   let pendingToolUpdate: PendingToolUpdate | undefined;
+  let liveWorkBinding: ThreadWorkBinding | undefined;
   const baked = thread.initialPromptBakeId != null;
 
   if (isThreadPromptFrozen(thread)) {
@@ -307,10 +310,13 @@ export async function prepareNextTurnContext(
       held = heldSurfaceAt(bake, input.turns);
       if (input.allowPromptRebake) {
         const { connectionGrant } = agentContext;
-        const connections =
+        const [connections, currentWork] = await Promise.all([
           (connectionGrant.call || connectionGrant.describe) && input.connections
-            ? await input.connections.current(thread)
-            : [];
+            ? input.connections.current(thread)
+            : Promise.resolve([]),
+          input.workContext.readBinding(thread.id as ThreadId),
+        ]);
+        liveWorkBinding = bindingFromCurrent(currentWork);
         pendingToolUpdate = compareToolSurface({
           bakeId: bake.id,
           declared: tools,
@@ -401,6 +407,11 @@ export async function prepareNextTurnContext(
   };
   const localTurns = input.turns.filter((turn) => turn.threadId === thread.id);
   const refreshedWorkBinding = latestShownWorkBinding(localTurns, modelHistory.blocks);
+  const lastSeenBinding = refreshedWorkBinding ?? bakedWorkBinding;
+  const pendingWorkspaceUpdate =
+    liveWorkBinding && workspaceChanged(lastSeenBinding, liveWorkBinding)
+      ? { binding: liveWorkBinding }
+      : undefined;
   const cacheKeyOwner = await findCutoffOwnerThreadId(
     thread,
     async (turnId) => input.turns.find((turn) => turn.id === turnId) ?? null,
@@ -429,12 +440,32 @@ export async function prepareNextTurnContext(
     baked,
     held,
     pendingToolUpdate,
+    pendingWorkspaceUpdate,
     compactionTrigger,
     ...(pendingBake ? { pendingBake: { ...pendingBake, refreshedWorkBinding } } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {
+  return {
+    workId: current.execution.scope.workId,
+    draftId: current.execution.draftId,
+    ...(current.workspaceFingerprint ? { workspaceFingerprint: current.workspaceFingerprint } : {}),
+  };
+}
+
+function workspaceChanged(
+  lastSeen: ThreadWorkBinding | null | undefined,
+  current: ThreadWorkBinding,
+): boolean {
+  if (!lastSeen) return false;
+  if (lastSeen.workspaceFingerprint && current.workspaceFingerprint) {
+    return lastSeen.workspaceFingerprint !== current.workspaceFingerprint;
+  }
+  return lastSeen.workId !== current.workId || lastSeen.draftId !== current.draftId;
 }
 
 function workBindingForRequest(
@@ -459,8 +490,15 @@ function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]
   let latest: { position: number; binding: ThreadWorkBinding } | undefined;
   for (const turn of turns) {
     if (turn.position <= (latest?.position ?? bakePosition) || !shownTurnIds.has(turn.id)) continue;
-    const parsed = WorkUpdateMetadataCodec.safeParse(turn.metadata);
-    if (parsed.success) latest = { position: turn.position, binding: parsed.data.binding };
+    const workUpdate = WorkUpdateMetadataCodec.safeParse(turn.metadata);
+    if (workUpdate.success) {
+      latest = { position: turn.position, binding: workUpdate.data.binding };
+      continue;
+    }
+    const modeSwitch = WriteModeSwitchMetadataCodec.safeParse(turn.metadata);
+    if (modeSwitch.success && modeSwitch.data.binding) {
+      latest = { position: turn.position, binding: modeSwitch.data.binding };
+    }
   }
   return latest?.binding;
 }

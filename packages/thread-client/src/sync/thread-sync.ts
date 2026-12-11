@@ -7,7 +7,7 @@ import {
   RUN_STATE_EVENT,
   readRunState,
   readTurnCreated,
-  readUsageThreadTotals,
+  readUsageEvent,
   readWriteModeSwitched,
   type SequencedEvent,
   type ThreadLiveState,
@@ -39,6 +39,7 @@ import {
   raiseDeliveryCursor,
   receiveRunState,
   receiveTurn,
+  receiveUsage,
   type SyncedThread,
   syncedTurnStore,
 } from "./synced-thread";
@@ -180,8 +181,8 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if ("threadId" in event && event.threadId !== threadId) return;
           observe({ kind: "event", event: sequenced });
           if (event.type === EventType.CUSTOM && event.name === USAGE_EVENT) {
-            const threadUsage = readUsageThreadTotals(event.value);
-            if (threadUsage) state.set({ ...state.get(), threadUsage });
+            const usage = readUsageEvent(event.value);
+            if (usage) state.set(receiveUsage(state.get(), usage));
             delivered(seq);
             return;
           }

@@ -223,15 +223,9 @@ type CommandHandler<C extends CommandName> = (
   command: CommandOf<C>,
 ) => Promise<unknown>;
 
-async function archiving(deps: ToolWiringDeps, thread: Thread, work: Work, archived: boolean) {
+async function archiving(deps: ToolWiringDeps, work: Work, archived: boolean) {
   return settleMutation(deps, work, () =>
-    setWorkArchived(
-      { works: deps.works, workContextNotices: deps.workContextNotices },
-      work.id,
-      archived,
-      work.projectId,
-      { originThreadId: thread.id },
-    ),
+    setWorkArchived({ works: deps.works }, work.id, archived, work.projectId),
   );
 }
 
@@ -278,19 +272,18 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       drafts,
     } satisfies WorkShowResult;
   },
-  update(deps, thread, command) {
+  update(deps, _thread, command) {
     return settleMutation(deps, command.work, () =>
       updateWorkTransition(
-        { works: deps.works, workContextNotices: deps.workContextNotices },
+        { works: deps.works },
         command.work.id,
         { name: command.name, goal: command.goal, status: command.status },
         command.work.projectId,
-        { originThreadId: thread.id },
       ),
     );
   },
-  archive: (deps, thread, { work }) => archiving(deps, thread, work, true),
-  unarchive: (deps, thread, { work }) => archiving(deps, thread, work, false),
+  archive: (deps, _thread, { work }) => archiving(deps, work, true),
+  unarchive: (deps, _thread, { work }) => archiving(deps, work, false),
   async delete(deps, _thread, { work }) {
     const transition = await softDeleteWork(
       { works: deps.works, stopThreads: deps.stopThreads },

@@ -60,9 +60,10 @@ a refresh takes effect when shown. Workspace details (Work, goal, status,
 write mode, scratch and upload paths, attached Spaces, and connections) are
 not in the prompt; the system prompt tells the agent to run `standing` when
 it needs them, and every Agent holds `standing` whatever its tool list says, so `system` and `tools` stay byte-identical across chats of
-one Agent on every provider with no per-chat message. Mid-chat workspace
-changes (Work edits or rebinds, draft changes, write-mode switches, and
-attached Space changes) emit one short `<system_update>` notice telling the
-agent to run `standing`.
+one Agent on every provider with no per-chat message. When a baked chat next
+runs, if its workspace (Work binding/metadata, write mode, or attached Spaces)
+changed since the turn or bake it last saw, the run appends one `<system_update>`
+notice telling the agent to run `standing`; write-mode switches record their own
+divider turn carrying that notice and the new workspace fingerprint.
 
 [prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md

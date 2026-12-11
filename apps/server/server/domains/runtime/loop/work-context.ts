@@ -1,6 +1,6 @@
 import { formatAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 import {
   type AiWriteMode,
@@ -11,6 +11,7 @@ import {
 } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import {
+  hashWorkspaceState,
   type ThreadRepository,
   type TopPrimaryChatResolver,
   threadExecutionContext,
@@ -23,6 +24,7 @@ export const WORKSPACE_CHANGED_NOTICE = "Your workspace changed: run standing fo
 export interface CurrentWorkBinding {
   projectId: ProjectId;
   execution: ThreadExecutionContext;
+  workspaceFingerprint?: string;
 }
 
 export interface RenderedWorkContext {
@@ -38,8 +40,36 @@ export interface RenderStandingInput {
 }
 
 export interface WorkContextReader {
-  readBinding(threadId: ThreadId): Promise<CurrentWorkBinding>;
+  readBinding(
+    threadId: ThreadId,
+    options?: { aiWriteMode?: AiWriteMode },
+  ): Promise<CurrentWorkBinding>;
   renderStanding(input: RenderStandingInput): Promise<RenderedWorkContext>;
+}
+
+export function workspaceFingerprintFor(input: {
+  workId: string;
+  draftId: string;
+  work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
+  aiWriteMode: AiWriteMode;
+  attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
+}): string {
+  const payload = {
+    workId: input.workId,
+    draftId: input.draftId,
+    work: {
+      handle: input.work.handle,
+      name: input.work.name,
+      goal: normalizedGoal(input.work.goal),
+      status: input.work.status,
+      archived: isWorkArchived(input.work),
+    },
+    aiWriteMode: input.aiWriteMode,
+    attachedSpaces: [...input.attachedSpaces]
+      .map(({ alias, mode }) => ({ alias, mode }))
+      .sort((a, b) => a.alias.localeCompare(b.alias)),
+  };
+  return hashWorkspaceState(payload);
 }
 
 function normalizedGoal(value: string | null): string | null {
@@ -182,6 +212,10 @@ export function createWorkContextReader(deps: {
   works: Pick<WorkRepository, "findById">;
   topPrimaryChats: TopPrimaryChatResolver;
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
+  listSpaceMounts?: (input: {
+    spaceId: ProjectId;
+    userId: UserId;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
 }): WorkContextReader {
   async function loadThreadAndWork(threadId: ThreadId, workBinding?: ThreadWorkBinding) {
     const thread = await deps.threads.findById(threadId);
@@ -200,9 +234,21 @@ export function createWorkContextReader(deps: {
   }
 
   return {
-    async readBinding(threadId) {
-      const { current } = await loadThreadAndWork(threadId);
-      return current;
+    async readBinding(threadId, options) {
+      const { thread, work, current } = await loadThreadAndWork(threadId);
+      const attachedSpaces = deps.listSpaceMounts
+        ? await deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
+        : [];
+      return {
+        ...current,
+        workspaceFingerprint: workspaceFingerprintFor({
+          workId: current.execution.scope.workId,
+          draftId: current.execution.draftId,
+          work,
+          aiWriteMode: options?.aiWriteMode ?? thread.aiWriteMode,
+          attachedSpaces,
+        }),
+      };
     },
     async renderStanding(input) {
       const [{ thread, work, current }, chat, permission] = await Promise.all([

@@ -29,7 +29,6 @@ export default defineEventHandler(async (event) => {
           {
             repos: app.threadRepos,
             projects: app.projectRepo,
-            workContextNotices: app.workContextNotices,
             workAuthorityResolver: app.workAuthorityResolver,
             works: app.workRepo,
             stopThreads: app.stopThreads,

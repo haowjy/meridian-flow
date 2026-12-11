@@ -15,8 +15,10 @@ One mounted subscriber per thread is the only run-state feed.
 Publish a snapshot only after sync applies it inside the query function. Normal
 run lifecycle events (`RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, `meridian.usage`,
 `meridian.turn.created`, `meridian.thread.status`) update the cell in place without
-refetching the full snapshot: every non-assistant turn (user, handoff seed, compaction,
-system) arrives as `meridian.turn.created` (or `meridian.write_mode.switched` for mode
+refetching the full snapshot: `meridian.usage` carries both the settled `ModelResponse`
+(upserted onto the turn's `responses`) and running `threadUsage` totals, every
+non-assistant turn (user, handoff seed, compaction, system) arrives as
+`meridian.turn.created` (or `meridian.write_mode.switched` for mode
 dividers), and cancelled autocompactions and settled handoffs emit `RUN_FINISHED` /
 `RUN_ERROR`. Snapshot refetches are only for replay gaps and unanchored dividers.
 Missing targets request history, not synthetic turns.
@@ -32,9 +34,9 @@ Reconciliation mechanics are in the app-level
 
 Join from the newer of the first accepted snapshot's cursor or the held
 delivery cursor; later reads don't rewind. Do not join a pending creation.
-Work projections refresh on live receipt/binding events and gaps (with
-`skipSnapshot: true`) rather than invalidating the thread snapshot on every
-subscribe acknowledgement.
+Work projections refresh on live receipt events and gaps (with `skipSnapshot: true`);
+a chat Work move patches the cached thread list, feeds, and snapshot via the
+project-chats row hint rather than invalidating `/threads`.
 
 ## Live CUSTOM events
 

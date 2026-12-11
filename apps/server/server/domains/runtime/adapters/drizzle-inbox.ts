@@ -1,11 +1,10 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { MessageIntent, MessageProvenance } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
-import { workContextRefreshPublisher } from "../loop/work-context-refresh.js";
 import {
   answerRunState,
   markRunStateChanged,
@@ -79,10 +78,6 @@ export function toInboxMessage(row: typeof schema.threadInboxMessages.$inferSele
   };
 }
 
-function isWorkContextNotice(body: unknown): boolean {
-  return (body as { kind?: string } | null)?.kind === "work_context_refresh";
-}
-
 export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
   const db_ = () => currentDrizzleDb(db);
 
@@ -127,63 +122,6 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         await recordUsageTransition(threadId, before?.reason ?? null, reason);
       }
     },
-    async workNoticeTargets(workId) {
-      const rows = await db_()
-        .select({ threadId: schema.threadWorks.threadId })
-        .from(schema.threadWorks)
-        .where(and(eq(schema.threadWorks.workId, workId), eq(schema.threadWorks.isPrimary, true)))
-        .orderBy(asc(schema.threadWorks.threadId));
-      return rows.map(({ threadId }) => threadId as ThreadId);
-    },
-    async spaceNoticeTargets(spaceId) {
-      const rows = await db_()
-        .select({ threadId: schema.threads.id })
-        .from(schema.threads)
-        .where(
-          and(
-            eq(schema.threads.projectId, spaceId),
-            isNull(schema.threads.deletedAt),
-            isNotNull(schema.threads.initialPromptBakeId),
-          ),
-        )
-        .orderBy(asc(schema.threads.id));
-      return rows.map(({ threadId }) => threadId as ThreadId);
-    },
-    async canMaterializeWork(threadId) {
-      const rows = await db_()
-        .select({ id: schema.threads.id })
-        .from(schema.threads)
-        .innerJoin(schema.projects, eq(schema.projects.id, schema.threads.projectId))
-        .where(
-          and(
-            eq(schema.threads.id, threadId),
-            isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
-          ),
-        )
-        .for("no key update", { of: schema.threads });
-      return rows.length > 0;
-    },
-    async pendingWorkThreads(limit, afterThreadId) {
-      const rows = await db_()
-        .select({ id: schema.threadInboxMessages.threadId })
-        .from(schema.threadInboxMessages)
-        .innerJoin(schema.threads, eq(schema.threads.id, schema.threadInboxMessages.threadId))
-        .innerJoin(schema.projects, eq(schema.projects.id, schema.threads.projectId))
-        .where(
-          and(
-            isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
-            sql`${schema.threadInboxMessages.body}->>'kind' = 'work_context_refresh'`,
-            isNull(schema.threadInboxMessages.deliveredAt),
-            afterThreadId ? gt(schema.threadInboxMessages.threadId, afterThreadId) : undefined,
-          ),
-        )
-        .groupBy(schema.threadInboxMessages.threadId)
-        .orderBy(asc(schema.threadInboxMessages.threadId))
-        .limit(limit);
-      return rows.map(({ id }) => id as ThreadId);
-    },
     async findMessage(id) {
       const [row] = await db_()
         .select()
@@ -208,7 +146,7 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         })
         .returning();
       if (inserted) {
-        if (!isWorkContextNotice(inserted.body)) markRunStateChanged(draft.threadId);
+        markRunStateChanged(draft.threadId);
         return toInboxMessage(inserted);
       }
 
@@ -300,9 +238,8 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
           id: schema.threadInboxMessages.id,
           intent: schema.threadInboxMessages.intent,
           seq: schema.threadInboxMessages.seq,
-          body: schema.threadInboxMessages.body,
         });
-      if (rows.some((row) => !isWorkContextNotice(row.body))) markRunStateChanged(threadId);
+      if (rows.length > 0) markRunStateChanged(threadId);
       return rows
         .filter((row) => row.intent === "message")
         .sort((left, right) => left.seq - right.seq)
@@ -332,11 +269,4 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       return rows.map((row) => row.threadId as ThreadId);
     },
   };
-}
-
-export function createDrizzleWorkContextRefreshPublisher(
-  db: DrizzleDatabase,
-  onEnqueued?: () => void,
-) {
-  return workContextRefreshPublisher(createDrizzleInbox(db), onEnqueued);
 }

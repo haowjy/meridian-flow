@@ -123,7 +123,6 @@ export type DeliverySelectionFields = {
   deferred: InboxMessage[];
   continueTask?: boolean;
   outstanding: InboxMessage[];
-  workContext?: CurrentWorkBinding;
   notices: Notice[];
   activeLeafTurnId: TurnId | null;
   thread: Thread;

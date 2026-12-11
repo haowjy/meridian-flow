@@ -459,7 +459,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
       expect(await workCounts()).toBeUndefined();
       const restoration = await restoreWork(
-        { works: app.workRepo, workContextNotices: app.workContextNotices },
+        { works: app.workRepo },
         OTHER_WORK_ID as never,
         PROJECT_ID,
       );
@@ -1237,10 +1237,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           pressReply(
             {
               ...composed.app,
-              workContextNotices: {
-                ...composed.app.workContextNotices,
-                workChanged: async () => {},
-              },
               stopThreads: async () => {},
             },
             {
@@ -1431,7 +1427,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         pressReply(
           {
             ...script.runtime.app,
-            workContextNotices: { ...composed.app.workContextNotices, workChanged: async () => {} },
             stopThreads: script.runtime.app.stopThreads,
           },
           {
@@ -1464,10 +1459,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(await claims()).toBe(1);
         expect(await card(script, id)).toEqual(undone);
         expect(await claims()).toBe(1);
-        const app = {
-          ...script.runtime.app,
-          workContextNotices: { ...composed.app.workContextNotices, workChanged: async () => {} },
-        };
+        const app = { ...script.runtime.app };
         await handlePressUndoRequest(selectDraftRouteServices(app), {
           projectId: PROJECT_ID,
           userId: USER_ID,

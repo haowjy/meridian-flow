@@ -12,6 +12,7 @@ import { PlainContextTree, PlainTreeRoot, type TreeEnv } from "../context/Contex
 import type { MoveArea } from "../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../context/entry-drag/use-entry-list";
 import { treeFolderIds } from "../context/tree-expansion-state";
+import { useTreeReveal } from "../context/tree-reveal";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { EntryCapabilities } from "../context/use-entry-interaction";
 import { useScratchTrees } from "../context/use-scratch-trees";
@@ -104,7 +105,7 @@ function ChatScratchStatus({ scratch }: { scratch: ChatScratch }) {
   if (scratch.isError) return <InlineErrorRow message={t`Scratch couldn’t load`} />;
   if (!scratch.ready) return <div aria-busy className="min-h-8" />;
   if (scratch.hasRows) return null;
-  return <ListLine density="menu">{t`No scratch notes yet.`}</ListLine>;
+  return <ListLine density="menu">{t`No files yet.`}</ListLine>;
 }
 
 function ChatScratchTree({
@@ -145,7 +146,18 @@ function ChatScratchTree({
     `chat-scratch:${source ? JSON.stringify([source.owner, source.earlierRootThreadId]) : "none"}`,
     folderIds,
   );
-  const { isExpanded, toggleEntry } = expansion;
+  const { isExpanded, toggleEntry, setExpandedEntryIds } = expansion;
+  useTreeReveal({
+    tree: primary.tree,
+    activeDocumentId: openId ?? null,
+    setExpandedEntryIds,
+  });
+  useTreeReveal({
+    tree: earlier.tree,
+    activeDocumentId: openId ?? null,
+    setExpandedEntryIds,
+    ancestorIds: EARLIER_ANCESTOR_IDS,
+  });
   const earlierOwner = useMemo<ContextOwner | null>(
     () => (source?.earlierRootThreadId ? { rootThreadId: source.earlierRootThreadId } : null),
     [source?.earlierRootThreadId],
@@ -275,5 +287,6 @@ function ChatScratchTree({
 }
 
 const EARLIER_NOTES_ID = "earlier:scratch";
+const EARLIER_ANCESTOR_IDS = [EARLIER_NOTES_ID] as const;
 const SCRATCH_ACTIONS: EntryCapabilities = ["rename", "move", "copy", "delete"];
 const READ_ONLY: EntryCapabilities = ["copy"];

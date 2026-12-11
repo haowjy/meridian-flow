@@ -5,11 +5,9 @@ export type {
 } from "@meridian/contracts/threads";
 export type { ShownLinkShowing } from "../../shared/model-evidence.js";
 export { TREE_NAMES_ROOM } from "../../shared/model-evidence.js";
-export type { WorkContextNotices } from "../projects/index.js";
 export { createDrizzleRuntimeDelivery } from "./adapters/drizzle/runtime-delivery.js";
 export { createDrizzleGivenAddresses } from "./adapters/drizzle-given-addresses.js";
 export { createDrizzleHandoffStatusReader } from "./adapters/drizzle-handoff-status-reader.js";
-export { createDrizzleWorkContextRefreshPublisher } from "./adapters/drizzle-inbox.js";
 export {
   createDrizzleRunClaim,
   type DrizzleRunClaimOptions,

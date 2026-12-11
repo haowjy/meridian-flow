@@ -1,4 +1,4 @@
-import { matchesChatWorkFilter } from "@meridian/contracts/protocol";
+import { matchesChatWorkFilter, type ThreadSnapshotResponse } from "@meridian/contracts/protocol";
 import { type Query, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -12,7 +12,7 @@ import {
 } from "./chat-projections";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
-import { threadSetupQueryKeys } from "./thread-query-keys";
+import { threadQueryKeys, threadSetupQueryKeys } from "./thread-query-keys";
 import { invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
@@ -92,6 +92,15 @@ export function useProjectWake(projectId: string): void {
           const patch = hint.threadPatch;
           if (patch.workId) {
             patchWorkLastActivity(queryClient, projectId, patch.workId, patch.lastActivityAt);
+          }
+          if (patch.workId !== undefined) {
+            queryClient.setQueryData<ThreadSnapshotResponse>(
+              threadQueryKeys.snapshot(patch.threadId),
+              (current) =>
+                current && current.thread.workId !== patch.workId
+                  ? { ...current, thread: { ...current.thread, workId: patch.workId ?? null } }
+                  : current,
+            );
           }
           if (patch.kind === "subagent" && patch.parentThreadId) {
             patchRunningHelper(

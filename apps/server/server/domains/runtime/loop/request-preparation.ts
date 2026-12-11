@@ -7,6 +7,7 @@ import {
   encodeMediaInclusionMetadata,
   type MediaContextBreak,
   nextTurnPosition,
+  workUpdateMetadata,
 } from "../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
@@ -36,6 +37,7 @@ import {
   prepareNextTurnContext,
   renderPreparedTurnContext,
 } from "./turn-context-assembly.js";
+import { WORKSPACE_CHANGED_NOTICE } from "./work-context.js";
 
 export type PrepareRequestInput = {
   inRunContinuation?: boolean;
@@ -243,6 +245,48 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       ...prepared,
       held: update.surface,
       pendingToolUpdate: undefined,
+      activeHistory: {
+        turns: [...assembled.activeHistory.turns, turn],
+        blocks: [...assembled.activeHistory.blocks, localBlock],
+      },
+      preparationUpdates: {
+        turns: [...assembled.preparationUpdates.turns, turn],
+        blocks: [...assembled.preparationUpdates.blocks, localBlock],
+      },
+    });
+    events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
+  }
+
+  const workspaceUpdate = assembled.pendingWorkspaceUpdate;
+  if (workspaceUpdate && compaction.kind === "generate") {
+    const prev = assembled.preparationUpdates.turns.at(-1) ?? input.turns.at(-1) ?? null;
+    const turn = {
+      ...createLocalTurn({
+        threadId: input.threadId,
+        position: nextTurnPosition(prev),
+        prevTurnId: (prev?.id as TurnId | undefined) ?? null,
+        role: "system",
+        origin: "system",
+        status: "complete",
+        metadata: workUpdateMetadata(workspaceUpdate.binding),
+      }),
+      completedAt: new Date().toISOString(),
+    };
+    const block = contentForBlockInput({
+      id: turn.id,
+      turnId: turn.id,
+      blockType: "text",
+      textContent: WORKSPACE_CHANGED_NOTICE,
+      sequence: 0,
+      status: "complete",
+    });
+    const localBlock = localBlockFromEvent(block);
+    assembled = renderPreparedTurnContext({
+      ...prepared,
+      held: assembled.held,
+      workBinding: workspaceUpdate.binding,
+      pendingToolUpdate: undefined,
+      pendingWorkspaceUpdate: undefined,
       activeHistory: {
         turns: [...assembled.activeHistory.turns, turn],
         blocks: [...assembled.activeHistory.blocks, localBlock],
