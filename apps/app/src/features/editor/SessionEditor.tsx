@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Editor, EditorOptions } from "@tiptap/core";
@@ -634,7 +634,9 @@ function ActiveSessionEditorView({
             ) : (
               <SyncStatus session={session} />
             )}
-            {editor ? <WordCount editor={editor} /> : null}
+            {editor && !(holderUri && classifyDocumentKind(holderUri) === "note") ? (
+              <WordCount editor={editor} />
+            ) : null}
           </div>
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>

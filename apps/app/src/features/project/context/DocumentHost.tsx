@@ -41,7 +41,11 @@ import { ContextDocumentHost, type EditableOpenDocument } from "./ContextDocumen
 import { ContextViewerHost } from "./ContextViewerHost";
 import { DocumentIdentityBar } from "./DocumentIdentityBar";
 import { DocumentPaneChrome } from "./DocumentPaneChrome";
-import { PHONE_DOCUMENT_PRESENTATION } from "./document-presentation";
+import {
+  DESKTOP_DOCUMENT_PRESENTATION,
+  PHONE_DOCUMENT_PRESENTATION,
+  POPOUT_DOCUMENT_PRESENTATION,
+} from "./document-presentation";
 import { recentOpening } from "./recent-opening";
 import { useDocumentLiveness } from "./use-draft-only-presentation";
 import {
@@ -218,6 +222,7 @@ function DesktopDocumentFrame({
                     mounted={mounted}
                     active={onScreen}
                     inMain={place === "main"}
+                    popout={popout}
                   />
                 </div>
               )}
@@ -240,12 +245,14 @@ function EditableDocument({
   mounted,
   active,
   inMain,
+  popout,
 }: {
   projectId: string;
   document: EditableOpenDocument;
   mounted: SpaceMountSummary | null;
   active: boolean;
   inMain: boolean;
+  popout: boolean;
 }) {
   const freeze = useEndedWork(projectId, document);
   const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
@@ -257,6 +264,7 @@ function EditableDocument({
       active={active}
       readOnly={freeze !== null || spaceReadOnly}
       inMain={inMain}
+      presentation={popout ? POPOUT_DOCUMENT_PRESENTATION : DESKTOP_DOCUMENT_PRESENTATION}
     />
   );
 }
