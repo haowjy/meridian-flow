@@ -254,13 +254,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
               ? { ...event, message: error.message }
               : event;
           if (
-            effective.type !== EventType.RUN_STARTED &&
-            "runId" in effective &&
-            typeof effective.runId === "string"
-          ) {
-            store.ensureAssistantTurn(threadId, effective.runId);
-          }
-          if (
             effective.type === EventType.RUN_STARTED ||
             effective.type === EventType.RUN_FINISHED ||
             effective.type === EventType.RUN_ERROR
