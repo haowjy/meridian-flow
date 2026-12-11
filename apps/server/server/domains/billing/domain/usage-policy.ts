@@ -1,7 +1,7 @@
 import { assertOutsideTransaction } from "../../../shared/drizzle-transaction.js";
 import type { ModelUsageOwner, ThreadUsageOwner } from "../../../shared/usage-owner.js";
 import { WEB_SEARCH_MILLICREDITS } from "./billing-config.js";
-import type { CreditLedger } from "./credit-ledger.js";
+import { type CreditLedger, hasPaidCredits } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
 
 export interface BillingUsagePolicy {
@@ -10,6 +10,8 @@ export interface BillingUsagePolicy {
     signal: AbortSignal,
   ): Promise<((succeeded: boolean) => Promise<void>) | null>;
   canStartTurn(userId: string): Promise<boolean>;
+  isPaidUser(userId: string): Promise<boolean>;
+  debit(owner: ModelUsageOwner & { usageEventId: string }, millicredits: string): Promise<void>;
   reserve(
     owner: ModelUsageOwner & { usageEventId: string },
     estimate: bigint,
@@ -56,6 +58,14 @@ export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePoli
     },
     async canStartTurn(userId) {
       return (await balanceAfterEntitlement(ledger, userId)) > 0n;
+    },
+    async isPaidUser(userId) {
+      const breakdown = await ledger.getBalanceBreakdown({ userId });
+      return hasPaidCredits(breakdown.lots);
+    },
+    async debit(owner, millicredits) {
+      assertOutsideTransaction("model call debit");
+      if (BigInt(millicredits) > 0n) await ledger.debit({ ...owner, millicredits });
     },
     async reserve(owner, estimate, signal) {
       assertOutsideTransaction("model call reservation");

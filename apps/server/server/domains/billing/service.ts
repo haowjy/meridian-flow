@@ -23,6 +23,7 @@ import {
   type CreditLedger,
   type CreditLotView,
   type CreditTransactionRow,
+  isUnexpiredLot,
   spendableAfterDebt,
 } from "./domain/credit-ledger.js";
 import { BillingRequestError } from "./domain/errors.js";
@@ -55,16 +56,12 @@ export interface BillingSpendReader {
   getThreadDebitTotal(input: { userId: string; threadId: string }): Promise<string>;
 }
 
-function isUnexpired(lot: CreditLotView, now = new Date()): boolean {
-  return lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now.getTime();
-}
-
 function isFreeTierLot(lot: CreditLotView): boolean {
   return lot.source === "grant" && (lot.grantReason ?? "").startsWith("free_tier_");
 }
 
 function includedLot(lots: CreditLotView[]): CreditLotView | null {
-  const unexpired = lots.filter((lot) => isUnexpired(lot));
+  const unexpired = lots.filter((lot) => isUnexpiredLot(lot));
   return (
     unexpired.find((lot) => lot.source === "subscription") ?? unexpired.find(isFreeTierLot) ?? null
   );

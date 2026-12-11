@@ -113,6 +113,7 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
     turns: Turn[];
     blocks: Block[];
     requiresSplit: boolean;
+    runnerKind?: Turn["runnerKind"];
     compaction?: CompactionDecision;
     context?: AssembledNextTurnContext;
     successorFailure?: unknown;

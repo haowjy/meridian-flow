@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { NO_OVERRIDES, type ThreadSwapPreviewRequest } from "@meridian/contracts/threads";
-import { turns } from "@meridian/database/schema";
+import { threads, turns } from "@meridian/database/schema";
 import type {
   ContentPart,
   Gateway,
@@ -37,7 +37,7 @@ import { createReportPublisher } from "../../spawn/report-publisher.js";
 import { previewThreadSwap } from "../preview-thread-swap.js";
 import { createWorkContextReader } from "../work-context.js";
 import { bytesMedia } from "./media-test-support.js";
-import { createRuntimeHarness } from "./runtime-harness.js";
+import { createRuntimeHarness, runtimeScenario } from "./runtime-harness.js";
 import { scriptedGateway } from "./test-gateway.js";
 
 const db = useCommittedThreadDatabase();
@@ -923,5 +923,121 @@ describe("in-place Agent swaps", () => {
       previousWarmSetup: null,
       contextDegradation: "none",
     });
+  });
+
+  it("projects prior claude turns into loop context with one-line tool receipts and no reasoning", async () => {
+    const gateway = scriptedGateway({
+      results: [
+        {
+          content: [{ type: "text", text: "Loop follow-up" }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 10, outputTokens: 5 },
+          model: "gpt-5.6-luna",
+          provider: "openai",
+        },
+      ],
+    });
+    const rig = await runtimeScenario(db, { gateway });
+    const { thread, orchestrator, repos } = rig;
+    const userTurnId = crypto.randomUUID();
+    const claudeTurnId = crypto.randomUUID();
+
+    await db.insert(turns).values([
+      {
+        id: userTurnId,
+        threadId: thread.id,
+        position: 1,
+        role: "user",
+        origin: "writer",
+        status: "complete",
+        runnerKind: "loop",
+      },
+      {
+        id: claudeTurnId,
+        threadId: thread.id,
+        parentTurnId: userTurnId,
+        position: 2,
+        role: "assistant",
+        origin: "assistant",
+        status: "complete",
+        runnerKind: "claude",
+        externalSessionRef: {
+          harness: "claude",
+          sessionId: "s-claude",
+          throughTurnId: claudeTurnId,
+        },
+      },
+    ]);
+    await db
+      .update(threads)
+      .set({ activeLeafTurnId: claudeTurnId })
+      .where(eq(threads.id, thread.id));
+    await repos.blocks.create({
+      turnId: userTurnId,
+      blockType: "text",
+      sequence: 0,
+      content: { text: "Tighten the opening." },
+      textContent: "Tighten the opening.",
+      status: "complete",
+    });
+    await repos.blocks.create({
+      turnId: claudeTurnId,
+      blockType: "reasoning",
+      sequence: 0,
+      content: { text: "Claude internal thinking." },
+      textContent: "Claude internal thinking.",
+      status: "complete",
+    });
+    await repos.blocks.create({
+      turnId: claudeTurnId,
+      blockType: "tool_use",
+      sequence: 1,
+      content: {
+        toolCallId: "toolu_1",
+        toolName: "edit",
+        input: { path: "manuscript/chapter-1" },
+      },
+      status: "complete",
+    });
+    await repos.blocks.create({
+      turnId: claudeTurnId,
+      blockType: "tool_result",
+      sequence: 2,
+      content: {
+        toolCallId: "toolu_1",
+        content: [{ type: "text", text: "Edited manuscript/chapter-1" }],
+        result: { ok: true },
+        isError: false,
+      },
+      status: "complete",
+    });
+    await repos.blocks.create({
+      turnId: claudeTurnId,
+      blockType: "text",
+      sequence: 3,
+      content: { text: "Done tightening chapter 1." },
+      textContent: "Done tightening chapter 1.",
+      status: "complete",
+    });
+
+    const handle = await orchestrator.prepare({ threadId: thread.id, userText: "Now continue." });
+    expect((await handle.execute()).status).toBe("complete");
+
+    const sent = gateway.requests[0]?.messages ?? [];
+    const assistantMessages = sent.filter((message) => message.role === "assistant");
+    expect(assistantMessages).toEqual([
+      {
+        role: "assistant",
+        content: [
+          {
+            type: "text",
+            text: "[edit: manuscript/chapter-1 → ok]\nDone tightening chapter 1.",
+          },
+        ],
+      },
+    ]);
+    expect(sent.some((message) => message.role === "tool")).toBe(false);
+    expect(JSON.stringify(sent)).not.toContain("Claude internal thinking.");
   });
 });

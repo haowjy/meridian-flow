@@ -610,6 +610,7 @@ export function createRuntimeDelivery(
                 (expectedLeafPosition === null ? null : { position: expectedLeafPosition }),
             ),
             prevTurnId: leaf,
+            runnerKind: prepared.runnerKind,
             writeMode: currentTurn.writeMode,
             identity: {
               executionId: lease.executionId,

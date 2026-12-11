@@ -1,23 +1,27 @@
 import type { ToolPolicyRefusal } from "@meridian/contracts/agents";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   Block,
   JsonObject,
+  JsonValue,
   ModelResponseReceivedRow,
   OrchestratorEvent,
+  ToolContentPart,
   Turn,
 } from "@meridian/contracts/threads";
 import type { GenerateResult } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
+import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { isCacheReset } from "../../threads/index.js";
 import type { ComputedModelCost } from "../costing/pricing.js";
 import { jsonContent } from "../tools/tool-content.js";
 import type { ToolCallInput } from "../tools/types.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
+import type { RunLoopDelivery } from "./delivery/runtime-delivery.js";
 import { modelResponseTimingFields } from "./model-response-timing.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
-import { persistAndAppendEvents } from "./persistence.js";
-import type { Lease } from "./ports.js";
+import { type PersistenceDeps, persistAndAppendEvents } from "./persistence.js";
+import type { Lease, RunClaim, ThreadPhase } from "./ports.js";
 import type { PrefixCacheState } from "./prefix-cache-state.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import { collectToolCalls, contentPartToBlockInput, toJsonValue } from "./streaming.js";
@@ -224,6 +228,89 @@ export async function settleCancelledResponse(input: {
   return persistedResponse.updatedTurn;
 }
 
+export async function publishLeasePhase(
+  deps: { runClaim: Pick<RunClaim, "publish">; eventSink?: EventSink },
+  lease: Lease,
+  phase: ThreadPhase,
+): Promise<void> {
+  try {
+    await deps.runClaim.publish(lease, phase);
+  } catch (error) {
+    if (deps.eventSink) {
+      emitEvent(deps.eventSink, {
+        level: "warn",
+        source: "runtime.run-lease",
+        name: "lease.publish_failed",
+        correlation: { threadId: lease.threadId, runId: lease.executionId },
+        payload: unknownToEventPayload(error),
+      });
+    }
+  }
+}
+
+export async function persistToolResult(input: {
+  deps: PersistenceDeps;
+  delivery?: Pick<RunLoopDelivery, "storeUnderLease">;
+  lease?: Lease;
+  threadId: ThreadId;
+  turnId: TurnId;
+  sequence: number;
+  blockId?: string;
+  toolCallId: string;
+  content: ToolContentPart[];
+  result?: JsonValue;
+  isError?: boolean;
+  metadata?: JsonObject;
+  extraEvents?: readonly OrchestratorEvent[];
+  afterEvents?: () => Promise<void>;
+}): Promise<{ block: Block; nextSequence: number }> {
+  const persist = () =>
+    persistAndAppendEvents(
+      input.deps,
+      input.threadId,
+      async () => {
+        const block = contentForBlockInput({
+          ...(input.blockId ? { id: input.blockId } : {}),
+          turnId: input.turnId,
+          blockType: "tool_result",
+          sequence: input.sequence,
+          content: {
+            toolCallId: input.toolCallId,
+            content: input.content,
+            ...(input.result !== undefined ? { result: input.result } : {}),
+            ...(input.isError !== undefined ? { isError: input.isError } : {}),
+            ...(input.metadata ? { metadata: input.metadata } : {}),
+          },
+          status: "complete",
+        });
+        return {
+          result: localBlockFromEvent(block),
+          events: [
+            { type: "block.upserted", block },
+            ...(input.extraEvents ?? []),
+            {
+              type: "tool.result",
+              toolCallId: input.toolCallId,
+              content: input.content,
+              result: input.result,
+              isError: input.isError,
+              ...(input.metadata ? { metadata: input.metadata } : {}),
+            },
+          ],
+        };
+      },
+      input.afterEvents ? { afterEvents: input.afterEvents } : undefined,
+    );
+  const persisted =
+    input.delivery && input.lease
+      ? await input.delivery.storeUnderLease(input.lease, persist)
+      : await persist();
+  return {
+    block: persisted.result,
+    nextSequence: input.sequence + 1,
+  };
+}
+
 export async function persistToolOutcome(input: {
   deps: OrchestratorDeps;
   lease: Lease;
@@ -233,48 +320,32 @@ export async function persistToolOutcome(input: {
   outcome: { kind: "permission_denied"; reason: string; refusal: ToolPolicyRefusal };
   blockSeq: number;
 }): Promise<{ block: Block; nextBlockSeq: number }> {
-  let blockSeq = input.blockSeq;
   const modelResult = { error: "permission_denied", reason: input.outcome.reason };
   const result: JsonObject = { ...modelResult, refusal: input.outcome.refusal };
   const content = jsonContent(modelResult);
-  const persistedRejection = await input.deps.delivery.storeUnderLease(input.lease, () =>
-    persistAndAppendEvents(input.deps, input.threadId, async () => {
-      const block = contentForBlockInput({
-        turnId: input.turn.id,
-        blockType: "tool_result",
-        sequence: blockSeq++,
-        content: {
-          toolCallId: input.call.id,
-          content,
-          result,
-          isError: true,
-        },
-        status: "complete",
-      });
-      return {
-        result: localBlockFromEvent(block),
-        events: [
-          { type: "block.upserted", block },
-          {
-            type: "permission.denied",
-            toolCallId: input.call.id,
-            toolName: input.call.name,
-            category: "tool_denied",
-            reason: input.outcome.reason,
-          },
-          {
-            type: "tool.result",
-            toolCallId: input.call.id,
-            content,
-            result,
-            isError: true,
-          },
-        ],
-      };
-    }),
-  );
+  const persisted = await persistToolResult({
+    deps: input.deps,
+    delivery: input.deps.delivery,
+    lease: input.lease,
+    threadId: input.threadId,
+    turnId: input.turn.id,
+    sequence: input.blockSeq,
+    toolCallId: input.call.id,
+    content,
+    result,
+    isError: true,
+    extraEvents: [
+      {
+        type: "permission.denied",
+        toolCallId: input.call.id,
+        toolName: input.call.name,
+        category: "tool_denied",
+        reason: input.outcome.reason,
+      },
+    ],
+  });
   return {
-    block: persistedRejection.result,
-    nextBlockSeq: blockSeq,
+    block: persisted.block,
+    nextBlockSeq: persisted.nextSequence,
   };
 }

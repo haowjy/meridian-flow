@@ -21,21 +21,15 @@ import {
 } from "../../domains/runtime/index.js";
 import { requireThreadOwner } from "../../domains/threads/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
-import { uuidV5 } from "../../shared/model-edit-ids.js";
+import { flowMcpResponseId } from "../../shared/model-edit-ids.js";
 import type { FlowMcpScope, FlowMcpTokens } from "./token.js";
+
+export { flowMcpResponseId };
 
 // ask_user suspends the run that owns the turn; it joins once a Flow turn hosts the harness (M2 lane 2B)
 const MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   CORE_TOOL_NAMES.filter((name) => name !== "ask_user"),
 );
-
-// Arbitrary fixed namespace: changing it re-attributes later MCP edits to a different response
-const RESPONSE_NAMESPACE = "4d2f8a91-6c3e-4b7d-9e15-a0c8f2d61b47";
-
-/** The response every MCP edit in a turn is recorded under; a host that runs the turn can store its model response with this id. */
-export function flowMcpResponseId(turnId: string): string {
-  return uuidV5(RESPONSE_NAMESPACE, turnId);
-}
 
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
@@ -92,8 +86,10 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       const { agentSlug, tools } = await exposedTools(thread);
       if (!tools.has(name))
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
+      const claudeToolUseId = request.params._meta?.["claudecode/toolUseId"];
+      const callId = typeof claudeToolUseId === "string" ? claudeToolUseId : randomUUID();
       const result = await deps.toolExecutor.executeTool(
-        { id: randomUUID(), name, arguments: args },
+        { id: callId, name, arguments: args },
         {
           threadId: scope.threadId,
           turnId: scope.turnId,
@@ -103,9 +99,14 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           signal: ctx.mcpReq.signal,
         },
       );
+      const toolResultMeta: Record<string, unknown> = {};
+      if (result.result !== undefined) toolResultMeta.result = result.result;
+      if (result.metadata !== undefined) toolResultMeta.metadata = result.metadata;
+      if (result.blockId !== undefined) toolResultMeta.blockId = result.blockId;
       return {
         content: result.content.map((part) => ({ type: "text", text: toolContentPartText(part) })),
         isError: result.isError ?? false,
+        _meta: { "meridian.flow/toolResult": toolResultMeta },
       };
     });
     return server;

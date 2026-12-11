@@ -55,6 +55,7 @@ import { recordReferenceEvidence } from "./reference-context.js";
 import {
   persistModelResponse,
   persistToolOutcome,
+  publishLeasePhase,
   settleCancelledResponse,
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
@@ -128,20 +129,7 @@ export async function executeLoop({
   const eventSink = deps.eventSink;
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
 
-  async function publishPhase(phase: ThreadPhase): Promise<void> {
-    const lease = input.lease;
-    try {
-      await deps.runClaim.publish(lease, phase);
-    } catch (error) {
-      emitEvent(eventSink, {
-        level: "warn",
-        source: "runtime.run-lease",
-        name: "lease.publish_failed",
-        correlation: { threadId: input.threadId, runId: lease.executionId },
-        payload: unknownToEventPayload(error),
-      });
-    }
-  }
+  const publishPhase = (phase: ThreadPhase) => publishLeasePhase(deps, input.lease, phase);
 
   // Flow records what the run did through its own settlement; the lease phase is the only event
   // the loop's host acts on until a harness runner reports through the same sink.
