@@ -6,6 +6,8 @@ import type { DrizzleDb } from "./drizzle-transaction.js";
 
 type SnapshotRow<Key extends string> = { roomKey: string; docKey: Key; doc: LoroDoc };
 
+const SNAPSHOT_WRITE_BATCH = 1000;
+
 // Each doc's version is read at its export: a room imports into its docs without a lock, so a
 // version read after the insert's awaits can cover a batch the row lacks.
 export async function writeSnapshots<Key extends string>(
@@ -14,29 +16,35 @@ export async function writeSnapshots<Key extends string>(
 ): Promise<{ bytes: number; stored: Map<Key, DocVersion> }> {
   const stored = new Map<Key, DocVersion>();
   if (rows.length === 0) return { bytes: 0, stored };
-  const values = rows.map(({ roomKey, docKey, doc }) => {
-    stored.set(docKey, docVersion(doc));
-    const snapshot = doc.export({ mode: "snapshot" });
-    return {
-      roomKey,
-      docKey,
-      snapshot: Buffer.from(snapshot.buffer, snapshot.byteOffset, snapshot.byteLength),
-      frontiers: storedFrontiers(doc),
-      historyMark: storedFrontiers(doc),
-    };
-  });
-  await tx
-    .insert(documentSnapshots)
-    .values(values)
-    .onConflictDoUpdate({
-      target: [documentSnapshots.roomKey, documentSnapshots.docKey],
-      set: {
-        snapshot: sql`excluded.snapshot`,
-        frontiers: sql`excluded.frontiers`,
-        savedAt: sql`now()`,
-      },
-    });
-  return { bytes: values.reduce((sum, value) => sum + value.snapshot.byteLength, 0), stored };
+  let bytes = 0;
+  for (let start = 0; start < rows.length; start += SNAPSHOT_WRITE_BATCH) {
+    const values = rows
+      .slice(start, start + SNAPSHOT_WRITE_BATCH)
+      .map(({ roomKey, docKey, doc }) => {
+        stored.set(docKey, docVersion(doc));
+        const snapshot = doc.export({ mode: "snapshot" });
+        bytes += snapshot.byteLength;
+        return {
+          roomKey,
+          docKey,
+          snapshot: Buffer.from(snapshot.buffer, snapshot.byteOffset, snapshot.byteLength),
+          frontiers: storedFrontiers(doc),
+          historyMark: storedFrontiers(doc),
+        };
+      });
+    await tx
+      .insert(documentSnapshots)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [documentSnapshots.roomKey, documentSnapshots.docKey],
+        set: {
+          snapshot: sql`excluded.snapshot`,
+          frontiers: sql`excluded.frontiers`,
+          savedAt: sql`now()`,
+        },
+      });
+  }
+  return { bytes, stored };
 }
 
 export const storedFrontiers = (doc: LoroDoc): StoredFrontiers =>

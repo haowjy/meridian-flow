@@ -113,7 +113,7 @@ export type MarkdownDocumentEngine = {
     content: BoundWrite,
     origin: DocumentSeedOrigin,
   ): Promise<Result<void, SyncError>>;
-  encodeSeed(content: BoundWrite, origin: DocumentSeedOrigin): Uint8Array;
+  encodeSeed(content: BoundWrite, origin: DocumentSeedOrigin): Promise<Uint8Array>;
   /**
    * Installs the first states of documents the caller's transaction just created, from
    * `encodeSeed` (null for a document with no text, which needs no row). Rooms hear of it after
@@ -330,16 +330,30 @@ export function createMarkdownDocumentEngine<Tx>(
     );
   }
 
-  function seedOf(content: BoundWrite, origin: DocumentSeedOrigin): Uint8Array {
+  const SEED_BLOCK_BATCH = 1000;
+  const yieldTick = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  async function seedOf(content: BoundWrite, origin: DocumentSeedOrigin): Promise<Uint8Array> {
     const docs = RoomDocs.create(shape, freshServerPeerId());
     try {
       const write = writeOptionsOf(origin);
       if (content.schemaType === "code") {
         writeCodeBlock(docs, content.markdown, content.blocks[0]?.attrs.language ?? null, write);
       } else if (content.blocks.length > 0) {
-        new LoroDocument(docs, deps.schema, write).insertBlocks(null, {
-          blocks: [...content.blocks],
-        });
+        const handle = new LoroDocument(docs, deps.schema, write);
+        if (content.blocks.length <= SEED_BLOCK_BATCH) {
+          handle.insertBlocks(null, { blocks: [...content.blocks] });
+        } else {
+          // Yield between batches so seeding a large note never stalls the event loop past HTTP keep-alive timeouts.
+          let tail = null;
+          for (let start = 0; start < content.blocks.length; start += SEED_BLOCK_BATCH) {
+            const inserted = handle.insertBlocks(tail, {
+              blocks: content.blocks.slice(start, start + SEED_BLOCK_BATCH),
+            });
+            tail = inserted.at(-1) ?? tail;
+            await yieldTick();
+          }
+        }
       }
       return encodeEnvelope(docs.snapshots());
     } finally {
@@ -411,7 +425,7 @@ export function createMarkdownDocumentEngine<Tx>(
         const held = hasState(docs);
         docs.free();
         if (held) return false;
-        await deps.rooms.seed(tx, room, seedOf(bound.value, origin));
+        await deps.rooms.seed(tx, room, await seedOf(bound.value, origin));
         return true;
       });
       if (seeded) await deps.afterWrite?.({ documentId: id });

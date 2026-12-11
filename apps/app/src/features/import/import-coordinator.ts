@@ -58,7 +58,11 @@ type RecordState = {
   attempt?: UploadAttempt;
   retiredUntil?: number;
   picked: PickedReceived[];
+  stalledRetry?: ReturnType<typeof setTimeout>;
+  stalledAttempts: number;
 };
+
+const STALLED_RETRY_MS = [3_000, 6_000, 12_000, 24_000, 30_000] as const;
 
 export class ImportCoordinator {
   private records = new Map<string, RecordState>();
@@ -70,6 +74,7 @@ export class ImportCoordinator {
   private others = new Set<string>();
   private lifetime = new AbortController();
   private polling: AbortSignal | null = null;
+  private disconnected = false;
   private mutations = 0;
   private rootMemory = new Map<string, PendingRootMemory>();
   observeRoot(summary: ImportSummary, treeHolds: boolean, reading: boolean) {
@@ -106,7 +111,48 @@ export class ImportCoordinator {
   }
   private local(record: RecordState, patch: Partial<LocalUpload>) {
     record.view = { ...record.view, local: { ...record.view.local, ...patch } };
+    if (record.view.local.phase === "stalled" && !record.view.local.stopAsked)
+      this.scheduleStalledRetry(record);
+    else if (record.view.local.phase !== "stalled" || record.view.local.stopAsked)
+      this.clearStalledRetry(record);
     this.publish();
+  }
+  private clearStalledRetry(record: RecordState) {
+    if (record.stalledRetry !== undefined) {
+      clearTimeout(record.stalledRetry);
+      record.stalledRetry = undefined;
+    }
+  }
+  private scheduleStalledRetry(record: RecordState) {
+    if (record.stalledRetry !== undefined || this.lifetime.signal.aborted || !this.current(record))
+      return;
+    const delay = STALLED_RETRY_MS[Math.min(record.stalledAttempts, STALLED_RETRY_MS.length - 1)];
+    record.stalledRetry = setTimeout(() => {
+      record.stalledRetry = undefined;
+      if (
+        !this.current(record) ||
+        record.view.local.phase !== "stalled" ||
+        record.view.local.busy ||
+        record.view.local.stopAsked
+      )
+        return;
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      record.stalledAttempts += 1;
+      void this.retry(record.view.importId);
+    }, delay);
+  }
+  private resumeStalled() {
+    for (const record of this.records.values()) {
+      if (
+        record.view.local.phase !== "stalled" ||
+        record.view.local.busy ||
+        record.view.local.stopAsked
+      )
+        continue;
+      this.clearStalledRetry(record);
+      record.stalledAttempts = 0;
+      void this.retry(record.view.importId);
+    }
   }
   private current(record: RecordState) {
     return !record.controller.signal.aborted && this.records.get(record.view.importId) === record;
@@ -130,6 +176,7 @@ export class ImportCoordinator {
     }
   }
   private retire(record: RecordState) {
+    this.clearStalledRetry(record);
     record.controller.abort();
     record.attempt?.end();
   }
@@ -147,8 +194,10 @@ export class ImportCoordinator {
     const memory = this.rootMemory.get(summary.importId);
     if (summary.root?.created && memory?.drawn && memory.deadline === undefined)
       this.rootMemory.set(summary.importId, { ...memory, deadline: Date.now() + 30000 });
+    if (summary.counts.received > record.view.summary.counts.received) record.stalledAttempts = 0;
     const doneUpload = summary.state !== "uploading";
     if (doneUpload) {
+      this.clearStalledRetry(record);
       record.held.clear();
       record.picked = [];
       record.attempt?.end();
@@ -180,6 +229,7 @@ export class ImportCoordinator {
       revision: 0,
       creation: "created",
       picked: [],
+      stalledAttempts: 0,
     };
   }
   start() {
@@ -191,7 +241,13 @@ export class ImportCoordinator {
     const focus = () => {
       void this.refresh();
     };
+    const online = () => {
+      this.disconnected = false;
+      this.resumeStalled();
+      void this.refresh();
+    };
     window.addEventListener("focus", focus);
+    window.addEventListener("online", online);
     void this.refresh();
     return () => {
       this.lifetime.abort();
@@ -199,6 +255,7 @@ export class ImportCoordinator {
       this.channel?.close();
       this.channel = undefined;
       window.removeEventListener("focus", focus);
+      window.removeEventListener("online", online);
       for (const record of this.records.values()) this.retire(record);
       this.records.clear();
       this.publish();
@@ -221,6 +278,8 @@ export class ImportCoordinator {
         this.presence.othersHolding(),
       ]);
       if (signal.aborted || mutation !== this.mutations) return;
+      const reconnected = this.disconnected;
+      this.disconnected = false;
       this.others = others;
       const ids = new Set(summaries.map((summary) => summary.importId));
       for (const summary of summaries) {
@@ -253,7 +312,9 @@ export class ImportCoordinator {
         this.records.delete(id);
       }
       this.publish();
+      if (reconnected) this.resumeStalled();
     } catch {
+      this.disconnected = true;
     } finally {
       if (this.polling === signal) this.polling = null;
       if (!signal.aborted) {
@@ -397,7 +458,7 @@ export class ImportCoordinator {
         else
           this.local(record, {
             phase: "stalled",
-            error: refusalSentence(error),
+            error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
           });
       }
       return;
@@ -408,7 +469,7 @@ export class ImportCoordinator {
       if (this.live(record, attempt))
         this.local(record, {
           phase: "stalled",
-          error: refusalSentence(error),
+          error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
         });
     }
   }
@@ -686,6 +747,7 @@ export class ImportCoordinator {
   async retry(id: string) {
     const record = this.records.get(id);
     if (!record) return;
+    this.clearStalledRetry(record);
     await this.command(record, async () => {
       if (record.creation === "created" && record.view.summary.state === "failed")
         this.install(

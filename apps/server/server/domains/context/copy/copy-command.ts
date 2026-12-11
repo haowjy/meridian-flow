@@ -210,7 +210,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
   }
 
   async function bind(plan: CopyPlan, documents: ReadonlyMap<string, PreparedDocument>) {
-    return bindTree(plan, ({ source: file, uri }) => {
+    return bindTree(plan, async ({ source: file, uri }) => {
       const read = documents.get(file.documentId);
       if (!read) throw new Error(`No content was read for ${file.path}`);
       const content =
@@ -226,7 +226,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
             });
       return {
         content,
-        state: content ? deps.documentSync.encodeSeed(content, { type: "system" }) : null,
+        state: content ? await deps.documentSync.encodeSeed(content, { type: "system" }) : null,
         copiedFrom: { uri: read.uri, version: read.version, revision: read.revision },
       };
     });

@@ -258,19 +258,35 @@ export function createPostgresDocumentRooms(input: {
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
 
+  const SNAPSHOT_READ_BATCH = 5000;
+
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
-    const where = keys
-      ? and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys]))
-      : eq(documentSnapshots.roomKey, name);
-    const rows = await tx
-      .select({
-        docKey: documentSnapshots.docKey,
-        snapshot: documentSnapshots.snapshot,
-        frontiers: documentSnapshots.frontiers,
-      })
-      .from(documentSnapshots)
-      .where(where);
-    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    if (!keys) {
+      const rows = await tx
+        .select({
+          docKey: documentSnapshots.docKey,
+          snapshot: documentSnapshots.snapshot,
+          frontiers: documentSnapshots.frontiers,
+        })
+        .from(documentSnapshots)
+        .where(eq(documentSnapshots.roomKey, name));
+      return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    }
+    if (keys.length === 0) return [];
+    const results: Row[] = [];
+    for (let start = 0; start < keys.length; start += SNAPSHOT_READ_BATCH) {
+      const batch = keys.slice(start, start + SNAPSHOT_READ_BATCH);
+      const rows = await tx
+        .select({
+          docKey: documentSnapshots.docKey,
+          snapshot: documentSnapshots.snapshot,
+          frontiers: documentSnapshots.frontiers,
+        })
+        .from(documentSnapshots)
+        .where(and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, batch)));
+      for (const row of rows) results.push({ ...row, docKey: row.docKey as DocKey });
+    }
+    return results;
   }
 
   async function readFrontiers(tx: DrizzleDb, name: string) {

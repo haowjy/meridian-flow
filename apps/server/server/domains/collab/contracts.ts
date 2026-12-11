@@ -210,7 +210,7 @@ export type MarkdownDocumentStore = LinkBinder & {
    * documents that never got a row (an import that ended early).
    */
   endDocumentRooms(documentIds: readonly DocumentId[]): Promise<void>;
-  encodeSeed(content: BoundWrite, origin: DocumentSeedOrigin): Uint8Array;
+  encodeSeed(content: BoundWrite, origin: DocumentSeedOrigin): Promise<Uint8Array>;
   installSeeds(
     seeds: readonly { documentId: DocumentId; state: Uint8Array | null }[],
   ): Promise<void>;

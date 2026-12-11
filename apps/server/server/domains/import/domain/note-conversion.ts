@@ -90,14 +90,16 @@ export function convertNote(
   const exact = new RegExp(`^${nonce}-(\\d+)-z$`);
   const targets = new Map<number, string>();
   const destinations = new Map<number, Destination>();
-  walkLinkOccurrences(codec.parse(template).blocks).forEach((occurrence, index) => {
-    const href = occurrence.attrs.href;
-    const match = typeof href === "string" ? exact.exec(href) : null;
-    const entry = match ? written[Number(match[1])] : undefined;
-    if (!entry) return;
-    destinations.set(index, entry);
-    if (entry.targetId) targets.set(index, entry.targetId);
-  });
+  if (written.length > 0) {
+    walkLinkOccurrences(codec.parse(template).blocks).forEach((occurrence, index) => {
+      const href = occurrence.attrs.href;
+      const match = typeof href === "string" ? exact.exec(href) : null;
+      const entry = match ? written[Number(match[1])] : undefined;
+      if (!entry) return;
+      destinations.set(index, entry);
+      if (entry.targetId) targets.set(index, entry.targetId);
+    });
+  }
   return {
     template,
     targets,
