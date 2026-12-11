@@ -77,21 +77,56 @@ function blockPositions(doc: Node): Map<string, number> {
 function textRanges(node: Node, pos: number, spans: readonly (readonly [number, number])[]) {
   const ranges: [number, number][] = [];
   if (spans.length === 0) return ranges;
-  const map: { offset: number; pos: number; length: number }[] = [];
+  const map: {
+    offset: number;
+    textLength: number;
+    pos: number;
+    pmLength: number;
+    atom: boolean;
+  }[] = [];
   let offset = 0;
   node.forEach((child, childOffset) => {
     if (child.isText) {
-      map.push({ offset, pos: pos + 1 + childOffset, length: child.text?.length ?? 0 });
-      offset += child.text?.length ?? 0;
+      const length = child.text?.length ?? 0;
+      map.push({
+        offset,
+        textLength: length,
+        pos: pos + 1 + childOffset,
+        pmLength: length,
+        atom: false,
+      });
+      offset += length;
+    } else if (child.type.name === "reference") {
+      const length = String(child.attrs.label ?? "").length;
+      map.push({
+        offset,
+        textLength: length,
+        pos: pos + 1 + childOffset,
+        pmLength: child.nodeSize,
+        atom: true,
+      });
+      offset += length;
     }
   });
-  const at = (text: number) => {
-    for (const run of map)
-      if (text <= run.offset + run.length) return run.pos + Math.max(0, text - run.offset);
+  const at = (text: number, side: "start" | "end") => {
+    for (const run of map) {
+      if (text > run.offset + run.textLength) continue;
+      if (!run.atom) return run.pos + Math.max(0, text - run.offset);
+      if (text <= run.offset) return run.pos;
+      if (text < run.offset + run.textLength) {
+        return side === "start" ? run.pos : run.pos + run.pmLength;
+      }
+      return run.pos + run.pmLength;
+    }
     const last = map.at(-1);
-    return last ? last.pos + last.length : pos + 1;
+    return last ? last.pos + last.pmLength : pos + 1;
   };
-  for (const [from, to] of spans) if (to > from) ranges.push([at(from), at(to)]);
+  for (const [from, to] of spans) {
+    if (to <= from) continue;
+    const start = at(from, "start");
+    const end = at(to, "end");
+    if (end > start) ranges.push([start, end]);
+  }
   return ranges;
 }
 
