@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import type { OpenDocument } from "@/client/stores";
+import type { OpenInEditorRequest } from "../context/open-project-document";
 
 export type PopoutNote = {
   documentId: string;
@@ -8,6 +9,8 @@ export type PopoutNote = {
   from?: string;
   /** Pre-resolved descriptor for mounted-Space or draft-only notes not in the live tree. */
   document?: OpenDocument;
+  /** How the note was opened, replayed with `to: "editor"` on "Open in editor". */
+  openRequest?: OpenInEditorRequest;
 };
 
 export type NotePopoutGeometry = {
@@ -138,6 +141,7 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
                 ...item,
                 title: item.title ?? note.title,
                 document: note.document ?? item.document,
+                openRequest: note.openRequest ?? item.openRequest,
               }
             : item,
         );

@@ -92,6 +92,7 @@ export type NotePopoutOpenRequest = {
   title?: string;
   from?: string;
   document?: OpenDocument;
+  openRequest?: OpenInEditorRequest;
 };
 
 export type DocumentPlacementPort = (
@@ -279,6 +280,11 @@ export class ProjectDocumentNavigationAdapter {
             documentId,
             mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
           },
+          popoutRequest: {
+            documentId,
+            mount,
+            ...((title ?? file.name) ? { title: title ?? file.name } : {}),
+          },
           isCurrent,
           commitMain: () =>
             this.commitFile({
@@ -416,6 +422,11 @@ export class ProjectDocumentNavigationAdapter {
           ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
           ...(liveMount ? { mount: liveMount } : {}),
         },
+        popoutRequest: {
+          documentId,
+          ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
+          ...((title ?? identity.file.name) ? { title: title ?? identity.file.name } : {}),
+        },
         isCurrent,
         commitMain: () =>
           this.commitFile({
@@ -451,6 +462,7 @@ export class ProjectDocumentNavigationAdapter {
     pin?: DraftPin;
     placement: { kind: "document"; documentId: string; workId?: string; mount?: ShownMount };
     placementDraft?: DraftPin & { review?: ReviewTarget; changeId?: string };
+    popoutRequest: OpenInEditorRequest;
     isCurrent: () => boolean;
     commitMain: () => Promise<OpenDocumentOutcome>;
   }): Promise<OpenDocumentOutcome> {
@@ -465,6 +477,7 @@ export class ProjectDocumentNavigationAdapter {
           title: input.title,
           from: input.fromDocumentId,
           document: input.tab,
+          openRequest: input.popoutRequest,
         });
         return { kind: "committed", documentId: input.documentId };
       }
@@ -543,6 +556,12 @@ export class ProjectDocumentNavigationAdapter {
         ...(draft.review
           ? { review: draft.review, ...(draft.changeId ? { changeId: draft.changeId } : {}) }
           : {}),
+      },
+      popoutRequest: {
+        documentId,
+        draft,
+        ...(workId ? { workId } : {}),
+        ...((title ?? draft.documentName) ? { title: title ?? draft.documentName } : {}),
       },
       isCurrent,
       commitMain: () =>

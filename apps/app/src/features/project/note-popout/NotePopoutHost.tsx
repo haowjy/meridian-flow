@@ -22,6 +22,7 @@ import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
 import { DocumentHost } from "../context/DocumentHost";
 import {
+  type OpenInEditorRequest,
   useDescribeProjectDocument,
   useOpenInEditor,
   useRegisterNotePopout,
@@ -120,6 +121,10 @@ export function NotePopoutHost({
 
   const open = Boolean(popout && popout.notes.length > 0 && popout.activeId);
   const [windowed, setWindowed] = useState(false);
+
+  useEffect(() => {
+    if (!open) setWindowed(false);
+  }, [open]);
 
   useLayoutEffect(() => {
     const node = containerRef.current;
@@ -245,21 +250,28 @@ export function NotePopoutHost({
   const handleOpenInEditor = useCallback(() => {
     if (!popout || !activeId) return;
     const id = activeId;
-    const mount =
-      activeDocument && activeDocument.kind !== "new" && activeDocument.mountAlias
-        ? {
-            alias: activeDocument.mountAlias,
-            path: activeDocument.path,
-            title: activeDocument.name,
-          }
-        : undefined;
-    popout.closeNote(id);
-    void openInEditor({
+    const base: OpenInEditorRequest = activeNote?.openRequest ?? {
       documentId: id,
+      ...(activeDocument && activeDocument.kind !== "new" && activeDocument.mountAlias
+        ? {
+            mount: {
+              alias: activeDocument.mountAlias,
+              path: activeDocument.path,
+              title: activeDocument.name,
+            },
+          }
+        : {}),
+    };
+    void openInEditor({
+      ...base,
       to: "editor",
-      ...(mount ? { mount } : {}),
+      signal: undefined,
+      replace: undefined,
+      background: undefined,
+    }).then((outcome) => {
+      if (outcome.kind === "committed") popout.closeNote(id);
     });
-  }, [activeDocument, activeId, openInEditor, popout]);
+  }, [activeDocument, activeId, activeNote, openInEditor, popout]);
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {

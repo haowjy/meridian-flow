@@ -1,3 +1,4 @@
+import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo } from "react";
 import { documentTabKey } from "@/client/project-shell/main-tabs";
@@ -24,10 +25,12 @@ import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import { useEditorScope } from "../../editor-scope";
 
 export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, documentId, workId, draftId, mountAlias } = useEditorScope();
+  const { projectId, documentId, workId, draftId, mountAlias, holderUri } = useEditorScope();
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openInEditor = useOpenInEditor((mountAlias ? consumingProject : projectId) ?? undefined);
   const opener = documentId ? documentTabKey(documentId) : undefined;
+  const fromDocumentId =
+    holderUri && classifyDocumentKind(holderUri) === "note" ? undefined : (documentId ?? undefined);
   return useCallback<LinkDestination>(
     (document) =>
       openInEditor(
@@ -36,10 +39,10 @@ export function useEditorLinkDestination(): LinkDestination {
           draftId,
           mountAlias,
           opener,
-          fromDocumentId: documentId ?? undefined,
+          fromDocumentId,
         }),
       ),
-    [openInEditor, workId, draftId, mountAlias, opener, documentId],
+    [openInEditor, workId, draftId, mountAlias, opener, fromDocumentId],
   );
 }
 
