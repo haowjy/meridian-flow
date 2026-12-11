@@ -157,6 +157,10 @@ export const documents = pgTable(
     mimeType: text("mime_type"),
     sizeBytes: bigint("size_bytes", { mode: "number" }),
     hasPreview: boolean("has_preview").notNull().default(false),
+    imageWidth: integer("image_width"),
+    imageHeight: integer("image_height"),
+    previewWidth: integer("preview_width"),
+    previewHeight: integer("preview_height"),
     metadata: jsonbDefault("metadata"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -175,6 +179,14 @@ export const documents = pgTable(
     check(
       "documents_size_bytes_nonneg",
       sql`${table.sizeBytes} IS NULL OR ${table.sizeBytes} >= 0`,
+    ),
+    check(
+      "documents_image_dimensions",
+      sql`(${table.imageWidth} IS NULL AND ${table.imageHeight} IS NULL) OR (${table.imageWidth} > 0 AND ${table.imageHeight} > 0)`,
+    ),
+    check(
+      "documents_preview_dimensions",
+      sql`(${table.previewWidth} IS NULL AND ${table.previewHeight} IS NULL) OR (${table.previewWidth} > 0 AND ${table.previewHeight} > 0)`,
     ),
     check("documents_one_owner", sql`num_nonnulls(${table.projectId}, ${table.userId}) = 1`),
     index("documents_project").on(table.projectId).where(sql`${table.projectId} IS NOT NULL`),

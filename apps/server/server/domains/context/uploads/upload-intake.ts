@@ -22,8 +22,9 @@ import {
 } from "@meridian/contracts/protocol";
 import {
   classifyUpload,
+  type ImageDimensions,
+  inspectImageHead,
   intakeFilename,
-  needsPreviewConversion,
   normalizeFilename,
   normalizeMime,
   PREVIEW_SOURCE_MAX_BYTES,
@@ -158,6 +159,8 @@ export interface UploadContentPort {
     sizeBytes: number;
     storageUrl: string | null;
     hasPreview: boolean;
+    imageDimensions: ImageDimensions | null;
+    previewDimensions: ImageDimensions | null;
     source?: UploadSourceDestination;
   }): Promise<{ ok: true; finalPath: string } | { ok: false }>;
 }
@@ -221,6 +224,7 @@ async function classifyStored(
   const headWasText = classifyFiletype(fileType).kind === "tracked";
   let whole: Buffer | null = null;
   let text: string | null = null;
+  let imageDimensions: ImageDimensions | null = null;
   const readWhole = async () => {
     const got = await objectStore.get(objectKey, { maxBytes: sizeBytes });
     if (!got.ok || got.value.bytes.byteLength !== sizeBytes)
@@ -239,8 +243,12 @@ async function classifyStored(
       }));
   } else if (headWasText) {
     fileType = "binary";
-  } else if (sizeBytes <= PREVIEW_SOURCE_MAX_BYTES && (await needsPreviewConversion(head))) {
-    whole = await readWhole();
+  } else {
+    const inspected = await inspectImageHead(head);
+    imageDimensions = inspected.dimensions;
+    if (sizeBytes <= PREVIEW_SOURCE_MAX_BYTES && inspected.needsPreview) {
+      whole = await readWhole();
+    }
   }
   const keptAsFile = headWasText && classifyFiletype(fileType).kind !== "tracked";
   return {
@@ -248,6 +256,7 @@ async function classifyStored(
     mimeType,
     whole,
     text,
+    imageDimensions,
     parsed: uploadName({ filename, mimeType }, fileType, keptAsFile),
   };
 }
@@ -408,7 +417,14 @@ export function createUploadIntake(deps: {
       } catch {
         return storageFailed;
       }
-      const { fileType, mimeType, whole, text, parsed } = classified;
+      const {
+        fileType,
+        mimeType,
+        whole,
+        text,
+        imageDimensions: headDimensions,
+        parsed,
+      } = classified;
       if (!parsed.ok) {
         await releaseAll(current);
         return invalidFilename;
@@ -430,7 +446,7 @@ export function createUploadIntake(deps: {
       const tracked = classifyFiletype(claimed.fileType).kind === "tracked";
       if (tracked && sizeBytes > 0 && text === null) return storageFailed;
       const storageUrl = createObjectStorageUrl(claimed.objectKey);
-      const hasPreview =
+      const preview =
         !tracked && whole
           ? await saveImagePreview({
               objectStore: deps.objectStore,
@@ -444,7 +460,10 @@ export function createUploadIntake(deps: {
                   payload: { documentId: claimed.documentId, reason },
                 }),
             })
-          : false;
+          : { hasPreview: false, dimensions: null, previewDimensions: null };
+      const hasPreview = preview.hasPreview;
+      const imageDimensions = tracked ? null : (preview.dimensions ?? headDimensions);
+      const previewDimensions = tracked ? null : preview.previewDimensions;
 
       const place = async (placed: PlacedUpload) => {
         return deps.repository.transaction(async () => {
@@ -476,6 +495,8 @@ export function createUploadIntake(deps: {
             sizeBytes,
             storageUrl: tracked ? null : storageUrl,
             hasPreview,
+            imageDimensions,
+            previewDimensions,
             ...(source ? { source } : {}),
           });
           if (!persisted.ok) throw new FinishFault("upload persistence failed");

@@ -1,6 +1,8 @@
 import type {
   ImportDetail,
+  ImportFilesFinishEntry,
   ImportFilesResult,
+  ImportFilesStartResult,
   ImportPickedInput,
   ImportRefusalCode,
   ImportSelection,
@@ -8,13 +10,8 @@ import type {
   ImportSummary,
 } from "@meridian/contracts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
-import {
-  accountFor,
-  accountHeaders,
-  answeredFor,
-  apiFetch,
-  readResponsePayload,
-} from "./http-client";
+import { putFile } from "./direct-upload";
+import { apiFetch, readResponsePayload } from "./http-client";
 
 export class ImportRequestError extends Error {
   readonly name = "ImportRequestError";
@@ -67,52 +64,91 @@ export function createImport(projectId: string, selection: ImportSelection, sign
     signal,
   });
 }
-/** XHR exposes upload bytes; Fetch does not. Errors share the ordinary command contract. */
-export function sendImportFiles(
+const PUT_CONCURRENCY = 4;
+
+async function sha256Blob(blob: Blob): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Uploads import files directly to object storage via signed PUT, then receipts the batch. */
+export async function sendImportFiles(
   projectId: string,
   importId: string,
   parts: readonly { entryId: number; file: Blob; name: string; changed?: boolean }[],
   signal?: AbortSignal,
   onProgress?: (bytes: number) => void,
 ): Promise<ImportFilesResult> {
-  const form = new FormData();
-  for (const part of parts) form.append(String(part.entryId), part.file, part.name);
-  const bytes = parts.reduce((sum, part) => sum + part.file.size, 0);
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException("Aborted", "AbortError"));
-      return;
-    }
-    const url = `${importsPath(projectId, importId)}/files`;
-    const account = accountFor(url);
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-    for (const [name, value] of Object.entries(accountHeaders(account)))
-      xhr.setRequestHeader(name, value);
-    xhr.responseType = "json";
-    xhr.timeout = 600000;
-    xhr.setRequestHeader(
-      "X-Import-Changed-Entries",
-      parts
-        .filter((part) => part.changed)
-        .map((part) => part.entryId)
-        .join(","),
-    );
-    const abort = () => xhr.abort();
-    signal?.addEventListener("abort", abort, { once: true });
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress?.((bytes * event.loaded) / event.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(xhr.response as ImportFilesResult);
-      answeredFor(account, xhr.status, xhr.response);
-      reject(requestError(xhr.status, xhr.response));
-    };
-    xhr.onerror = xhr.ontimeout = () => reject(requestError(0, null));
-    xhr.onabort = () => reject(new DOMException("Aborted", "AbortError"));
-    xhr.onloadend = () => signal?.removeEventListener("abort", abort);
-    xhr.send(form);
+  const base = importsPath(projectId, importId);
+  const byId = new Map(parts.map((part) => [part.entryId, part]));
+  const started = await request<ImportFilesStartResult>(`${base}/files/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      entries: parts.map((part) => ({
+        entryId: part.entryId,
+        sizeBytes: part.file.size,
+        mimeType: part.file.type || "application/octet-stream",
+      })),
+    }),
+    signal,
   });
+
+  const finished: ImportFilesFinishEntry[] = [];
+  const unchanged: ImportFilesResult["entries"] = [];
+  const toPut: Extract<ImportFilesStartResult["entries"][number], { state: "put" }>[] = [];
+  for (const slot of started.entries) {
+    if (slot.state === "oversize") {
+      finished.push({ kind: "oversize", entryId: slot.entryId });
+    } else if (slot.state === "unchanged") {
+      unchanged.push({ entryId: slot.entryId, state: slot.entryState, reason: slot.reason });
+    } else {
+      toPut.push(slot);
+    }
+  }
+
+  const uploaded = new Map<number, number>();
+  const reportBytes = (entryId: number, loaded: number) => {
+    uploaded.set(entryId, loaded);
+    let total = 0;
+    for (const value of uploaded.values()) total += value;
+    onProgress?.(total);
+  };
+
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < toPut.length) {
+      const slot = toPut[cursor++];
+      const part = byId.get(slot.entryId);
+      if (!part) continue;
+      const [sha256] = await Promise.all([
+        sha256Blob(part.file),
+        putFile(slot.put, part.file, signal, undefined, (loaded) =>
+          reportBytes(slot.entryId, loaded),
+        ),
+      ]);
+      reportBytes(slot.entryId, part.file.size);
+      finished.push({
+        kind: "stored",
+        entryId: slot.entryId,
+        objectKey: slot.objectKey,
+        sizeBytes: part.file.size,
+        sha256,
+        ...(part.changed ? { changedAfterPick: true } : {}),
+      });
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(PUT_CONCURRENCY, toPut.length) }, () => worker()),
+  );
+
+  const result = await request<ImportFilesResult>(`${base}/files`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entries: finished }),
+    signal,
+  });
+  return unchanged.length ? { ...result, entries: [...result.entries, ...unchanged] } : result;
 }
 export function skipImportFiles(
   projectId: string,

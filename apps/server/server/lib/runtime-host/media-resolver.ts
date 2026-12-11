@@ -1,4 +1,5 @@
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import sharp from "sharp";
 import type {
   ProjectContextAvailabilityPort,
@@ -102,21 +103,28 @@ export function createContextMediaResolver(deps: {
     sizeBytes: number;
     name: string;
     mayHavePreview: boolean;
+    dimensions?: ImageDimensions | null;
+    previewDimensions?: ImageDimensions | null;
     window: LinkWindow;
   }): Promise<ResolvedMedia> {
     const previewKey = previewObjectKey(file.key);
     const previewSize = file.mayHavePreview ? await previewSizeOf(file.key, file.sizeBytes) : null;
     const preview: ResolvedMedia["preview"] =
       previewSize === null ? undefined : { mediaType: PREVIEW_MIME_TYPE, sizeBytes: previewSize };
+    const storedLongSide = (dims: ImageDimensions | null | undefined) =>
+      dims ? Math.max(dims.width, dims.height) : undefined;
     return {
       mediaType: file.mediaType,
       sizeBytes: file.sizeBytes,
       name: file.name,
       ...(preview ? { preview } : {}),
-      longSide: async (variant) =>
-        variant === "original"
-          ? longSideOf(file.key, file.sizeBytes)
-          : preview && longSideOf(previewKey, preview.sizeBytes),
+      longSide: async (variant) => {
+        if (variant === "original") {
+          return storedLongSide(file.dimensions) ?? longSideOf(file.key, file.sizeBytes);
+        }
+        if (!preview) return undefined;
+        return storedLongSide(file.previewDimensions) ?? longSideOf(previewKey, preview.sizeBytes);
+      },
       source: (variant, transport) => {
         const [key, type, size] =
           variant === "preview" && preview
@@ -150,6 +158,8 @@ export function createContextMediaResolver(deps: {
             sizeBytes: part.sizeBytes,
             name: part.name,
             mayHavePreview: mediaType.startsWith("image/") && !PREVIEW_FREE_TYPES.has(mediaType),
+            dimensions: part.dimensions,
+            previewDimensions: part.previewDimensions,
             window,
           });
         }
@@ -181,6 +191,8 @@ export function createContextMediaResolver(deps: {
           sizeBytes: identity.sizeBytes,
           name: identity.name,
           mayHavePreview: isImage && !PREVIEW_FREE_TYPES.has(mediaType) && identity.hasPreview,
+          dimensions: identity.imageDimensions,
+          previewDimensions: identity.previewDimensions,
           window,
         });
       } catch (error) {

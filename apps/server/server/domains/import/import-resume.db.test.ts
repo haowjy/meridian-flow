@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { ImportSelection } from "@meridian/contracts";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -129,8 +129,21 @@ describe.runIf(enabled)("import resume", () => {
       entries: [{ entryId: 0, rootId: 0, path: "Ch5.docx", size: 4, modifiedAt: 1 }],
     };
     await service.create(projectId, userId, input);
+    const started = await service.startFiles(input.importId, projectId, {
+      entries: [{ entryId: 0, sizeBytes: 4, mimeType: "application/octet-stream" }],
+    });
+    const slot = started.entries[0];
+    if (slot.state !== "put") throw new Error("Expected put slot");
+    const docxBytes = Buffer.from("docx");
+    await objects.put(slot.objectKey, docxBytes, "application/octet-stream");
     await service.receive(input.importId, projectId, async () => [
-      { kind: "bytes", entryId: 0, bytes: Buffer.from("docx") },
+      {
+        kind: "stored",
+        entryId: 0,
+        objectKey: slot.objectKey,
+        sizeBytes: docxBytes.byteLength,
+        sha256: createHash("sha256").update(docxBytes).digest("hex"),
+      },
     ]);
 
     const signal = new AbortController().signal;
@@ -241,8 +254,21 @@ describe.runIf(enabled)("import resume", () => {
       entries: [{ entryId: 0, rootId: 0, path: "", size: 6, modifiedAt: 1 }],
     };
     await service.create(projectId, userId, input);
+    const started = await service.startFiles(input.importId, projectId, {
+      entries: [{ entryId: 0, sizeBytes: 6, mimeType: "text/markdown" }],
+    });
+    const slot = started.entries[0];
+    if (slot.state !== "put") throw new Error("Expected put slot");
+    const noteBytes = Buffer.from("# Note");
+    await objects.put(slot.objectKey, noteBytes, "text/markdown");
     await service.receive(input.importId, projectId, async () => [
-      { kind: "bytes", entryId: 0, bytes: Buffer.from("# Note") },
+      {
+        kind: "stored",
+        entryId: 0,
+        objectKey: slot.objectKey,
+        sizeBytes: noteBytes.byteLength,
+        sha256: createHash("sha256").update(noteBytes).digest("hex"),
+      },
     ]);
     await organizer.runPass(new AbortController().signal);
     const written = waitingTexts;

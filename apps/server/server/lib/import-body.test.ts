@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ImportError } from "../domains/import/index.js";
-import { readBoundedBody, readImportParts } from "./import-body.js";
+import { readBoundedBody } from "./import-body.js";
 
 function streamed(chunks: Uint8Array[], headers: Record<string, string> = {}) {
   let pulled = 0;
@@ -43,35 +43,4 @@ describe("bounded import bodies", () => {
     });
     expect(pulled()).toBeLessThanOrEqual(1);
   });
-  it("reads numbered file parts and refuses unnamed ones", async () => {
-    const form = new FormData();
-    form.append("3", new Blob(["hello"]), "a.md");
-    const ok = new Request("https://import.test/", { method: "POST", body: form });
-    const parts = await readImportParts({ req: ok });
-    expect(parts).toEqual([{ kind: "bytes", entryId: 3, bytes: Buffer.from("hello") }]);
-    const bad = new FormData();
-    bad.append("x", new Blob(["hello"]), "a.md");
-    expect(
-      await refusal(
-        readImportParts({
-          req: new Request("https://import.test/", { method: "POST", body: bad }),
-        }),
-      ),
-    ).toMatchObject({ status: 400, code: "invalid_import_file_parts" });
-  });
-});
-
-it("reports a grown oversized part by entry id instead of rejecting the entire request", async () => {
-  const encoder = new TextEncoder();
-  const { event } = streamed(
-    [
-      encoder.encode(
-        '--probe\r\nContent-Disposition: form-data; name="7"; filename="grown.bin"\r\nContent-Type: application/octet-stream\r\n\r\n',
-      ),
-      ...Array.from({ length: 52 }, () => new Uint8Array(1024 * 1024)),
-      encoder.encode("\r\n--probe--\r\n"),
-    ],
-    { "content-type": "multipart/form-data; boundary=probe" },
-  );
-  expect(await readImportParts(event)).toEqual([{ kind: "oversize", entryId: 7 }]);
 });

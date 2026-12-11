@@ -69,9 +69,13 @@ export function intakeFilename(filename: string, fileType: Filetype, mimeType: s
 }
 export { createHtmlToMarkdown } from "./html-markdown.js";
 export {
+  type ImageDimensions,
   type ImagePreviewFailureReason,
+  inspectImageHead,
+  measureImageDimensions,
   needsPreviewConversion,
   PREVIEW_SOURCE_MAX_BYTES,
+  type SavedImagePreview,
   saveImagePreview,
 } from "./image-preview.js";
 export { normalizeMime, sniffMime } from "./mime.js";

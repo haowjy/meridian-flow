@@ -38,7 +38,10 @@ export type UserMessageBlock =
 export type AdmittedMessageBlock =
   | Exclude<UserMessageBlock, { type: "image" }>
   | (Extract<UserMessageBlock, { type: "image" }> &
-      Pick<StoredMediaPart, "mediaType" | "sizeBytes" | "name" | "chatCopy">);
+      Pick<
+        StoredMediaPart,
+        "mediaType" | "sizeBytes" | "name" | "chatCopy" | "dimensions" | "previewDimensions"
+      >);
 
 export function userMessageTurnBlock(block: AdmittedMessageBlock): {
   blockType: "text" | "media";
@@ -57,6 +60,8 @@ export function userMessageTurnBlock(block: AdmittedMessageBlock): {
           sizeBytes: block.sizeBytes,
           name: block.name,
           ...(block.chatCopy ? { chatCopy: block.chatCopy } : {}),
+          ...(block.dimensions ? { dimensions: block.dimensions } : {}),
+          ...(block.previewDimensions ? { previewDimensions: block.previewDimensions } : {}),
         } satisfies StoredMediaPart,
       };
     default:

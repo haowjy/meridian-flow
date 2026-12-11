@@ -4,7 +4,11 @@ import {
   formatDocumentFile,
   readStaticMarkdown,
 } from "@meridian/agent-edit/integration";
-import type { StoredWebMediaPart, WebFetchResult } from "@meridian/contracts/threads";
+import type {
+  ImageDimensions,
+  StoredWebMediaPart,
+  WebFetchResult,
+} from "@meridian/contracts/threads";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { placeMedia } from "@meridian-flow/runtime/gateway";
 import { PREVIEW_MIME_TYPE, saveImagePreview } from "../../domains/file-intake/image-preview.js";
@@ -140,7 +144,15 @@ export function createWebContent(
         if (!object.ok) throw new Error(`Web media copy failed: ${object.error.code}`);
         return { key, storageUrl: object.value.storageUrl };
       };
-      const mediaResult = (key: string, pageCount?: number) => {
+      const mediaResult = (
+        key: string,
+        extra?: {
+          pageCount?: number;
+          dimensions?: ImageDimensions | null;
+          previewDimensions?: ImageDimensions | null;
+        },
+      ) => {
+        const pageCount = extra?.pageCount;
         const sized = { ...facts, ...(pageCount === undefined ? {} : { pageCount }) };
         const media: StoredWebMediaPart = {
           type: "media",
@@ -150,6 +162,8 @@ export function createWebContent(
           name,
           chatCopy: { key },
           ...(pageCount === undefined ? {} : { pageCount }),
+          ...(extra?.dimensions ? { dimensions: extra.dimensions } : {}),
+          ...(extra?.previewDimensions ? { previewDimensions: extra.previewDimensions } : {}),
         };
         return { ...sized, given: "media" as const, media };
       };
@@ -168,7 +182,7 @@ export function createWebContent(
               throw error;
             });
             if (pages !== null && canView(undefined, pages))
-              return { result: mediaResult(key, pages), addresses: [] };
+              return { result: mediaResult(key, { pageCount: pages }), addresses: [] };
           }
           return {
             result: {
@@ -187,7 +201,7 @@ export function createWebContent(
           : undefined;
         const result =
           !selecting && canView(undefined, pdf.pages)
-            ? mediaResult(key, pdf.pages)
+            ? mediaResult(key, { pageCount: pdf.pages })
             : snapshot
               ? readPage(documentView, snapshot, selection)
               : {
@@ -206,12 +220,16 @@ export function createWebContent(
             addresses: [],
           };
         const preview = await saveImagePreview({ objectStore: objects, storageUrl, bytes });
-        if (canView()) return { result: mediaResult(key), addresses: [] };
-        if (preview) {
+        const dims = {
+          dimensions: preview.dimensions,
+          previewDimensions: preview.previewDimensions,
+        };
+        if (canView()) return { result: mediaResult(key, dims), addresses: [] };
+        if (preview.hasPreview) {
           const head = await objects.readHead(previewObjectKey(key), 0);
           if (!head.ok) throw new Error(`Web image preview read failed: ${head.error.code}`);
           if (canView({ mediaType: PREVIEW_MIME_TYPE, sizeBytes: head.value.sizeBytes }))
-            return { result: mediaResult(key), addresses: [] };
+            return { result: mediaResult(key, dims), addresses: [] };
         }
       }
       return {

@@ -270,6 +270,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
               size: receipt.receivedSize,
             },
             hasPreview: receipt.hasPreview,
+            ...(receipt.imageDimensions ? { imageDimensions: receipt.imageDimensions } : {}),
+            ...(receipt.previewDimensions ? { previewDimensions: receipt.previewDimensions } : {}),
           },
         ];
       const ahead = aheads.get(node.id);
