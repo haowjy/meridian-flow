@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
 import { documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
@@ -85,6 +86,7 @@ export async function prepareLevelFiles(
       else groups.set(dir, [file]);
       targets.set(path, target);
     }
+    let lastYield = performance.now();
     for (const [dir, roots] of groups) {
       const plan = planCopyTree(copy, { dir: dir.split("/"), roots });
       bound.push(
@@ -95,6 +97,10 @@ export async function prepareLevelFiles(
           ),
         })),
       );
+      if (performance.now() - lastYield >= 12) {
+        await delay(0);
+        lastYield = performance.now();
+      }
     }
   }
 
@@ -159,7 +165,16 @@ export async function prepareLevelFiles(
           }
         }
       }
-      for (const folder of input.pruneFolders ?? []) {
+      // A folder whose files this apply deleted goes too once nothing else is in it.
+      // Ancestors come first, so a removed folder takes its emptied subfolders with it.
+      const emptied = new Set(input.pruneFolders);
+      for (const [path, { outcome }] of results) {
+        if (outcome !== "deleted") continue;
+        for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+          emptied.add(path.slice(0, end));
+        }
+      }
+      for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
         const id = paths.directoryIds.get(folder);
         if (!id) continue;
         const prefix = `${folder}/`;
@@ -180,7 +195,7 @@ export async function prepareLevelFiles(
         await treeLists.submit({
           lists: [list],
           make: ([{ writer }]) => {
-            for (const id of deleted) writer.delete(LIVE, userActor(userId), id);
+            writer.deleteAll(LIVE, userActor(userId), [...deleted]);
           },
         });
       }

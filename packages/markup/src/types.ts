@@ -49,6 +49,10 @@ export interface ParsedContentWithSpans extends ParsedContent {
   spans: OccurrenceSpan[];
 }
 
+export interface ParsedContentWithBlockRanges extends ParsedContent {
+  blockRanges: (SourceRange | null)[];
+}
+
 export interface SerializeContext {
   schema: Schema;
   links: DocumentLinkScope;
@@ -99,6 +103,7 @@ export interface MarkupCodec {
   readonly serializableMarks: ReadonlySet<string>;
   parse(content: string, options?: ParseOptions): ParsedContent;
   parseWithSpans(content: string, options?: ParseOptions): ParsedContentWithSpans;
+  parseWithBlockRanges(content: string, options?: ParseOptions): ParsedContentWithBlockRanges;
   parseWithSourceMap(content: string): ParsedContentWithSourceMap;
   serialize(blocks: PMNode[], links: DocumentLinkScope): string;
   serializeBlock(block: PMNode, links: DocumentLinkScope): string;

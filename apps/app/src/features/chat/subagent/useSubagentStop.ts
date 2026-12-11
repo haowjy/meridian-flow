@@ -3,7 +3,6 @@ import { classifyCommandFailure } from "@meridian/contracts/failures";
 import { readRunState } from "@meridian/contracts/protocol";
 import {
   type ChatCard,
-  type ChatReferenceScope,
   type CommandFailure,
   handBackCards,
   logCommandFailure,
@@ -28,11 +27,7 @@ export type SubagentStop = {
 
 type Read = { kind: "idle" } | { kind: "reading" } | { kind: "failed"; failure: CommandFailure };
 
-export function useSubagentStop(input: {
-  threadId: string;
-  accountId: string;
-  scope: ChatReferenceScope | null;
-}): SubagentStop {
+export function useSubagentStop(input: { threadId: string; accountId: string }): SubagentStop {
   const { threadId } = input;
   const handBack = useHandBack(input);
   const { operation, stopFacts, unresolved } = handBack;

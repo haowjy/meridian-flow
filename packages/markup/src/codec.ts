@@ -33,6 +33,7 @@ import type {
   ParseOptions,
   PresentationSourceRun,
   SerializeContext,
+  SourceRange,
 } from "./types.js";
 
 /** Not a thematic break after any list marker, `*` included. */
@@ -142,10 +143,12 @@ function buildMarkupCodec(
     withSpans: boolean,
     withSourceMap = false,
     withRepairTail = false,
+    withBlockRanges = false,
   ): {
     blocks: PMNode[];
     spans: OccurrenceSpan[];
     sourceMap: PresentationSourceRun[];
+    blockRanges: (SourceRange | null)[];
     repairTail: RepairTail | null;
   } => {
     const prepared = preprocess(content);
@@ -157,6 +160,7 @@ function buildMarkupCodec(
     const blocks: PMNode[] = [];
     const spans: OccurrenceSpan[] = [];
     const sourceMap: PresentationSourceRun[] = [];
+    const blockRanges: (SourceRange | null)[] = [];
     let repairTail: RepairTail | null = null;
     for (const flat of flattenMdast(tree.children)) {
       if (runtime.inlineOrigins) runtime.inlineOrigins.length = 0;
@@ -172,6 +176,17 @@ function buildMarkupCodec(
           ),
         );
       blocks.push(node);
+      if (withBlockRanges) {
+        const range = flat.value !== null ? sourceRange(flat.value) : null;
+        blockRanges.push(
+          range
+            ? {
+                from: originalOffset(prepared, range.from),
+                to: originalOffset(prepared, range.to),
+              }
+            : null,
+        );
+      }
       if (withSpans && flat.value !== null)
         spans.push(
           ...blockOccurrenceSpans(
@@ -187,7 +202,7 @@ function buildMarkupCodec(
       const from = originalOffset(prepared, sourceRange(last)?.from ?? 0);
       repairTail = { from: physicalLineStart(content, from) };
     }
-    return { blocks, spans, sourceMap, repairTail };
+    return { blocks, spans, sourceMap, blockRanges, repairTail };
   };
 
   const parseDocument = (
@@ -196,26 +211,43 @@ function buildMarkupCodec(
     withSourceMap = false,
     withRepairTail = false,
     within: string | null = null,
+    withBlockRanges = false,
   ) => {
     if (content.trim().length === 0)
       return {
         blocks: [schema.node("paragraph")],
         spans: [],
         sourceMap: [],
+        blockRanges: withBlockRanges ? [null] : [],
         repairTail: null,
       };
     if (within) {
       const stub = `${within}${STUB_RULE}\n`;
-      const parsed = parseTopLevel(stub + content, { schema }, withSpans);
+      const parsed = parseTopLevel(
+        stub + content,
+        { schema },
+        withSpans,
+        false,
+        false,
+        withBlockRanges,
+      );
+      const startIndex =
+        parsed.blocks.findIndex((block) => block.type.name === "horizontal_rule") + 1;
       return {
         ...parsed,
-        blocks: parsed.blocks.slice(
-          parsed.blocks.findIndex((block) => block.type.name === "horizontal_rule") + 1,
-        ),
+        blocks: parsed.blocks.slice(startIndex),
         spans: parsed.spans.map((span) => ({
           start: Math.max(0, span.start - stub.length),
           end: Math.max(0, span.end - stub.length),
         })),
+        blockRanges: parsed.blockRanges.slice(startIndex).map((range) =>
+          range
+            ? {
+                from: Math.max(0, range.from - stub.length),
+                to: Math.max(0, range.to - stub.length),
+              }
+            : null,
+        ),
       };
     }
     const frontmatter = frontmatterCodec && splitFrontmatter(content).frontmatter;
@@ -223,10 +255,22 @@ function buildMarkupCodec(
     const source = frontmatter
       ? content.slice(0, frontmatter.to).replace(/[^\r\n]/g, " ") + content.slice(frontmatter.to)
       : content;
-    const parsed = parseTopLevel(source, { schema }, withSpans, withSourceMap, withRepairTail);
+    const parsed = parseTopLevel(
+      source,
+      { schema },
+      withSpans,
+      withSourceMap,
+      withRepairTail,
+      withBlockRanges,
+    );
     const prefix = frontmatter && frontmatterCodec?.parse(frontmatter, { schema });
     if (prefix) {
       parsed.blocks.unshift(prefix);
+      if (withBlockRanges && frontmatter) {
+        const trailingBreak =
+          content.slice(frontmatter.from, frontmatter.to).match(/\r?\n$/)?.[0].length ?? 0;
+        parsed.blockRanges.unshift({ from: frontmatter.from, to: frontmatter.to - trailingBreak });
+      }
       for (const run of parsed.sourceMap) run.at.block++;
     }
     return parsed.blocks.length > 0
@@ -234,6 +278,7 @@ function buildMarkupCodec(
       : {
           ...parsed,
           blocks: [schema.node("paragraph")],
+          blockRanges: withBlockRanges ? [null] : [],
           repairTail: null,
         };
   };
@@ -316,6 +361,18 @@ function buildMarkupCodec(
     parseWithSpans(content: string, parseOptions?: ParseOptions) {
       const { blocks, spans } = parseDocument(content, true, false, false, parseOptions?.within);
       return { blocks, spans };
+    },
+
+    parseWithBlockRanges(content: string, parseOptions?: ParseOptions) {
+      const { blocks, blockRanges } = parseDocument(
+        content,
+        false,
+        false,
+        false,
+        parseOptions?.within,
+        true,
+      );
+      return { blocks, blockRanges };
     },
 
     parseWithSourceMap(content: string) {

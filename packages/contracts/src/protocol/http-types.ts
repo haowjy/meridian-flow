@@ -349,7 +349,6 @@ const userMessageBlockSchema = z.union([
     name: z.string(),
     description: z.string(),
   }),
-  z.object({ type: z.literal("image"), documentId: z.string(), uri: z.string() }),
 ]);
 
 const handBackResultShape = {

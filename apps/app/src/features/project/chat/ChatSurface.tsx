@@ -42,7 +42,7 @@ export function ChatSurface({
         {header}
         <div
           className={cn(
-            "main-pane flex min-h-0 flex-1 flex-col overflow-hidden",
+            "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
             presentation === "desktop"
               ? pageSheetClass(place === "side", place === "side")
               : "paper",

@@ -2,8 +2,10 @@ import { type HandBackCommand, type MessageDoc, prependMessageDoc } from "@merid
 import { browserRecord, isRecord, type StorageSource } from "@/client/storage/browser-record";
 import type { ComposerDraftChange, ComposerDraftSnapshot } from "./composer-document";
 import {
+  canonicalComposerDoc,
   composerDocEnd,
   composerDocHasContent,
+  hasUploadReferences,
   parseRestorableComposerDraft,
 } from "./composer-document";
 
@@ -159,9 +161,9 @@ export class ComposerSessionDraft {
     if (!this.mintsChat) return false;
     if (snapshots.every((_, index) => recordIds[index] && this.hasReceived(recordIds[index])))
       return true;
-    const recovered = snapshots.some((snapshot) => snapshot.ownedUploads.length > 0);
+    const recovered = snapshots.some((snapshot) => hasUploadReferences(snapshot.doc));
     const typed = this.typed();
-    const park = recovered && typed !== null && typed.ownedUploads.length > 0;
+    const park = recovered && typed !== null && hasUploadReferences(typed.doc);
     const before = { current: this.current, chatId: this.chatId, parked: this.parked };
     if (park && typed) {
       this.parked = [...this.parked, { chatId: this.chatId, draft: typed }];
@@ -346,10 +348,10 @@ export class ComposerSessionDraft {
     const nextNormal = rescue
       ? this.withReturned([rescue])
       : this.current
-        ? parseRestorableComposerDraft({
+        ? {
             ...this.current,
             revision: this.nextRevision(),
-          })
+          }
         : null;
     if (rescue && !nextNormal) return false;
     return this.commit(nextNormal, {
@@ -373,15 +375,12 @@ export class ComposerSessionDraft {
         null,
       ) as ComposerDraftSnapshot["doc"];
     const all = typed ? [...returned, typed] : returned;
-    const edited: ComposerDraftSnapshot = {
-      revision: this.nextRevision(Math.max(0, ...all.map((snapshot) => snapshot.revision))),
-      selection: { anchor: 1, head: 1 },
-      ownedUploads: all.flatMap((snapshot) => snapshot.ownedUploads),
-      doc: stack(all),
-    };
-    if (!parseRestorableComposerDraft(edited)) return null;
     const end = composerDocEnd(stack(returned));
-    return { ...edited, selection: { anchor: end, head: end } };
+    return {
+      revision: this.nextRevision(Math.max(0, ...all.map((snapshot) => snapshot.revision))),
+      selection: { anchor: end, head: end },
+      doc: canonicalComposerDoc(stack(all)),
+    };
   }
 
   private buildStoredRecord(
@@ -431,12 +430,12 @@ export class ComposerSessionDraft {
       const visible = nextEdit ? nextEdit.draft : draft;
       this.external = {
         seq: this.external.seq + 1,
-        draft: visible && parseRestorableComposerDraft(visible),
+        draft: visible,
       };
     } else if (draft !== this.current && nextEdit === null) {
       this.external = {
         seq: this.external.seq + 1,
-        draft: draft && parseRestorableComposerDraft(draft),
+        draft,
       };
     }
     this.activeEdit = nextEdit;
@@ -468,8 +467,7 @@ export class ComposerSessionDraft {
     if (!held || !snapshot) return false;
     return (
       held.revision === snapshot.revision &&
-      JSON.stringify(parseRestorableComposerDraft(held)?.doc) ===
-        JSON.stringify(parseRestorableComposerDraft(snapshot)?.doc)
+      JSON.stringify(held.doc) === JSON.stringify(snapshot.doc)
     );
   }
 
@@ -478,10 +476,10 @@ export class ComposerSessionDraft {
   }
 
   constructor(accountId: string, scope: ComposerDraftScope, storage: StorageSource = "session") {
-    this.key = `meridian:composer-draft:v1:${JSON.stringify([accountId, scope.kind, scope.id])}`;
+    this.key = `meridian:composer-draft:v2:${JSON.stringify([accountId, scope.kind, scope.id])}`;
     this.record = browserRecord<StoredComposerDraft>(
       storage,
-      { key: this.key, version: 1, accountId, scope: JSON.stringify([scope.kind, scope.id]) },
+      { key: this.key, version: 2, accountId, scope: JSON.stringify([scope.kind, scope.id]) },
       (value) => {
         if (!isRecord(value)) return undefined;
         const received = value.received === undefined ? [] : value.received;
@@ -491,7 +489,6 @@ export class ComposerSessionDraft {
         if (!Array.isArray(handBacks) || !handBacks.every(isPendingHandBack)) return undefined;
         const draft = value.doc === null ? null : parseRestorableComposerDraft(value);
         const edit = value.edit === undefined ? undefined : parseStoredEditSession(value.edit);
-        if (value.edit !== undefined && !edit) return undefined;
         const notices = value.notices ?? [];
         if (
           !Array.isArray(notices) ||
@@ -524,7 +521,10 @@ export class ComposerSessionDraft {
       },
     );
     const saved = this.record.read();
-    this.current = saved ? parseRestorableComposerDraft(saved) : null;
+    this.current =
+      saved && saved.doc !== null
+        ? { revision: saved.revision, doc: saved.doc, selection: saved.selection }
+        : null;
     this.activeEdit = saved?.edit ?? null;
     this.revisionFloor = Math.max(
       this.current?.revision ?? 0,
@@ -540,7 +540,7 @@ export class ComposerSessionDraft {
   }
 
   get initialDraft(): ComposerDraftSnapshot | null {
-    return this.current && parseRestorableComposerDraft(this.current);
+    return this.current;
   }
 
   get editSession(): StoredEditSession | null {
@@ -548,9 +548,7 @@ export class ComposerSessionDraft {
   }
 
   get editorDraft(): ComposerDraftSnapshot | null {
-    return this.activeEdit
-      ? parseRestorableComposerDraft(this.activeEdit.draft)
-      : this.initialDraft;
+    return this.activeEdit ? this.activeEdit.draft : this.initialDraft;
   }
 
   unsentSnapshots(): ComposerDraftSnapshot[] {
@@ -596,7 +594,7 @@ export class ComposerSessionDraft {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     if (!this.dirty) return;
-    const draft = this.current && parseRestorableComposerDraft(this.current);
+    const draft = this.current;
     const hasNormal = Boolean(draft && composerDocHasContent(draft.doc));
     const stored =
       hasNormal || this.activeEdit || this.received.size || this.handBacksPending.length
@@ -615,7 +613,6 @@ export class ComposerSessionDraft {
 const sentWords = (doc: MessageDoc): ComposerDraftSnapshot => ({
   revision: 0,
   selection: { anchor: 1, head: 1 },
-  ownedUploads: [],
   doc: doc as ComposerDraftSnapshot["doc"],
 });
 
@@ -640,8 +637,8 @@ export function storedChatDraftIds(accountId: string): string[] {
   try {
     for (let i = 0; i < window.sessionStorage.length; i++) {
       const key = window.sessionStorage.key(i);
-      if (!key?.startsWith("meridian:composer-draft:v1:")) continue;
-      const [owner, kind, id] = JSON.parse(key.slice("meridian:composer-draft:v1:".length));
+      if (!key?.startsWith("meridian:composer-draft:v2:")) continue;
+      const [owner, kind, id] = JSON.parse(key.slice("meridian:composer-draft:v2:".length));
       if (
         owner === accountId &&
         kind === "chat" &&

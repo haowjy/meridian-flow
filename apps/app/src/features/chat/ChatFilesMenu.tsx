@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
-import type { Thread } from "@meridian/contracts/protocol";
+import { classifyFiletype, type Thread } from "@meridian/contracts/protocol";
 import { isHandoffSeed, readHandoffSeed } from "@meridian/contracts/threads";
 import { visibleTurns } from "@meridian/thread-client/sync";
 import { FileImage, FileText, FileType, Paperclip } from "lucide-react";
@@ -181,6 +181,7 @@ function UploadRow({
   const drag = useReferenceDrag({
     ref: { kind: "file", id: upload.documentId },
     name,
+    kind: classifyFiletype(upload.fileType).kind === "tracked" ? "document" : "asset",
     ...(address?.mount.kind === "uploads" && authority?.kind === "chat" && authority.chatRef
       ? {
           copyFrom: {

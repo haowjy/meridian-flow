@@ -1,11 +1,6 @@
 import { type Turn, userMessageBlocksFromTurn } from "@meridian/contracts/protocol";
 import { readCompactionFacts } from "@meridian/contracts/threads";
-import {
-  type ChatReferenceScope,
-  chatReferenceResolver,
-  composerDocFromHandedBack,
-  projectWriterText,
-} from "@meridian/thread-client";
+import { composerDocFromHandedBack, projectWriterText } from "@meridian/thread-client";
 import { type RefObject, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   type ComposerDraftSnapshot,
@@ -36,10 +31,9 @@ export function useMessageEdit(input: {
   accountId: string;
   turns: readonly Turn[];
   historySettled: boolean;
-  scope: ChatReferenceScope | null;
   composer: RefObject<ComposerHandle | null>;
 }): MessageEditSession {
-  const { threadId, accountId, turns, historySettled, scope, composer } = input;
+  const { threadId, accountId, turns, historySettled, composer } = input;
   const draft = useMemo(
     () => composerSessionDraft(accountId, { kind: "chat", id: threadId }),
     [accountId, threadId],
@@ -52,7 +46,6 @@ export function useMessageEdit(input: {
     (turnId: string, preloadTurnIds?: readonly string[]) => {
       const turn = turns.find((candidate) => candidate.id === turnId);
       if (turn?.role !== "user") return;
-      const resolve = scope ? chatReferenceResolver(scope) : () => null;
       const batch =
         preloadTurnIds && preloadTurnIds.length > 0
           ? preloadTurnIds
@@ -65,7 +58,6 @@ export function useMessageEdit(input: {
           userTurnId: item.id,
           blocks: userMessageBlocksFromTurn(item.blocks),
         })),
-        resolve,
       ) as ComposerDraftSnapshot["doc"];
       const end = composerDocEnd(doc);
       const preview = oneLinePreview(
@@ -82,7 +74,6 @@ export function useMessageEdit(input: {
         {
           revision: 0,
           selection: { anchor: end, head: end },
-          ownedUploads: [],
           doc,
         },
       );
@@ -103,7 +94,6 @@ export function useMessageEdit(input: {
       {
         revision: 0,
         selection: { anchor: end, head: end },
-        ownedUploads: [],
         doc,
       },
     );

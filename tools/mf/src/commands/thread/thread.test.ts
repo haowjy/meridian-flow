@@ -131,13 +131,11 @@ describe("thread send", () => {
             kind: "document",
             documentId: "notes-id",
             uri: "kb/notes",
-            purpose: "reference",
           },
           {
             kind: "document",
             documentId: "image-id",
             uri: "kb/cover.png",
-            purpose: "reference",
           },
         ],
         blocks: [
@@ -163,7 +161,6 @@ describe("thread send", () => {
             documentId: "image-id",
             uri: "kb/cover.png",
           },
-          { type: "image", documentId: "image-id", uri: "kb/cover.png" },
         ],
       },
     ]);

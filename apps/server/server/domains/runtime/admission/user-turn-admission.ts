@@ -9,7 +9,6 @@ import {
   type AdmittedMessageBlock,
   type RetireAdmissionRequest,
   type RetireAdmissionResult,
-  referenceLabelText,
   type SubmittedReference,
   type UserMessageBlock,
   type UserTurnAdmissionInput,
@@ -141,17 +140,6 @@ export function parseUserMessageBlocks(value: unknown): UserMessageBlock[] {
       });
       continue;
     }
-    if (candidate.type === "image") {
-      const documentId =
-        typeof candidate.documentId === "string" ? parseRequestId(candidate.documentId) : null;
-      if (!documentId) throw new InvalidAdmissionError(`blocks[${index}] has invalid documentId`);
-      blocks.push({
-        type: "image",
-        documentId: documentId as Extract<UserMessageBlock, { type: "image" }>["documentId"],
-        uri: canonicalUri(candidate.uri, `blocks[${index}].uri`),
-      } as UserMessageBlock);
-      continue;
-    }
     throw new InvalidAdmissionError(`blocks[${index}] has an invalid shape`);
   }
   if (blocks.length === 0) throw new InvalidAdmissionError("blocks must not be empty");
@@ -173,32 +161,23 @@ export function parseSubmittedReferences(value: unknown): SubmittedReference[] {
       if (!parsed.has(key)) parsed.set(key, { kind: "folder", folderId: folderId as never, uri });
       continue;
     }
-    const purpose = record.purpose;
-    if (record.kind !== "document" || (purpose !== "reference" && purpose !== "upload")) {
+    if (record.kind !== "document") {
       throw new InvalidAdmissionError(`references[${index}] has an invalid shape`);
     }
     const documentId =
       typeof record.documentId === "string" ? parseRequestId(record.documentId) : null;
-    if (
-      !documentId ||
-      (purpose === "upload" && (typeof record.intakeId !== "string" || !record.intakeId))
-    ) {
+    if (!documentId) {
       throw new InvalidAdmissionError(`references[${index}] has invalid identity`);
     }
     const uri = canonicalUri(record.uri, `references[${index}].uri`);
     const key = `${documentId}\0${uri}`;
-    const reference: SubmittedReference = {
-      kind: "document",
-      documentId: documentId as Extract<SubmittedReference, { kind: "document" }>["documentId"],
-      uri,
-      purpose,
-      ...(purpose === "upload" ? { intakeId: record.intakeId as string } : {}),
-    };
-    const earlier = parsed.get(key);
-    if (earlier && (earlier.kind !== "document" || earlier.purpose !== purpose)) {
-      throw new InvalidAdmissionError("one document is referenced as both reference and upload");
+    if (!parsed.has(key)) {
+      parsed.set(key, {
+        kind: "document",
+        documentId: documentId as Extract<SubmittedReference, { kind: "document" }>["documentId"],
+        uri,
+      });
     }
-    if (!earlier) parsed.set(key, reference);
   }
   return [...parsed.values()];
 }
@@ -219,8 +198,7 @@ function parseIdentity(value: unknown): string | null {
 function referenceIdentity(
   reference:
     | Pick<Extract<SubmittedReference, { kind: "document" }>, "kind" | "documentId" | "uri">
-    | Pick<Extract<SubmittedReference, { kind: "folder" }>, "kind" | "folderId" | "uri">
-    | Extract<UserMessageBlock, { type: "image" }>,
+    | Pick<Extract<SubmittedReference, { kind: "folder" }>, "kind" | "folderId" | "uri">,
 ): string {
   return "folderId" in reference
     ? `folder:${reference.folderId}\0${reference.uri}`
@@ -237,16 +215,6 @@ function validateReferenceMembership(
     const key = referenceIdentity(block);
     if (!submitted.has(key)) {
       throw new InvalidAdmissionError(`blocks[${index}] has no submitted reference`);
-    }
-    if (block.type === "image") {
-      const previous = blocks[index - 1];
-      if (
-        previous?.type !== "reference" ||
-        previous.kind !== "document" ||
-        referenceIdentity(previous) !== key
-      ) {
-        throw new InvalidAdmissionError(`blocks[${index}] is not paired with its occurrence`);
-      }
     }
   }
 }
@@ -334,10 +302,7 @@ export function createUserTurnAdmission(deps: {
   availability: ProjectContextAvailabilityPort;
   threadProject(threadId: string, actorUserId: string): Promise<string | null>;
   chatMedia: ChatMediaPort;
-  verifyChatUpload?(
-    reference: Extract<SubmittedReference, { kind: "document" }> & { intakeId: string },
-    threadId: string,
-  ): Promise<boolean>;
+  topPrimaryChatId?(threadId: string): Promise<string | null>;
   authorizeActivatedSkills?(input: {
     threadId: string;
     slugs: readonly string[];
@@ -399,14 +364,9 @@ export function createUserTurnAdmission(deps: {
           ...references.flatMap((reference) =>
             reference.kind === "document" ? [reference.documentId] : [],
           ),
-          ...blocks
-            .filter(
-              (
-                block,
-              ): block is Extract<UserMessageBlock, { kind: "document" } | { type: "image" }> =>
-                block.type === "image" || (block.type === "reference" && block.kind === "document"),
-            )
-            .map((block) => block.documentId),
+          ...blocks.flatMap((block) =>
+            block.type === "reference" && block.kind === "document" ? [block.documentId] : [],
+          ),
         ]),
       ];
       const folderIds = [
@@ -423,78 +383,75 @@ export function createUserTurnAdmission(deps: {
         { projectId: projectId as never, documentIds, folderIds },
         { userId: input.actorUserId },
       );
+      const hasChatUpload = [...available.values()].some(
+        (identity) => identity.authority.kind === "chat",
+      );
+      const topChatId =
+        hasChatUpload && deps.topPrimaryChatId ? await deps.topPrimaryChatId(input.threadId) : null;
       const admittedReferences: AuthorizedReference[] = [];
       const admittedUris = new Map<string, string>();
+      const admittedImages = new Set<string>();
       for (const reference of references) {
         if (reference.kind === "folder") {
           const identity = availableFolders.get(reference.folderId);
-          if (!identity || identity.entry.uri !== reference.uri) continue;
-          admittedUris.set(referenceIdentity(reference), reference.uri);
-          admittedReferences.push({ ...reference, relationship: "reading" });
+          if (!identity) continue;
+          const admittedUri = identity.entry.uri;
+          admittedUris.set(referenceIdentity(reference), admittedUri);
+          admittedReferences.push({ ...reference, uri: admittedUri, relationship: "reading" });
           continue;
         }
         const identity = available.get(reference.documentId);
         if (!identity) continue;
-        const chatUpload = reference.purpose === "upload";
-        if (!chatUpload && identity.entry.uri !== reference.uri) continue;
-        if (
-          chatUpload &&
-          deps.verifyChatUpload &&
-          !(await deps.verifyChatUpload(
-            reference as Extract<SubmittedReference, { kind: "document" }> & {
-              intakeId: string;
-            },
-            input.threadId,
-          ))
-        ) {
-          continue;
-        }
-        const admittedUri = chatUpload ? identity.entry.uri : reference.uri;
+        const ownedUpload =
+          identity.authority.kind === "chat" &&
+          topChatId !== null &&
+          identity.authority.chatId === topChatId;
+        const admittedUri = identity.entry.uri;
         admittedUris.set(referenceIdentity(reference), admittedUri);
+        if (
+          !identity.entry.editable &&
+          identity.entry.disposition === "binary" &&
+          identity.entry.fileType === "image"
+        ) {
+          admittedImages.add(reference.documentId);
+        }
         admittedReferences.push({
           ...reference,
           uri: admittedUri,
-          relationship: chatUpload ? "created" : "reading",
+          relationship: ownedUpload ? "created" : "reading",
         });
       }
-      type ResolvedBlock =
-        | UserMessageBlock
-        | (Extract<UserMessageBlock, { kind: "document" }> & { unavailable?: true });
-      const admittedBlocks = blocks.flatMap((block, index): ResolvedBlock[] => {
-        if (block.type === "text") return [block];
+      type ResolvedBlock = Exclude<AdmittedMessageBlock, { type: "image" }>;
+      const admittedBlocks = blocks.map((block): ResolvedBlock => {
+        if (block.type === "text") return block;
         if (block.type === "skill") {
           return !allowedSkillSet || allowedSkillSet.has(block.slug)
-            ? [block]
-            : [{ type: "text", text: block.text }];
+            ? block
+            : { type: "text", text: block.text };
         }
         const key = referenceIdentity(block);
         const admittedUri = admittedUris.get(key);
         if (admittedUri === undefined) {
-          if (block.type !== "reference") return [];
-          const next = blocks[index + 1];
-          const pairedWithImage =
-            block.kind === "document" && next?.type === "image" && referenceIdentity(next) === key;
-          return pairedWithImage
-            ? [{ ...block, unavailable: true }]
-            : [{ type: "text", text: referenceLabelText(block.text) }];
+          return { ...block, unavailable: true };
         }
-        if (admittedUri === block.uri) return [block];
-        return [
-          block.type === "reference"
-            ? {
-                ...block,
-                uri: admittedUri,
-                text: requalifyLinkText(block.text, block.kind, block.uri, admittedUri),
-              }
-            : { ...block, uri: admittedUri },
-        ];
+        if (admittedUri === block.uri) return block;
+        return {
+          ...block,
+          uri: admittedUri,
+          text: requalifyLinkText(block.text, block.kind, block.uri, admittedUri),
+        };
       });
       const storedBlocks: AdmittedMessageBlock[] = [];
       const media = new Map<string, Awaited<ReturnType<ChatMediaPort["admit"]>>>();
       const unadmittedMedia = new Set<string>();
       for (const block of admittedBlocks) {
-        if (block.type !== "image") {
-          storedBlocks.push(block);
+        storedBlocks.push(block);
+        if (
+          block.type !== "reference" ||
+          block.kind !== "document" ||
+          ("unavailable" in block && block.unavailable) ||
+          !admittedImages.has(block.documentId)
+        ) {
           continue;
         }
         if (!media.has(block.documentId))
@@ -502,18 +459,15 @@ export function createUserTurnAdmission(deps: {
         const sent = media.get(block.documentId);
         if (!sent) {
           unadmittedMedia.add(block.documentId);
-          const previous = storedBlocks.at(-1);
-          if (
-            previous?.type === "reference" &&
-            previous.kind === "document" &&
-            previous.documentId === block.documentId &&
-            previous.uri === block.uri
-          ) {
-            storedBlocks[storedBlocks.length - 1] = { ...previous, unavailable: true };
-          }
+          storedBlocks[storedBlocks.length - 1] = { ...block, unavailable: true };
           continue;
         }
-        storedBlocks.push({ ...block, ...sent });
+        storedBlocks.push({
+          type: "image",
+          documentId: block.documentId,
+          uri: block.uri,
+          ...sent,
+        });
       }
       const liveDocumentRefs = new Set(
         storedBlocks.flatMap((block) =>

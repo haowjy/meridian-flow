@@ -71,7 +71,14 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
               return [path, { outcome: "kept", clashes: 0 }];
             }),
           );
-          for (const folder of pruneFolders ?? []) {
+          const emptied = new Set(pruneFolders);
+          for (const [path, { outcome }] of Object.entries(result)) {
+            if (outcome !== "deleted") continue;
+            for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+              emptied.add(path.slice(0, end));
+            }
+          }
+          for (const folder of emptied) {
             const prefix = `${folder}/`;
             if ([...levels[level].keys()].some((path) => path.startsWith(prefix))) continue;
             for (const path of folders[level]) {

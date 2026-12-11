@@ -45,7 +45,6 @@ import { createDrizzleContextImportReveal } from "../domains/context/adapters/dr
 import {
   type ChatUploads,
   createAgentLevelFiles,
-  createChatUploadVerifier,
   createContextUploadContentPort,
   createDocumentAddressResolver,
   createDocumentLinkResolver,
@@ -1346,10 +1345,9 @@ export async function createProductionApp(input: {
       return (await requireThreadOwner(threadRepos, threadId, actorUserId, { send: true }))
         .projectId;
     },
-    verifyChatUpload: createChatUploadVerifier({
-      identities: uploadIdentity,
-      chats: contextPorts.topPrimaryChats,
-    }),
+    topPrimaryChatId: async (threadId) =>
+      (await contextPorts.topPrimaryChats.resolveTopPrimaryChat(threadId as ThreadId))?.chatId ??
+      null,
     authorizeActivatedSkills: activatedSkillAuthorizer({
       threads: threadRepos.threads,
       agentCatalog,

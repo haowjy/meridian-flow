@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ChatReferenceScope } from "@meridian/thread-client";
 import { CircleStop } from "lucide-react";
 import { createContext, type ReactNode, useContext } from "react";
 import { FailureCard } from "@/components/app/FailureCard";
@@ -9,7 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { chatCardText } from "../chat-card-copy";
 import { useSubagentStop } from "./useSubagentStop";
 
-type StopScope = { accountId: string; scope: ChatReferenceScope | null };
+type StopScope = { accountId: string };
 
 const StopScopeContext = createContext<StopScope | null>(null);
 

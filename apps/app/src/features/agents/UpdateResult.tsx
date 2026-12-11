@@ -1,10 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { X } from "lucide-react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { importName, type PackageRef, packageLabel } from "./package-save";
 import type { PackageUpdateEntry, PackageUpdateState } from "./package-update";
+import { FileLink, FileList } from "./ResultLists";
 
 export function UndoUpdate({
   pkg,
@@ -47,29 +50,33 @@ function appliedLine({ path, kind }: AppliedChange): string {
     case "added":
       return t`${path} added`;
     case "deleted":
-      return t`${path} deleted`;
+      return t`${path} removed`;
   }
 }
 
-function AppliedFiles({ changes }: { changes: AppliedChange[] }) {
-  if (changes.length === 0) return null;
-  const list = (
-    <ul className="space-y-0.5 text-xs text-foreground">
-      {changes.map((change) => (
+function appliedSummary(entry: PackageUpdateEntry): string {
+  const parts: string[] = [];
+  if (entry.replaced.length > 0) {
+    parts.push(plural(entry.replaced.length, { one: "# file updated", other: "# files updated" }));
+  }
+  if (entry.created.length > 0) {
+    parts.push(plural(entry.created.length, { one: "# file added", other: "# files added" }));
+  }
+  if (entry.deleted.length > 0) {
+    parts.push(plural(entry.deleted.length, { one: "# file removed", other: "# files removed" }));
+  }
+  return parts.join(", ");
+}
+
+function AppliedFiles({ entry }: { entry: PackageUpdateEntry }) {
+  return (
+    <FileList summary={appliedSummary(entry)}>
+      {appliedChangesOf(entry).map((change) => (
         <li key={`${change.kind}:${change.path}`} className="wrap-anywhere font-mono">
           {appliedLine(change)}
         </li>
       ))}
-    </ul>
-  );
-  if (changes.length <= 8) return list;
-  return (
-    <details className="text-xs text-foreground">
-      <summary className="focus-ring cursor-pointer rounded-sm">
-        {plural(changes.length, { one: "# file updated", other: "# files updated" })}
-      </summary>
-      <div className="pt-1 pl-2">{list}</div>
-    </details>
+    </FileList>
   );
 }
 
@@ -78,6 +85,7 @@ export function UpdateResult({
   state,
   undoable,
   onUndo,
+  onDismiss,
   onOpenFile,
   onCompareFile,
 }: {
@@ -85,6 +93,7 @@ export function UpdateResult({
   state: PackageUpdateState;
   undoable: boolean;
   onUndo: () => void;
+  onDismiss: () => void;
   onOpenFile: (levelPath: string) => void;
   onCompareFile: (folder: string, levelPath: string) => void;
 }) {
@@ -139,17 +148,23 @@ export function UpdateResult({
         <p className="font-medium text-foreground">
           <Trans>Updated</Trans>
         </p>
-        {undoable ? <UndoUpdate pkg={pkg} pending={false} failed={false} onUndo={onUndo} /> : null}
+        <div className="flex items-center gap-1">
+          {undoable ? (
+            <UndoUpdate pkg={pkg} pending={false} failed={false} onUndo={onUndo} />
+          ) : null}
+          <IconButton size="sm" label={t`Dismiss`} onClick={onDismiss}>
+            <X aria-hidden />
+          </IconButton>
+        </div>
       </div>
       {state.packages.map((entry) => {
-        const applied = appliedChangesOf(entry);
         const keptEdits = [...entry.keptEdited, ...entry.keptNewCollision];
         return (
           <div key={entry.folder} className="flex flex-col gap-1.5">
             {state.packages.length > 1 ? (
               <p className="font-medium text-muted-foreground">{importName(entry.folder)}</p>
             ) : null}
-            <AppliedFiles changes={applied} />
+            <AppliedFiles entry={entry} />
 
             {keptEdits.length > 0 ? (
               <div className="flex flex-col gap-1">
@@ -161,13 +176,11 @@ export function UpdateResult({
                     const levelPath = `${entry.folder}${file}`;
                     return (
                       <li key={file} className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          className="focus-ring min-w-0 truncate rounded-sm text-left font-mono text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                          onClick={() => onOpenFile(levelPath)}
-                        >
-                          {file}
-                        </button>
+                        <FileLink
+                          label={file}
+                          onOpen={() => onOpenFile(levelPath)}
+                          className="min-w-0 truncate font-mono"
+                        />
                         <Button
                           type="button"
                           variant="quiet"
@@ -187,20 +200,21 @@ export function UpdateResult({
             {entry.keptUpstreamRemoved.length > 0 ? (
               <div className="flex flex-col gap-1">
                 <p className="font-medium text-warning-ink">
-                  <Trans>Upstream removed this</Trans>
+                  {plural(entry.keptUpstreamRemoved.length, {
+                    one: "# file kept because you edited it (removed upstream)",
+                    other: "# files kept because you edited them (removed upstream)",
+                  })}
                 </p>
                 <ul className="space-y-1">
                   {entry.keptUpstreamRemoved.map((file) => {
                     const levelPath = `${entry.folder}${file}`;
                     return (
                       <li key={file}>
-                        <button
-                          type="button"
-                          className="focus-ring max-w-full truncate rounded-sm text-left font-mono text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                          onClick={() => onOpenFile(levelPath)}
-                        >
-                          {file}
-                        </button>
+                        <FileLink
+                          label={file}
+                          onOpen={() => onOpenFile(levelPath)}
+                          className="truncate font-mono"
+                        />
                       </li>
                     );
                   })}
