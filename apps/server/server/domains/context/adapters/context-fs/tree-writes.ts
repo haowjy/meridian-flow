@@ -119,12 +119,9 @@ function findFolder(projection: TreeProjection, dir: readonly string[]): string 
 }
 
 function indexAt(
-  projection: TreeProjection,
-  parent: string,
+  siblings: readonly { id: string }[],
   position: ContextSiblingPosition | undefined,
-  moving?: string,
 ): number {
-  const siblings = childrenOf(projection, parent).filter((node) => node.id !== moving);
   if (!position || position.kind === "end") return siblings.length;
   if (position.kind === "start") return 0;
   if (!("siblingId" in position)) return siblings.length;
@@ -287,7 +284,7 @@ export function createSourceTree(deps: {
             : input.into;
         const projection = writer.view(target.view);
         if (!visible(projection, parent)) return Err({ code: "not_found" });
-        const index = indexAt(projection, parent, input.position);
+        const index = indexAt(childrenOf(projection, parent), input.position);
         const created = writer.create(target.view, target.actor, {
           kind: input.kind,
           name: input.filename,
@@ -338,16 +335,16 @@ export function createSourceTree(deps: {
         const projection = writer.view(target.view);
         const records: TreeRecord[] = [];
         const made: MadeFolder[] = [];
-        const siblingsByParent = new Map<string, string[]>();
+        const siblingsByParent = new Map<string, { id: string; rank: string }[]>();
         const createdFolders = new Map<string, Map<string, string>>();
         const createdPaths = new Map<string, string[]>();
-        const ranksOf = (parentId: string) => {
-          let ranks = siblingsByParent.get(parentId);
-          if (!ranks) {
-            ranks = childrenOf(projection, parentId).map((node) => node.rank);
-            siblingsByParent.set(parentId, ranks);
+        const siblingsOf = (parentId: string) => {
+          let siblings = siblingsByParent.get(parentId);
+          if (!siblings) {
+            siblings = childrenOf(projection, parentId);
+            siblingsByParent.set(parentId, siblings);
           }
-          return ranks;
+          return siblings;
         };
         const ensurePlannedFolders = (dir: readonly string[], from: string): string => {
           let parent = from;
@@ -363,10 +360,10 @@ export function createSourceTree(deps: {
               parent = planned;
               continue;
             }
-            const ranks = ranksOf(parent);
-            const [rank] = generateNKeysBetween(ranks[ranks.length - 1] ?? null, null, 1);
-            ranks.push(rank as string);
+            const siblings = siblingsOf(parent);
+            const [rank] = generateNKeysBetween(siblings.at(-1)?.rank ?? null, null, 1);
             const node = newId();
+            siblings.push({ id: node, rank: rank as string });
             const record = writer.prepare(target.view, target.actor, {
               type: "create",
               kind: "folder",
@@ -400,17 +397,18 @@ export function createSourceTree(deps: {
           const parentPath = createdPaths.get(group.parent) ?? pathOf(projection, group.parent);
           if (deps.visiblePath && !deps.visiblePath(parentPath.join("/")))
             return Err({ code: "not_found" });
-          const ranks = ranksOf(group.parent);
-          const at =
-            !input.position || input.position.kind === "end"
-              ? ranks.length
-              : Math.min(indexAt(projection, group.parent, input.position), ranks.length);
+          const siblings = siblingsOf(group.parent);
+          const at = indexAt(siblings, input.position);
           const rootRanks = generateNKeysBetween(
-            ranks[at - 1] ?? null,
-            ranks[at] ?? null,
+            siblings[at - 1]?.rank ?? null,
+            siblings[at]?.rank ?? null,
             group.roots.length,
           );
-          ranks.splice(at, 0, ...rootRanks);
+          siblings.splice(
+            at,
+            0,
+            ...group.roots.map(({ id }, index) => ({ id, rank: rootRanks[index] as string })),
+          );
           const put = (node: NewNode, parentId: string, rank: string) => {
             ids.push(node.id);
             records.push(
