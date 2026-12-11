@@ -114,6 +114,10 @@ export {
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
 export {
+  type RunnerSelectionPolicy,
+  resolveTurnRunnerForDeps,
+} from "./loop/runner-selection.js";
+export {
   isSkillsUri,
   listSkillDir,
   SKILLS_URI_ROOT,

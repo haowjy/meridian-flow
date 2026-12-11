@@ -196,11 +196,13 @@ import {
   type ModelDiscovery,
   previewThreadSwap,
   type RunClaim,
+  type RunnerSelectionPolicy,
   type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
+  resolveTurnRunnerForDeps,
   type SandboxHost,
   sweepWakes,
   type ThreadControls,
@@ -989,12 +991,19 @@ export async function createProductionApp(input: {
     toolRegistry,
     commands: commandResolver,
   });
+  const runnerSelection: RunnerSelectionPolicy = {
+    defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
+    sandboxHostConfigured: sandboxHost !== undefined,
+    ...(devForceRunner ? { devForceRunner } : {}),
+  };
   const delivery = createDrizzleRuntimeDelivery(db, {
     backgroundTasks,
     toolRegistry,
     recoverCommands,
     repos: threadRepos,
     eventWriter: threadEventHub,
+    resolveTurnRunner: (input) =>
+      resolveTurnRunnerForDeps({ runnerSelection, billingUsage }, input),
     runClaim,
     notices,
     runStarter,
@@ -1323,11 +1332,7 @@ export async function createProductionApp(input: {
     mediaResolver,
     promptHintsFor,
     compactionPolicyFor,
-    runnerSelection: {
-      defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
-      sandboxHostConfigured: sandboxHost !== undefined,
-      ...(devForceRunner ? { devForceRunner } : {}),
-    },
+    runnerSelection,
     ...(sandboxHost && resolveClaudeModelEndpoint
       ? {
           claudeHarness: {
