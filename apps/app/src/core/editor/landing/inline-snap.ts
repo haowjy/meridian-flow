@@ -1,4 +1,4 @@
-import type { Fragment, Mark, Node as PMNode, Slice } from "@tiptap/pm/model";
+import type { Fragment, Mark, Node as PMNode, ResolvedPos, Slice } from "@tiptap/pm/model";
 
 import type { Geometry, Point } from "./point-landing";
 
@@ -121,4 +121,42 @@ export function snapToWordEdge(doc: PMNode, pos: number): number {
   while (before > start && inWord(before - 1)) before -= 1;
   while (after < end && inWord(after)) after += 1;
   return pos - before <= after - pos ? before : after;
+}
+
+/**
+ * The one pill dragged, whether pressed (a bare node) or swept as text (a
+ * textblock opened around it). A closed block holding only a pill is a
+ * paragraph move, not a pill.
+ */
+export function loneReference(slice: Slice | null | undefined): PMNode | null {
+  if (slice?.content.childCount !== 1) return null;
+  const first = slice.content.firstChild;
+  if (first?.type.name === "reference") return slice.openStart === 0 ? first : null;
+  if (
+    slice.openStart > 0 &&
+    slice.openEnd > 0 &&
+    first?.isTextblock &&
+    first.childCount === 1 &&
+    first.firstChild?.type.name === "reference"
+  ) {
+    return first.firstChild;
+  }
+  return null;
+}
+
+// A pill sits in prose the way Google Docs places a dragged word: a space
+// against a word, another pill, or the punctuation that ends a phrase, and
+// none inside brackets or quotes or before the punctuation that follows it.
+function wordLike(node: PMNode | null | undefined, pattern: RegExp): boolean {
+  if (!node) return false;
+  if (!node.isText) return node.isInline && node.isLeaf && !node.type.spec.linebreakReplacement;
+  return pattern.test(node.text ?? "");
+}
+
+export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
+  return wordLike($pos.nodeBefore, /[\p{L}\p{M}\p{N}_.,;:!?)\]}”’]$/u);
+}
+
+export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
+  return wordLike($pos.nodeAfter, /^[\p{L}\p{M}\p{N}_([{“‘]/u);
 }

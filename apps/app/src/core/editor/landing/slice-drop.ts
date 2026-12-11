@@ -14,7 +14,12 @@ import type { EditorView } from "@tiptap/pm/view";
 import { sliceForDestination } from "../extensions/meridian-extensions";
 import { landSlice } from "../extensions/nesting";
 import type { DropDoor, DropPlan } from "./drop-plan";
-import { inlineLanding } from "./inline-snap";
+import {
+  inlineLanding,
+  loneReference,
+  pillNeedsSpaceAfter,
+  pillNeedsSpaceBefore,
+} from "./inline-snap";
 import { isTable, isTableCell, type Landing } from "./point-landing";
 import { crossesTextblocks, removeRange } from "./range-removal";
 
@@ -84,7 +89,11 @@ function slicePlan(
 ): DropPlan {
   const { state } = view;
   if (!dropped) return { kind: "accept", pos: landing.pos };
-  const slice = sliceForDestination(dropped, state.doc.resolve(landing.pos));
+  const pill = loneReference(dropped);
+  const slice = sliceForDestination(
+    pill ? new Slice(Fragment.from(pill), 0, 0) : dropped,
+    state.doc.resolve(landing.pos),
+  );
   if (source.moved && landsInMovedRange(state, landing, source)) return { kind: "refuse" };
 
   if (landing.kind === "source") {
@@ -197,10 +206,10 @@ function sliceDropTransaction(
   from = transaction.mapping.slice(insertAt + 1).map(from, 1);
   end = transaction.mapping.slice(insertAt + 1).map(end, -1);
   if (pill) {
-    if (touchesWord(transaction.doc.resolve(end).nodeAfter, "first")) {
+    if (pillNeedsSpaceAfter(transaction.doc.resolve(end))) {
       transaction.insert(end, state.schema.text(" "));
     }
-    if (touchesWord(transaction.doc.resolve(from).nodeBefore, "last")) {
+    if (pillNeedsSpaceBefore(transaction.doc.resolve(from))) {
       transaction.insert(from, state.schema.text(" "));
       from++;
       end++;
@@ -215,15 +224,8 @@ function sliceDropTransaction(
   return { transaction, from, to: end };
 }
 
-// Dropped pills get the spacing Google Docs gives dragged words: one space
-// where the pill would touch a word, and no doubled or dangling space where it left.
-function touchesWord(node: PMNode | null | undefined, side: "first" | "last"): boolean {
-  if (!node) return false;
-  if (!node.isText) return node.isInline && node.isLeaf && !node.type.spec.linebreakReplacement;
-  const text = node.text ?? "";
-  return /[\p{L}\p{N}]/u.test(side === "first" ? text.slice(0, 1) : text.slice(-1));
-}
-
+// Where a moved pill left, no doubled space and no space dangling before
+// punctuation or at either end of the block.
 function closeGap(transaction: Transaction, gap: number): void {
   const $gap = transaction.doc.resolve(gap);
   if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
