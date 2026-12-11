@@ -14,7 +14,7 @@ export async function probeReadable(file: File) {
   await within(file.slice(0, 1).arrayBuffer());
 }
 
-export async function sha256File(file: File) {
+export async function sha256File(file: Blob) {
   const digest = await crypto.subtle.digest("SHA-256", await within(file.arrayBuffer()));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }

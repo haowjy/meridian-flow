@@ -46,9 +46,10 @@ comment's blank name. Comment parents must share target, release and item.
 Trust `x-meridian-client-ip` for rate limiting only outside dev, where locked
 ingress overwrites it with Cloudflare's address so a reader can't spoof it.
 
-Treat frozen Markdown as untrusted: the asset route's sandbox CSP and
-`nosniff` don't sanitize Markdown rendered elsewhere. The reader uses the
-shared Markdown parser so escaped URL text doesn't turn back into a link.
+Treat frozen Markdown as untrusted: the asset route redirects (`302`, `private, no-store`,
+`Referrer-Policy: no-referrer`) to a signed object-store URL and does not sanitize Markdown
+rendered elsewhere. The reader uses the shared Markdown parser so escaped URL text doesn't turn
+back into a link.
 
 ## Play Sessions
 

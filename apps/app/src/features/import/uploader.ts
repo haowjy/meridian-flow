@@ -3,10 +3,15 @@ import { planBatches } from "./batching";
 import { IMPORT_SCHEDULING } from "./limits";
 import type { HeldFile } from "./manifest";
 
+export type SendFilesResult = {
+  entries: ImportFilesResult["entries"];
+  failed?: readonly { entryId: number; cause: unknown }[];
+};
+
 export type SendFiles = (
   parts: readonly HeldFile[],
   signal: AbortSignal,
-) => Promise<Pick<ImportFilesResult, "entries">>;
+) => Promise<SendFilesResult>;
 
 export type UploadOutcome =
   | { kind: "answered"; entry: ImportFilesResult["entries"][number] }
@@ -110,7 +115,20 @@ export class UploadQueue {
   private async sendBatch(parts: readonly HeldFile[]): Promise<void> {
     try {
       const answer = await sendWithBackoff(this.options.send, parts, this.options.signal);
-      this.options.onOutcome(answer.entries.map((entry) => ({ kind: "answered", entry })));
+      if (answer.entries.length) {
+        this.options.onOutcome(answer.entries.map((entry) => ({ kind: "answered", entry })));
+      }
+      if (!answer.failed?.length) return;
+      if (parts.length > 1) {
+        const failedIds = new Set(answer.failed.map((item) => item.entryId));
+        for (const part of parts) {
+          if (failedIds.has(part.entryId)) await this.sendBatch([part]);
+        }
+        return;
+      }
+      this.options.onOutcome(
+        answer.failed.map((item) => ({ kind: "failed", entryId: item.entryId, cause: item.cause })),
+      );
     } catch (cause) {
       if (cause instanceof UploadAborted) throw cause;
       if (parts.length > 1) {

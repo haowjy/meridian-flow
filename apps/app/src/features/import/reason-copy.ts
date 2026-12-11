@@ -4,7 +4,9 @@ import {
   type ImportEntryReason,
   type ImportEntryStatus,
 } from "@meridian/contracts";
+import { UploadStorageError } from "@/client/api/direct-upload";
 import { ImportRequestError } from "@/client/api/imports-api";
+import { uploadErrorForCode } from "@/client/api/upload-request";
 
 function failureSentence(reason: ImportEntryReason | null | undefined): string {
   switch (reason) {
@@ -43,13 +45,14 @@ export function problemSentences(
 }
 export function refusalReason(error: unknown): string | undefined {
   if (!(error instanceof ImportRequestError)) return undefined;
+  const uploadError = error.code ? uploadErrorForCode(error.code) : null;
+  if (uploadError) return uploadError.message;
   switch (error.code) {
     case "too_many_files":
     case "too_many_nodes":
       return t`Too many files`;
     case "import_too_large":
     case "manifest_too_large":
-    case "import_request_too_large":
       return t`Too large`;
     case "too_many_open_imports":
       return t`Too many imports`;
@@ -69,4 +72,18 @@ export function refusalReason(error: unknown): string | undefined {
 
 export function refusalSentence(error: unknown): string {
   return refusalReason(error) ?? t`Couldn't import`;
+}
+
+export function isOfflineUploadError(error: unknown): boolean {
+  if (error instanceof ImportRequestError && error.status === 0) return true;
+  return (
+    error instanceof UploadStorageError &&
+    typeof navigator !== "undefined" &&
+    navigator.onLine === false
+  );
+}
+
+export function uploadFailureMessage(error: unknown): string {
+  if (error instanceof UploadStorageError) return error.message;
+  return refusalSentence(error);
 }

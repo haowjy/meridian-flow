@@ -4842,6 +4842,30 @@
           "notNull": true,
           "default": false
         },
+        "image_width": {
+          "name": "image_width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "image_height": {
+          "name": "image_height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preview_width": {
+          "name": "preview_width",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "preview_height": {
+          "name": "preview_height",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "metadata": {
           "name": "metadata",
           "type": "jsonb",
@@ -4979,6 +5003,14 @@
         "documents_size_bytes_nonneg": {
           "name": "documents_size_bytes_nonneg",
           "value": "\"documents\".\"size_bytes\" IS NULL OR \"documents\".\"size_bytes\" >= 0"
+        },
+        "documents_image_dimensions": {
+          "name": "documents_image_dimensions",
+          "value": "(\"documents\".\"image_width\" IS NULL AND \"documents\".\"image_height\" IS NULL) OR (\"documents\".\"image_width\" IS NOT NULL AND \"documents\".\"image_height\" IS NOT NULL AND \"documents\".\"image_width\" > 0 AND \"documents\".\"image_height\" > 0)"
+        },
+        "documents_preview_dimensions": {
+          "name": "documents_preview_dimensions",
+          "value": "(\"documents\".\"preview_width\" IS NULL AND \"documents\".\"preview_height\" IS NULL) OR (\"documents\".\"preview_width\" IS NOT NULL AND \"documents\".\"preview_height\" IS NOT NULL AND \"documents\".\"preview_width\" > 0 AND \"documents\".\"preview_height\" > 0)"
         },
         "documents_one_owner": {
           "name": "documents_one_owner",

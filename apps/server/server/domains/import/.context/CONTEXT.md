@@ -18,17 +18,20 @@ settles cross-account conflicts.
 
 ## Upload receipts
 
-Every PUT gets a fresh key. Receipt only an awaiting entry under its import
-row lock, using database time to reject stale keys. Replays never replace
-received bytes. Preserve the entry identity of an oversized part while
-draining its bytes, or it can wait forever.
+Files upload directly to object storage via signed PUTs (`POST …/files/start`), then receipt in
+`POST …/files`. Every start mints a fresh staging key, and receipt copies it to a fresh
+server-only key before reading so a late PUT through the signed URL cannot mutate inspected
+bytes. Receipt only an awaiting entry under its import row lock, using database time to reject
+stale keys. Replays never replace received bytes. Oversize files are reported without uploading
+bytes.
 
-Native FormData cannot set custom headers per part. The changed-entries
-header carries the per-entry Continue fact without changing the part names.
-Keep `changed_after_upload` separate from `changed_after_pick`: a re-pick
-matching the receipt clears the first; it clears the second only if its
-size and time prove it was also the original pick. A matching copy proves
-nothing about the pick. Both contribute to "needs a look".
+Binary receipts inspect only the 64 KiB head (measuring image dimensions and checking whether a
+preview is needed) and store the browser-computed SHA-256; full bytes are read back only for
+tracked text files (to verify UTF-8, extract frontmatter aliases, and hash) and images needing
+preview conversion. Keep `changed_after_upload` separate from `changed_after_pick`: a re-pick
+matching the receipt clears the first; it clears the second only if its size and time prove it
+was also the original pick. A matching copy proves nothing about the pick. Both contribute to
+"needs a look".
 
 ## Conversion
 

@@ -13,7 +13,16 @@
 import type { DocumentId, DraftId, FolderId, TreeEntryKind, TreeListId } from "@meridian/contracts";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { getTableColumns, type SQL, Subquery, sql } from "drizzle-orm";
-import { bigint, boolean, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { SelectionProxyHandler } from "drizzle-orm/selection-proxy";
 
 export type TreeView = { kind: "live" } | { kind: "draft"; draftId: DraftId };
@@ -32,6 +41,10 @@ const visibleDocumentShape = pgTable("visible_documents", {
   mimeType: text("mime_type"),
   sizeBytes: bigint("size_bytes", { mode: "number" }),
   hasPreview: boolean("has_preview").notNull(),
+  imageWidth: integer("image_width"),
+  imageHeight: integer("image_height"),
+  previewWidth: integer("preview_width"),
+  previewHeight: integer("preview_height"),
   metadata: jsonb("metadata").$type<JsonObject>().notNull(),
   rank: text("rank").notNull(),
   locationVersion: bigint("location_version", { mode: "bigint" }).notNull(),
@@ -72,7 +85,7 @@ function subquery<TAlias extends string, TColumns extends Record<string, unknown
 }
 
 const documentTail = sql.raw(
-  "d.storage_url, d.mime_type, d.size_bytes, d.has_preview, d.metadata, d.created_at, d.updated_at",
+  "d.storage_url, d.mime_type, d.size_bytes, d.has_preview, d.image_width, d.image_height, d.preview_width, d.preview_height, d.metadata, d.created_at, d.updated_at",
 );
 
 function documentsQuery(view: TreeView): SQL {

@@ -17,6 +17,7 @@ import type {
   DocumentFileType,
   Filetype,
 } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Result } from "../../../shared/result.js";
 import type { BoundWrite, CopyIdentityMap } from "../../collab/index.js";
 import type { CopiedFrom, TreeView } from "../../tree/index.js";
@@ -35,6 +36,8 @@ export interface CopySourceFile {
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
+  imageDimensions?: ImageDimensions | null;
+  previewDimensions?: ImageDimensions | null;
   copyId?: string;
   ownedComments?: CopySourceFile[];
   commentOwnerId?: string;
