@@ -162,7 +162,34 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     const owners = new Map<string, InheritedOwnerInfo>();
     for (const owner of read.inherited.owners) owners.set(owner.threadId, owner);
     pagedOwners = owners;
-  } else if (read.inherited?.owners.length && synced.pagedOwners.size === 0) {
+  } else if (prefixLocked && read.turns.length > 0) {
+    // Preserve settled live turns that aged out of a newer windowed snapshot so no hole opens
+    // between the locked pagedPrefix and the new live window.
+    const oldestSnapshotPosition = read.turns.reduce(
+      (min, turn) => (turn.position > 0 && turn.position < min ? turn.position : min),
+      Number.POSITIVE_INFINITY,
+    );
+    if (Number.isFinite(oldestSnapshotPosition)) {
+      const nextTurnIds = new Set(turns.map((turn) => turn.id));
+      const existingPrefixIds = new Set(synced.pagedPrefix.map((entry) => entry.turn.id));
+      const agedOut = synced.turns
+        .filter(
+          (turn) =>
+            turn.position > 0 &&
+            turn.position < oldestSnapshotPosition &&
+            !nextTurnIds.has(turn.id) &&
+            !existingPrefixIds.has(turn.id) &&
+            !isOptimisticTurnId(turn.id) &&
+            !synced.tombstones.has(turn.id) &&
+            !turn.forgottenBy,
+        )
+        .map((turn) => ({ turn, ownerThreadId: turn.threadId }));
+      if (agedOut.length > 0) {
+        pagedPrefix = [...synced.pagedPrefix, ...agedOut];
+      }
+    }
+  }
+  if (read.inherited?.owners.length && pagedOwners.size === 0) {
     const owners = new Map<string, InheritedOwnerInfo>();
     for (const owner of read.inherited.owners) owners.set(owner.threadId, owner);
     pagedOwners = owners;
