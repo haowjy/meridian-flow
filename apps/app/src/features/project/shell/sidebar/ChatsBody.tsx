@@ -30,6 +30,7 @@ import { SettledSearchField } from "@/components/ui/search-field";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { lastInputWasKeyboard, moveFocus } from "@/lib/focus-follow";
 import { displayThreadTitle } from "@/lib/thread-title";
+import { cn } from "@/lib/utils";
 import { useSectionFold } from "../../context/use-tree-expansion";
 import { TitleEditSlot } from "../TitleEditSlot";
 import { useChatDeleteState } from "./ChatDeleteProvider";
@@ -489,7 +490,11 @@ function FeedRows({
     );
   if (!rows.length && !feed.hasNextPage) return empty ? <ListLine>{empty}</ListLine> : null;
   return (
-    <div aria-busy={feed.isFetching || undefined} data-chat-list={SEARCH_LIST}>
+    <div
+      aria-busy={feed.isFetching || undefined}
+      data-chat-list={SEARCH_LIST}
+      className={cn("transition-opacity", feed.isPlaceholderData && "opacity-60")}
+    >
       {rows}
       {feed.isFetchNextPageError ? (
         <InlineErrorRow
@@ -499,7 +504,7 @@ function FeedRows({
       ) : feed.hasNextPage ? (
         <ListRow
           onOpen={() => void feed.fetchNextPage()}
-          disabled={feed.isFetchingNextPage}
+          disabled={feed.isFetchingNextPage || feed.isPlaceholderData}
           title={
             <span className={role.secondary}>
               {feed.isFetchingNextPage ? <Trans>Loading more…</Trans> : <Trans>Show more</Trans>}

@@ -18,6 +18,7 @@ import { MainSurface } from "@/features/editor/MainSurface";
 import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
+import { cn } from "@/lib/utils";
 import { RecencyGroupedList } from "../RecencyGroupedList";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { projectAddressHref } from "../routing/project-address";
@@ -126,7 +127,12 @@ function RecentChats({
       </ListLine>
     );
   return (
-    <>
+    <div
+      className={cn(
+        "flex flex-col gap-2 transition-opacity",
+        feed.isPlaceholderData && "opacity-60",
+      )}
+    >
       <RecencyGroupedList
         items={feed.items}
         now={now}
@@ -152,7 +158,7 @@ function RecentChats({
           <ListRow
             density="menu"
             onOpen={() => void feed.fetchNextPage()}
-            disabled={feed.isFetchingNextPage}
+            disabled={feed.isFetchingNextPage || feed.isPlaceholderData}
             title={
               <span className={role.secondary}>
                 {feed.isFetchingNextPage ? <Trans>Loading more…</Trans> : <Trans>Show more</Trans>}
@@ -161,7 +167,7 @@ function RecentChats({
           />
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
 

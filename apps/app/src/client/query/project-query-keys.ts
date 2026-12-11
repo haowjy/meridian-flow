@@ -1,3 +1,12 @@
+export type ProjectChatFeedFilter = {
+  favorite?: boolean;
+  search?: string | null;
+  workId?: string | null;
+  excludeWorkId?: string | null;
+  noWork?: boolean;
+  pinnedFirst?: boolean;
+};
+
 export const projectQueryKeys = {
   all: ["projects"] as const,
   list: ["projects", "list"] as const,
@@ -8,17 +17,8 @@ export const projectQueryKeys = {
   threads: (projectId: string) => ["projects", projectId, "threads"] as const,
   works: (projectId: string) => ["projects", projectId, "works"] as const,
   chatFeed: (projectId: string) => ["projects", projectId, "chat-feed"] as const,
-  chatFeedFilter: (
-    projectId: string,
-    filter: {
-      favorite?: boolean;
-      search?: string | null;
-      workId?: string | null;
-      excludeWorkId?: string | null;
-      noWork?: boolean;
-      pinnedFirst?: boolean;
-    },
-  ) => [...projectQueryKeys.chatFeed(projectId), filter] as const,
+  chatFeedFilter: (projectId: string, filter: ProjectChatFeedFilter) =>
+    [...projectQueryKeys.chatFeed(projectId), filter] as const,
   chatSummary: (projectId: string) => ["projects", projectId, "chat-summary"] as const,
   chatSummaryFilter: (
     projectId: string,

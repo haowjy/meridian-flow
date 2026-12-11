@@ -10,7 +10,7 @@ import { getProjectChatFeed, getProjectChatSummary } from "@/client/api/projects
 import { useCommands } from "@/client/commands/driver-context";
 import { projectChats } from "./chat-commands";
 import { flattenChatFeed } from "./chat-projections";
-import { projectQueryKeys } from "./project-query-keys";
+import { type ProjectChatFeedFilter, projectQueryKeys } from "./project-query-keys";
 
 export type ProjectChatFeedOptions = {
   excludeWorkId?: string | null;
@@ -25,6 +25,16 @@ export type ProjectChatSummaryOptions = {
   enabled?: boolean;
 };
 
+function sameChatFeedScope(a: ProjectChatFeedFilter, b: ProjectChatFeedFilter): boolean {
+  return (
+    (a.favorite ?? false) === (b.favorite ?? false) &&
+    (a.workId ?? null) === (b.workId ?? null) &&
+    (a.excludeWorkId ?? null) === (b.excludeWorkId ?? null) &&
+    (a.noWork ?? false) === (b.noWork ?? false) &&
+    (a.pinnedFirst ?? false) === (b.pinnedFirst ?? false)
+  );
+}
+
 export function projectChatFeedQueryOptions(
   projectId: string,
   favorite = false,
@@ -35,15 +45,16 @@ export function projectChatFeedQueryOptions(
   const excludeWorkId = options?.excludeWorkId ?? null;
   const noWork = options?.noWork ?? false;
   const pinnedFirst = options?.pinnedFirst ?? false;
+  const filter: ProjectChatFeedFilter = {
+    favorite,
+    search,
+    workId,
+    ...(excludeWorkId ? { excludeWorkId } : {}),
+    ...(noWork ? { noWork } : {}),
+    ...(pinnedFirst ? { pinnedFirst } : {}),
+  };
   return infiniteQueryOptions({
-    queryKey: projectQueryKeys.chatFeedFilter(projectId, {
-      favorite,
-      search,
-      workId,
-      ...(excludeWorkId ? { excludeWorkId } : {}),
-      ...(noWork ? { noWork } : {}),
-      ...(pinnedFirst ? { pinnedFirst } : {}),
-    }),
+    queryKey: projectQueryKeys.chatFeedFilter(projectId, filter),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) =>
       getProjectChatFeed(projectId, pageParam, signal, favorite, search, workId, {
@@ -52,6 +63,20 @@ export function projectChatFeedQueryOptions(
         pinnedFirst,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+    // Keep a fresh closure per call so QueryObserver does not reuse a memoized placeholder across scope changes.
+    placeholderData:
+      options?.enabled === false
+        ? undefined
+        : (previousData, previousQuery) => {
+            if (!previousData || !previousQuery) return undefined;
+            const prevKey = previousQuery.queryKey;
+            if (prevKey[1] !== projectId) return undefined;
+            const prevFilter = prevKey[3];
+            if (!sameChatFeedScope(prevFilter, filter)) return undefined;
+            if ((prevFilter.search ?? null) === (filter.search ?? null)) return undefined;
+            if (!previousData.pages.some((page) => page.items.length > 0)) return undefined;
+            return previousData;
+          },
     retry: false,
   });
 }

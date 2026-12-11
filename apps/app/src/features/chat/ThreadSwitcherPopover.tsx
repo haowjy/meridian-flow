@@ -199,7 +199,7 @@ export function ThreadSwitcherPopover({
               </li>
             </PickerSection>
           )}
-          <PickerResults>
+          <PickerResults stale={feed.isPlaceholderData}>
             {feed.isPending && !feed.data ? (
               <ListLine density="menu" status>
                 <Trans>Loading…</Trans>
@@ -236,7 +236,7 @@ export function ThreadSwitcherPopover({
                       <ListRow
                         density="menu"
                         onOpen={() => void feed.fetchNextPage()}
-                        disabled={feed.isFetchingNextPage}
+                        disabled={feed.isFetchingNextPage || feed.isPlaceholderData}
                         title={
                           <span className={role.secondary}>
                             {feed.isFetchingNextPage ? (

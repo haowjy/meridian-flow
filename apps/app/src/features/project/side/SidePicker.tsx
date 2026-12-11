@@ -167,7 +167,7 @@ function ChatChoices({
     loading
   ) : undefined;
   return (
-    <Picker label={t`Beside`}>
+    <Picker label={t`Beside`} busy={search ? searchFeed.isFetching : undefined}>
       <PickerSearch
         ref={searchRef}
         value={query}
@@ -189,7 +189,7 @@ function ChatChoices({
           </IconButton>
         }
       />
-      <PickerResults bound="fill">
+      <PickerResults bound="fill" stale={Boolean(search) && searchFeed.isPlaceholderData}>
         {search ? (
           <PickerSection
             label={t`Results`}
@@ -207,7 +207,7 @@ function ChatChoices({
             {searchFeed.hasNextPage ? (
               <ShowMoreRow
                 onMore={() => void searchFeed.fetchNextPage()}
-                busy={searchFeed.isFetchingNextPage}
+                busy={searchFeed.isFetchingNextPage || searchFeed.isPlaceholderData}
               />
             ) : null}
           </PickerSection>
