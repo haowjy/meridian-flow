@@ -696,7 +696,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         after: null,
         limit: 20,
         favorite: false,
-        workId: null,
+        workFilter: { kind: "all" as const },
         search: null,
       };
       await expect(threadRepos.threads.findById(THREAD_ID as never)).resolves.toMatchObject({

@@ -1,6 +1,29 @@
 import { z } from "zod";
-import type { ChatState, ChatStateKind } from "./chat-state.js";
+import type { ChatState } from "./chat-state.js";
 import type { ThreadVisibility } from "./thread.js";
+
+export type ChatWorkFilter =
+  | { kind: "all" }
+  | { kind: "work"; workId: string; includeUnassigned?: boolean }
+  | { kind: "excludeWork"; workId: string; excludeUnassigned?: boolean }
+  | { kind: "unassigned" };
+
+export function matchesChatWorkFilter(
+  filter: ChatWorkFilter | undefined,
+  workId: string | null | undefined,
+): boolean {
+  if (workId === undefined || !filter || filter.kind === "all") return true;
+  switch (filter.kind) {
+    case "unassigned":
+      return workId === null;
+    case "work":
+      return workId === filter.workId || (Boolean(filter.includeUnassigned) && workId === null);
+    case "excludeWork":
+      return filter.excludeUnassigned
+        ? workId !== null && workId !== filter.workId
+        : workId !== filter.workId;
+  }
+}
 
 export interface ProjectChatHelper {
   id: string;
@@ -23,11 +46,6 @@ export interface ProjectChatItem {
   visibility?: ThreadVisibility;
   userId?: string;
   runningHelpers?: ProjectChatHelper[];
-}
-
-export interface ProjectChatSummary {
-  state: ChatStateKind;
-  hasChats: boolean;
 }
 
 export interface ProjectChatFeedPage {

@@ -22,6 +22,7 @@ import type {
   BlockStatus,
   BlockType,
   ChatState,
+  ChatWorkFilter,
   ExecutionSide,
   ExternalSessionRef,
   FinishReason,
@@ -31,7 +32,6 @@ import type {
   PrefixCachePredictionState,
   PriceSource,
   ProjectChatItem,
-  ProjectChatSummary,
   PromptBake,
   RunState,
   SpawnStatus,
@@ -41,6 +41,7 @@ import type {
   ThreadListItem,
   ThreadOverrides,
   ThreadStatus,
+  ThreadVisibility,
   ThreadWorkBinding,
   Turn,
   TurnDelivery,
@@ -345,10 +346,25 @@ export interface ChatStateReader {
   readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
 }
 
+export interface ChatHintPublisher {
+  publishChatRow(threadId: ThreadId): void;
+  publishChatListChanged(
+    projectId: ProjectId,
+    options?: {
+      removedChatIds?: ThreadId[];
+      threadSetupChanged?: ThreadId;
+      recheckTabs?: boolean;
+      visibility?: ThreadVisibility;
+      userId?: string;
+      privateTo?: string;
+    },
+  ): void;
+}
+
 export interface ProjectChatCursorKey {
   sortAt: string;
   threadId: ThreadId;
-  isFavorite?: boolean;
+  isFavorite: boolean | null;
 }
 
 export interface ProjectChatFeedRepository {
@@ -358,18 +374,10 @@ export interface ProjectChatFeedRepository {
     after: ProjectChatCursorKey | null;
     limit: number;
     favorite: boolean;
-    workId: WorkId | null;
-    excludeWorkId?: WorkId | null;
-    noWork?: boolean;
+    workFilter: ChatWorkFilter;
     pinnedFirst?: boolean;
     search: string | null;
   }): Promise<ProjectChatItem[]>;
-  querySummary(input: {
-    projectId: ProjectId;
-    userId: UserId;
-    excludeWorkId?: WorkId | null;
-    noWork?: boolean;
-  }): Promise<ProjectChatSummary>;
 }
 
 export interface ThreadUserStateRepository {

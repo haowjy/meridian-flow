@@ -1,5 +1,6 @@
-import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import {
+  type ChatWorkFilter,
   NEUTRAL_CHAT_STATE,
   type ProjectChatHelper,
   type ThreadVisibility,
@@ -7,7 +8,7 @@ import {
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
-import { createDrizzleChatStateReader, summarizeMatchingChatState } from "./chat-state-reader.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import {
   chatFeedRowsSql,
   exactUtcTimestampSql,
@@ -24,56 +25,47 @@ type RunningHelperSqlRow = {
   last_activity_at_exact: string;
 };
 
-function buildFeedFilterSql(input: {
-  workId: WorkId | null;
-  excludeWorkId?: WorkId | null;
-  noWork?: boolean;
-  search: string | null;
-}): { workFilter: SQL; searchPattern: string | null } {
-  const excludeWorkId = input.excludeWorkId ?? null;
-  const noWork = input.noWork ?? false;
-  const searchPattern = input.search
-    ? `%${input.search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
-    : null;
-  const workFilter =
-    input.workId && noWork
-      ? sql`(EXISTS (
-          SELECT 1 FROM thread_works matched_tw
-          WHERE matched_tw.thread_id = t.id
-            AND matched_tw.is_primary = true
-            AND matched_tw.work_id = ${input.workId}::uuid
-        ) OR NOT EXISTS (
-          SELECT 1 FROM thread_works matched_tw
-          WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
-        ))`
-      : excludeWorkId && noWork
+function buildWorkFilterSql(filter: ChatWorkFilter): SQL {
+  switch (filter.kind) {
+    case "all":
+      return sql`TRUE`;
+    case "unassigned":
+      return sql`NOT EXISTS (
+        SELECT 1 FROM thread_works matched_tw
+        WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
+      )`;
+    case "work":
+      return filter.includeUnassigned
+        ? sql`(EXISTS (
+            SELECT 1 FROM thread_works matched_tw
+            WHERE matched_tw.thread_id = t.id
+              AND matched_tw.is_primary = true
+              AND matched_tw.work_id = ${filter.workId}::uuid
+          ) OR NOT EXISTS (
+            SELECT 1 FROM thread_works matched_tw
+            WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
+          ))`
+        : sql`EXISTS (
+            SELECT 1 FROM thread_works matched_tw
+            WHERE matched_tw.thread_id = t.id
+              AND matched_tw.is_primary = true
+              AND matched_tw.work_id = ${filter.workId}::uuid
+          )`;
+    case "excludeWork":
+      return filter.excludeUnassigned
         ? sql`EXISTS (
             SELECT 1 FROM thread_works matched_tw
             WHERE matched_tw.thread_id = t.id
               AND matched_tw.is_primary = true
-              AND matched_tw.work_id <> ${excludeWorkId}::uuid
+              AND matched_tw.work_id <> ${filter.workId}::uuid
           )`
-        : noWork
-          ? sql`NOT EXISTS (
-              SELECT 1 FROM thread_works matched_tw
-              WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
-            )`
-          : input.workId
-            ? sql`EXISTS (
-                SELECT 1 FROM thread_works matched_tw
-                WHERE matched_tw.thread_id = t.id
-                  AND matched_tw.is_primary = true
-                  AND matched_tw.work_id = ${input.workId}::uuid
-              )`
-            : excludeWorkId
-              ? sql`NOT EXISTS (
-                  SELECT 1 FROM thread_works matched_tw
-                  WHERE matched_tw.thread_id = t.id
-                    AND matched_tw.is_primary = true
-                    AND matched_tw.work_id = ${excludeWorkId}::uuid
-                )`
-              : sql`TRUE`;
-  return { workFilter, searchPattern };
+        : sql`NOT EXISTS (
+            SELECT 1 FROM thread_works matched_tw
+            WHERE matched_tw.thread_id = t.id
+              AND matched_tw.is_primary = true
+              AND matched_tw.work_id = ${filter.workId}::uuid
+          )`;
+  }
 }
 
 export function createDrizzleProjectChatFeedRepository(
@@ -86,7 +78,10 @@ export function createDrizzleProjectChatFeedRepository(
       const cursorThreadId = input.after?.threadId ?? null;
       const cursorFavorite = input.after?.isFavorite ?? null;
       const pinnedFirst = input.pinnedFirst ?? false;
-      const { workFilter, searchPattern } = buildFeedFilterSql(input);
+      const workFilter = buildWorkFilterSql(input.workFilter);
+      const searchPattern = input.search
+        ? `%${input.search.replace(/[\\%_]/g, (char) => `\\${char}`)}%`
+        : null;
       const cursorFilter =
         cursorActivity === null
           ? sql`TRUE`
@@ -166,28 +161,6 @@ export function createDrizzleProjectChatFeedRepository(
         const runningHelpers = helpersByParent.get(row.thread_id);
         return runningHelpers ? { ...item, runningHelpers } : item;
       });
-    },
-    async querySummary(input) {
-      const { workFilter } = buildFeedFilterSql({
-        workId: null,
-        excludeWorkId: input.excludeWorkId ?? null,
-        noWork: input.noWork ?? false,
-        search: null,
-      });
-      return summarizeMatchingChatState(
-        currentDrizzleDb(db),
-        sql`
-          SELECT t.id, t.inbox_blocked_reason, t.active_leaf_turn_id
-          FROM threads t
-          JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
-          JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
-          WHERE t.project_id = ${input.projectId}::uuid
-            AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
-            AND t.kind = 'primary'
-            AND t.deleted_at IS NULL
-            AND ${workFilter}
-        `,
-      );
     },
   };
 }

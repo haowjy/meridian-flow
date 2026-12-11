@@ -135,7 +135,7 @@ describe.skipIf(!enabled || !databaseUrl)("thread trash lifecycle (postgres)", a
       after: null,
       limit: 20,
       favorite: false,
-      workId,
+      workFilter: { kind: "work", workId },
       search: null,
     });
     expect(feed.map((item) => item.id)).not.toContain(ids.caller);

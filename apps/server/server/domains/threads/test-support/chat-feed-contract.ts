@@ -34,7 +34,7 @@ async function pageIds(
     limit: 50,
     favorite: options.favorite ?? false,
     search: options.search ?? null,
-    workId: null,
+    workFilter: { kind: "all" },
   });
   return page.map((item) => item.id);
 }
@@ -87,7 +87,7 @@ export async function expectChatFeedCursorAcrossFilterContract(
     limit: 2,
     favorite: true,
     search: "sect",
-    workId: null,
+    workFilter: { kind: "all" },
   });
   expect(firstPage.map((item) => item.id)).toEqual(expectedOrder.slice(0, 2));
   const last = firstPage[1];
@@ -96,11 +96,11 @@ export async function expectChatFeedCursorAcrossFilterContract(
   const secondPage = await h.repos.chatFeed.queryPage({
     projectId: h.projectId,
     userId: h.userId,
-    after: { sortAt: last.lastActivityAt, threadId: last.id as ThreadId },
+    after: { sortAt: last.lastActivityAt, threadId: last.id as ThreadId, isFavorite: null },
     limit: 2,
     favorite: true,
     search: "sect",
-    workId: null,
+    workFilter: { kind: "all" },
   });
   expect(secondPage.map((item) => item.id)).toEqual(expectedOrder.slice(2));
 }
@@ -153,7 +153,7 @@ export async function expectChatFeedWorkFilterContract(
       limit: 50,
       favorite: options.favorite ?? false,
       search: options.search ?? null,
-      workId: workId as WorkId,
+      workFilter: { kind: "work", workId: workId as WorkId },
     });
   expect((await page()).map((item) => item.id).sort()).toEqual(
     [inWorkFavorite, inWorkOther].sort(),
@@ -169,18 +169,22 @@ export async function expectChatFeedWorkFilterContract(
     limit: 1,
     favorite: true,
     search: "sect",
-    workId: workId as WorkId,
+    workFilter: { kind: "work", workId: workId as WorkId },
   });
   const firstItem = first[0];
   if (!firstItem) throw new Error("Expected one Work-filtered favorite");
   const rest = await h.repos.chatFeed.queryPage({
     projectId: h.projectId,
     userId: h.userId,
-    after: { sortAt: firstItem.lastActivityAt, threadId: firstItem.id as ThreadId },
+    after: {
+      sortAt: firstItem.lastActivityAt,
+      threadId: firstItem.id as ThreadId,
+      isFavorite: null,
+    },
     limit: 50,
     favorite: true,
     search: "sect",
-    workId: workId as WorkId,
+    workFilter: { kind: "work", workId: workId as WorkId },
   });
   expect([...first, ...rest].map((item) => item.id)).toEqual([inWorkFavorite]);
 }

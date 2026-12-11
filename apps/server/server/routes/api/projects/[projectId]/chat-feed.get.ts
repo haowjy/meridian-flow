@@ -1,4 +1,5 @@
 import { serializeTransport } from "@meridian/contracts/protocol";
+import type { ChatWorkFilter } from "@meridian/contracts/threads";
 import { createError, defineEventHandler, getQuery, getRouterParam } from "nitro/h3";
 import { requireSpaceRole } from "../../../../domains/projects/index.js";
 import {
@@ -48,6 +49,18 @@ export default defineEventHandler(async (event) => {
   if (Array.isArray(cursorValue)) {
     throw createError({ statusCode: 400, statusMessage: "Invalid chat feed cursor" });
   }
+  const withNoWork = noWork === "true";
+  const workFilter: ChatWorkFilter = parsedWorkId
+    ? { kind: "work", workId: parsedWorkId, ...(withNoWork ? { includeUnassigned: true } : {}) }
+    : parsedExcludeWorkId
+      ? {
+          kind: "excludeWork",
+          workId: parsedExcludeWorkId,
+          ...(withNoWork ? { excludeUnassigned: true } : {}),
+        }
+      : withNoWork
+        ? { kind: "unassigned" }
+        : { kind: "all" };
   try {
     await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
     return serializeTransport(
@@ -59,9 +72,7 @@ export default defineEventHandler(async (event) => {
         cursor: cursorValue,
         favorite: favorite === "true",
         search: q ?? null,
-        workId: parsedWorkId,
-        excludeWorkId: parsedExcludeWorkId,
-        noWork: noWork === "true",
+        workFilter,
         pinnedFirst: pinnedFirst === "true",
       }),
     );
