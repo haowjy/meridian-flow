@@ -30,7 +30,10 @@ export type MessageEditSession = {
 };
 
 function oneLinePreview(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export function useMessageEdit(input: {
