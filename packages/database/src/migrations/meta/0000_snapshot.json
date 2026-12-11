@@ -9184,12 +9184,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "metadata": {
-          "name": "metadata",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -9293,7 +9287,7 @@
         },
         "provider_credentials_status_valid": {
           "name": "provider_credentials_status_valid",
-          "value": "\"provider_credentials\".\"status\" IN ('unchecked', 'accepted', 'invalid', 'error')"
+          "value": "\"provider_credentials\".\"status\" IN ('unchecked', 'accepted', 'invalid', 'out_of_credit', 'error')"
         },
         "provider_credentials_removed_from_route_valid": {
           "name": "provider_credentials_removed_from_route_valid",

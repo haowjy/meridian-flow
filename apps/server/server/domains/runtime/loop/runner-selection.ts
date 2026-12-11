@@ -6,20 +6,18 @@ import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/ga
 import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import { z } from "zod";
 import type { ActiveProviderRoute } from "../../providers/index.js";
-import type { ModelCallFunding } from "../model-call.js";
-import { LOOP_RUNNER } from "./thread-setup.js";
+import { byoCachePartition, FLOW_CACHE_PARTITION, LOOP_RUNNER } from "./thread-setup.js";
 
 export type PinnedAnthropicByo = {
   authMode: "api_key";
   credentialId: ProviderCredentialId;
-  credentialVersion: number;
 };
 
 export type TurnRouteDecision =
   | {
       kind: "flow_loop";
       runner: "loop";
-      billing: "flow_credits" | "flow_sponsored";
+      billing: "flow_credits";
     }
   | ({
       kind: "byo_loop";
@@ -35,14 +33,13 @@ export type TurnPayer = {
 const pinnedAnthropicByoSchema = z.object({
   authMode: z.literal("api_key"),
   credentialId: z.string(),
-  credentialVersion: z.number().int().nonnegative(),
 });
 
 const turnRouteDecisionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("flow_loop"),
     runner: z.literal("loop"),
-    billing: z.enum(["flow_credits", "flow_sponsored"]),
+    billing: z.literal("flow_credits"),
   }),
   z.object({
     kind: z.literal("byo_loop"),
@@ -50,7 +47,6 @@ const turnRouteDecisionSchema = z.discriminatedUnion("kind", [
     billing: z.literal("writer"),
     authMode: z.literal("api_key"),
     credentialId: z.string(),
-    credentialVersion: z.number().int().nonnegative(),
   }),
 ]);
 
@@ -69,15 +65,12 @@ export function flowCreditsPayer(): TurnPayer {
   return { route: FLOW_CREDITS_ROUTE, anthropicByo: null };
 }
 
-export function fundingForRoute(route: TurnRouteDecision): ModelCallFunding {
-  if (route.kind === "byo_loop") return "byo";
-  return route.billing === "flow_sponsored" ? "flow_sponsored" : "writer_credits";
+export function fundingForRoute(route: TurnRouteDecision): "byo" | "writer_credits" {
+  return route.kind === "byo_loop" ? "byo" : "writer_credits";
 }
 
 export function summaryFundingForPayer(payer: TurnPayer): "flow_sponsored" | "writer_credits" {
-  return payer.route.kind === "byo_loop" || payer.route.billing === "flow_sponsored"
-    ? "flow_sponsored"
-    : "writer_credits";
+  return payer.route.kind === "byo_loop" ? "flow_sponsored" : "writer_credits";
 }
 
 export function isAnthropicModel(
@@ -218,7 +211,6 @@ async function readAccountAnthropicByo(
   return {
     authMode: "api_key",
     credentialId: active.credential?.id ?? ("" as ProviderCredentialId),
-    credentialVersion: active.credential?.version ?? 0,
   };
 }
 
@@ -280,17 +272,25 @@ export async function previewSwapTurnRoute(input: {
   modelId: string | undefined;
   readActiveRoute?: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
   modelMaker?: (modelId: string | undefined) => string | undefined;
-}): Promise<TurnRouteDecision> {
-  if (!isAnthropicModel(input.modelId, input.modelMaker)) {
-    return FLOW_CREDITS_ROUTE;
+}): Promise<{ route: TurnRouteDecision; cachePartition: string }> {
+  if (!isAnthropicModel(input.modelId, input.modelMaker) || !input.readActiveRoute) {
+    return { route: FLOW_CREDITS_ROUTE, cachePartition: FLOW_CACHE_PARTITION };
   }
-  const anthropicByo = await readAccountAnthropicByo(input.readActiveRoute, input.userId);
-  if (!anthropicByo) return FLOW_CREDITS_ROUTE;
+  const active = await input.readActiveRoute(input.userId, "anthropic");
+  if (active.route !== "api_key") {
+    return { route: FLOW_CREDITS_ROUTE, cachePartition: FLOW_CACHE_PARTITION };
+  }
+  const credentialId = active.credential?.id ?? ("" as ProviderCredentialId);
+  const credentialVersion = active.credential?.version ?? 0;
   return {
-    kind: "byo_loop",
-    runner: LOOP_RUNNER,
-    billing: "writer",
-    ...anthropicByo,
+    route: {
+      kind: "byo_loop",
+      runner: LOOP_RUNNER,
+      billing: "writer",
+      authMode: "api_key",
+      credentialId,
+    },
+    cachePartition: byoCachePartition(credentialId, credentialVersion),
   };
 }
 

@@ -76,8 +76,7 @@ export function AiAccountsSection() {
     setEditing(false);
   };
 
-  const submitKey = (event: FormEvent) => {
-    event.preventDefault();
+  const saveDraftKey = () => {
     if (!trimmedDraft || keyTooLong || saveKey.isPending) return;
     dismissFailure(REMOVE_UNDO_NOTICE_KEY);
     saveKey.mutate(trimmedDraft, {
@@ -86,6 +85,11 @@ export function AiAccountsSection() {
         setEditing(false);
       },
     });
+  };
+
+  const submitKey = (event: FormEvent) => {
+    event.preventDefault();
+    saveDraftKey();
   };
 
   const switchRoute = (next: "flow" | "api_key") => {
@@ -280,9 +284,7 @@ export function AiAccountsSection() {
                   <InlineErrorRow
                     className="px-0"
                     message={t`Couldn't save this key.`}
-                    onRetry={() => {
-                      if (trimmedDraft && !keyTooLong) saveKey.mutate(trimmedDraft);
-                    }}
+                    onRetry={saveDraftKey}
                   />
                 ) : null}
               </form>
@@ -407,7 +409,12 @@ function ApiKeyStatus({ apiKey, checking }: { apiKey: ProviderApiKeyView; checki
       ) : (
         <p className="flex items-start gap-1.5 text-xs text-warning-ink">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>{apiKey.statusReason ?? t`Couldn't reach Anthropic to check this key.`}</span>
+          <span>
+            {apiKey.statusReason ??
+              (apiKey.status === "out_of_credit"
+                ? t`Your Anthropic account is out of credit.`
+                : t`Couldn't reach Anthropic to check this key.`)}
+          </span>
         </p>
       )}
     </div>

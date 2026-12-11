@@ -1,10 +1,13 @@
 import { t } from "@lingui/core/macro";
 import type { ChatCard, ChatCardAnchor } from "@meridian/thread-client";
+import { ExternalLink } from "lucide-react";
 import { createContext, memo, type ReactNode, useContext } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
-import { chatCardText } from "./chat-card-copy";
+import { chatCardDetail, chatCardText } from "./chat-card-copy";
+
+const ANTHROPIC_CONSOLE_BILLING_URL = "https://console.anthropic.com/settings/billing";
 
 export type ChatCardHandlers = {
   retryReply: (turnId: string) => void;
@@ -178,11 +181,10 @@ function CardView({
     card.action === "byo_recovery" ||
     (card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey);
   const cardDetail =
-    (card.copy === "byo-limit-reached" || card.copy === "byo-credits-exhausted") && card.text
-      ? card.text
-      : card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey
-        ? t`Your Anthropic API key is paused. Switch Claude models to it, or add Flow credits.`
-        : null;
+    chatCardDetail(card) ??
+    (card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey
+      ? t`Your Anthropic API key is paused. Switch Claude models to it, or add Flow credits.`
+      : null);
   return (
     <FailureCard
       tone="error"
@@ -267,13 +269,23 @@ function CardAction({
     case "byo_recovery": {
       if (typeof anchor === "string" || !("turn" in anchor)) return null;
       const turnId = anchor.turn;
-      const showOpenAiAccounts =
-        card.copy === "byo-auth-failed" ||
-        card.copy === "byo-credits-exhausted" ||
-        card.copy === "byo-unavailable";
+      const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
       return (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {showOpenAiAccounts ? button(t`Open AI accounts`, handlers.byo.openAiAccounts) : null}
+          {card.copy === "byo-credits-exhausted" ? (
+            <Button
+              asChild
+              variant="outline"
+              size="xs"
+              data-chat-card-action="open_anthropic_billing"
+            >
+              <a href={ANTHROPIC_CONSOLE_BILLING_URL} target="_blank" rel="noreferrer">
+                {t`Open Anthropic billing`}
+                <ExternalLink aria-hidden />
+              </a>
+            </Button>
+          ) : null}
           {handlers.byo.canSwitchToFlowCredits
             ? button(
                 t`Switch Claude models to Flow credits`,

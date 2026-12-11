@@ -39,7 +39,6 @@ import {
   sinceLastCompaction,
 } from "./runner-selection.js";
 import {
-  byoCachePartition,
   FLOW_CACHE_PARTITION,
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
@@ -97,12 +96,13 @@ export async function previewThreadSwap(
   const model = deps.resolveDispatchModel(setup.model);
   const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
-  const targetTurnRoute = await previewSwapTurnRoute({
-    userId: thread.userId,
-    modelId: selectedModelId,
-    readActiveRoute: deps.readActiveRoute,
-    modelMaker: deps.modelMaker,
-  });
+  const { route: targetTurnRoute, cachePartition: targetCachePartition } =
+    await previewSwapTurnRoute({
+      userId: thread.userId,
+      modelId: selectedModelId,
+      readActiveRoute: deps.readActiveRoute,
+      modelMaker: deps.modelMaker,
+    });
   const runner = resolveTurnRunner({
     threadKind: thread.kind,
     turnRole: "assistant",
@@ -157,10 +157,6 @@ export async function previewThreadSwap(
     previousRunner !== "claude" ||
     (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
   const previousCachePartition = lastSetup?.cachePartition ?? FLOW_CACHE_PARTITION;
-  const targetCachePartition =
-    targetTurnRoute.kind === "byo_loop"
-      ? byoCachePartition(targetTurnRoute.credentialId, targetTurnRoute.credentialVersion)
-      : FLOW_CACHE_PARTITION;
   const previousWarm =
     previousRoute &&
     previousSessionAvailable &&

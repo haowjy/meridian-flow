@@ -98,10 +98,9 @@ non-Anthropic cheap-model summarization (enforced at `modelCall` regardless of
 call requires an explicit `funding` argument. Provider `401`/`403` errors close
 with `byo_auth_failed` (marking status `"invalid"`), Anthropic `400`
 low-credit-balance errors close with `byo_credits_exhausted` (marking status
-`"error"` until a successful model call on the key or key replace), and `429`
+`"out_of_credit"` until a successful model call on the key or key replace), and `429`
 errors close with `byo_limit_reached` after gateway retries, persisting only
-HTTP status, classified reason, and safe
-recovery copy (never raw provider diagnostic text), and never fall back to
+HTTP status and classified reason (never raw provider diagnostic text), and never fall back to
 Flow's key or credits. Activating a writer's Anthropic API key wakes any
 `credits_exhausted`-blocked threads for that writer immediately instead of
 waiting for the 15 s wake sweep. Compaction always runs on `'loop'`

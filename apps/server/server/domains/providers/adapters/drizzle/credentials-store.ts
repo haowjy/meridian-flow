@@ -27,7 +27,6 @@ function toCredential(row: typeof providerCredentials.$inferSelect): StoredProvi
     version: row.version,
     ciphertext: row.ciphertext,
     keyHint: row.keyHint,
-    metadata: row.metadata ?? null,
     status: row.status,
     statusReason: row.statusReason,
     checkedAt: row.checkedAt,

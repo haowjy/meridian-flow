@@ -20,8 +20,7 @@ import type {
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const CHECK_TIMEOUT_MS = 5_000;
 const ANTHROPIC_API_VERSION = "2023-06-01";
-export const ANTHROPIC_OUT_OF_CREDIT_REASON = "Your Anthropic account is out of credit.";
-export const REMOVED_CREDENTIAL_RETENTION_MS = 24 * 60 * 60_000;
+export const REMOVED_CREDENTIAL_RETENTION_MS = 15 * 60_000;
 
 export class ProviderCredentialError extends Error {
   constructor(
@@ -218,10 +217,7 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         fetchImpl: deps.fetchImpl,
       });
       // /v1/models cannot see account balance; keep out-of-credit status until a model call succeeds or the key is replaced.
-      const keepOutOfCredit =
-        row.status === "error" &&
-        row.statusReason === ANTHROPIC_OUT_OF_CREDIT_REASON &&
-        check.status !== "invalid";
+      const keepOutOfCredit = row.status === "out_of_credit" && check.status !== "invalid";
       if (!keepOutOfCredit) {
         await deps.store.updateStatusIfVersion({
           userId,

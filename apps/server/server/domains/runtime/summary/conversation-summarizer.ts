@@ -229,9 +229,6 @@ export function createConversationSummarizer(
           if (call.kind === "credits_exhausted") {
             throw new SummaryRejection("credits_exhausted", "Your credits are used up");
           }
-          if (call.kind === "byo_unavailable") {
-            throw new SummaryRejection("provider_error", call.message);
-          }
           const { result, error } = call;
           if (call.cost) {
             const { usage } = call;

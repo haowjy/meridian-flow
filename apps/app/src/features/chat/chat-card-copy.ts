@@ -57,3 +57,14 @@ export function chatCardText(card: ChatCard): string {
       return controlWithdrawFailedCopy({ kind: "write_mode", mode: "draft" });
   }
 }
+
+export function chatCardDetail(card: ChatCard): string | null {
+  switch (card.copy) {
+    case "byo-credits-exhausted":
+      return t`Add credit in Anthropic Console, or switch to Flow credits.`;
+    case "byo-limit-reached":
+      return t`Wait a moment, then Retry.`;
+    default:
+      return null;
+  }
+}

@@ -3,7 +3,6 @@ import type {
   AiProviderId,
   ProviderCredentialId,
   ProviderCredentialKind,
-  ProviderCredentialMetadata,
   ProviderCredentialStatus,
   ProviderRoute,
 } from "@meridian/contracts/providers";
@@ -11,7 +10,6 @@ import { sql } from "drizzle-orm";
 import {
   check,
   integer,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -36,7 +34,6 @@ export const providerCredentials = pgTable(
     version: integer("version").notNull().default(1),
     ciphertext: text("ciphertext"),
     keyHint: text("key_hint"),
-    metadata: jsonb("metadata").$type<ProviderCredentialMetadata>(),
     status: text("status").$type<ProviderCredentialStatus>().notNull(),
     statusReason: text("status_reason"),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
@@ -55,7 +52,7 @@ export const providerCredentials = pgTable(
     check("provider_credentials_ciphertext_not_null", sql`${table.ciphertext} IS NOT NULL`),
     check(
       "provider_credentials_status_valid",
-      sql`${table.status} IN ('unchecked', 'accepted', 'invalid', 'error')`,
+      sql`${table.status} IN ('unchecked', 'accepted', 'invalid', 'out_of_credit', 'error')`,
     ),
     check(
       "provider_credentials_removed_from_route_valid",

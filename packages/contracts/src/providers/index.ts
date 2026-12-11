@@ -8,17 +8,17 @@ export type AiProviderId = (typeof AI_PROVIDERS)[number];
 export const PROVIDER_CREDENTIAL_KINDS = ["api_key"] as const;
 export type ProviderCredentialKind = (typeof PROVIDER_CREDENTIAL_KINDS)[number];
 
-export const PROVIDER_CREDENTIAL_STATUSES = ["unchecked", "accepted", "invalid", "error"] as const;
+export const PROVIDER_CREDENTIAL_STATUSES = [
+  "unchecked",
+  "accepted",
+  "invalid",
+  "out_of_credit",
+  "error",
+] as const;
 export type ProviderCredentialStatus = (typeof PROVIDER_CREDENTIAL_STATUSES)[number];
 
 export const PROVIDER_ROUTES = ["flow", "api_key"] as const;
 export type ProviderRoute = (typeof PROVIDER_ROUTES)[number];
-
-export interface ProviderCredentialMetadata {
-  email?: string;
-  subscriptionType?: string;
-  loginExpiresAt?: string;
-}
 
 export interface ProviderApiKeyView {
   id: ProviderCredentialId;

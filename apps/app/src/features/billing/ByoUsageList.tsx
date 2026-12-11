@@ -43,7 +43,7 @@ export function ByoUsageList({ variant }: { variant: "compact" | "full" }) {
   const anthropic = useAnthropicProvider();
 
   const entries = usage.data?.entries ?? [];
-  const hasConnectedKey = anthropic.account?.apiKey !== null;
+  const hasConnectedKey = Boolean(anthropic.account?.apiKey);
 
   if (variant === "compact" && !usage.isError && entries.length === 0) {
     return null;

@@ -1,7 +1,6 @@
 export { createDrizzleProviderCredentialsStore } from "./adapters/drizzle/credentials-store.js";
 export {
   type ActiveProviderRoute,
-  ANTHROPIC_OUT_OF_CREDIT_REASON,
   type ApiKeyCheckResult,
   checkAnthropicApiKey,
   createProviderCredentialsService,

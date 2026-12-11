@@ -11,9 +11,8 @@ import {
   runAgentLoop,
 } from "@meridian-flow/runtime/loop";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import { ANTHROPIC_OUT_OF_CREDIT_REASON } from "../../providers/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";
-import { creditsExhaustedError, type ModelCall } from "../model-call.js";
+import { creditsExhaustedError, type ModelCallOutcome } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
@@ -216,8 +215,6 @@ export async function executeLoop({
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
-  let lastDispatchedCredentialVersion: number | undefined;
-  let lastDispatchedCredentialStatus: ProviderCredentialStatus | undefined;
   let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
   let compactionOverflow = false;
   let retriedContextOverflow = false;
@@ -507,13 +504,20 @@ export async function executeLoop({
     inboxAckIds: string[];
     gatewayCallId: string;
     planningBlockIds: readonly string[];
-    requestParams: RequestParams;
+    mediaLinkWindowSeconds: number | undefined;
+    requestParams: Omit<RequestParams, "cachePartition">;
+  };
+  type DispatchedCredential = { version: number; status: ProviderCredentialStatus };
+  type StepCallOutcome = {
+    call: ModelCallOutcome<"byo" | "writer_credits">;
+    dispatchedCredential: DispatchedCredential | null;
+    cachePartition: string;
     predictedCacheState: PrefixCacheState;
   };
   type ToolBatchCall = PersistedResponse["toolCalls"][number] & { response: PersistedResponse };
   const stop = { kind: "stop", outcome: undefined } as const;
 
-  const loop: AgentLoopConfig<LoopStep, Awaited<ReturnType<ModelCall>>, ToolBatchCall, void> = {
+  const loop: AgentLoopConfig<LoopStep, StepCallOutcome, ToolBatchCall, void> = {
     events,
     ...(input.signal ? { signal: input.signal } : {}),
 
@@ -607,17 +611,12 @@ export async function executeLoop({
         ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
         : undefined;
       const stepRoute = (readTurnPayer(currentTurn) ?? currentTurnPayer).route;
-      const cachePartition =
-        stepRoute.kind === "byo_loop"
-          ? byoCachePartition(stepRoute.credentialId, stepRoute.credentialVersion)
-          : FLOW_CACHE_PARTITION;
       const requestParams = {
         mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
         modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
         effort: request.reasoning ?? null,
         wire: built.resolvedModel?.wire ?? null,
         resolvedEffort: resolvedEffort(built.resolvedModel ?? undefined, request.reasoning),
-        cachePartition,
       };
       const gatewayCallId = crypto.randomUUID();
       request.correlation = {
@@ -628,26 +627,6 @@ export async function executeLoop({
         ...(built.agentSlug ? { agentSlug: built.agentSlug } : {}),
       };
 
-      let predictedCacheState: PrefixCacheState;
-      try {
-        predictedCacheState = await prefixCacheStateFor({
-          threadId: input.threadId,
-          model: built.resolvedModel,
-          cachePartition,
-          now: Date.now(),
-          knownLocalTurns: allTurns,
-          mediaLinkWindowSeconds,
-        });
-      } catch (cause) {
-        predictedCacheState = { state: "cold", reason: "facts_unavailable" };
-        emitEvent(eventSink, {
-          level: "warn",
-          source: "runtime.orchestrator",
-          name: "prefix_cache_state.derive_failed",
-          correlation: { threadId: input.threadId, turnId: currentTurn.id },
-          payload: unknownToEventPayload(cause),
-        });
-      }
       deps.agentPresence?.requested(input.threadId, {
         agentName: thread.agentName,
       });
@@ -682,18 +661,16 @@ export async function executeLoop({
           inboxAckIds: drain.ackIds,
           gatewayCallId,
           planningBlockIds,
+          mediaLinkWindowSeconds,
           requestParams,
-          predictedCacheState,
         },
       };
     },
 
-    async invokeModel({ built, route, gatewayCallId }, ctx) {
+    async invokeModel({ built, route, gatewayCallId, mediaLinkWindowSeconds }, ctx) {
       await ctx.emit({ type: "phase", phase: "generating" });
       let dispatchRequest = built.request;
-      lastDispatchedCredentialVersion =
-        route.kind === "byo_loop" ? route.credentialVersion : undefined;
-      lastDispatchedCredentialStatus = undefined;
+      let dispatchedCredential: DispatchedCredential | null = null;
       if (route.kind === "byo_loop") {
         // Decrypt writer key strictly at exec time on a shallow copy; built.request stays secret-free.
         // Pin the credential slot (id), not version, so replacing the key mid-turn continues on the new key.
@@ -705,12 +682,35 @@ export async function executeLoop({
             )
           : null;
         if (decrypted) {
-          lastDispatchedCredentialVersion = decrypted.version;
-          lastDispatchedCredentialStatus = decrypted.status;
+          dispatchedCredential = { version: decrypted.version, status: decrypted.status };
           dispatchRequest = { ...built.request, auth: { anthropic: { apiKey: decrypted.apiKey } } };
         } else {
           dispatchRequest = { ...built.request };
         }
+      }
+      const cachePartition =
+        route.kind === "byo_loop"
+          ? byoCachePartition(route.credentialId, dispatchedCredential?.version ?? 0)
+          : FLOW_CACHE_PARTITION;
+      let predictedCacheState: PrefixCacheState;
+      try {
+        predictedCacheState = await prefixCacheStateFor({
+          threadId: input.threadId,
+          model: built.resolvedModel,
+          cachePartition,
+          now: Date.now(),
+          knownLocalTurns: allTurns,
+          mediaLinkWindowSeconds,
+        });
+      } catch (cause) {
+        predictedCacheState = { state: "cold", reason: "facts_unavailable" };
+        emitEvent(eventSink, {
+          level: "warn",
+          source: "runtime.orchestrator",
+          name: "prefix_cache_state.derive_failed",
+          correlation: { threadId: input.threadId, turnId: currentTurn.id },
+          payload: unknownToEventPayload(cause),
+        });
       }
       const partialToolCalls = new Map<
         string,
@@ -724,7 +724,7 @@ export async function executeLoop({
       });
       let streamFailure: { cause: unknown } | undefined;
       try {
-        return await deps.modelCall({
+        const call = await deps.modelCall({
           owner: {
             userId: thread.userId,
             rootThreadId: thread.rootThreadId,
@@ -734,7 +734,6 @@ export async function executeLoop({
           request: dispatchRequest,
           responseId: gatewayCallId,
           funding: fundingForRoute(route),
-          ...(route.kind === "byo_loop" ? { byoAuthMode: route.authMode } : {}),
           async beforeDispatch() {
             if (await cancellationRequested()) throw new CompactionCancelledError();
             iteration += 1;
@@ -800,6 +799,7 @@ export async function executeLoop({
             }
           },
         });
+        return { call, dispatchedCredential, cachePartition, predictedCacheState };
       } catch (cause) {
         streamFailure = { cause };
         throw cause;
@@ -821,8 +821,10 @@ export async function executeLoop({
       }
     },
 
-    async settleResponse(call, step, ctx) {
-      const { built, requestParams, predictedCacheState } = step;
+    async settleResponse(outcome, step, ctx) {
+      const { call, dispatchedCredential, cachePartition, predictedCacheState } = outcome;
+      const { built } = step;
+      const requestParams: RequestParams = { ...step.requestParams, cachePartition };
       const request = built.request;
       if (call.kind === "credits_exhausted") {
         if (await cancellationRequested()) await cancelExit();
@@ -873,16 +875,15 @@ export async function executeLoop({
         }
         if (step.route.kind === "byo_loop") {
           // Never persist raw provider diagnostic text from a credential-bearing request;
-          // record only HTTP status, classified reason, and Flow's own safe recovery detail.
+          // record only HTTP status and classified reason.
           const providerStatus = event.providerError?.status ?? null;
-          const activeVersion = lastDispatchedCredentialVersion ?? step.route.credentialVersion;
           if (event.code === "auth_error") {
-            if (step.route.credentialId && activeVersion > 0) {
+            if (step.route.credentialId && dispatchedCredential) {
               await deps.providerCredentials
                 ?.markStatusIfVersion(
                   thread.userId,
                   step.route.credentialId,
-                  activeVersion,
+                  dispatchedCredential.version,
                   "invalid",
                   "Anthropic rejected this key.",
                 )
@@ -910,14 +911,14 @@ export async function executeLoop({
           const lowCreditBalance =
             event.code === "invalid_request" && /credit balance is too low/i.test(rawDetail);
           if (lowCreditBalance) {
-            if (step.route.credentialId && activeVersion > 0) {
+            if (step.route.credentialId && dispatchedCredential) {
               await deps.providerCredentials
                 ?.markStatusIfVersion(
                   thread.userId,
                   step.route.credentialId,
-                  activeVersion,
-                  "error",
-                  ANTHROPIC_OUT_OF_CREDIT_REASON,
+                  dispatchedCredential.version,
+                  "out_of_credit",
+                  "Your Anthropic account is out of credit.",
                 )
                 .catch(() => {});
             }
@@ -926,12 +927,11 @@ export async function executeLoop({
               reason: "byo_credits_exhausted",
               error: meridianErrorFromSystem(
                 "byo_credits_exhausted",
-                ANTHROPIC_OUT_OF_CREDIT_REASON,
+                "Your Anthropic account is out of credit.",
               ),
-              providerError: {
-                status: providerStatus,
-                message: "Add credit in Anthropic Console, or switch to Flow credits.",
-              },
+              ...(event.providerError
+                ? { providerError: { status: providerStatus, message: "" } }
+                : {}),
             });
             return stop;
           }
@@ -943,10 +943,9 @@ export async function executeLoop({
                 "byo_limit_reached",
                 "Your Anthropic limit was reached.",
               ),
-              providerError: {
-                status: providerStatus,
-                message: "Wait a moment, then Retry.",
-              },
+              ...(event.providerError
+                ? { providerError: { status: providerStatus, message: "" } }
+                : {}),
             });
             return stop;
           }
@@ -1003,21 +1002,18 @@ export async function executeLoop({
         step.route.kind === "byo_loop" &&
         step.route.credentialId &&
         result.finishReason !== "error" &&
-        lastDispatchedCredentialStatus &&
-        lastDispatchedCredentialStatus !== "accepted"
+        dispatchedCredential &&
+        dispatchedCredential.status !== "accepted"
       ) {
-        const activeVersion = lastDispatchedCredentialVersion ?? step.route.credentialVersion;
-        if (activeVersion > 0) {
-          await deps.providerCredentials
-            ?.markStatusIfVersion(
-              thread.userId,
-              step.route.credentialId,
-              activeVersion,
-              "accepted",
-              null,
-            )
-            .catch(() => {});
-        }
+        await deps.providerCredentials
+          ?.markStatusIfVersion(
+            thread.userId,
+            step.route.credentialId,
+            dispatchedCredential.version,
+            "accepted",
+            null,
+          )
+          .catch(() => {});
       }
 
       const { held } = built;

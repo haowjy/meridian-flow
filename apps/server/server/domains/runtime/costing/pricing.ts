@@ -221,13 +221,10 @@ export function findModelTokenRate(
   return rate;
 }
 
-export type ByoAuthMode = "api_key";
-
 export function byoModelCost(input: {
   provider: string;
   model: string;
   usage: Usage;
-  authMode: ByoAuthMode;
   meteringStatus?: "missing_usage";
   rateSource: ModelTokenRateSource;
 }): ComputedModelCost {
@@ -245,7 +242,7 @@ export function byoModelCost(input: {
       priceSource: "unknown",
       pricingSnapshot: {
         billing: "byo",
-        authMode: input.authMode,
+        authMode: "api_key",
         provider: input.provider,
         model: input.model,
         estimatedListPriceUsd: "0.000000",
@@ -276,7 +273,7 @@ export function byoModelCost(input: {
     priceSource: "computed",
     pricingSnapshot: {
       billing: "byo",
-      authMode: input.authMode,
+      authMode: "api_key",
       provider: rate.provider,
       model: rate.model,
       estimatedListPriceUsd: costUsd,

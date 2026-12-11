@@ -11,8 +11,8 @@ import {
 import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import type { ModelUsageOwner } from "../../shared/usage-owner.js";
 import {
-  type ByoAuthMode,
   byoModelCost,
+  type ComputedModelCost,
   type CostMargin,
   computeModelCost,
   estimateModelMillicredits,
@@ -54,16 +54,66 @@ function hasNonEmptyByoCredential(request: GenerateRequest, provider: string): b
   return typeof credential.accessToken === "function";
 }
 
-export function createModelCall(deps: ModelCallDeps) {
-  return async (input: {
-    owner: ModelUsageOwner;
-    request: GenerateRequest;
-    responseId: string;
-    funding: ModelCallFunding;
-    byoAuthMode?: ByoAuthMode;
-    beforeDispatch?: () => Promise<void>;
-    observe?: (event: StreamEvent) => Promise<void>;
-  }) => {
+export type ModelCallDispatched =
+  | {
+      readonly kind: "dispatched";
+      readonly error: Extract<StreamEvent, { type: "error" }>;
+      readonly result: undefined;
+      readonly cost: undefined;
+    }
+  | {
+      readonly kind: "dispatched";
+      readonly responseId: string;
+      readonly error: Extract<StreamEvent, { type: "error" }>;
+      readonly result: undefined;
+      readonly provider: string;
+      readonly model: string;
+      readonly usage: Usage;
+      readonly cost: undefined;
+    }
+  | {
+      readonly kind: "dispatched";
+      readonly responseId: string;
+      readonly result: GenerateResult | undefined;
+      readonly error: Extract<StreamEvent, { type: "error" }> | undefined;
+      readonly provider: string;
+      readonly model: string;
+      readonly usage: Usage;
+      readonly cost: ComputedModelCost;
+    };
+
+export type ModelCallCreditsExhausted = { readonly kind: "credits_exhausted" };
+
+export type ModelCallByoUnavailable = {
+  readonly kind: "byo_unavailable";
+  readonly responseId: string;
+  readonly provider: string;
+  readonly model: string;
+  readonly message: string;
+};
+
+export type ModelCallOutcome<F extends ModelCallFunding = ModelCallFunding> =
+  | ModelCallDispatched
+  | ([Extract<F, "writer_credits">] extends [never] ? never : ModelCallCreditsExhausted)
+  | ([Extract<F, "byo">] extends [never] ? never : ModelCallByoUnavailable);
+
+export interface ModelCallInput<F extends ModelCallFunding = ModelCallFunding> {
+  owner: ModelUsageOwner;
+  request: GenerateRequest;
+  responseId: string;
+  funding: F;
+  beforeDispatch?: () => Promise<void>;
+  observe?: (event: StreamEvent) => Promise<void>;
+}
+
+export type ModelCall = <F extends ModelCallFunding>(
+  input: ModelCallInput<F>,
+) => Promise<ModelCallOutcome<F>>;
+
+export function createModelCall(deps: ModelCallDeps): ModelCall {
+  return async <F extends ModelCallFunding>(
+    input: ModelCallInput<F>,
+  ): Promise<ModelCallOutcome<F>> => {
     const { request, funding } = input;
     const route = deps.resolveModel(request.model);
     if (!route) {
@@ -133,7 +183,7 @@ export function createModelCall(deps: ModelCallDeps) {
         provider: model.provider,
         model: model.id,
         message: "Your Anthropic API key isn't available for this model.",
-      } as const;
+      } as ModelCallOutcome<F>;
     }
 
     let settle: ((millicredits: string) => Promise<void>) | null = null;
@@ -154,7 +204,7 @@ export function createModelCall(deps: ModelCallDeps) {
         estimate,
         request.signal,
       );
-      if (!settle) return { kind: "credits_exhausted" } as const;
+      if (!settle) return { kind: "credits_exhausted" } as ModelCallOutcome<F>;
     }
 
     let provider = model.provider;
@@ -162,7 +212,7 @@ export function createModelCall(deps: ModelCallDeps) {
     let usage: Usage | undefined;
     let result: GenerateResult | undefined;
     let error: Extract<StreamEvent, { type: "error" }> | undefined;
-    let cost: ReturnType<typeof computeModelCost> | undefined;
+    let cost: ComputedModelCost | undefined;
     try {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
@@ -187,7 +237,6 @@ export function createModelCall(deps: ModelCallDeps) {
             provider,
             model: modelId,
             usage: resolvedUsage,
-            authMode: input.byoAuthMode ?? "api_key",
             meteringStatus,
             rateSource: deps.rateSource,
           });
@@ -221,9 +270,7 @@ export function createModelCall(deps: ModelCallDeps) {
       provider,
       model: modelId,
       usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-      cost,
-    } as const;
+      cost: cost as ComputedModelCost,
+    };
   };
 }
-
-export type ModelCall = ReturnType<typeof createModelCall>;

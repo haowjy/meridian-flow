@@ -107,7 +107,6 @@ describe("createModelCall BYO funding guard", () => {
       owner: OWNER,
       responseId: "resp-1",
       funding: "byo",
-      byoAuthMode: "api_key",
       request: {
         model: ANTHROPIC_MODEL.id,
         promptCacheRetention: "none",
@@ -131,7 +130,6 @@ describe("createModelCall BYO funding guard", () => {
       owner: OWNER,
       responseId: "resp-2",
       funding: "byo",
-      byoAuthMode: "api_key",
       request: {
         model: OPENAI_MODEL.id,
         promptCacheRetention: "none",
@@ -151,7 +149,6 @@ describe("createModelCall BYO funding guard", () => {
       owner: OWNER,
       responseId: "resp-3",
       funding: "byo",
-      byoAuthMode: "api_key",
       request: {
         model: ANTHROPIC_MODEL.id,
         promptCacheRetention: "none",

@@ -3,7 +3,6 @@ import type {
   AiProviderId,
   ProviderCredentialId,
   ProviderCredentialKind,
-  ProviderCredentialMetadata,
   ProviderCredentialStatus,
   ProviderRoute,
 } from "@meridian/contracts/providers";
@@ -16,7 +15,6 @@ export interface StoredProviderCredential {
   version: number;
   ciphertext: string | null;
   keyHint: string | null;
-  metadata: ProviderCredentialMetadata | null;
   status: ProviderCredentialStatus;
   statusReason: string | null;
   checkedAt: Date | null;

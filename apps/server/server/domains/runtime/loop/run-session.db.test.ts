@@ -328,7 +328,24 @@ describe("RunSession", () => {
     expect(await f.deps.runClaim.holder(f.thread.id)).toBeNull();
   });
 
-  it("keeps a BYO turn pinned across a mid-turn pause with zero Flow credit reservations", async () => {
+  const CLAUDE_OPUS_MODEL = {
+    id: "claude-opus-5-5",
+    provider: "anthropic",
+    wire: "anthropic" as const,
+    displayName: "Claude Opus",
+    tokenizer: "anthropic" as const,
+    contextWindow: 200_000,
+    maxOutputTokens: 8_192,
+    reasoning: { efforts: [] },
+    inputModalities: ["text" as const],
+    promptCache: { kind: "explicit" as const, shortTtlSeconds: 300, longTtlSeconds: 3600 },
+  };
+
+  async function setupByoSession(options?: {
+    extraModels?: ReturnType<Gateway["listModels"]>;
+    toolRegistry?: ReturnType<typeof createToolRegistry>;
+    initialKey?: string;
+  }) {
     const repos = createDrizzleRepositoriesForTest(db);
     const { id: projectId, userId } = await seedThreadProject(db);
     const journal = createDrizzleEventJournalReader(db);
@@ -338,23 +355,66 @@ describe("RunSession", () => {
       userId,
       projectId,
     });
+    const boundThreadIds = new Set<ThreadId>([thread.id]);
     const claudeGateway = createInertGateway("claude-opus-5-5");
-    claudeGateway.listModels = () => [
-      {
-        id: "claude-opus-5-5",
-        provider: "anthropic",
-        wire: "anthropic",
-        displayName: "Claude Opus",
-        tokenizer: "anthropic",
-        contextWindow: 200_000,
-        maxOutputTokens: 8_192,
-        reasoning: { efforts: [] },
-        inputModalities: ["text"],
-        promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
-      },
-    ];
+    claudeGateway.listModels = () => [CLAUDE_OPUS_MODEL, ...(options?.extraModels ?? [])];
+    const harness = createRuntimeHarness(db, {
+      repos,
+      gateway: claudeGateway,
+      ...(options?.toolRegistry ? { toolRegistry: options.toolRegistry } : {}),
+      eventSink: sink,
+      headSeq: (id) => journal.headSeq(id),
+      boundThreads: () => [...boundThreadIds],
+    });
+    const deps = harness.deps;
+    // Grant Flow credits so a buggy mid-turn fallback to writer_credits would succeed and debit.
+    await deps.creditLedger.grant({
+      userId,
+      source: "manual",
+      amountMillicredits: "1000000",
+      reason: "session",
+    });
+
     let activeRoute: "api_key" | "flow" = "api_key";
+    let currentKey: { apiKey: string; version: number; status: "accepted" } | null = {
+      apiKey: options?.initialKey ?? "sk-ant-pinned-v1",
+      version: 1,
+      status: "accepted",
+    };
+    const markStatusIfVersion = vi.fn(async () => true);
+    deps.providerCredentials = {
+      readActiveRoute: async () =>
+        activeRoute === "api_key" && currentKey
+          ? {
+              route: "api_key",
+              credential: { id: "cred-1", version: currentKey.version, status: currentKey.status },
+            }
+          : { route: "flow" },
+      decryptApiKey: async (_u, _p, id) => (id === "cred-1" ? currentKey : null),
+      markStatusIfVersion,
+    };
+
+    return {
+      repos,
+      projectId,
+      userId,
+      thread,
+      boundThreadIds,
+      harness,
+      deps,
+      markStatusIfVersion,
+      setActiveRoute(next: "api_key" | "flow") {
+        activeRoute = next;
+      },
+      setCurrentKey(next: typeof currentKey) {
+        currentKey = next;
+      },
+    };
+  }
+
+  it("keeps a BYO turn pinned across a mid-turn pause with zero Flow credit reservations", async () => {
     let toolRan = false;
+    let pauseRoute: (() => void) | undefined;
     const toolRegistry = createToolRegistry();
     toolRegistry.register({
       source: "core",
@@ -369,40 +429,15 @@ describe("RunSession", () => {
         type: "server",
         handler: async () => {
           toolRan = true;
-          activeRoute = "flow";
+          pauseRoute?.();
           return { content: "paused" };
         },
       },
     });
-    const harness = createRuntimeHarness(db, {
-      repos,
-      gateway: claudeGateway,
+    const { userId, thread, harness, deps, setActiveRoute } = await setupByoSession({
       toolRegistry,
-      eventSink: sink,
-      headSeq: (id) => journal.headSeq(id),
-      boundThreads: () => [thread.id],
     });
-    const deps = harness.deps;
-    // Grant Flow credits so a buggy mid-turn fallback to writer_credits would succeed and debit.
-    await deps.creditLedger.grant({
-      userId,
-      source: "manual",
-      amountMillicredits: "1000000",
-      reason: "session",
-    });
-
-    deps.providerCredentials = {
-      readActiveRoute: async () =>
-        activeRoute === "api_key"
-          ? {
-              route: "api_key",
-              credential: { id: "cred-1", version: 1, status: "accepted" },
-            }
-          : { route: "flow" },
-      decryptApiKey: async (_u, _p, id) =>
-        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1, status: "accepted" } : null,
-      markStatusIfVersion: vi.fn(async () => true),
-    };
+    pauseRoute = () => setActiveRoute("flow");
 
     const seenAuthKeys: Array<string | undefined> = [];
     let step = 0;
@@ -456,36 +491,10 @@ describe("RunSession", () => {
   });
 
   it("continues on the new key (with zero Flow debits) when BYO key is replaced mid-turn, and fails with byo_unavailable when removed mid-turn", async () => {
-    const repos = createDrizzleRepositoriesForTest(db);
-    const { id: projectId, userId } = await seedThreadProject(db);
-    const journal = createDrizzleEventJournalReader(db);
-    const sink = createInMemoryEventSink();
-    const thread = await repos.threads.create({
-      aiWriteMode: "direct",
-      userId,
-      projectId,
-    });
-    const claudeGateway = createInertGateway("claude-opus-5-5");
-    claudeGateway.listModels = () => [
-      {
-        id: "claude-opus-5-5",
-        provider: "anthropic",
-        wire: "anthropic",
-        displayName: "Claude Opus",
-        tokenizer: "anthropic",
-        contextWindow: 200_000,
-        maxOutputTokens: 8_192,
-        reasoning: { efforts: [] },
-        inputModalities: ["text"],
-        promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
-      },
-    ];
-    let currentKey: { apiKey: string; version: number; status: "accepted" } | null = {
-      apiKey: "sk-ant-v1",
-      version: 1,
-      status: "accepted",
-    };
     let toolAction: "replace" | "remove" = "replace";
+    let updateKey:
+      | ((next: { apiKey: string; version: number; status: "accepted" } | null) => void)
+      | undefined;
     const toolRegistry = createToolRegistry();
     toolRegistry.register({
       source: "core",
@@ -499,42 +508,18 @@ describe("RunSession", () => {
       execution: {
         type: "server",
         handler: async () => {
-          currentKey =
+          updateKey?.(
             toolAction === "replace"
               ? { apiKey: "sk-ant-v2", version: 2, status: "accepted" }
-              : null;
+              : null,
+          );
           return { content: toolAction };
         },
       },
     });
-    const harness = createRuntimeHarness(db, {
-      repos,
-      gateway: claudeGateway,
-      toolRegistry,
-      eventSink: sink,
-      headSeq: (id) => journal.headSeq(id),
-      boundThreads: () => [thread.id],
-    });
-    const deps = harness.deps;
-    await deps.creditLedger.grant({
-      userId,
-      source: "manual",
-      amountMillicredits: "1000000",
-      reason: "session",
-    });
-
-    const markStatusIfVersion = vi.fn(async () => true);
-    deps.providerCredentials = {
-      readActiveRoute: async () =>
-        currentKey
-          ? {
-              route: "api_key",
-              credential: { id: "cred-1", version: currentKey.version, status: "accepted" },
-            }
-          : { route: "flow" },
-      decryptApiKey: async (_u, _p, id) => (id === "cred-1" ? currentKey : null),
-      markStatusIfVersion,
-    };
+    const { userId, thread, harness, deps, markStatusIfVersion, setCurrentKey } =
+      await setupByoSession({ toolRegistry, initialKey: "sk-ant-v1" });
+    updateKey = setCurrentKey;
 
     const seenAuthKeys: Array<string | undefined> = [];
     let step = 0;
@@ -606,70 +591,22 @@ describe("RunSession", () => {
   });
 
   it("keeps pinned BYO payer across automatic overflow compaction and retry after a mid-turn pause", async () => {
-    const repos = createDrizzleRepositoriesForTest(db);
-    const { id: projectId, userId } = await seedThreadProject(db);
-    const journal = createDrizzleEventJournalReader(db);
-    const sink = createInMemoryEventSink();
-    const thread = await repos.threads.create({
-      aiWriteMode: "direct",
-      userId,
-      projectId,
+    const { userId, thread, harness, deps, setActiveRoute } = await setupByoSession({
+      extraModels: [
+        {
+          id: "gpt-5.6-luna",
+          provider: "openai",
+          wire: "openai",
+          displayName: "GPT 5.6 Luna",
+          tokenizer: "o200k",
+          contextWindow: 128_000,
+          maxOutputTokens: 8_192,
+          reasoning: { efforts: [] },
+          inputModalities: ["text"],
+          promptCache: { kind: "automatic", shortTtlSeconds: 300, longTtlSeconds: 3600 },
+        },
+      ],
     });
-    const claudeGateway = createInertGateway("claude-opus-5-5");
-    claudeGateway.listModels = () => [
-      {
-        id: "claude-opus-5-5",
-        provider: "anthropic",
-        wire: "anthropic",
-        displayName: "Claude Opus",
-        tokenizer: "anthropic",
-        contextWindow: 200_000,
-        maxOutputTokens: 8_192,
-        reasoning: { efforts: [] },
-        inputModalities: ["text"],
-        promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
-      },
-      {
-        id: "gpt-5.6-luna",
-        provider: "openai",
-        wire: "openai",
-        displayName: "GPT 5.6 Luna",
-        tokenizer: "o200k",
-        contextWindow: 128_000,
-        maxOutputTokens: 8_192,
-        reasoning: { efforts: [] },
-        inputModalities: ["text"],
-        promptCache: { kind: "automatic", shortTtlSeconds: 300, longTtlSeconds: 3600 },
-      },
-    ];
-    const harness = createRuntimeHarness(db, {
-      repos,
-      gateway: claudeGateway,
-      eventSink: sink,
-      headSeq: (id) => journal.headSeq(id),
-      boundThreads: () => [thread.id],
-    });
-    const deps = harness.deps;
-    await deps.creditLedger.grant({
-      userId,
-      source: "manual",
-      amountMillicredits: "1000000",
-      reason: "session",
-    });
-
-    let activeRoute: "api_key" | "flow" = "api_key";
-    deps.providerCredentials = {
-      readActiveRoute: async () =>
-        activeRoute === "api_key"
-          ? {
-              route: "api_key",
-              credential: { id: "cred-1", version: 1, status: "accepted" },
-            }
-          : { route: "flow" },
-      decryptApiKey: async (_u, _p, id) =>
-        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1, status: "accepted" } : null,
-      markStatusIfVersion: vi.fn(async () => true),
-    };
 
     const summaryFundings: string[] = [];
     const realSummarizer = createConversationSummarizer({
@@ -738,7 +675,7 @@ describe("RunSession", () => {
       if (!overflowed) {
         overflowed = true;
         // Writer pauses their key while the initial BYO call is in flight.
-        activeRoute = "flow";
+        setActiveRoute("flow");
         yield {
           type: "error",
           code: "context_overflow",
@@ -779,59 +716,16 @@ describe("RunSession", () => {
   });
 
   it("inherits parent BYO payer on Anthropic subagent after parent pauses its key mid-turn", async () => {
-    const repos = createDrizzleRepositoriesForTest(db);
-    const { id: projectId, userId } = await seedThreadProject(db);
-    const journal = createDrizzleEventJournalReader(db);
-    const sink = createInMemoryEventSink();
-    const parent = await repos.threads.create({
-      aiWriteMode: "direct",
-      userId,
-      projectId,
-    });
-    const boundThreadIds = new Set<ThreadId>([parent.id]);
-    const claudeGateway = createInertGateway("claude-opus-5-5");
-    claudeGateway.listModels = () => [
-      {
-        id: "claude-opus-5-5",
-        provider: "anthropic",
-        wire: "anthropic",
-        displayName: "Claude Opus",
-        tokenizer: "anthropic",
-        contextWindow: 200_000,
-        maxOutputTokens: 8_192,
-        reasoning: { efforts: [] },
-        inputModalities: ["text"],
-        promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
-      },
-    ];
-    const harness = createRuntimeHarness(db, {
+    const {
       repos,
-      gateway: claudeGateway,
-      eventSink: sink,
-      headSeq: (id) => journal.headSeq(id),
-      boundThreads: () => [...boundThreadIds],
-    });
-    const deps = harness.deps;
-    await deps.creditLedger.grant({
+      projectId,
       userId,
-      source: "manual",
-      amountMillicredits: "1000000",
-      reason: "session",
-    });
-
-    let activeRoute: "api_key" | "flow" = "api_key";
-    deps.providerCredentials = {
-      readActiveRoute: async () =>
-        activeRoute === "api_key"
-          ? {
-              route: "api_key",
-              credential: { id: "cred-1", version: 1, status: "accepted" },
-            }
-          : { route: "flow" },
-      decryptApiKey: async (_u, _p, id) =>
-        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1, status: "accepted" } : null,
-      markStatusIfVersion: vi.fn(async () => true),
-    };
+      thread: parent,
+      boundThreadIds,
+      harness,
+      deps,
+      setActiveRoute,
+    } = await setupByoSession();
 
     const seenCalls: Array<{ who: "parent" | "child"; apiKey: string | undefined }> = [];
     let childTurnId: TurnId | undefined;
@@ -863,7 +757,7 @@ describe("RunSession", () => {
       });
       if (isParent) {
         // Writer pauses key while parent holds its lease, before the child is admitted.
-        activeRoute = "flow";
+        setActiveRoute("flow");
         const childRun = await harness.orchestrator.prepare({
           threadId: child.id,
           userText: "Child work",
