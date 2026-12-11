@@ -1,8 +1,14 @@
 import { linkTargetHref, parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { type ResolvedDocumentLink, sourcePathOf } from "@meridian/contracts/protocol";
+import {
+  classifyFiletype,
+  filetypeForExtension,
+  type ResolvedDocumentLink,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
+import { resolveDocumentLinks } from "@/client/api/document-links-api";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import {
   getLinkAnswerCache,
@@ -10,17 +16,19 @@ import {
   type InternalLinkNavigator,
   type InternalLinkResolver,
 } from "@/core/editor/links";
+import { serverLinkAnswer } from "@/features/links/project-link-resolver";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
-import { isUploadUri } from "../attachments";
 
 export type OpenComposerReference = (reference: { documentId: string; uri: string }) => void;
 
-function catalogSourcesReady(catalog: ReferenceBrowserCatalog): boolean {
-  if (catalog.isComplete?.() === false) return false;
-  const context = catalog.openContext();
-  if (!context || context.warmSources.length === 0) return false;
-  return context.warmSources.every((source) => catalog.port.status(source) === "ready");
+function needsFileSizeLookup(uri: string): boolean {
+  const leaf = uri.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1) ?? "";
+  const dot = leaf.lastIndexOf(".");
+  if (dot <= 0) return false;
+  const fileType = filetypeForExtension(leaf.slice(dot + 1));
+  if (!fileType) return false;
+  return classifyFiletype(fileType).kind === "binary" && fileType !== "image";
 }
 
 function resolvedDocument(documentId: string, uri: string, title: string): ResolvedDocumentLink {
@@ -36,37 +44,31 @@ function resolvedDocument(documentId: string, uri: string, title: string): Resol
   };
 }
 
-function createComposerLinkResolver(catalog: ReferenceBrowserCatalog | null): InternalLinkResolver {
+function createComposerLinkResolver(
+  catalog: ReferenceBrowserCatalog | null,
+  projectId: string | null,
+  chatId: string | null,
+): InternalLinkResolver {
   return {
     local(question) {
-      const href = linkTargetHref(question.target);
       const parsedRef = parseLinkRef(question.ref);
-      const resolved = resolveDocumentHref(href, null);
       if (parsedRef?.kind === "doc") {
         const row = catalog?.resolveReference({ kind: "file", id: parsedRef.documentId });
         if (row?.kind === "file") {
-          return {
-            kind: "answered",
-            answer: {
-              state: "document",
-              document: resolvedDocument(
-                parsedRef.documentId,
-                row.action.reference.uri,
-                row.action.reference.label,
-              ),
-            },
+          const answer = {
+            state: "document" as const,
+            document: resolvedDocument(
+              parsedRef.documentId,
+              row.action.reference.uri,
+              row.action.reference.label,
+            ),
           };
-        }
-        if (resolved && isUploadUri(resolved.uri)) {
-          if (catalog?.uploadsStatus?.() === "ready") {
-            return { kind: "answered", answer: { state: "gone", document: null } };
+          if (projectId && needsFileSizeLookup(row.action.reference.uri)) {
+            return { kind: "ask", provisional: answer };
           }
-          return { kind: "unasked" };
+          return { kind: "answered", answer };
         }
-        if (catalog && catalogSourcesReady(catalog)) {
-          return { kind: "answered", answer: { state: "gone", document: null } };
-        }
-        return { kind: "unasked" };
+        return projectId ? { kind: "ask", provisional: null } : { kind: "unasked" };
       }
       if (parsedRef?.kind === "folder") {
         const row = catalog?.resolveReference({ kind: "folder", id: parsedRef.folderId });
@@ -84,30 +86,40 @@ function createComposerLinkResolver(catalog: ReferenceBrowserCatalog | null): In
             },
           };
         }
-        if (catalog && catalogSourcesReady(catalog)) {
-          return { kind: "answered", answer: { state: "gone", document: null } };
-        }
-        return { kind: "unasked" };
+        return projectId ? { kind: "ask", provisional: null } : { kind: "unasked" };
       }
       return { kind: "unasked" };
     },
-    remote: async (questions) => questions.map(() => null),
+    async remote(questions) {
+      if (!projectId) return questions.map(() => null);
+      const response = await resolveDocumentLinks(projectId, {
+        ...(chatId ? { chatId } : {}),
+        baseUri: null,
+        links: questions.map(({ ref, target }) => ({ ref, href: linkTargetHref(target) })),
+      });
+      if (response.answers.length !== questions.length) {
+        throw new Error("link resolution answered out of shape");
+      }
+      return response.answers.map((answer) => (answer ? serverLinkAnswer(answer) : null));
+    },
   };
 }
 
 /**
  * Wires `LinkSurfaceExtension` in a composer to the live reference catalog,
- * document/folder navigation, and drag-out source.
+ * server link resolution, document/folder navigation, and drag-out source.
  */
 export function useComposerLinkRuntime({
   editor,
   catalog,
   projectId,
+  chatId = null,
   onOpenReference,
 }: {
   editor: Editor | null;
   catalog: ReferenceBrowserCatalog | null;
   projectId: string | null;
+  chatId?: string | null;
   onOpenReference: () => OpenComposerReference | undefined;
 }) {
   const openFolder = useOptionalOpenProjectFolder();
@@ -117,22 +129,21 @@ export function useComposerLinkRuntime({
     const resolution = getLinkAnswerCache(editor);
     if (!resolution) return;
     const effectiveProjectId = catalog?.projectId ?? projectId ?? null;
-    let unregister = resolution.registerResolver(createComposerLinkResolver(catalog), {
-      baseUri: null,
-      projectId: effectiveProjectId,
-    });
-    const unsubscribe = catalog?.port.subscribe(() => {
-      unregister();
-      unregister = resolution.registerResolver(createComposerLinkResolver(catalog), {
+    const register = () =>
+      resolution.registerResolver(createComposerLinkResolver(catalog, effectiveProjectId, chatId), {
         baseUri: null,
         projectId: effectiveProjectId,
       });
+    let unregister = register();
+    const unsubscribe = catalog?.port.subscribe(() => {
+      unregister();
+      unregister = register();
     });
     return () => {
       unsubscribe?.();
       unregister();
     };
-  }, [editor, catalog, projectId]);
+  }, [editor, catalog, projectId, chatId]);
 
   useEffect(() => {
     const surface = getLinkSurface(editor);

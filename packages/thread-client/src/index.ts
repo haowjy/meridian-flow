@@ -4,13 +4,7 @@ export * from "./commands";
 export { createBatchedFailureLog } from "./failure-log";
 export * from "./hand-back";
 export { buildMessageDoc } from "./message/build";
-export {
-  type ChatReferenceScope,
-  chatReferenceResolver,
-  composerDocFromHandedBack,
-  prependMessageDoc,
-  type ResolveReference,
-} from "./message/hand-back";
+export { composerDocFromHandedBack, prependMessageDoc } from "./message/hand-back";
 export {
   parseReferenceNodeAttrs,
   referenceNode,

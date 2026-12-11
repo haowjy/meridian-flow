@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
+import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import {
@@ -13,7 +13,6 @@ import {
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
   type ChatCards,
-  type ChatReferenceScope,
   chatCards,
   hiddenWriterTurns,
   isAwaitingExecution,
@@ -31,7 +30,6 @@ import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
-import { useLineage } from "@/client/query/useLineageTitle";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -322,45 +320,14 @@ export function ChatView({
   );
 
   const settings = useSettingsNavigation();
-  const lineage = useLineage(
-    projectId,
-    activeThread ? { rootThreadId: activeThread.rootThreadId } : null,
-  );
-  const stopScope = useMemo<ChatReferenceScope | null>(
-    () =>
-      activeThread && activeWork
-        ? {
-            projectId: projectId as ProjectId,
-            userId: accountId as UserId,
-            work: { id: activeWork.id, handle: activeWork.handle },
-            rootThreadId: activeThread.rootThreadId,
-            rootThreadRef: lineage?.rootThreadRef ?? null,
-            chatId: topChat.chatId,
-            chatRef: topChat.chatRef,
-          }
-        : null,
-    [
-      accountId,
-      activeThread,
-      activeWork,
-      lineage?.rootThreadRef,
-      projectId,
-      topChat.chatId,
-      topChat.chatRef,
-    ],
-  );
-  const handBack = useHandBack({ threadId, accountId, scope: stopScope });
+  const handBack = useHandBack({ threadId, accountId });
   const editStopped = useEditStopped({
     threadId,
     accountId,
     turns,
-    scope: stopScope,
     composer: composerRef,
   });
-  const subagentStopScope = useMemo(
-    () => ({ accountId, scope: stopScope }),
-    [accountId, stopScope],
-  );
+  const subagentStopScope = useMemo(() => ({ accountId }), [accountId]);
   const chatStop = useChatStop({ threadId, handBack });
   const queueControls = useQueueControls({ threadId, handBack });
   const sendNow = useSendNow(threadId);

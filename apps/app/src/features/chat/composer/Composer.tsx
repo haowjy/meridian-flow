@@ -249,6 +249,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     initialDraft: props.initialDraft,
     referenceCatalog,
     uploadProjectId: uploadScope?.projectId ?? null,
+    uploadChatId: uploadScope?.chatId ?? null,
     onOpenReference: props.onOpenReference ? openReference : undefined,
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),

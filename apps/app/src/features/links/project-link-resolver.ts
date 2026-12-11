@@ -126,7 +126,7 @@ export function createProjectLinkResolver(
         const settledOn = settlementOf(answer);
         if (ref?.kind === "ahead" && settledOn !== undefined && (!draftId || settledOn !== null))
           memo.learn(ref.aheadId, settledOn);
-        const resolved = serverAnswer(answer);
+        const resolved = serverLinkAnswer(answer);
         if (ref?.kind === "doc") {
           if (resolved?.state === "document" && resolved.document.documentId !== ref.documentId) {
             memo.learnSuccessor(ref.documentId, resolved.document.documentId);
@@ -139,7 +139,7 @@ export function createProjectLinkResolver(
   };
 }
 
-function serverAnswer(answer: DocumentLinkAnswer): LinkAnswer | null {
+export function serverLinkAnswer(answer: DocumentLinkAnswer): LinkAnswer | null {
   switch (answer.state) {
     case "document": {
       const { document } = answer;

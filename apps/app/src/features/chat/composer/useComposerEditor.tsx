@@ -199,6 +199,7 @@ type UseComposerEditorOptions = {
   initialDraft?: ComposerDraftSnapshot | null;
   referenceCatalog?: ReferenceBrowserCatalog | null;
   uploadProjectId?: string | null;
+  uploadChatId?: string | null;
   onOpenReference?: OpenComposerReference;
   onDraftChange?: (change: ComposerDraftChange) => void;
   onDocChange?: () => void;
@@ -221,6 +222,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const {
     referenceCatalog = null,
     uploadProjectId = null,
+    uploadChatId = null,
     ariaLabel,
     editorClassName,
     autoFocus,
@@ -353,6 +355,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     editor,
     catalog: referenceCatalog,
     projectId: uploadProjectId,
+    chatId: uploadChatId,
     onOpenReference: readOnOpenReference,
   });
   useLiveReferences(editor, referenceCatalog);
