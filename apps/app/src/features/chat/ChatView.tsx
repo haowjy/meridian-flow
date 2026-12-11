@@ -53,7 +53,7 @@ import {
 } from "@/client/stores";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useSettingsNavigation } from "@/features/account/settings-navigation";
+import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import {

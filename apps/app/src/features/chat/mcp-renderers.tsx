@@ -12,7 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { useMcpConnections, useRouteProjectId } from "@/client/query/useMcpConnections";
 import { Button } from "@/components/ui/button";
-import { useSettingsNavigation } from "@/features/account/settings-navigation";
+import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { useTryAgain } from "@/features/connections/ConnectionRow";
 import {
   actionLabel,
