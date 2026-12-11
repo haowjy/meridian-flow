@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { Thread } from "@meridian/contracts/protocol";
 import { isHandoffSeed, readHandoffSeed } from "@meridian/contracts/threads";
+import { visibleTurns } from "@meridian/thread-client/sync";
 import { FileImage, FileText, FileType, Paperclip } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
@@ -255,9 +256,10 @@ function ContinuesFrom({ source }: { source: ContinuedSource }) {
 
 function useContinuesFrom(chat: Thread | null): ContinuedSource | null {
   const inherited = useInheritedView(chat, null);
-  const turns = useThreadStore((state) =>
-    chat ? state.syncedByThread[chat.id]?.turns : undefined,
-  );
+  const turns = useThreadStore((state) => {
+    const cell = chat ? state.syncedByThread[chat.id] : undefined;
+    return cell ? visibleTurns(cell) : undefined;
+  });
   if (!chat?.originType) return null;
   if (chat.originType === "fork") {
     const view = inherited.view;

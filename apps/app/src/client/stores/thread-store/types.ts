@@ -22,7 +22,6 @@ export type ThreadStoreState = {
 };
 
 export type ThreadStoreActions = {
-  turns(id: string): Turn[] | undefined;
   findServerTurn(id: string, turnId: string): Turn | undefined;
   runState(id: string): RunStateView;
   syncPorts(threadId: string): Pick<ThreadSyncPorts, "state" | "observe">;
@@ -43,7 +42,7 @@ export type ThreadStoreActions = {
   ): void;
   removeOptimisticUserTurn(threadId: string, optimisticTurnId: string): void;
   invalidateThreadSnapshot(threadId: string): void;
-  patchTurnStatus(
+  patchOptimisticTurnStatus(
     threadId: string,
     turnId: string,
     status: TurnStatus,

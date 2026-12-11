@@ -13,6 +13,7 @@ import {
   removeTurns,
   type SyncedThread,
   syncedTurnStore,
+  visibleTurns,
 } from "./synced-thread";
 
 const IDLE = {
@@ -96,7 +97,7 @@ it("drops an optimistic row whose admission answer names a message another tab h
   let synced = appendLocalUserTurn(EMPTY_SYNCED_THREAD, localRow);
   synced = removeTurns(synced, ["turn-server-1"], "7000");
   synced = acknowledgeAdmission(synced, localRow.id, "turn-server-1", "6001", when);
-  expect(synced.turns).toEqual([]);
+  expect(visibleTurns(synced)).toEqual([]);
   const stale = applyRead(synced, {
     turns: [{ id: "turn-server-1", role: "user", blocks: [] } as never],
     asks: [],
@@ -104,7 +105,7 @@ it("drops an optimistic row whose admission answer names a message another tab h
     runningTurnId: null,
     runState: IDLE,
   });
-  expect(stale?.turns).toEqual([]);
+  expect(stale ? visibleTurns(stale) : undefined).toEqual([]);
 
   let waiting = appendLocalUserTurn(EMPTY_SYNCED_THREAD, localRow);
   waiting = removeTurns(waiting, ["turn-server-2"], "7000");
@@ -115,9 +116,9 @@ it("drops an optimistic row whose admission answer names a message another tab h
     runningTurnId: null,
     runState: IDLE,
   }) as SyncedThread;
-  expect(waiting.turns.map((turn) => turn.id)).toEqual([localRow.id]);
+  expect(visibleTurns(waiting).map((turn) => turn.id)).toEqual([localRow.id]);
   waiting = acknowledgeAdmission(waiting, localRow.id, "turn-server-2", "6001", when);
-  expect(waiting.turns).toEqual([]);
+  expect(visibleTurns(waiting)).toEqual([]);
 });
 
 function serverTurn(id: string, role: "user" | "assistant", prevTurnId: string | null): Turn {
@@ -150,7 +151,7 @@ describe("optimistic edit projection", () => {
     }) as SyncedThread;
 
     synced = appendLocalEditTurn(synced, "u2", opt);
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
 
     synced = applyRead(synced, {
       turns: [u1, a1, u2, a2, u3, a3],
@@ -159,10 +160,17 @@ describe("optimistic edit projection", () => {
       runningTurnId: null,
       runState: IDLE,
     }) as SyncedThread;
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
 
     synced = removeLocalUserTurn(synced, "turn_local_opt1");
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["u1", "a1", "u2", "a2", "u3", "a3"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+      "a2",
+      "u3",
+      "a3",
+    ]);
   });
 
   it("yields cleanly when an intervening snapshot switches to another branch", () => {
@@ -190,7 +198,7 @@ describe("optimistic edit projection", () => {
       runningTurnId: null,
       runState: IDLE,
     }) as SyncedThread;
-    expect(synced.turns.map((turn) => turn.id)).toEqual([
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual([
       "u1",
       "a1",
       "u2_v2",
@@ -199,7 +207,7 @@ describe("optimistic edit projection", () => {
     ]);
 
     synced = removeLocalUserTurn(synced, "turn_local_opt1");
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["u1", "a1", "u2_v2", "a2_v2"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "u2_v2", "a2_v2"]);
   });
 
   it("preserves an outer optimistic edit when a nested earlier optimistic edit is removed", () => {
@@ -219,7 +227,7 @@ describe("optimistic edit projection", () => {
     }) as SyncedThread;
     synced = appendLocalEditTurn(synced, "u2", opt1);
     synced = appendLocalEditTurn(synced, "u1", opt2);
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["turn_local_opt2"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["turn_local_opt2"]);
 
     synced = applyRead(synced, {
       turns: [u1, a1, u2, a2],
@@ -228,9 +236,9 @@ describe("optimistic edit projection", () => {
       runningTurnId: null,
       runState: IDLE,
     }) as SyncedThread;
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["turn_local_opt2"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["turn_local_opt2"]);
 
     synced = removeLocalUserTurn(synced, "turn_local_opt2");
-    expect(synced.turns.map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
   });
 });

@@ -349,7 +349,7 @@ export class ChatSubmissionOwner {
         } else {
           row.failed = false;
         }
-        actions.patchTurnStatus(threadId, row.turnId, status);
+        actions.patchOptimisticTurnStatus(threadId, row.turnId, status);
         this.rebuild();
       },
       delivery: (state) => {
@@ -546,7 +546,7 @@ export class ChatSubmissionOwner {
       const moving = this.transferDestination(entry).hasReceived(entry.recordId);
       const failure = moving || (!pending && (row.status === "error" || row.failed || entry.state));
       const delivery = failure ? undefined : this.model.delivery;
-      actions.patchTurnStatus(
+      actions.patchOptimisticTurnStatus(
         threadId,
         row.turnId,
         failure || delivery === "unavailable" ? "error" : "pending",

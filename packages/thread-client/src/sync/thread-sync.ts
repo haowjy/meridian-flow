@@ -27,7 +27,6 @@ import {
   type TurnStore,
 } from "../turns/reduce-turn-event";
 import { viewAssistantTurn } from "../view/assistant-view";
-import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 import { type ScheduleFlush, StreamDeltaCoalescer } from "./stream-delta-coalescer";
 import {
   acceptDurableBlockSeq,
@@ -108,7 +107,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     now,
     onTurnEnsured: (_id, turnId) => observe({ kind: "turn", turnId, status: "streaming" }),
     onStatusPatched(_id, turnId, status, before) {
-      if (before.role === "user" && isOptimisticTurnId(turnId)) return;
       if (
         before.role === "assistant" &&
         !isTerminalTurnStatus(before.status) &&

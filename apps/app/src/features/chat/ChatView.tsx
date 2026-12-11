@@ -29,6 +29,7 @@ import {
   viewTranscript,
   waitingWriterMessages,
 } from "@meridian/thread-client";
+import { visibleTurns } from "@meridian/thread-client/sync";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { announce } from "@/client/announcements";
@@ -187,9 +188,10 @@ export function ChatView({
   const pendingCreation = useIsThreadPendingCreation(threadId);
   const derivation = useDerivationStatus(threadId);
   const inherited = useInheritedView(activeThread, derivation?.inherited ?? null);
-  const storedTurns = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS,
-  );
+  const storedTurns = useThreadStore((state) => {
+    const cell = state.syncedByThread[threadId];
+    return cell ? visibleTurns(cell) : EMPTY_TURNS;
+  });
   const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);

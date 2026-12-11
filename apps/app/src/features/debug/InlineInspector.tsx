@@ -1,6 +1,6 @@
 import type { ModelRequestDebugListResponse } from "@meridian/contracts/protocol";
 import type { Block, Turn, TurnContextPreview } from "@meridian/contracts/threads";
-import type { SyncedThread } from "@meridian/thread-client/sync";
+import { type SyncedThread, visibleTurns } from "@meridian/thread-client/sync";
 import { useEffect, useRef, useState } from "react";
 import { isMeridianApiError } from "@/client/api/http-client";
 import {
@@ -43,8 +43,8 @@ const PANEL_MAX_H = 320;
 const MARGIN = 12;
 
 function findTurn(synced: Record<string, SyncedThread>, turnId: string): Turn | null {
-  for (const { turns } of Object.values(synced)) {
-    const hit = turns.find((t) => t.id === turnId);
+  for (const thread of Object.values(synced)) {
+    const hit = visibleTurns(thread).find((t) => t.id === turnId);
     if (hit) return hit;
   }
   return null;
@@ -54,8 +54,8 @@ function findBlock(
   synced: Record<string, SyncedThread>,
   blockId: string,
 ): { block: Block; turn: Turn } | null {
-  for (const { turns } of Object.values(synced)) {
-    for (const turn of turns) {
+  for (const thread of Object.values(synced)) {
+    for (const turn of visibleTurns(thread)) {
       const block = turn.blocks?.find((b) => b.id === blockId);
       if (block) return { block, turn };
     }

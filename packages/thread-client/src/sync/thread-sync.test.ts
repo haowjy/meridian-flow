@@ -7,7 +7,7 @@ import {
 import type { RunState } from "@meridian/contracts/threads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ThreadTransport, ThreadTransportHandlers } from "../socket/thread-transport";
-import { EMPTY_SYNCED_THREAD, type SyncedThread } from "./synced-thread";
+import { EMPTY_SYNCED_THREAD, type SyncedThread, visibleTurns } from "./synced-thread";
 import { createThreadSync, type SyncObservation } from "./thread-sync";
 
 const THREAD = "thread-1";
@@ -61,7 +61,7 @@ function harness(initial: SyncedThread = EMPTY_SYNCED_THREAD, { join = true } = 
     requests,
     subscriptions,
     synced: () => synced,
-    turn: (id: string) => synced.turns.find((turn) => turn.id === id),
+    turn: (id: string) => visibleTurns(synced).find((turn) => turn.id === id),
     checks: () =>
       observations.filter(
         (observation): observation is Extract<SyncObservation, { kind: "check" }> =>
@@ -154,10 +154,10 @@ describe.each([EventType.RUN_FINISHED, EventType.RUN_ERROR])(
       h.emit({ type: terminal, threadId: THREAD, runId: "turn-1" }, "3000");
       await vi.advanceTimersByTimeAsync(260);
       expect(h.subscriptions.filter((entry) => entry.active)).toHaveLength(1);
-      const before = h.synced().turns[0];
+      const before = visibleTurns(h.synced())[0];
       expect(before?.blocks[0]?.id).toBe("card-1");
       h.emit(card("completed"), "4000");
-      const after = h.synced().turns[0];
+      const after = visibleTurns(h.synced())[0];
       expect(after?.blocks[0]?.content).toMatchObject({
         props: { status: "completed", toolCallId: "call-1", execution: "child-turn" },
       });
@@ -398,7 +398,6 @@ describe("the end-of-turn check", () => {
       {
         ...EMPTY_SYNCED_THREAD,
         serverTurns: [keptTurn],
-        turns: [keptTurn],
       },
       { join: false },
     );

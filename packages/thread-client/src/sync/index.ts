@@ -13,10 +13,10 @@ export {
   applyRead,
   EMPTY_SYNCED_THREAD,
   findServerTurn,
-  findTurn,
   markForgotten,
   missing,
   type OptimisticTurnEntry,
+  patchOptimisticTurnStatus,
   patchTurnStatus,
   projectVisibleTurns,
   pruneStreamingTail,
@@ -30,6 +30,7 @@ export {
   type SyncedTurnStoreOptions,
   syncedTurnStore,
   updateAsks,
+  visibleTurns,
 } from "./synced-thread";
 export {
   createThreadSync,
