@@ -23,6 +23,7 @@ export type ThreadStoreState = {
 
 export type ThreadStoreActions = {
   turns(id: string): Turn[] | undefined;
+  findServerTurn(id: string, turnId: string): Turn | undefined;
   runState(id: string): RunStateView;
   syncPorts(threadId: string): Pick<ThreadSyncPorts, "state" | "observe">;
   setStreamingThreadId(id: string | null, projectId?: string | null): void;

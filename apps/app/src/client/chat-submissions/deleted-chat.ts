@@ -9,6 +9,7 @@ import {
   type ComposerDraftScope,
   type ComposerSessionDraft,
   composerSessionDraft,
+  type StoredEditSession,
   storedChatDraftIds,
 } from "./composer-drafts";
 import {
@@ -41,9 +42,10 @@ type OwnMove = {
   projectId: string;
   before: ComposerDraftSnapshot | null;
   after: ComposerDraftSnapshot | null;
-  snapshots: ComposerDraftSnapshot[];
+  journalSnapshots: ComposerDraftSnapshot[];
   unmade: ChatSubmission[];
-  box: ComposerDraftSnapshot | null;
+  normal: ComposerDraftSnapshot | null;
+  edit: StoredEditSession | null;
 };
 const ownMoves = new Map<string, OwnMove>();
 export function restoreOwnDeletedChatWords(
@@ -58,8 +60,14 @@ export function restoreOwnDeletedChatWords(
   ownMoves.delete(key);
   const target = () => draft(accountId, { kind: "new-chat", id: move.projectId });
   const source = draft(accountId, { kind: "chat", id: threadId });
+  const restoreSlots = (normalSnapshots: ComposerDraftSnapshot[]): boolean => {
+    const normalBack = normalSnapshots.length === 0 || source.prependSnapshots(normalSnapshots);
+    const editBack = !move.edit?.draft || source.startEdit(move.edit.target, move.edit.draft);
+    return normalBack && editBack;
+  };
   if (!move.unmade.length) {
-    if (target().holds(move.after) && source.prependSnapshots(move.snapshots))
+    const normalSnapshots = [...move.journalSnapshots, ...(move.normal ? [move.normal] : [])];
+    if (target().holds(move.after) && restoreSlots(normalSnapshots))
       target().withdraw(threadId, move.before);
     return Promise.resolve();
   }
@@ -67,7 +75,7 @@ export function restoreOwnDeletedChatWords(
   return rerecord(move.unmade).then((back) => {
     if (!back) return;
     const into = target();
-    const boxBack = move.box === null || source.prependSnapshots([move.box]);
+    const boxBack = restoreSlots(move.normal ? [move.normal] : []);
     if (boxBack && into.holds(move.after)) into.withdraw(threadId, move.before, returned);
     else into.keepCopy(threadId, returned, boxBack);
   });
@@ -134,15 +142,16 @@ export async function cleanDeletedChat(
     const records = snapshot.filter((entry) => entry.threadId === threadId);
     const project = projectId ?? source.project ?? records.find((e) => e.projectId)?.projectId;
     const unsent = records.filter((entry) => !entry.control).sort(compareSubmissions);
-    const snapshots = unsent.map(
+    const journalSnapshots = unsent.map(
       (entry) => entry.draft ?? snapshotComposerDraft(plainComposerDoc(entry.text)),
     );
     const receipts = unsent.map((entry) => entry.recordId);
-    const box =
+    const normal =
       source.initialDraft && composerDocHasContent(source.initialDraft.doc)
         ? source.initialDraft
         : null;
-    if (box) snapshots.push(box);
+    const edit = source.editSnapshot;
+    const snapshots = [...journalSnapshots, ...source.unsentSnapshots()];
     let moved = false;
     if (snapshots.length) {
       if (!project) return false;
@@ -160,9 +169,10 @@ export async function cleanDeletedChat(
           projectId: project,
           before,
           after: target.initialDraft,
-          snapshots,
+          journalSnapshots,
           unmade: records.some((entry) => entry.creation) ? records : [],
-          box,
+          normal,
+          edit,
         });
     }
     source.handoff();

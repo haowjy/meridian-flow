@@ -316,6 +316,7 @@ export function ChatView({
     threadId,
     accountId,
     turns,
+    historySettled,
     scope: stopScope,
     composer: composerRef,
   });
@@ -340,7 +341,6 @@ export function ChatView({
       },
     },
     receiveEditHandBack,
-    messageEdit.resumeEditMessage,
   );
   const answeredControls = useMemo(() => answeredControlIds(turns), [turns]);
   const switches = useSwitchView({
@@ -784,7 +784,6 @@ export function ChatView({
         target?.kind === "message" ? { editOfTurnId: target.turnId } : undefined,
       );
       if (recorded) {
-        if (target?.kind === "message") messageEdit.finishEdit(envelope.acceptedRevision);
         requestTailFollow();
       }
       return recorded;

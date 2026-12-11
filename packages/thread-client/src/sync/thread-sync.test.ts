@@ -393,10 +393,12 @@ describe("the end-of-turn check", () => {
       ["turn-e", true],
     ]);
 
+    const keptTurn = reply("turn-f", "streaming", "Part");
     const kept = harness(
       {
         ...EMPTY_SYNCED_THREAD,
-        turns: [reply("turn-f", "streaming", "Part")],
+        serverTurns: [keptTurn],
+        turns: [keptTurn],
       },
       { join: false },
     );

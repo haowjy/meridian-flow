@@ -37,7 +37,6 @@ export function useChatSubmissions(
   dissolveChat: () => void,
   deletion?: { visible: boolean; leave(moved: boolean): void },
   onHandedBack?: (requestId: string, handedBack: HandBackResult["handedBack"]) => void,
-  onRestoreEdit?: (editOfTurnId: string) => void,
 ) {
   const queryClient = useQueryClient();
   const failureLog = useFailureLog();
@@ -51,7 +50,6 @@ export function useChatSubmissions(
     dissolveChat,
     deletion,
     onHandedBack,
-    onRestoreEdit,
   });
   useLayoutEffect(() => {
     latest.current = {
@@ -60,9 +58,8 @@ export function useChatSubmissions(
       dissolveChat,
       deletion,
       onHandedBack,
-      onRestoreEdit,
     };
-  }, [actions, deletion, dissolveChat, focusComposer, onHandedBack, onRestoreEdit]);
+  }, [actions, deletion, dissolveChat, focusComposer, onHandedBack]);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -88,7 +85,6 @@ export function useChatSubmissions(
       focusComposer: () => latest.current.focusComposer(),
       dissolveChat: () => latest.current.dissolveChat(),
       onHandedBack: (requestId, handedBack) => latest.current.onHandedBack?.(requestId, handedBack),
-      onRestoreEdit: (editOfTurnId) => latest.current.onRestoreEdit?.(editOfTurnId),
     });
     const unregisterDeletion = registerDeletedChatSurface(accountId, threadId, {
       visible: () => latest.current.deletion?.visible ?? false,

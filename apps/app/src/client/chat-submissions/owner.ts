@@ -8,6 +8,7 @@ import {
   nextOccurrence,
   type Occurrence,
   occurrenceKey,
+  projectWriterText,
 } from "@meridian/thread-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
@@ -29,7 +30,7 @@ import type { ThreadStoreActions } from "@/client/stores";
 import { whenDerived } from "@/features/chat/derivation/derive-conversation";
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import type { ComposerSubmitEnvelope } from "./composer-document";
-import { type ComposerDraftScope, composerSessionDraft } from "./composer-drafts";
+import { type ComposerDraftScope, composerSessionDraft, oneLinePreview } from "./composer-drafts";
 import { cleanDeletedChat } from "./deleted-chat";
 import { ChatSubmissionDriver } from "./driver";
 import {
@@ -120,7 +121,10 @@ export function recordAndProjectSubmission(
   scope: ComposerDraftScope,
 ): boolean {
   if (!recordChatSubmission(accountId, entry)) return false;
-  if (entry.draft) composerSessionDraft(accountId, scope).handoffSubmitted(entry.draft);
+  if (entry.draft)
+    composerSessionDraft(accountId, scope).handoffSubmitted(entry.draft, {
+      isEdit: Boolean(entry.editOfTurnId),
+    });
   try {
     if (entry.creation && entry.projectId)
       actions.ensureThread(
@@ -175,7 +179,6 @@ type OwnerOptions = {
   focusComposer(): void;
   dissolveChat(): void;
   onHandedBack?(requestId: string, handedBack: HandBackResult["handedBack"]): void;
-  onRestoreEdit?(editOfTurnId: string): void;
 };
 
 export class ChatSubmissionOwner {
@@ -363,17 +366,37 @@ export class ChatSubmissionOwner {
       transferReceived: (entry) => this.transferDestination(entry).hasReceived(entry.recordId),
       handedBack: (submissionId, handedBack) => options.onHandedBack?.(submissionId, handedBack),
       transferForEdit: (entry, cohort) => {
+        if (entry.editOfTurnId) {
+          if (!entry.draft) return false;
+          const target = this.transferDestination(entry);
+          const targetTurn = actions.findServerTurn(threadId, entry.editOfTurnId);
+          const recovered =
+            targetTurn?.role === "user"
+              ? target.recoverEdit(
+                  {
+                    kind: "message",
+                    turnId: targetTurn.id,
+                    preview: oneLinePreview(projectWriterText(targetTurn).text),
+                  },
+                  entry.draft,
+                  entry.recordId,
+                )
+              : target.prependSnapshots([entry.draft], [entry.recordId]);
+          if (!recovered) return false;
+          for (const record of cohort) {
+            const row = rows.get(key(accountId, record.recordId));
+            this.log(row?.failure, "dismissed", row?.turnId);
+            this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
+          }
+          return true;
+        }
         const messages = cohort.filter((record) => !record.control);
         const snapshots = messages.flatMap((record) => (record.draft ? [record.draft] : []));
         if (snapshots.length !== messages.length) return false;
         const source = composerSessionDraft(accountId, { kind: "chat", id: threadId });
         const target = this.transferDestination(entry);
-        if (
-          entry.creation &&
-          source.initialDraft &&
-          !cohort.some((record) => target.hasReceived(record.recordId))
-        )
-          snapshots.push(source.initialDraft);
+        if (entry.creation && !cohort.some((record) => target.hasReceived(record.recordId)))
+          snapshots.push(...source.unsentSnapshots());
         const recordIds = messages.map((record) => record.recordId);
         if (
           !(entry.creation
@@ -397,7 +420,6 @@ export class ChatSubmissionOwner {
           removeChatRow(queryClient, projectId, threadId);
           options.dissolveChat();
         } else {
-          if (entry.editOfTurnId) options.onRestoreEdit?.(entry.editOfTurnId);
           requestAnimationFrame(() => {
             if (current()) options.focusComposer();
           });
@@ -686,7 +708,8 @@ export class ChatSubmissionOwner {
       if (!records || records.some((entry) => entry.threadId === threadId)) return;
       const source = composerSessionDraft(accountId, { kind: "chat", id: threadId });
       const target = composerSessionDraft(accountId, { kind: "new-chat", id: projectId });
-      if (source.initialDraft && !target.recoverCreation(threadId, [source.initialDraft])) return;
+      const unsent = source.unsentSnapshots();
+      if (unsent.length && !target.recoverCreation(threadId, unsent)) return;
       source.handoff();
       this.destination = "editing";
       this.rebuild();

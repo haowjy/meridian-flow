@@ -75,6 +75,7 @@ function liveThreadListPatchForTurnStatus(status: TurnStatus) {
 function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
   return {
     turns: state.turns,
+    findServerTurn: state.findServerTurn,
     runState: state.runState,
     syncPorts: state.syncPorts,
     setStreamingThreadId: state.setStreamingThreadId,
@@ -159,6 +160,11 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
             return readCell(id)?.turns;
           },
 
+          findServerTurn(id: string, turnId: string) {
+            const cell = readCell(id);
+            return cell ? sync.findServerTurn(cell, turnId) : undefined;
+          },
+
           runState(id: string) {
             return cellOf(id).runState.view;
           },
@@ -182,7 +188,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           ensureOptimisticUserTurn(threadId, recordId, blocks, editOfTurnId) {
             const id = `${OPTIMISTIC_TURN_ID_PREFIX}${recordId}`;
             const synced = cellOf(threadId);
-            const existing = synced.turns.find((turn) => turn.id === id);
+            const existing = sync.findTurn(synced, id);
             if (existing) return existing;
             const turn = buildOptimisticUserTurn({
               id,
@@ -239,7 +245,8 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           },
 
           patchTurnStatus(threadId, turnId, status, patch) {
-            const before = readCell(threadId)?.turns.find((turn) => turn.id === turnId);
+            const cell = readCell(threadId);
+            const before = cell ? sync.findTurn(cell, turnId) : undefined;
             if (!before) return;
             update(threadId, (synced) => sync.patchTurnStatus(synced, turnId, status, patch));
             if (before.role === "user" && isOptimisticTurnId(turnId)) return;

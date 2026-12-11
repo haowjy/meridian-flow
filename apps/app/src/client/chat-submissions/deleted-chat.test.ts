@@ -3,7 +3,11 @@ import { expect, it, vi } from "vitest";
 import { MeridianApiError } from "@/client/api/meridian-error";
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import { MemorySubmissionLock } from "./adapters/memory-lock";
-import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
+import {
+  plainComposerDoc,
+  serializeComposerDraft,
+  snapshotComposerDraft,
+} from "./composer-document";
 import { ComposerSessionDraft } from "./composer-drafts";
 import {
   cleanDeletedChat,
@@ -424,4 +428,45 @@ it("Undo of an own delete moves the words back, unless New chat was typed in sin
   const kept = g.target.initialDraft;
   await cleanDeletedChat("owner", "chat", "project", "own-delete", g.ports);
   expect(g.target.initialDraft).toEqual(kept);
+});
+
+it("rescues both normal and edit drafts on chat deletion and restores them separately on Undo", async () => {
+  const f = fixture();
+  f.source.startEdit(
+    { kind: "message", turnId: "u2", preview: "Original u2" },
+    snapshotComposerDraft(plainComposerDoc("Unsent edit")),
+  );
+
+  await cleanDeletedChat(
+    "owner",
+    "chat",
+    "project",
+    "own-delete",
+    f.ports,
+    false,
+    undefined,
+    "Arc 2",
+  );
+
+  expect(serializeComposerDraft(f.target.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Make the elder colder\n\nAnd quieter\n\nUnsent edit\n\nExisting writing",
+  );
+  expect(f.source.initialDraft).toBeNull();
+  expect(f.source.editTarget).toBeNull();
+
+  await restoreOwnDeletedChatWords("owner", "chat", async () => true, f.ports.draft);
+  expect(serializeComposerDraft(f.target.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Existing writing",
+  );
+  expect(serializeComposerDraft(f.source.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Make the elder colder\n\nAnd quieter",
+  );
+  expect(f.source.editTarget).toEqual({
+    kind: "message",
+    turnId: "u2",
+    preview: "Original u2",
+  });
+  expect(serializeComposerDraft(f.source.editorDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Unsent edit",
+  );
 });

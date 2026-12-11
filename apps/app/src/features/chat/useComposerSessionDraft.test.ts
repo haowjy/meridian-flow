@@ -23,10 +23,11 @@ function storage() {
     },
   };
 }
-function change(text: string) {
+function change(text: string, revision?: number) {
+  const { draft } = serializeComposerDraft(plainComposerDoc(text));
   return {
     hasContent: text.trim().length > 0,
-    snapshot: serializeComposerDraft(plainComposerDoc(text)).draft,
+    snapshot: revision === undefined ? draft : { ...draft, revision },
   };
 }
 afterEach(() => vi.useRealTimers());
@@ -165,4 +166,118 @@ it("hands the latest words between pane mounts before a debounced write or effec
     await act(() => root.unmount());
     actGlobal.IS_REACT_ACT_ENVIRONMENT = previous;
   }
+});
+
+function draftText(
+  snapshot: { doc: Parameters<typeof serializeComposerDraft>[0] } | null,
+): string | null {
+  return snapshot ? serializeComposerDraft(snapshot.doc).text : null;
+}
+
+describe("edit session draft isolation and recovery", () => {
+  it("keeps normal unsent text separate across Edit, Send, rejected-edit recovery, Cancel, and hand-back", () => {
+    const scope = { kind: "chat" as const, id: "edit-isolation" };
+    const draft = new ComposerSessionDraft(account, scope);
+    const target = { kind: "message" as const, turnId: "u2", preview: "Original u2" };
+
+    // 1. Writer types normal unsent text.
+    draft.updateDraft(change("Normal draft", 1));
+    draft.flush();
+    expect(draftText(draft.initialDraft)).toBe("Normal draft");
+
+    // 2. Enter Edit mode on u2 and edit to "Edited v2".
+    expect(draft.startEdit(target, change("Original u2", 0).snapshot)).toBe(true);
+    expect(draft.editTarget).toEqual(target);
+    const editRev = draft.editorDraft?.revision ?? 0;
+    draft.updateDraft(change("Edited v2", editRev + 1));
+    draft.flush();
+    expect(draftText(draft.initialDraft)).toBe("Normal draft");
+    expect(draftText(draft.editorDraft)).toBe("Edited v2");
+
+    // 3. Submit edit -> exits Edit mode, normal draft untouched.
+    const submittedEdit = draft.editorDraft;
+    if (!submittedEdit) throw new Error("Expected edit draft");
+    draft.handoffSubmitted(submittedEdit, { isEdit: true });
+    expect(draft.editTarget).toBeNull();
+    expect(draftText(draft.initialDraft)).toBe("Normal draft");
+    expect(draftText(draft.editorDraft)).toBe("Normal draft");
+
+    // 4. Edit is rejected; clicking Edit on failed card calls recoverEdit -> only edit draft loads.
+    expect(draft.recoverEdit(target, submittedEdit, "rec-edit-1")).toBe(true);
+    expect(draft.editTarget).toEqual(target);
+    expect(draftText(draft.editorDraft)).toBe("Edited v2");
+    expect(draftText(draft.initialDraft)).toBe("Normal draft");
+
+    // 5. Hand-back arriving while in Edit mode lands in normal draft without disturbing edit draft.
+    const seqBeforeHandBack = draft.externalChange().seq;
+    expect(draft.receiveHandBack("hb-1", plainComposerDoc("Handed back") as never)).toBe(true);
+    expect(draft.externalChange().seq).toBe(seqBeforeHandBack);
+    expect(draftText(draft.editorDraft)).toBe("Edited v2");
+    expect(draftText(draft.initialDraft)).toBe("Handed back\n\nNormal draft");
+
+    // 6. Cancel restores the normal draft verbatim; sending recovered edit sends only edit text.
+    expect(draft.exitEdit()).toBe(true);
+    expect(draft.editTarget).toBeNull();
+    expect(draftText(draft.editorDraft)).toBe("Handed back\n\nNormal draft");
+
+    // Re-enter recovered edit (new record) and Send -> normal draft stays intact.
+    expect(draft.recoverEdit(target, submittedEdit, "rec-edit-2")).toBe(true);
+    const resendSnap = draft.editorDraft;
+    if (!resendSnap) throw new Error("Expected recovered edit draft");
+    expect(draftText(resendSnap)).toBe("Edited v2");
+    draft.handoffSubmitted(resendSnap, { isEdit: true });
+    expect(draft.editTarget).toBeNull();
+    expect(draftText(draft.initialDraft)).toBe("Handed back\n\nNormal draft");
+  });
+
+  it("clears a restored normal draft from sessionStorage when sent immediately after Cancel", () => {
+    const scope = { kind: "chat" as const, id: "cancel-then-send" };
+    const draft = new ComposerSessionDraft(account, scope);
+    draft.updateDraft(change("Normal draft", 1));
+    draft.flush();
+
+    draft.startEdit(
+      { kind: "message", turnId: "u2", preview: "Original u2" },
+      change("Original u2", 0).snapshot,
+    );
+    draft.exitEdit();
+
+    // Immediately submit the restored normal draft without further typing.
+    const restored = draft.editorDraft;
+    if (!restored) throw new Error("Expected restored normal draft");
+    expect(draftText(restored)).toBe("Normal draft");
+    draft.handoffSubmitted(restored);
+    expect(draft.initialDraft).toBeNull();
+
+    // Reloading from sessionStorage does not resurrect the sent normal draft.
+    const reloaded = new ComposerSessionDraft(account, scope);
+    expect(reloaded.initialDraft).toBeNull();
+    expect(reloaded.editTarget).toBeNull();
+  });
+
+  it("survives reload between recoverEdit and journal retirement without duplicating or losing either draft", () => {
+    const scope = { kind: "chat" as const, id: "crash-recover-edit" };
+    const draft = new ComposerSessionDraft(account, scope);
+    const target = { kind: "message" as const, turnId: "u2", preview: "Original u2" };
+
+    draft.updateDraft(change("Normal draft", 1));
+    draft.flush();
+    expect(draft.recoverEdit(target, change("Rejected edit", 3).snapshot, "rec-crash-1")).toBe(
+      true,
+    );
+
+    // Simulate tab reload before journal entry is retired.
+    const reloaded = new ComposerSessionDraft(account, scope);
+    expect(reloaded.hasReceived("rec-crash-1")).toBe(true);
+    expect(reloaded.editTarget).toEqual(target);
+    expect(draftText(reloaded.editorDraft)).toBe("Rejected edit");
+    expect(draftText(reloaded.initialDraft)).toBe("Normal draft");
+
+    // Idempotent retry of recoverEdit does not duplicate or alter either slot.
+    expect(reloaded.recoverEdit(target, change("Rejected edit", 3).snapshot, "rec-crash-1")).toBe(
+      true,
+    );
+    expect(draftText(reloaded.editorDraft)).toBe("Rejected edit");
+    expect(draftText(reloaded.initialDraft)).toBe("Normal draft");
+  });
 });

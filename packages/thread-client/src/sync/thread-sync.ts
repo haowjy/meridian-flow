@@ -123,7 +123,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       requestSnapshot("fresh");
     },
   });
-  const turnOf = (turnId: string) => state.get().turns.find((turn) => turn.id === turnId);
+  const turnOf = (turnId: string) => state.get().serverTurns.find((turn) => turn.id === turnId);
   const tracked = (turnId: string, write: () => void) => {
     const before = turnOf(turnId);
     write();
@@ -287,7 +287,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     );
 
   const markHeldTurnsRewritten = () => {
-    for (const turn of state.get().turns) {
+    for (const turn of state.get().serverTurns) {
       if (turn.role !== "assistant" || endedOnce.has(turn.id) || written.has(turn.id)) continue;
       if (rewritten.has(turn.id)) continue;
       if (isTerminalTurnStatus(turn.status) || ownText(turn) !== "") rewritten.add(turn.id);
@@ -295,7 +295,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   };
 
   const checkRead = (read: ThreadSnapshotResponse): SyncObservation[] => {
-    const held = new Map(state.get().turns.map((turn) => [turn.id, turn]));
+    const held = new Map(state.get().serverTurns.map((turn) => [turn.id, turn]));
     const incoming = new Map(read.turns.map((turn) => [turn.id, turn]));
     const checks: SyncObservation[] = [];
     for (const turnId of [...unchecked]) {

@@ -1,7 +1,6 @@
 import type { Block, Turn } from "@meridian/contracts/protocol";
 import { compareSeq } from "@meridian/contracts/protocol";
 import type { AiWriteMode } from "@meridian/contracts/works";
-import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 import { sameBlock } from "./same-turn";
 import { baseTurnFields } from "./state-helpers";
 
@@ -264,23 +263,15 @@ export function markForgottenIn(
 }
 
 export function trimTurnsAfterParent(turns: Turn[], branchParentTurnId: string | null): Turn[] {
-  const optimisticAtParent = turns.filter(
-    (turn) => isOptimisticTurnId(turn.id) && (turn.prevTurnId ?? null) === branchParentTurnId,
-  );
   if (branchParentTurnId === null) {
-    return optimisticAtParent.length > 0 ? optimisticAtParent : turns.length === 0 ? turns : [];
+    return turns.length === 0 ? turns : [];
   }
   const parentIndex = turns.findIndex((turn) => turn.id === branchParentTurnId);
   if (parentIndex < 0) {
-    return optimisticAtParent.length > 0 ? optimisticAtParent : turns.length === 0 ? turns : [];
+    return turns.length === 0 ? turns : [];
   }
   const prefix = turns.slice(0, parentIndex + 1);
-  if (optimisticAtParent.length === 0) {
-    return prefix.length === turns.length ? turns : prefix;
-  }
-  const prefixIds = new Set(prefix.map((turn) => turn.id));
-  const extra = optimisticAtParent.filter((turn) => !prefixIds.has(turn.id));
-  return extra.length === 0 && prefix.length === turns.length ? turns : [...prefix, ...extra];
+  return prefix.length === turns.length ? turns : prefix;
 }
 
 export function applySnapshotTo(

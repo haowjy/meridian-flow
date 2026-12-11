@@ -85,23 +85,29 @@ the writer already is.
 ## Message edit
 
 Editing an earlier writer message or terminal compaction divider reuses the single bottom
-Composer in Edit mode ([`useMessageEdit`](../useMessageEdit.ts)). Message submission follows
+Composer in Edit mode ([`useMessageEdit`](../useMessageEdit.ts)) backed by a separate
+`editSession` slot on `ComposerSessionDraft` so the writer's normal unsent draft stays
+untouched across Edit, Send, failure, Retry, Cancel, hand-back, and reload. Message submission
+follows
 [A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md)
 through the chat-submission journal with `editOfTurnId`.
 
 ```mermaid
 stateDiagram-v2
   [*] --> idle
-  idle --> editing: Edit on a settled writer message or compaction divider (stashes unsent composer text)
-  editing --> editing: Edit a different turn (keeps original stash)
-  editing --> idle: Cancel, Escape, or target leaves active branch (restores stashed text)
+  idle --> editing: Edit on a settled writer message, refusal card, or compaction divider
+  editing --> editing: Edit a different turn or recover a rejected edit (replaces open edit draft; normal draft untouched)
+  editing --> idle: Cancel, Escape, or target leaves active branch (normal draft untouched)
   editing --> submitting: send edited draft with editOfTurnId
-  submitting --> idle: accepted into submission journal or control queue (restores stashed text)
+  submitting --> idle: journalled in chat-submissions or enqueued in control queue (normal draft untouched)
 ```
 
-Entering `editing` stashes any unsent composer text and highlights `targetTurnId` in the
-transcript; cancelling or finishing `submitting` restores it. Unadmitted local failures
-recover through the submission journal's send-failed card rather than re-entering `editing`.
+Entering `editing` writes the loaded turn into `ComposerSessionDraft.editSession` and
+highlights `targetTurnId` in the transcript; cancelling or finishing `submitting` clears
+`editSession` and restores the untouched normal draft. Rejected edits recover from the
+send-failed card's **Edit** action by retiring the journal entry on the server and loading only
+the rejected edit draft back into `editSession` (`recoverEdit`), leaving the normal draft
+untouched (or prepending to the normal draft if the target turn left the active branch).
 
 ## Branch switch
 
