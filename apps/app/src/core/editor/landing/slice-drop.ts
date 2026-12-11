@@ -105,7 +105,7 @@ function slicePlan(
     const text = slice.content.textBetween(0, slice.content.size, "\n", "\n");
     if (!leaves || !text) return { kind: "refuse", hint: t`Can’t put that inside code` };
     const transaction = state.tr;
-    deleteSource(transaction, source);
+    removeSource(transaction, source, words !== null);
     const at = transaction.mapping.map(landing.pos);
     transaction.insertText(text, at);
     transaction.setSelection(TextSelection.create(transaction.doc, at, at + text.length));
@@ -144,12 +144,15 @@ function finish(view: EditorView, transaction: Transaction): void {
   view.dispatch(transaction);
 }
 
-function deleteSource(transaction: Transaction, source: SliceSource): void {
+function removeSource(transaction: Transaction, source: SliceSource, words: boolean): void {
   if (!source.moved) return;
   if (source.selection instanceof NodeSelection) source.selection.replace(transaction);
   else if (crossesTextblocks(transaction.selection)) {
     removeRange(transaction, transaction.selection.from, transaction.selection.to);
   } else transaction.deleteSelection();
+  if (words && source.selection) {
+    closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
+  }
 }
 
 function landsInMovedRange(state: EditorState, landing: Landing, source: SliceSource): boolean {
@@ -173,10 +176,7 @@ function sliceDropTransaction(
     slice.openStart === 0 && slice.openEnd === 0 && slice.content.childCount === 1
       ? slice.content.firstChild
       : null;
-  deleteSource(transaction, source);
-  if (words && source.moved && source.selection) {
-    closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
-  }
+  removeSource(transaction, source, words);
   const mapped = transaction.mapping.map(pos);
   const beforeInsert = transaction.doc;
   const $mapped = transaction.doc.resolve(mapped);
@@ -212,10 +212,8 @@ function sliceDropTransaction(
   from = transaction.mapping.slice(insertAt + 1).map(from, 1);
   end = transaction.mapping.slice(insertAt + 1).map(end, -1);
   if (words) {
-    if (wordNeedsSpaceAfter(transaction.doc.resolve(end))) {
-      transaction.insert(end, state.schema.text(" "));
-    }
-    if (wordNeedsSpaceBefore(transaction.doc.resolve(from))) {
+    if (wantsSpace(transaction, end)) transaction.insert(end, state.schema.text(" "));
+    if (wantsSpace(transaction, from)) {
       transaction.insert(from, state.schema.text(" "));
       from++;
       end++;
@@ -228,6 +226,14 @@ function sliceDropTransaction(
     transaction.setSelection(TextSelection.between($landing, transaction.doc.resolve(end)));
   }
   return { transaction, from, to: end };
+}
+
+// A space goes where moved words meet the text around them only inside a
+// paragraph and only when both sides call for one: dragged punctuation or
+// Chinese brings its own spacing, and a seam between blocks takes none.
+function wantsSpace(transaction: Transaction, at: number): boolean {
+  const $at = transaction.doc.resolve(at);
+  return $at.parent.isTextblock && wordNeedsSpaceBefore($at) && wordNeedsSpaceAfter($at);
 }
 
 // Where moved words or a pill left, keep only the spaces they would get there:

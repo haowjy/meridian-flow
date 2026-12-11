@@ -139,17 +139,29 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
 /**
  * What a drag carries as whole words, to be placed with word spacing: one pill,
  * however it was selected, or a selection inside one paragraph that splits no
- * word, without its outer spaces. Anything else lands exactly as dropped.
+ * word, without its outer spaces. A whole paragraph is a block move, and code
+ * keeps its exact characters; anything else lands exactly as dropped.
  */
 export function wordUnit(slice: Slice, selection: Selection | null): Fragment | null {
   const pill = loneReference(slice);
   if (pill) return Fragment.from(pill);
   if (!(selection instanceof TextSelection) || selection.empty) return null;
   const { $from, $to } = selection;
-  if (!$from.sameParent($to) || !$from.parent.isTextblock || $from.parent.type.spec.code) {
+  const block = $from.parent;
+  if (
+    !$from.sameParent($to) ||
+    !block.isTextblock ||
+    block.type.spec.code ||
+    ($from.parentOffset === 0 && $to.parentOffset === block.content.size)
+  ) {
     return null;
   }
   const { doc } = $from;
+  let code = false;
+  doc.nodesBetween($from.pos, $to.pos, (node) => {
+    if (codeMark(node)) code = true;
+  });
+  if (code) return null;
   if (snapToWordEdge(doc, $from.pos) !== $from.pos || snapToWordEdge(doc, $to.pos) !== $to.pos) {
     return null;
   }
