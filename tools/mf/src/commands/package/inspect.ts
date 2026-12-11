@@ -80,26 +80,22 @@ export const packageInspectCommand: CommandSpec = {
       includeTree: true,
       ...(await packageScope(ctx, session)),
     });
-    ctx.out.result(review, ({ pin, title, tree, items, leftOut, findings }) => {
-      const files = tree?.files ?? [];
-      const treeLines = tree
-        ? [
-            `${tree.repo} @ ${pin.commit}`,
-            `ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`,
-            `${files.length} files, ${files.reduce((sum, file) => sum + file.bytes, 0)} bytes`,
-            `used: download ${tree.used.downloadBytes}, expanded ${tree.used.expandedBytes}, entries ${tree.used.entries}, ${tree.used.elapsedMs} ms`,
-            ...(flag(ctx, "files")
-              ? files.map((file) => `  ${file.path}  ${file.bytes}`)
-              : shape(files, depth)),
-          ]
-        : [`${pin.commit}  ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`];
-      return [
-        ...treeLines,
+    const { tree } = review;
+    if (!tree) throw new CliError("http_error", "The server left the file tree out of the review.");
+    ctx.out.result(review, ({ pin, title, items, leftOut, findings }) =>
+      [
+        `${tree.repo} @ ${pin.commit}`,
+        `ref: ${pin.ref ?? "(none)"}  path: ${pin.path || "(root)"}`,
+        `${tree.files.length} files, ${tree.files.reduce((sum, file) => sum + file.bytes, 0)} bytes`,
+        `used: download ${tree.used.downloadBytes}, expanded ${tree.used.expandedBytes}, entries ${tree.used.entries}, ${tree.used.elapsedMs} ms`,
+        ...(flag(ctx, "files")
+          ? tree.files.map((file) => `  ${file.path}  ${file.bytes}`)
+          : shape(tree.files, depth)),
         `${title}: ${items.length} importable items`,
         ...items.map((item) => `  ${item.kind}  ${item.name}  ${item.description}`),
         ...leftOut.map(({ path, reason }) => `  left out (${reason}): ${path}`),
         ...findings.map(({ file, severity, message }) => `  ${severity}: ${file}: ${message}`),
-      ].join("\n");
-    });
+      ].join("\n"),
+    );
   },
 };
