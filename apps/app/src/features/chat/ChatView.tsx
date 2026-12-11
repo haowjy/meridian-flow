@@ -95,7 +95,12 @@ import {
   useDerivationStatus,
 } from "./derivation/derive-conversation";
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
-import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
+import {
+  optimisticForkPrefix,
+  useInheritedView,
+  useLocalTurns,
+  useOlderTurns,
+} from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
@@ -123,7 +128,6 @@ import { useThreadActivity } from "./useThreadActivity";
 import { useThreadNavigationAnnounce } from "./useThreadNavigationAnnounce";
 import { useThreadWorkProjections } from "./useThreadWorkProjections";
 
-const EMPTY_TURNS: Turn[] = [];
 const NO_ITEMS: PendingInboxItem[] = [];
 
 export type ChatViewProps = {
@@ -188,9 +192,7 @@ export function ChatView({
   const derivation = useDerivationStatus(threadId);
   const inheritedView = useInheritedView(activeThread, derivation?.inherited ?? null);
   const olderTurns = useOlderTurns(threadId);
-  const storedTurns = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS,
-  );
+  const storedTurns = useLocalTurns(threadId);
   const syncedThreadUsage = useThreadStore((state) => state.syncedByThread[threadId]?.threadUsage);
   const effectiveThreadUsage = syncedThreadUsage ?? snapshotThreadUsage ?? null;
   const brief = useHandoffBrief({ threadId, storedTurns });

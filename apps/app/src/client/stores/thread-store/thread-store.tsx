@@ -83,6 +83,7 @@ function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
     acknowledgeUserTurn: state.acknowledgeUserTurn,
     removeOptimisticUserTurn: state.removeOptimisticUserTurn,
     prependOlderTurns: state.prependOlderTurns,
+    setOlderStatus: state.setOlderStatus,
     invalidateThreadSnapshot: state.invalidateThreadSnapshot,
     patchTurnStatus: state.patchTurnStatus,
     pruneStaleAssistantTurns: state.pruneStaleAssistantTurns,
@@ -212,6 +213,10 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
 
           prependOlderTurns(threadId, page) {
             update(threadId, (synced) => sync.prependOlderTurns(synced, page));
+          },
+
+          setOlderStatus(threadId, status) {
+            update(threadId, (synced) => sync.setOlderStatus(synced, status));
           },
 
           invalidateThreadSnapshot(threadId) {

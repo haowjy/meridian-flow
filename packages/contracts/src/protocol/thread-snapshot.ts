@@ -34,7 +34,6 @@ export const threadSnapshotSchema = z.object({
   ),
   hasOlderTurns: z.boolean().optional(),
   olderCursor: z.string().nullable().optional(),
-  olderTurnsFailed: z.boolean().optional(),
   inherited: threadSnapshotInheritedSchema.optional(),
 });
 

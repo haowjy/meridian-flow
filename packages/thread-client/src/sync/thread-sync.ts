@@ -381,7 +381,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       threadUsage: read.threadUsage,
       hasOlderTurns: read.hasOlderTurns,
       olderCursor: read.olderCursor,
-      olderTurnsFailed: read.olderTurnsFailed,
       inherited: read.inherited,
     });
     if (!next) return "stale";
