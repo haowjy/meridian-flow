@@ -10,7 +10,6 @@ import {
   memo,
   type ReactNode,
   type Ref,
-  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -20,9 +19,15 @@ import {
   useRef,
   useState,
 } from "react";
+import { useDriverSnapshot } from "@/client/commands/driver-context";
 import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
-import { useScrollContainer, useVirtualList, VirtualList } from "@/components/ui/virtual-list";
+import {
+  scrollVirtualItemIntoView,
+  useScrollContainer,
+  useVirtualList,
+  VirtualList,
+} from "@/components/ui/virtual-list";
 import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useRevealImport } from "@/features/import/ImportProvider";
 import type { ImportedTree, PendingRow } from "@/features/import/tree-rows";
@@ -30,7 +35,7 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusWhenFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import { useShellTreeVersion } from "../tree-version";
-import { CopyRowItem, CopyRowsProvider, useCopyRowsByParent } from "./CopyRows";
+import { CopyRowItem } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
@@ -45,11 +50,13 @@ import {
 import { useEntryRow } from "./entry-drag/use-entry-row";
 import {
   type DropFolder,
-  type FlatDirRow,
-  type FlatFileRow,
   type FlatTreeRow,
   type FolderRange,
-  flattenTree,
+  flattenTreeSections,
+  isNavigableRow,
+  isSelectableRow,
+  type TreeItemAria,
+  type TreeSection,
 } from "./flatten-tree";
 import { InsertionLine } from "./tree-drop/DropRegion";
 import { useTreeDropOver, useTreeDropTarget } from "./tree-drop/tree-drop";
@@ -103,16 +110,6 @@ export type TreeEnv = {
 
 const TreeEnvContext = createContext<TreeEnv | null>(null);
 
-export function TreeEnvProvider({ value, children }: { value: TreeEnv; children: ReactNode }) {
-  return (
-    <TreeEnvContext.Provider value={value}>
-      <CopyRowsProvider projectId={value.projectId} tree={value.tree}>
-        {children}
-      </CopyRowsProvider>
-    </TreeEnvContext.Provider>
-  );
-}
-
 function useTreeEnv(): TreeEnv {
   const env = useContext(TreeEnvContext);
   if (!env) throw new Error("Tree rows require a scheme environment");
@@ -136,31 +133,17 @@ function isTextField(target: EventTarget | null): boolean {
   );
 }
 
-function isFocusableRow(row: FlatTreeRow): row is FlatDirRow | FlatFileRow {
-  return row.kind === "dir" || row.kind === "file";
-}
-
 export function VirtualContextTree({
-  parentId,
-  parentPath,
-  parent = null,
-  baseDepth = 0,
+  sections,
   label,
-  scrollElementRef,
   handleRef,
 }: {
-  parentId: string;
-  parentPath: string;
-  parent?: DropFolder | null;
-  baseDepth?: number;
+  sections: readonly TreeSection[];
   label: string;
-  scrollElementRef?: RefObject<HTMLDivElement | null> | null;
   handleRef?: Ref<VirtualTreeHandle>;
 }) {
-  const env = useTreeEnv();
-  const contextScrollRef = useScrollContainer();
-  const resolvedScrollRef = scrollElementRef ?? contextScrollRef;
-  const copies = useCopyRowsByParent();
+  const scrollRef = useScrollContainer();
+  const { records: copyRecords, notSent: copiesNotSent } = useDriverSnapshot();
   const selection = useOptionalEntrySelection();
   const shell = useShellTreeVersion();
   const coarse = useCoarsePointer();
@@ -177,40 +160,14 @@ export function VirtualContextTree({
   const lastRevealedDoc = useRef<string | null>(null);
 
   const flattened = useMemo(
-    () =>
-      flattenTree({
-        tree: env.tree,
-        rows: env.rows,
-        scheme: env.scheme,
-        rootId: parentId,
-        rootPath: parentPath,
-        rootParent: parent,
-        baseDepth,
-        isExpanded: env.isExpanded,
-        notices: env.notices,
-        visibleIds: env.visibleIds,
-        creating: env.creation?.creating,
-        copiesByParent: copies?.byParent,
-      }),
-    [
-      env.tree,
-      env.rows,
-      env.scheme,
-      parentId,
-      parentPath,
-      parent,
-      baseDepth,
-      env.isExpanded,
-      env.notices,
-      env.visibleIds,
-      env.creation?.creating,
-      copies?.byParent,
-    ],
+    () => flattenTreeSections({ sections, copyRecords }),
+    [sections, copyRecords],
   );
 
-  // Measure vertical offset below any preceding content or sibling trees inside the shared scroll container.
+  // Measure vertical offset below any preceding content inside the shared scroll container,
+  // skipping trailing siblings (such as Uploads below Scratch in ChatFilesMenu).
   useLayoutEffect(() => {
-    const scroller = resolvedScrollRef?.current;
+    const scroller = scrollRef?.current;
     const list = listRef.current;
     if (!scroller || !list) return;
     const measure = () => {
@@ -230,14 +187,15 @@ export function VirtualContextTree({
     while (node && node !== scroller) {
       const parentEl: HTMLElement | null = node.parentElement;
       if (!parentEl) break;
-      observer.observe(parentEl);
-      for (const sibling of Array.from(parentEl.children)) {
-        if (sibling !== node) observer.observe(sibling);
+      let prev = node.previousElementSibling;
+      while (prev) {
+        observer.observe(prev);
+        prev = prev.previousElementSibling;
       }
       node = parentEl;
     }
     return () => observer.disconnect();
-  }, [resolvedScrollRef]);
+  }, [scrollRef]);
 
   const onPinChange = useCallback((entryKey: string, pinned: boolean) => {
     setPinnedKeys((current) => {
@@ -253,11 +211,11 @@ export function VirtualContextTree({
   const pinnedIndices = useMemo(() => {
     const indices: number[] = [];
     if (focusedKey) {
-      const idx = flattened.indexByEntryKey.get(focusedKey);
+      const idx = flattened.indexByFocusKey.get(focusedKey);
       if (idx !== undefined) indices.push(idx);
     }
     if (pendingFocus) {
-      const idx = flattened.indexByEntryKey.get(pendingFocus.key);
+      const idx = flattened.indexByFocusKey.get(pendingFocus.key);
       if (idx !== undefined) indices.push(idx);
     }
     for (const key of pinnedKeys) {
@@ -265,13 +223,22 @@ export function VirtualContextTree({
       if (idx !== undefined) indices.push(idx);
     }
     if (flattened.createIndex >= 0) indices.push(flattened.createIndex);
+    for (const idx of flattened.pinnedCustomIndices) indices.push(idx);
     return indices;
-  }, [flattened.indexByEntryKey, flattened.createIndex, focusedKey, pendingFocus, pinnedKeys]);
+  }, [
+    flattened.indexByFocusKey,
+    flattened.indexByEntryKey,
+    flattened.createIndex,
+    flattened.pinnedCustomIndices,
+    focusedKey,
+    pendingFocus,
+    pinnedKeys,
+  ]);
 
   const estimatedSize = coarse ? COARSE_ROW_HEIGHT : ESTIMATED_ROW_HEIGHT;
   const virtualizer = useVirtualList({
     count: flattened.rows.length,
-    getScrollElement: () => resolvedScrollRef?.current ?? null,
+    getScrollElement: () => scrollRef?.current ?? null,
     estimateSize: () => estimatedSize,
     getItemKey: (index) => flattened.rows[index]?.key ?? index,
     overscan: TREE_OVERSCAN,
@@ -281,20 +248,20 @@ export function VirtualContextTree({
 
   const scrollToKey = useCallback(
     (key: string, align: "start" | "auto" = "auto") => {
-      const idx = flattened.indexByEntryKey.get(key);
-      if (idx !== undefined) virtualizer.scrollToIndex(idx, { align });
+      const idx = flattened.indexByFocusKey.get(key);
+      if (idx !== undefined) scrollVirtualItemIntoView(virtualizer, idx, align);
     },
-    [flattened.indexByEntryKey, virtualizer],
+    [flattened.indexByFocusKey, virtualizer],
   );
 
   const focusKey = useCallback(
     (key: string, align: "start" | "auto" = "auto") => {
-      const idx = flattened.indexByEntryKey.get(key);
-      if (idx !== undefined) virtualizer.scrollToIndex(idx, { align });
+      const idx = flattened.indexByFocusKey.get(key);
+      if (idx !== undefined) scrollVirtualItemIntoView(virtualizer, idx, align);
       focusSeq.current += 1;
       setPendingFocus({ key, align, seq: focusSeq.current });
     },
-    [flattened.indexByEntryKey, virtualizer],
+    [flattened.indexByFocusKey, virtualizer],
   );
 
   useImperativeHandle(handleRef, () => ({ focusKey, scrollToKey }), [focusKey, scrollToKey]);
@@ -302,10 +269,10 @@ export function VirtualContextTree({
   // Complete programmatic focus once the target row is in the flattened list and mounted.
   useLayoutEffect(() => {
     if (!pendingFocus) return;
-    const idx = flattened.indexByEntryKey.get(pendingFocus.key);
+    const idx = flattened.indexByFocusKey.get(pendingFocus.key);
     if (idx === undefined) return;
-    virtualizer.scrollToIndex(idx, { align: pendingFocus.align });
-    const selector = `[data-entry-key="${CSS.escape(pendingFocus.key)}"]`;
+    scrollVirtualItemIntoView(virtualizer, idx, pendingFocus.align);
+    const selector = `[data-tree-focus-key="${CSS.escape(pendingFocus.key)}"]`;
     const tryFocus = () => {
       const el = listRef.current?.querySelector<HTMLElement>(selector);
       if (!el) return false;
@@ -316,60 +283,65 @@ export function VirtualContextTree({
     };
     if (tryFocus()) return;
     const frame = requestAnimationFrame(() => {
+      scrollVirtualItemIntoView(virtualizer, idx, pendingFocus.align);
       if (!tryFocus()) {
         requestAnimationFrame(() => {
+          scrollVirtualItemIntoView(virtualizer, idx, pendingFocus.align);
           tryFocus();
           setPendingFocus(null);
         });
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [pendingFocus, flattened.indexByEntryKey, virtualizer]);
+  }, [pendingFocus, flattened.indexByFocusKey, virtualizer]);
 
   // Scroll newly created inline row into view so its auto-focused input is visible.
   useEffect(() => {
     if (flattened.createIndex >= 0) {
-      virtualizer.scrollToIndex(flattened.createIndex, { align: "auto" });
+      scrollVirtualItemIntoView(virtualizer, flattened.createIndex, "auto");
     }
   }, [flattened.createIndex, virtualizer]);
 
+  const activeDocKey = useMemo(() => {
+    const active = sections.find((section) => section.tree?.env.activeDocumentId);
+    const docId = active?.tree?.env.activeDocumentId;
+    return active && docId ? `${active.id}:${docId}` : null;
+  }, [sections]);
+
   // Scroll the active document into view when it changes and its ancestors have been revealed.
   useEffect(() => {
-    const docId = env.activeDocumentId;
-    if (!docId) {
+    if (!activeDocKey) {
       lastRevealedDoc.current = null;
       return;
     }
-    if (lastRevealedDoc.current === docId) return;
-    const idx = flattened.indexByDocumentId.get(docId);
+    if (lastRevealedDoc.current === activeDocKey) return;
+    const idx = flattened.indexByDocumentKey.get(activeDocKey);
     if (idx === undefined) return;
-    lastRevealedDoc.current = docId;
-    virtualizer.scrollToIndex(idx, { align: "auto" });
-  }, [env.activeDocumentId, flattened.indexByDocumentId, virtualizer]);
+    lastRevealedDoc.current = activeDocKey;
+    scrollVirtualItemIntoView(virtualizer, idx, "auto");
+  }, [activeDocKey, flattened.indexByDocumentKey, virtualizer]);
 
   // Register full flattened order with selection so Shift+click, drag, and bulk menu actions work across unmounted rows.
   const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
-  const selectionDataRef = useRef({ flattened, env, draftId, scrollToKey });
-  selectionDataRef.current = { flattened, env, draftId, scrollToKey };
+  const selectionDataRef = useRef({ flattened, activeDocKey, draftId, scrollToKey });
+  selectionDataRef.current = { flattened, activeDocKey, draftId, scrollToKey };
   useEffect(() => {
     if (!selection) return;
     const source: VirtualSelectionSource = {
-      element() {
-        return listRef.current;
-      },
       order() {
         const keys: string[] = [];
         for (const row of selectionDataRef.current.flattened.rows) {
-          if (isFocusableRow(row)) keys.push(row.entryKey);
+          if (isSelectableRow(row)) keys.push(row.entryKey);
         }
         return keys;
       },
       entry(key) {
-        const { flattened: cur, env: curEnv, draftId: curDraft } = selectionDataRef.current;
+        const { flattened: cur, draftId: curDraft } = selectionDataRef.current;
         const idx = cur.indexByEntryKey.get(key);
         if (idx === undefined) return null;
         const row = cur.rows[idx];
-        if (!row || !isFocusableRow(row)) return null;
+        if (!row || !isSelectableRow(row)) return null;
+        const curEnv = row.env;
         const node = row.kind === "dir" ? row.dir : row.file;
         const active = row.kind === "file" && row.file.documentId === curEnv.activeDocumentId;
         return {
@@ -378,11 +350,12 @@ export function VirtualContextTree({
         };
       },
       grant(key) {
-        const { flattened: cur, env: curEnv, draftId: curDraft } = selectionDataRef.current;
+        const { flattened: cur, draftId: curDraft } = selectionDataRef.current;
         const idx = cur.indexByEntryKey.get(key);
         if (idx === undefined) return null;
         const row = cur.rows[idx];
-        if (!row || !isFocusableRow(row)) return null;
+        if (!row || !isSelectableRow(row)) return null;
+        const curEnv = row.env;
         const node = row.kind === "dir" ? row.dir : row.file;
         const actions = entryActions(
           curEnv.capabilities,
@@ -400,12 +373,12 @@ export function VirtualContextTree({
         };
       },
       openKey() {
-        const { flattened: cur, env: curEnv } = selectionDataRef.current;
-        if (!curEnv.activeDocumentId) return null;
-        const idx = cur.indexByDocumentId.get(curEnv.activeDocumentId);
+        const { flattened: cur, activeDocKey: curActive } = selectionDataRef.current;
+        if (!curActive) return null;
+        const idx = cur.indexByDocumentKey.get(curActive);
         if (idx === undefined) return null;
         const row = cur.rows[idx];
-        return row && isFocusableRow(row) ? row.entryKey : null;
+        return row && isSelectableRow(row) ? row.entryKey : null;
       },
       scrollTo(key) {
         selectionDataRef.current.scrollToKey(key, "auto");
@@ -416,29 +389,29 @@ export function VirtualContextTree({
 
   // Determine the single roving tabIndex=0 treeitem.
   const tabStopKey = useMemo(() => {
-    if (focusedKey && flattened.indexByEntryKey.has(focusedKey)) return focusedKey;
-    if (env.activeDocumentId) {
-      const idx = flattened.indexByDocumentId.get(env.activeDocumentId);
+    if (focusedKey && flattened.indexByFocusKey.has(focusedKey)) return focusedKey;
+    if (activeDocKey) {
+      const idx = flattened.indexByDocumentKey.get(activeDocKey);
       if (idx !== undefined) {
         const row = flattened.rows[idx];
-        if (row && isFocusableRow(row)) return row.entryKey;
+        if (row && isNavigableRow(row)) return row.focusKey;
       }
     }
-    const first = flattened.rows.find(isFocusableRow);
-    return first?.entryKey ?? null;
+    const first = flattened.rows.find(isNavigableRow);
+    return first?.focusKey ?? null;
   }, [
     focusedKey,
-    flattened.indexByEntryKey,
-    flattened.indexByDocumentId,
+    flattened.indexByFocusKey,
+    flattened.indexByDocumentKey,
     flattened.rows,
-    env.activeDocumentId,
+    activeDocKey,
   ]);
 
   const moveFocusToIndex = useCallback(
     (index: number) => {
       const row = flattened.rows[index];
-      if (!row || !isFocusableRow(row)) return;
-      focusKey(row.entryKey, "auto");
+      if (!row || !isNavigableRow(row)) return;
+      focusKey(row.focusKey, "auto");
     },
     [flattened.rows, focusKey],
   );
@@ -448,16 +421,17 @@ export function VirtualContextTree({
       if (event.defaultPrevented || isTextField(event.target)) return;
       const target = event.target;
       if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return;
+      if (!target.closest("[data-tree-focus-key]")) return;
       const rowEl = target.closest<HTMLElement>("[data-index]");
       const currentIndex = rowEl ? Number(rowEl.dataset.index) : -1;
       if (currentIndex < 0 || currentIndex >= flattened.rows.length) return;
       const currentRow = flattened.rows[currentIndex];
-      if (!currentRow) return;
+      if (!currentRow || !isNavigableRow(currentRow)) return;
 
       if (event.key === "ArrowDown") {
         for (let i = currentIndex + 1; i < flattened.rows.length; i += 1) {
           const candidate = flattened.rows[i];
-          if (candidate && isFocusableRow(candidate)) {
+          if (candidate && isNavigableRow(candidate)) {
             event.preventDefault();
             moveFocusToIndex(i);
             return;
@@ -468,7 +442,7 @@ export function VirtualContextTree({
       if (event.key === "ArrowUp") {
         for (let i = currentIndex - 1; i >= 0; i -= 1) {
           const candidate = flattened.rows[i];
-          if (candidate && isFocusableRow(candidate)) {
+          if (candidate && isNavigableRow(candidate)) {
             event.preventDefault();
             moveFocusToIndex(i);
             return;
@@ -477,7 +451,7 @@ export function VirtualContextTree({
         return;
       }
       if (event.key === "Home") {
-        const first = flattened.rows.findIndex(isFocusableRow);
+        const first = flattened.rows.findIndex(isNavigableRow);
         if (first >= 0) {
           event.preventDefault();
           moveFocusToIndex(first);
@@ -487,7 +461,7 @@ export function VirtualContextTree({
       if (event.key === "End") {
         for (let i = flattened.rows.length - 1; i >= 0; i -= 1) {
           const candidate = flattened.rows[i];
-          if (candidate && isFocusableRow(candidate)) {
+          if (candidate && isNavigableRow(candidate)) {
             event.preventDefault();
             moveFocusToIndex(i);
             return;
@@ -496,15 +470,16 @@ export function VirtualContextTree({
         return;
       }
       if (event.key === "ArrowRight") {
-        if (currentRow.kind === "dir") {
+        if (currentRow.kind === "section" || currentRow.kind === "dir") {
           event.preventDefault();
           if (!currentRow.isOpen) {
-            env.toggleEntry(currentRow.dir.entryId);
+            if (currentRow.kind === "section") currentRow.onToggle();
+            else currentRow.env.toggleEntry(currentRow.dir.entryId);
           } else {
             for (let i = currentIndex + 1; i < flattened.rows.length; i += 1) {
               const candidate = flattened.rows[i];
               if (!candidate || candidate.depth <= currentRow.depth) break;
-              if (isFocusableRow(candidate)) {
+              if (isNavigableRow(candidate)) {
                 moveFocusToIndex(i);
                 break;
               }
@@ -514,21 +489,26 @@ export function VirtualContextTree({
         return;
       }
       if (event.key === "ArrowLeft") {
-        if (currentRow.kind === "dir" && currentRow.isOpen) {
+        if (currentRow.kind === "section" && currentRow.isOpen) {
           event.preventDefault();
-          env.toggleEntry(currentRow.dir.entryId);
+          currentRow.onToggle();
+        } else if (currentRow.kind === "dir" && currentRow.isOpen) {
+          event.preventDefault();
+          currentRow.env.toggleEntry(currentRow.dir.entryId);
         } else if (currentRow.parentIndex >= 0) {
           event.preventDefault();
           moveFocusToIndex(currentRow.parentIndex);
         }
       }
     },
-    [flattened.rows, env, moveFocusToIndex],
+    [flattened.rows, moveFocusToIndex],
   );
 
   const onFocus = useCallback((event: React.FocusEvent<HTMLDivElement>) => {
-    const item = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-entry-key]");
-    const key = item?.getAttribute("data-entry-key");
+    const item = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+      "[data-tree-focus-key]",
+    );
+    const key = item?.getAttribute("data-tree-focus-key");
     if (key) setFocusedKey(key);
   }, []);
 
@@ -538,13 +518,11 @@ export function VirtualContextTree({
     setFocusedKey(null);
   }, []);
 
-  const copiesNotSent = copies?.notSent ?? false;
-
   const renderItem = useCallback(
     (virtualItem: { index: number }) => {
       const row = flattened.rows[virtualItem.index];
       if (!row) return null;
-      const isTabStop = isFocusableRow(row) && row.entryKey === tabStopKey;
+      const isTabStop = isNavigableRow(row) && row.focusKey === tabStopKey;
       return (
         <FlatTreeRowView
           row={row}
@@ -610,7 +588,7 @@ function TreeDropBackdrop({
   );
 }
 
-export function IndentGuides({ depth }: { depth: number }) {
+function IndentGuides({ depth }: { depth: number }) {
   if (depth <= 0) return null;
   const guides: ReactNode[] = [];
   for (let level = 0; level < depth; level += 1) {
@@ -637,66 +615,82 @@ const FlatTreeRowView = memo(function FlatTreeRowView({
   copiesNotSent: boolean;
   onPinChange: (entryKey: string, pinned: boolean) => void;
 }) {
-  const env = useTreeEnv();
+  if (row.kind === "custom") {
+    return (
+      // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA group inside role="tree", not a form fieldset.
+      <div role="group">{row.render()}</div>
+    );
+  }
+  if (row.kind === "section") {
+    return (
+      <div className="relative">
+        <IndentGuides depth={row.depth} />
+        {row.render({
+          treeItem: {
+            level: row.ariaLevel,
+            posInSet: row.ariaPosInSet,
+            setSize: row.ariaSetSize,
+            tabIndex: isTabStop ? 0 : -1,
+          },
+          focusKey: row.focusKey,
+        })}
+      </div>
+    );
+  }
   return (
-    <div className="relative">
-      <IndentGuides depth={row.depth} />
-      {row.kind === "gone" ? (
-        <ListRow
-          depth={row.depth}
-          gone
-          icon={row.row.kind === "folder" ? Folder : fileKindIcon(row.row.name)}
-          title={row.row.name}
-          notice={env.notices.word(row.goneKey)}
-        />
-      ) : row.kind === "pending" ? (
-        <PendingTreeRow row={row.row} depth={row.depth} />
-      ) : row.kind === "copy" ? (
-        <CopyRowItem record={row.record} depth={row.depth} notSent={copiesNotSent} />
-      ) : row.kind === "create" ? (
-        <CreateRow
-          kind={row.createKind}
-          parentId={row.parentId}
-          parent={row.parentPath}
-          depth={row.depth}
-        />
-      ) : row.kind === "dir" ? (
-        <DirRow
-          dir={row.dir}
-          depth={row.depth}
-          parent={row.parent}
-          treeItem={{
-            level: row.ariaLevel,
-            posInSet: row.ariaPosInSet,
-            setSize: row.ariaSetSize,
-            tabIndex: isTabStop ? 0 : -1,
-          }}
-          onPinChange={onPinChange}
-        />
-      ) : (
-        <FileRow
-          file={row.file}
-          depth={row.depth}
-          parent={row.parent}
-          treeItem={{
-            level: row.ariaLevel,
-            posInSet: row.ariaPosInSet,
-            setSize: row.ariaSetSize,
-            tabIndex: isTabStop ? 0 : -1,
-          }}
-          onPinChange={onPinChange}
-        />
-      )}
-    </div>
+    <TreeEnvContext.Provider value={row.env}>
+      <div className="relative">
+        <IndentGuides depth={row.depth} />
+        {row.kind === "gone" ? (
+          <ListRow
+            depth={row.depth}
+            gone
+            icon={row.row.kind === "folder" ? Folder : fileKindIcon(row.row.name)}
+            title={row.row.name}
+            notice={row.env.notices.word(row.goneKey)}
+          />
+        ) : row.kind === "pending" ? (
+          <PendingTreeRow row={row.row} depth={row.depth} />
+        ) : row.kind === "copy" ? (
+          <CopyRowItem record={row.record} depth={row.depth} notSent={copiesNotSent} />
+        ) : row.kind === "create" ? (
+          <CreateRow
+            kind={row.createKind}
+            parentId={row.parentId}
+            parent={row.parentPath}
+            depth={row.depth}
+          />
+        ) : row.kind === "dir" ? (
+          <DirRow
+            dir={row.dir}
+            depth={row.depth}
+            parent={row.parent}
+            treeItem={{
+              level: row.ariaLevel,
+              posInSet: row.ariaPosInSet,
+              setSize: row.ariaSetSize,
+              tabIndex: isTabStop ? 0 : -1,
+            }}
+            onPinChange={onPinChange}
+          />
+        ) : (
+          <FileRow
+            file={row.file}
+            depth={row.depth}
+            parent={row.parent}
+            treeItem={{
+              level: row.ariaLevel,
+              posInSet: row.ariaPosInSet,
+              setSize: row.ariaSetSize,
+              tabIndex: isTabStop ? 0 : -1,
+            }}
+            onPinChange={onPinChange}
+          />
+        )}
+      </div>
+    </TreeEnvContext.Provider>
   );
 });
-
-type TreeItemAria = {
-  level: number;
-  posInSet: number;
-  setSize: number;
-  tabIndex: number;
-};
 
 const FILE_EDGE_BAND = 1 / 3;
 const FOLDER_EDGE_BAND = 1 / 4;
@@ -771,6 +765,7 @@ function DirRow({
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
   const controlProps = {
     ...selectionProps,
+    "data-tree-focus-key": entryKey,
     role: "treeitem" as const,
     "aria-level": treeItem.level,
     "aria-posinset": treeItem.posInSet,
@@ -881,6 +876,7 @@ function FileRow({
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
   const controlProps = {
     ...selectionProps,
+    "data-tree-focus-key": entryKey,
     role: "treeitem" as const,
     "aria-level": treeItem.level,
     "aria-posinset": treeItem.posInSet,

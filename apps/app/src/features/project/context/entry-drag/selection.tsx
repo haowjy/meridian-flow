@@ -26,7 +26,6 @@ export type SelectionGroup = {
 };
 
 export type VirtualSelectionSource = {
-  element(): HTMLElement | null;
   order(): readonly string[];
   entry(key: string): { entry: DragEntry; active: boolean } | null;
   grant(
@@ -76,7 +75,7 @@ export function useEntrySelection(): EntrySelection {
   const granted = useRef(
     new Map<string, { entry: DragEntry; grants: readonly SelectionGrant[]; list: EntryList }>(),
   );
-  const virtualSources = useRef(new Set<VirtualSelectionSource>());
+  const virtualSource = useRef<VirtualSelectionSource | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const focusUntil = useRef(0);
   const parked = useRef<HTMLElement | null>(null);
@@ -148,62 +147,22 @@ export function useEntrySelection(): EntrySelection {
     };
   }, []);
 
-  const orderedSources = useCallback((): VirtualSelectionSource[] => {
-    const sources = [...virtualSources.current];
-    if (sources.length <= 1) return sources;
-    return sources.sort((a, b) => {
-      const elA = a.element();
-      const elB = b.element();
-      if (elA === elB) return 0;
-      if (!elA) return 1;
-      if (!elB) return -1;
-      const pos = elA.compareDocumentPosition(elB);
-      if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
-      if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
-      return 0;
-    });
-  }, []);
-
   const screenOrder = useCallback((): string[] => {
-    if (virtualSources.current.size > 0) {
-      const keys: string[] = [];
-      for (const source of orderedSources()) {
-        for (const key of source.order()) keys.push(key);
-      }
-      return keys;
-    }
+    if (virtualSource.current) return [...virtualSource.current.order()];
     const nodes = root.current?.querySelectorAll<HTMLElement>(`[${KEY_ATTRIBUTE}]`) ?? [];
     return Array.from(nodes, (node) => node.getAttribute(KEY_ATTRIBUTE) ?? "");
-  }, [orderedSources]);
+  }, []);
 
   const openKey = useCallback(() => {
     for (const [key, row] of registry.current) if (row.active) return key;
-    for (const source of orderedSources()) {
-      const open = source.openKey?.();
-      if (open) return open;
-    }
-    return null;
-  }, [orderedSources]);
+    return virtualSource.current?.openKey?.() ?? null;
+  }, []);
 
   return useMemo<EntrySelection>(() => {
-    const findEntry = (key: string) => {
-      const registered = registry.current.get(key);
-      if (registered) return registered;
-      for (const source of orderedSources()) {
-        const found = source.entry(key);
-        if (found) return found;
-      }
-      return undefined;
-    };
-    const findGrant = (key: string) => {
-      const registered = granted.current.get(key);
-      if (registered) return registered;
-      for (const source of orderedSources()) {
-        const found = source.grant(key);
-        if (found) return found;
-      }
-      return undefined;
-    };
+    const findEntry = (key: string) =>
+      registry.current.get(key) ?? virtualSource.current?.entry(key) ?? undefined;
+    const findGrant = (key: string) =>
+      granted.current.get(key) ?? virtualSource.current?.grant(key) ?? undefined;
     const current = (): ReadonlySet<string> => {
       if (explicit) return explicit;
       const open = openKey();
@@ -289,14 +248,9 @@ export function useEntrySelection(): EntrySelection {
         const first = Array.from(rows).find((row) =>
           selected.has(row.getAttribute(KEY_ATTRIBUTE) ?? ""),
         );
-        if (!first && virtualSources.current.size > 0) {
-          for (const source of orderedSources()) {
-            const offscreen = source.order().find((key) => selected.has(key));
-            if (offscreen) {
-              source.scrollTo?.(offscreen);
-              break;
-            }
-          }
+        if (!first && virtualSource.current) {
+          const offscreen = virtualSource.current.order().find((key) => selected.has(key));
+          if (offscreen) virtualSource.current.scrollTo?.(offscreen);
         }
         const target = first ?? rows[0];
         target?.focus();
@@ -322,13 +276,13 @@ export function useEntrySelection(): EntrySelection {
         };
       },
       registerSource(source) {
-        virtualSources.current.add(source);
+        virtualSource.current = source;
         return () => {
-          virtualSources.current.delete(source);
+          if (virtualSource.current === source) virtualSource.current = null;
         };
       },
     };
-  }, [explicit, draggable, orderedSources, screenOrder, openKey, paintRuns, settleFocus]);
+  }, [explicit, draggable, screenOrder, openKey, paintRuns, settleFocus]);
 }
 
 const SelectionContext = createContext<EntrySelection | null>(null);

@@ -8,10 +8,10 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { IndentGuides, TreeEnvProvider, VirtualContextTree } from "../context/ContextTreeRows";
-import type { DragEntry } from "../context/entry-drag/entry";
+import { type TreeEnv, VirtualContextTree } from "../context/ContextTreeRows";
 import type { MoveArea } from "../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../context/entry-drag/use-entry-list";
+import type { TreeSection } from "../context/flatten-tree";
 import { treeFolderIds } from "../context/tree-expansion-state";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { EntryCapabilities } from "../context/use-entry-interaction";
@@ -121,7 +121,10 @@ function ChatScratchTree({
 }) {
   const { source, primary, earlier, editable, hasEarlier, ready } = scratch;
   const openId = useOpenDocumentId();
+  const openNote = useOpenDocumentInEditor();
   const deleteEntries = useDeleteContextEntries(projectId);
+  const earlierNotices = useTreeFeedback(earlier.tree);
+  const primaryNotices = useTreeFeedback(primary.tree);
   const folderIds = useMemo(() => {
     if (!ready) return null;
     const folders = (tree: TreeView | null) =>
@@ -143,128 +146,148 @@ function ChatScratchTree({
     `chat-scratch:${source ? JSON.stringify([source.owner, source.earlierRootThreadId]) : "none"}`,
     folderIds,
   );
-  if (!source) return null;
-  const earlierOpen = expansion.isExpanded(EARLIER_NOTES_ID);
-  return (
-    <>
-      {hasEarlier && earlier.tree && source.earlierRootThreadId ? (
-        <div>
-          <div className="relative">
-            <IndentGuides depth={depth} />
+  const { isExpanded, toggleEntry } = expansion;
+  const earlierOwner = useMemo<ContextOwner | null>(
+    () => (source?.earlierRootThreadId ? { rootThreadId: source.earlierRootThreadId } : null),
+    [source?.earlierRootThreadId],
+  );
+  const earlierEnv = useMemo<TreeEnv | null>(
+    () =>
+      earlier.tree && earlierOwner
+        ? {
+            projectId,
+            scheme: "scratch",
+            owner: earlierOwner,
+            capabilities: !earlier.readOnly ? SCRATCH_ACTIONS : READ_ONLY,
+            tree: earlier.tree,
+            activeDocumentId: openId ?? null,
+            notices: earlierNotices,
+            onSelectFile: (_scheme, file) => {
+              earlierNotices.end();
+              const tab = serverDocumentFromFile("scratch", file, earlierOwner);
+              if (!tab) return;
+              openNote(tab);
+              onPicked?.();
+            },
+            onRequestDelete: deleteEntries,
+            isExpanded,
+            toggleEntry,
+          }
+        : null,
+    [
+      projectId,
+      earlier.tree,
+      earlier.readOnly,
+      earlierOwner,
+      openId,
+      earlierNotices,
+      openNote,
+      onPicked,
+      deleteEntries,
+      isExpanded,
+      toggleEntry,
+    ],
+  );
+  const primaryEnv = useMemo<TreeEnv | null>(
+    () =>
+      primary.tree && source
+        ? {
+            projectId,
+            scheme: "scratch",
+            owner: source.owner,
+            capabilities: editable ? SCRATCH_ACTIONS : READ_ONLY,
+            tree: primary.tree,
+            activeDocumentId: openId ?? null,
+            notices: primaryNotices,
+            onSelectFile: (_scheme, file) => {
+              primaryNotices.end();
+              const tab = serverDocumentFromFile("scratch", file, source.owner);
+              if (!tab) return;
+              openNote(tab);
+              onPicked?.();
+            },
+            onRequestDelete: deleteEntries,
+            isExpanded,
+            toggleEntry,
+          }
+        : null,
+    [
+      projectId,
+      primary.tree,
+      source,
+      editable,
+      openId,
+      primaryNotices,
+      openNote,
+      onPicked,
+      deleteEntries,
+      isExpanded,
+      toggleEntry,
+    ],
+  );
+  const earlierOpen = isExpanded(EARLIER_NOTES_ID);
+  const sections = useMemo<TreeSection[]>(() => {
+    const result: TreeSection[] = [];
+    if (hasEarlier && earlier.tree && earlierEnv) {
+      result.push({
+        id: "earlier",
+        header: {
+          depth,
+          isOpen: earlierOpen,
+          onToggle: () => toggleEntry(EARLIER_NOTES_ID),
+          render: ({ treeItem, focusKey }) => (
             <ListRow
               icon={earlierOpen ? FolderOpen : Folder}
               title={t`Earlier notes`}
               depth={depth}
-              controlProps={{ "aria-expanded": earlierOpen }}
-              onOpen={() => expansion.toggleEntry(EARLIER_NOTES_ID)}
+              controlProps={{
+                role: "treeitem",
+                "aria-level": treeItem.level,
+                "aria-posinset": treeItem.posInSet,
+                "aria-setsize": treeItem.setSize,
+                "aria-expanded": earlierOpen,
+                tabIndex: treeItem.tabIndex,
+                "data-tree-focus-key": focusKey,
+              }}
+              onOpen={() => toggleEntry(EARLIER_NOTES_ID)}
             />
-          </div>
-          {earlierOpen ? (
-            <ScratchTree
-              projectId={projectId}
-              tree={earlier.tree}
-              owner={{ rootThreadId: source.earlierRootThreadId }}
-              editable={!earlier.readOnly}
-              depth={depth + 1}
-              label={t`Earlier notes`}
-              openId={openId}
-              expansion={expansion}
-              onPicked={onPicked}
-              onRequestDelete={deleteEntries}
-            />
-          ) : null}
-        </div>
-      ) : null}
-      {primary.tree ? (
-        <ScratchTree
-          projectId={projectId}
-          tree={primary.tree}
-          owner={source.owner}
-          editable={editable}
-          depth={depth}
-          label={source.heading}
-          openId={openId}
-          expansion={expansion}
-          onPicked={onPicked}
-          onRequestDelete={deleteEntries}
-        />
-      ) : null}
-    </>
-  );
+          ),
+        },
+        tree: {
+          env: earlierEnv,
+          rootId: earlier.tree.root.entryId,
+          rootPath: "",
+          baseDepth: depth + 1,
+        },
+      });
+    }
+    if (primary.tree && primaryEnv) {
+      result.push({
+        id: "primary",
+        tree: {
+          env: primaryEnv,
+          rootId: primary.tree.root.entryId,
+          rootPath: "",
+          baseDepth: depth,
+        },
+      });
+    }
+    return result;
+  }, [
+    hasEarlier,
+    earlier.tree,
+    earlierEnv,
+    earlierOpen,
+    depth,
+    toggleEntry,
+    primary.tree,
+    primaryEnv,
+  ]);
+
+  if (!source || sections.length === 0) return null;
+  return <VirtualContextTree sections={sections} label={source.heading} />;
 }
 
 const EARLIER_NOTES_ID = "earlier:scratch";
 const SCRATCH_ACTIONS: EntryCapabilities = ["rename", "move", "copy", "delete"];
 const READ_ONLY: EntryCapabilities = ["copy"];
-
-function ScratchTree({
-  projectId,
-  tree,
-  owner,
-  editable,
-  depth,
-  label,
-  openId,
-  expansion,
-  onPicked,
-  onRequestDelete,
-}: {
-  projectId: string;
-  tree: TreeView;
-  owner: ContextOwner;
-  editable: boolean;
-  depth: number;
-  label: string;
-  openId: string | undefined;
-  expansion: Pick<ReturnType<typeof useTreeExpansion>, "isExpanded" | "toggleEntry">;
-  onPicked?: () => void;
-  onRequestDelete: (entries: readonly DragEntry[]) => void;
-}) {
-  const openNote = useOpenDocumentInEditor();
-  const { isExpanded, toggleEntry } = expansion;
-  const notices = useTreeFeedback(tree);
-  const env = useMemo(
-    () => ({
-      projectId,
-      scheme: "scratch" as const,
-      owner,
-      capabilities: editable ? SCRATCH_ACTIONS : READ_ONLY,
-      tree: tree,
-      activeDocumentId: openId ?? null,
-      notices,
-      onSelectFile: (_scheme: string, file: Parameters<typeof serverDocumentFromFile>[1]) => {
-        notices.end();
-        const tab = serverDocumentFromFile("scratch", file, owner);
-        if (!tab) return;
-        openNote(tab);
-        onPicked?.();
-      },
-      onRequestDelete,
-      isExpanded,
-      toggleEntry,
-    }),
-    [
-      projectId,
-      owner,
-      editable,
-      tree,
-      openId,
-      openNote,
-      notices,
-      onPicked,
-      onRequestDelete,
-      isExpanded,
-      toggleEntry,
-    ],
-  );
-  return (
-    <TreeEnvProvider value={env}>
-      <VirtualContextTree
-        parentId={tree.root.entryId}
-        parentPath=""
-        baseDepth={depth}
-        label={label}
-      />
-    </TreeEnvProvider>
-  );
-}

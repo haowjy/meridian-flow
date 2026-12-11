@@ -26,12 +26,7 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useOpenCreatedDocument } from "../review-launch";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion } from "../tree-version";
-import {
-  type TreeEnv,
-  TreeEnvProvider,
-  VirtualContextTree,
-  type VirtualTreeHandle,
-} from "./ContextTreeRows";
+import { type TreeEnv, VirtualContextTree, type VirtualTreeHandle } from "./ContextTreeRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
@@ -39,6 +34,7 @@ import { schemeLabel } from "./context-schemes";
 import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import type { DragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
+import type { TreeSection } from "./flatten-tree";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
@@ -382,31 +378,39 @@ export function ContextTreeBody({
   const { env, rootFolder, rootPath } = tree;
   const creatingAtMissingRoot =
     rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
+  const sections = useMemo<TreeSection[]>(() => {
+    if (!env || !tree.tree || !(rootPath === "" || rootFolder || creatingAtMissingRoot)) {
+      return [];
+    }
+    return [
+      {
+        id: tree.scheme,
+        tree: {
+          env,
+          rootId: rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId),
+          rootPath,
+          rootParent: rootFolder
+            ? {
+                entryId: rootFolder.entryId,
+                path: rootFolder.path,
+                uri: rootFolder.uri,
+                name: rootFolder.name,
+              }
+            : null,
+        },
+      },
+    ];
+  }, [env, tree.tree, tree.scheme, rootPath, rootFolder, creatingAtMissingRoot]);
   return (
     <>
-      {env && tree.tree && (rootPath === "" || rootFolder || creatingAtMissingRoot) ? (
-        <TreeEnvProvider value={env}>
-          <div className="px-2">
-            <VirtualContextTree
-              parentId={
-                rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId)
-              }
-              parentPath={rootPath}
-              label={label ?? schemeLabel(tree.scheme)}
-              handleRef={tree.setTreeHandle}
-              parent={
-                rootFolder
-                  ? {
-                      entryId: rootFolder.entryId,
-                      path: rootFolder.path,
-                      uri: rootFolder.uri,
-                      name: rootFolder.name,
-                    }
-                  : null
-              }
-            />
-          </div>
-        </TreeEnvProvider>
+      {sections.length > 0 ? (
+        <div className="px-2">
+          <VirtualContextTree
+            sections={sections}
+            label={label ?? schemeLabel(tree.scheme)}
+            handleRef={tree.setTreeHandle}
+          />
+        </div>
       ) : null}
       {tree.isError ? (
         <InlineErrorRow message={t`You can't open these files.`} />
