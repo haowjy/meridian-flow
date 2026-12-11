@@ -171,7 +171,7 @@ function DesktopDocumentFrame({
         <PaintHold
           status={t`Opening ${document.name}`}
           className={cn(
-            place === "popout" ? "bg-card" : pageSheetClass(place === "side"),
+            place !== "popout" && pageSheetClass(place === "side"),
             "relative flex min-h-0 flex-1 flex-col",
           )}
         >
