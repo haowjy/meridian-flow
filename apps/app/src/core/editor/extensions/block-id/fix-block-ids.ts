@@ -8,7 +8,7 @@
 
 import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { hasBlockId, newBlockId } from "@meridian/prosemirror-schema";
-import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Fragment, type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import { AddMarkStep, RemoveMarkStep, ReplaceStep } from "@tiptap/pm/transform";
 
@@ -86,4 +86,39 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
     if (owner) claimed.add(id as string);
     else transaction.setNodeAttribute(pos, "id", newBlockId());
   }
+}
+
+function mapFragmentIds(fragment: Fragment, claim: (id: unknown) => unknown): Fragment {
+  const children: ProseMirrorNode[] = [];
+  let changed = false;
+  fragment.forEach((child) => {
+    const content = child.isTextblock ? child.content : mapFragmentIds(child.content, claim);
+    const id = hasBlockId(child) ? claim(child.attrs.id) : child.attrs.id;
+    if (content !== child.content || id !== child.attrs.id) {
+      changed = true;
+      const attrs = hasBlockId(child) ? { ...child.attrs, id } : child.attrs;
+      children.push(child.type.create(attrs, content, child.marks));
+    } else {
+      children.push(child);
+    }
+  });
+  return changed ? Fragment.fromArray(children) : fragment;
+}
+
+/**
+ * Assigns fresh block ids to pasted blocks before ProseMirror builds the paste transaction,
+ * avoiding one AttrStep (and a full doc copy in `transaction.docs`) per pasted block.
+ */
+export function assignPastedBlockIds(slice: Slice, doc: ProseMirrorNode): Slice {
+  const taken = new Set<string>();
+  for (const { node } of blocksOf(doc)) {
+    const id = node.attrs.id as string | null;
+    if (id != null) taken.add(id);
+  }
+  const content = mapFragmentIds(slice.content, (raw) => {
+    const id = typeof raw === "string" && !taken.has(raw) ? raw : newBlockId();
+    taken.add(id);
+    return id;
+  });
+  return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
 }

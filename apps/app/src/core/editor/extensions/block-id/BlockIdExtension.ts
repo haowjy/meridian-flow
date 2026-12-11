@@ -1,6 +1,6 @@
 import { Extension } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { fixBlockIds } from "./fix-block-ids";
+import { assignPastedBlockIds, fixBlockIds } from "./fix-block-ids";
 
 const BLOCK_ID_TYPES = [
   "paragraph",
@@ -39,6 +39,9 @@ export const BlockIdExtension = Extension.create({
     return [
       new Plugin({
         key: new PluginKey("meridianBlockIds"),
+        props: {
+          transformPasted: (slice, view) => assignPastedBlockIds(slice, view.state.doc),
+        },
         filterTransaction: (transaction, state) => {
           fixBlockIds(transaction, state);
           return true;
