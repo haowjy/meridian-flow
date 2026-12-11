@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { dominatedObservationIndices } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
@@ -14,7 +13,6 @@ import {
   type FrontierRooms,
   linkViewKey,
   shownLinkLineage,
-  TREE_NAMES_ROOM,
 } from "../../../shared/model-evidence.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
@@ -193,58 +191,6 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
       await db_()
         .delete(frontiers)
         .where(and(inArray(frontiers.projectId, accountProjects), ofDocuments(rooms.documentIds)));
-    },
-
-    async pruneThreadFrontiers(threadId) {
-      const rows = await db_()
-        .select({
-          sourceBlockId: frontiers.sourceBlockId,
-          roomKey: frontiers.roomKey,
-          snapshot: frontiers.snapshot,
-        })
-        .from(frontiers)
-        .where(eq(frontiers.threadId, threadId))
-        .orderBy(frontiers.recordedSeq);
-      if (rows.length <= 1) return;
-
-      const byRoom = new Map<string, typeof rows>();
-      for (const row of rows) {
-        const list = byRoom.get(row.roomKey);
-        if (list) list.push(row);
-        else byRoom.set(row.roomKey, [row]);
-      }
-
-      const toDelete: Array<{ sourceBlockId: string; roomKey: string }> = [];
-      for (const [roomKey, roomRows] of byRoom) {
-        if (roomRows.length <= 1) continue;
-        if (roomKey === TREE_NAMES_ROOM) {
-          const seenHashes = new Set<string>();
-          for (let i = roomRows.length - 1; i >= 0; i--) {
-            const row = roomRows[i];
-            if (!row) continue;
-            const digest = createHash("sha256").update(row.snapshot).digest("hex");
-            if (seenHashes.has(digest)) {
-              toDelete.push({ sourceBlockId: row.sourceBlockId, roomKey });
-            } else {
-              seenHashes.add(digest);
-            }
-          }
-        } else {
-          for (const index of dominatedObservationIndices(roomRows)) {
-            const row = roomRows[index];
-            if (row) toDelete.push({ sourceBlockId: row.sourceBlockId, roomKey });
-          }
-        }
-      }
-
-      if (toDelete.length === 0) return;
-      const pairs = sql.join(
-        toDelete.map((item) => sql`(${item.sourceBlockId}::uuid, ${item.roomKey}::text)`),
-        sql`, `,
-      );
-      await db_()
-        .delete(frontiers)
-        .where(sql`(${frontiers.sourceBlockId}, ${frontiers.roomKey}) IN (${pairs})`);
     },
   };
 }

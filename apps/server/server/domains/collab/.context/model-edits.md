@@ -41,5 +41,4 @@ only showed text. An error's evidence, like a read's, attaches only after the ru
 result block. A timed-out handler never attaches late evidence. Observation frontiers are
 room-specific; edits-only reads and inverses don't advance them. The reply tracks its own
 committed inverse batches for later planning. Purging content or retiring a fork clears the
-affected frontiers; Work purge clears evidence for chats it removes. Turn completion also prunes
-strictly dominated document frontiers and duplicate `tree` snapshots within the thread.
+affected frontiers; Work purge clears evidence for chats it removes.

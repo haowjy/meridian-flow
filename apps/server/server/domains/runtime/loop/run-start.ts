@@ -1,7 +1,7 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ProjectId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
-import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
+import { emitEvent } from "../../observability/index.js";
 import {
   agentRequestMetadata,
   loadThreadConversationContext,
@@ -489,7 +489,7 @@ async function runDrainTurn(
           if (!nextContext) {
             throw new Error("Request context is unavailable for Claude harness turn");
           }
-          const finished = await executeClaudeHarness({
+          return executeClaudeHarness({
             deps,
             input,
             thread: nextThread,
@@ -500,20 +500,6 @@ async function runDrainTurn(
             preparedContext: nextContext,
             inboxAckIds: nextInboxAckIds,
           });
-          if (finished.status === "complete" && deps.documentEvidence?.pruneThreadFrontiers) {
-            try {
-              await deps.documentEvidence.pruneThreadFrontiers(input.threadId);
-            } catch (error) {
-              emitEvent(deps.eventSink, {
-                level: "warn",
-                source: "runtime.orchestrator",
-                name: "observation_frontier.prune_failed",
-                correlation: { threadId: input.threadId, turnId: finished.id },
-                payload: unknownToEventPayload(error),
-              });
-            }
-          }
-          return finished;
         }
         const result = await executeLoop({
           deps,
