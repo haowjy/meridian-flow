@@ -80,6 +80,7 @@ export type SyncedThread = {
   liveUsageDelta: LiveUsageDelta;
   hasOlderTurns: boolean;
   olderCursor: string | null;
+  olderTurnsFailed: boolean;
   olderPagesLoaded: number;
   inheritedTurns: Turn[];
   inheritedOwnerByTurnId: ReadonlyMap<string, string>;
@@ -104,6 +105,7 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   liveUsageDelta: EMPTY_LIVE_USAGE_DELTA,
   hasOlderTurns: false,
   olderCursor: null,
+  olderTurnsFailed: false,
   olderPagesLoaded: 0,
   inheritedTurns: [],
   inheritedOwnerByTurnId: EMPTY_OWNER_BY_TURN,
@@ -118,6 +120,7 @@ export type ReadFacts = {
   runState: RunState;
   hasOlderTurns?: boolean;
   olderCursor?: string | null;
+  olderTurnsFailed?: boolean;
   inherited?: {
     turns: readonly Turn[];
     ownerByTurnId: Record<string, string>;
@@ -168,6 +171,9 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
   const keepPagedHistory = synced.olderPagesLoaded > 0;
   const hasOlderTurns = keepPagedHistory ? synced.hasOlderTurns : (read.hasOlderTurns ?? false);
   const olderCursor = keepPagedHistory ? synced.olderCursor : (read.olderCursor ?? null);
+  const olderTurnsFailed = keepPagedHistory
+    ? synced.olderTurnsFailed
+    : (read.olderTurnsFailed ?? false);
 
   let inheritedTurns = synced.inheritedTurns;
   let inheritedOwnerByTurnId = synced.inheritedOwnerByTurnId;
@@ -196,6 +202,7 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     liveUsageDelta: EMPTY_LIVE_USAGE_DELTA,
     hasOlderTurns,
     olderCursor,
+    olderTurnsFailed,
     inheritedTurns,
     inheritedOwnerByTurnId,
     inheritedOwners,
@@ -246,6 +253,7 @@ export function prependOlderTurns(synced: SyncedThread, page: OlderHistoryPage):
     inheritedOwners,
     hasOlderTurns: page.hasOlderTurns,
     olderCursor: page.olderCursor,
+    olderTurnsFailed: false,
     olderPagesLoaded: synced.olderPagesLoaded + 1,
   };
 }

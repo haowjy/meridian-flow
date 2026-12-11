@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import {
   type ChatState,
   NEUTRAL_CHAT_STATE,
+  type ProjectChatHelper,
   type ProjectChatItem,
 } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
@@ -188,7 +189,12 @@ export function ChatsBody({
     if (target) moveFocus(target, { ring: lastInputWasKeyboard() });
   });
 
-  const renderItem = (chat: RowChat) => row(chat);
+  const withHelpers = (chat: RowChat) => (
+    <div key={chat.id}>
+      {row(chat)}
+      {chat.runningHelpers?.map((helper) => row(helper, true))}
+    </div>
+  );
   const othersHoldUndo = deleted !== null && Object.values(others).includes(deleted.list);
   const effectiveScopeWorkId = scopeWorkId ?? noWorkId;
   const openInOthersList =
@@ -254,7 +260,7 @@ export function ChatsBody({
                 chats={groups.scoped}
                 openId={currentThreadId}
                 openFallback={openScopedFallback}
-                render={renderItem}
+                render={withHelpers}
                 deleted={deleted}
                 list={`${projectId}:scoped`}
                 empty={<Trans>No chats here yet.</Trans>}
@@ -277,7 +283,7 @@ export function ChatsBody({
                   chats={groups.others}
                   openId={currentThreadId}
                   openFallback={openOther}
-                  render={renderItem}
+                  render={withHelpers}
                   deleted={deleted}
                   list={`${projectId}:others`}
                 />
@@ -289,7 +295,7 @@ export function ChatsBody({
                   others.page,
                   openOther ? [openOther] : [],
                   othersHoldUndo ? { ...deleted, list: others.page } : null,
-                  renderItem,
+                  withHelpers,
                 )}
               </div>
             ) : null}
@@ -530,6 +536,7 @@ type RowChat = {
   visibility?: ThreadVisibility;
   userId?: string;
   chatState?: ChatState;
+  runningHelpers?: readonly ProjectChatHelper[];
 };
 
 const ChatRow = memo(function ChatRow({

@@ -7,6 +7,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
+import { type EventSink, emitEvent, unknownToEventPayload } from "../observability/index.js";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
 import {
@@ -285,7 +286,7 @@ export async function buildThreadSnapshot(
   statusReader: ThreadStatusReader & ThreadRunStateReader,
   threadId: ThreadId,
   knownThread?: Thread,
-  options?: { limit?: number },
+  options?: { limit?: number; eventSink?: EventSink },
 ): Promise<ThreadSnapshotResponse> {
   return repos.readSnapshot(async () => {
     const thread = knownThread ?? (await repos.threads.findById(threadId));
@@ -359,6 +360,7 @@ export async function buildThreadSnapshot(
 
     let hasOlderTurns: boolean | undefined;
     let olderCursor: string | null | undefined;
+    let olderTurnsFailed: boolean | undefined;
     let inherited: ThreadSnapshotResponse["inherited"];
     if (turnLimit !== undefined) {
       const firstUnsettled = turns.find(
@@ -378,17 +380,28 @@ export async function buildThreadSnapshot(
         oldestWindowPosition !== undefined &&
         settledAnchorPosition >= oldestWindowPosition;
 
+      const reportForkHistoryError = (error: unknown) => {
+        if (!options?.eventSink) return;
+        emitEvent(options.eventSink, {
+          level: "error",
+          source: "threads.snapshot",
+          name: "fork_history.failed",
+          correlation: { threadId },
+          payload: unknownToEventPayload(error),
+        });
+      };
+
       if (thread.originType === "fork" && !hasOlderLocal && windowTurns.length < turnLimit) {
         const remaining = turnLimit - windowTurns.length;
+        const beforeLocalCursor = canPageBeforeLocal
+          ? encodeHistoryBeforeCursor({
+              threadId,
+              anchorPosition: settledAnchorPosition,
+              beforePosition: oldestWindowPosition,
+              range: "effective",
+            })
+          : undefined;
         try {
-          const beforeLocalCursor = canPageBeforeLocal
-            ? encodeHistoryBeforeCursor({
-                threadId,
-                anchorPosition: settledAnchorPosition,
-                beforePosition: oldestWindowPosition,
-                range: "effective",
-              })
-            : undefined;
           const inheritedPage = await readTranscriptPage(repos, thread, {
             range: beforeLocalCursor ? "effective" : "inherited",
             order: "newest_first",
@@ -414,17 +427,21 @@ export async function buildThreadSnapshot(
           };
           hasOlderTurns = inheritedPage.hasMore;
           olderCursor = inheritedPage.hasMore ? (inheritedPage.nextCursor ?? null) : null;
-        } catch {
-          hasOlderTurns = false;
-          olderCursor = null;
+        } catch (error) {
+          reportForkHistoryError(error);
+          hasOlderTurns = true;
+          olderCursor = beforeLocalCursor ?? null;
+          olderTurnsFailed = true;
         }
       } else if (hasOlderLocal || thread.originType === "fork") {
+        let forkHistoryFailed = false;
         if (thread.originType === "fork") {
           try {
             const resolution = await resolveTranscriptSpans(repos, thread);
             inherited = { turns: [], ownerByTurnId: {}, owners: resolution.owners };
-          } catch {
-            // ignore
+          } catch (error) {
+            reportForkHistoryError(error);
+            forkHistoryFailed = true;
           }
         }
         if (canPageBeforeLocal) {
@@ -435,6 +452,10 @@ export async function buildThreadSnapshot(
             beforePosition: oldestWindowPosition,
             range: "effective",
           });
+        } else if (forkHistoryFailed) {
+          hasOlderTurns = true;
+          olderCursor = null;
+          olderTurnsFailed = true;
         } else {
           hasOlderTurns = false;
           olderCursor = null;
@@ -479,6 +500,7 @@ export async function buildThreadSnapshot(
       nextSeq,
       ...(hasOlderTurns !== undefined ? { hasOlderTurns } : {}),
       ...(olderCursor !== undefined ? { olderCursor } : {}),
+      ...(olderTurnsFailed ? { olderTurnsFailed: true } : {}),
       ...(inherited !== undefined ? { inherited } : {}),
     };
   });

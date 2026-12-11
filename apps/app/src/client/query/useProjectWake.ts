@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
-import { patchChatRow } from "./chat-projections";
+import { patchChatRow, patchRunningHelper } from "./chat-projections";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
 import { threadSetupQueryKeys } from "./thread-query-keys";
@@ -54,6 +54,35 @@ export function useProjectWake(projectId: string): void {
           !hint.removedChatIds?.length
         ) {
           const patch = hint.threadPatch;
+          if (patch.kind === "subagent" && patch.parentThreadId) {
+            patchChatRow(queryClient, projectId, patch.threadId, {
+              threadListItem: (item) => ({
+                ...item,
+                title: patch.title,
+                lastActivityAt: patch.lastActivityAt,
+                updatedAt: patch.updatedAt,
+                chatState: patch.chatState,
+                ...(patch.spawnStatus !== undefined ? { spawnStatus: patch.spawnStatus } : {}),
+              }),
+            });
+            patchRunningHelper(
+              queryClient,
+              projectId,
+              patch.parentThreadId,
+              patch.threadId,
+              patch.spawnStatus === "running"
+                ? {
+                    id: patch.threadId,
+                    title: patch.title ?? "",
+                    lastActivityAt: patch.lastActivityAt,
+                    chatState: patch.chatState,
+                    ...(patch.visibility !== undefined ? { visibility: patch.visibility } : {}),
+                    ...(patch.userId !== undefined ? { userId: patch.userId } : {}),
+                  }
+                : null,
+            );
+            return;
+          }
           const { feedMatched } = patchChatRow(queryClient, projectId, patch.threadId, {
             threadListItem: (item) => ({
               ...item,

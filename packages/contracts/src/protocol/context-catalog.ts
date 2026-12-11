@@ -8,6 +8,8 @@ import type {
   WorkId,
 } from "../ids.js";
 import type { ChatState } from "../threads/chat-state.js";
+import type { SpawnStatus, ThreadKind } from "../threads/index.js";
+import type { ThreadVisibility } from "../threads/thread.js";
 import type { Filetype, TrackedSchemaType } from "./filetype.js";
 import type { DocumentFileType } from "./http-types.js";
 
@@ -89,6 +91,11 @@ export type ProjectChatHintPatch = {
   lastActivityAt: string;
   updatedAt: string;
   chatState: ChatState;
+  kind?: ThreadKind;
+  parentThreadId?: string | null;
+  spawnStatus?: SpawnStatus | null;
+  visibility?: ThreadVisibility;
+  userId?: string;
 };
 
 export type ProjectChatsHint = {

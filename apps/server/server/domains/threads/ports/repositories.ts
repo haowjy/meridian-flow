@@ -30,6 +30,7 @@ import type {
   PrefixCachePredictionReason,
   PrefixCachePredictionState,
   PriceSource,
+  ProjectChatFeedSummary,
   ProjectChatItem,
   PromptBake,
   RunState,
@@ -363,6 +364,15 @@ export interface ProjectChatFeedRepository {
     pinnedFirst?: boolean;
     search: string | null;
   }): Promise<ProjectChatItem[]>;
+  querySummary?(input: {
+    projectId: ProjectId;
+    userId: UserId;
+    favorite: boolean;
+    workId: WorkId | null;
+    excludeWorkId?: WorkId | null;
+    noWork?: boolean;
+    search: string | null;
+  }): Promise<ProjectChatFeedSummary>;
 }
 
 export interface ThreadUserStateRepository {

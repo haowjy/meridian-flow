@@ -27,6 +27,8 @@ export function useChatGroups(
   });
   const pendingSends = usePendingSendThreadIds();
 
+  const othersSummary = othersFeed.data?.pages[0]?.summary;
+
   const derived = useMemo(() => {
     const states = new Map<string, ChatState>();
     const pinnedIds = new Set<string>();
@@ -34,10 +36,19 @@ export function useChatGroups(
     const scopedRest: ProjectChatItem[] = [];
     const othersPinned: ProjectChatItem[] = [];
     const othersRest: ProjectChatItem[] = [];
-    let othersState: ChatStateKind = "your_turn";
+    let othersState: ChatStateKind = othersSummary
+      ? othersSummary.needsYouCount > 0
+        ? "needs_you"
+        : othersSummary.workingCount > 0
+          ? "working"
+          : "your_turn"
+      : "your_turn";
 
     for (const item of scopedFeed.items) {
       states.set(item.id, effectiveChatState(item.chatState, pendingSends.has(item.id)));
+      for (const helper of item.runningHelpers ?? []) {
+        states.set(helper.id, effectiveChatState(helper.chatState, pendingSends.has(helper.id)));
+      }
       if (item.isFavorite) {
         pinnedIds.add(item.id);
         scopedPinned.push(item);
@@ -46,9 +57,17 @@ export function useChatGroups(
       }
     }
     for (const item of othersFeed.items) {
-      const state = effectiveChatState(item.chatState, pendingSends.has(item.id));
+      const pending = pendingSends.has(item.id);
+      const state = effectiveChatState(item.chatState, pending);
       states.set(item.id, state);
-      if (ROLLUP_RANK[state.state] < ROLLUP_RANK[othersState]) othersState = state.state;
+      for (const helper of item.runningHelpers ?? []) {
+        states.set(helper.id, effectiveChatState(helper.chatState, pendingSends.has(helper.id)));
+      }
+      if (othersSummary) {
+        if (pending && ROLLUP_RANK.working < ROLLUP_RANK[othersState]) othersState = "working";
+      } else if (ROLLUP_RANK[state.state] < ROLLUP_RANK[othersState]) {
+        othersState = state.state;
+      }
       if (item.isFavorite) {
         pinnedIds.add(item.id);
         othersPinned.push(item);
@@ -57,7 +76,7 @@ export function useChatGroups(
       }
     }
     return { states, pinnedIds, scopedPinned, scopedRest, othersPinned, othersRest, othersState };
-  }, [scopedFeed.items, othersFeed.items, pendingSends]);
+  }, [scopedFeed.items, othersFeed.items, othersSummary, pendingSends]);
 
   const settled = !scopedFeed.isFetching && !othersFeed.isFetching;
   return {

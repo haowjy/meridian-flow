@@ -25,14 +25,10 @@ export default defineEventHandler(async (event) => {
       const thread = await requireThreadOwner({ threads: threadRepos.threads }, threadId, userId, {
         read: true,
       });
-      return buildThreadSnapshot(
-        threadRepos,
-        threadEventHub,
-        threadRuntime,
-        thread.id,
-        thread,
-        limit !== undefined ? { limit } : undefined,
-      );
+      return buildThreadSnapshot(threadRepos, threadEventHub, threadRuntime, thread.id, thread, {
+        ...(limit !== undefined ? { limit } : {}),
+        eventSink: app.eventSink,
+      });
     }),
   );
 });

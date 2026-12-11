@@ -2,6 +2,15 @@ import { z } from "zod";
 import type { ChatState } from "./chat-state.js";
 import type { ThreadVisibility } from "./thread.js";
 
+export interface ProjectChatHelper {
+  id: string;
+  title: string;
+  lastActivityAt: string;
+  chatState: ChatState;
+  visibility?: ThreadVisibility;
+  userId?: string;
+}
+
 export interface ProjectChatItem {
   id: string;
   title: string;
@@ -13,11 +22,18 @@ export interface ProjectChatItem {
   isFavorite: boolean;
   visibility?: ThreadVisibility;
   userId?: string;
+  runningHelpers?: ProjectChatHelper[];
+}
+
+export interface ProjectChatFeedSummary {
+  needsYouCount: number;
+  workingCount: number;
 }
 
 export interface ProjectChatFeedPage {
   items: ProjectChatItem[];
   nextCursor: string | null;
+  summary?: ProjectChatFeedSummary;
 }
 
 export const updateThreadUserStateRequestSchema = z

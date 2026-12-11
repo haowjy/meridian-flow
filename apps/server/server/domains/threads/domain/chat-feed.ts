@@ -37,23 +37,40 @@ export async function getProjectChatFeedPage(input: {
   }
   const search = input.search?.trim().slice(0, MAX_SEARCH_LENGTH) || null;
   const pinnedFirst = input.pinnedFirst ?? false;
-  return getChatFeedPage({
-    cursor: input.cursor,
-    invalidCursorMessage: "Invalid Project chat cursor",
-    pageSize: PAGE_SIZE,
-    pinnedFirst,
-    fetchPage: (after, limit) =>
-      input.repository.queryPage({
-        projectId: input.projectId,
-        userId: input.userId,
-        after,
-        limit,
-        favorite: input.favorite ?? false,
-        workId,
-        excludeWorkId: input.excludeWorkId ?? null,
-        noWork: input.noWork ?? false,
-        pinnedFirst,
-        search,
-      }),
-  });
+  const favorite = input.favorite ?? false;
+  const excludeWorkId = input.excludeWorkId ?? null;
+  const noWork = input.noWork ?? false;
+  const [page, summary] = await Promise.all([
+    getChatFeedPage({
+      cursor: input.cursor,
+      invalidCursorMessage: "Invalid Project chat cursor",
+      pageSize: PAGE_SIZE,
+      pinnedFirst,
+      fetchPage: (after, limit) =>
+        input.repository.queryPage({
+          projectId: input.projectId,
+          userId: input.userId,
+          after,
+          limit,
+          favorite,
+          workId,
+          excludeWorkId,
+          noWork,
+          pinnedFirst,
+          search,
+        }),
+    }),
+    input.cursor == null && input.repository.querySummary
+      ? input.repository.querySummary({
+          projectId: input.projectId,
+          userId: input.userId,
+          favorite,
+          workId,
+          excludeWorkId,
+          noWork,
+          search,
+        })
+      : Promise.resolve(undefined),
+  ]);
+  return summary ? { ...page, summary } : page;
 }

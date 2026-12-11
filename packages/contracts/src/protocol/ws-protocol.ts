@@ -6,6 +6,7 @@ import { askAnswerSchema, threadAskSchema } from "../threads/asks.js";
 import { chatStateSchema } from "../threads/chat-state.js";
 import { controlBodySchema } from "../threads/control-body.js";
 import type { RunState } from "../threads/run-state.js";
+import { threadVisibilitySchema } from "../threads/thread.js";
 import { aiWriteModeSchema } from "../works/ai-write-mode.js";
 import { type AGUIEvent, EventSchemas } from "./agui";
 import type { ThreadLiveState } from "./http-types";
@@ -291,6 +292,11 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
         lastActivityAt: z.string(),
         updatedAt: z.string(),
         chatState: chatStateSchema,
+        kind: z.enum(["primary", "subagent"]).optional(),
+        parentThreadId: z.string().min(1).nullable().optional(),
+        spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable().optional(),
+        visibility: threadVisibilitySchema.optional(),
+        userId: z.string().min(1).optional(),
       })
       .optional(),
   }),

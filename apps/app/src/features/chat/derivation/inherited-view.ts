@@ -63,15 +63,18 @@ export function useOlderTurns(threadId: string): OlderTurnsLoader {
   const olderCursor = useThreadStore(
     (state) => state.syncedByThread[threadId]?.olderCursor ?? null,
   );
+  const snapshotFailed = useThreadStore(
+    (state) => state.syncedByThread[threadId]?.olderTurnsFailed ?? false,
+  );
   const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [pageFailed, setPageFailed] = useState(false);
   const inFlightRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     inFlightRef.current?.abort();
     inFlightRef.current = null;
     setLoading(false);
-    setFailed(false);
+    setPageFailed(false);
     return () => {
       inFlightRef.current?.abort();
       inFlightRef.current = null;
@@ -79,19 +82,20 @@ export function useOlderTurns(threadId: string): OlderTurnsLoader {
   }, [threadId]);
 
   const loadMore = useCallback(() => {
-    if (!hasOlderTurns || !olderCursor || inFlightRef.current) return;
+    if (!hasOlderTurns || inFlightRef.current) return;
+    if (!olderCursor && !snapshotFailed) return;
     const controller = new AbortController();
     inFlightRef.current = controller;
     setLoading(true);
-    setFailed(false);
+    setPageFailed(false);
     void readThreadTranscript(
       threadId,
       {
-        range: "effective",
+        range: olderCursor ? "effective" : "inherited",
         order: "newest_first",
         unit: "turn",
         limit: OLDER_PAGE_LIMIT,
-        cursor: olderCursor,
+        ...(olderCursor ? { cursor: olderCursor } : {}),
         crossSegments: true,
       },
       controller.signal,
@@ -122,7 +126,7 @@ export function useOlderTurns(threadId: string): OlderTurnsLoader {
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setFailed(true);
+        setPageFailed(true);
       })
       .finally(() => {
         if (inFlightRef.current === controller) {
@@ -130,8 +134,9 @@ export function useOlderTurns(threadId: string): OlderTurnsLoader {
           setLoading(false);
         }
       });
-  }, [actions, hasOlderTurns, olderCursor, threadId]);
+  }, [actions, hasOlderTurns, olderCursor, snapshotFailed, threadId]);
 
+  const failed = pageFailed || (snapshotFailed && !loading);
   return { hasOlderTurns, loading, failed, loadMore };
 }
 
