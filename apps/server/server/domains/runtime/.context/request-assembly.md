@@ -59,7 +59,7 @@ including a spawn. Switches do not move notes or rebake the prompt:
 a refresh takes effect when shown. Workspace details (Work, goal, status,
 write mode, scratch and upload paths, attached Spaces, and connections) are
 not in the prompt; the system prompt tells the agent to run `standing` when
-it needs them, so `system` and `tools` stay byte-identical across chats of
+it needs them, and every Agent holds `standing` whatever its tool list says, so `system` and `tools` stay byte-identical across chats of
 one Agent on every provider with no per-chat message. Mid-chat workspace
 changes (Work edits or rebinds, draft changes, write-mode switches, and
 attached Space changes) emit one short `<system_update>` notice telling the
