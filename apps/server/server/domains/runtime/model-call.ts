@@ -64,15 +64,13 @@ export function createModelCall(deps: ModelCallDeps) {
       return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
-    const estimatedInputTokens = estimateRequestTokens({
-      request,
-      baseline: null,
-      tokenizer: model.tokenizer,
-    });
-    const holdInputTokens = Math.min(estimatedInputTokens, model.contextWindow) + 1024;
+    const estimatedInputTokens = Math.min(
+      estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
+      model.contextWindow,
+    );
     const estimate = estimateModelMillicredits(
       writer,
-      holdInputTokens,
+      estimatedInputTokens + 1024,
       model.maxOutputTokens,
       deps.margin,
     );
@@ -104,29 +102,24 @@ export function createModelCall(deps: ModelCallDeps) {
       }
     } finally {
       try {
-        if (result) ({ provider, model: modelId } = result);
         let meteringStatus: UsageMeteringStatus | undefined;
         if (result) {
+          ({ provider, model: modelId } = result);
+          const { content } = result;
+          const streamedOutputTokens = () => estimateOutputTokens(content, model.tokenizer);
           if (result.meteringStatus === "missing_usage") {
-            const estimatedUsage: Usage = {
-              inputTokens: estimatedInputTokens,
-              outputTokens: estimateOutputTokens(result.content, model.tokenizer),
-            };
-            usage = estimatedUsage;
-            result = { ...result, usage: estimatedUsage };
+            usage = { inputTokens: estimatedInputTokens, outputTokens: streamedOutputTokens() };
             meteringStatus = "estimated";
           } else if (result.outputUsageIncomplete) {
-            const estimatedOutput = Math.max(
-              result.usage.outputTokens,
-              estimateOutputTokens(result.content, model.tokenizer),
-            );
-            const estimatedUsage: Usage = { ...result.usage, outputTokens: estimatedOutput };
-            usage = estimatedUsage;
-            result = { ...result, usage: estimatedUsage };
+            usage = {
+              ...result.usage,
+              outputTokens: Math.max(result.usage.outputTokens, streamedOutputTokens()),
+            };
             meteringStatus = "estimated_output";
           } else {
             usage = result.usage;
           }
+          result = { ...result, usage };
         } else if (!usage) {
           meteringStatus = "missing_usage";
         }

@@ -11,6 +11,7 @@ import {
 } from "@meridian-flow/runtime/loop";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";
+import type { ComputedModelCost } from "../costing/pricing.js";
 import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
@@ -762,43 +763,39 @@ export async function executeLoop({
         return stop;
       }
       const { result, error: event } = call;
-      const settlePartial = async (
-        partial: GenerateResult,
-        responseId: string,
-        computedCost: NonNullable<typeof call.cost>,
-      ): Promise<Turn> => {
+      const persist = async (
+        { responseId, cost }: { responseId: string; cost: ComputedModelCost },
+        settled: GenerateResult,
+        extra: Pick<
+          Parameters<typeof persistModelResponse>[0],
+          "inboxAckIds" | "wrappedBuiltin"
+        > = {
+          inboxAckIds: [],
+        },
+      ) => {
         const persisted = await persistModelResponse({
           deps,
+          ...extra,
           runInput: input,
           currentTurn,
-          blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
-            .length,
-          result: partial,
+          result: settled,
           responseId,
-          computedCost,
+          computedCost: cost,
           requestMessageCount: request.messages.length,
           requestParams,
           predictedCacheState,
-          inboxAckIds: [],
+          blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
+            .length,
         });
+        currentTurn = persisted.updatedTurn;
         allBlocks.push(...persisted.createdBlocks);
-        return persisted.updatedTurn;
+        return persisted;
       };
       if (result) await ctx.emit({ type: "response.completed", response: result });
       if (event && !isCancelled()) {
         if (event.code === "context_overflow") {
-          if (result && call.cost) {
-            currentTurn = await settlePartial(
-              {
-                ...result,
-                content: [],
-                toolCalls: [],
-                finishReason: "error",
-              },
-              call.responseId,
-              call.cost,
-            );
-          }
+          if (result)
+            await persist(call, { ...result, content: [], toolCalls: [], finishReason: "error" });
           if (retriedContextOverflow) {
             await closeRun({
               kind: "failed",
@@ -811,8 +808,7 @@ export async function executeLoop({
           compactionOverflow = true;
           return { kind: "retry" };
         }
-        if (result && call.cost)
-          currentTurn = await settlePartial(result, call.responseId, call.cost);
+        if (result) await persist(call, result);
         await closeRun({
           kind: "failed",
           reason: event.code,
@@ -823,8 +819,7 @@ export async function executeLoop({
       }
 
       if (isCancelled()) {
-        if (result && call.cost)
-          currentTurn = await settlePartial(result, call.responseId, call.cost);
+        if (result) await persist(call, result);
         await closeRun(abortTerminal());
         return stop;
       }
@@ -835,26 +830,13 @@ export async function executeLoop({
       }
 
       const { held } = built;
-      const persisted = await persistModelResponse({
-        deps,
+      const persisted = await persist(call, result, {
         wrappedBuiltin:
           result.finishReason === "tool_use" && held.builtins.has("mcp_call")
             ? (call) => wrappedBuiltinCall(call, held.builtins)
             : undefined,
-        runInput: input,
-        currentTurn,
-        result,
-        responseId: call.responseId,
-        computedCost: call.cost,
-        requestMessageCount: request.messages.length,
-        requestParams,
-        predictedCacheState,
-        blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
-          .length,
         inboxAckIds: step.inboxAckIds,
       });
-      currentTurn = persisted.updatedTurn;
-      allBlocks.push(...persisted.createdBlocks);
 
       if (result.finishReason === "error") {
         await closeRun(errorTerminal("Model returned error finish reason"));
