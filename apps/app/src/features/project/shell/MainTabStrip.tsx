@@ -510,7 +510,7 @@ export function UntabbedChip({
   );
 }
 
-function TabCloseButton({
+export function TabCloseButton({
   name,
   active,
   onClose,
@@ -647,7 +647,7 @@ function scrollStripWithWheel(event: WheelEvent<HTMLDivElement>) {
   event.currentTarget.scrollBy({ left: event.deltaY * linePx });
 }
 
-function TabChipFrame({
+export function TabChipFrame({
   active,
   surface = "page",
   divider,

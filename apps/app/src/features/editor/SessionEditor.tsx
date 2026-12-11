@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Editor, EditorOptions } from "@tiptap/core";
@@ -39,6 +39,7 @@ import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
+import { MinimizedNotes } from "@/features/project/note-popout/MinimizedNotes";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -633,7 +634,12 @@ function ActiveSessionEditorView({
             ) : (
               <SyncStatus session={session} />
             )}
-            {editor ? <WordCount editor={editor} /> : null}
+            {editor && !(holderUri && classifyDocumentKind(holderUri) === "note") ? (
+              <>
+                <WordCount editor={editor} />
+                {projectId ? <MinimizedNotes projectId={projectId} /> : null}
+              </>
+            ) : null}
           </div>
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>

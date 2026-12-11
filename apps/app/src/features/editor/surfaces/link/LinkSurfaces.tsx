@@ -8,12 +8,12 @@ import "./link-surfaces.css";
 
 export function LinkSurfaces({ editor }: { editor: Editor }) {
   const surface = useLinkSurface(editor);
-  const { hint, menu, form } = useLinkSurfaceState(editor);
+  const { hint, hintDismissSeq, menu, form } = useLinkSurfaceState(editor);
   if (!surface) return null;
 
   return (
     <>
-      <LinkHint editor={editor} hint={hint} />
+      <LinkHint editor={editor} hint={hint} dismissSeq={hintDismissSeq} />
       {menu ? <LinkMenu editor={editor} surface={surface} menu={menu} /> : null}
       {form ? <LinkForm editor={editor} surface={surface} form={form} /> : null}
     </>

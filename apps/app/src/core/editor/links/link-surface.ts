@@ -47,6 +47,7 @@ export type FollowHandlers = { dismiss: () => void; retry: () => void };
 
 export type LinkSurfaceState = {
   hint: LinkHint | null;
+  hintDismissSeq: number;
   form: LinkFormRequest | null;
   menu: LinkMenuRequest | null;
   follow: LinkFollowOutcome | null;
@@ -57,6 +58,7 @@ export type LinkSurface = {
   subscribe: (listener: () => void) => () => void;
 
   showHint: (hint: LinkHint | null) => void;
+  dismissHint: () => void;
   openForm: (at: LinkPoint) => void;
   closeForm: () => void;
   openMenu: (request: LinkMenuRequest) => void;
@@ -80,6 +82,7 @@ export type LinkSurface = {
 
 const EMPTY_STATE: LinkSurfaceState = {
   hint: null,
+  hintDismissSeq: 0,
   form: null,
   menu: null,
   follow: null,
@@ -103,6 +106,7 @@ export function createLinkSurface(): LinkSurface {
     const merged = { ...state, ...next };
     if (
       merged.hint === state.hint &&
+      merged.hintDismissSeq === state.hintDismissSeq &&
       merged.form === state.form &&
       merged.menu === state.menu &&
       merged.follow === state.follow
@@ -125,6 +129,9 @@ export function createLinkSurface(): LinkSurface {
     showHint(hint) {
       if (hint && state.hint?.element === hint.element) return;
       set({ hint });
+    },
+    dismissHint() {
+      set({ hint: null, hintDismissSeq: state.hintDismissSeq + 1 });
     },
 
     openForm(at) {
