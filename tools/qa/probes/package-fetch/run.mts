@@ -81,9 +81,13 @@ const repos = new Map([
         [one]: skill("one"),
         [two]: skill("two"),
         "skills/two/extra.txt": "payload",
-        "trailing /keep.txt": "not a stable path",
-        "name~abcde": "not a stable path",
-        "r@live/x": "not a stable path",
+        "skills/two/trailing /keep.txt": "not a stable path",
+        "skills/two/name~abcde": "not a stable path",
+        "skills/two/r@live/x": "not a stable path",
+        LICENSE: "MIT\n",
+        "README.md": "repo readme\n",
+        "docs/guide.md": "repo docs\n",
+        "docs/LICENSE.md": "nested license\n",
       },
       { "v2.9.0": older, nightly: sha, "v2.10.0": latest },
     ),
@@ -103,6 +107,7 @@ const repos = new Map([
         ],
       }),
       "plugins/here/skills/one/SKILL.md": skill("one"),
+      "plugins/here/skills/one/note.txt": "skill's own text",
       "plugins/here/note.txt": "package's own text",
       "plugins/there/skills/two/SKILL.md": skill("two"),
     }),
@@ -244,9 +249,9 @@ assert.deepEqual(
 assert.deepEqual(
   tagged.leftOut.map(({ path, reason }) => [path, reason]),
   [
-    ["name~abcde", "unstable-path"],
-    ["r@live/x", "unstable-path"],
-    ["trailing /keep.txt", "unstable-path"],
+    ["skills/two/name~abcde", "unstable-path"],
+    ["skills/two/r@live/x", "unstable-path"],
+    ["skills/two/trailing /keep.txt", "unstable-path"],
   ],
 );
 assert.deepEqual(await levelFiles.read({ level: "project", userId, projectId }), before);
@@ -286,14 +291,25 @@ async function bring(
   return result.packages[0];
 }
 
+const packagePaths = (files: Record<string, string>, folder: string) =>
+  Object.keys(files)
+    .filter((path) => path.startsWith(folder))
+    .map((path) => path.slice(folder.length))
+    .sort();
+
 levelFiles.write("project", "packages/tagged/handmade.md", "Writer's file");
 const first = await bring("tagged", tagged, "project", [one]);
 assert.equal(first.folder, "packages/tagged (2)/");
 assert.equal(first.outcome.outcome, "saved");
 const savedFirst = await levelFiles.read({ level: "project", userId, projectId });
+assert.deepEqual(packagePaths(savedFirst.files, first.folder), [
+  "LICENSE",
+  "import.toml",
+  "mars.toml",
+  one,
+]);
 assert.equal(savedFirst.files[first.folder + one], skill("one"));
-assert.equal(savedFirst.files[first.folder + two], undefined);
-assert.equal(savedFirst.files[`${first.folder}skills/two/extra.txt`], undefined);
+assert.equal(savedFirst.files[`${first.folder}LICENSE`], "MIT\n");
 assert.equal(savedFirst.files["packages/tagged/handmade.md"], "Writer's file");
 
 const [again, expanded] = await Promise.all([
@@ -303,6 +319,14 @@ const [again, expanded] = await Promise.all([
 assert.equal(again.folder, first.folder);
 assert.equal(expanded.folder, first.folder);
 const final = await levelFiles.read({ level: "project", userId, projectId });
+assert.deepEqual(packagePaths(final.files, first.folder), [
+  "LICENSE",
+  "import.toml",
+  "mars.toml",
+  one,
+  two,
+  "skills/two/extra.txt",
+]);
 assert.equal(final.files[first.folder + two], skill("two"));
 assert.equal(final.files[`${first.folder}skills/two/extra.txt`], "payload");
 const record = readImportRecord(final.files[`${first.folder}import.toml`]);
@@ -373,8 +397,19 @@ assert.deepEqual((await catalog.userSkills(userId, {})).map(({ slug }) => slug).
 ]);
 console.log("two concurrent first Imports into Home published one package with both skills");
 
+const readmeReview = await inspect("readme");
+assert.ok(readmeReview.ok);
+assert.deepEqual(readmeReview.items, []);
+assert.deepEqual(readmeReview.findings, []);
+const readmeResult = await bring("readme", readmeReview, "user");
+const readmeLive = await levelFiles.read({ level: "user", userId });
+assert.deepEqual(packagePaths(readmeLive.files, readmeResult.folder), ["README.md", "import.toml"]);
+assert.equal(readmeLive.files[`${readmeResult.folder}README.md`], readme);
+assert.equal(readmeResult.outcome.outcome, "unchanged");
+assert.deepEqual(readmeResult.outcome.findings, []);
+assert.deepEqual(readmeResult.textFiles, ["README.md"]);
+
 for (const [repo, path, text] of [
-  ["readme", "README.md", readme],
   ["later", "mars.toml", newer],
   ["broken", "mars.toml", broken],
 ]) {
@@ -388,13 +423,14 @@ for (const [repo, path, text] of [
   const live = await levelFiles.read({ level: "user", userId });
   assert.equal(live.files[result.folder + path], text);
   assert.equal(result.outcome.outcome, "unchanged");
+  assert.equal(result.textFiles, undefined);
   assert.deepEqual(
     result.outcome.findings.filter(({ file }) => file === "mars.toml"),
     review.findings.filter(({ file }) => file === "mars.toml"),
   );
 }
 console.log(
-  "README-only, newer-schema and broken-manifest packages landed unsaved with Save findings",
+  "README-only landed as plain text without manifest errors; newer-schema and broken-manifest packages landed unsaved with Save findings",
 );
 
 const market = await inspect("market", "here");
@@ -405,12 +441,21 @@ assert.deepEqual(
 );
 const marketResult = await bring("market", market, "user", undefined, "here");
 const marketFiles = (await levelFiles.read({ level: "user", userId })).files;
-assert.equal(marketFiles[`${marketResult.folder}note.txt`], "package's own text");
+assert.deepEqual(packagePaths(marketFiles, marketResult.folder), [
+  "import.toml",
+  "mars.toml",
+  one,
+  "skills/one/note.txt",
+]);
+assert.equal(marketFiles[`${marketResult.folder}skills/one/note.txt`], "skill's own text");
+assert.equal(marketFiles[`${marketResult.folder}note.txt`], undefined);
 assert.equal(marketFiles[marketResult.folder + one], skill("one"));
 assert.ok(
   Object.keys(marketFiles).every((path) => !path.startsWith(`${marketResult.folder}plugins/`)),
 );
-console.log("marketplace Import scoped the tree and kept the selected plugin's own text");
+console.log(
+  "marketplace Import scoped the tree, kept the selected skill folder, and dropped non-item files",
+);
 assert.equal((await inspect("missing")).ok, false);
 
 const manifest = (name: string) => `[package]\nname = "${name}"\nversion = "1.0.0"\nschema = 1\n`;
@@ -902,10 +947,11 @@ release("market", "v1.0.0", older, marketplace.files);
 const pluginFolder = await take("market", { plugin: "here" });
 release("market", "v2.0.0", latest, {
   ...marketplace.files,
-  "plugins/here/note.txt": "new scoped text",
+  "plugins/here/skills/one/note.txt": "new scoped text",
 });
 assert.equal((await update(pluginFolder)).ok, true);
-assert.equal((await read())[`${pluginFolder}note.txt`], "new scoped text");
+assert.equal((await read())[`${pluginFolder}skills/one/note.txt`], "new scoped text");
+assert.equal((await read())[`${pluginFolder}note.txt`], undefined);
 assert.equal((await recordAt(pluginFolder)).taken.commit, latest);
 console.log("Marketplace Update picked the newer tag and kept the same plugin scope");
 
