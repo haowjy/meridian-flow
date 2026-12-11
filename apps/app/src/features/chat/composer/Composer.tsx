@@ -33,6 +33,7 @@ import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
+import { placeNodes, type ReferenceDropEntry } from "@/core/editor/extensions/reference-drop";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
 import { joinMain } from "@/features/editor/focus-on-open";
@@ -59,8 +60,13 @@ import {
   matchComposerChatCommand,
 } from "./command";
 import { useComposerPlaceholder } from "./placeholders";
-import { type DroppedEntry, useFileDrop } from "./use-file-drop";
-import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
+import {
+  ComposerExpandButton,
+  composerReferenceNode,
+  useComposerEditor,
+} from "./useComposerEditor";
+
+export type DroppedEntry = { kind: "file"; file: File } | { kind: "folder"; name: string };
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -124,7 +130,6 @@ export type ComposerProps = {
   commands?: readonly ComposerChatCommand[] | null;
   cards?: ReactNode;
   attached?: ReactNode;
-  fileDropActive?: boolean;
   takeover?: ReactNode;
   askOpen?: boolean;
   onComposerMutate?: () => void;
@@ -132,6 +137,9 @@ export type ComposerProps = {
 export type ComposerHandle = {
   focus: () => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
+  canInsertEntries: (entries: readonly ReferenceDropEntry[]) => boolean;
+  insertEntries: (entries: readonly ReferenceDropEntry[]) => boolean;
+  isDraggingOwnContent: () => boolean;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
   getDraft: () => string;
   hasContent: () => boolean;
@@ -159,11 +167,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     commands = null,
     cards,
     attached,
-    fileDropActive = false,
     takeover,
     askOpen = false,
     onComposerMutate,
   } = props;
+  const referenceCatalogRef = useRef(referenceCatalog);
+  referenceCatalogRef.current = referenceCatalog;
   const onComposerMutateRef = useRef(onComposerMutate);
   onComposerMutateRef.current = onComposerMutate;
   const rotatingPlaceholder = useComposerPlaceholder(running);
@@ -314,6 +323,31 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           });
         }
       },
+      canInsertEntries: (entries) => {
+        const catalog = referenceCatalogRef.current;
+        if (!editor || editor.isDestroyed || !catalog || entries.length === 0) return false;
+        if (editor.view.dragging) return false;
+        return entries.every((entry) => catalog.resolveReference(entry.ref) !== null);
+      },
+      insertEntries: (entries) => {
+        const catalog = referenceCatalogRef.current;
+        if (!editor || editor.isDestroyed || !catalog || entries.length === 0) return false;
+        const nodes = entries.map((entry) => {
+          const row = catalog.resolveReference(entry.ref);
+          return row ? composerReferenceNode(editor.state.schema, row) : null;
+        });
+        if (nodes.some((node) => node === null)) return false;
+        const placed = placeNodes(
+          editor.view,
+          { kind: "inline", pos: editor.state.selection.from },
+          nodes.filter((node) => node !== null),
+        );
+        if (!placed) return false;
+        onComposerMutateRef.current?.();
+        placed.commit(editor.view);
+        return true;
+      },
+      isDraggingOwnContent: () => Boolean(editor && !editor.isDestroyed && editor.view.dragging),
       attachFiles: (entries) => attachFilesRef.current(entries),
       getDraft: () =>
         editor && !editor.isDestroyed ? serializeComposerText(editor.getJSON()) : "",
@@ -437,10 +471,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }
   const attachFilesRef = useRef(attachFiles);
   attachFilesRef.current = attachFiles;
-  const fileDrop = useFileDrop({
-    enabled: Boolean(resolvedUploadPort && uploadScope),
-    onDrop: attachFiles,
-  });
 
   const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
@@ -485,12 +515,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           data-attachment-scope=""
           data-expanded={expanded ? "" : undefined}
           data-multiline={multiline ? "" : undefined}
-          {...fileDrop.dropProps}
           onMouseDown={focusFromFrame}
           className={cn(
             "cursor-text border border-border bg-card [--link-chip-surface:var(--color-card)] px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
             "rounded-xl",
-            (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
           )}
           aria-busy={busy || uploadsHeld === "sending" || undefined}
         >

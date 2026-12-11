@@ -1,7 +1,12 @@
+import { Trans } from "@lingui/react/macro";
+import { Paperclip, UploadCloud } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { role } from "@/components/ui/roles";
+import { cn } from "@/lib/utils";
 
 import { ChatColumn } from "./ChatColumn";
+import type { ChatPaneDropKind, ChatPaneDropState } from "./use-chat-pane-drop";
 
 const ChatSurfaceBottomInsetContext = createContext(0);
 
@@ -15,9 +20,17 @@ export type ChatSurfaceProps = {
   children: ReactNode;
   footer?: ReactNode;
   header?: ReactNode;
+  drop?: ChatPaneDropState;
 };
 
-export function ChatSurface({ title, surfaceRef, children, footer, header }: ChatSurfaceProps) {
+export function ChatSurface({
+  title,
+  surfaceRef,
+  children,
+  footer,
+  header,
+  drop,
+}: ChatSurfaceProps) {
   const hasFooter = Boolean(footer);
   const footerRef = useRef<HTMLDivElement | null>(null);
   const [bottomInset, setBottomInset] = useState(0);
@@ -40,6 +53,7 @@ export function ChatSurface({ title, surfaceRef, children, footer, header }: Cha
     <div
       ref={surfaceRef}
       className="main-pane relative flex h-full w-full flex-col overflow-hidden"
+      {...drop?.dropProps}
     >
       <h1 className="visually-hidden">{title}</h1>
 
@@ -66,6 +80,36 @@ export function ChatSurface({ title, surfaceRef, children, footer, header }: Cha
           </ChatColumn>
         </div>
       ) : null}
+
+      {drop?.kind ? <ChatPaneDropOverlay kind={drop.kind} /> : null}
+    </div>
+  );
+}
+
+function ChatPaneDropOverlay({ kind }: { kind: ChatPaneDropKind }) {
+  return (
+    <div
+      aria-hidden="true"
+      data-chat-drop-overlay={kind}
+      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[color-mix(in_oklab,var(--color-paper)_88%,transparent)] p-3"
+    >
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-focus px-6 text-center">
+        {kind === "files" ? (
+          <UploadCloud className="size-8 text-primary" />
+        ) : (
+          <Paperclip className="size-8 text-primary" />
+        )}
+        <p className={role.pageHeading}>
+          {kind === "files" ? <Trans>Add anything</Trans> : <Trans>Mention in chat</Trans>}
+        </p>
+        <p className={cn(role.row, role.secondary)}>
+          {kind === "files" ? (
+            <Trans>Drop to attach to this chat</Trans>
+          ) : (
+            <Trans>Drop to add to your message</Trans>
+          )}
+        </p>
+      </div>
     </div>
   );
 }

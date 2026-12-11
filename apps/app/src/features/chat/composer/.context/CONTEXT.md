@@ -7,7 +7,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - [editor boundary](../Composer.tsx)
 - [durable message shape](../../../../client/chat-submissions/composer-document.ts)
 - [composer copy](../placeholders.ts)
-- [file ingress](../use-file-drop.ts)
+- [pane drop](../../use-chat-pane-drop.ts)
 
 - A reference's destination is `spellDocumentHref(null, uri)`, not the raw URI, so
   `#` or `%` in a name stays part of the address. A copied occurrence doesn't own
@@ -49,7 +49,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - A context row drop resolves through the same live trees as `@` and
   inserts the same `composerReference` atom. The shared editor drop extension
   owns word snapping, spacing, one-step Undo, and the drop caret.
-- A desktop file dropped on the composer or the chat's transcript attaches through
-  `attachFiles`, the paperclip's one door into the chat's Uploads (`useFileDrop`
-  claims `Files` drags only; tree entries stay with the reference drop above). A
-  dropped folder is a failed chip: the intake takes files only.
+- A desktop file dropped anywhere on the chat pane (`ChatSurface`, via
+  `useChatPaneDrop`) attaches through `attachFiles`, the paperclip's one door into
+  the chat's Uploads. A dropped folder is a failed chip: the intake takes files only.
+  An internal Flow entry (`MERIDIAN_ENTRIES_MIME`) dropped on the chat pane outside
+  the composer editor inserts the same `composerReference` atom at the caret via
+  `insertEntries`; over the composer editor, `LandingExtension` keeps inline caret placement.

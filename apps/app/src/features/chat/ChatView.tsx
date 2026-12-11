@@ -54,11 +54,7 @@ import {
   isPickable,
   pickableAgents,
 } from "@/features/agents/creation-agent";
-import {
-  type ComposerChatCommand,
-  type ComposerHandle,
-  useFileDrop,
-} from "@/features/chat/composer";
+import type { ComposerChatCommand, ComposerHandle } from "@/features/chat/composer";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { LinkFollowDialog } from "@/features/links";
 import { FolderMenuContext } from "@/features/project/context/FolderMenu";
@@ -98,6 +94,7 @@ import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
 import { useSwitchView } from "./thread-controls/useSwitchView";
 import { useThreadControls } from "./thread-controls/useThreadControls";
+import { useChatPaneDrop } from "./use-chat-pane-drop";
 import { useChatCardAnnouncer } from "./useChatCardAnnouncer";
 import { useChatLinkFollowing } from "./useChatLinkFollowing";
 import { useChatStop } from "./useChatStop";
@@ -161,9 +158,9 @@ export function ChatView({
   const isSharedReadOnly =
     activeThread?.visibility === "space" && activeThread.userId !== accountId;
   const readOnlyChat = isSharedReadOnly || !canEditSpace;
-  const fileDrop = useFileDrop({
+  const paneDrop = useChatPaneDrop({
     enabled: active && !readOnlyChat,
-    onDrop: (entries) => composerRef.current?.attachFiles(entries),
+    composerRef,
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
   const [tailFollowRevision, requestTailFollow] = useReducer((value: number) => value + 1, 0);
@@ -751,6 +748,7 @@ export function ChatView({
             <ChatSurface
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
+              drop={readOnlyChat ? undefined : paneDrop}
               footer={
                 isSharedReadOnly ? (
                   <SharedChatReadOnlyBar
@@ -793,7 +791,6 @@ export function ChatView({
                         />
                       ) : undefined
                     }
-                    fileDropActive={fileDrop.over}
                     availableSkills={availableSkills.skills}
                     referenceCatalog={referenceCatalog}
                     chatCommands={chatCommands}
@@ -808,10 +805,7 @@ export function ChatView({
                 <SubagentDisclosureProvider>
                   <SubagentActivityProvider nodes={activity.activity.children} turns={turns}>
                     <SubagentStopScope value={subagentStopScope}>
-                      <div
-                        className="relative flex min-h-0 flex-1 flex-col"
-                        {...(readOnlyChat ? {} : fileDrop.dropProps)}
-                      >
+                      <div className="relative flex min-h-0 flex-1 flex-col">
                         <TurnList
                           threadId={threadId}
                           view={view}

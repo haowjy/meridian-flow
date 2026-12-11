@@ -47,7 +47,7 @@ import { useLiveReferences } from "./useLiveReferences";
 
 const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
-function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
+export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
   return schema.nodeFromJSON(composerReferenceContent(pickedRowAttrs(row)));
 }
 

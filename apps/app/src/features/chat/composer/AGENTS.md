@@ -8,7 +8,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [chat composer shell](Composer.tsx)
 - [durable message shape](../../../client/chat-submissions/composer-document.ts)
 - [composer copy](placeholders.ts)
-- [file ingress](use-file-drop.ts)
+- [pane drop](../use-chat-pane-drop.ts)
 
 Authored text, reference and skill atoms, and pending or failed uploads. This
 is the authoring boundary; admission and server authority live outside it. The

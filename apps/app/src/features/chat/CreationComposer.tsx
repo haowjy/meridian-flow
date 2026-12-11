@@ -3,7 +3,7 @@ import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type Ref, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
@@ -34,16 +34,26 @@ function newestPrimaryThread(threads: ThreadListItem[] | null): ThreadListItem |
 }
 
 export function CreationComposer({
+  ref,
   projectId,
   newChatFocusRequestId = null,
   onNewChatFocusHandled,
 }: {
+  ref?: Ref<ComposerHandle>;
   projectId: string;
   newChatFocusRequestId?: number | null;
   onNewChatFocusHandled?: (id: number) => void;
 }) {
   const creation = useCreationComposer(projectId);
-  const composerRef = useRef<ComposerHandle>(null);
+  const composerRef = useRef<ComposerHandle | null>(null);
+  const setComposerRef = useCallback(
+    (handle: ComposerHandle | null) => {
+      composerRef.current = handle;
+      if (typeof ref === "function") ref(handle);
+      else if (ref) ref.current = handle;
+    },
+    [ref],
+  );
   useEffect(() => {
     if (newChatFocusRequestId == null) return;
     requestAnimationFrame(() => composerRef.current?.focus());
@@ -173,7 +183,7 @@ export function CreationComposer({
         key={creation.draft.key}
         initialDraft={creation.draft.initialDraft}
         externalChange={creation.draft.externalChange}
-        ref={composerRef}
+        ref={setComposerRef}
         autoFocus={false}
         onSubmit={async (envelope) => {
           if (!choicesReady || !context) return false;
