@@ -4,6 +4,7 @@ import { memo, type ReactNode, type Ref, useCallback, useEffect, useRef } from "
 import type { ComposerSubmitEnvelope } from "@/client/chat-submissions/composer-document";
 import type { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
+import { knownUploadIdentity } from "@/features/chat/attachments";
 import { Composer, type ComposerChatCommand, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import type { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
@@ -83,9 +84,28 @@ function ChatComposerComponent({
   const ask = useAskTakeover(accountId, threadId, composer);
   const dock = useDraftDock({ threadId, generating, active });
   const openReferenceDocument = useOpenPlacedDocument(projectId);
-  const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
-    void openReferenceDocument(reference.documentId);
-  });
+  const onOpenReference = useCommittedEvent(
+    (reference: {
+      uri: string;
+      documentId: string;
+      label?: string;
+      fileType?: string;
+      authority?: { kind: string; chatId?: string };
+    }) => {
+      const known =
+        knownUploadIdentity({
+          documentId: reference.documentId,
+          uri: reference.uri,
+          name: reference.label,
+          fileType: reference.fileType,
+          chatThreadId:
+            reference.authority?.kind === "chat" && reference.authority.chatId
+              ? reference.authority.chatId
+              : chatId,
+        }) ?? undefined;
+      void openReferenceDocument(reference.documentId, known ? { known } : undefined);
+    },
+  );
 
   return (
     <div data-command-surface data-debug-composer={threadId}>

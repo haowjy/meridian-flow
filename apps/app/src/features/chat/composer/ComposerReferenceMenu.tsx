@@ -31,6 +31,14 @@ import { twinSuffix } from "@/core/project-tree/tree-view";
 import { ReferenceSuggestionMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { FolderMenu, useFolderMenuHost } from "@/features/project/context/FolderMenu";
+import {
+  attachmentKeyForDocument,
+  InlineUploadChip,
+  inferUploadFileType,
+  isImageAttachment,
+  isUploadUri,
+  useUploadThumbnailUrl,
+} from "../attachments";
 
 export type ComposerReferenceRuntime = {
   onOpen?: (reference: DocumentReference) => void;
@@ -122,6 +130,21 @@ export function ComposerReferenceMenu({
     setEditing(null);
     editor.commands.focus();
   };
+  const isUpload = reference.kind === "document" && !unavailable && isUploadUri(reference.uri);
+  const uploadFileType =
+    reference.kind === "document" ? inferUploadFileType(reference.fileType, label) : "binary";
+  const uploadIsImage =
+    reference.kind === "document" &&
+    (reference.imageCapable || isImageAttachment(uploadFileType, label));
+  const uploadProjectId =
+    reference.kind === "document" && "projectId" in reference.authority
+      ? reference.authority.projectId
+      : null;
+  const uploadThumb = useUploadThumbnailUrl(
+    uploadProjectId,
+    reference.kind === "document" ? reference.documentId : null,
+    isUpload && uploadIsImage,
+  );
   const chipElement =
     reference.kind === "folder" ? (
       <button
@@ -135,6 +158,37 @@ export function ComposerReferenceMenu({
       >
         <EntryName name={label} suffix={suffix} />
       </button>
+    ) : isUpload ? (
+      <InlineUploadChip
+        hoverKey={attachmentKeyForDocument(reference.documentId)}
+        name={spoken}
+        fileType={uploadFileType}
+        isImage={uploadIsImage}
+        thumbnailUrl={uploadThumb.src}
+        onThumbnailError={uploadThumb.onError}
+        onOpen={(event) => {
+          event.preventDefault();
+          follow?.();
+          const position = getPos();
+          if (position !== undefined && editor.isEditable)
+            editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
+        }}
+        onRemove={editor.isEditable ? () => replace(null) : undefined}
+        chipProps={{
+          "data-composer-reference": "",
+          tabIndex: 0,
+          role: "link",
+          "aria-disabled": !follow,
+          "aria-label": spoken,
+          ...drag,
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return;
+          event.stopPropagation();
+          event.preventDefault();
+          follow?.();
+        }}
+      />
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span

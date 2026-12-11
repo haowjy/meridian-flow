@@ -73,6 +73,7 @@ type NavigationAdapterDependencies = {
   openTrash(documentId: string, options: { replace?: boolean }): Promise<unknown>;
   locate(documentId: string): KnownDocumentIdentity | null;
   whenLocatable(signal: AbortSignal): Promise<void>;
+  whenUploadsSettled?: (signal: AbortSignal) => Promise<void>;
   clearPageVersion: (documentId: string) => void;
   viewUpload(tab: ServerOpenDocument): void;
   refused(outcome: Extract<OpenDocumentOutcome, { kind: "refused" }>, retry: () => void): void;
@@ -225,6 +226,15 @@ export class ProjectDocumentNavigationAdapter {
     if (!located && standings.standing(projectId, documentId).kind === "in-tree") {
       try {
         await this.dependencies.whenLocatable(signal);
+      } catch {
+        return isCurrent() ? { kind: "refused", reason: "lookup-failed" } : { kind: "cancelled" };
+      }
+      if (!isCurrent()) return { kind: "cancelled" };
+      located = this.dependencies.locate(documentId);
+    }
+    if (!located && this.dependencies.whenUploadsSettled) {
+      try {
+        await this.dependencies.whenUploadsSettled(signal);
       } catch {
         return isCurrent() ? { kind: "refused", reason: "lookup-failed" } : { kind: "cancelled" };
       }
@@ -410,6 +420,24 @@ export function ProjectDocumentNavigationProvider({
             locatable.current.add(located);
             signal.addEventListener("abort", abort, { once: true });
           }),
+        whenUploadsSettled: async (signal) => {
+          const queries = queryClient.getQueryCache().findAll({
+            queryKey: projectQueryKeys.chatUploads(projectId),
+          });
+          const pending = queries
+            .map((query) => query.promise)
+            .filter((promise): promise is Promise<unknown> => Boolean(promise));
+          if (pending.length === 0) return;
+          await new Promise<void>((resolve, reject) => {
+            if (signal.aborted) return reject(signal.reason);
+            const abort = () => reject(signal.reason);
+            signal.addEventListener("abort", abort, { once: true });
+            void Promise.allSettled(pending).then(() => {
+              signal.removeEventListener("abort", abort);
+              resolve();
+            });
+          });
+        },
         clearPageVersion: (documentId) => setDocumentView(accountId, projectId, documentId, null),
         viewUpload: setUpload,
         refused: (outcome, retry) =>

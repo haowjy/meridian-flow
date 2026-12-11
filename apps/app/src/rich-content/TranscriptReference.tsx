@@ -29,7 +29,17 @@ import {
   MIDDLE_BUTTON,
   referenceChip,
 } from "@/core/editor/links";
+import {
+  attachmentKeyForDocument,
+  InlineUploadChip,
+  inferUploadFileType,
+  isImageAttachment,
+  isUploadUri,
+  uploadNameFromUri,
+  useUploadThumbnailUrl,
+} from "@/features/chat/attachments";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
+import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget, options?: { background?: boolean }): void;
@@ -103,13 +113,29 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
+  const projectId = useProjectDocumentNavigationProjectId();
+  const isUpload = Boolean(
+    exact?.kind === "document" && !notSent && uri && isUploadUri(uri) && !gone,
+  );
+  const uploadName =
+    isUpload && uri
+      ? (resolution?.available ? resolution.label : plainTextOf(children).trim()) ||
+        uploadNameFromUri(uri, exact?.id ?? "")
+      : "";
+  const uploadFileType = isUpload ? inferUploadFileType(null, uploadName) : "binary";
+  const uploadIsImage = isUpload && isImageAttachment(uploadFileType, uploadName);
+  const uploadThumb = useUploadThumbnailUrl(
+    projectId,
+    exact?.kind === "document" ? exact.id : null,
+    isUpload && uploadIsImage,
+  );
   const follow = notSent
     ? undefined
     : openFolder && targetFolderId
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
-        ? resolution?.available && onOpen
-          ? (options?: { background?: boolean }) => onOpen(resolution.id, options)
+        ? (resolution?.available || isUpload) && onOpen
+          ? (options?: { background?: boolean }) => onOpen(exact.id, options)
           : undefined
         : navigation && syntax && syntaxFollowable
           ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
@@ -143,36 +169,66 @@ export function TranscriptReference({
   const labelText = notSent ? plainTextOf(label).trim() : "";
   const accessibleLabel =
     notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
-  const element = (
-    // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
-    <span
-      ref={trigger}
-      role="link"
-      tabIndex={0}
-      aria-disabled={!follow}
-      aria-label={accessibleLabel}
-      aria-description={notSent ? undefined : missing}
-      title={chip?.state === "draft" ? missing : undefined}
-      data-link-detail={notSent ? missing : undefined}
-      {...(chip ? linkChipAttributes(chip) : {})}
-      {...drag}
-      onClick={(event) => {
-        const background = event.metaKey || event.ctrlKey;
-        follow?.(background ? { background: true } : undefined);
-      }}
-      onAuxClick={(event) => {
-        if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          follow?.();
-        }
-      }}
-    >
-      {label}
-    </span>
-  );
+  const element =
+    isUpload && exact?.kind === "document" ? (
+      <InlineUploadChip
+        hoverKey={attachmentKeyForDocument(exact.id)}
+        name={uploadName}
+        fileType={uploadFileType}
+        isImage={uploadIsImage}
+        thumbnailUrl={uploadThumb.src}
+        onThumbnailError={uploadThumb.onError}
+        onOpen={(event) => {
+          const background = event.metaKey || event.ctrlKey;
+          follow?.(background ? { background: true } : undefined);
+        }}
+        chipProps={{
+          role: "link",
+          tabIndex: 0,
+          "aria-disabled": !follow,
+          "aria-label": uploadName,
+          ...drag,
+          onAuxClick: (event) => {
+            if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
+          },
+          onKeyDown: (event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              follow?.();
+            }
+          },
+        }}
+      />
+    ) : (
+      // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
+      <span
+        ref={trigger}
+        role="link"
+        tabIndex={0}
+        aria-disabled={!follow}
+        aria-label={accessibleLabel}
+        aria-description={notSent ? undefined : missing}
+        title={chip?.state === "draft" ? missing : undefined}
+        data-link-detail={notSent ? missing : undefined}
+        {...(chip ? linkChipAttributes(chip) : {})}
+        {...drag}
+        onClick={(event) => {
+          const background = event.metaKey || event.ctrlKey;
+          follow?.(background ? { background: true } : undefined);
+        }}
+        onAuxClick={(event) => {
+          if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            follow?.();
+          }
+        }}
+      >
+        {label}
+      </span>
+    );
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{element}</ContextMenuTrigger>

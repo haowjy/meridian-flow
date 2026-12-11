@@ -19,7 +19,10 @@ import type { LinkDocumentRef } from "@/features/links";
 import { escapeCssIdent } from "@/lib/css-selector";
 import type { TreeLocation } from "@/lib/tree-address";
 import { openDocumentFromDraftGroup } from "./context/open-document-from-draft";
-import { useOpenProjectDocument } from "./context/open-project-document";
+import {
+  type KnownDocumentIdentity,
+  useOpenProjectDocument,
+} from "./context/open-project-document";
 import { type OpenContextRoute, useOpenContextRoute } from "./routing/ProjectNavigationContext";
 import type { ReviewTarget } from "./routing/project-address";
 import { useOptionalPlaceHere } from "./side/SideView";
@@ -351,7 +354,10 @@ export function useLinkPlacement(
 
 export function useOpenPlacedDocument(
   projectId: string | undefined,
-): (documentId: string, options?: { background?: boolean }) => Promise<OpenDocumentOutcome> {
+): (
+  documentId: string,
+  options?: { background?: boolean; known?: KnownDocumentIdentity },
+) => Promise<OpenDocumentOutcome> {
   const openDocument = useOpenProjectDocument(projectId);
   const place = useLinkPlacement(projectId ?? null, null);
   return useCallback(
@@ -361,6 +367,7 @@ export function useOpenPlacedDocument(
         (found, placeBeside) =>
           openDocument({
             documentId: found.documentId,
+            ...(options?.known ? { known: options.known } : {}),
             placeBeside,
             ...(found.background ? { background: true as const } : {}),
           }),

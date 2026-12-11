@@ -71,7 +71,7 @@ type ComposerDocumentReferenceAttrs = DocumentReference &
 export type ComposerReferenceAttrs =
   | ComposerDocumentReferenceAttrs
   | Extract<RestorableReference, { kind: "folder" }>;
-export type ComposerPendingUploadAttrs = { intakeId: string; name: string };
+export type ComposerPendingUploadAttrs = { intakeId: string; name: string; mimeType?: string };
 export type ComposerSkillAttrs = MessageSkill;
 
 // Clipboard metadata is untrusted; turn admission must authorize reference identity

@@ -10,6 +10,12 @@ import { useProjectDocumentNavigationProjectId } from "@/features/project/contex
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { Markdown } from "@/rich-content/Markdown";
 import { referenceKey } from "@/rich-content/TranscriptReference";
+import {
+  AttachmentHoverProvider,
+  isUploadUri,
+  knownUploadIdentity,
+  SentAttachmentTray,
+} from "./attachments";
 import { AnchoredCards } from "./ChatCards";
 import { HandoffTurnAction, useTurnDerivation } from "./derivation/DeriveTurnActions";
 import { useReferenceAvailability } from "./reference-availability";
@@ -60,6 +66,21 @@ function UserTurnComponent({
     threadId,
   );
 
+  const openRef = (documentId: string, options?: { background?: boolean }) => {
+    const match = projected.references.find(
+      (ref) => ref.kind === "document" && ref.documentId === documentId && isUploadUri(ref.uri),
+    );
+    const known =
+      match?.kind === "document"
+        ? (knownUploadIdentity({
+            documentId: match.documentId,
+            uri: match.uri,
+            chatThreadId: threadId,
+          }) ?? undefined)
+        : undefined;
+    void openDocument(documentId, known ? { ...options, known } : options);
+  };
+
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
   const content = (
     <Markdown
@@ -67,7 +88,7 @@ function UserTurnComponent({
       references={projected.references}
       skills={projected.skills}
       referenceResolutions={resolutions}
-      onOpenReference={(documentId, options) => void openDocument(documentId, options)}
+      onOpenReference={openRef}
     >
       {projected.text}
     </Markdown>
@@ -81,6 +102,14 @@ function UserTurnComponent({
       aria-label={queuedRow ? t`Your message, queued` : t`Your message`}
       data-queued={queuedRow ? "" : undefined}
     >
+      <SentAttachmentTray
+        projectId={projectId}
+        threadId={threadId}
+        references={projected.references}
+        onOpenDocument={(documentId, known) =>
+          void openDocument(documentId, known ? { known } : undefined)
+        }
+      />
       {queuedRow && queueControls ? (
         <div className="flex items-center justify-end gap-[var(--chat-space-inline)]">
           <div className="user-message-bubble min-w-0">{content}</div>
@@ -187,5 +216,11 @@ function UserTurnComponent({
   );
 }
 
-export const UserTurn = memo(UserTurnComponent);
+export const UserTurn = memo(function UserTurn(props: UserTurnProps) {
+  return (
+    <AttachmentHoverProvider>
+      <UserTurnComponent {...props} />
+    </AttachmentHoverProvider>
+  );
+});
 UserTurn.displayName = "UserTurn";

@@ -1,0 +1,86 @@
+/* Chat inline upload chips and derived square attachment tiles */
+
+[data-upload-chip] {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 23px;
+  max-width: 196px;
+  padding: 1px 5px 1px 3px;
+  margin-inline: 2px;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in oklab, var(--color-focus) 36%, var(--color-border));
+  background-color: color-mix(in oklab, var(--color-focus) 7%, var(--color-paper));
+  color: var(--color-foreground);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: middle;
+  user-select: none;
+  cursor: pointer;
+  transition:
+    border-color var(--default-transition-duration) ease,
+    background-color var(--default-transition-duration) ease,
+    opacity var(--default-transition-duration) ease;
+}
+
+[data-link-chip-slot] [data-upload-chip] {
+  margin-inline: 0;
+  background-color: color-mix(
+    in oklab,
+    var(--color-focus) 7%,
+    var(--link-chip-surface, var(--color-paper))
+  );
+}
+
+[data-upload-chip]:hover,
+[data-upload-chip][data-linked-hover="true"] {
+  border-color: var(--color-focus);
+  background-color: color-mix(in oklab, var(--color-focus) 14%, var(--color-card));
+}
+
+[data-upload-chip="uploading"] {
+  border-color: var(--color-border);
+  background-color: var(--color-ink-fill);
+  color: var(--color-muted-foreground);
+  cursor: default;
+}
+
+[data-upload-chip="failed"],
+[data-upload-chip="refused"] {
+  border-color: var(--color-destructive-border);
+  background-color: var(--color-destructive-tint);
+  color: var(--color-destructive);
+  cursor: default;
+  max-width: 248px;
+}
+
+[data-upload-chip="failed"]:hover,
+[data-upload-chip="failed"][data-linked-hover="true"],
+[data-upload-chip="refused"]:hover,
+[data-upload-chip="refused"][data-linked-hover="true"] {
+  border-color: var(--color-destructive);
+  background-color: var(--color-destructive-tint);
+}
+
+:root[data-focus-keys] [data-upload-chip]:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.ProseMirror-focused
+  :is(.ProseMirror-selectednode, [data-selected="alone"])[data-link-chip-slot]
+  [data-upload-chip] {
+  background-color: var(--color-selection);
+}
+
+[data-attachment-tile][data-linked-hover="true"] {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-focus) 28%, transparent);
+}
+
+[data-attachment-tile][data-tile-state="failed"][data-linked-hover="true"] {
+  border-color: var(--color-destructive);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--color-destructive) 28%, transparent);
+}
