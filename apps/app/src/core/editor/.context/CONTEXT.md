@@ -168,11 +168,16 @@ offers the hook. See [object input](../objects/.context/CONTEXT.md#typing).
   browser. Listen to dragover in capture because node views and SVG can stop
   bubbling. A null relatedTarget crossing into SVG doesn't prove the pointer
   left; Safari and Firefox may conceal files until drop.
-- A drop doesn't resize a table or spill out of a cell. Chips and pictures
-  snap outside code spans and cannot land in fences; ordinary text can.
-  A dropped pill, moved in prose or new from a Files row, snaps to a word
-  edge and takes its spacing from one rule in `inline-snap.ts` (the owner
-  chose Google Docs' word spacing); dragged text lands exactly as dropped.
+- A drop doesn't resize a table or spill out of a cell. Chips, pictures and
+  whole words snap outside code spans; chips and pictures cannot land in
+  fences, text can. Text inside a code span moves exactly as selected.
+  Whole words dragged within one paragraph, a pill, or a new pill from a
+  Files row snap to a word edge and take their spacing from one rule in
+  `inline-snap.ts`, modelled on Word's and the Mac's smart cut and paste.
+  A drag that splits a word, crosses paragraphs or takes a whole paragraph
+  lands exactly as dropped. A space is added only inside a paragraph and only
+  where both sides call for it, so dragged punctuation or Chinese brings its
+  own spacing.
   The characters beside the drop decide, not a language setting: one
   chapter can mix Chinese and English, and the only setting is the UI's.
   A moved multi-block range leaves the unselected ends in their original

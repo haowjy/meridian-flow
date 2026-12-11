@@ -1,4 +1,11 @@
-import type { Fragment, Mark, Node as PMNode, ResolvedPos, Slice } from "@tiptap/pm/model";
+import {
+  Fragment,
+  type Mark,
+  type Node as PMNode,
+  type ResolvedPos,
+  type Slice,
+} from "@tiptap/pm/model";
+import { type Selection, TextSelection } from "@tiptap/pm/state";
 
 import type { Geometry, Point } from "./point-landing";
 
@@ -94,13 +101,14 @@ export function snapOutOfAtom(
   return pos;
 }
 
-// Chinese and Japanese write without spaces between words, so each of their
-// characters is a word of its own and nothing snaps across them.
+// Chinese and Japanese write without spaces between words. Each of their
+// characters is a word of its own: nothing snaps across them and a pill beside
+// one gets no space.
+const UNSPACED_SCRIPT = "\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}";
+const UNSPACED = new RegExp(`[${UNSPACED_SCRIPT}]`, "u");
+
 function isWordCharacter(character: string): boolean {
-  return (
-    /[\p{L}\p{M}\p{N}_]/u.test(character) &&
-    !/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u.test(character)
-  );
+  return /[\p{L}\p{M}\p{N}_]/u.test(character) && !UNSPACED.test(character);
 }
 
 function snapToWordEdge(doc: PMNode, pos: number): number {
@@ -112,7 +120,18 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
   );
   if (!run) return pos;
   const { start, end } = run;
-  const at = (index: number) => doc.textBetween(index, index + 1, "\0", "\0");
+  // Positions count UTF-16 units: read a surrogate half with its partner so a
+  // letter outside the Basic Multilingual Plane tests as one character.
+  const at = (index: number) => {
+    const unit = doc.textBetween(index, index + 1, "\0", "\0");
+    if (/[\uD800-\uDBFF]/u.test(unit) && index + 1 < end) {
+      return unit + doc.textBetween(index + 1, index + 2, "\0", "\0");
+    }
+    if (/[\uDC00-\uDFFF]/u.test(unit) && index > start) {
+      return doc.textBetween(index - 1, index, "\0", "\0") + unit;
+    }
+    return unit;
+  };
   const inWord = (index: number) =>
     isWordCharacter(at(index)) ||
     (index > start &&
@@ -129,10 +148,42 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
 }
 
 /**
- * The one pill dragged, whether pressed (a bare node) or swept as text (a
- * textblock opened around it). A closed block holding only a pill is a
- * paragraph move, not a pill.
+ * What a drag carries as whole words, to be placed with word spacing: one pill,
+ * however it was selected, or a selection inside one paragraph that splits no
+ * word, without its outer spaces. A whole paragraph is a block move, and code
+ * keeps its exact characters; anything else lands exactly as dropped.
  */
+export function wordUnit(slice: Slice, selection: Selection | null): Fragment | null {
+  const pill = loneReference(slice);
+  if (pill) return Fragment.from(pill);
+  if (!(selection instanceof TextSelection) || selection.empty) return null;
+  const { $from, $to } = selection;
+  const block = $from.parent;
+  if (
+    !$from.sameParent($to) ||
+    !block.isTextblock ||
+    block.type.spec.code ||
+    ($from.parentOffset === 0 && $to.parentOffset === block.content.size)
+  ) {
+    return null;
+  }
+  const { doc } = $from;
+  let code = false;
+  doc.nodesBetween($from.pos, $to.pos, (node) => {
+    if (codeMark(node)) code = true;
+  });
+  if (code) return null;
+  if (snapToWordEdge(doc, $from.pos) !== $from.pos || snapToWordEdge(doc, $to.pos) !== $to.pos) {
+    return null;
+  }
+  let from = $from.pos;
+  let to = $to.pos;
+  const space = (pos: number) => /\s/u.test(doc.textBetween(pos, pos + 1, "\0", "\0"));
+  while (from < to && space(from)) from++;
+  while (to > from && space(to - 1)) to--;
+  return to > from ? doc.slice(from, to).content : null;
+}
+
 export function loneReference(slice: Slice | null | undefined): PMNode | null {
   if (slice?.content.childCount !== 1) return null;
   const first = slice.content.firstChild;
@@ -149,16 +200,16 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
   return null;
 }
 
-// A pill sits in prose the way Google Docs places a dragged word: a space
-// against a word, another pill, or the punctuation that ends a phrase, and
+// Whole words and pills sit in prose the way Word's and the Mac's smart cut
+// and paste place a word: a space against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
-// A straight quote closes after a word or end punctuation and opens before a word. Chinese and
-// Japanese, quoted or not, get no space. The text is read across marks, and
+// A straight quote closes after a word or end punctuation and opens before a word.
+// Chinese and Japanese, quoted or not, get no space. The text is read across marks, and
 // another pill reads as U+FFFC, so it counts as a word.
 const SPACE_BEFORE = /[\p{L}\p{M}\p{N}_\uFFFC.,;:!?)\]}”’]["']?$/u;
 const SPACE_AFTER = /^(?:[\p{L}\p{M}\p{N}_\uFFFC([{“‘]|["'][\p{L}\p{N}_\uFFFC])/u;
-const UNSPACED_BEFORE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]\p{M}*["'”’]?$/u;
-const UNSPACED_AFTER = /^["'“‘]?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u;
+const UNSPACED_BEFORE = new RegExp(`[${UNSPACED_SCRIPT}]\\p{M}*["'”’]?$`, "u");
+const UNSPACED_AFTER = new RegExp(`^["'“‘]?[${UNSPACED_SCRIPT}]`, "u");
 const REACH = 4;
 
 function textAround($pos: ResolvedPos, side: "before" | "after"): string {
@@ -172,16 +223,16 @@ function textAround($pos: ResolvedPos, side: "before" | "after"): string {
   );
 }
 
-export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
+export function wordNeedsSpaceBefore($pos: ResolvedPos): boolean {
   const text = textAround($pos, "before");
   return SPACE_BEFORE.test(text) && !UNSPACED_BEFORE.test(text);
 }
 
-export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
+export function wordNeedsSpaceAfter($pos: ResolvedPos): boolean {
   const text = textAround($pos, "after");
   return SPACE_AFTER.test(text) && !UNSPACED_AFTER.test(text);
 }
 
-export function pillLanding(doc: PMNode, pos: number): number {
+export function wordLanding(doc: PMNode, pos: number): number {
   return snapToWordEdge(doc, snapOutOfUnits(doc, pos));
 }
