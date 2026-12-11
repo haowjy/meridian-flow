@@ -56,41 +56,58 @@ function refusalReason(record: CommandRecord): string | undefined {
     return t`Folder into itself`;
 }
 
+export function useCopyRowsByParent() {
+  return useContext(CopiesInTree);
+}
+
+export function CopyRowItem({
+  record,
+  depth,
+  notSent,
+}: {
+  record: CommandRecord;
+  depth: number;
+  notSent: boolean;
+}) {
+  const driver = useCommandDriver();
+  const { names } = record.body as CopyBody;
+  const failed = record.state !== "sending";
+  const reason = failed ? refusalReason(record) : undefined;
+  return (
+    <ListRow
+      depth={depth}
+      title={names.join(", ")}
+      icon={failed ? Copy : LoaderCircle}
+      disabled
+      detail={
+        <span role="status">
+          {failed ? t`Couldn't copy` : t`Copying…`}
+          {reason ? <> ({reason})</> : null}
+        </span>
+      }
+      actions={
+        failed || (record.sent && notSent) ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              if (failed) void driver?.dismiss(record.id);
+              else driver?.nudge(record.id);
+            }}
+          >
+            {failed ? t`Dismiss` : t`Retry`}
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+}
+
 export function CopyRows({ parentId, depth }: { parentId: string; depth: number }) {
   const copies = useContext(CopiesInTree);
-  const driver = useCommandDriver();
-  return copies?.byParent.get(parentId)?.map((record) => {
-    const { names } = record.body as CopyBody;
-    const failed = record.state !== "sending";
-    const reason = failed ? refusalReason(record) : undefined;
-    return (
-      <ListRow
-        key={record.id}
-        depth={depth}
-        title={names.join(", ")}
-        icon={failed ? Copy : LoaderCircle}
-        disabled
-        detail={
-          <span role="status">
-            {failed ? t`Couldn't copy` : t`Copying…`}
-            {reason ? <> ({reason})</> : null}
-          </span>
-        }
-        actions={
-          failed || (record.sent && copies.notSent) ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (failed) void driver?.dismiss(record.id);
-                else driver?.nudge(record.id);
-              }}
-            >
-              {failed ? t`Dismiss` : t`Retry`}
-            </Button>
-          ) : undefined
-        }
-      />
-    );
-  });
+  return copies?.byParent
+    .get(parentId)
+    ?.map((record) => (
+      <CopyRowItem key={record.id} record={record} depth={depth} notSent={copies.notSent} />
+    ));
 }

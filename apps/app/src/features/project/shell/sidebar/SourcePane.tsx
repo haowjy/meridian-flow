@@ -1,4 +1,11 @@
-import { type HTMLAttributes, type ReactNode, useRef } from "react";
+import {
+  createContext,
+  type HTMLAttributes,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useRef,
+} from "react";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { dragEdgeScroll } from "@/core/editor/landing/edge-scroll";
@@ -42,6 +49,12 @@ export function SourcePane({
   );
 }
 
+const SidebarScrollContext = createContext<RefObject<HTMLDivElement | null> | null>(null);
+
+export function useSidebarScrollElement(): RefObject<HTMLDivElement | null> | null {
+  return useContext(SidebarScrollContext);
+}
+
 function SidebarScroll({ children }: { children: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   return (
@@ -54,7 +67,7 @@ function SidebarScroll({ children }: { children: ReactNode }) {
       }}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-2"
     >
-      {children}
+      <SidebarScrollContext.Provider value={scroller}>{children}</SidebarScrollContext.Provider>
     </div>
   );
 }

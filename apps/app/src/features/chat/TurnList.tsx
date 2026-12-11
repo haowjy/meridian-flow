@@ -7,7 +7,6 @@ import type {
   ViewRow,
   WriterText,
 } from "@meridian/thread-client";
-import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
 import { ArrowDownIcon } from "lucide-react";
 import {
   memo,
@@ -22,6 +21,7 @@ import {
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
+import { useVirtualList } from "@/components/ui/virtual-list";
 import { AssistantTurn } from "./AssistantTurn";
 import { ChatColumn } from "./ChatColumn";
 import { useChatSurfaceBottomInset } from "./ChatSurface";
@@ -157,7 +157,7 @@ export function TurnList({
     [rowOffset, noticeAt],
   );
   const [restored] = useState(() => readChatViewRecord(threadId));
-  const virtualizer = useVirtualizer({
+  const virtualizer = useVirtualList({
     count: listRows.length,
     getScrollElement: () => viewportRef.current,
     estimateSize: () => ESTIMATED_TURN_HEIGHT,
@@ -173,10 +173,6 @@ export function TurnList({
     initialMeasurementsCache: restored?.measurements,
     initialOffset: restored?.offset,
   });
-
-  // ShouldAdjustScrollPositionOnItemSizeChange is an instance property in virtual-core@3.17 (an options-object value is silently ignored); use item.end, not item.start, or a straddling row silently re-captures follow.
-  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item: VirtualItem) =>
-    item.end <= (viewportRef.current?.scrollTop ?? 0);
 
   const { mode, currentMode, enterFollow, releaseFollow } = useChatFollowScroll({
     scrollRef: viewportRef,
