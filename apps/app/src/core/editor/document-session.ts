@@ -60,7 +60,8 @@ export type { SchemaFence } from "./schema-fence";
 
 const LOCAL_PERSISTENCE_TRANSPORT_TIMEOUT_MS = 1_000;
 const TAB_QUIET_MS = 4_000;
-const SAVE_OVERDUE_MS = ROOM_SAVE_MAX_WAIT_MS + 2_000;
+// Server debounce cap plus an equal margin so slow 14k–20k-block snapshot writes don't flash a false error.
+const SAVE_OVERDUE_MS = ROOM_SAVE_MAX_WAIT_MS * 2;
 
 export type DocumentSessionStatus =
   | "detached"

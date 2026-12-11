@@ -8,7 +8,7 @@
 
 import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { hasBlockId, newBlockId } from "@meridian/prosemirror-schema";
-import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
+import { Fragment, type Node as ProseMirrorNode, type Schema } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import {
   AddMarkStep,
@@ -20,8 +20,16 @@ import {
   StepResult,
 } from "@tiptap/pm/transform";
 
-// Above this count, one `SetBlockIdsStep` avoids pushing thousands of doc copies into `transaction.docs`.
-const BATCH_REWRITE_THRESHOLD = 8;
+const SET_BLOCK_IDS_STEP_ID = "setBlockIds";
+
+type BlockIdRewrites = ReadonlyMap<number, string | null>;
+
+type SetBlockIdsStepJSON = {
+  stepType: typeof SET_BLOCK_IDS_STEP_ID;
+  from: number;
+  to: number;
+  rewrites: Array<[number, string | null]>;
+};
 
 function blocksOf(doc: ProseMirrorNode): Array<{ node: ProseMirrorNode; pos: number }> {
   const out: Array<{ node: ProseMirrorNode; pos: number }> = [];
@@ -55,9 +63,9 @@ function fromBinding(transaction: Transaction): boolean {
 }
 
 /**
- * Gives the blocks `transaction` leaves in the document their ids, by adding the attribute steps to
- * the transaction itself. A second transaction would reset the input rule it follows, and with it
- * Backspace's undo of that rule.
+ * Gives the blocks `transaction` leaves in the document their ids, by adding one `SetBlockIdsStep`
+ * to the transaction itself. A second transaction would reset the input rule it follows, and with
+ * it Backspace's undo of that rule.
  */
 export function fixBlockIds(transaction: Transaction, oldState: EditorState): void {
   if (!transaction.docChanged || fromBinding(transaction) || keepsBlocks(transaction)) return;
@@ -105,10 +113,6 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
     }
   }
   if (rewrites.size === 0) return;
-  if (rewrites.size <= BATCH_REWRITE_THRESHOLD) {
-    for (const [pos, id] of rewrites) transaction.setNodeAttribute(pos, "id", id);
-    return;
-  }
   // A ReplaceStep would collapse positions inside the span in `transaction.mapping`; a Step with
   // `StepMap.empty` rewrites all ids in one O(N) pass without shifting any position or selection.
   transaction.step(new SetBlockIdsStep(rewrites, minPos, maxPos));
@@ -116,7 +120,7 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
 
 class SetBlockIdsStep extends Step {
   constructor(
-    private readonly rewrites: ReadonlyMap<number, string>,
+    private readonly rewrites: BlockIdRewrites,
     private readonly minPos: number,
     private readonly maxPos: number,
   ) {
@@ -153,11 +157,11 @@ class SetBlockIdsStep extends Step {
       const id = doc.nodeAt(pos)?.attrs.id;
       previous.set(pos, typeof id === "string" ? id : null);
     }
-    return new SetBlockIdsStep(previous as ReadonlyMap<number, string>, this.minPos, this.maxPos);
+    return new SetBlockIdsStep(previous, this.minPos, this.maxPos);
   }
 
   map(mapping: Mappable): Step | null {
-    const mapped = new Map<number, string>();
+    const mapped = new Map<number, string | null>();
     let minPos = Number.POSITIVE_INFINITY;
     let maxPos = -1;
     for (const [pos, id] of this.rewrites) {
@@ -170,15 +174,48 @@ class SetBlockIdsStep extends Step {
     return mapped.size > 0 ? new SetBlockIdsStep(mapped, minPos, maxPos) : null;
   }
 
-  toJSON(): Record<string, unknown> {
-    return { stepType: "setBlockIds", from: this.minPos, to: this.maxPos + 1 };
+  toJSON(): SetBlockIdsStepJSON {
+    return {
+      stepType: SET_BLOCK_IDS_STEP_ID,
+      from: this.minPos,
+      to: this.maxPos + 1,
+      rewrites: [...this.rewrites],
+    };
+  }
+
+  static fromJSON(_schema: Schema, json: Record<string, unknown>): SetBlockIdsStep {
+    if (!Array.isArray(json.rewrites) || json.rewrites.length === 0) {
+      throw new RangeError("Invalid input for SetBlockIdsStep.fromJSON");
+    }
+    const rewrites = new Map<number, string | null>();
+    let minPos = Number.POSITIVE_INFINITY;
+    let maxPos = -1;
+    for (const entry of json.rewrites) {
+      if (
+        !Array.isArray(entry) ||
+        entry.length !== 2 ||
+        typeof entry[0] !== "number" ||
+        !Number.isInteger(entry[0]) ||
+        entry[0] < 0 ||
+        (entry[1] !== null && typeof entry[1] !== "string")
+      ) {
+        throw new RangeError("Invalid rewrite entry for SetBlockIdsStep.fromJSON");
+      }
+      const [pos, id] = entry as [number, string | null];
+      rewrites.set(pos, id);
+      if (pos < minPos) minPos = pos;
+      if (pos > maxPos) maxPos = pos;
+    }
+    return new SetBlockIdsStep(rewrites, minPos, maxPos);
   }
 }
+
+Step.jsonID(SET_BLOCK_IDS_STEP_ID, SetBlockIdsStep);
 
 function rewriteIds(
   node: ProseMirrorNode,
   pos: number,
-  rewrites: ReadonlyMap<number, string>,
+  rewrites: BlockIdRewrites,
 ): ProseMirrorNode {
   const nextId = rewrites.get(pos);
   let content = node.content;
