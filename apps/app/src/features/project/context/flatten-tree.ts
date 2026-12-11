@@ -41,7 +41,6 @@ export type FlatSectionRow = FlatRowBase & {
 
 export type FlatCustomRow = FlatRowBase & {
   kind: "custom";
-  pinned?: boolean;
   render: () => ReactNode;
 };
 
@@ -421,7 +420,6 @@ export function flattenTreeSections({
             key: `${keyPrefix}custom:${block.key}`,
             depth: block.depth,
             parentIndex: headerIndex,
-            pinned: block.pinned,
             render: block.render,
           });
         }
@@ -457,7 +455,6 @@ export function flattenTreeSections({
             key: `${keyPrefix}custom:${block.key}`,
             depth: block.depth,
             parentIndex: headerIndex,
-            pinned: block.pinned,
             render: block.render,
           });
         }
