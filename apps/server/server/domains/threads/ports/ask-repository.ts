@@ -40,6 +40,7 @@ export interface AskRepository {
     threadIds: readonly ThreadId[];
     owner: { threadId: ThreadId; turnId: TurnId | null; execution: string | null } | null;
   }): Promise<ClaimedAsk[]>;
+  cancelLiveAndOwedForThread(threadId: ThreadId): Promise<ClaimedAsk[]>;
   admitContinuation(input: { id: string; turnId: TurnId }): Promise<StoredAsk | null>;
   listByThread(threadId: ThreadId): Promise<StoredAsk[]>;
   listByTurnIds(turnIds: readonly TurnId[]): Promise<StoredAsk[]>;

@@ -50,6 +50,8 @@ export async function finalizeOrphanedTurns(
   for (const turn of unsettled) {
     if (input.roles && !input.roles.includes(turn.role)) continue;
     if (isTerminalTurnStatus(turn.status)) continue;
+    if (turn.role === "compaction" && turn.status === "pending" && turn.executionId === null)
+      continue;
     const placeholder = isPendingPlaceholder(turn);
     if (placeholder && turn.role === "system") {
       await finalizeHandoffSeed(deps, turn);

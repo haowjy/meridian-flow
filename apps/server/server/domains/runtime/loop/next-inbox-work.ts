@@ -45,6 +45,11 @@ export function next(
   const rows = pending.filter((row) => row.intent !== "control");
   if (at === "boundary") return rows.length > 0 ? { kind: "batch", rows } : { kind: "none" };
 
+  // An anchored /compact edit turn already sits on the active path ahead of any writer
+  // follow-up chained after it, so it claims before messages (design.md §4.3).
+  const anchoredCompact = pending.find(isAnchoredCompactControl);
+  if (anchoredCompact) return { kind: "control", control: anchoredCompact, rows: [] };
+
   if (pending.some((row) => row.intent === "message")) return { kind: "batch", rows };
   const control = pending.find(isControl);
   if (!control || !pending.some((row) => isControl(row) && !isWriteModeSwitch(row)))
@@ -62,6 +67,10 @@ export function queuedWriteModeSwitch(
 
 function isControl(row: InboxMessage): row is ControlMessage {
   return row.intent === "control" && row.body.kind !== "ask_resolved";
+}
+
+function isAnchoredCompactControl(row: InboxMessage): row is ControlMessage {
+  return row.intent === "control" && row.body.kind === "compact" && Boolean(row.body.editOfTurnId);
 }
 
 export function isAskResolved(row: InboxMessage): row is AskResolvedMessage {

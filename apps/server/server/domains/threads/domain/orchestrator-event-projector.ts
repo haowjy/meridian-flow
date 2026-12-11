@@ -6,6 +6,8 @@ import {
   type MessagesHandedBackValue,
   RUN_STATE_EVENT,
   type RunStartedMeta,
+  THREAD_BRANCHED_EVENT,
+  type ThreadBranchedValue,
   TURNS_FORGOTTEN_EVENT,
   type TurnsForgottenValue,
   WRITE_MODE_SWITCHED_EVENT,
@@ -459,6 +461,18 @@ export function createOrchestratorEventProjector() {
             type: EventType.CUSTOM,
             name: MESSAGES_HANDED_BACK_EVENT,
             value: { userTurnIds: event.userTurnIds } satisfies MessagesHandedBackValue,
+          }),
+        ];
+
+      case "thread.branched":
+        return [
+          parseAguiEvent({
+            type: EventType.CUSTOM,
+            name: THREAD_BRANCHED_EVENT,
+            value: {
+              activeLeafTurnId: event.activeLeafTurnId,
+              branchParentTurnId: event.branchParentTurnId,
+            } satisfies ThreadBranchedValue,
           }),
         ];
 

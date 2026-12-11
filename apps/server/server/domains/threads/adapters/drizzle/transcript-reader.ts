@@ -292,7 +292,9 @@ export function createDrizzleTranscriptReader(
         .select()
         .from(schema.turns)
         .where(
-          sql`${schema.turns.threadId} = ${threadId}::uuid AND ${schema.turns.status} IN ('pending','streaming')`,
+          sql`${schema.turns.threadId} = ${threadId}::uuid
+            AND ${schema.turns.status} IN ('pending','streaming')
+            AND NOT (${schema.turns.role} = 'compaction' AND ${schema.turns.status} = 'pending' AND ${schema.turns.executionId} IS NULL)`,
         )
         .orderBy(asc(schema.turns.position));
       return rows.map(mapTurn);

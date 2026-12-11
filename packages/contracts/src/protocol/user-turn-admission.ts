@@ -208,6 +208,7 @@ export type AcceptedAdmission = {
   runStateVersion: string | null;
   resumeAfterSeq: string;
   snapshotFloorNextSeq: string;
+  handedBack?: { userTurnId: string; blocks: UserMessageBlock[] }[];
 };
 
 export type AdmissionLookup =

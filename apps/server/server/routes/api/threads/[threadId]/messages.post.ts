@@ -54,6 +54,7 @@ export default defineEventHandler(async (event): Promise<SendMessageResponse> =>
       resumeAfterSeq: result.resumeAfterSeq,
       snapshotFloorNextSeq: result.snapshotFloorNextSeq,
       status: "accepted",
+      ...(result.handedBack ? { handedBack: result.handedBack } : {}),
     };
   } catch (error) {
     if (error instanceof InvalidAdmissionError)

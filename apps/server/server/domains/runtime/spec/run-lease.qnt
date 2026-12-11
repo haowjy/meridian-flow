@@ -1075,7 +1075,8 @@ module run_lease {
     all {
       msgs.get(targetMsg).admitted,
       msgs.get(targetMsg).handedBackBy == 0,
-      msgs.get(targetMsg).delivered,
+      msgs.get(targetMsg).delivered
+        or (lease.present and lease.hasBoundTurn and lease.holderKind == "assistant" and lease.receipt.contains(targetMsg)),
       not(msgs.get(newMsg).admitted),
       msgs' = MSGS.mapBy(m =>
         if (m == newMsg) {

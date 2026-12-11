@@ -32,7 +32,11 @@ import type { AiWriteMode, Work, WorksSnapshot } from "../works/index.js";
 import type { DocumentRemovalRecord } from "./document-removal.js";
 import { type Filetype, filetypeSchema, type TrackedSchemaType } from "./filetype.js";
 import { threadSnapshotSchema } from "./thread-snapshot.js";
-import { admissionReceiptShape, type SubmittedReference } from "./user-turn-admission.js";
+import {
+  admissionReceiptShape,
+  type SubmittedReference,
+  type UserMessageBlock,
+} from "./user-turn-admission.js";
 import { runStateSchema } from "./ws-protocol.js";
 
 export type { JsonValue } from "../threads/index.js";
@@ -360,6 +364,7 @@ export const enqueueThreadControlResponseSchema = z.object({
   id: z.string().min(1),
   turnId: z.string().min(1).nullable(),
   runState: runStateSchema,
+  handedBack: handBackResultShape.handedBack.optional(),
 }) satisfies z.ZodType<EnqueueThreadControlResponse>;
 
 export const stopResponseSchema = z.object({
@@ -418,6 +423,7 @@ export type ThreadAvailableSkillsResponse = z.infer<typeof threadAvailableSkills
 export const sendMessageResponseSchema = z.object({
   ...admissionReceiptShape,
   status: z.literal("accepted"),
+  handedBack: handBackResultShape.handedBack.optional(),
 }) satisfies z.ZodType<SendMessageResponse>;
 
 export type SendMessageResponse = {
@@ -427,6 +433,7 @@ export type SendMessageResponse = {
   resumeAfterSeq: string;
   snapshotFloorNextSeq: string;
   status: "accepted";
+  handedBack?: { userTurnId: string; blocks: UserMessageBlock[] }[];
 };
 
 export const cancelTurnResponseSchema = z.object({

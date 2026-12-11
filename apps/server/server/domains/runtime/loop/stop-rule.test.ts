@@ -30,9 +30,11 @@ const decision = (
   handBack: string[],
   answered: string[],
   gone: string[] = [],
+  suspend: string[] = [],
 ) => ({
   cancelExecutionId,
   handBack,
+  suspend,
   answered,
   gone,
 });

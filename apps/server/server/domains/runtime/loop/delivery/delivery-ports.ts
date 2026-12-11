@@ -27,6 +27,7 @@ export type StoredHandBack = {
   answered: string[];
   gone: string[];
   cancelledExecutionId: string | null;
+  branchTargetLeafId: string | null;
 };
 
 export interface HandBackStore {
@@ -41,6 +42,7 @@ export interface HandBackStore {
       answered: string[];
       gone: string[];
       cancelledExecutionId?: string | null;
+      branchTargetLeafId?: string | null;
     },
   ): Promise<void>;
   cancelExecution(threadId: ThreadId, executionId: string): Promise<boolean>;

@@ -16,6 +16,7 @@ import {
   CompactionFailureOutcomeCodec,
   CompactionFailureReasonCodec,
   compactionFailureMetadata,
+  isOnActiveLineage,
   type LiveEventWriter,
   replyFailureMetadata,
   type ThreadRepositories,
@@ -156,6 +157,7 @@ export async function finalizeExecution(
     turnId: TurnId;
     reportContent?: "empty";
     hasWriterReply?: boolean;
+    leaseCancelRequested?: boolean;
     cause: TerminalCause;
   },
 ): Promise<FinalizedExecution> {
@@ -193,10 +195,22 @@ export async function finalizeExecution(
       }
       if (turn.role === "assistant") await deps.recoverCommands(input.threadId, turn);
       const askedCause = input.cause.kind === "asked" ? input.cause : null;
-      const publishAsk = askedCause !== null && thread && !thread.deletedAt;
+      const publishAsk =
+        askedCause !== null &&
+        thread !== null &&
+        !thread.deletedAt &&
+        !input.leaseCancelRequested &&
+        (await isOnActiveLineage(
+          { threads: deps.repos.threads, turns: deps.repos.turns },
+          thread,
+          input.turnId,
+        ));
       const effectiveCause: TerminalCause =
         input.cause.kind === "asked" && !publishAsk
-          ? { kind: "cancelled", reason: "thread_unavailable" }
+          ? {
+              kind: "cancelled",
+              reason: input.leaseCancelRequested ? "cancelled" : "thread_unavailable",
+            }
           : input.cause;
       const completedAt = toIsoString(new Date());
       const error = effectiveCause.kind === "failed" ? turnFailedCopy(turn) : null;
