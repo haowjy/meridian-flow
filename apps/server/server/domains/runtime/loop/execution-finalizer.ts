@@ -156,6 +156,7 @@ export async function finalizeExecution(
     turnId: TurnId;
     reportContent?: "empty";
     hasWriterReply?: boolean;
+    retractable?: boolean;
     cause: TerminalCause;
   },
 ): Promise<FinalizedExecution> {
@@ -212,6 +213,7 @@ export async function finalizeExecution(
                 ...(effectiveCause.providerError
                   ? { providerError: effectiveCause.providerError }
                   : {}),
+                ...(input.retractable ? { retractable: true } : {}),
               }),
             }
           : {}),

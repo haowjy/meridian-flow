@@ -25,6 +25,7 @@ module run_lease {
     seq: int,
     delivered: bool,
     deliveredByExec: int,
+    deliveredToFailed: bool,
     handedBackBy: int,
   }
 
@@ -60,6 +61,7 @@ module run_lease {
   var handedBackCount: int -> int
   var committedCancels: Set[int]
   var checkPassedAfterCancel: bool
+  var failedAttemptExecId: int
 
   pure val EMPTY_LEASE: LeaseState = {
     present: false,
@@ -80,6 +82,7 @@ module run_lease {
     seq: 0,
     delivered: false,
     deliveredByExec: 0,
+    deliveredToFailed: false,
     handedBackBy: 0,
   }
 
@@ -121,6 +124,7 @@ module run_lease {
     handedBackCount' = MSGS.mapBy(_ => 0),
     committedCancels' = Set(),
     checkPassedAfterCancel' = false,
+    failedAttemptExecId' = 0,
   }
 
   // ---- Actions (one per DB transaction) ----
@@ -133,6 +137,7 @@ module run_lease {
       seq: nextSeq,
       delivered: false,
       deliveredByExec: 0,
+      deliveredToFailed: false,
       handedBackBy: 0,
     }),
     nextSeq' = nextSeq + 1,
@@ -144,6 +149,8 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    // Admitting a writer message forgets the failed attempt and advances activeLeafTurnId.
+    failedAttemptExecId' = 0,
   }
 
   // 2. Wake and claim the run lease (drizzle-run-claim.ts: startExecution)
@@ -173,6 +180,7 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
   // 3. Reserve initial assistant turn and bind adopted messages
@@ -202,6 +210,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = 0,
     }
   }
 
@@ -231,6 +240,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = 0,
     }
   }
 
@@ -260,6 +270,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -286,6 +297,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
   // 6b. The paid gateway call (model-call.ts: gateway.stream after beforeDispatch). A cancel
@@ -305,6 +317,7 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
   // 7a. Store the reply and acknowledge its receipt; the lease stays held
@@ -338,6 +351,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -362,6 +376,43 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
+  }
+
+  // 7c. Model call fails before producing any output; settle as error and record retractable failed attempt
+  // (execution-settlement.ts: settleTerminal + acknowledgeFailedReply)
+  action failAndClose(s: int, providerDeclined: bool): bool = {
+    val ackReceipt = lease.receipt
+    all {
+      lease.present,
+      lease.holder == s,
+      not(lease.crashed),
+      lease.hasBoundTurn,
+      lease.holderKind == "assistant",
+      lease.dispatched,
+      not(lease.cancelRequested),
+      ackReceipt.size() > 0,
+      msgs' = MSGS.mapBy(m =>
+        if (ackReceipt.contains(m)) {
+          ...msgs.get(m),
+          delivered: true,
+          deliveredByExec: lease.execId,
+          deliveredToFailed: true,
+        } else {
+          msgs.get(m)
+        }
+      ),
+      lease' = EMPTY_LEASE,
+      sessionLockHolder' = 0,
+      nextSeq' = nextSeq,
+      nextExecId' = nextExecId,
+      presses' = presses,
+      answeredCount' = answeredCount,
+      handedBackCount' = handedBackCount,
+      committedCancels' = committedCancels,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = if (providerDeclined) lease.execId else 0,
+    }
   }
 
   // 8. Cancel and close when cancelRequested is observed by the live holder
@@ -394,6 +445,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -428,6 +480,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -485,6 +538,7 @@ module run_lease {
       nextExecId' = nextExecId,
       answeredCount' = answeredCount,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -501,18 +555,27 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
-  // 12. Cancel queue (handBack by message ids, never cancels execution)
-  // (thread-commands.ts: handBack -> stop-rule.ts: decideHandBack(..., cancels=false))
-  action cancelQueue(p: int, target: int): bool = {
-    val covered = if (msgs.get(target).admitted) Set(target) else Set()
+  // 12. Hand back queued IDs, or the complete receipt of the seen provider decline.
+  // (thread-commands.ts: handBack -> stop-rule.ts: decideHandBack / forget-failed-attempt.ts: decideFailedAttemptRetraction)
+  action handBack(p: int, queueTarget: int, seenFailedExec: int): bool = {
+    val editing = seenFailedExec != 0
+    val canRetractFailed = editing and seenFailedExec == failedAttemptExecId
+      and not(lease.present) and pendingMsgs(msgs).size() == 0
+    val covered =
+      if (editing) {
+        if (canRetractFailed) MSGS.filter(m =>
+          msgs.get(m).delivered and msgs.get(m).deliveredByExec == seenFailedExec)
+        else Set()
+      } else if (msgs.get(queueTarget).admitted) Set(queueTarget)
+      else Set()
     val gone = covered.filter(m => msgs.get(m).handedBackBy != 0)
     val handBack = covered.filter(m =>
       msgs.get(m).handedBackBy == 0
-        and not(msgs.get(m).delivered)
-        and not(lease.receipt.contains(m))
-    )
+        and (editing or (not(msgs.get(m).delivered) and not(lease.receipt.contains(m)))))
+    val retractedFailed = editing and handBack.size() > 0
     val answered = covered.exclude(gone).exclude(handBack)
     all {
       not(presses.get(p).recorded),
@@ -527,6 +590,8 @@ module run_lease {
         if (handBack.contains(m)) {
           ...msgs.get(m),
           delivered: true,
+          deliveredByExec: 0,
+          deliveredToFailed: false,
           handedBackBy: p,
         } else {
           msgs.get(m)
@@ -542,6 +607,7 @@ module run_lease {
       answeredCount' = answeredCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = if (retractedFailed) 0 else failedAttemptExecId,
     }
   }
 
@@ -568,11 +634,12 @@ module run_lease {
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
   // 13b. Cancel by turn / lineage requestCancel (drizzle-run-claim.ts: cancelExecution, requestCancel)
-  // When CANCEL_BY_TURN_FILTERS_EXPIRY is true (current main), WHERE expires_at > now() skips
+  // When CANCEL_BY_TURN_FILTERS_EXPIRY is true (mutant), WHERE expires_at > now() skips
   // an expired-but-live lease row so cancelRequested stays false even though cancel was issued.
   action cancelByTurn: bool = {
     val updated = if (CANCEL_BY_TURN_FILTERS_EXPIRY) not(lease.expired) else true
@@ -589,6 +656,7 @@ module run_lease {
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -606,6 +674,7 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
   // 15. Live holder renews its lease heartbeat (drizzle-run-claim.ts: renew)
@@ -624,6 +693,7 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
   // 16. Server holding the lease crashes: Postgres drops its advisory session lock
@@ -641,6 +711,7 @@ module run_lease {
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
     checkPassedAfterCancel' = checkPassedAfterCancel,
+    failedAttemptExecId' = failedAttemptExecId,
   }
 
   // 17. Repair stale execution after acquiring the free session lock
@@ -671,6 +742,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
+      failedAttemptExecId' = failedAttemptExecId,
     }
   }
 
@@ -690,6 +762,8 @@ module run_lease {
       dispatchModelCall(s),
       completeResponse(s),
       closeExecution(s),
+      failAndClose(s, true),
+      failAndClose(s, false),
       cancelAndClose(s),
       compactionCommit(s),
       leaseRenew(s),
@@ -706,7 +780,11 @@ module run_lease {
 
     nondet p = PRESSES.oneOf()
     nondet m = MSGS.oneOf()
-    cancelQueue(p, m),
+    handBack(p, m, 0),
+
+    nondet p = PRESSES.oneOf()
+    nondet seenFailedExec = 1.to(nextExecId).oneOf()
+    handBack(p, 0, seenFailedExec),
 
     nondet seenThrough = 0.to(MSGS.size()).oneOf()
     nondet seenExecId = 1.to(nextExecId).oneOf()
@@ -724,7 +802,12 @@ module run_lease {
   val invMessageOnce: bool =
     MSGS.forall(m =>
       answeredCount.get(m) + handedBackCount.get(m) <= 1
-        and (msgs.get(m).delivered implies (answeredCount.get(m) + handedBackCount.get(m) == 1))
+        and (
+          msgs.get(m).delivered implies (
+            answeredCount.get(m) + handedBackCount.get(m) == 1
+              or msgs.get(m).deliveredToFailed
+          )
+        )
     )
 
   // 2. At most one live holder at a time, and live holder matches session lock.
@@ -790,7 +873,7 @@ module run_lease_p2315_mutant {
   ).*
 }
 
-// Current main before this PR's fix: drizzle-run-claim cancelExecution/requestCancel filter by expiresAt > now.
+// Mutant: drizzle-run-claim cancelExecution/requestCancel filter by expiresAt > now.
 module run_lease_main_bug {
   import run_lease(
     SERVERS = Set(1, 2),

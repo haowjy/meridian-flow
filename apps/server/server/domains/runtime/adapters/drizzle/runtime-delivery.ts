@@ -121,7 +121,7 @@ export function createDrizzleRuntimeDelivery(
   return createRuntimeDelivery({
     ...deps,
     inbox: createDrizzleInbox(db),
-    handBacks: createDrizzleHandBacks(db),
+    handBacks: createDrizzleHandBacks(db, deps.repos),
     leaseStore,
     threadLock: createDrizzleThreadLock(db, deps.eventWriter),
     schedulePostCommit: runAfterDrizzleCommit,

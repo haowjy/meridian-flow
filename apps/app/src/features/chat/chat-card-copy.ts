@@ -9,7 +9,7 @@ export function chatCardText(card: ChatCard): string {
     case "reply-failed":
       return t`Reply failed`;
     case "reply-declined":
-      return t`Reply declined`;
+      return t`The model provider refused this message`;
     case "compaction-failed":
       return t`Couldn't summarize earlier messages`;
     case "brief-failed":
@@ -28,8 +28,8 @@ export function chatCardText(card: ChatCard): string {
       return t`Couldn't send now.`;
     case "hand-back-failed":
       return plural(card.count, {
-        one: "Couldn't move your queued message.",
-        other: "Couldn't move your queued messages.",
+        one: "Couldn't move your message.",
+        other: "Couldn't move your messages.",
       });
     case "usage-blocked":
       return t`Out of credits`;

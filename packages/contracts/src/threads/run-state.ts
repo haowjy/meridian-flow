@@ -11,7 +11,10 @@ export type RunState = {
   blocked: { reason: "credits_exhausted" } | null;
 };
 
-export type HandBackRequest = { requestId: string; ids: string[] };
+export type HandBackRequest = { requestId: string } & (
+  | { ids: string[] }
+  | { failedTurnId: string }
+);
 
 export type HandBackResult = {
   handedBack: { userTurnId: string; blocks: UserMessageBlock[] }[];

@@ -1,13 +1,14 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import { isTerminalTurnStatus, type Turn } from "@meridian/contracts/threads";
-import type { ThreadRepositories } from "../../../threads/index.js";
+import { replyFailureMetadata, type ThreadRepositories } from "../../../threads/index.js";
 import type { ToolRegistry } from "../../tools/types.js";
 import {
   type FinalizedExecution,
   finalizeExecution,
   type TerminalCause,
 } from "../execution-finalizer.js";
+import { canRetractFailedAttempt, loadAttemptMembers } from "../forget-failed-attempt.js";
 import { finalizeOrphanedTurns } from "../orphaned-placeholder.js";
 import type { PersistenceDeps } from "../persistence.js";
 import type { Lease, RunClaim } from "../ports.js";
@@ -81,11 +82,40 @@ export function createExecutionSettlement(deps: ExecutionSettlementDeps) {
           row.provenance.kind === "writer" &&
           !receipt?.ids.includes(row.id),
       );
+    let retractable = false;
+    if (
+      cause.kind === "failed" &&
+      typeof cause.error !== "string" &&
+      cause.error.retryable === false &&
+      cause.providerError
+    ) {
+      const turn = await deps.repos.turns.findById(turnId);
+      if (turn?.role === "assistant" && !isTerminalTurnStatus(turn.status)) {
+        const provisional: Turn = {
+          ...turn,
+          status: "error",
+          metadata: replyFailureMetadata(turn.metadata, {
+            reason: cause.reason,
+            retryable: cause.error.retryable,
+            providerError: cause.providerError,
+          }),
+        };
+        const members = await loadAttemptMembers(deps.repos, lease.threadId, provisional);
+        if (canRetractFailedAttempt(provisional, members)) {
+          retractable = await inbox.hasRetractableWriterMessages(
+            lease.threadId,
+            members.map(({ turn: member }) => member.id),
+            receipt?.ids ?? [],
+          );
+        }
+      }
+    }
     const completion = await finalizeExecution(deps, {
       threadId: lease.threadId,
       turnId,
       cause,
       hasWriterReply,
+      retractable,
     });
     await acknowledgeFailedReply(lease, completion.turn, receipt?.ids ?? []);
     await endExecution(lease);

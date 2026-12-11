@@ -7,7 +7,11 @@ import {
   usageFailure,
 } from "@meridian/contracts/failures";
 import type { Turn } from "@meridian/contracts/protocol";
-import { isProviderDeclined } from "@meridian/contracts/protocol";
+import {
+  isProviderDeclined,
+  isReplyRetractable,
+  replyProviderError,
+} from "@meridian/contracts/protocol";
 import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
@@ -96,6 +100,17 @@ export function chatCards(input: ChatCardsInput): ChatCards {
       }),
     );
   cards.push(...handBackCards(input.handBack, input.runState));
+  const pendingFailedTurnHandBacks = new Set<string>();
+  for (const entry of input.handBack) {
+    if (
+      entry.kind !== "send-now" &&
+      entry.commandKind === "failed" &&
+      entry.status !== "refused" &&
+      entry.targetTurnId
+    ) {
+      pendingFailedTurnHandBacks.add(entry.targetTurnId);
+    }
+  }
 
   const eligible = new Set(turns.slice(latest?.index ?? 0));
   const current = (turn: Turn) => eligible.has(turn);
@@ -131,13 +146,23 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         }),
       );
     } else if (turn.role === "assistant" && classifyTurn(turn) === "bubble") {
+      const declined = isProviderDeclined(turn.metadata);
+      const providerMessage = declined
+        ? replyProviderError(turn.metadata)?.message.trim() || null
+        : null;
+      const canEditMessage = turn.threadId === input.threadId && isReplyRetractable(turn.metadata);
       cards.push(
         card({
           key: turn.id,
           failure: replyFailure(turn),
-          copy: isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed",
-          action: "retry",
+          copy: declined ? "reply-declined" : "reply-failed",
+          action: canEditMessage
+            ? pendingFailedTurnHandBacks.has(turn.id)
+              ? null
+              : "edit_message"
+            : "retry",
           anchor: onTurn(turn.id),
+          text: providerMessage,
         }),
       );
     }

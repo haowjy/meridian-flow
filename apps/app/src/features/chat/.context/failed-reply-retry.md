@@ -25,7 +25,12 @@ Retry away, and the server refuses a Retry that races a run with a 409.
 
 Provider classification never reads `turn.error` text. A decline is
 `metadata.retryable === false` with `metadata.providerError` (`isProviderDeclined`).
-It still offers Retry, which may succeed once the cause is fixed.
+When settling a declined reply that drew nothing, called no tools across its attempt chain,
+and has local writer messages, the server stamps `metadata.retractable = true`
+(`isReplyRetractable`). The client reads that flag to offer Edit message (taking back the
+writer batch reserved for the reply and forgetting the failed turn) instead of Retry, and
+shows the provider's message as a note. Otherwise it falls back to Retry, which may succeed
+once the cause is fixed.
 
 An inherited failed reply stays read-only. An unadmitted message's "Couldn't send."
 Retry belongs to the writer row, not here.

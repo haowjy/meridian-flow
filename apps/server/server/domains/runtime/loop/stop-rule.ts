@@ -20,6 +20,8 @@ export type HandBackScopeFacts =
   | { kind: "ids"; ids: readonly string[] }
   | { kind: "seen"; seenThrough: number; mine: readonly string[] };
 
+export type HandBackFingerprintScope = HandBackScopeFacts | { kind: "failed"; turnId: string };
+
 export type StopPress = {
   seenThrough: number;
   seenExecutionId: string | null;
@@ -113,21 +115,24 @@ export function decideSendNow(
 
 export function handBackFingerprint(body: {
   kind: "hand_back" | "stop";
-  scope: HandBackScopeFacts;
+  scope: HandBackFingerprintScope;
   seenExecutionId?: string | null;
 }): string {
-  const scope =
-    body.scope.kind === "ids"
-      ? { kind: "ids", ids: [...body.scope.ids].sort() }
-      : {
-          kind: "seen",
-          seenThrough: body.scope.seenThrough,
-          mine: [...body.scope.mine].sort(),
-        };
+  const scope = body.scope;
+  const canonicalScope =
+    scope.kind === "ids"
+      ? { ...scope, ids: [...scope.ids].sort() }
+      : scope.kind === "seen"
+        ? { ...scope, mine: [...scope.mine].sort() }
+        : scope;
   return bytesToHex(
     sha256(
       utf8ToBytes(
-        JSON.stringify({ kind: body.kind, scope, seenExecutionId: body.seenExecutionId ?? null }),
+        JSON.stringify({
+          kind: body.kind,
+          scope: canonicalScope,
+          seenExecutionId: body.seenExecutionId ?? null,
+        }),
       ),
     ),
   );

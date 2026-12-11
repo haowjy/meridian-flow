@@ -97,7 +97,9 @@ export async function runHandBack(options: {
   const bodyOf = (command: HandBackCommand) =>
     command.kind === "stop"
       ? command.body
-      : { requestId: command.requestId, ids: [...command.ids] };
+      : command.kind === "queue"
+        ? { requestId: command.requestId, ids: [...command.ids] }
+        : { requestId: command.requestId, failedTurnId: command.turnId };
   let failure: FailureOccurrence | undefined;
   const operation: HandBackOperation = createHandBackOperation({
     threadId,

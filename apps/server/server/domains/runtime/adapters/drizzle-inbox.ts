@@ -1,7 +1,7 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { MessageIntent, MessageProvenance } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
@@ -213,7 +213,9 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       const rows = await db_()
         .update(schema.threadInboxMessages)
         .set({
-          deliveredAt: new Date(),
+          deliveredAt: handedBackBy
+            ? sql`COALESCE(${schema.threadInboxMessages.deliveredAt}, NOW())`
+            : new Date(),
           deliveredByTurnId: handedBackBy
             ? null
             : sql`CASE WHEN ${schema.threadInboxMessages.intent} = 'message' THEN ${byTurnId}::uuid ELSE NULL END`,
@@ -223,7 +225,9 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
           and(
             eq(schema.threadInboxMessages.threadId, threadId),
             inArray(schema.threadInboxMessages.id, ids),
-            isNull(schema.threadInboxMessages.deliveredAt),
+            handedBackBy
+              ? isNull(schema.threadInboxMessages.handedBackBy)
+              : isNull(schema.threadInboxMessages.deliveredAt),
             handedBackBy ? eq(schema.threadInboxMessages.intent, "message") : undefined,
           ),
         )
@@ -238,6 +242,29 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         .filter((row) => row.intent === "message")
         .sort((left, right) => left.seq - right.seq)
         .map((row) => row.id);
+    },
+
+    async hasRetractableWriterMessages(threadId, attemptTurnIds, receiptIds) {
+      const inbox = schema.threadInboxMessages;
+      const byTurn =
+        attemptTurnIds.length > 0 ? inArray(inbox.deliveredByTurnId, [...attemptTurnIds]) : null;
+      const byReceipt = receiptIds.length > 0 ? inArray(inbox.id, [...receiptIds]) : null;
+      const match = byTurn && byReceipt ? or(byTurn, byReceipt) : (byTurn ?? byReceipt);
+      if (!match) return false;
+      const [row] = await db_()
+        .select({ id: inbox.id })
+        .from(inbox)
+        .where(
+          and(
+            eq(inbox.threadId, threadId),
+            eq(inbox.intent, "message"),
+            sql`${inbox.provenance}->>'kind' = 'writer'`,
+            isNull(inbox.handedBackBy),
+            match,
+          ),
+        )
+        .limit(1);
+      return row !== undefined;
     },
 
     async pendingMessageThreads(limit, afterThreadId) {

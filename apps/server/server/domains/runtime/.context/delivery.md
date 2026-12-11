@@ -40,6 +40,17 @@ the exact original body after a lost answer.
 
 Replayed Stop returns the stored decision with a fresh RunState; it never reclassifies messages or cancels another execution.
 
+A hand-back can target a provider-declined reply rather than queued IDs. Settlement stamps
+`metadata.retractable = true` once on a failed assistant turn when the attempt is retractable
+and has local writer messages; the client reads that flag instead of re-walking the chain.
+Under the same chat lock, failed-attempt retraction runs its own planner
+(`decideFailedAttemptRetraction`) behind the shared `handBackRequest` shell: when no run
+lease is held, no writer message is pending, the target is the current failed attempt, and
+the attempt drew nothing and called no tools, it takes back the whole writer receipt and
+forgets the attempt together. A queued-ID hand-back never touches a delivered message. Only
+the first request for the failed reply takes it back; replaying that request returns its
+stored decision.
+
 ### Leaving the chat: the graph and the conversation
 
 Identity lookups may traverse invisible turns; conversation readers must
@@ -51,7 +62,10 @@ compaction output. Restrict graph imports to callers that own this filtering.
 
 Prepare against the same forgetting decision that append commits, or the
 request would use the wrong history. Forget only failed assistant or
-compaction turns, never unanswered writer input.
+compaction turns, never unanswered writer input. Failed-attempt hand-back
+forgets the unforgotten attempt members under the thread lock by stamping
+`forgottenByTurnId = latestTurnId`, emitting `turns.forgotten`, and recording
+the failure end.
 
 ## Selection and admission
 

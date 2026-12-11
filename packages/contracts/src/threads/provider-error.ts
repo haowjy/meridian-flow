@@ -17,3 +17,8 @@ export function isProviderDeclined(metadata: JsonValue | null | undefined): bool
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
   return metadata.retryable === false && replyProviderError(metadata) !== null;
 }
+
+export function isReplyRetractable(metadata: JsonValue | null | undefined): boolean {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return false;
+  return metadata.retractable === true;
+}

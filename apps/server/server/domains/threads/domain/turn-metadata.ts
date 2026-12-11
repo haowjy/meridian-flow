@@ -375,7 +375,12 @@ const REPLY_PROVIDER_MESSAGE_LIMIT = 1_000;
 
 export function replyFailureMetadata(
   metadata: JsonValue | null | undefined,
-  failure: { reason: string; retryable?: boolean; providerError?: ProviderErrorResponse },
+  failure: {
+    reason: string;
+    retryable?: boolean;
+    providerError?: ProviderErrorResponse;
+    retractable?: boolean;
+  },
 ): JsonObject {
   const previous =
     metadata && typeof metadata === "object" && !Array.isArray(metadata)
@@ -384,6 +389,7 @@ export function replyFailureMetadata(
   const preserved = { ...previous };
   delete preserved.retryable;
   delete preserved.providerError;
+  delete preserved.retractable;
   const { providerError } = failure;
   return {
     ...preserved,
@@ -397,6 +403,7 @@ export function replyFailureMetadata(
           },
         }
       : {}),
+    ...(failure.retractable ? { retractable: true } : {}),
   };
 }
 
