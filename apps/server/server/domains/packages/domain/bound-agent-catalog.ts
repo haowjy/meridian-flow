@@ -171,6 +171,7 @@ export interface BoundAgentCatalog extends PackageSaver {
 
 export function createBoundAgentCatalog(
   input: AgentModels & {
+    modelsForUser?: (userId: string) => Promise<AgentModels>;
     store: AgentRevisionStore;
     onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
     levelFiles: AgentLevelFiles;
@@ -178,6 +179,8 @@ export function createBoundAgentCatalog(
   },
 ) {
   const { store } = input;
+  const resolveModels = (userId: string) =>
+    input.modelsForUser ? input.modelsForUser(userId) : Promise.resolve(input);
   const levels: PackageLevels = createPackageLevels(input);
   const { builtinPackages, install } = levels;
   const builtinShown = new Map(
@@ -191,11 +194,12 @@ export function createBoundAgentCatalog(
   const rowOf = async (pkg: CompiledPackage, slug: string) =>
     (await install(pkg)).definitions.find((definition) => definition.slug === slug);
 
-  const modelOf = (definition: CompiledAgentDefinition) =>
-    chooseAgentModel(definition.metadata, input);
+  const modelOf = (definition: CompiledAgentDefinition, models: AgentModels) =>
+    chooseAgentModel(definition.metadata, models);
 
   const reasonsOf = (
     agent: Pick<CompiledAgent, "definition" | "diagnostics">,
+    models: AgentModels,
     ownFile?: string,
     asPrimary = true,
   ): string[] => {
@@ -208,14 +212,15 @@ export function createBoundAgentCatalog(
     if (asPrimary && !canStartChat(definition.metadata)) {
       return ["You can't start a chat with this Agent."];
     }
-    const model = modelOf(definition);
+    const model = modelOf(definition, models);
     if (!model) return ["No configured default model is available."];
-    return input.modelUnavailable(model.model);
+    return models.modelUnavailable(model.model);
   };
 
   const itemOf = (
     entry: Combined<AgentEntry>,
     names: ReturnType<typeof nameCatalog>,
+    models: AgentModels,
   ): AgentCatalogItem => {
     const found = entry.value?.agent;
     const id =
@@ -223,7 +228,7 @@ export function createBoundAgentCatalog(
         ? agentRevisionId(entry.value.package, found.slug, GRAMMAR_VERSION)
         : undefined;
     const metadata = found?.definition?.metadata;
-    const choice = found?.definition ? modelOf(found.definition) : undefined;
+    const choice = found?.definition ? modelOf(found.definition, models) : undefined;
     return {
       selection: id ? { slug: entry.slug, definitionRevisionId: id } : null,
       slug: entry.slug,
@@ -232,12 +237,12 @@ export function createBoundAgentCatalog(
       description: found?.description ?? "",
       model: choice?.model ?? null,
       effort: metadata?.effort ?? null,
-      modelDefaults: metadata && pickerModelDefaults(metadata, choice, input.offeredModels),
+      modelDefaults: metadata && pickerModelDefaults(metadata, choice, models.offeredModels),
       nameWarnings: entry.value ? resolveNode(names, entry.value).warnings : [],
       primary: found?.definition ? listedForChat(found.definition.metadata) : true,
       level: entry.level,
       shadows: entry.shadows,
-      unavailableReasons: found ? reasonsOf(found) : [entry.clash ?? "Unavailable"],
+      unavailableReasons: found ? reasonsOf(found, models) : [entry.clash ?? "Unavailable"],
     };
   };
 
@@ -259,6 +264,7 @@ export function createBoundAgentCatalog(
     levelFiles: input.levelFiles,
     onSaved: input.onSaved,
     models: input,
+    modelsForUser: input.modelsForUser,
   });
 
   const winnerIn = (saved: SavedLevels, slug: string) =>
@@ -269,6 +275,7 @@ export function createBoundAgentCatalog(
     userId: string,
     selection: AgentSelection | undefined,
     projectId: string | undefined,
+    models: AgentModels,
     previous?: AgentRevisionBinding,
     exact?: "selected",
   ): ReturnType<BoundAgentCatalog["resolvePrimary"]> => {
@@ -283,7 +290,8 @@ export function createBoundAgentCatalog(
         : store.readSavedRevision(userId, projectId, selection.definitionRevisionId);
     };
     const runs = (candidate: CatalogRevision | undefined) =>
-      Boolean(candidate?.definition) && reasonsOf(candidate as CatalogRevision).length === 0;
+      Boolean(candidate?.definition) &&
+      reasonsOf(candidate as CatalogRevision, models).length === 0;
     let row = exact ? await shown() : newest;
     if (exact && row?.slug !== slug && newest?.id !== row?.id) {
       return { ok: false, reason: "not-found", details: [] };
@@ -293,13 +301,13 @@ export function createBoundAgentCatalog(
       row = runs(fallback) ? fallback : (row ?? fallback);
     }
     if (!row) return { ok: false, reason: "not-found", details: [] };
-    const reasons = reasonsOf(row);
+    const reasons = reasonsOf(row, models);
     if (!row.definition || reasons.length) {
       return { ok: false, reason: "unavailable", details: reasons };
     }
     const revision = availableRevision(row);
     if (!revision) return { ok: false, reason: "not-found", details: [] };
-    const model = modelOf(revision.definition);
+    const model = modelOf(revision.definition, models);
     if (!model)
       return {
         ok: false,
@@ -383,8 +391,12 @@ export function createBoundAgentCatalog(
     }),
 
     async list(userId, { projectId }) {
-      const names = nameCatalog(await levels.saved(userId, projectId));
-      const items = Array.from(names.agents.values(), (entry) => itemOf(entry, names));
+      const [saved, models] = await Promise.all([
+        levels.saved(userId, projectId),
+        resolveModels(userId),
+      ]);
+      const names = nameCatalog(saved);
+      const items = Array.from(names.agents.values(), (entry) => itemOf(entry, names, models));
       const key = (item: AgentCatalogItem) => item.name.normalize("NFC").toLowerCase();
       return {
         agents: items.sort((a, b) =>
@@ -402,14 +414,11 @@ export function createBoundAgentCatalog(
     },
 
     async resolvePrimary(userId, selection, projectId, exact) {
-      return primaryIn(
-        await levels.saved(userId, projectId),
-        userId,
-        selection,
-        projectId,
-        undefined,
-        exact,
-      );
+      const [saved, models] = await Promise.all([
+        levels.saved(userId, projectId),
+        resolveModels(userId),
+      ]);
+      return primaryIn(saved, userId, selection, projectId, models, undefined, exact);
     },
 
     async selectThreadAgent(thread, selection, actorId = thread.userId) {
@@ -437,11 +446,12 @@ export function createBoundAgentCatalog(
     },
 
     async files(userId, { projectId }) {
-      const [live, saves] = await Promise.all([
+      const [live, saves, models] = await Promise.all([
         levels.fromFiles(userId, projectId),
         levels.readSaves(userId, projectId),
+        resolveModels(userId),
       ]);
-      const { packages, baselines } = await statuses(live, saves);
+      const { packages, baselines } = await statuses(live, saves, models);
       const all: PackageLevel[] = [
         { level: "builtin", root: null, imports: builtinPackages },
         ...live,
@@ -503,7 +513,7 @@ export function createBoundAgentCatalog(
         const saved = savedAgents.get(`${entry.level}:${path}`);
         const savedAgent = saved?.value?.agent;
         const runtimeOf = (agent: CompiledAgent | undefined) =>
-          agent?.definition ? reasonsOf(agent, file, false) : null;
+          agent?.definition ? reasonsOf(agent, models, file, false) : null;
         return [
           {
             kind: "agent" as const,
@@ -586,9 +596,10 @@ export function createBoundAgentCatalog(
         return { ok: false, reason: entry?.clash ?? `No saved Agent is named "${slug}".` };
       }
       if (!found.agent.definition) {
+        const models = await resolveModels(userId);
         return {
           ok: false,
-          reason: reasonsOf(found.agent, agentPath(found.agent.slug), false).join(" "),
+          reason: reasonsOf(found.agent, models, agentPath(found.agent.slug), false).join(" "),
         };
       }
       const row = await rowOf(found.package, found.agent.slug);
@@ -601,10 +612,13 @@ export function createBoundAgentCatalog(
       const bound = await store.readThreadBinding(thread.id);
       if (!bound?.revision) return undefined;
       const { revision } = bound;
-      const saved = await levels.saved(userId, projectId);
-      const refreshed = await refreshFrom(userId, projectId, thread, bound, saved);
-      const retained = modelStillOffered(bound) ? bound : (refreshed ?? bound);
-      const settings = effectiveConfiguration(thread, retained);
+      const [saved, models] = await Promise.all([
+        levels.saved(userId, projectId),
+        resolveModels(userId),
+      ]);
+      const refreshed = await refreshFrom(userId, projectId, thread, bound, models, saved);
+      const retained = modelStillOffered(bound, models) ? bound : (refreshed ?? bound);
+      const settings = effectiveConfiguration(thread, retained, models);
       const agent = retained.revision ?? revision;
       const metadata = agent.definition.metadata;
       const pkg = await levels.savedPackage(agent.packageRevisionId);
@@ -624,7 +638,7 @@ export function createBoundAgentCatalog(
         overrides: thread.overrides ?? NO_OVERRIDES,
         defaultModel: retained.configuration.model,
         defaultEffort: metadata.effort ?? null,
-        modelDefaults: pickerModelDefaults(metadata, retained.configuration, input.offeredModels),
+        modelDefaults: pickerModelDefaults(metadata, retained.configuration, models.offeredModels),
         nameWarnings: resolveNode(nameCatalog(saved), {
           package: pkg,
           agent: {
@@ -632,14 +646,15 @@ export function createBoundAgentCatalog(
             definition: agent.definition,
           },
         }).warnings,
-        unavailableReasons: input.modelUnavailable(settings.model),
+        unavailableReasons: models.modelUnavailable(settings.model),
       };
     },
 
     async followRemovedModel(userId, projectId, thread, bound, options) {
-      const retained = modelStillOffered(bound)
+      const models = await resolveModels(userId);
+      const retained = modelStillOffered(bound, models)
         ? bound
-        : ((await refreshFrom(userId, projectId, thread, bound)) ?? bound);
+        : ((await refreshFrom(userId, projectId, thread, bound, models)) ?? bound);
       if (retained !== bound && options?.persist !== false) {
         await store.replaceThreadBinding(
           thread.id,
@@ -648,18 +663,22 @@ export function createBoundAgentCatalog(
           retained.invokedSkills,
         );
       }
-      return { ...retained, configuration: effectiveConfiguration(thread, retained) };
+      return { ...retained, configuration: effectiveConfiguration(thread, retained, models) };
     },
 
     async refreshBinding(userId, projectId, thread) {
-      const bound = await store.readThreadBinding(thread.id);
+      const [bound, models] = await Promise.all([
+        store.readThreadBinding(thread.id),
+        resolveModels(userId),
+      ]);
       if (!bound) return undefined;
-      return refreshFrom(userId, projectId, thread, bound);
+      return refreshFrom(userId, projectId, thread, bound, models);
     },
   };
   function effectiveConfiguration(
     thread: BoundThread,
     binding: AgentRevisionBinding,
+    models: AgentModels,
   ): ResolvedAgentConfiguration {
     const { revision, configuration, invocationOverlay } = binding;
     const metadata = revision?.definition.metadata ?? configuration;
@@ -668,13 +687,13 @@ export function createBoundAgentCatalog(
     const changedModel =
       override != null &&
       override !== configuration.model &&
-      input.modelUnavailable(override).length === 0;
+      models.modelUnavailable(override).length === 0;
     if (!changedModel && effort == null) return configuration;
 
     const choice = changedModel
       ? pickerModelChoice(
           metadata,
-          input.offeredModels.find(({ id }) => id === override) ?? {
+          models.offeredModels.find(({ id }) => id === override) ?? {
             id: override,
             displayName: override,
           },
@@ -691,20 +710,26 @@ export function createBoundAgentCatalog(
     };
   }
 
-  const modelStillOffered = (bound: AgentRevisionBinding) =>
-    input.modelUnavailable(bound.configuration.model).length === 0;
+  const modelStillOffered = (bound: AgentRevisionBinding, models: AgentModels) =>
+    models.modelUnavailable(bound.configuration.model).length === 0;
 
   async function refreshFrom(
     userId: string,
     projectId: string | undefined,
     thread: BoundThread,
     bound: AgentRevisionBinding,
+    models: AgentModels,
     saved?: SavedLevels,
   ): ReturnType<BoundAgentCatalog["refreshBinding"]> {
     const { revision } = bound;
     if (thread.parentThreadId !== null) {
-      if (modelStillOffered(bound)) return undefined;
-      return refreshChild(thread.parentThreadId, bound, saved ?? levels.saved(userId, projectId));
+      if (modelStillOffered(bound, models)) return undefined;
+      return refreshChild(
+        thread.parentThreadId,
+        bound,
+        models,
+        saved ?? levels.saved(userId, projectId),
+      );
     }
     if (!revision) return undefined;
     saved ??= await levels.saved(userId, projectId);
@@ -713,9 +738,10 @@ export function createBoundAgentCatalog(
       userId,
       { slug: bound.configuration.catalogSlug ?? revision.slug, definitionRevisionId: revision.id },
       projectId,
+      models,
       bound,
     );
-    const next = newest.ok ? newest : await refreshPinned(saved, revision, bound);
+    const next = newest.ok ? newest : await refreshPinned(saved, revision, bound, models);
     const moved = await runsDifferently(store, bound, next);
     const pins: Record<string, RetainedSkillReference> = {};
     for (const slug of Object.keys(bound.invokedSkills)) {
@@ -736,9 +762,12 @@ export function createBoundAgentCatalog(
     saved: SavedLevels,
     revision: AgentRevision,
     bound: AgentRevisionBinding,
+    models: AgentModels,
   ) {
     const names = await namesIn(saved, revision, bound);
-    const fallback = modelStillOffered(bound) ? undefined : modelOf(revision.definition);
+    const fallback = modelStillOffered(bound, models)
+      ? undefined
+      : modelOf(revision.definition, models);
     const { effort: _effort, modelName: _modelName, ...base } = bound.configuration;
     return {
       revision,
@@ -755,6 +784,7 @@ export function createBoundAgentCatalog(
   async function refreshChild(
     parentThreadId: string,
     bound: AgentRevisionBinding,
+    models: AgentModels,
     savedLevels: SavedLevels | Promise<SavedLevels>,
   ): Promise<AgentRevisionBinding | undefined> {
     const { revision } = bound;
@@ -783,10 +813,10 @@ export function createBoundAgentCatalog(
       caller,
       patch: bound.invocationOverlay?.overrides,
       previous: bound.configuration,
-      models: input,
+      models,
       resolveSkills: (requested) => resolveSkillsIn(saved, requested, retained),
     });
-    if (!resolved || input.modelUnavailable(resolved.configuration.model).length > 0)
+    if (!resolved || models.modelUnavailable(resolved.configuration.model).length > 0)
       return undefined;
     return { ...bound, configuration: resolved.configuration };
   }

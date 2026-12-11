@@ -1,10 +1,13 @@
 import { t } from "@lingui/core/macro";
 import type { ChatCard, ChatCardAnchor } from "@meridian/thread-client";
+import { ExternalLink } from "lucide-react";
 import { createContext, memo, type ReactNode, useContext } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
-import { chatCardText } from "./chat-card-copy";
+import { chatCardDetail, chatCardText } from "./chat-card-copy";
+
+const ANTHROPIC_CONSOLE_BILLING_URL = "https://console.anthropic.com/settings/billing";
 
 export type ChatCardHandlers = {
   retryReply: (turnId: string) => void;
@@ -15,6 +18,14 @@ export type ChatCardHandlers = {
   sendNow: { retry: () => void; dismiss: () => void };
   control: { retry: (controlId: string) => void; stop: (controlId: string) => void };
   addUsage: () => void;
+  byo: {
+    openAiAccounts: () => void;
+    switchToFlowCredits: (turnId: string) => void;
+    useAnthropicApiKey: () => void;
+    hasPausedAnthropicKey: boolean;
+    canSwitchToFlowCredits: boolean;
+    switchingToFlowCredits: boolean;
+  };
 };
 
 const ChatCardsContext = createContext<readonly ChatCard[]>([]);
@@ -166,6 +177,14 @@ function CardView({
 }) {
   const inline = typeof card.anchor !== "string" && !("turn" in card.anchor);
   const dismiss = card.action === "dismiss" ? dismissOf(card, handlers) : undefined;
+  const stackedRecovery =
+    card.action === "byo_recovery" ||
+    (card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey);
+  const cardDetail =
+    chatCardDetail(card) ??
+    (card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey
+      ? t`Your Anthropic API key is paused. Switch Claude models to it, or add Flow credits.`
+      : null);
   return (
     <FailureCard
       tone="error"
@@ -178,14 +197,26 @@ function CardView({
         ) : undefined
       }
     >
-      <p
-        className={inline ? undefined : "min-w-0 flex-1"}
-        data-chat-card={card.copy}
-        data-failure-id={card.key}
-      >
-        {chatCardText(card)}
-      </p>
-      <CardAction card={card} handlers={handlers} recovery={recovery} />
+      {stackedRecovery ? (
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p data-chat-card={card.copy} data-failure-id={card.key}>
+            {chatCardText(card)}
+          </p>
+          {cardDetail ? <p className="text-xs text-muted-foreground">{cardDetail}</p> : null}
+          <CardAction card={card} handlers={handlers} recovery={recovery} />
+        </div>
+      ) : (
+        <>
+          <p
+            className={inline ? undefined : "min-w-0 flex-1"}
+            data-chat-card={card.copy}
+            data-failure-id={card.key}
+          >
+            {chatCardText(card)}
+          </p>
+          <CardAction card={card} handlers={handlers} recovery={recovery} />
+        </>
+      )}
     </FailureCard>
   );
 }
@@ -222,7 +253,50 @@ function CardAction({
     case "reload":
       return button(t`Reload`, () => window.location.reload());
     case "add_usage":
+      if (handlers.byo.hasPausedAnthropicKey) {
+        return (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {button(
+              t`Use Anthropic API key`,
+              handlers.byo.useAnthropicApiKey,
+              handlers.byo.switchingToFlowCredits,
+            )}
+            {button(t`Add credits`, handlers.addUsage)}
+          </div>
+        );
+      }
       return button(t`Add credits`, handlers.addUsage);
+    case "byo_recovery": {
+      if (typeof anchor === "string" || !("turn" in anchor)) return null;
+      const turnId = anchor.turn;
+      const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
+      return (
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+          {showOpenAiAccounts ? button(t`Open AI accounts`, handlers.byo.openAiAccounts) : null}
+          {card.copy === "byo-credits-exhausted" ? (
+            <Button
+              asChild
+              variant="outline"
+              size="xs"
+              data-chat-card-action="open_anthropic_billing"
+            >
+              <a href={ANTHROPIC_CONSOLE_BILLING_URL} target="_blank" rel="noreferrer">
+                {t`Open Anthropic billing`}
+                <ExternalLink aria-hidden />
+              </a>
+            </Button>
+          ) : null}
+          {handlers.byo.canSwitchToFlowCredits
+            ? button(
+                t`Switch Claude models to Flow credits`,
+                () => handlers.byo.switchToFlowCredits(turnId),
+                handlers.byo.switchingToFlowCredits,
+              )
+            : null}
+          {button(t`Retry`, () => handlers.retryReply(turnId))}
+        </div>
+      );
+    }
     case "retry":
       if (typeof anchor !== "string" && "turn" in anchor) {
         const turnId = anchor.turn;
