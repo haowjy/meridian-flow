@@ -58,7 +58,11 @@ function referenceLinkNode(
   return refType.create({ href: link.href, title: null, ref: link.ref, label: link.label });
 }
 
-function insertDocumentLink(editor: Editor, range: DocumentLinkRange, link: PMNode): boolean {
+export function insertDocumentLink(
+  editor: Editor,
+  range: DocumentLinkRange,
+  link: PMNode,
+): boolean {
   if (!editor.isEditable) return false;
   return editor.chain().focus().insertContentAt(range, link).run();
 }

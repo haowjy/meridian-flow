@@ -35,6 +35,7 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
+import { AddMarkStep, type Mapping } from "@tiptap/pm/transform";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
@@ -756,11 +757,43 @@ export const MeridianReference = Node.create({
     };
   },
 
-  /** A pill inside a text selection reads as selected: ProseMirror marks only a NodeSelection. */
   addProseMirrorPlugins() {
     const type = this.type;
     return [
       new Plugin({
+        /**
+         * A pill is already a link: an external `link` mark on it serializes as a link inside a
+         * link, which Markdown cannot hold. ProseMirror lets only the parent refuse a mark, so
+         * marking a range that holds a pill (TipTap's paste-a-URL over a selection) marks it too.
+         */
+        appendTransaction(transactions, _old, state) {
+          const link = state.schema.marks.link;
+          if (!link) return null;
+          const added: Array<{ from: number; to: number; mapping: Mapping }> = [];
+          transactions.forEach((tr, at) => {
+            tr.steps.forEach((step, index) => {
+              if (!(step instanceof AddMarkStep) || step.mark.type !== link) return;
+              const mapping = tr.mapping.slice(index + 1);
+              for (const later of transactions.slice(at + 1)) mapping.appendMapping(later.mapping);
+              added.push({ from: step.from, to: step.to, mapping });
+            });
+          });
+          if (added.length === 0) return null;
+          const tr = state.tr;
+          for (const range of added) {
+            const from = range.mapping.map(range.from, 1);
+            const to = range.mapping.map(range.to, -1);
+            if (from >= to) continue;
+            state.doc.nodesBetween(from, to, (node, pos) => {
+              if (node.type === type && link.isInSet(node.marks))
+                tr.removeMark(pos, pos + node.nodeSize, link);
+            });
+          }
+          return tr.docChanged ? tr : null;
+        },
+      }),
+      new Plugin({
+        /** A pill inside a text selection reads as selected: ProseMirror marks only a NodeSelection. */
         props: {
           decorations(state) {
             const { from, to, empty } = state.selection;
