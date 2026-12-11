@@ -6,6 +6,7 @@ import type { DrizzleDb } from "./drizzle-transaction.js";
 
 type SnapshotRow<Key extends string> = { roomKey: string; docKey: Key; doc: LoroDoc };
 
+// Five parameters a row, under Postgres's 65,534 a statement: a long note has a row per block.
 const SNAPSHOT_WRITE_BATCH = 1000;
 
 // Each doc's version is read at its export: a room imports into its docs without a lock, so a

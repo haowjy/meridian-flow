@@ -1,7 +1,7 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import { encodeEnvelope } from "./envelope.js";
-import { inMap, inText, scoped } from "./handles.js";
+import { inMap, inText } from "./handles.js";
 import { insertKeysBetween, orderKeys, type Random } from "./order-key.js";
 import {
   emptyParagraphOf,
@@ -298,66 +298,58 @@ function indexOf(previous: readonly ShapeBlock[]) {
 const sameIds = (a: readonly BlockId[], b: readonly BlockId[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-export interface SeedDocumentOptions extends WriteOptions {
-  /** Top-level blocks written per batch before calling `yieldBatch`. Defaults to 1000. */
-  batchSize?: number;
-  /** Optional yield between batches when seeding a large document on a shared event loop. */
-  yieldBatch?: () => Promise<void>;
+/** Writes `block` (and any children) under `parent` at order `key`, as a block new to the docs. */
+export function insertBlock(
+  writer: StructureWriter,
+  block: ShapeBlock,
+  parent: BlockId | null,
+  key: string,
+  options: WriteOptions,
+  record: (change: DocChange | null) => void,
+): void {
+  const { docs } = writer;
+  writer.set("order", block.id, key);
+  writer.block(block.id, parent, block.node, block.attrs, true);
+  if (block.kind === "container") {
+    const keys = orderKeys(
+      block.children.map((child) => child.id),
+      new Map(),
+      options.random ?? Math.random,
+    );
+    for (const child of block.children)
+      insertBlock(writer, child, block.id, keys.get(child.id) as string, options, record);
+    return;
+  }
+  const rule = docs.shape.node(block.node);
+  if (!rule) throw new Error(`unknown node ${block.node}`);
+  record(writeText(docs, block.id, block.inline, { rule, shape: docs.shape }, options));
 }
 
+const SEED_BATCH = 1000;
+
 /**
- * Populates a brand-new, empty, non-draft `RoomDocs` in linear time without building a
- * `StructureView` or re-validating existing blocks. Yields between batches when `yieldBatch` is
- * provided so large seeds do not stall the event loop.
+ * Writes `blocks` into empty docs in one structure commit, the way an insert at the start would.
+ * A caller on a shared event loop passes `pause` to be awaited between batches of blocks.
  */
 export async function seedDocument(
   docs: RoomDocs,
   blocks: readonly ShapeBlock[],
-  options: SeedDocumentOptions = {},
+  options: WriteOptions & { pause?: () => Promise<void> } = {},
 ): Promise<void> {
-  if (docs.draft) throw new Error("seedDocument requires a non-draft RoomDocs");
-  if (blocks.length === 0) return;
-  const { shape } = docs;
-  const random = options.random ?? Math.random;
-  const batchSize = options.batchSize ?? 1000;
-  const keys = insertKeysBetween(null, null, blocks.length, docs.peer, random);
-
-  for (let start = 0; start < blocks.length; start += batchSize) {
-    const end = Math.min(start + batchSize, blocks.length);
-    scoped(docs.structure.getMap("order"), (orderMap) =>
-      scoped(docs.structure.getMap("parent"), (parentMap) =>
-        scoped(docs.structure.getMap("node"), (nodeMap) =>
-          scoped(docs.structure.getMap("attrs"), (attrsMap) => {
-            function writeBlock(block: ShapeBlock, parent: BlockId | null, key: string) {
-              orderMap.set(block.id, key);
-              parentMap.set(block.id, parent);
-              nodeMap.set(block.id, block.node);
-              for (const [name, value] of Object.entries(storedAttrs(block.attrs)))
-                attrsMap.set(`${block.id}/${name}`, value as never);
-              if (block.kind === "container") {
-                const childKeys = insertKeysBetween(
-                  null,
-                  null,
-                  block.children.length,
-                  docs.peer,
-                  random,
-                );
-                for (let j = 0; j < block.children.length; j++)
-                  writeBlock(block.children[j], block.id, childKeys[j]);
-                return;
-              }
-              const rule = shape.node(block.node);
-              if (!rule) throw new Error(`unknown node ${block.node}`);
-              writeText(docs, block.id, block.inline, { rule, shape }, options);
-            }
-            for (let i = start; i < end; i++) writeBlock(blocks[i], null, keys[i]);
-          }),
-        ),
-      ),
-    );
-    if (end < blocks.length && options.yieldBatch) await options.yieldBatch();
+  const before = docs.structure.frontiers();
+  const writer = new StructureWriter(docs, new StructureView(docs));
+  const keys = insertKeysBetween(
+    null,
+    null,
+    blocks.length,
+    docs.peer,
+    options.random ?? Math.random,
+  );
+  for (let i = 0; i < blocks.length; i++) {
+    if (i > 0 && i % SEED_BATCH === 0) await options.pause?.();
+    insertBlock(writer, blocks[i], null, keys[i], options, () => {});
   }
-  docs.commit(docs.structure, options);
+  commitStructure(docs, before, options);
 }
 
 export function commitStructure(

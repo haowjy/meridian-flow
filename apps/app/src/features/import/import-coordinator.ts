@@ -70,7 +70,6 @@ export class ImportCoordinator {
   private others = new Set<string>();
   private lifetime = new AbortController();
   private polling: AbortSignal | null = null;
-  private disconnected = false;
   private mutations = 0;
   private rootMemory = new Map<string, PendingRootMemory>();
   observeRoot(summary: ImportSummary, treeHolds: boolean, reading: boolean) {
@@ -109,16 +108,16 @@ export class ImportCoordinator {
     record.view = { ...record.view, local: { ...record.view.local, ...patch } };
     this.publish();
   }
+  // An upload stalled by a lost connection shows no error; one the server refused does, and waits for Retry.
   private resumeStalled() {
-    for (const record of this.records.values()) {
+    for (const { view } of this.records.values())
       if (
-        record.view.local.phase !== "stalled" ||
-        record.view.local.busy ||
-        record.view.local.stopAsked
+        view.local.phase === "stalled" &&
+        !view.local.error &&
+        !view.local.busy &&
+        !view.local.stopAsked
       )
-        continue;
-      void this.retry(record.view.importId);
-    }
+        void this.retry(view.importId);
   }
   private current(record: RecordState) {
     return !record.controller.signal.aborted && this.records.get(record.view.importId) === record;
@@ -200,24 +199,19 @@ export class ImportCoordinator {
     this.channel.onmessage = () => {
       void this.refresh();
     };
-    const focus = () => {
+    const wake = () => {
       void this.refresh();
     };
-    const online = () => {
-      this.disconnected = false;
-      this.resumeStalled();
-      void this.refresh();
-    };
-    window.addEventListener("focus", focus);
-    window.addEventListener("online", online);
+    window.addEventListener("focus", wake);
+    window.addEventListener("online", wake);
     void this.refresh();
     return () => {
       this.lifetime.abort();
       clearTimeout(this.timer);
       this.channel?.close();
       this.channel = undefined;
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("online", online);
+      window.removeEventListener("focus", wake);
+      window.removeEventListener("online", wake);
       for (const record of this.records.values()) this.retire(record);
       this.records.clear();
       this.publish();
@@ -240,8 +234,6 @@ export class ImportCoordinator {
         this.presence.othersHolding(),
       ]);
       if (signal.aborted || mutation !== this.mutations) return;
-      const reconnected = this.disconnected;
-      this.disconnected = false;
       this.others = others;
       const ids = new Set(summaries.map((summary) => summary.importId));
       for (const summary of summaries) {
@@ -274,9 +266,8 @@ export class ImportCoordinator {
         this.records.delete(id);
       }
       this.publish();
-      if (reconnected) this.resumeStalled();
+      this.resumeStalled();
     } catch {
-      this.disconnected = true;
     } finally {
       if (this.polling === signal) this.polling = null;
       if (!signal.aborted) {
@@ -417,28 +408,22 @@ export class ImportCoordinator {
         )
           record.creation = "local";
         if (record.creation === "local") this.refuse(record, error);
-        else {
-          const offline = isOfflineUploadError(error);
-          if (offline) this.disconnected = true;
+        else
           this.local(record, {
             phase: "stalled",
-            error: offline ? undefined : refusalSentence(error),
+            error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
           });
-        }
       }
       return;
     }
     try {
       await this.sendAwaiting(record, attempt);
     } catch (error) {
-      if (this.live(record, attempt)) {
-        const offline = isOfflineUploadError(error);
-        if (offline) this.disconnected = true;
+      if (this.live(record, attempt))
         this.local(record, {
           phase: "stalled",
-          error: offline ? undefined : refusalSentence(error),
+          error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
         });
-      }
     }
   }
   private async fresh(record: RecordState): Promise<ImportDetail | null> {
@@ -474,7 +459,6 @@ export class ImportCoordinator {
       if (this.current(record)) {
         const uploading = record.view.summary.state === "uploading" && record.held.size > 0;
         const offline = isOfflineUploadError(error);
-        if (offline) this.disconnected = true;
         this.local(record, {
           error: uploading && offline ? undefined : refusalSentence(error),
           ...(uploading
@@ -599,17 +583,13 @@ export class ImportCoordinator {
           if (outcome.kind === "answered" && outcome.entry.state !== "awaiting") {
             record.held.delete(outcome.entry.entryId);
             failed.delete(outcome.entry.entryId);
-          } else if (outcome.kind === "failed") {
-            if (isOfflineUploadError(outcome.cause)) {
-              this.disconnected = true;
-            } else {
-              const held = record.held.get(outcome.entryId);
-              failed.set(outcome.entryId, {
-                entryId: outcome.entryId,
-                path: held?.path || held?.file.name || "",
-                message: uploadFailureMessage(outcome.cause),
-              });
-            }
+          } else if (outcome.kind === "failed" && !isOfflineUploadError(outcome.cause)) {
+            const held = record.held.get(outcome.entryId);
+            failed.set(outcome.entryId, {
+              entryId: outcome.entryId,
+              path: held?.path || held?.file.name || "",
+              message: uploadFailureMessage(outcome.cause),
+            });
           }
         }
       },

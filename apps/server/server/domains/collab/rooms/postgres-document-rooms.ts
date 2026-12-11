@@ -48,7 +48,7 @@ import {
   packCollabSchemaVersion,
   unpackCollabSchemaVersion,
 } from "@meridian/prosemirror-schema";
-import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, or, type SQL, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
 import { processDetachedWork } from "../../../shared/detached-work.js";
@@ -229,6 +229,8 @@ function writerWrote(docs: RoomDocs, changes: readonly { blocks: readonly string
   );
 }
 
+const SNAPSHOT_READ_BATCH = 5000;
+
 export function createPostgresDocumentRooms(input: {
   db: Database;
   schema: Schema;
@@ -258,35 +260,28 @@ export function createPostgresDocumentRooms(input: {
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
 
-  const SNAPSHOT_READ_BATCH = 5000;
-
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
-    if (!keys) {
-      const rows = await tx
-        .select({
-          docKey: documentSnapshots.docKey,
-          snapshot: documentSnapshots.snapshot,
-          frontiers: documentSnapshots.frontiers,
-        })
-        .from(documentSnapshots)
-        .where(eq(documentSnapshots.roomKey, name));
-      return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
-    }
-    if (keys.length === 0) return [];
-    const results: Row[] = [];
-    for (let start = 0; start < keys.length; start += SNAPSHOT_READ_BATCH) {
-      const batch = keys.slice(start, start + SNAPSHOT_READ_BATCH);
-      const rows = await tx
-        .select({
-          docKey: documentSnapshots.docKey,
-          snapshot: documentSnapshots.snapshot,
-          frontiers: documentSnapshots.frontiers,
-        })
-        .from(documentSnapshots)
-        .where(and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, batch)));
-      for (const row of rows) results.push({ ...row, docKey: row.docKey as DocKey });
-    }
-    return results;
+    const select = async (where: SQL | undefined) =>
+      (
+        await tx
+          .select({
+            docKey: documentSnapshots.docKey,
+            snapshot: documentSnapshots.snapshot,
+            frontiers: documentSnapshots.frontiers,
+          })
+          .from(documentSnapshots)
+          .where(and(eq(documentSnapshots.roomKey, name), where))
+      ).map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    if (!keys) return select(undefined);
+    const rows: Row[] = [];
+    // Postgres takes at most 65,534 parameters a statement, and a long note has a doc per block.
+    for (let start = 0; start < keys.length; start += SNAPSHOT_READ_BATCH)
+      rows.push(
+        ...(await select(
+          inArray(documentSnapshots.docKey, keys.slice(start, start + SNAPSHOT_READ_BATCH)),
+        )),
+      );
+    return rows;
   }
 
   async function readFrontiers(tx: DrizzleDb, name: string) {

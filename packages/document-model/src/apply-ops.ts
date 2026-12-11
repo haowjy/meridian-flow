@@ -1,5 +1,5 @@
 import { inText } from "./handles.js";
-import { insertKeysBetween, keyBetween, orderKeys } from "./order-key.js";
+import { insertKeysBetween, keyBetween } from "./order-key.js";
 import { derivedEmptyParent, shownUnits } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
@@ -16,6 +16,7 @@ import { replaceText } from "./text.js";
 import {
   commitStructure,
   type DocChange,
+  insertBlock,
   StructureWriter,
   type WriteOptions,
   writeText,
@@ -233,29 +234,11 @@ export function applyOps(
     op.blocks.forEach((block, index) => {
       const key = keys[index];
       placed.set(block.id, key);
-      insertBlock(block, op.parent, key);
+      insertBlock(writer, block, op.parent, key, options, record);
     });
     const end = op.blocks.at(-1);
     if (end) chained.set(chain, end.id);
   }
-  function insertBlock(block: ShapeBlock, parent: BlockId | null, key: string) {
-    writer.set("order", block.id, key);
-    writer.block(block.id, parent, block.node, block.attrs, true);
-    if (block.kind === "container") {
-      const keys = orderKeys(
-        block.children.map((child) => child.id),
-        new Map(),
-        random,
-      );
-      for (const child of block.children)
-        insertBlock(child, block.id, keys.get(child.id) as string);
-      return;
-    }
-    const rule = shape.node(block.node);
-    if (!rule) throw new Error(`unknown node ${block.node}`);
-    record(writeText(docs, block.id, block.inline, { rule, shape }, options));
-  }
-
   for (const op of of("delete")) if (view.shown.has(op.block)) writer.remove(op.block);
   for (const op of of("pieces")) writer.pieces(...op.blocks);
 

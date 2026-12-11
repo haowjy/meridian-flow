@@ -149,6 +149,10 @@ export type MarkdownDocumentEngine = {
   }): Promise<Result<{ text: string; clashes: number; changed: boolean }, SyncError>>;
 };
 
+const SEED_EXPORT_BATCH = 1000;
+// Seeding a large note takes seconds; yielding lets the server answer other requests meanwhile.
+const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 export function createMarkdownDocumentEngine<Tx>(
   deps: MarkdownDocumentEngineDeps<Tx>,
 ): MarkdownDocumentEngine {
@@ -336,35 +340,25 @@ export function createMarkdownDocumentEngine<Tx>(
     );
   }
 
-  const SEED_BLOCK_BATCH = 1000;
-  const yieldTick = () => new Promise<void>((resolve) => setImmediate(resolve));
-
   async function seedOf(content: BoundWrite, origin: DocumentSeedOrigin): Promise<Uint8Array> {
     const docs = RoomDocs.create(shape, freshServerPeerId());
     try {
       const write = writeOptionsOf(origin);
       if (content.schemaType === "code") {
         writeCodeBlock(docs, content.markdown, content.blocks[0]?.attrs.language ?? null, write);
-      } else if (content.blocks.length > 0) {
+      } else {
         const blocks = shapeBlocksOf(
           deps.schema.topNodeType.create(
             null,
             content.blocks.map((block) => withBlockIds(block)),
           ),
         );
-        // Yield between batches so seeding a large note never stalls the event loop past HTTP keep-alive timeouts.
-        await seedDocument(docs, blocks, {
-          ...write,
-          batchSize: SEED_BLOCK_BATCH,
-          yieldBatch: blocks.length > SEED_BLOCK_BATCH ? yieldTick : undefined,
-        });
+        await seedDocument(docs, blocks, { ...write, pause: yieldToEventLoop });
       }
-      if (content.blocks.length <= SEED_BLOCK_BATCH) return encodeEnvelope(docs.snapshots());
       const snapshots = new Map<DocKey, Uint8Array>();
-      let exported = 0;
       for (const [key, doc] of docs.owned()) {
         snapshots.set(key, doc.export({ mode: "snapshot" }));
-        if (++exported % SEED_BLOCK_BATCH === 0) await yieldTick();
+        if (snapshots.size % SEED_EXPORT_BATCH === 0) await yieldToEventLoop();
       }
       return encodeEnvelope(snapshots);
     } finally {
