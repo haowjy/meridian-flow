@@ -44,10 +44,12 @@ function UserTurnComponent({
     useMemo(
       () => [
         ...new Set(
-          projected.references.map((reference) =>
+          projected.references.flatMap((reference) =>
             reference.kind === "document"
-              ? referenceKey("document", reference.documentId)
-              : referenceKey("folder", reference.folderId),
+              ? reference.unavailable
+                ? []
+                : [referenceKey("document", reference.documentId)]
+              : [referenceKey("folder", reference.folderId)],
           ),
         ),
       ],

@@ -383,11 +383,25 @@ describe("UserTurnAdmission", () => {
       });
       expect(withUploadImage.captured()?.blocks).toEqual([
         { type: "text", text: "see " },
-        { type: "text", text: "map" },
-        { type: "text", text: "map" },
+        {
+          type: "reference",
+          kind: "document",
+          text: occurrenceText,
+          documentId,
+          uri,
+          unavailable: true,
+        },
+        {
+          type: "reference",
+          kind: "document",
+          text: occurrenceText,
+          documentId,
+          uri,
+          unavailable: true,
+        },
       ]);
       expect(withUploadImage.captured()?.references).toEqual([]);
-      expect(withUploadImage.captured()?.text).toBe("see mapmap");
+      expect(withUploadImage.captured()?.text).toBe(`see ${occurrenceText}${occurrenceText}`);
       expect(withUploadImage.availability.placed).toHaveBeenCalledTimes(1);
 
       const h = harness(null, resolutions, chatUploadMatches);

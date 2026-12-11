@@ -1,18 +1,19 @@
 import { createHash } from "node:crypto";
 import { type LinkAddressKind, spellDocumentHref } from "@meridian/contracts";
 import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
-import type {
-  AcceptedAdmission,
-  AdmissionFingerprint,
-  AdmissionLookup,
-  AdmissionLookupRequest,
-  AdmittedMessageBlock,
-  RetireAdmissionRequest,
-  RetireAdmissionResult,
-  SubmittedReference,
-  UserMessageBlock,
-  UserTurnAdmissionInput,
-  UserTurnAdmissionResult,
+import {
+  type AcceptedAdmission,
+  type AdmissionFingerprint,
+  type AdmissionLookup,
+  type AdmissionLookupRequest,
+  type AdmittedMessageBlock,
+  type RetireAdmissionRequest,
+  type RetireAdmissionResult,
+  referenceLabelText,
+  type SubmittedReference,
+  type UserMessageBlock,
+  type UserTurnAdmissionInput,
+  type UserTurnAdmissionResult,
 } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { ThreadId } from "@meridian/contracts/runtime";
@@ -81,7 +82,7 @@ function canonicalUri(value: unknown, location: string): string {
   return value;
 }
 
-function userMessageText(blocks: readonly UserMessageBlock[]): string {
+function userMessageText(blocks: readonly (UserMessageBlock | AdmittedMessageBlock)[]): string {
   return blocks.map((block) => (block.type === "image" ? "" : block.text)).join("");
 }
 
@@ -200,47 +201,6 @@ export function parseSubmittedReferences(value: unknown): SubmittedReference[] {
     if (!earlier) parsed.set(key, reference);
   }
   return [...parsed.values()];
-}
-
-function isSingleLinkDestination(dest: string): boolean {
-  if (!dest) return false;
-  if (dest.startsWith("<") && dest.endsWith(">")) {
-    for (let i = 1; i < dest.length - 1; i++) {
-      if (dest[i] === "\\") {
-        i += 1;
-        continue;
-      }
-      if (dest[i] === "<" || dest[i] === ">" || dest[i] === "\r" || dest[i] === "\n") return false;
-    }
-    return true;
-  }
-  let depth = 0;
-  for (const ch of dest) {
-    if (/\s/.test(ch)) return false;
-    if (ch === "(") depth += 1;
-    else if (ch === ")") {
-      depth -= 1;
-      if (depth < 0) return false;
-    }
-  }
-  return depth === 0;
-}
-
-function referenceLabelText(text: string): string {
-  if (!text.startsWith("[") || !text.endsWith(")")) return text;
-  for (let i = 1; i < text.length - 1; i++) {
-    if (text[i] === "\\") {
-      i += 1;
-      continue;
-    }
-    if (text[i] === "]") {
-      if (text[i + 1] !== "(") return text;
-      const label = text.slice(1, i);
-      const dest = text.slice(i + 2, -1);
-      return label.length > 0 && isSingleLinkDestination(dest) ? label : text;
-    }
-  }
-  return text;
 }
 
 function requalifyLinkText(text: string, kind: LinkAddressKind, from: string, to: string): string {
@@ -486,7 +446,10 @@ export function createUserTurnAdmission(deps: {
           relationship: chatUpload ? "created" : "reading",
         });
       }
-      const admittedBlocks = blocks.flatMap((block): UserMessageBlock[] => {
+      type ResolvedBlock =
+        | UserMessageBlock
+        | (Extract<UserMessageBlock, { kind: "document" }> & { unavailable?: true });
+      const admittedBlocks = blocks.flatMap((block, index): ResolvedBlock[] => {
         if (block.type === "text") return [block];
         if (block.type === "skill") {
           return !allowedSkillSet || allowedSkillSet.has(block.slug)
@@ -496,9 +459,13 @@ export function createUserTurnAdmission(deps: {
         const key = referenceIdentity(block);
         const admittedUri = admittedUris.get(key);
         if (admittedUri === undefined) {
-          return block.type === "reference"
-            ? [{ type: "text", text: referenceLabelText(block.text) }]
-            : [];
+          if (block.type !== "reference") return [];
+          const next = blocks[index + 1];
+          const pairedWithImage =
+            block.kind === "document" && next?.type === "image" && referenceIdentity(next) === key;
+          return pairedWithImage
+            ? [{ ...block, unavailable: true }]
+            : [{ type: "text", text: referenceLabelText(block.text) }];
         }
         if (admittedUri === block.uri) return [block];
         return [
@@ -513,6 +480,7 @@ export function createUserTurnAdmission(deps: {
       });
       const storedBlocks: AdmittedMessageBlock[] = [];
       const media = new Map<string, Awaited<ReturnType<ChatMediaPort["admit"]>>>();
+      const unadmittedMedia = new Set<string>();
       for (const block of admittedBlocks) {
         if (block.type !== "image") {
           storedBlocks.push(block);
@@ -521,16 +489,44 @@ export function createUserTurnAdmission(deps: {
         if (!media.has(block.documentId))
           media.set(block.documentId, await deps.chatMedia.admit(input.threadId, block.documentId));
         const sent = media.get(block.documentId);
-        if (!sent) continue;
+        if (!sent) {
+          unadmittedMedia.add(block.documentId);
+          const previous = storedBlocks.at(-1);
+          if (
+            previous?.type === "reference" &&
+            previous.kind === "document" &&
+            previous.documentId === block.documentId &&
+            previous.uri === block.uri
+          ) {
+            storedBlocks[storedBlocks.length - 1] = { ...previous, unavailable: true };
+          }
+          continue;
+        }
         storedBlocks.push({ ...block, ...sent });
       }
-      const admittedText = userMessageText(admittedBlocks);
+      const liveDocumentRefs = new Set(
+        storedBlocks.flatMap((block) =>
+          block.type === "reference" && block.kind === "document" && !block.unavailable
+            ? [block.documentId]
+            : [],
+        ),
+      );
+      const finalReferences =
+        unadmittedMedia.size === 0
+          ? admittedReferences
+          : admittedReferences.filter(
+              (ref) =>
+                ref.kind !== "document" ||
+                !unadmittedMedia.has(ref.documentId) ||
+                liveDocumentRefs.has(ref.documentId),
+            );
+      const admittedText = userMessageText(storedBlocks);
       return deps.producer.enqueue({
         admission: { ...input, activatedSkillSlugs: admittedSkillSlugs },
         text: admittedText,
         fingerprint,
         blocks: storedBlocks,
-        references: admittedReferences,
+        references: finalReferences,
       });
     },
   };

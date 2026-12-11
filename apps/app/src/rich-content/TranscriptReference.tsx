@@ -62,6 +62,7 @@ export function TranscriptReference({
   "data-uri": uri,
   "data-target-href": targetHref,
   "data-authored-label": authoredLabel,
+  "data-unavailable": unavailableAttr,
 }: {
   children?: ReactNode;
   "data-document-id"?: string;
@@ -69,17 +70,19 @@ export function TranscriptReference({
   "data-uri"?: string;
   "data-target-href"?: string;
   "data-authored-label"?: string;
+  "data-unavailable"?: string;
 }) {
   const { resolutions, onOpen } = useContext(TranscriptReferenceContext);
   const navigation = useContext(TranscriptLinkNavigationContext);
   const target = targetHref ? classifyLinkTarget(targetHref) : null;
   const trigger = useRef<HTMLSpanElement>(null);
+  const notSent = unavailableAttr === "true";
   const exact = documentId
     ? { kind: "document" as const, id: documentId }
     : folderId
       ? { kind: "folder" as const, id: folderId }
       : null;
-  const candidate = exact ? resolutions?.get(referenceKey(exact.kind, exact.id)) : null;
+  const candidate = exact && !notSent ? resolutions?.get(referenceKey(exact.kind, exact.id)) : null;
   const resolution =
     candidate && exact && candidate.kind === exact.kind && candidate.id === exact.id
       ? candidate
@@ -91,7 +94,7 @@ export function TranscriptReference({
     syntax && !unfollowable ? navigation : undefined,
     syntax ? linkTargetHref(syntax) : null,
   );
-  const gone = Boolean(exact) && resolution?.available === false;
+  const gone = Boolean(exact) && (notSent || resolution?.available === false);
   const targetFolderId =
     exact?.kind === "folder"
       ? exact.id
@@ -99,8 +102,9 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
-  const follow =
-    openFolder && targetFolderId
+  const follow = notSent
+    ? undefined
+    : openFolder && targetFolderId
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
         ? resolution?.available && onOpen
@@ -111,7 +115,7 @@ export function TranscriptReference({
           : undefined;
   const label = authoredLabel !== "true" && resolution?.available ? resolution.label : children;
   const drag = useReferenceDrag(
-    exact && resolution?.available
+    exact && !notSent && resolution?.available
       ? {
           ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
           name: resolution.label,
@@ -120,16 +124,21 @@ export function TranscriptReference({
   );
   if (unfollowable) return <span title={targetHref}>{label}</span>;
   const chip = exact
-    ? referenceChip({ kind: exact.kind, uri: uri ?? "" }, resolution?.available ?? true)
+    ? referenceChip(
+        { kind: exact.kind, uri: uri ?? "" },
+        !notSent && (resolution?.available ?? true),
+      )
     : syntax && linkChip(syntax, answer, navigation?.resolution?.baseUri ?? null);
   const missing =
     chip?.state === "draft"
       ? t`In a draft`
       : chip?.state !== "dashed"
         ? undefined
-        : gone
-          ? t`No longer available`
-          : t`Doesn't exist yet`;
+        : notSent
+          ? t`Image wasn't sent`
+          : gone
+            ? t`No longer available`
+            : t`Doesn't exist yet`;
   const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
@@ -138,7 +147,8 @@ export function TranscriptReference({
       tabIndex={0}
       aria-disabled={!follow}
       aria-description={missing}
-      title={chip?.state === "draft" ? missing : undefined}
+      title={notSent || chip?.state === "draft" ? missing : undefined}
+      data-link-detail={notSent ? missing : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
       {...drag}
       onClick={(event) => {
@@ -168,7 +178,9 @@ export function TranscriptReference({
         }}
       >
         <ContextMenuLabel>{label}</ContextMenuLabel>
-        {uri || targetHref ? (
+        {notSent && missing ? (
+          <ContextMenuLabel className="max-w-80 break-all pt-0">{missing}</ContextMenuLabel>
+        ) : uri || targetHref ? (
           <ContextMenuLabel className="max-w-80 break-all pt-0">
             {uri ?? targetHref}
           </ContextMenuLabel>
