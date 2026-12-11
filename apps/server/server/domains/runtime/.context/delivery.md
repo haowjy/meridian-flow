@@ -40,6 +40,12 @@ the exact original body after a lost answer.
 
 Replayed Stop returns the stored decision with a fresh RunState; it never reclassifies messages or cancels another execution.
 
+An explicit hand-back by ID may also take back the newest writer message(s) delivered to a
+failed assistant attempt when no run is active, no newer writer messages exist, and the failed
+attempt drew nothing and called no tools. Under the same chat lock, the server clears
+`deliveredByTurnId`, sets `handedBackBy`, and forgets the failed attempt (`turns.forgotten`)
+so every device drops both the message and the failure card at once.
+
 ### Leaving the chat: the graph and the conversation
 
 Identity lookups may traverse invisible turns; conversation readers must

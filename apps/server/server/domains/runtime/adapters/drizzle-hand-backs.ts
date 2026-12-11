@@ -1,12 +1,22 @@
 import { type UserMessageBlock, userMessageBlocksFromTurn } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { replyDrawsNothing } from "@meridian/thread-client/view";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
+import type { ThreadRepository } from "../../threads/index.js";
 import type { HandBackStore, StoredHandBack } from "../loop/delivery/delivery-ports.js";
-import type { StopFacts, WriterRow } from "../loop/stop-rule.js";
+import { type ForgettingDeps, loadForgettingFacts } from "../loop/forget-failed-attempt.js";
+import type { RetractableFailedAttempt, StopFacts, WriterRow } from "../loop/stop-rule.js";
 
-export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
+export type HandBackReadRepos = ForgettingDeps & {
+  threads: Pick<ThreadRepository, "findById">;
+};
+
+export function createDrizzleHandBacks(
+  db: DrizzleDatabase,
+  repos?: HandBackReadRepos,
+): HandBackStore {
   const db_ = () => currentDrizzleDb(db);
   const inbox = schema.threadInboxMessages;
 
@@ -108,10 +118,49 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
         .from(inbox)
         .where(where)
         .orderBy(asc(inbox.seq));
+
+      let failedAttempt: RetractableFailedAttempt | null = null;
+      let failedAttemptTurnIds: ReadonlySet<string> | null = null;
+      if (scope.kind === "ids" && !carried && repos) {
+        const [pendingWriter] = await db_()
+          .select({ id: inbox.id })
+          .from(inbox)
+          .where(and(writer, isNull(inbox.deliveredAt)))
+          .limit(1);
+        if (!pendingWriter) {
+          const thread = await repos.threads.findById(threadId);
+          const forgetting = await loadForgettingFacts(
+            repos,
+            threadId,
+            (thread?.activeLeafTurnId as TurnId | null | undefined) ?? null,
+          );
+          const latest = forgetting.latest;
+          const pending = forgetting.members.filter((member) => member.turn.forgottenBy == null);
+          if (
+            latest &&
+            latest.role === "assistant" &&
+            latest.status === "error" &&
+            latest.forgottenBy == null &&
+            pending.length > 0 &&
+            !pending.some((member) =>
+              member.turn.blocks.some((block) => block.blockType === "tool_use"),
+            ) &&
+            pending.every((member) => replyDrawsNothing(member.turn, member.delivered))
+          ) {
+            failedAttemptTurnIds = new Set(forgetting.members.map((member) => member.turn.id));
+            failedAttempt = {
+              latestTurnId: latest.id,
+              forgetTurnIds: pending.map((member) => member.turn.id),
+            };
+          }
+        }
+      }
+
       return {
         execution: carried ? { id: lease.executionId, holder } : null,
         receipt: lease?.receipt ?? [],
         continuesWriterAnswer: writerAnswer !== undefined,
+        ...(failedAttempt ? { failedAttempt } : {}),
         rows: rows.map(
           (row): WriterRow => ({
             id: row.id,
@@ -120,6 +169,11 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
             byExecution:
               row.deliveredByTurnId !== null && executionTurns.has(row.deliveredByTurnId as string),
             handedBackBy: row.handedBackBy,
+            ...(failedAttemptTurnIds &&
+            row.deliveredByTurnId !== null &&
+            failedAttemptTurnIds.has(row.deliveredByTurnId as string)
+              ? { retractable: true }
+              : {}),
           }),
         ),
       };

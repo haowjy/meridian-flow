@@ -67,14 +67,38 @@ it("shows a failed reply's card only while it is the latest row, and a Retry rep
   expect(cardsOf([u1, f])).toEqual([["f", "reply-failed", "retry"]]);
   expect(cardsOf([u1, f, turn("u2", "user", "f")])).toEqual([]);
   expect(cardsOf([u1, f], new Set(["f"]))).toEqual([]);
+  const declined = chatCards(
+    base({
+      turns: {
+        turns: [
+          u1,
+          failed("p", "u1", {
+            blocks: [],
+            metadata: { retryable: false, providerError: { status: 400, message: "bad image" } },
+          }),
+        ],
+      },
+    }),
+  ).cards;
+  expect(declined).toMatchObject([
+    { key: "p", copy: "reply-declined", action: "edit_message", text: "bad image" },
+  ]);
   expect(
     cardsOf([
       u1,
-      failed("p", "u1", {
+      failed("p1", "u1", {
+        metadata: { retryable: false, providerError: { status: 400, message: "m" } },
+      }),
+    ]),
+  ).toEqual([["p1", "reply-declined", "retry"]]);
+  expect(
+    cardsOf([
+      failed("p2", null, {
+        blocks: [],
         metadata: { retryable: false, providerError: { status: 404, message: "m" } },
       }),
     ]),
-  ).toEqual([["p", "reply-declined", "retry"]]);
+  ).toEqual([["p2", "reply-declined", "retry"]]);
 });
 
 it("anchors a refused Retry on its reply for the view even when the reply was forgotten, and a lost one on the reply itself", () => {

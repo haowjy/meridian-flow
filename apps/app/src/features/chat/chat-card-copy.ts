@@ -9,7 +9,7 @@ export function chatCardText(card: ChatCard): string {
     case "reply-failed":
       return t`Reply failed`;
     case "reply-declined":
-      return t`Reply declined`;
+      return t`The model provider refused this message`;
     case "compaction-failed":
       return t`Couldn't summarize earlier messages`;
     case "brief-failed":

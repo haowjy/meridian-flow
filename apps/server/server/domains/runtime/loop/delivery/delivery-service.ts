@@ -9,6 +9,7 @@ import {
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { finalizeExecution } from "../execution-finalizer.js";
+import { recordEnded } from "../failure-detection.js";
 import { drainInbox, planMessageTurns } from "../inbox-context.js";
 import { latestRowAt } from "../latest-row.js";
 import { currentTurnKind, reservationTurn } from "../local-turn.js";
@@ -310,7 +311,8 @@ export function createRuntimeDelivery(
   async function assertRetryLeaf(threadId: ThreadId, leaf: TurnId | null, retryOf?: TurnId) {
     if (!retryOf) return;
     const { latest } = await latestRowAt(deps.repos.turns, leaf);
-    if (latest?.id !== retryOf) throw new ReplyRetryUnavailableError(threadId);
+    if (latest?.id !== retryOf || latest.forgottenBy != null)
+      throw new ReplyRetryUnavailableError(threadId);
   }
   async function applyDueSwitch(
     threadId: ThreadId,
@@ -807,6 +809,17 @@ export function createRuntimeDelivery(
     ack,
     leaseStore,
     appendEvent: (threadId, event) => deps.eventWriter.appendEvent(threadId, event),
+    async forgetTurns(threadId, turnIds, byTurnId) {
+      const forgotten = await deps.repos.turns.forgetTurns(turnIds, byTurnId);
+      if (forgotten.length === 0) return;
+      await deps.eventWriter.appendEvent(threadId, {
+        type: "turns.forgotten",
+        turnIds: [...forgotten],
+        byTurnId,
+        reason: "forgotten",
+      });
+      await recordEnded(deps, forgotten, "forgotten", byTurnId);
+    },
   });
 
   return {

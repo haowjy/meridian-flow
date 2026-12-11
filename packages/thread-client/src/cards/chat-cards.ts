@@ -7,8 +7,13 @@ import {
   usageFailure,
 } from "@meridian/contracts/failures";
 import type { Turn } from "@meridian/contracts/protocol";
-import { isProviderDeclined } from "@meridian/contracts/protocol";
-import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
+import { isProviderDeclined, replyProviderError } from "@meridian/contracts/protocol";
+import {
+  type ControlBody,
+  isClosingRow,
+  isHandoffSeed,
+  readCompactionFacts,
+} from "@meridian/contracts/threads";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
 import type { FailedSendNow } from "../hand-back/send-now";
@@ -16,6 +21,7 @@ import { usageBlockedMessages } from "../run-state/fold-messages";
 import type { RunStateView } from "../run-state/run-state-view";
 import { latestRow, retryableHandoffSeed } from "../view/latest-row";
 import type { NormalizedTurns } from "../view/normalize-turns";
+import { replyDrawsNothing } from "../view/reply-draws-nothing";
 import { classifyTurn } from "../view/transcript-model";
 import { handBackCards } from "./hand-back-cards";
 import type { BriefStopFailure, ChatCard, ChatCardAnchor, ChatCards, RetryOutcome } from "./types";
@@ -57,6 +63,29 @@ function card(
     Partial<Pick<ChatCard, "count" | "text" | "requestId">>,
 ): ChatCard {
   return { count: 1, text: null, requestId: null, ...fields };
+}
+
+export function retractableWriterTurnIds(turns: readonly Turn[], failedTurn: Turn): string[] {
+  if (
+    failedTurn.role !== "assistant" ||
+    failedTurn.status !== "error" ||
+    failedTurn.blocks.some((block) => block.blockType === "tool_use") ||
+    !replyDrawsNothing(failedTurn, [])
+  )
+    return [];
+  const at = turns.findIndex((candidate) => candidate.id === failedTurn.id);
+  if (at <= 0) return [];
+  const ids: string[] = [];
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const turn = turns[index];
+    if (!turn) continue;
+    if (turn.role === "user" && turn.origin === "writer") {
+      ids.unshift(turn.id);
+      continue;
+    }
+    if (isClosingRow(turn)) break;
+  }
+  return ids;
 }
 
 export function chatCards(input: ChatCardsInput): ChatCards {
@@ -131,13 +160,19 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         }),
       );
     } else if (turn.role === "assistant" && classifyTurn(turn) === "bubble") {
+      const declined = isProviderDeclined(turn.metadata);
+      const providerMessage = declined
+        ? replyProviderError(turn.metadata)?.message.trim() || null
+        : null;
+      const canEditMessage = declined && retractableWriterTurnIds(turns, turn).length > 0;
       cards.push(
         card({
           key: turn.id,
           failure: replyFailure(turn),
-          copy: isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed",
-          action: "retry",
+          copy: declined ? "reply-declined" : "reply-failed",
+          action: canEditMessage ? "edit_message" : "retry",
           anchor: onTurn(turn.id),
+          text: providerMessage,
         }),
       );
     }

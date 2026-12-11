@@ -110,8 +110,8 @@
     }
   ],
   "approval": {
-    "fingerprint": "8ef14b22f563aefd9656db979dca407848d5d81351a652c5871340d1a64180c6",
-    "specFingerprint": "4959f3a14ebcb3678496a73475e6929b70aeab51eb0a181aa208817a6462fddc",
+    "fingerprint": "53d92c53d273a1b3f06410af65b058de9d170a6568d9913f213514f5c25d94cd",
+    "specFingerprint": "5d003e633e0f30312f89a66d83fa8674b3eed3cc416a7d224a683fad7c7c5c53",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",
@@ -124,13 +124,13 @@
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.abandon": "7cbf1a11237029eb6bc63ad0896c23d60158d4cffec60df731654981fedfe510",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.release": "0c0ae118472a11a73db8a384ab5b655054640ff4f1ee0e98d17576d8d47bcc44",
       "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.find": "7fb365550de34b93701297d1b7a29f66019b06d36118d149a69a0c4560ecf204",
-      "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.readFacts": "e1ccff542174ea20cde10b7b3ef11dbc859ed005d6a27aed44904551ebd03b96",
+      "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.readFacts": "e11663d968d74f95f81720e0355a6a66eb224fd974684b4507d897d2924f531b",
       "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.record": "d569236a286c27c89c0a5ec6e3003579203ec3219f233a1ef65f131fbc33a41d",
       "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks.cancelExecution": "da2244857197f196ab7f75648590a2988b419fb8cbcfc17d1b95146b4c43037e",
-      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideHandBack": "da752615a0f0d928bb8fbb684fc447e86a897c760ae25604331b2b427e98a70f",
+      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideHandBack": "4f8bbecc05ac6a75ac03a1c8303c6d535d9c55640dc71c60ee4777135d4d52a7",
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideStop": "af78b3c6db56599eeafe76626d26d269754c83c04910caa2263cbfb4b73a254b",
       "apps/server/server/domains/runtime/loop/stop-rule.ts#decideSendNow": "c4399124cde290556c160cf4ccb4e6db6558547ad139f9d0edf0fe44bb4fc7c0",
-      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBackRequest": "44652cad436969e9b03921fb9aef8a039bfa29717e97151096ebea898671e5ec",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBackRequest": "becd1ef8867a2242c517a66420364ef9f94b68b22e4b176bc2c095f16f0ea1d6",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.handBack": "f19b54e5cfd4a0a673cd35f142c4198532f3d724918e467eea5a8fc6f7ff0bad",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.stop": "1726ef5a72d3681108ad0eee4006905910d8c6b1b8a32ea2a09dd028de81f1b3",
       "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands.sendNow": "916d93be6ba7a5ffcf599cfe123815d95139ab0f47292f328617ed694112bafa",

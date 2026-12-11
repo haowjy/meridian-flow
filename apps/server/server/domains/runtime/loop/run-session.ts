@@ -388,6 +388,7 @@ export function createRunSessions(deps: {
         failedTurn.threadId !== input.threadId ||
         failedTurn.role !== "assistant" ||
         failedTurn.status !== "error" ||
+        failedTurn.forgottenBy !== null ||
         !latestTurn ||
         (await latestRowAt(deps.repos.turns, leafThread?.activeLeafTurnId ?? null)).latest?.id !==
           failedTurn.id

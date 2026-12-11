@@ -69,8 +69,8 @@ stateDiagram-v2
 
 ## Hand-back and Stop commands
 
-A hand-back returns queued messages' words to the message box; Stop does the same and ends
-the run. This machine is one such command (`HandBackOutcome`, `UnresolvedStatus` in
+A hand-back returns queued messages' words—or the newest writer message from a failed
+attempt—to the message box; Stop does the same for queued messages and ends the run. This machine is one such command (`HandBackOutcome`, `UnresolvedStatus` in
 [`src/hand-back/operation.ts`](../src/hand-back/operation.ts)). The command is saved to the host's store before it is posted.
 
 ```mermaid

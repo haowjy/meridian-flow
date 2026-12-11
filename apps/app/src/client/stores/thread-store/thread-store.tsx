@@ -86,6 +86,7 @@ function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
     patchTurnStatus: state.patchTurnStatus,
     pruneStaleAssistantTurns: state.pruneStaleAssistantTurns,
     removeTurns: state.removeTurns,
+    markForgotten: state.markForgotten,
     dispatchRunState: state.dispatchRunState,
     updateAsks: state.updateAsks,
     markPendingCreation: state.markPendingCreation,
@@ -236,6 +237,10 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
 
           removeTurns(threadId, ids, seq) {
             update(threadId, (synced) => sync.removeTurns(synced, ids, seq));
+          },
+
+          markForgotten(threadId, ids, byTurnId) {
+            update(threadId, (synced) => sync.markForgotten(synced, ids, byTurnId));
           },
 
           markPendingCreation({ threadId }) {

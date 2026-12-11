@@ -7,6 +7,12 @@ export type WriterRow = {
   delivered: boolean;
   byExecution: boolean;
   handedBackBy: string | null;
+  retractable?: boolean;
+};
+
+export type RetractableFailedAttempt = {
+  latestTurnId: string;
+  forgetTurnIds: readonly string[];
 };
 
 export type StopFacts = {
@@ -14,6 +20,7 @@ export type StopFacts = {
   receipt: readonly string[];
   rows: readonly WriterRow[];
   continuesWriterAnswer: boolean;
+  failedAttempt?: RetractableFailedAttempt | null;
 };
 
 export type HandBackScopeFacts =
@@ -30,6 +37,7 @@ export type HandBackDecision = {
   handBack: string[];
   answered: string[];
   gone: string[];
+  forgetTurnIds?: string[];
 };
 
 export type StopDecision = HandBackDecision & {
@@ -57,14 +65,20 @@ export function decideHandBack(
   cancels: boolean,
 ): HandBackDecision {
   const decision: HandBackDecision = { handBack: [], answered: [], gone: [] };
+  let retractedFailedAttempt = false;
   for (const row of covered(facts.rows, scope)) {
     const inReceipt = facts.receipt.includes(row.id);
     if (row.handedBackBy !== null) decision.gone.push(row.id);
     else if (!row.delivered && !inReceipt) decision.handBack.push(row.id);
     else if (!row.delivered && inReceipt && cancels && facts.execution?.holder === "compaction")
       decision.handBack.push(row.id);
-    else decision.answered.push(row.id);
+    else if (scope.kind === "ids" && row.delivered && row.retractable && facts.execution === null) {
+      decision.handBack.push(row.id);
+      retractedFailedAttempt = true;
+    } else decision.answered.push(row.id);
   }
+  if (retractedFailedAttempt && facts.failedAttempt && facts.failedAttempt.forgetTurnIds.length > 0)
+    decision.forgetTurnIds = [...facts.failedAttempt.forgetTurnIds];
   return decision;
 }
 

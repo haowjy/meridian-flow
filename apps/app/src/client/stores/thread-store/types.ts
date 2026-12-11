@@ -42,6 +42,7 @@ export type ThreadStoreActions = {
   ): void;
   pruneStaleAssistantTurns(threadId: string): void;
   removeTurns(threadId: string, ids: readonly string[], seq: string): void;
+  markForgotten(threadId: string, ids: readonly string[], byTurnId: string): void;
   updateAsks(threadId: string, change: (asks: ChatAsks) => ChatAsks): void;
   dispatchRunState(threadId: string, action: RunStateAction): void;
   markPendingCreation(args: { threadId: string }): void;

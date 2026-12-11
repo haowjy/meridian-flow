@@ -213,7 +213,9 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       const rows = await db_()
         .update(schema.threadInboxMessages)
         .set({
-          deliveredAt: new Date(),
+          deliveredAt: handedBackBy
+            ? sql`COALESCE(${schema.threadInboxMessages.deliveredAt}, NOW())`
+            : new Date(),
           deliveredByTurnId: handedBackBy
             ? null
             : sql`CASE WHEN ${schema.threadInboxMessages.intent} = 'message' THEN ${byTurnId}::uuid ELSE NULL END`,
@@ -223,7 +225,9 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
           and(
             eq(schema.threadInboxMessages.threadId, threadId),
             inArray(schema.threadInboxMessages.id, ids),
-            isNull(schema.threadInboxMessages.deliveredAt),
+            handedBackBy
+              ? isNull(schema.threadInboxMessages.handedBackBy)
+              : isNull(schema.threadInboxMessages.deliveredAt),
             handedBackBy ? eq(schema.threadInboxMessages.intent, "message") : undefined,
           ),
         )

@@ -1,4 +1,4 @@
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   HandBackRequest,
   HandBackResponse,
@@ -36,6 +36,7 @@ export type ThreadCommandPorts = {
     threadId: ThreadId,
     event: { type: "messages.handed_back"; userTurnIds: string[]; requestId: string },
   ): Promise<unknown>;
+  forgetTurns?(threadId: ThreadId, turnIds: readonly TurnId[], byTurnId: TurnId): Promise<void>;
 };
 
 export function createThreadCommands(ports: ThreadCommandPorts) {
@@ -93,6 +94,13 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
           userTurnIds: decision.handBack,
           requestId: input.requestId,
         });
+        if (decision.forgetTurnIds && decision.forgetTurnIds.length > 0 && facts.failedAttempt) {
+          await ports.forgetTurns?.(
+            threadId,
+            decision.forgetTurnIds as TurnId[],
+            facts.failedAttempt.latestTurnId as TurnId,
+          );
+        }
       }
       if (decision.cancelExecutionId)
         await store.cancelExecution(threadId, decision.cancelExecutionId);

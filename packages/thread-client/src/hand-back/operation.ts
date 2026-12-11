@@ -168,7 +168,7 @@ export function createHandBackOperation(options: {
 
   const running = new Map<
     string,
-    { kind: HandBackCommand["kind"]; done: Promise<HandBackOutcome> }
+    { kind: HandBackCommand["kind"]; idsKey?: string; done: Promise<HandBackOutcome> }
   >();
   let cancelledByStop: string | null = null;
   const listeners = new Set<() => void>();
@@ -219,7 +219,9 @@ export function createHandBackOperation(options: {
       running.delete(requestId);
       changed();
     });
-    running.set(requestId, { kind: held.command.kind, done });
+    const idsKey =
+      held.command.kind === "queue" ? [...held.command.ids].sort().join(",") : undefined;
+    running.set(requestId, { kind: held.command.kind, idsKey, done });
     changed();
     return done;
   }
@@ -303,6 +305,10 @@ export function createHandBackOperation(options: {
           (e) => e.command.kind === "stop" && e.status !== "refused",
         );
         if (owed) return replay(owed);
+      } else {
+        const idsKey = [...input.ids].sort().join(",");
+        const flying = [...running.values()].find((a) => a.kind === "queue" && a.idsKey === idsKey);
+        if (flying) return flying.done;
       }
       const requestId = mint();
       const occurrence = nextOccurrence(0, requestId);
