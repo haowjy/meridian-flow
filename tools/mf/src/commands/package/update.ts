@@ -54,6 +54,7 @@ export const packageUndoUpdateCommand: CommandSpec = {
   async run(ctx) {
     const { session, request } = await destination(ctx);
     const result = await session.request("POST", "/api/agents/imports/update/undo", request, {
+      timeoutMs: 120_000,
       decode: jsonResponse(undoUpdateResponseSchema),
     });
     if (!result.ok)

@@ -20,6 +20,7 @@ import { useProjectWake } from "@/client/query/useProjectWake";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
 import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
+import { useScopePackageUpdates } from "@/features/agents/package-update";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -191,6 +192,7 @@ export type ReviewScopedProjectProps = ResolvedProjectViewProps &
   };
 
 function HydratedReviewProject(props: ResolvedProjectViewProps & ProjectIdentityProps) {
+  useScopePackageUpdates(props.projectId);
   return (
     <ReviewLaunchProvider projectId={props.projectId} openContextRoute={props.onOpenContextTarget}>
       <HydratedReviewScopes {...props} />

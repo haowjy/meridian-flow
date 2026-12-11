@@ -20,6 +20,7 @@ import {
 } from "@meridian/project-tree";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { LoroDoc } from "loro-crdt";
+import { chunks } from "../../../shared/chunks.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { isUuid } from "../../../shared/uuid.js";
@@ -37,12 +38,6 @@ type LiveRow = ProjectedRow & {
   trashRecord: string | null;
   trashedAt: Date | null;
 };
-
-function chunks<T>(items: readonly T[]): T[][] {
-  const out: T[][] = [];
-  for (let at = 0; at < items.length; at += BATCH) out.push(items.slice(at, at + BATCH));
-  return out;
-}
 
 function shownRows(projection: TreeProjection): Map<string, ProjectedRow> {
   const rows = projectedRows(projection);
@@ -169,7 +164,7 @@ export async function claimNodeIds(
     ...new Set(records.flatMap((record) => (record.type === "create" ? [record.node] : []))),
   ];
   const refused = new Set(ids.filter((id) => !isUuid(id)));
-  for (const batch of chunks(ids.filter(isUuid))) {
+  for (const batch of chunks(ids.filter(isUuid), BATCH)) {
     const list = sql.join(
       batch.map((id) => sql`${id}::uuid`),
       sql`, `,
@@ -199,7 +194,7 @@ async function dropUnowned(
 ): Promise<void> {
   const fresh = [...next.keys()].filter((id) => !prev.has(id));
   const owned = new Set<string>();
-  for (const batch of chunks(fresh.filter(isUuid)))
+  for (const batch of chunks(fresh.filter(isUuid), BATCH))
     for (const row of await tx
       .select({ id: treeNodeIds.id })
       .from(treeNodeIds)
@@ -221,7 +216,7 @@ async function insertDocumentRows(
       ? [record]
       : [],
   );
-  for (const batch of chunks(created))
+  for (const batch of chunks(created, BATCH))
     await tx.insert(documents).values(
       batch.map((record) => ({
         id: record.node as DocumentId,
@@ -294,7 +289,7 @@ async function writeLive(
             : new Date(),
     };
   });
-  for (const batch of chunks(values))
+  for (const batch of chunks(values, BATCH))
     await tx
       .insert(treeNodes)
       .values(batch)
@@ -315,7 +310,7 @@ async function writeLive(
           trashedBy: sql`excluded.trashed_by`,
         },
       });
-  for (const batch of chunks(gone))
+  for (const batch of chunks(gone, BATCH))
     await tx
       .delete(treeNodes)
       .where(and(eq(treeNodes.listId, listId), inArray(treeNodes.id, batch)));
@@ -354,7 +349,7 @@ async function writeDraft(
 ): Promise<string[]> {
   await dropUnowned(tx, listId, prev, next);
   const { upserts, gone } = changedRows(prev, next);
-  for (const batch of chunks(upserts))
+  for (const batch of chunks(upserts, BATCH))
     await tx
       .insert(draftTreeNodes)
       .values(
@@ -383,7 +378,7 @@ async function writeDraft(
           changed: sql`excluded.changed`,
         },
       });
-  for (const batch of chunks(gone))
+  for (const batch of chunks(gone, BATCH))
     await tx
       .delete(draftTreeNodes)
       .where(
@@ -397,7 +392,7 @@ async function writeDraft(
 }
 
 async function markUnviewed(tx: DrizzleDb, ids: readonly string[]): Promise<void> {
-  for (const batch of chunks([...new Set(ids)])) {
+  for (const batch of chunks([...new Set(ids)], BATCH)) {
     const list = sql.join(
       batch.map((id) => sql`${id}::uuid`),
       sql`, `,
@@ -494,7 +489,7 @@ export async function syncRows(
     const node = live.nodes.get(id);
     return node?.kind === "mount" && node.purged;
   });
-  for (const batch of chunks(purgedMounts))
+  for (const batch of chunks(purgedMounts, BATCH))
     await tx
       .delete(treeNodeIds)
       .where(and(eq(treeNodeIds.listId, listId), inArray(treeNodeIds.id, batch)));

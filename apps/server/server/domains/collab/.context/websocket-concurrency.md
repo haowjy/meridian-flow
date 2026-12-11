@@ -17,7 +17,7 @@ Saved versions are what committed rows hold as far as this process knows. Captur
 at export, not after an awaited insert: typing can change the room in between.
 A fork with no structure row inherits Live's saved structure, not the potentially
 unsaved version of the loaded copy. A process reports a lower bound; saves merge
-stored rows first. Keep saved frames separate from the Join response so they can
+stored rows first. Keep join version and saved frames separate from the Join messages so they can
 use the batch fragmentation path; a large room can exceed the unfragmented cap.
 
 A save registers ahead refs under the same keys as arrivals and returns exported

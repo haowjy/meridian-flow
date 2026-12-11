@@ -5,9 +5,14 @@ import { requireAppUser } from "../../lib/auth-gate.js";
 import { modelAliases, registeredModels as registered } from "../../lib/gateway/registry.js";
 
 export default defineEventHandler(async (event) => {
-  const { app } = await requireAppUser(event);
+  const { app, user } = await requireAppUser(event);
   const gatewayModels = app.gateway.listModels();
-  const usable = new Set(gatewayModels.map((model) => model.id));
+  const activeByoProviders = await app.modelAvailability.activeByoProviders(user.userId);
+  const usable = new Set(
+    gatewayModels
+      .filter((model) => app.modelAvailability.isUsable(model, activeByoProviders))
+      .map((model) => model.id),
+  );
   const known = new Map(
     [...gatewayModels, ...registered.values()].map((model) => [model.id, model] as const),
   );
