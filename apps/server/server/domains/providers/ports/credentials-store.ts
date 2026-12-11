@@ -67,24 +67,16 @@ export interface ProviderCredentialsStore {
     provider: AiProviderId,
   ): Promise<{
     route: ProviderRoute;
-    removed: {
-      credential: StoredProviderCredential;
-      previousRoute: ProviderRoute;
-    } | null;
+    removedCredentialId: ProviderCredentialId | null;
   }>;
 
   restoreApiKeyAtomic(input: {
     userId: UserId;
     provider: AiProviderId;
-    ciphertext: string;
-    keyHint: string;
-    status: ProviderCredentialStatus;
-    statusReason: string | null;
-    checkedAt: Date | null;
-    route: ProviderRoute;
+    credentialId: ProviderCredentialId;
   }): Promise<
     | { ok: true; credential: StoredProviderCredential; route: ProviderRoute }
-    | { ok: false; reason: "already_exists" }
+    | { ok: false; reason: "already_exists" | "not_found" }
   >;
 
   setRoutingAtomic(

@@ -63,7 +63,7 @@ export const putProviderApiKeySchema = z.object({
 export type PutProviderApiKeyRequest = z.infer<typeof putProviderApiKeySchema>;
 
 export const restoreProviderApiKeySchema = z.object({
-  undoToken: z.string().min(1, "Undo token is required"),
+  undoToken: z.string().uuid("Undo token is required"),
 });
 
 export type RestoreProviderApiKeyRequest = z.infer<typeof restoreProviderApiKeySchema>;

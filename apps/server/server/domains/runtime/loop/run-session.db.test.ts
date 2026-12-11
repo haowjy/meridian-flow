@@ -400,7 +400,7 @@ describe("RunSession", () => {
             }
           : { route: "flow" },
       decryptApiKey: async (_u, _p, id) =>
-        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1 } : null,
+        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1, status: "accepted" } : null,
       markStatusIfVersion: vi.fn(async () => true),
     };
 
@@ -480,9 +480,10 @@ describe("RunSession", () => {
         promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
       },
     ];
-    let currentKey: { apiKey: string; version: number } | null = {
+    let currentKey: { apiKey: string; version: number; status: "accepted" } | null = {
       apiKey: "sk-ant-v1",
       version: 1,
+      status: "accepted",
     };
     let toolAction: "replace" | "remove" = "replace";
     const toolRegistry = createToolRegistry();
@@ -498,7 +499,10 @@ describe("RunSession", () => {
       execution: {
         type: "server",
         handler: async () => {
-          currentKey = toolAction === "replace" ? { apiKey: "sk-ant-v2", version: 2 } : null;
+          currentKey =
+            toolAction === "replace"
+              ? { apiKey: "sk-ant-v2", version: 2, status: "accepted" }
+              : null;
           return { content: toolAction };
         },
       },
@@ -663,7 +667,7 @@ describe("RunSession", () => {
             }
           : { route: "flow" },
       decryptApiKey: async (_u, _p, id) =>
-        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1 } : null,
+        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1, status: "accepted" } : null,
       markStatusIfVersion: vi.fn(async () => true),
     };
 
@@ -825,7 +829,7 @@ describe("RunSession", () => {
             }
           : { route: "flow" },
       decryptApiKey: async (_u, _p, id) =>
-        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1 } : null,
+        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1, status: "accepted" } : null,
       markStatusIfVersion: vi.fn(async () => true),
     };
 

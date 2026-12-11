@@ -20,20 +20,7 @@ import type {
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const CHECK_TIMEOUT_MS = 5_000;
 const ANTHROPIC_API_VERSION = "2023-06-01";
-const DEFAULT_UNDO_WINDOW_MS = 12_000;
-
-interface PendingRemovedApiKey {
-  userId: UserId;
-  provider: AiProviderId;
-  ciphertext: string;
-  keyHint: string;
-  status: ProviderCredentialStatus;
-  statusReason: string | null;
-  checkedAt: Date | null;
-  previousRoute: ProviderRoute;
-  expiresAt: number;
-  timer: ReturnType<typeof setTimeout>;
-}
+export const ANTHROPIC_OUT_OF_CREDIT_REASON = "Your Anthropic account is out of credit.";
 
 export class ProviderCredentialError extends Error {
   constructor(
@@ -67,7 +54,6 @@ export interface ProviderCredentialsServiceDeps {
   anthropicBaseUrl?: string;
   fetchImpl?: typeof fetch;
   onApiKeyActivated?: (userId: UserId, provider: AiProviderId) => void;
-  undoWindowMs?: number;
 }
 
 export function formatKeyHint(rawKey: string): string {
@@ -146,18 +132,6 @@ export async function checkAnthropicApiKey(
 }
 
 export function createProviderCredentialsService(deps: ProviderCredentialsServiceDeps) {
-  const undoWindowMs = deps.undoWindowMs ?? DEFAULT_UNDO_WINDOW_MS;
-  const pendingRemoved = new Map<string, PendingRemovedApiKey>();
-
-  function clearPendingUndoFor(userId: UserId, provider: AiProviderId) {
-    for (const [token, entry] of pendingRemoved) {
-      if (entry.userId === userId && entry.provider === provider) {
-        clearTimeout(entry.timer);
-        pendingRemoved.delete(token);
-      }
-    }
-  }
-
   async function readProviderView(
     userId: UserId,
     provider: AiProviderId,
@@ -189,7 +163,6 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       }
       const ciphertext = deps.cipher.seal(trimmed, credentialAad(userId, provider, "api_key"));
       const keyHint = formatKeyHint(trimmed);
-      clearPendingUndoFor(userId, provider);
       const saved = await deps.store.saveApiKeyAtomic({
         userId,
         provider,
@@ -240,14 +213,21 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         baseUrl: deps.anthropicBaseUrl,
         fetchImpl: deps.fetchImpl,
       });
-      await deps.store.updateStatusIfVersion({
-        userId,
-        credentialId: row.id,
-        version: row.version,
-        status: check.status,
-        statusReason: check.statusReason,
-        checkedAt: new Date(),
-      });
+      // /v1/models cannot see account balance; keep out-of-credit status until a model call succeeds or the key is replaced.
+      const keepOutOfCredit =
+        row.status === "error" &&
+        row.statusReason === ANTHROPIC_OUT_OF_CREDIT_REASON &&
+        check.status !== "invalid";
+      if (!keepOutOfCredit) {
+        await deps.store.updateStatusIfVersion({
+          userId,
+          credentialId: row.id,
+          version: row.version,
+          status: check.status,
+          statusReason: check.statusReason,
+          checkedAt: new Date(),
+        });
+      }
       return readProviderView(userId, provider);
     },
 
@@ -255,30 +235,11 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       userId: UserId,
       provider: AiProviderId,
     ): Promise<{ provider: ProviderAccountView; undoToken: string | null }> {
-      clearPendingUndoFor(userId, provider);
-      const { removed } = await deps.store.deleteApiKeyAtomic(userId, provider);
-      let undoToken: string | null = null;
-      if (removed?.credential.ciphertext) {
-        const token = crypto.randomUUID();
-        const timer = setTimeout(() => {
-          pendingRemoved.delete(token);
-        }, undoWindowMs);
-        timer.unref?.();
-        pendingRemoved.set(token, {
-          userId,
-          provider,
-          ciphertext: removed.credential.ciphertext,
-          keyHint: removed.credential.keyHint ?? "••••",
-          status: removed.credential.status,
-          statusReason: removed.credential.statusReason,
-          checkedAt: removed.credential.checkedAt,
-          previousRoute: removed.previousRoute,
-          expiresAt: Date.now() + undoWindowMs,
-          timer,
-        });
-        undoToken = token;
-      }
-      return { provider: await readProviderView(userId, provider), undoToken };
+      const { removedCredentialId } = await deps.store.deleteApiKeyAtomic(userId, provider);
+      return {
+        provider: await readProviderView(userId, provider),
+        undoToken: removedCredentialId,
+      };
     },
 
     async restoreApiKey(
@@ -286,36 +247,19 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       provider: AiProviderId,
       undoToken: string,
     ): Promise<ProviderAccountView> {
-      const entry = pendingRemoved.get(undoToken);
-      if (
-        !entry ||
-        entry.userId !== userId ||
-        entry.provider !== provider ||
-        Date.now() > entry.expiresAt
-      ) {
-        if (entry && Date.now() > entry.expiresAt) {
-          clearTimeout(entry.timer);
-          pendingRemoved.delete(undoToken);
-        }
-        throw new ProviderCredentialError(
-          "credential_missing",
-          "Undo window expired; add the API key again.",
-        );
-      }
-      clearTimeout(entry.timer);
-      pendingRemoved.delete(undoToken);
       const restored = await deps.store.restoreApiKeyAtomic({
         userId,
         provider,
-        ciphertext: entry.ciphertext,
-        keyHint: entry.keyHint,
-        status: entry.status,
-        statusReason: entry.statusReason,
-        checkedAt: entry.checkedAt,
-        route: entry.previousRoute,
+        credentialId: undoToken,
       });
       if (!restored.ok) {
-        return readProviderView(userId, provider);
+        if (restored.reason === "already_exists") {
+          return readProviderView(userId, provider);
+        }
+        throw new ProviderCredentialError(
+          "credential_missing",
+          "This key can no longer be restored; add it again.",
+        );
       }
       if (restored.route === "api_key") {
         deps.onApiKeyActivated?.(userId, provider);
@@ -358,13 +302,15 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       userId: UserId,
       provider: AiProviderId,
       credentialId: ProviderCredentialId,
-    ): Promise<{ apiKey: string; version: number } | null> {
+    ): Promise<{ apiKey: string; version: number; status: ProviderCredentialStatus } | null> {
       const row = await deps.store.findCredentialById(userId, provider, "api_key", credentialId);
       if (!row?.ciphertext) return null;
       const decrypted = deps.cipher
         .open(row.ciphertext, credentialAad(userId, provider, "api_key"))
         .trim();
-      return decrypted.length > 0 ? { apiKey: decrypted, version: row.version } : null;
+      return decrypted.length > 0
+        ? { apiKey: decrypted, version: row.version, status: row.status }
+        : null;
     },
 
     async markStatusIfVersion(

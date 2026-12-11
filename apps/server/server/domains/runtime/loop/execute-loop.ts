@@ -1,5 +1,6 @@
 import { createReplyMutations } from "@meridian/agent-edit/integration";
 import { meridianErrorFromGateway, meridianErrorFromSystem } from "@meridian/contracts/errors";
+import type { ProviderCredentialStatus } from "@meridian/contracts/providers";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
@@ -10,6 +11,7 @@ import {
   runAgentLoop,
 } from "@meridian-flow/runtime/loop";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
+import { ANTHROPIC_OUT_OF_CREDIT_REASON } from "../../providers/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";
 import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
@@ -215,6 +217,7 @@ export async function executeLoop({
   let continuingTask = false;
   let iteration = 0;
   let lastDispatchedCredentialVersion: number | undefined;
+  let lastDispatchedCredentialStatus: ProviderCredentialStatus | undefined;
   let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
   let compactionOverflow = false;
   let retriedContextOverflow = false;
@@ -690,6 +693,7 @@ export async function executeLoop({
       let dispatchRequest = built.request;
       lastDispatchedCredentialVersion =
         route.kind === "byo_loop" ? route.credentialVersion : undefined;
+      lastDispatchedCredentialStatus = undefined;
       if (route.kind === "byo_loop") {
         // Decrypt writer key strictly at exec time on a shallow copy; built.request stays secret-free.
         // Pin the credential slot (id), not version, so replacing the key mid-turn continues on the new key.
@@ -702,6 +706,7 @@ export async function executeLoop({
           : null;
         if (decrypted) {
           lastDispatchedCredentialVersion = decrypted.version;
+          lastDispatchedCredentialStatus = decrypted.status;
           dispatchRequest = { ...built.request, auth: { anthropic: { apiKey: decrypted.apiKey } } };
         } else {
           dispatchRequest = { ...built.request };
@@ -912,7 +917,7 @@ export async function executeLoop({
                   step.route.credentialId,
                   activeVersion,
                   "error",
-                  "Your Anthropic account is out of credit.",
+                  ANTHROPIC_OUT_OF_CREDIT_REASON,
                 )
                 .catch(() => {});
             }
@@ -921,7 +926,7 @@ export async function executeLoop({
               reason: "byo_credits_exhausted",
               error: meridianErrorFromSystem(
                 "byo_credits_exhausted",
-                "Your Anthropic account is out of credit.",
+                ANTHROPIC_OUT_OF_CREDIT_REASON,
               ),
               providerError: {
                 status: providerStatus,
@@ -992,6 +997,27 @@ export async function executeLoop({
       if (!result) {
         await closeRun(errorTerminal("Stream ended without result"));
         return stop;
+      }
+
+      if (
+        step.route.kind === "byo_loop" &&
+        step.route.credentialId &&
+        result.finishReason !== "error" &&
+        lastDispatchedCredentialStatus &&
+        lastDispatchedCredentialStatus !== "accepted"
+      ) {
+        const activeVersion = lastDispatchedCredentialVersion ?? step.route.credentialVersion;
+        if (activeVersion > 0) {
+          await deps.providerCredentials
+            ?.markStatusIfVersion(
+              thread.userId,
+              step.route.credentialId,
+              activeVersion,
+              "accepted",
+              null,
+            )
+            .catch(() => {});
+        }
       }
 
       const { held } = built;

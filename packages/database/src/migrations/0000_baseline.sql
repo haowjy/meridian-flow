@@ -938,11 +938,14 @@ CREATE TABLE "provider_credentials" (
 	"status" text NOT NULL,
 	"status_reason" text,
 	"checked_at" timestamp with time zone,
+	"removed_at" timestamp with time zone,
+	"removed_from_route" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "provider_credentials_kind_valid" CHECK ("provider_credentials"."kind" IN ('api_key')),
 	CONSTRAINT "provider_credentials_ciphertext_not_null" CHECK ("provider_credentials"."ciphertext" IS NOT NULL),
-	CONSTRAINT "provider_credentials_status_valid" CHECK ("provider_credentials"."status" IN ('unchecked', 'accepted', 'invalid', 'error'))
+	CONSTRAINT "provider_credentials_status_valid" CHECK ("provider_credentials"."status" IN ('unchecked', 'accepted', 'invalid', 'error')),
+	CONSTRAINT "provider_credentials_removed_from_route_valid" CHECK ("provider_credentials"."removed_from_route" IS NULL OR "provider_credentials"."removed_from_route" IN ('flow', 'api_key'))
 );
 --> statement-breakpoint
 CREATE TABLE "provider_routing" (

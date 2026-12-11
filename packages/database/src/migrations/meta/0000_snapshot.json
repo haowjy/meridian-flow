@@ -9208,6 +9208,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_from_route": {
+          "name": "removed_from_route",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -9282,6 +9294,10 @@
         "provider_credentials_status_valid": {
           "name": "provider_credentials_status_valid",
           "value": "\"provider_credentials\".\"status\" IN ('unchecked', 'accepted', 'invalid', 'error')"
+        },
+        "provider_credentials_removed_from_route_valid": {
+          "name": "provider_credentials_removed_from_route_valid",
+          "value": "\"provider_credentials\".\"removed_from_route\" IS NULL OR \"provider_credentials\".\"removed_from_route\" IN ('flow', 'api_key')"
         }
       },
       "isRLSEnabled": false

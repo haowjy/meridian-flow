@@ -6,7 +6,7 @@ import type {
   ProviderRoute,
 } from "@meridian/contracts/providers";
 import { providerCredentials, providerRouting } from "@meridian/database/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -52,7 +52,12 @@ export function createDrizzleProviderCredentialsStore(
     async listForUser(userId: UserId) {
       const client = currentDrizzleDb(db);
       const [credRows, routeRows] = await Promise.all([
-        client.select().from(providerCredentials).where(eq(providerCredentials.userId, userId)),
+        client
+          .select()
+          .from(providerCredentials)
+          .where(
+            and(eq(providerCredentials.userId, userId), isNull(providerCredentials.removedAt)),
+          ),
         client.select().from(providerRouting).where(eq(providerRouting.userId, userId)),
       ]);
       return {
@@ -68,7 +73,11 @@ export function createDrizzleProviderCredentialsStore(
           .select()
           .from(providerCredentials)
           .where(
-            and(eq(providerCredentials.userId, userId), eq(providerCredentials.provider, provider)),
+            and(
+              eq(providerCredentials.userId, userId),
+              eq(providerCredentials.provider, provider),
+              isNull(providerCredentials.removedAt),
+            ),
           ),
         client
           .select()
@@ -97,6 +106,7 @@ export function createDrizzleProviderCredentialsStore(
             eq(providerCredentials.userId, userId),
             eq(providerCredentials.provider, provider),
             eq(providerCredentials.kind, kind),
+            isNull(providerCredentials.removedAt),
           ),
         );
       return rows[0] ? toCredential(rows[0]) : null;
@@ -109,6 +119,17 @@ export function createDrizzleProviderCredentialsStore(
         async () => {
           const tx = currentDrizzleDb(db);
           const now = new Date();
+          // Purge any soft-deleted key so a fresh add gets a new row id (version 1) and invalidates old Undo tokens.
+          await tx
+            .delete(providerCredentials)
+            .where(
+              and(
+                eq(providerCredentials.userId, userId),
+                eq(providerCredentials.provider, provider),
+                eq(providerCredentials.kind, "api_key"),
+                isNotNull(providerCredentials.removedAt),
+              ),
+            );
           const [saved] = await tx
             .insert(providerCredentials)
             .values({
@@ -121,6 +142,8 @@ export function createDrizzleProviderCredentialsStore(
               status: "unchecked",
               statusReason: null,
               checkedAt: null,
+              removedAt: null,
+              removedFromRoute: null,
               createdAt: now,
               updatedAt: now,
             })
@@ -136,6 +159,8 @@ export function createDrizzleProviderCredentialsStore(
                 status: "unchecked",
                 statusReason: null,
                 checkedAt: null,
+                removedAt: null,
+                removedFromRoute: null,
                 version: sql`${providerCredentials.version} + 1`,
                 updatedAt: now,
               },
@@ -172,17 +197,6 @@ export function createDrizzleProviderCredentialsStore(
         async () => {
           const tx = currentDrizzleDb(db);
           const now = new Date();
-          const [deleted] = await tx
-            .delete(providerCredentials)
-            .where(
-              and(
-                eq(providerCredentials.userId, userId),
-                eq(providerCredentials.provider, provider),
-                eq(providerCredentials.kind, "api_key"),
-              ),
-            )
-            .returning();
-
           const [existingRouting] = await tx
             .select()
             .from(providerRouting)
@@ -190,6 +204,23 @@ export function createDrizzleProviderCredentialsStore(
 
           const previousRoute: ProviderRoute = existingRouting?.route ?? "flow";
           const nextRoute: ProviderRoute = previousRoute === "api_key" ? "flow" : previousRoute;
+
+          const [removed] = await tx
+            .update(providerCredentials)
+            .set({
+              removedAt: now,
+              removedFromRoute: previousRoute,
+              updatedAt: now,
+            })
+            .where(
+              and(
+                eq(providerCredentials.userId, userId),
+                eq(providerCredentials.provider, provider),
+                eq(providerCredentials.kind, "api_key"),
+                isNull(providerCredentials.removedAt),
+              ),
+            )
+            .returning({ id: providerCredentials.id });
 
           if (existingRouting && existingRouting.route === "api_key") {
             await tx
@@ -202,28 +233,19 @@ export function createDrizzleProviderCredentialsStore(
 
           return {
             route: nextRoute,
-            removed: deleted ? { credential: toCredential(deleted), previousRoute } : null,
+            removedCredentialId: removed?.id ?? null,
           };
         },
       );
     },
 
-    async restoreApiKeyAtomic({
-      userId,
-      provider,
-      ciphertext,
-      keyHint,
-      status,
-      statusReason,
-      checkedAt,
-      route,
-    }) {
+    async restoreApiKeyAtomic({ userId, provider, credentialId }) {
       return runInDrizzleTransaction(
         db,
         { label: "providers.restoreApiKey", writeKeys: { accounts: [userId] } },
         async () => {
           const tx = currentDrizzleDb(db);
-          const [existing] = await tx
+          const [existingActive] = await tx
             .select({ id: providerCredentials.id })
             .from(providerCredentials)
             .where(
@@ -231,37 +253,46 @@ export function createDrizzleProviderCredentialsStore(
                 eq(providerCredentials.userId, userId),
                 eq(providerCredentials.provider, provider),
                 eq(providerCredentials.kind, "api_key"),
+                isNull(providerCredentials.removedAt),
               ),
             );
-          if (existing) return { ok: false as const, reason: "already_exists" as const };
+          if (existingActive) return { ok: false as const, reason: "already_exists" as const };
+
+          const [removed] = await tx
+            .select()
+            .from(providerCredentials)
+            .where(
+              and(
+                eq(providerCredentials.id, credentialId),
+                eq(providerCredentials.userId, userId),
+                eq(providerCredentials.provider, provider),
+                eq(providerCredentials.kind, "api_key"),
+                isNotNull(providerCredentials.removedAt),
+              ),
+            );
+          if (!removed) return { ok: false as const, reason: "not_found" as const };
 
           const now = new Date();
+          const restoreRoute: ProviderRoute = removed.removedFromRoute ?? "flow";
           const [restored] = await tx
-            .insert(providerCredentials)
-            .values({
-              userId,
-              provider,
-              kind: "api_key",
-              version: 1,
-              ciphertext,
-              keyHint,
-              status,
-              statusReason,
-              checkedAt,
-              createdAt: now,
+            .update(providerCredentials)
+            .set({
+              removedAt: null,
+              removedFromRoute: null,
               updatedAt: now,
             })
+            .where(eq(providerCredentials.id, removed.id))
             .returning();
 
           await tx
             .insert(providerRouting)
-            .values({ userId, provider, route, updatedAt: now })
+            .values({ userId, provider, route: restoreRoute, updatedAt: now })
             .onConflictDoUpdate({
               target: [providerRouting.userId, providerRouting.provider],
-              set: { route, updatedAt: now },
+              set: { route: restoreRoute, updatedAt: now },
             });
 
-          return { ok: true as const, credential: toCredential(restored), route };
+          return { ok: true as const, credential: toCredential(restored), route: restoreRoute };
         },
       );
     },
@@ -281,6 +312,7 @@ export function createDrizzleProviderCredentialsStore(
                   eq(providerCredentials.userId, userId),
                   eq(providerCredentials.provider, provider),
                   eq(providerCredentials.kind, "api_key"),
+                  isNull(providerCredentials.removedAt),
                 ),
               );
             if (!cred) return { ok: false as const, reason: "credential_missing" as const };
@@ -326,6 +358,7 @@ export function createDrizzleProviderCredentialsStore(
                 eq(providerCredentials.id, credentialId),
                 eq(providerCredentials.userId, userId),
                 eq(providerCredentials.version, version),
+                isNull(providerCredentials.removedAt),
               ),
             )
             .returning({ id: providerCredentials.id });

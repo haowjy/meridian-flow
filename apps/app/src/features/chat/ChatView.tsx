@@ -483,7 +483,8 @@ export function ChatView({
   const billingBalance = useBillingBalance();
   const anthropicProvider = useAnthropicProvider();
   const setProviderRouting = useSetProviderRouting("anthropic");
-  const canSwitchToFlowCredits = billingBalance.data?.canStartTurn ?? false;
+  const canSwitchToFlowCredits =
+    (billingBalance.data?.canStartTurn ?? false) && anthropicProvider.account?.route === "api_key";
   const hasPausedAnthropicKey =
     anthropicProvider.account?.apiKey !== null && anthropicProvider.account?.route === "flow";
   const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
