@@ -17,6 +17,7 @@ import {
   encodeEnvelope,
   freshPeerId,
   mergeVersion,
+  type PeerId,
   RoomDocs,
   type RoomVersion,
   STRUCTURE_KEY,
@@ -138,8 +139,6 @@ export class DocumentSession {
   private transportSynced = false;
   // A batch the server sent counts too: a session let go before it is saved leaves it beyond the mark.
   private readonly unsaved = new Map<DocKey, DocVersion>();
-  // Only edits authored in this tab: used to detect when acknowledged local edits go unsaved past the server's window.
-  private readonly localUnsaved = new Map<DocKey, DocVersion>();
   private saveOverdueTimer: ReturnType<typeof setTimeout> | undefined;
   private tabQuietTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUndeliveredTabWrites: () => void;
@@ -277,9 +276,7 @@ export class DocumentSession {
   }
 
   private publishBatch(batch: Uint8Array): void {
-    const end = batchEnd(batch);
-    mergeVersion(this.unsaved, end);
-    mergeVersion(this.localUnsaved, end);
+    mergeVersion(this.unsaved, batchEnd(batch));
     this.copy.append(batch);
     this.contentChanged();
     if (this.inert) return;
@@ -477,47 +474,44 @@ export class DocumentSession {
     await remove();
   }
 
+  private ownPeer(key: DocKey): PeerId | undefined {
+    if (!this.docs.draft || key === STRUCTURE_KEY) return this.peer;
+    return this.docs.doc(key)?.peerIdStr;
+  }
+
   private noteSaved(): boolean {
     const provider = this.transportProvider;
     if (!provider || this.docs.isFreed) return false;
     const known = provider.savedVersion();
+    if (versionCovers(this.saved, known)) return false;
     let advancedLocal = false;
-    for (const [key, version] of this.localUnsaved) {
-      const incoming = known.get(key);
-      if (!incoming) continue;
-      const prev = this.saved.get(key);
-      for (const peer of version.keys()) {
-        if ((incoming.get(peer) ?? 0) > (prev?.get(peer) ?? 0)) {
-          advancedLocal = true;
-          break;
-        }
+    for (const key of this.unsaved.keys()) {
+      const peer = this.ownPeer(key);
+      if (!peer) continue;
+      if ((known.get(key)?.get(peer) ?? 0) > (this.saved.get(key)?.get(peer) ?? 0)) {
+        advancedLocal = true;
+        break;
       }
-      if (advancedLocal) break;
     }
-    if (versionCovers(this.saved, known)) return advancedLocal;
     mergeVersion(this.saved, known);
     this.copy.markSaved(this.saved);
     return advancedLocal;
   }
 
-  private pruneLocalUnsaved(): void {
-    const saved = this.transportProvider?.savedVersion() ?? this.saved;
-    for (const [key, version] of this.localUnsaved) {
-      if (docCovers(saved.get(key), version)) this.localUnsaved.delete(key);
-    }
-  }
-
   private hasAcknowledgedLocalUnsaved(status: DocumentSessionStatus): boolean {
-    if (this.access === "read" || status !== "synced" || !this.transportProvider) return false;
+    if (
+      this.access === "read" ||
+      status !== "synced" ||
+      !this.transportProvider ||
+      this.docs.isFreed
+    )
+      return false;
     const server = this.transportProvider.serverVersion();
     const saved = this.transportProvider.savedVersion();
-    for (const [key, local] of this.localUnsaved) {
-      const serverDoc = server.get(key);
-      if (!serverDoc) continue;
-      const savedDoc = saved.get(key);
-      for (const peer of local.keys()) {
-        if ((serverDoc.get(peer) ?? 0) > (savedDoc?.get(peer) ?? 0)) return true;
-      }
+    for (const key of this.unsaved.keys()) {
+      const peer = this.ownPeer(key);
+      if (!peer) continue;
+      if ((server.get(key)?.get(peer) ?? 0) > (saved.get(key)?.get(peer) ?? 0)) return true;
     }
     return false;
   }
@@ -529,7 +523,6 @@ export class DocumentSession {
   }
 
   private updateSaveOverdue(status: DocumentSessionStatus, savedAdvancedLocal: boolean): void {
-    this.pruneLocalUnsaved();
     if (!this.hasAcknowledgedLocalUnsaved(status)) {
       this.clearSaveOverdue();
       return;
@@ -539,7 +532,6 @@ export class DocumentSession {
       this.saveOverdueTimer = setTimeout(() => {
         this.saveOverdueTimer = undefined;
         if (this.destroyed) return;
-        this.pruneLocalUnsaved();
         if (this.hasAcknowledgedLocalUnsaved(this.deriveStatus())) {
           this.saveFailed = true;
           this.recomputeStatus();

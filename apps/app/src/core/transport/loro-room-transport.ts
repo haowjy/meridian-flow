@@ -439,7 +439,6 @@ export function createLoroRoomTransport({
           peer,
           account,
           saved: true,
-          versionFrame: true,
         }),
         version: new Uint8Array(),
       });

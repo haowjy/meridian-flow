@@ -263,8 +263,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
     const room = parseLoroRoomName(name);
     if (!room || loroRoomName(room) !== name) return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
     drop(connection, name);
-    if (room.kind === "tree")
-      return joinTree(connection, message, room.list, refuse, auth.versionFrame === true);
+    if (room.kind === "tree") return joinTree(connection, message, room.list, refuse);
     let admission: Admission;
     try {
       admission = await admit(userId, room, parsedSchema);
@@ -300,7 +299,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
           }
         : {}),
       sync: (version) => services.rooms.sync(room, version),
-      versionFrame: auth.versionFrame === true,
       extra: { readOnlyWhy: admission.readOnlyWhy },
       event: {
         room: room.kind,
@@ -317,7 +315,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
     message: JoinRequest,
     list: TreeListRef,
     refuse: (refusal: JoinRefusal) => void,
-    versionFrame: boolean,
   ) {
     const { userId } = connection.peer;
     const opening = await services.trees.open(list, userId);
@@ -350,7 +347,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       sync: (version) => services.trees.sync(listId, version),
-      versionFrame,
       extra: { list: listId, readOnlyWhy },
       event: { room: "tree" },
     });
@@ -374,7 +370,6 @@ export function createLoroGateway(services: LoroGatewayServices) {
         update: Uint8Array | null;
         saved?: Uint8Array;
       }>;
-      versionFrame: boolean;
       extra: LoroJoinExtra;
       event: { room: string; correlation?: { documentId: DocumentId; projectId?: string } };
     },
@@ -383,12 +378,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
     if (connection.closed) return;
     // Subscribe before the sync, so no batch falls between the copy's catch-up and the stream.
     const sendSaved = (saved: Uint8Array) =>
-      sendBatch(
-        connection,
-        name,
-        source.versionFrame ? encodeLoroControl("saved", saved) : saved,
-        LORO_CONTROL_CRDT,
-      );
+      sendBatch(connection, name, encodeLoroControl("saved", saved), LORO_CONTROL_CRDT);
     const heldSaved: Uint8Array[] = [];
     const unsubscribers: Array<() => void> = [];
     const joined: Joined = {
@@ -436,11 +426,10 @@ export function createLoroGateway(services: LoroGatewayServices) {
         crdt: CrdtType.Loro,
         roomId: name,
         permission: source.permission,
-        version: source.versionFrame ? new Uint8Array() : sync.version,
+        version: new Uint8Array(),
         extra: encodeLoroJoinExtra(source.extra),
       });
-      if (source.versionFrame)
-        sendBatch(connection, name, encodeLoroControl("version", sync.version), LORO_CONTROL_CRDT);
+      sendBatch(connection, name, encodeLoroControl("version", sync.version), LORO_CONTROL_CRDT);
       if (source.subscribeSaved && sync.saved) sendSaved(sync.saved);
       if (sync.update) sendBatch(connection, name, sync.update);
       const held = joined.held ?? [];
@@ -459,8 +448,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         },
       });
     };
-    if (source.versionFrame) joined.completeJoin = finishJoin;
-    else await finishJoin(message.version);
+    joined.completeJoin = finishJoin;
   }
 
   async function update(

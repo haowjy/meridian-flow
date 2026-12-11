@@ -108,7 +108,6 @@ export class LoroSocket {
             schema: input.schema,
             peer: input.peer,
             account: this.account,
-            versionFrame: true,
           }),
           version: new Uint8Array(),
         }),

@@ -108,7 +108,6 @@ export interface LoroJoinAuth {
   peer: string;
   account: string;
   saved?: true;
-  versionFrame?: true;
 }
 
 const joinAuthSchema = z.object({
@@ -120,7 +119,6 @@ const joinAuthSchema = z.object({
     .refine((peer) => BigInt(peer) >= SERVER_PEER_LIMIT && BigInt(peer) < PEER_ID_LIMIT),
   account: z.string().min(1),
   saved: z.literal(true).optional(),
-  versionFrame: z.literal(true).optional(),
 });
 
 export function encodeLoroJoinAuth(auth: LoroJoinAuth): Uint8Array {
@@ -136,13 +134,12 @@ export function decodeLoroJoinAuth(bytes: Uint8Array): LoroJoinAuth | null {
   }
   const parsed = joinAuthSchema.safeParse(value);
   if (!parsed.success) return null;
-  const { schema, peer, account, saved, versionFrame } = parsed.data;
+  const { schema, peer, account, saved } = parsed.data;
   return {
     schema,
     peer,
     account,
     ...(saved ? { saved } : {}),
-    ...(versionFrame ? { versionFrame } : {}),
   };
 }
 

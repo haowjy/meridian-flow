@@ -100,31 +100,32 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
 
   const claimed = new Set<string>();
   const rewrites = new Map<number, string>();
-  let minPos = Number.POSITIVE_INFINITY;
-  let maxPos = -1;
   for (const { node, pos } of newBlocks) {
     const id = node.attrs.id as string | null;
     const owner = id != null && (owners.get(id) === pos || (!owners.has(id) && !claimed.has(id)));
     if (owner) claimed.add(id as string);
-    else {
-      rewrites.set(pos, newBlockId());
-      if (pos < minPos) minPos = pos;
-      if (pos > maxPos) maxPos = pos;
-    }
+    else rewrites.set(pos, newBlockId());
   }
   if (rewrites.size === 0) return;
   // A ReplaceStep would collapse positions inside the span in `transaction.mapping`; a Step with
   // `StepMap.empty` rewrites all ids in one O(N) pass without shifting any position or selection.
-  transaction.step(new SetBlockIdsStep(rewrites, minPos, maxPos));
+  transaction.step(new SetBlockIdsStep(rewrites));
 }
 
 class SetBlockIdsStep extends Step {
-  constructor(
-    private readonly rewrites: BlockIdRewrites,
-    private readonly minPos: number,
-    private readonly maxPos: number,
-  ) {
+  private readonly minPos: number;
+  private readonly maxPos: number;
+
+  constructor(private readonly rewrites: BlockIdRewrites) {
     super();
+    let minPos = Number.POSITIVE_INFINITY;
+    let maxPos = -1;
+    for (const pos of rewrites.keys()) {
+      if (pos < minPos) minPos = pos;
+      if (pos > maxPos) maxPos = pos;
+    }
+    this.minPos = minPos;
+    this.maxPos = maxPos;
   }
 
   apply(doc: ProseMirrorNode): StepResult {
@@ -153,25 +154,29 @@ class SetBlockIdsStep extends Step {
 
   invert(doc: ProseMirrorNode): Step {
     const previous = new Map<number, string | null>();
-    for (const pos of this.rewrites.keys()) {
-      const id = doc.nodeAt(pos)?.attrs.id;
-      previous.set(pos, typeof id === "string" ? id : null);
+    if (this.rewrites.size > 0 && this.minPos < doc.content.size) {
+      doc.nodesBetween(this.minPos, Math.min(this.maxPos + 1, doc.content.size), (node, pos) => {
+        if (this.rewrites.has(pos)) {
+          const id = node.attrs.id;
+          previous.set(pos, typeof id === "string" ? id : null);
+        }
+        return !node.isTextblock;
+      });
     }
-    return new SetBlockIdsStep(previous, this.minPos, this.maxPos);
+    for (const pos of this.rewrites.keys()) {
+      if (!previous.has(pos)) previous.set(pos, null);
+    }
+    return new SetBlockIdsStep(previous);
   }
 
   map(mapping: Mappable): Step | null {
     const mapped = new Map<number, string | null>();
-    let minPos = Number.POSITIVE_INFINITY;
-    let maxPos = -1;
     for (const [pos, id] of this.rewrites) {
       const result = mapping.mapResult(pos, 1);
       if (result.deleted) continue;
       mapped.set(result.pos, id);
-      if (result.pos < minPos) minPos = result.pos;
-      if (result.pos > maxPos) maxPos = result.pos;
     }
-    return mapped.size > 0 ? new SetBlockIdsStep(mapped, minPos, maxPos) : null;
+    return mapped.size > 0 ? new SetBlockIdsStep(mapped) : null;
   }
 
   toJSON(): SetBlockIdsStepJSON {
@@ -188,8 +193,6 @@ class SetBlockIdsStep extends Step {
       throw new RangeError("Invalid input for SetBlockIdsStep.fromJSON");
     }
     const rewrites = new Map<number, string | null>();
-    let minPos = Number.POSITIVE_INFINITY;
-    let maxPos = -1;
     for (const entry of json.rewrites) {
       if (
         !Array.isArray(entry) ||
@@ -203,10 +206,8 @@ class SetBlockIdsStep extends Step {
       }
       const [pos, id] = entry as [number, string | null];
       rewrites.set(pos, id);
-      if (pos < minPos) minPos = pos;
-      if (pos > maxPos) maxPos = pos;
     }
-    return new SetBlockIdsStep(rewrites, minPos, maxPos);
+    return new SetBlockIdsStep(rewrites);
   }
 }
 
