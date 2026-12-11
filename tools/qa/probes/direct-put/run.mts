@@ -77,89 +77,93 @@ async function main() {
   const main = store(300);
   const incoming = `incoming/probe-${run}/doc`;
   const final = `uploads/probe-${run}/doc`;
-  const type = "application/pdf";
-  const signed = unwrap(await main.signPut(incoming, { sizeBytes: 10, mimeType: type }));
-  check("signed headers name the type", signed.headers["Content-Type"] === type);
-
-  const exact = await put(signed.url, bytes(10, 0x41), signed.headers);
-  check("exact length and type is accepted", exact.status === 200, `status ${exact.status}`);
-  const wrongLength = await put(signed.url, bytes(11, 0x41), signed.headers);
-  check("wrong length is refused", wrongLength.status === 403, `status ${wrongLength.status}`);
-  const wrongType = await put(signed.url, bytes(10, 0x41), { "Content-Type": "text/plain" });
-  check("wrong type is refused", wrongType.status === 403, `status ${wrongType.status}`);
-  const noType = await put(signed.url, bytes(10, 0x41), {});
-  check("missing type is refused", noType.status >= 400, `status ${noType.status}`);
-
-  const read = unwrap(await main.getSignedUrl(incoming));
-  const readAsWrite = await put(read, bytes(10, 0x41), signed.headers);
-  check("a read URL cannot write", readAsWrite.status === 403, `status ${readAsWrite.status}`);
-
-  const replay = await put(signed.url, bytes(10, 0x42), signed.headers);
-  check("a repeated PUT replaces the object", replay.status === 200, `status ${replay.status}`);
-  unwrap(await main.copy(incoming, final));
-  await put(signed.url, bytes(10, 0x43), signed.headers);
-  const finalHead = unwrap(await main.readHead(final, 8192));
-  check(
-    "a PUT after the copy leaves the copied object as it was",
-    finalHead.sizeBytes === 10 && finalHead.head.every((byte) => byte === 0x42),
-  );
-
   const empty = `uploads/probe-${run}/empty`;
-  unwrap(await main.put(empty, new Uint8Array(), type));
-  const emptyHead = unwrap(await main.readHead(empty, 8192));
-  check(
-    "readHead of an empty object is size 0",
-    emptyHead.sizeBytes === 0 && emptyHead.head.length === 0,
-  );
   const big = `uploads/probe-${run}/big`;
-  unwrap(await main.put(big, bytes(20_000, 0x44), type));
-  const bigHead = unwrap(await main.readHead(big, 8192));
-  check(
-    "readHead reads only the head",
-    bigHead.sizeBytes === 20_000 && bigHead.head.length === 8192,
-  );
-  const missing = await main.readHead(`uploads/probe-${run}/none`, 8192);
-  check(
-    "readHead of a missing object is not_found",
-    !missing.ok && missing.error.code === "not_found",
-  );
+  const corsKey = `incoming/probe-${run}/cors`;
+  const type = "application/pdf";
+  try {
+    const signed = unwrap(await main.signPut(incoming, { sizeBytes: 10, mimeType: type }));
+    check("signed headers name the type", signed.headers["Content-Type"] === type);
 
-  const preflight = await fetch(signed.url, {
-    method: "OPTIONS",
-    headers: {
-      Origin: origin,
-      "Access-Control-Request-Method": "PUT",
-      "Access-Control-Request-Headers": "content-type",
-    },
-  });
-  check(
-    "CORS preflight allows PUT with Content-Type",
-    preflight.status < 300 && Boolean(preflight.headers.get("access-control-allow-origin")),
-    `status ${preflight.status}, allow-origin ${preflight.headers.get("access-control-allow-origin")}`,
-  );
-  const withOrigin = await put(
-    unwrap(await main.signPut(`incoming/probe-${run}/cors`, { sizeBytes: 3, mimeType: type })).url,
-    bytes(3, 1),
-    { ...signed.headers, Origin: origin },
-  );
-  check(
-    "a PUT answers with an allow-origin header",
-    withOrigin.status === 200 && Boolean(withOrigin.headers.get("access-control-allow-origin")),
-  );
+    const exact = await put(signed.url, bytes(10, 0x41), signed.headers);
+    check("exact length and type is accepted", exact.status === 200, `status ${exact.status}`);
+    const wrongLength = await put(signed.url, bytes(11, 0x41), signed.headers);
+    check("wrong length is refused", wrongLength.status === 403, `status ${wrongLength.status}`);
+    const wrongType = await put(signed.url, bytes(10, 0x41), { "Content-Type": "text/plain" });
+    check("wrong type is refused", wrongType.status === 403, `status ${wrongType.status}`);
+    const noType = await put(signed.url, bytes(10, 0x41), {});
+    check("missing type is refused", noType.status >= 400, `status ${noType.status}`);
 
-  const short = store(1);
-  const expiring = unwrap(
-    await short.signPut(`incoming/probe-${run}/exp`, { sizeBytes: 3, mimeType: type }),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 2500));
-  const expired = await put(expiring.url, bytes(3, 1), { ...expiring.headers, Origin: origin });
-  check("an expired URL is refused", expired.status === 403, `status ${expired.status}`);
-  console.log(
-    `INFO  expired response allow-origin: ${expired.headers.get("access-control-allow-origin")} (R2 sends none; the browser then sees an opaque failure)`,
-  );
+    const read = unwrap(await main.getSignedUrl(incoming));
+    const readAsWrite = await put(read, bytes(10, 0x41), signed.headers);
+    check("a read URL cannot write", readAsWrite.status === 403, `status ${readAsWrite.status}`);
 
-  for (const key of [incoming, final, empty, big, `incoming/probe-${run}/cors`])
-    await main.delete(key);
+    const replay = await put(signed.url, bytes(10, 0x42), signed.headers);
+    check("a repeated PUT replaces the object", replay.status === 200, `status ${replay.status}`);
+    unwrap(await main.copy(incoming, final));
+    await put(signed.url, bytes(10, 0x43), signed.headers);
+    const finalHead = unwrap(await main.readHead(final, 8192));
+    check(
+      "a PUT after the copy leaves the copied object as it was",
+      finalHead.sizeBytes === 10 && finalHead.head.every((byte) => byte === 0x42),
+    );
+
+    unwrap(await main.put(empty, new Uint8Array(), type));
+    const emptyHead = unwrap(await main.readHead(empty, 8192));
+    check(
+      "readHead of an empty object is size 0",
+      emptyHead.sizeBytes === 0 && emptyHead.head.length === 0,
+    );
+    unwrap(await main.put(big, bytes(20_000, 0x44), type));
+    const bigHead = unwrap(await main.readHead(big, 8192));
+    check(
+      "readHead reads only the head",
+      bigHead.sizeBytes === 20_000 && bigHead.head.length === 8192,
+    );
+    const missing = await main.readHead(`uploads/probe-${run}/none`, 8192);
+    check(
+      "readHead of a missing object is not_found",
+      !missing.ok && missing.error.code === "not_found",
+    );
+
+    const preflight = await fetch(signed.url, {
+      method: "OPTIONS",
+      headers: {
+        Origin: origin,
+        "Access-Control-Request-Method": "PUT",
+        "Access-Control-Request-Headers": "content-type",
+      },
+    });
+    check(
+      "CORS preflight allows PUT with Content-Type",
+      preflight.status < 300 && Boolean(preflight.headers.get("access-control-allow-origin")),
+      `status ${preflight.status}, allow-origin ${preflight.headers.get("access-control-allow-origin")}`,
+    );
+    const withOrigin = await put(
+      unwrap(await main.signPut(corsKey, { sizeBytes: 3, mimeType: type })).url,
+      bytes(3, 1),
+      { ...signed.headers, Origin: origin },
+    );
+    check(
+      "a PUT answers with an allow-origin header",
+      withOrigin.status === 200 && Boolean(withOrigin.headers.get("access-control-allow-origin")),
+    );
+
+    const short = store(1);
+    const expiring = unwrap(
+      await short.signPut(`incoming/probe-${run}/exp`, { sizeBytes: 3, mimeType: type }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    const expired = await put(expiring.url, bytes(3, 1), { ...expiring.headers, Origin: origin });
+    check("an expired URL is refused", expired.status === 403, `status ${expired.status}`);
+    console.log(
+      `INFO  expired response allow-origin: ${expired.headers.get("access-control-allow-origin")} (R2 sends none; the browser then sees an opaque failure)`,
+    );
+  } finally {
+    for (const key of [incoming, final, empty, big, corsKey]) {
+      await main.delete(key).catch(() => {});
+    }
+  }
 
   const serve = process.argv.indexOf("--serve");
   if (serve >= 0) await browserCheck(main, Number(process.argv[serve + 1]) || 5190);
