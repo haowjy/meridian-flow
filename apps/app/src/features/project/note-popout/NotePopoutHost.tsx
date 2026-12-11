@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useAccountId } from "@/client/account/account-context";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
@@ -80,9 +81,11 @@ function focusHostChapter(hostDocumentId: string): void {
 export function NotePopoutHost({
   projectId,
   editorWorkId,
+  visible,
 }: {
   projectId: string;
   editorWorkId: string | null;
+  visible: boolean;
 }) {
   const popout = useOptionalNotePopout();
   const accountId = useAccountId();
@@ -352,8 +355,12 @@ export function NotePopoutHost({
     [accountId],
   );
 
-  return (
-    <div ref={containerRef} className="pointer-events-none absolute inset-0">
+  // On the body so the writer can park it over either sidebar; a hidden kept-alive chapter hides its popout.
+  return createPortal(
+    <div
+      ref={containerRef}
+      className={cn("pointer-events-none fixed inset-0 z-40", !visible && "hidden")}
+    >
       {open && popout && effectiveGeometry ? (
         <section
           ref={panelRef}
@@ -474,6 +481,7 @@ export function NotePopoutHost({
           ))}
         </section>
       ) : null}
-    </div>
+    </div>,
+    document.body,
   );
 }

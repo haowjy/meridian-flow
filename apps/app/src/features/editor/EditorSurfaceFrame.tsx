@@ -11,7 +11,6 @@ export type EditorSurfaceFrameProps = {
   toolbarTone?: "default" | "review" | null;
   toolbarTrailing?: ReactNode;
   commentMargin?: boolean;
-  overlay?: ReactNode;
   children: ReactNode;
   scrollClassName?: string;
   scrollRef?: Ref<HTMLDivElement>;
@@ -26,7 +25,6 @@ export function EditorSurfaceFrame({
   toolbarTone,
   toolbarTrailing,
   commentMargin = false,
-  overlay,
   children,
   scrollClassName,
   scrollRef,
@@ -65,20 +63,17 @@ export function EditorSurfaceFrame({
           ) : null}
         </div>
       ) : null}
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <div
-          ref={scrollRef}
-          data-comments-margin={commentMargin ? "open" : undefined}
-          className={cn(
-            "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
-            scrollClassName,
-          )}
-          data-stable-layout-scroll
-          onScroll={onScroll}
-        >
-          {children}
-        </div>
-        {overlay}
+      <div
+        ref={scrollRef}
+        data-comments-margin={commentMargin ? "open" : undefined}
+        className={cn(
+          "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
+          scrollClassName,
+        )}
+        data-stable-layout-scroll
+        onScroll={onScroll}
+      >
+        {children}
       </div>
     </div>
   );

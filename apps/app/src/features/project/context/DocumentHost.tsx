@@ -19,7 +19,6 @@ import { ReviewEscapeScope } from "@/features/draft-review/ReviewEscapeScope";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
-  DocumentOverlayPortal,
   DocumentStatePortal,
   DocumentStateSlotProvider,
   DocumentToolbarLeadingPortal,
@@ -202,9 +201,11 @@ function DesktopDocumentFrame({
                 popout={popout}
               />
               {hostNotePopout ? (
-                <DocumentOverlayPortal>
-                  <NotePopoutHost projectId={projectId} editorWorkId={editorWorkId} />
-                </DocumentOverlayPortal>
+                <NotePopoutHost
+                  projectId={projectId}
+                  editorWorkId={editorWorkId}
+                  visible={onScreen}
+                />
               ) : null}
               {document.kind === "viewer" ? (
                 <div className="flex min-h-0 flex-1 flex-col">

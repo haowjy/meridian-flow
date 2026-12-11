@@ -22,6 +22,8 @@ export const NOTE_POPOUT_DEFAULT_HEIGHT = 460;
 export const NOTE_POPOUT_MIN_WIDTH = 280;
 export const NOTE_POPOUT_MIN_HEIGHT = 240;
 export const NOTE_POPOUT_INSET = 12;
+/** First open sits at the window's right edge, over the side panel, clear of the tab row. */
+const NOTE_POPOUT_DEFAULT_TOP = 48;
 
 function storageKeyFor(accountId: string | null): string {
   return accountId ? `meridian:note-popout-geometry:${accountId}` : "meridian:note-popout-geometry";
@@ -84,7 +86,7 @@ export function defaultGeometry(bounds: ContainerBounds): NotePopoutGeometry {
   return clampGeometry(
     {
       x: bounds.width - width - NOTE_POPOUT_INSET,
-      y: NOTE_POPOUT_INSET,
+      y: NOTE_POPOUT_DEFAULT_TOP,
       width,
       height,
     },
