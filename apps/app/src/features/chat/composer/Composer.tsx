@@ -359,38 +359,41 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }),
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
+  const hasUploadScope = Boolean(uploadScope);
   useEffect(() => {
-    if (!editor || !resolvedUploadPort || !uploadScope) return;
-    const unregister = registerFileDropHost(editor, {
+    if (!editor || !resolvedUploadPort || !hasUploadScope) return;
+    return registerFileDropHost(editor, {
       hostDocumentId: holder,
       inlineImages: false,
       uriFor: (name) => `.meridian/uploads/${name}`,
       onCommit: () => onComposerMutateRef.current?.(),
       onRefuse: (message) => notifyFailure({ key: "composer-upload", title: message, brief: true }),
       onBegin: (documentId, file) => registerLocalUploadPreview(documentId, file),
-      reserve: async ({ documentId, file }) =>
-        resolvedUploadPort.reserve
-          ? resolvedUploadPort.reserve({ file, intakeId: documentId, scope: uploadScope })
-          : file.name,
+      reserve: async ({ documentId, file }) => {
+        const scope = scopeRef.current;
+        if (!scope) throw new Error("Upload scope unavailable");
+        return resolvedUploadPort.reserve
+          ? resolvedUploadPort.reserve({ file, intakeId: documentId, scope })
+          : file.name;
+      },
       send: async ({ documentId, file, signal, onProgress }) => {
+        const scope = scopeRef.current;
+        if (!scope) throw new Error("Upload scope unavailable");
         const ready = await resolvedUploadPort.intake({
           file,
           intakeId: documentId,
-          scope: uploadScope,
+          scope,
           signal,
           onProgress,
         });
         void queryClient.invalidateQueries({
-          queryKey: projectQueryKeys.chatUploads(uploadScope.projectId, uploadScope.chatId),
+          queryKey: projectQueryKeys.chatUploads(scope.projectId, scope.chatId),
         });
         return ready;
       },
     });
-    return () => {
-      unregister();
-      uploads.discardHeld(holder);
-    };
-  }, [editor, holder, queryClient, resolvedUploadPort, uploadScope]);
+  }, [editor, hasUploadScope, holder, queryClient, resolvedUploadPort]);
+  useEffect(() => () => uploads.discardHeld(holder), [holder]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
