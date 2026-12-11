@@ -84,7 +84,15 @@ export default defineConfig(({ command, mode, isPreview }) => {
         // Keep the source text in production: English and untranslated strings render from it
         macroTransform: { macro: { descriptorFields: "message" } },
       }),
-      ...(process.env.VITEST ? [] : [nitro()]),
+      ...(process.env.VITEST
+        ? []
+        : [
+            nitro({
+              // loro-crdt's Node WASM glue requires `./snippets/.../inline0.js` via `String.raw`
+              // and reads `loro_wasm_bg.wasm` from `__dirname`, so keep the full package external.
+              traceDeps: ["loro-crdt*"],
+            }),
+          ]),
     ],
     environments: {
       ssr: {

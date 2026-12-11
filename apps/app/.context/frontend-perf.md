@@ -21,7 +21,9 @@ value for SSR.
 `EditorView`, `DefinitionEditorView`, `TrashedDocument`, `SettingsSections`, and lowlight grammars
 load lazily on demand, and `loro-crdt` loads as a real `.wasm` asset via `loro-crdt/web`
 streaming instantiation (`src/core/transport/loro-crdt-browser.ts`) only when a document session or
-tree list room opens. Keep `/` (`AccountLifetime`) and chat-only views free of static imports to
+tree list room opens. On the SSR server, Nitro keeps `loro-crdt*` external via `traceDeps`
+(`vite.config.ts`) so Node loads `loro-crdt/nodejs` alongside its wasm-bindgen `snippets/` and
+`.wasm` files from `.output/server/node_modules/loro-crdt`. Keep `/` (`AccountLifetime`) and chat-only views free of static imports to
 `loro-crdt`, `@meridian/document-model` (use `@meridian/document-model/envelope` for pure envelope
 coding), `lowlight/lib/common`, or `src/core/editor/links/editor.ts`.
 
