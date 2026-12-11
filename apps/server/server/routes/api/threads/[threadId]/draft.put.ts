@@ -31,10 +31,17 @@ export default defineEventHandler(async (event) => {
     async () => {
       await app.documentSync.workDrafts.setChatDraft({ threadId: thread.id as ThreadId, draftId });
       const after = await app.threadRepos.threads.findById(thread.id);
+      const nextDraftId = (after?.draftId ?? thread.draftId) as SetChatDraftResult["draftId"];
+      if (nextDraftId !== thread.draftId) {
+        await app.projectWakeHub.publish({
+          type: "project-chats-hint",
+          projectId: thread.projectId,
+        });
+      }
       return {
         status: "done",
         threadId: thread.id as ThreadId,
-        draftId: (after?.draftId ?? thread.draftId) as SetChatDraftResult["draftId"],
+        draftId: nextDraftId,
       };
     },
     () => undefined,

@@ -34,7 +34,7 @@ export function RecentChatsLanding({ projectId }: { projectId: string }) {
 function ChatsLanding({ projectId }: { projectId: string }) {
   const chat = useChatNavigation();
   const [search, setSearch] = useState<string | null>(null);
-  const feed = useProjectChatFeed(projectId, false, search);
+  const feed = useProjectChatFeed(projectId, { search });
   const now = useClock(60_000);
   const startChat = () => void chat.openNewChat();
 

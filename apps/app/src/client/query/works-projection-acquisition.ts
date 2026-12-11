@@ -199,3 +199,41 @@ export function seedWorksSnapshot(
   );
   return installSnapshot(client, snapshot.projectId, snapshot, start);
 }
+
+export function patchWorkLastActivity(
+  client: QueryClient,
+  projectId: string,
+  workId: string,
+  lastActivityAt: string,
+): void {
+  const nextMs = Date.parse(lastActivityAt);
+  if (!Number.isFinite(nextMs)) return;
+  const query = client.getQueryCache().find<WorksSnapshot>({
+    queryKey: projectQueryKeys.works(projectId),
+    exact: true,
+  });
+  const snapshot = query?.state.data;
+  if (!query || !snapshot) return;
+  if (snapshot.noWork.id === workId) {
+    if (nextMs <= Date.parse(snapshot.noWork.lastActivityAt)) return;
+    query.setState({
+      data: {
+        ...snapshot,
+        noWork: { ...snapshot.noWork, lastActivityAt, updatedAt: lastActivityAt },
+      },
+    });
+    return;
+  }
+  const index = snapshot.works.findIndex((work) => work.id === workId);
+  if (index < 0) return;
+  const current = snapshot.works[index];
+  if (!current || nextMs <= Date.parse(current.lastActivityAt)) return;
+  const updated = { ...current, lastActivityAt, updatedAt: lastActivityAt };
+  const works = snapshot.works
+    .map((work, at) => (at === index ? updated : work))
+    .sort(
+      (a, b) =>
+        Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt) || b.id.localeCompare(a.id),
+    );
+  query.setState({ data: { ...snapshot, works } });
+}

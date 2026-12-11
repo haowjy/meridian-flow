@@ -11,4 +11,6 @@ export interface ProjectHintPort {
   publishDraftHints(hints: readonly DraftHint[]): void;
   /** A source of the project began, ended or was renamed, or access to it changed. */
   publishChatUploadsHint(projectId: string, privateTo?: string): void;
+  /** A Work of the project was created, renamed, archived, deleted or restored, or its defaults changed. */
+  publishProjectWorksHint(projectId: string): void;
 }

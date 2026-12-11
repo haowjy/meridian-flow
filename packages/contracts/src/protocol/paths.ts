@@ -1,3 +1,4 @@
+import type { ChatWorkFilter } from "../threads/project-chat-feed.js";
 import type { ContextOwner } from "./context-owner.js";
 import type { ProjectContextTreeScheme } from "./http-types.js";
 
@@ -53,11 +54,8 @@ export function apiProjectThreadByRefPath(projectId: string, ref: string): strin
 
 export type ProjectChatFeedRequestOptions = {
   cursor?: string | null;
-  favorite?: boolean;
   search?: string | null;
-  workId?: string | null;
-  excludeWorkId?: string | null;
-  noWork?: boolean;
+  workFilter?: ChatWorkFilter;
   pinnedFirst?: boolean;
 };
 
@@ -67,30 +65,25 @@ export function apiProjectChatFeedPath(
 ): string {
   const query = new URLSearchParams();
   if (opts?.cursor) query.set("cursor", opts.cursor);
-  if (opts?.favorite) query.set("favorite", "true");
   if (opts?.search) query.set("q", opts.search);
-  if (opts?.workId) query.set("workId", opts.workId);
-  if (opts?.excludeWorkId) query.set("excludeWorkId", opts.excludeWorkId);
-  if (opts?.noWork) query.set("noWork", "true");
+  const filter = opts?.workFilter;
+  if (filter) {
+    switch (filter.kind) {
+      case "work":
+        query.set("workId", filter.workId);
+        if (filter.includeUnassigned) query.set("noWork", "true");
+        break;
+      case "excludeWork":
+        query.set("excludeWorkId", filter.workId);
+        if (filter.excludeUnassigned) query.set("noWork", "true");
+        break;
+      case "all":
+        break;
+    }
+  }
   if (opts?.pinnedFirst) query.set("pinnedFirst", "true");
   const queryString = query.toString();
   return `${apiProjectPath(projectId)}/chat-feed${queryString ? `?${queryString}` : ""}`;
-}
-
-export type ProjectChatSummaryRequestOptions = {
-  excludeWorkId?: string | null;
-  noWork?: boolean;
-};
-
-export function apiProjectChatSummaryPath(
-  projectId: string,
-  opts?: ProjectChatSummaryRequestOptions,
-): string {
-  const query = new URLSearchParams();
-  if (opts?.excludeWorkId) query.set("excludeWorkId", opts.excludeWorkId);
-  if (opts?.noWork) query.set("noWork", "true");
-  const queryString = query.toString();
-  return `${apiProjectPath(projectId)}/chat-summary${queryString ? `?${queryString}` : ""}`;
 }
 
 export function apiThreadUserStatePath(threadId: string): string {

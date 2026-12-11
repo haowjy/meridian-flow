@@ -4,15 +4,14 @@ import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquarePlus, Pencil, Plus } from "lucide-react";
 import { type RefObject, useMemo, useRef, useState } from "react";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { role } from "@/components/ui/roles";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
 import { PaneTitle } from "@/features/project/PaneTitle";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
@@ -46,7 +45,7 @@ export function ThreadSwitcherPopover({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const search = query.trim();
-  const feed = useProjectChatFeed(projectId, false, search || null, null, { enabled: open });
+  const feed = useProjectChatFeed(projectId, { search: search || null, enabled: open });
 
   const { workGroups, ungrouped, showGroupHeaders } = useMemo(() => {
     const byWork = new Map<string, { id: string; name: string; items: ProjectChatItem[] }>();
@@ -200,58 +199,26 @@ export function ThreadSwitcherPopover({
             </PickerSection>
           )}
           <PickerResults stale={feed.isPlaceholderData}>
-            {feed.isPending && !feed.data ? (
-              <ListLine density="menu" status>
-                <Trans>Loading…</Trans>
-              </ListLine>
-            ) : feed.isError && !feed.data ? (
-              <InlineErrorRow
-                message={<Trans>Couldn't load chats.</Trans>}
-                onRetry={() => void feed.refetch()}
-              />
-            ) : feed.items.length === 0 ? (
-              <ListLine density="menu">
-                {search ? <Trans>No chats match “{search}”.</Trans> : <Trans>No chats yet.</Trans>}
-              </ListLine>
-            ) : (
-              <>
-                {workGroups.map((group) => (
-                  <PickerSection key={group.id} label={showGroupHeaders ? group.name : undefined}>
-                    {group.items.map(threadRow)}
-                  </PickerSection>
-                ))}
-                {ungrouped.length > 0 ? (
-                  <PickerSection label={showGroupHeaders ? t`Chats without a Work` : undefined}>
-                    {ungrouped.map(threadRow)}
-                  </PickerSection>
-                ) : null}
-                {feed.isFetchNextPageError ? (
-                  <InlineErrorRow
-                    message={<Trans>More chats couldn't load.</Trans>}
-                    onRetry={() => void feed.fetchNextPage()}
-                  />
-                ) : feed.hasNextPage ? (
-                  <PickerSection>
-                    <li>
-                      <ListRow
-                        density="menu"
-                        onOpen={() => void feed.fetchNextPage()}
-                        disabled={feed.isFetchingNextPage || feed.isPlaceholderData}
-                        title={
-                          <span className={role.secondary}>
-                            {feed.isFetchingNextPage ? (
-                              <Trans>Loading more…</Trans>
-                            ) : (
-                              <Trans>Show more</Trans>
-                            )}
-                          </span>
-                        }
-                      />
-                    </li>
-                  </PickerSection>
-                ) : null}
-              </>
-            )}
+            <ChatFeedList
+              feed={feed}
+              density="menu"
+              mode="picker-sections"
+              isEmpty={feed.items.length === 0}
+              empty={
+                search ? <Trans>No chats match “{search}”.</Trans> : <Trans>No chats yet.</Trans>
+              }
+            >
+              {workGroups.map((group) => (
+                <PickerSection key={group.id} label={showGroupHeaders ? group.name : undefined}>
+                  {group.items.map(threadRow)}
+                </PickerSection>
+              ))}
+              {ungrouped.length > 0 ? (
+                <PickerSection label={showGroupHeaders ? t`Chats without a Work` : undefined}>
+                  {ungrouped.map(threadRow)}
+                </PickerSection>
+              ) : null}
+            </ChatFeedList>
           </PickerResults>
         </Picker>
       </PopoverContent>

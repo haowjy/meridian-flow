@@ -16,7 +16,6 @@ import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
 import {
   invalidateProjectThreadData,
-  invalidateWorkThreads,
   invalidateWriteModeReads,
 } from "@/client/query/project-invalidation";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
@@ -298,7 +297,6 @@ export class ChatSubmissionOwner {
         this.destination = "created";
         actions.ensureThread(thread);
         void invalidateProjectThreadData(queryClient, projectId);
-        if (thread.workId) void invalidateWorkThreads(queryClient, projectId, thread.workId);
       },
       status: (entry, status, localFailure) => {
         const failure =
