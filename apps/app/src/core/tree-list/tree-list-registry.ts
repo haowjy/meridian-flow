@@ -106,6 +106,8 @@ export class TreeListRegistry {
         created.ready = Promise.resolve(session);
       } else {
         created.ready = loadCollabRuntime().then((rt) => this.startSession(key, created, rt));
+        // Callers that only subscribe to `handle` never await `ready`; report load failures once.
+        void created.ready.catch(reportError);
       }
       entry = created;
     }
