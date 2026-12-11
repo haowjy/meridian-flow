@@ -100,17 +100,13 @@ a[data-link-kind="external"]::after {
   mask-size: contain;
 }
 
-/* In an editor a pill sits in a slot as tall as a text highlight, so a highlight around the
-   pill (selection, comment) is the same band as over the text beside it, showing at its sides.
-   The pill is opaque against the surface it sits on, so the band shows around it, not through it. */
-[data-link-chip-slot] {
-  padding-block: var(--highlight-pad-block);
-}
-
+/* In an editor a pill sits in a slot, an inline box as tall as the text, so a highlight around
+   the pill (selection, comment) is the same band as over the words beside it, showing at its
+   sides. The pill is opaque against its surface, so the band shows around it, not through it. */
 [data-link-chip-slot] > [data-link-chip] {
   margin-inline: 0;
   padding: 0 0.25em;
-  line-height: 1.15;
+  line-height: 1.1;
   background-color: color-mix(
     in oklab,
     var(--color-foreground) 5%,
@@ -131,6 +127,11 @@ a[data-link-kind="external"]::after {
   );
 }
 
-.ProseMirror-selectednode[data-link-chip-slot] {
+/* The editor's painted selection leaves pills out and marks their slots instead. */
+[data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
   background-color: var(--color-selection);
+}
+
+[data-paints-selection]:not(.ProseMirror-focused) [data-link-chip-slot][data-selected] {
+  background-color: transparent;
 }

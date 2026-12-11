@@ -14,11 +14,9 @@ meaning, classification, resolution and follow policy belong to
   fill is an ink overlay, so no surface sets its own chip tone. The one exception is
   prose, which mixes that overlay onto the page colour so a highlight behind a pill
   shows around it, not through it.
-- In an editor a pill sits in a `data-link-chip-slot` element as tall as a text
-  highlight, and the editor paints its own selection (`SelectionHighlightExtension`, which lands on the slot), so
-  every highlight (selection, comment) is one band that hugs the text and shows at the
-  pill's sides. The browser's selection would fill the whole line.
-- Don't make Editor hover depend on a role on the `<a>`.
-- Core names families and doesn't import icons.
+- In an editor a pill sits in a `data-link-chip-slot` element as tall as the text. The
+  editor paints its own selection with a CSS highlight (`SelectionHighlightExtension`),
+  which hugs the text like a comment highlight and leaves pills out; their slots paint
+  the selection instead. The browser's selection would fill the whole line.
 
 [link-chips]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/links.md

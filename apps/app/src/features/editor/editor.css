@@ -430,12 +430,6 @@
   display: block;
 }
 
-.meridian-editor
-  .ProseMirror
-  :is(span[data-comment-id], .meridian-comment-draft, .meridian-collab-selection) {
-  padding-block: var(--highlight-pad-block);
-}
-
 .meridian-editor .ProseMirror span[data-comment-id] {
   transition: background-color var(--default-transition-duration) ease;
 }

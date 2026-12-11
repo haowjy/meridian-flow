@@ -731,7 +731,6 @@ export const MeridianReference = Node.create({
   group: "inline",
   atom: true,
   selectable: true,
-  draggable: true,
 
   addAttributes() {
     return {
@@ -788,7 +787,6 @@ export const MeridianReference = Node.create({
       const dom = document.createElement("span");
       dom.setAttribute("data-link-chip-slot", "");
       dom.contentEditable = "false";
-      dom.draggable = true;
       const chip = dom.appendChild(document.createElement("a"));
       chip.tabIndex = 0;
 
