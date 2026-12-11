@@ -1,20 +1,19 @@
 export { ComposerAttachmentTray, SentAttachmentTray } from "./AttachmentTrays";
-export { AttachmentHoverProvider, useAttachmentHover } from "./attachment-hover-context";
 export {
   type AttachmentTileItem,
+  attachmentHoverProps,
   attachmentKeyForDocument,
   attachmentKeyForUpload,
-  inferUploadFileType,
-  isImageAttachment,
+  classifyAttachmentMedia,
   isUploadUri,
-  knownUploadIdentity,
+  setLinkedHover,
   uploadNameFromUri,
 } from "./attachment-model";
 export { ComposerUploadChipView } from "./ComposerUploadChipView";
-export { InlineUploadChip } from "./InlineUploadChip";
 export {
   getLocalUploadPreview,
   promoteLocalUploadPreview,
   registerLocalUploadPreview,
+  UploadChipMedia,
   useUploadThumbnailUrl,
 } from "./upload-preview-cache";

@@ -1,23 +1,11 @@
 import { t } from "@lingui/core/macro";
-import {
-  AlertCircle,
-  File,
-  FileCode,
-  FileSpreadsheet,
-  FileText,
-  Image as ImageIcon,
-  RotateCw,
-  X,
-} from "lucide-react";
+import { AlertCircle, Image as ImageIcon, RotateCw, X } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
+import { fileKindIcon } from "@/features/project/context/context-file-icon";
+import { fileBadge } from "@/lib/file-type-label";
 import { cn } from "@/lib/utils";
-import { useAttachmentHover } from "./attachment-hover-context";
-import {
-  type AttachmentFileIconKind,
-  type AttachmentTileItem,
-  attachmentFileBadge,
-} from "./attachment-model";
+import { type AttachmentTileItem, attachmentHoverProps, setLinkedHover } from "./attachment-model";
 import { getLocalUploadPreview, useUploadThumbnailUrl } from "./upload-preview-cache";
 
 export type AttachmentTileRowProps = {
@@ -71,20 +59,6 @@ function usePendingUploadState(intakeId: string | null): UploadState | null {
     () => (intakeId ? uploads.read(intakeId) : null),
     () => null,
   );
-}
-
-function fileIcon(kind: AttachmentFileIconKind) {
-  switch (kind) {
-    case "spreadsheet":
-      return FileSpreadsheet;
-    case "code":
-      return FileCode;
-    case "pdf":
-    case "text":
-      return FileText;
-    default:
-      return File;
-  }
 }
 
 function ProgressRing({ percent, label }: { percent: number | null; label: string }) {
@@ -149,7 +123,6 @@ function AttachmentTile({
   onOpen?: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
   onRemove?: (item: AttachmentTileItem) => void;
 }) {
-  const { highlighted, onMouseEnter, onMouseLeave } = useAttachmentHover(item.key);
   const pendingState = usePendingUploadState(item.kind === "pending" ? item.intakeId : null);
 
   const localPendingUrl =
@@ -172,8 +145,8 @@ function AttachmentTile({
 
   const tileState = isUploading ? "uploading" : isFailed ? "failed" : "ready";
   const sizeClass = variant === "composer" ? "size-16 md:size-[72px]" : "size-[76px] md:size-24";
-  const badge = !item.isImage ? attachmentFileBadge(item.fileType, item.name) : null;
-  const Icon = badge ? fileIcon(badge.icon) : null;
+  const badge = !item.isImage ? fileBadge(item.name, item.fileType) : null;
+  const Icon = !item.isImage ? fileKindIcon(item.name) : null;
 
   const openable = item.kind === "ready" && Boolean(onOpen);
 
@@ -183,6 +156,7 @@ function AttachmentTile({
         src={thumbnailUrl}
         alt={item.name}
         draggable={false}
+        onLoad={item.kind === "ready" ? remoteThumb.onLoad : undefined}
         onError={item.kind === "ready" ? remoteThumb.onError : undefined}
         className={cn(
           "block size-full object-cover",
@@ -242,14 +216,14 @@ function AttachmentTile({
     <div
       data-attachment-tile={item.key}
       data-tile-state={tileState}
-      data-linked-hover={highlighted ? "true" : undefined}
       title={isFailed ? `${item.name}: ${failedMessage}` : item.name}
-      onMouseEnter={onMouseEnter}
-      onMouseLeave={onMouseLeave}
+      {...attachmentHoverProps(item.key)}
       className={cn(
         "relative shrink-0 overflow-hidden rounded-lg border bg-ink-fill transition-[border-color,box-shadow,opacity] duration-120",
         sizeClass,
-        isFailed ? "border-[1.5px] border-destructive" : "border-border hover:border-focus",
+        isFailed
+          ? "border-[1.5px] border-destructive data-[linked-hover=true]:border-destructive data-[linked-hover=true]:shadow-[0_0_0_2px_color-mix(in_oklab,var(--color-destructive)_28%,transparent)]"
+          : "border-border hover:border-focus data-[linked-hover=true]:border-focus data-[linked-hover=true]:shadow-[0_0_0_2px_color-mix(in_oklab,var(--color-focus)_28%,transparent)]",
       )}
     >
       {openable ? (
@@ -318,6 +292,7 @@ function AttachmentTile({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            setLinkedHover(event.currentTarget, item.key, false);
             onRemove(item);
           }}
         >

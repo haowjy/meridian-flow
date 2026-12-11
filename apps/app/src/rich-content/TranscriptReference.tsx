@@ -30,13 +30,12 @@ import {
   referenceChip,
 } from "@/core/editor/links";
 import {
+  attachmentHoverProps,
   attachmentKeyForDocument,
-  InlineUploadChip,
-  inferUploadFileType,
-  isImageAttachment,
+  classifyAttachmentMedia,
   isUploadUri,
+  UploadChipMedia,
   uploadNameFromUri,
-  useUploadThumbnailUrl,
 } from "@/features/chat/attachments";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
@@ -63,7 +62,7 @@ export function referenceKey(kind: "document" | "folder", id: string): string {
 }
 export const TranscriptReferenceContext = createContext<{
   resolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
-  onOpen?: (documentId: string, options?: { background?: boolean }) => void;
+  onOpen?: (documentId: string, options?: { background?: boolean; uri?: string }) => void;
 }>({});
 
 export function TranscriptReference({
@@ -122,20 +121,15 @@ export function TranscriptReference({
       ? (resolution?.available ? resolution.label : plainTextOf(children).trim()) ||
         uploadNameFromUri(uri, exact?.id ?? "")
       : "";
-  const uploadFileType = isUpload ? inferUploadFileType(null, uploadName) : "binary";
-  const uploadIsImage = isUpload && isImageAttachment(uploadFileType, uploadName);
-  const uploadThumb = useUploadThumbnailUrl(
-    projectId,
-    exact?.kind === "document" ? exact.id : null,
-    isUpload && uploadIsImage,
-  );
+  const uploadMedia = isUpload ? classifyAttachmentMedia({ name: uploadName }) : null;
   const follow = notSent
     ? undefined
     : openFolder && targetFolderId
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
         ? (resolution?.available || isUpload) && onOpen
-          ? (options?: { background?: boolean }) => onOpen(exact.id, options)
+          ? (options?: { background?: boolean }) =>
+              onOpen(exact.id, uri ? { ...options, uri } : options)
           : undefined
         : navigation && syntax && syntaxFollowable
           ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
@@ -169,66 +163,55 @@ export function TranscriptReference({
   const labelText = notSent ? plainTextOf(label).trim() : "";
   const accessibleLabel =
     notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
-  const element =
-    isUpload && exact?.kind === "document" ? (
-      <InlineUploadChip
-        hoverKey={attachmentKeyForDocument(exact.id)}
-        name={uploadName}
-        fileType={uploadFileType}
-        isImage={uploadIsImage}
-        thumbnailUrl={uploadThumb.src}
-        onThumbnailError={uploadThumb.onError}
-        onOpen={(event) => {
-          const background = event.metaKey || event.ctrlKey;
-          follow?.(background ? { background: true } : undefined);
-        }}
-        chipProps={{
-          role: "link",
-          tabIndex: 0,
-          "aria-disabled": !follow,
-          "aria-label": uploadName,
-          ...drag,
-          onAuxClick: (event) => {
-            if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
-          },
-          onKeyDown: (event) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              follow?.();
-            }
-          },
-        }}
-      />
-    ) : (
-      // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
-      <span
-        ref={trigger}
-        role="link"
-        tabIndex={0}
-        aria-disabled={!follow}
-        aria-label={accessibleLabel}
-        aria-description={notSent ? undefined : missing}
-        title={chip?.state === "draft" ? missing : undefined}
-        data-link-detail={notSent ? missing : undefined}
-        {...(chip ? linkChipAttributes(chip) : {})}
-        {...drag}
-        onClick={(event) => {
-          const background = event.metaKey || event.ctrlKey;
-          follow?.(background ? { background: true } : undefined);
-        }}
-        onAuxClick={(event) => {
-          if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            follow?.();
-          }
-        }}
-      >
-        {label}
-      </span>
-    );
+  const uploadHover =
+    isUpload && exact?.kind === "document"
+      ? attachmentHoverProps(attachmentKeyForDocument(exact.id))
+      : undefined;
+  const element = (
+    // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
+    <span
+      ref={trigger}
+      role="link"
+      tabIndex={0}
+      aria-disabled={!follow}
+      aria-label={accessibleLabel}
+      aria-description={notSent ? undefined : missing}
+      title={chip?.state === "draft" ? missing : isUpload ? uploadName : undefined}
+      data-link-detail={notSent ? missing : undefined}
+      data-link-chip-media={isUpload ? "" : undefined}
+      {...(chip ? linkChipAttributes(chip) : {})}
+      {...uploadHover}
+      {...drag}
+      onClick={(event) => {
+        const background = event.metaKey || event.ctrlKey;
+        follow?.(background ? { background: true } : undefined);
+      }}
+      onAuxClick={(event) => {
+        if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          follow?.();
+        }
+      }}
+    >
+      {isUpload && exact?.kind === "document" && uploadMedia ? (
+        <>
+          <UploadChipMedia
+            projectId={projectId}
+            documentId={exact.id}
+            name={uploadName}
+            fileType={uploadMedia.fileType}
+            isImage={uploadMedia.isImage}
+          />
+          <span className="min-w-0 truncate">{label}</span>
+        </>
+      ) : (
+        label
+      )}
+    </span>
+  );
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{element}</ContextMenuTrigger>

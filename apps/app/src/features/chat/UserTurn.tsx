@@ -10,12 +10,7 @@ import { useProjectDocumentNavigationProjectId } from "@/features/project/contex
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { Markdown } from "@/rich-content/Markdown";
 import { referenceKey } from "@/rich-content/TranscriptReference";
-import {
-  AttachmentHoverProvider,
-  isUploadUri,
-  knownUploadIdentity,
-  SentAttachmentTray,
-} from "./attachments";
+import { SentAttachmentTray } from "./attachments";
 import { AnchoredCards } from "./ChatCards";
 import { HandoffTurnAction, useTurnDerivation } from "./derivation/DeriveTurnActions";
 import { useReferenceAvailability } from "./reference-availability";
@@ -34,7 +29,7 @@ export type UserTurnProps = {
   onEdit?: ((turnId: string) => void) | null;
 };
 
-function UserTurnComponent({
+export const UserTurn = memo(function UserTurn({
   threadId,
   turn,
   writer: projected,
@@ -66,19 +61,15 @@ function UserTurnComponent({
     threadId,
   );
 
-  const openRef = (documentId: string, options?: { background?: boolean }) => {
-    const match = projected.references.find(
-      (ref) => ref.kind === "document" && ref.documentId === documentId && isUploadUri(ref.uri),
-    );
-    const known =
-      match?.kind === "document"
-        ? (knownUploadIdentity({
-            documentId: match.documentId,
-            uri: match.uri,
-            chatThreadId: threadId,
-          }) ?? undefined)
-        : undefined;
-    void openDocument(documentId, known ? { ...options, known } : options);
+  const openRef = (documentId: string, options?: { background?: boolean; uri?: string }) => {
+    const uri =
+      options?.uri ??
+      projected.references.find((ref) => ref.kind === "document" && ref.documentId === documentId)
+        ?.uri;
+    void openDocument(documentId, {
+      ...options,
+      ...(uri ? { uri, chatId: threadId } : {}),
+    });
   };
 
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
@@ -97,6 +88,7 @@ function UserTurnComponent({
   return (
     <article
       className="user-turn"
+      data-attachment-scope=""
       data-turn-id={turn.id}
       data-turn-role="user"
       aria-label={queuedRow ? t`Your message, queued` : t`Your message`}
@@ -104,11 +96,8 @@ function UserTurnComponent({
     >
       <SentAttachmentTray
         projectId={projectId}
-        threadId={threadId}
         references={projected.references}
-        onOpenDocument={(documentId, known) =>
-          void openDocument(documentId, known ? { known } : undefined)
-        }
+        onOpen={(item) => openRef(item.documentId, { uri: item.uri })}
       />
       {queuedRow && queueControls ? (
         <div className="flex items-center justify-end gap-[var(--chat-space-inline)]">
@@ -213,14 +202,6 @@ function UserTurnComponent({
         </div>
       ) : null}
     </article>
-  );
-}
-
-export const UserTurn = memo(function UserTurn(props: UserTurnProps) {
-  return (
-    <AttachmentHoverProvider>
-      <UserTurnComponent {...props} />
-    </AttachmentHoverProvider>
   );
 });
 UserTurn.displayName = "UserTurn";

@@ -1,10 +1,5 @@
 import { parseToolAddress } from "@meridian/contracts/address";
-import {
-  classifyFiletype,
-  filetypeForPath,
-  readSegment,
-  splitExtension,
-} from "@meridian/contracts/protocol";
+import { filetypeForPath, readSegment } from "@meridian/contracts/protocol";
 import { imageCapable, type WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
@@ -12,12 +7,12 @@ import type {
   ComposerPendingUploadAttrs,
   ComposerReferenceAttrs,
 } from "@/client/chat-submissions/composer-document";
-import { treeFileFromChatUpload } from "@/client/project-shell/open-document-from-file";
-import type { ChatUpload } from "@/client/query/useChatUploads";
-import type { KnownDocumentIdentity } from "@/features/project/context/open-project-document";
+import { escapeCssIdent } from "@/lib/css-selector";
 
-export type AttachmentBadgeTone = "pdf" | "docx" | "default";
-export type AttachmentFileIconKind = "pdf" | "spreadsheet" | "code" | "text" | "file";
+export type AttachmentMediaKind = {
+  isImage: boolean;
+  fileType: string;
+};
 
 export type AttachmentTileItem =
   | {
@@ -60,96 +55,46 @@ export function uploadNameFromUri(uri: string, fallback = ""): string {
   return readSegment(segment).name || fallback;
 }
 
-export function inferUploadFileType(
-  fileType: string | null | undefined,
-  nameOrPath: string,
-  mimeType?: string | null,
-): string {
-  if (fileType && fileType !== "binary" && fileType !== "unknown") return fileType;
-  if (mimeType?.startsWith("image/")) return "image";
-  if (mimeType === "application/pdf") return "pdf";
-  const inferred = filetypeForPath(nameOrPath);
-  if (inferred !== "binary") return inferred;
-  return fileType || "binary";
+export function classifyAttachmentMedia(input: {
+  name: string;
+  fileType?: string | null;
+  mimeType?: string | null;
+  imageCapable?: boolean;
+}): AttachmentMediaKind {
+  const fileType =
+    input.fileType && input.fileType !== "binary" && input.fileType !== "unknown"
+      ? input.fileType
+      : input.mimeType?.startsWith("image/")
+        ? "image"
+        : input.mimeType === "application/pdf"
+          ? "pdf"
+          : filetypeForPath(input.name);
+  const isImage = Boolean(
+    input.imageCapable ||
+      input.mimeType?.startsWith("image/") ||
+      imageCapable(fileType) ||
+      imageCapable(filetypeForPath(input.name)),
+  );
+  return { isImage, fileType };
 }
 
-export function isImageAttachment(
-  fileType: string | null | undefined,
-  nameOrPath: string,
-  mimeType?: string | null,
-): boolean {
-  if (mimeType?.startsWith("image/")) return true;
-  if (imageCapable(fileType)) return true;
-  return imageCapable(filetypeForPath(nameOrPath));
-}
-
-export function attachmentFileBadge(
-  fileType: string,
-  name: string,
-): { label: string; tone: AttachmentBadgeTone; icon: AttachmentFileIconKind } {
-  const ext = splitExtension(name).extension.replace(/^\./, "").toUpperCase();
-  switch (fileType) {
-    case "pdf":
-      return { label: "PDF", tone: "pdf", icon: "pdf" };
-    case "docx":
-      return { label: "DOCX", tone: "docx", icon: "text" };
-    case "csv":
-      return { label: "CSV", tone: "default", icon: "spreadsheet" };
-    case "markdown":
-      return { label: ext || "MD", tone: "default", icon: "text" };
-    case "text":
-      return { label: ext || "TXT", tone: "default", icon: "text" };
-    case "json":
-      return { label: "JSON", tone: "default", icon: "code" };
-    case "yaml":
-      return { label: ext || "YAML", tone: "default", icon: "code" };
-    case "python":
-      return { label: "PY", tone: "default", icon: "code" };
-    case "typescript":
-      return { label: ext || "TS", tone: "default", icon: "code" };
-    case "javascript":
-      return { label: ext || "JS", tone: "default", icon: "code" };
-    case "shell":
-      return { label: ext || "SH", tone: "default", icon: "code" };
-    case "notebook":
-      return { label: ext || "NB", tone: "default", icon: "code" };
-    default: {
-      const short = ext && ext.length <= 4 ? ext : "FILE";
-      return {
-        label: short,
-        tone: short === "PDF" ? "pdf" : short === "DOCX" ? "docx" : "default",
-        icon: "file",
-      };
-    }
+export function setLinkedHover(target: Element, key: string, active: boolean): void {
+  const scope = target.closest("[data-attachment-scope]");
+  if (!scope) return;
+  for (const el of scope.querySelectorAll(`[data-attachment-key="${escapeCssIdent(key)}"]`)) {
+    if (active) el.setAttribute("data-linked-hover", "true");
+    else el.removeAttribute("data-linked-hover");
   }
 }
 
-export function knownUploadIdentity(input: {
-  documentId: string;
-  uri: string;
-  name?: string;
-  fileType?: string | null;
-  chatThreadId: string;
-}): KnownDocumentIdentity | null {
-  const parsed = parseToolAddress(input.uri);
-  if (parsed?.mount.kind !== "uploads") return null;
-  const name = input.name || uploadNameFromUri(input.uri, input.documentId);
-  const fileType = inferUploadFileType(input.fileType, parsed.path || name);
-  const classified = classifyFiletype(fileType);
-  const file = treeFileFromChatUpload(
-    {
-      documentId: input.documentId,
-      uri: input.uri,
-      name,
-      fileType: fileType as ChatUpload["fileType"],
-      editable: classified.kind === "tracked",
-      attachedAt: "",
-      chatRef: parsed.mount.chatRef ?? null,
-    },
-    input.chatThreadId,
-  );
-  if (!file) return null;
-  return { scheme: "uploads", file, chatThreadId: input.chatThreadId };
+export function attachmentHoverProps(key: string) {
+  return {
+    "data-attachment-key": key,
+    onMouseEnter: (event: { currentTarget: Element }) =>
+      setLinkedHover(event.currentTarget, key, true),
+    onMouseLeave: (event: { currentTarget: Element }) =>
+      setLinkedHover(event.currentTarget, key, false),
+  };
 }
 
 export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
@@ -166,14 +111,13 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
         existing.count += 1;
         return;
       }
-      const fileType = inferUploadFileType(null, upload.name, upload.mimeType);
+      const media = classifyAttachmentMedia({ name: upload.name, mimeType: upload.mimeType });
       const item: AttachmentTileItem = {
         kind: "pending",
         key,
         intakeId: upload.intakeId,
         name: upload.name,
-        fileType,
-        isImage: isImageAttachment(fileType, upload.name, upload.mimeType),
+        ...media,
         count: 1,
       };
       byKey.set(key, item);
@@ -191,15 +135,18 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
         return;
       }
       const name = ref.displayText ?? ref.label;
-      const fileType = inferUploadFileType(ref.fileType, name);
+      const media = classifyAttachmentMedia({
+        name,
+        fileType: ref.fileType,
+        imageCapable: ref.imageCapable,
+      });
       const item: AttachmentTileItem = {
         kind: "ready",
         key,
         documentId: ref.documentId,
         uri: ref.uri,
         name,
-        fileType,
-        isImage: ref.imageCapable || isImageAttachment(fileType, name),
+        ...media,
         count: 1,
         chatThreadId: ref.authority.kind === "chat" ? ref.authority.chatId : null,
       };
@@ -213,8 +160,6 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
 
 export function deriveSentAttachments(
   references: readonly WriterReferenceOccurrence[],
-  uploadsById?: ReadonlyMap<string, ChatUpload>,
-  chatThreadId?: string | null,
 ): AttachmentTileItem[] {
   const items: AttachmentTileItem[] = [];
   const byKey = new Map<string, AttachmentTileItem>();
@@ -227,19 +172,17 @@ export function deriveSentAttachments(
       existing.count += 1;
       continue;
     }
-    const upload = uploadsById?.get(ref.documentId);
-    const name = upload?.name ?? uploadNameFromUri(ref.uri, ref.documentId);
-    const fileType = inferUploadFileType(upload?.fileType, name);
+    const name = uploadNameFromUri(ref.uri, ref.documentId);
+    const media = classifyAttachmentMedia({ name });
     const item: AttachmentTileItem = {
       kind: "ready",
       key,
       documentId: ref.documentId,
       uri: ref.uri,
       name,
-      fileType,
-      isImage: isImageAttachment(fileType, name),
+      ...media,
       count: 1,
-      chatThreadId: chatThreadId ?? null,
+      chatThreadId: null,
     };
     byKey.set(key, item);
     items.push(item);

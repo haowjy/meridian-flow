@@ -3,8 +3,11 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import {
   type ChatUploadsResult,
   type ContextOwner,
+  classifyFiletype,
+  filetypeForPath,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
+  readSegment,
 } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -50,6 +53,8 @@ export type KnownDocumentIdentity = ContextOwner & {
 
 export type OpenProjectDocumentRequest = {
   documentId: string;
+  uri?: string;
+  chatId?: string;
   known?: KnownDocumentIdentity;
   workId?: string;
   focus?: true;
@@ -73,7 +78,6 @@ type NavigationAdapterDependencies = {
   openTrash(documentId: string, options: { replace?: boolean }): Promise<unknown>;
   locate(documentId: string): KnownDocumentIdentity | null;
   whenLocatable(signal: AbortSignal): Promise<void>;
-  whenUploadsSettled?: (signal: AbortSignal) => Promise<void>;
   clearPageVersion: (documentId: string) => void;
   viewUpload(tab: ServerOpenDocument): void;
   refused(outcome: Extract<OpenDocumentOutcome, { kind: "refused" }>, retry: () => void): void;
@@ -114,6 +118,8 @@ export class ProjectDocumentNavigationAdapter {
     projectId: string,
     {
       documentId,
+      uri,
+      chatId,
       known,
       workId,
       focus,
@@ -143,6 +149,8 @@ export class ProjectDocumentNavigationAdapter {
     try {
       const identified = await this.identify(projectId, {
         documentId,
+        uri,
+        chatId,
         known,
         signal: controller.signal,
         isCurrent,
@@ -195,10 +203,12 @@ export class ProjectDocumentNavigationAdapter {
     projectId: string,
     {
       documentId,
+      uri,
+      chatId,
       known,
       signal,
       isCurrent,
-    }: Pick<OpenProjectDocumentRequest, "documentId" | "known"> & {
+    }: Pick<OpenProjectDocumentRequest, "documentId" | "uri" | "chatId" | "known"> & {
       signal: AbortSignal;
       isCurrent: () => boolean;
     },
@@ -212,7 +222,8 @@ export class ProjectDocumentNavigationAdapter {
     // The list's own answer first: a row the caller carries, or the views' last render, can
     // predate a delete.
     if (standings.standing(projectId, documentId).kind === "in-trash") return { kind: "trashed" };
-    const placed = known ?? this.dependencies.locate(documentId);
+    const placed =
+      known ?? uploadIdentity(documentId, uri, chatId) ?? this.dependencies.locate(documentId);
     if (placed) return { kind: "identified", identity: placed };
     if (standings.standing(projectId, documentId).kind === "waiting") {
       try {
@@ -226,15 +237,6 @@ export class ProjectDocumentNavigationAdapter {
     if (!located && standings.standing(projectId, documentId).kind === "in-tree") {
       try {
         await this.dependencies.whenLocatable(signal);
-      } catch {
-        return isCurrent() ? { kind: "refused", reason: "lookup-failed" } : { kind: "cancelled" };
-      }
-      if (!isCurrent()) return { kind: "cancelled" };
-      located = this.dependencies.locate(documentId);
-    }
-    if (!located && this.dependencies.whenUploadsSettled) {
-      try {
-        await this.dependencies.whenUploadsSettled(signal);
       } catch {
         return isCurrent() ? { kind: "refused", reason: "lookup-failed" } : { kind: "cancelled" };
       }
@@ -420,24 +422,6 @@ export function ProjectDocumentNavigationProvider({
             locatable.current.add(located);
             signal.addEventListener("abort", abort, { once: true });
           }),
-        whenUploadsSettled: async (signal) => {
-          const queries = queryClient.getQueryCache().findAll({
-            queryKey: projectQueryKeys.chatUploads(projectId),
-          });
-          const pending = queries
-            .map((query) => query.promise)
-            .filter((promise): promise is Promise<unknown> => Boolean(promise));
-          if (pending.length === 0) return;
-          await new Promise<void>((resolve, reject) => {
-            if (signal.aborted) return reject(signal.reason);
-            const abort = () => reject(signal.reason);
-            signal.addEventListener("abort", abort, { once: true });
-            void Promise.allSettled(pending).then(() => {
-              signal.removeEventListener("abort", abort);
-              resolve();
-            });
-          });
-        },
         clearPageVersion: (documentId) => setDocumentView(accountId, projectId, documentId, null),
         viewUpload: setUpload,
         refused: (outcome, retry) =>
@@ -493,4 +477,32 @@ export function useDescribeProjectDocument(
 
 export function useProjectDocumentNavigationProjectId(): string | null {
   return useContext(ProjectDocumentNavigationContext)?.projectId ?? null;
+}
+
+function uploadIdentity(
+  documentId: string,
+  uri?: string,
+  chatId?: string,
+): KnownDocumentIdentity | null {
+  if (!uri || !chatId) return null;
+  const parsed = parseToolAddress(uri);
+  if (parsed?.mount.kind !== "uploads") return null;
+  const segment = parsed.path.split("/").at(-1) ?? "";
+  const name = readSegment(segment).name || documentId;
+  const fileType = filetypeForPath(parsed.path || name);
+  const classified = classifyFiletype(fileType);
+  const file = treeFileFromChatUpload(
+    {
+      documentId,
+      uri,
+      name,
+      fileType,
+      editable: classified.kind === "tracked",
+      attachedAt: "",
+      chatRef: parsed.mount.chatRef ?? null,
+    },
+    chatId,
+  );
+  if (!file) return null;
+  return { scheme: "uploads", file, chatThreadId: chatId };
 }

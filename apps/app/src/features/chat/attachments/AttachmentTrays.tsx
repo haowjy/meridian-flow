@@ -1,20 +1,33 @@
 import type { WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useMemo, useState } from "react";
-import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
-import { topChatOf } from "@/client/query/useTopChat";
-import type { DocumentReference } from "@/core/completion";
-import type { KnownDocumentIdentity } from "@/features/project/context/open-project-document";
 import { AttachmentTileRow } from "./AttachmentTileRow";
 import {
   type AttachmentTileItem,
   deriveComposerAttachments,
   deriveSentAttachments,
-  isUploadUri,
-  knownUploadIdentity,
   removeAttachmentChips,
 } from "./attachment-model";
+
+function sameAttachmentItems(
+  a: readonly AttachmentTileItem[],
+  b: readonly AttachmentTileItem[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (
+      !left ||
+      !right ||
+      left.key !== right.key ||
+      left.count !== right.count ||
+      left.name !== right.name
+    )
+      return false;
+  }
+  return true;
+}
 
 function useComposerAttachments(editor: Editor | null): AttachmentTileItem[] {
   const [items, setItems] = useState<AttachmentTileItem[]>(() =>
@@ -23,12 +36,15 @@ function useComposerAttachments(editor: Editor | null): AttachmentTileItem[] {
 
   useEffect(() => {
     if (!editor || editor.isDestroyed) {
-      setItems([]);
+      setItems((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const sync = () => {
       if (editor.isDestroyed) return;
-      setItems(deriveComposerAttachments(editor.state.doc));
+      setItems((prev) => {
+        const next = deriveComposerAttachments(editor.state.doc);
+        return sameAttachmentItems(prev, next) ? prev : next;
+      });
     };
     sync();
     editor.on("update", sync);
@@ -43,13 +59,11 @@ function useComposerAttachments(editor: Editor | null): AttachmentTileItem[] {
 export function ComposerAttachmentTray({
   editor,
   projectId,
-  chatId,
-  onOpenReference,
+  onOpen,
 }: {
   editor: Editor | null;
   projectId: string | null;
-  chatId: string | null;
-  onOpenReference?: (reference: DocumentReference) => void;
+  onOpen?: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
 }) {
   const items = useComposerAttachments(editor);
   if (items.length === 0) return null;
@@ -59,25 +73,7 @@ export function ComposerAttachmentTray({
       items={items}
       variant="composer"
       projectId={projectId}
-      onOpen={
-        onOpenReference && projectId
-          ? (item) => {
-              onOpenReference({
-                kind: "document",
-                documentId: item.documentId,
-                uri: item.uri,
-                fileType: item.fileType as DocumentReference["fileType"],
-                label: item.name,
-                authority: {
-                  kind: "chat",
-                  projectId,
-                  chatId: item.chatThreadId ?? chatId ?? "",
-                  chatRef: null,
-                },
-              });
-            }
-          : undefined
-      }
+      onOpen={onOpen}
       onRemove={
         editor
           ? (item) => {
@@ -92,53 +88,15 @@ export function ComposerAttachmentTray({
 
 export function SentAttachmentTray({
   projectId,
-  threadId,
   references,
-  onOpenDocument,
+  onOpen,
 }: {
   projectId: string | null;
-  threadId: string;
   references: readonly WriterReferenceOccurrence[];
-  onOpenDocument: (documentId: string, known?: KnownDocumentIdentity) => void;
+  onOpen: (item: Extract<AttachmentTileItem, { kind: "ready" }>) => void;
 }) {
-  const hasUploads = useMemo(
-    () =>
-      references.some((ref) => ref.kind === "document" && !ref.unavailable && isUploadUri(ref.uri)),
-    [references],
-  );
-  const { threads } = useProjectThreads(projectId ?? "", {
-    enabled: Boolean(projectId && hasUploads),
-  });
-  const thread = threads?.find((candidate) => candidate.id === threadId) ?? null;
-  const chatId = topChatOf(thread, threads)?.chatId ?? threadId;
-  const { uploads } = useChatUploads(projectId ?? "", hasUploads && projectId ? chatId : null);
-
-  const items = useMemo(() => {
-    if (!hasUploads) return [];
-    const uploadsById = new Map<string, ChatUpload>(
-      uploads.map((upload) => [upload.documentId, upload]),
-    );
-    return deriveSentAttachments(references, uploadsById, chatId);
-  }, [hasUploads, references, uploads, chatId]);
-
+  const items = useMemo(() => deriveSentAttachments(references), [references]);
   if (items.length === 0) return null;
 
-  return (
-    <AttachmentTileRow
-      items={items}
-      variant="sent"
-      projectId={projectId}
-      onOpen={(item) => {
-        const known =
-          knownUploadIdentity({
-            documentId: item.documentId,
-            uri: item.uri,
-            name: item.name,
-            fileType: item.fileType,
-            chatThreadId: item.chatThreadId ?? chatId,
-          }) ?? undefined;
-        onOpenDocument(item.documentId, known);
-      }}
-    />
-  );
+  return <AttachmentTileRow items={items} variant="sent" projectId={projectId} onOpen={onOpen} />;
 }

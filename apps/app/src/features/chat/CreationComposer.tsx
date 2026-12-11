@@ -13,7 +13,6 @@ import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { pickableAgents } from "@/features/agents";
 import { boundAgentRow, creationAgentOf } from "@/features/agents/creation-agent";
-import { knownUploadIdentity } from "@/features/chat/attachments";
 import { Composer, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import { useNewChatConnectionMarks } from "@/features/connections/NewChatConnectionMarks";
@@ -188,18 +187,7 @@ export function CreationComposer({
         referenceCatalog={references}
         availableSkills={availableSkills.skills}
         onOpenReference={(reference) => {
-          const known =
-            knownUploadIdentity({
-              documentId: reference.documentId,
-              uri: reference.uri,
-              name: reference.label,
-              fileType: reference.fileType,
-              chatThreadId:
-                reference.authority.kind === "chat"
-                  ? reference.authority.chatId
-                  : creation.draft.chatId,
-            }) ?? undefined;
-          void openDocument(reference.documentId, known ? { known } : undefined);
+          void openDocument(reference.documentId);
         }}
         uploadPort={chatUploadPort}
         uploadScope={{ kind: "chat", projectId, chatId: creation.draft.chatId }}

@@ -8,6 +8,7 @@ import {
   composerReferenceContent,
   pickedRowAttrs,
 } from "@/client/chat-submissions/composer-document";
+import { LinkChipRemoveButton } from "@/components/app/link-chip/LinkChipMedia";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -32,12 +33,12 @@ import { ReferenceSuggestionMenu } from "@/features/editor/surfaces/link/AtRefer
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { FolderMenu, useFolderMenuHost } from "@/features/project/context/FolderMenu";
 import {
+  attachmentHoverProps,
   attachmentKeyForDocument,
-  InlineUploadChip,
-  inferUploadFileType,
-  isImageAttachment,
+  classifyAttachmentMedia,
   isUploadUri,
-  useUploadThumbnailUrl,
+  setLinkedHover,
+  UploadChipMedia,
 } from "../attachments";
 
 export type ComposerReferenceRuntime = {
@@ -131,20 +132,16 @@ export function ComposerReferenceMenu({
     editor.commands.focus();
   };
   const isUpload = reference.kind === "document" && !unavailable && isUploadUri(reference.uri);
-  const uploadFileType =
-    reference.kind === "document" ? inferUploadFileType(reference.fileType, label) : "binary";
-  const uploadIsImage =
-    reference.kind === "document" &&
-    (reference.imageCapable || isImageAttachment(uploadFileType, label));
+  const uploadMedia = isUpload
+    ? classifyAttachmentMedia({
+        name: label,
+        fileType: reference.fileType,
+        imageCapable: reference.imageCapable,
+      })
+    : null;
   const uploadProjectId =
-    reference.kind === "document" && "projectId" in reference.authority
-      ? reference.authority.projectId
-      : null;
-  const uploadThumb = useUploadThumbnailUrl(
-    uploadProjectId,
-    reference.kind === "document" ? reference.documentId : null,
-    isUpload && uploadIsImage,
-  );
+    isUpload && "projectId" in reference.authority ? reference.authority.projectId : null;
+  const uploadKey = isUpload ? attachmentKeyForDocument(reference.documentId) : null;
   const chipElement =
     reference.kind === "folder" ? (
       <button
@@ -158,42 +155,13 @@ export function ComposerReferenceMenu({
       >
         <EntryName name={label} suffix={suffix} />
       </button>
-    ) : isUpload ? (
-      <InlineUploadChip
-        hoverKey={attachmentKeyForDocument(reference.documentId)}
-        name={spoken}
-        fileType={uploadFileType}
-        isImage={uploadIsImage}
-        thumbnailUrl={uploadThumb.src}
-        onThumbnailError={uploadThumb.onError}
-        onOpen={(event) => {
-          event.preventDefault();
-          follow?.();
-          const position = getPos();
-          if (position !== undefined && editor.isEditable)
-            editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
-        }}
-        onRemove={editor.isEditable ? () => replace(null) : undefined}
-        chipProps={{
-          "data-composer-reference": "",
-          tabIndex: 0,
-          role: "link",
-          "aria-disabled": !follow,
-          "aria-label": spoken,
-          ...drag,
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
-          event.stopPropagation();
-          event.preventDefault();
-          follow?.();
-        }}
-      />
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span
         data-composer-reference=""
+        data-link-chip-media={isUpload ? "" : undefined}
         {...linkChipAttributes(referenceChip(reference, !unavailable))}
+        {...(uploadKey ? attachmentHoverProps(uploadKey) : {})}
         tabIndex={0}
         role="link"
         aria-disabled={!follow}
@@ -214,7 +182,31 @@ export function ComposerReferenceMenu({
           follow?.();
         }}
       >
-        <EntryName name={label} suffix={suffix} />
+        {isUpload && uploadMedia ? (
+          <>
+            <UploadChipMedia
+              projectId={uploadProjectId}
+              documentId={reference.documentId}
+              name={label}
+              fileType={uploadMedia.fileType}
+              isImage={uploadMedia.isImage}
+            />
+            <span className="min-w-0 truncate">
+              <EntryName name={label} suffix={suffix} />
+            </span>
+            {editor.isEditable ? (
+              <LinkChipRemoveButton
+                name={spoken}
+                onRemove={() => {
+                  if (uploadKey) setLinkedHover(editor.view.dom, uploadKey, false);
+                  replace(null);
+                }}
+              />
+            ) : null}
+          </>
+        ) : (
+          <EntryName name={label} suffix={suffix} />
+        )}
       </span>
     );
   return (

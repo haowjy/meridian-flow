@@ -2,9 +2,7 @@ import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protocol";
 import { imageCapable } from "@meridian/thread-client";
-import { useQueryClient } from "@tanstack/react-query";
 import { TextSelection } from "@tiptap/pm/state";
-import type { EditorProps } from "@tiptap/pm/view";
 import { type Editor, EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
 import {
@@ -31,7 +29,6 @@ import {
   serializeComposerDraft,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
@@ -41,11 +38,12 @@ import { uploads } from "@/core/uploads/upload-store";
 import { joinMain } from "@/features/editor/focus-on-open";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
+import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 import {
-  AttachmentHoverProvider,
   ComposerAttachmentTray,
   ComposerUploadChipView,
+  isUploadUri,
   promoteLocalUploadPreview,
   registerLocalUploadPreview,
 } from "../attachments";
@@ -63,33 +61,6 @@ import {
 import { useComposerPlaceholder } from "./placeholders";
 import { type DroppedEntry, useFileDrop } from "./use-file-drop";
 import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
-
-const CHAT_HANDLE_DOM_EVENTS: EditorProps["handleDOMEvents"] = {
-  keydown: (_view, event) => {
-    const target = event.target;
-    if (
-      !(target instanceof HTMLButtonElement) ||
-      target.dataset.composerUpload !== "failed" ||
-      (event.key !== "Enter" && event.key !== " ")
-    )
-      return false;
-    // PreventDefault on Enter so ProseMirror's keymap doesn't eat the failed-upload button's action
-    event.preventDefault();
-    target.click();
-    return true;
-  },
-  click: (_view, event) => {
-    const target =
-      event.target instanceof Element
-        ? event.target.closest("[data-composer-upload=failed]")
-        : null;
-    if (!target) return false;
-    const intakeId = target.getAttribute("data-intake-id");
-    if (!intakeId) return false;
-    uploads.retry(intakeId);
-    return true;
-  },
-};
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -168,7 +139,7 @@ export type ComposerHandle = {
   appendText: (text: string) => void;
 };
 
-const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Composer(props, ref) {
+export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(props, ref) {
   const {
     onSubmit,
     onDraftChange,
@@ -207,7 +178,20 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
   const resolvedUploadPort = uploadPort;
-  const queryClient = useQueryClient();
+  const openPlacedDocument = useOpenPlacedDocument(uploadScope?.projectId);
+  const openReference = (reference: DocumentReference) => {
+    if (isUploadUri(reference.uri) && uploadScope) {
+      void openPlacedDocument(reference.documentId, {
+        uri: reference.uri,
+        chatId:
+          reference.authority.kind === "chat" && reference.authority.chatId
+            ? reference.authority.chatId
+            : uploadScope.chatId,
+      });
+      return;
+    }
+    props.onOpenReference?.(reference);
+  };
   const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
   const disabledReasonId = useId();
@@ -266,7 +250,7 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
   } = useComposerEditor({
     initialDraft: props.initialDraft,
     referenceCatalog,
-    onOpenReference: props.onOpenReference,
+    onOpenReference: props.onOpenReference ? openReference : undefined,
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
     onSubmit: () => void submit(),
@@ -276,7 +260,6 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
     autoFocus: autoFocus ? undefined : false,
     extraExtensions: chatExtensions,
-    handleDOMEvents: CHAT_HANDLE_DOM_EVENTS,
   });
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
@@ -411,9 +394,6 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
     uploads.begin(intakeId, holder, async (signal, onProgress) => {
       const ready = await port.intake({ file, intakeId, scope, signal, onProgress });
       promoteLocalUploadPreview(intakeId, ready.documentId);
-      void queryClient.invalidateQueries({
-        queryKey: projectQueryKeys.chatUploads(scope.projectId, scope.chatId),
-      });
       const position = editor.isDestroyed ? undefined : uploadChips(editor).get(intakeId);
       if (position === undefined) throw new Error(t`The upload was stopped.`);
       editor
@@ -502,6 +482,7 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
         {/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly. */}
         <div
           data-composer=""
+          data-attachment-scope=""
           data-expanded={expanded ? "" : undefined}
           data-multiline={multiline ? "" : undefined}
           {...fileDrop.dropProps}
@@ -516,8 +497,16 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
           <ComposerAttachmentTray
             editor={editor}
             projectId={uploadScope?.projectId ?? null}
-            chatId={uploadScope?.chatId ?? null}
-            onOpenReference={props.onOpenReference}
+            onOpen={
+              props.onOpenReference && uploadScope
+                ? (item) => {
+                    void openPlacedDocument(item.documentId, {
+                      uri: item.uri,
+                      chatId: item.chatThreadId ?? uploadScope.chatId,
+                    });
+                  }
+                : undefined
+            }
           />
           <div className="relative">
             <ComposerExpandButton
@@ -629,13 +618,5 @@ const ComposerInner = forwardRef<ComposerHandle, ComposerProps>(function Compose
         </div>
       </div>
     </div>
-  );
-});
-
-export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(props, ref) {
-  return (
-    <AttachmentHoverProvider>
-      <ComposerInner {...props} ref={ref} />
-    </AttachmentHoverProvider>
   );
 });

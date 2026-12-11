@@ -1,9 +1,9 @@
-import { QueryClient, QueryClientContext, useQuery } from "@tanstack/react-query";
-import { useCallback, useContext, useRef, useState } from "react";
-import { getProjectDocumentRead } from "@/client/api/projects-api";
+import { useCallback } from "react";
+import { useProjectContextRead } from "@/client/query/useProjectContextRead";
+import { LinkChipMedia } from "@/components/app/link-chip/LinkChipMedia";
+import { useSignedImage } from "@/lib/use-signed-image";
 
 const MAX_LOCAL_PREVIEWS = 60;
-const NOOP_QUERY_CLIENT = new QueryClient();
 
 // Bounded LRU of object URLs keyed by intakeId and promoted to documentId on upload finish,
 // so uploading -> ready -> sent transitions render without flicker.
@@ -55,48 +55,56 @@ export function getLocalUploadPreview(id: string): string | null {
   return localPreviews.get(id) ?? null;
 }
 
+const THUMBNAIL_READ_OPTIONS = {
+  staleTime: 60_000,
+  gcTime: 5 * 60_000,
+  refetchOnWindowFocus: false,
+} as const;
+
 export function useUploadThumbnailUrl(
   projectId: string | null,
   documentId: string | null,
   enabled: boolean,
-): { src: string | null; onError: () => void } {
-  const queryClient = useContext(QueryClientContext);
+): { src: string | null; onLoad: () => void; onError: () => void } {
   const localUrl = documentId ? getLocalUploadPreview(documentId) : null;
-  const shouldFetch = Boolean(enabled && projectId && documentId && !localUrl && queryClient);
-  const query = useQuery(
-    {
-      queryKey: ["projects", projectId ?? "", "context", "read", documentId ?? ""] as const,
-      queryFn: ({ signal }) =>
-        getProjectDocumentRead(projectId ?? "", documentId ?? "", { signal }),
-      enabled: shouldFetch,
-      staleTime: 60_000,
-      gcTime: 5 * 60_000,
-      refetchOnWindowFocus: false,
-      retry: 0,
-    },
-    queryClient ?? NOOP_QUERY_CLIENT,
+  const read = useProjectContextRead(
+    projectId ?? "",
+    enabled && projectId && documentId && !localUrl ? documentId : null,
+    THUMBNAIL_READ_OPTIONS,
   );
+  const drawUrl = read.data?.kind === "binary" ? (read.data.drawUrl ?? null) : null;
+  const refresh = useCallback(async () => {
+    const fresh = await read.refetch();
+    return fresh?.kind === "binary" ? fresh.drawUrl : undefined;
+  }, [read.refetch]);
+  const signed = useSignedImage(localUrl ? null : drawUrl, refresh);
 
-  const drawUrl = query.data?.kind === "binary" ? (query.data.drawUrl ?? null) : null;
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const refreshUsed = useRef(false);
+  if (localUrl) return { src: localUrl, onLoad: signed.onLoad, onError: signed.onError };
+  return signed;
+}
 
-  const onError = useCallback(() => {
-    if (localUrl) return;
-    const failed = drawUrl;
-    if (!failed) return;
-    if (refreshUsed.current) {
-      setFailedUrl(failed);
-      return;
-    }
-    refreshUsed.current = true;
-    void query.refetch().then((fresh) => {
-      const next = fresh.data?.kind === "binary" ? (fresh.data.drawUrl ?? null) : null;
-      if (!next || next === failed) setFailedUrl(failed);
-    });
-  }, [drawUrl, localUrl, query]);
-
-  if (localUrl) return { src: localUrl, onError };
-  if (!drawUrl || failedUrl === drawUrl) return { src: null, onError };
-  return { src: drawUrl, onError };
+export function UploadChipMedia({
+  projectId,
+  documentId,
+  name,
+  fileType,
+  isImage,
+}: {
+  projectId: string | null;
+  documentId: string;
+  name: string;
+  fileType: string;
+  isImage: boolean;
+}) {
+  const thumb = useUploadThumbnailUrl(projectId, documentId, isImage);
+  return (
+    <LinkChipMedia
+      name={name}
+      fileType={fileType}
+      isImage={isImage}
+      thumbnailUrl={thumb.src}
+      onThumbnailLoad={thumb.onLoad}
+      onThumbnailError={thumb.onError}
+    />
+  );
 }

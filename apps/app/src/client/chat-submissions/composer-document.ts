@@ -376,40 +376,6 @@ export const ComposerUploadNode = Node.create({
       chipText(upload, state),
     ];
   },
-  addNodeView: () => (props) => {
-    const upload = props.node.attrs.upload as ComposerPendingUploadAttrs;
-    const frame = document.createElement("span");
-    frame.contentEditable = "false";
-    frame.setAttribute("data-link-chip-slot", "");
-    let chip: HTMLElement | null = null;
-    const draw = () => {
-      const state = chipState(upload);
-      const tag = retryable(state) ? "BUTTON" : "SPAN";
-      if (chip?.tagName !== tag) {
-        const next = document.createElement(tag.toLowerCase());
-        if (chip) chip.replaceWith(next);
-        else frame.append(next);
-        chip = next;
-      }
-      for (const [name, value] of Object.entries(chipAttributes(upload, state))) {
-        if (value === undefined) chip.removeAttribute(name);
-        else chip.setAttribute(name, value);
-      }
-      chip.textContent = chipText(upload, state);
-    };
-    draw();
-    const unsubscribe = uploads.subscribe((changed) => {
-      if (changed.has(upload.intakeId)) draw();
-    });
-    return {
-      dom: frame,
-      update: (node) =>
-        node.type === props.node.type &&
-        (node.attrs.upload as ComposerPendingUploadAttrs).intakeId === upload.intakeId,
-      ignoreMutation: () => true,
-      destroy: unsubscribe,
-    };
-  },
 });
 
 export function composerReferenceContent(reference: ComposerReferenceAttrs): JSONContent {
