@@ -1,6 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { type AgentFinding, type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
+import {
+  type AgentFinding,
+  type AgentsLevel,
+  type SaveOutcome,
+  shownFindings,
+} from "@meridian/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, BookOpen, Bot, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
@@ -47,6 +52,7 @@ import {
 } from "./agent-import-store";
 import { SentenceList } from "./FindingsChip";
 import { findingSentence, groupedFindings } from "./findings";
+import { packageLabel } from "./package-save";
 import { SaveResult, saveResultHeading } from "./SaveResult";
 
 export function AgentImportDialogHost({ projectId }: { projectId: string }) {
@@ -583,6 +589,79 @@ function DetailsSection({
   );
 }
 
+function isTextOnlyImport(outcome: SaveOutcome): boolean {
+  if (outcome.outcome === "saved") return false;
+  const errors = outcome.findings.filter((item) => item.severity === "error");
+  return (
+    errors.some((item) => item.code === "flow.manifest-missing") &&
+    errors.every(
+      (item) => item.code === "flow.manifest-missing" || item.code === "flow.manifest-required",
+    )
+  );
+}
+
+function TextOnlyImportResult({
+  outcome,
+  projectId,
+  onOpenFile,
+  onClose,
+}: {
+  outcome: SaveOutcome;
+  projectId: string;
+  onOpenFile: (level: AgentsLevel, path: string) => void;
+  onClose: () => void;
+}) {
+  const files = outcome.findings
+    .filter((item) => item.code === "flow.manifest-required" && item.file !== "import.toml")
+    .map((item) => item.file);
+  const nonErrorOutcome: SaveOutcome = {
+    ...outcome,
+    findings: outcome.findings.filter((item) => item.severity !== "error"),
+  };
+  const list = (
+    <ul className="px-2 py-1 text-xs text-foreground">
+      {files.map((file) => {
+        const path = `${outcome.folder}${file}`;
+        return (
+          <li key={file} className="wrap-anywhere">
+            {projectId ? (
+              <button
+                type="button"
+                className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill"
+                onClick={() => onOpenFile(outcome.level, path)}
+              >
+                {path}
+              </button>
+            ) : (
+              path
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="px-2 py-1 text-xs text-muted-foreground">
+        <Trans>No Agents or skills to save yet. These files are in the folder as text.</Trans>
+      </p>
+      {files.length > 8 ? (
+        <details className="px-2 py-1 text-xs text-foreground">
+          <summary className="focus-ring cursor-pointer rounded-sm">
+            {plural(files.length, { one: "# file imported", other: "# files imported" })}
+          </summary>
+          {list}
+        </details>
+      ) : files.length > 0 ? (
+        list
+      ) : null}
+      {nonErrorOutcome.findings.length > 0 || nonErrorOutcome.renamed.length > 0 ? (
+        <SaveResult outcome={nonErrorOutcome} projectId={projectId || null} onOpen={onClose} />
+      ) : null}
+    </div>
+  );
+}
+
 function ResultStep({
   phase,
   projectId,
@@ -599,6 +678,7 @@ function ResultStep({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <DialogBody className="flex min-h-0 flex-1 flex-col gap-3">
         {phase.packages.map((pkg) => {
+          const textOnly = isTextOnlyImport(pkg.outcome);
           const empty =
             pkg.outcome.outcome === "unchanged" &&
             pkg.outcome.findings.length === 0 &&
@@ -606,9 +686,18 @@ function ResultStep({
           return (
             <div key={`${pkg.level}:${pkg.folder}`} className="flex flex-col gap-1">
               <p className="text-xs font-medium text-muted-foreground">
-                {saveResultHeading(pkg.outcome)}
+                {textOnly
+                  ? t`Imported as text in ${packageLabel(pkg.outcome)}`
+                  : saveResultHeading(pkg.outcome)}
               </p>
-              {empty ? (
+              {textOnly ? (
+                <TextOnlyImportResult
+                  outcome={pkg.outcome}
+                  projectId={projectId}
+                  onOpenFile={onOpenFile}
+                  onClose={onClose}
+                />
+              ) : empty ? (
                 <p className="px-2 py-1 text-xs text-muted-foreground">
                   <Trans>Already up to date.</Trans>
                 </p>

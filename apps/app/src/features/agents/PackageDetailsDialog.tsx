@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
 import { scopeLabelOf } from "./agents-flat-list";
 import { SentenceList } from "./FindingsChip";
-import { findingSentence } from "./findings";
+import { findingSentence, groupedFindings } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { type PackageRef, packageImportOf, packageTitleOf } from "./package-save";
 import { usePackageUpdates } from "./package-update";
@@ -77,16 +77,18 @@ export function PackageDetailsDialog({
     status?.state !== "removed" &&
     !hasDuplicateImport &&
     (importInfo !== null || hasUnreadableImport);
-  const updateState = pkg ? updates.stateOf(pkg, status) : null;
+  const updateState = pkg ? updates.stateOf(pkg) : null;
   const undoable = writable && pkg !== null && Boolean(importInfo?.undoable);
   const deletedUpstream = importInfo?.deleted ?? [];
   const changes = status?.changes ?? [];
-  const errors = (status?.findings ?? [])
-    .filter((finding) => finding.severity === "error")
-    .map(findingSentence);
-  const warnings = (status?.findings ?? [])
-    .filter((finding) => finding.severity === "warning")
-    .map(findingSentence);
+  const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
+  const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
+  const warningCount = warnings.size + missingDependencies.length;
+  const openPackageFile = (file: string) => {
+    if (!pkg) return;
+    onClose();
+    openFile(pkg.level, `${pkg.folder}${file}`);
+  };
 
   const locationPath = (() => {
     if (!shown) return null;
@@ -100,14 +102,14 @@ export function PackageDetailsDialog({
   return (
     <>
       <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[85svh] w-[calc(100vw-1rem)] flex-col overflow-hidden p-5 sm:w-full sm:max-w-md sm:p-6">
+          <DialogHeader className="shrink-0 pr-8 text-left">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className={scopeLabel === title ? "sr-only" : undefined}>
               {scopeLabel}
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
+          <DialogBody className="flex min-h-0 flex-1 flex-col gap-4">
             <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
               <dt className="text-muted-foreground">
                 <Trans>Scope</Trans>
@@ -199,6 +201,7 @@ export function PackageDetailsDialog({
                 state={updateState}
                 undoable={undoable}
                 onUndo={() => void updates.undo(pkg)}
+                onDismiss={() => updates.dismiss(pkg)}
                 onOpenFile={(levelPath) => {
                   onClose();
                   openFile(pkg.level, levelPath);
@@ -295,25 +298,106 @@ export function PackageDetailsDialog({
               </div>
             ) : null}
 
-            {errors.length > 0 ? (
-              <div className="flex flex-col gap-1 rounded-md border border-destructive/30 bg-destructive-tint p-2.5 text-xs text-destructive">
+            {errorCount > 0 ? (
+              <div className="flex flex-col gap-1.5 rounded-md border border-destructive/30 bg-destructive-tint p-2.5 text-xs text-destructive">
                 <p className="font-medium">
-                  {plural(errors.length, { one: "# error", other: "# errors" })}
+                  {plural(errorCount, { one: "# error", other: "# errors" })}
                 </p>
-                <SentenceList items={errors} />
+                <ul className="space-y-1.5">
+                  {[...errors].map(([file, own]) => {
+                    const missing = own.some((item) => item.code === "flow.manifest-missing");
+                    return (
+                      <li key={file} className="break-words">
+                        {file ? (
+                          pkg && !missing ? (
+                            <button
+                              type="button"
+                              className="focus-ring max-w-full break-all rounded-sm text-left font-mono font-medium text-foreground underline underline-offset-2 hover:bg-ink-fill"
+                              onClick={() => openPackageFile(file)}
+                            >
+                              {file}
+                            </button>
+                          ) : (
+                            <span className="break-all font-mono font-medium text-foreground">
+                              {file}
+                            </span>
+                          )
+                        ) : null}
+                        <SentenceList items={own.map(findingSentence)} className="px-0 pr-0 pl-4" />
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
 
-            {warnings.length > 0 ? (
-              <div className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning-tint p-2.5 text-xs text-warning-ink">
+            {warningCount > 0 ? (
+              <div className="flex flex-col gap-1.5 rounded-md border border-warning/40 bg-warning-tint p-2.5 text-xs text-warning-ink">
                 <p className="font-medium">
-                  {plural(warnings.length, { one: "# note", other: "# notes" })}
+                  {plural(warningCount, { one: "# note", other: "# notes" })}
                 </p>
-                <SentenceList items={warnings} />
+                <ul className="space-y-1.5 text-foreground">
+                  {missingDependencies.map((finding, index) => (
+                    <li key={`${finding.code}-${index}`} className="break-words">
+                      {findingSentence(finding)}
+                    </li>
+                  ))}
+                  {[...warnings].map(([sentence, fileSet]) => {
+                    const files = [...fileSet].filter(Boolean);
+                    return (
+                      <li key={sentence} className="break-words">
+                        {files.length === 0 ? (
+                          sentence
+                        ) : files.length === 1 ? (
+                          <div className="flex flex-col gap-0.5">
+                            {pkg ? (
+                              <button
+                                type="button"
+                                className="focus-ring w-fit max-w-full break-all rounded-sm text-left font-mono font-medium text-foreground underline underline-offset-2 hover:bg-ink-fill"
+                                onClick={() => openPackageFile(files[0])}
+                              >
+                                {files[0]}
+                              </button>
+                            ) : (
+                              <span className="break-all font-mono font-medium">{files[0]}</span>
+                            )}
+                            <span>{sentence}</span>
+                          </div>
+                        ) : (
+                          <details>
+                            <summary className="focus-ring cursor-pointer break-words rounded-sm">
+                              {sentence}{" "}
+                              <span className="text-muted-foreground">
+                                {plural(files.length, { one: "In # file", other: "In # files" })}
+                              </span>
+                            </summary>
+                            <ul className="space-y-0.5 py-1 pl-4">
+                              {files.map((file) => (
+                                <li key={file} className="break-all font-mono">
+                                  {pkg ? (
+                                    <button
+                                      type="button"
+                                      className="focus-ring max-w-full break-all rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill"
+                                      onClick={() => openPackageFile(file)}
+                                    >
+                                      {file}
+                                    </button>
+                                  ) : (
+                                    file
+                                  )}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
           </DialogBody>
-          <DialogFooter className="flex flex-wrap items-center justify-between gap-2 sm:justify-between">
+          <DialogFooter className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-between">
             <div>
               {!isBuiltin && onOpenFolder ? (
                 <Button

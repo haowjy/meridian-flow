@@ -40,11 +40,15 @@ it("keeps an untranslated Cursor rule and README as text when Mars finds no item
   expectReviewAndWrite(original, { ...original, "mars.toml": manifest });
 });
 
-it("drops non-item repository files in Mars and foreign-plugin packages", () => {
+it("drops non-item repository files in Mars and foreign-plugin packages, keeping root licences", () => {
   expectReviewAndWrite(
     {
       "mars.toml": manifest,
       "skills/real/SKILL.md": skill("real"),
+      LICENSE: "Apache-2.0\n",
+      "COPYING.txt": "Copy\n",
+      NOTICE: "Notice\n",
+      "docs/LICENSE.md": "nested license",
       "README.md": "\uFEFFRead me\r\n",
       "plugin/claude/skills/foo/SKILL.md": skill("foo"),
       "docs/guide.md": "Docs",
@@ -52,6 +56,9 @@ it("drops non-item repository files in Mars and foreign-plugin packages", () => 
     {
       "mars.toml": manifest,
       "skills/real/SKILL.md": skill("real"),
+      LICENSE: "Apache-2.0\n",
+      "COPYING.txt": "Copy\n",
+      NOTICE: "Notice\n",
     },
   );
   expectReviewAndWrite(

@@ -71,10 +71,11 @@ Import, dependency, baseline and Update behavior lives in
 
 - Share the destination and file map between review and import; scope to one
   package/plugin before inspecting the whole tree. Whenever Mars discovers
-  Agent or skill items, store only `mars.toml`, `import.toml`, and selected
-  items' folders (each skill folder whole), dropping non-item repository files
-  and unchecked items' subtrees; when Mars finds no items, land the tree as
-  text. Keep Flow's import record independent of Mars validation.
+  Agent or skill items, store only `mars.toml`, `import.toml`, root licence
+  files (`LICENSE*`, `COPYING*`, `NOTICE*`), and selected items' folders (each
+  skill folder whole), dropping non-item repository files and unchecked items'
+  subtrees; when Mars finds no items, land the tree as text. Keep Flow's import
+  record independent of Mars validation.
 - The import record's `translator` names the Mars version and Flow's file rule
   (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
   re-translates a pinned import at the same commit. Folders left empty by an

@@ -1,11 +1,11 @@
 import { t } from "@lingui/core/macro";
-import type { AgentPackageStatus, UpdateImportResponse } from "@meridian/contracts/agents";
+import type { UpdateImportResponse } from "@meridian/contracts/agents";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { undoAgentUpdate, updateAgentImport } from "@/client/api/agents-api";
-import { invalidateAgentReads, latestAgentFiles } from "@/client/query/useAgentFiles";
-import { type PackageRef, statusOf } from "./package-save";
+import { invalidateAgentReads } from "@/client/query/useAgentFiles";
+import type { PackageRef } from "./package-save";
 
 export type PackageUpdateEntry = Extract<
   UpdateImportResponse,
@@ -15,14 +15,11 @@ export type PackageUpdateEntry = Extract<
 export type PackageUpdateState =
   | { kind: "updating" }
   | { kind: "up-to-date" }
-  | { kind: "updated"; packages: PackageUpdateEntry[]; basis: string }
+  | { kind: "updated"; packages: PackageUpdateEntry[] }
   | { kind: "failed"; message: string }
   | { kind: "undoing" }
   | { kind: "undone"; packages: string[] }
   | { kind: "undo-failed"; message: string };
-
-const signature = (status: AgentPackageStatus | undefined) =>
-  JSON.stringify([status?.editDigest, status?.import?.commit, status?.saveId]);
 
 const states = new Map<string, PackageUpdateState>();
 const listeners = new Set<() => void>();
@@ -71,8 +68,7 @@ async function runUpdate(
       return;
     }
     await invalidateAgentReads(queryClient, projectId, accountId);
-    const status = statusOf(latestAgentFiles(queryClient, projectId)?.packages, ref);
-    states.set(key, { kind: "updated", packages: response.packages, basis: signature(status) });
+    states.set(key, { kind: "updated", packages: response.packages });
     publish();
   } catch {
     states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
@@ -123,15 +119,29 @@ export function usePackageUpdates(projectId: string) {
     () => revision,
     () => revision,
   );
+  useEffect(() => {
+    return () => {
+      if (listeners.size > 0) return;
+      let changed = false;
+      for (const [key, state] of states) {
+        if (state.kind !== "updating" && state.kind !== "undoing") {
+          states.delete(key);
+          changed = true;
+        }
+      }
+      if (changed) publish();
+    };
+  }, [projectId]);
   return {
     revision: seen,
-    stateOf: (
-      ref: PackageRef,
-      status: AgentPackageStatus | undefined,
-    ): PackageUpdateState | null => {
-      const state = states.get(keyOf(projectId, ref));
-      if (state?.kind === "updated" && state.basis !== signature(status)) return null;
-      return state ?? null;
+    stateOf: (ref: PackageRef): PackageUpdateState | null =>
+      states.get(keyOf(projectId, ref)) ?? null,
+    dismiss: (ref: PackageRef) => {
+      const key = keyOf(projectId, ref);
+      const current = states.get(key);
+      if (!current || current.kind === "updating" || current.kind === "undoing") return;
+      states.delete(key);
+      publish();
     },
     update: (ref: PackageRef) => runUpdate(queryClient, accountId, projectId, ref),
     undo: (ref: PackageRef) => runUndo(queryClient, accountId, projectId, ref),

@@ -16,6 +16,7 @@ type ImportFileInput = {
 export const IMPORT_TRANSLATOR = `${MARS_VERSION}+flow-1`;
 
 const utf8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const ROOT_LICENSE_FILE = /^(?:LICENSE|COPYING|NOTICE)[^/]*$/i;
 
 export function buildImportFiles({ tree, inspection, normalized, selection }: ImportFileInput) {
   const requested = selection === undefined ? undefined : new Set(selection);
@@ -133,7 +134,11 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   for (const source of Object.keys(tree).sort()) {
     const owner = ownerOf(source);
     if (replaced.has(source)) continue;
-    if (owner !== undefined ? !selected(owner) : keepOnlySelected && source !== MANIFEST_PATH)
+    if (
+      owner !== undefined
+        ? !selected(owner)
+        : keepOnlySelected && source !== MANIFEST_PATH && !ROOT_LICENSE_FILE.test(source)
+    )
       continue;
     const text = textOf(source, tree[source]);
     if (text === undefined) continue;

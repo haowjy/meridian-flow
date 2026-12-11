@@ -110,7 +110,7 @@ stateDiagram-v2
   [*] --> updating: Update
   updating --> upToDate: server answers up-to-date
   updating --> updated: server writes new upstream files and agent reads refresh
-  updated --> [*]: files, upstream commit or Save changes
+  updated --> [*]: Dismiss or navigate away
   updating --> failed: fetch or network error
   upToDate --> updating: Update
   failed --> updating: Update (Retry)
