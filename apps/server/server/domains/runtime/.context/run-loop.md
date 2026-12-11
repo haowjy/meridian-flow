@@ -84,19 +84,25 @@ record) — reads its payer from the owning/parent turn record via
 account route, so pause, replace, or remove apply from the next writer request.
 Non-Anthropic children keep their own Flow funding. When a writer selects their
 own Anthropic API key (`provider_routing.route = 'api_key'`), Anthropic primary
-and subagent turns run on `byo_loop` (decrypting the pinned credential
-id/version at exec time onto a shallow copy of the request, never mutating
-`built.request` or logging to `modelRequestDebug`, and partitioning prefix-cache
-state by `byo:<credentialId>:v<version>`), while compaction and handoff briefs
-on those threads use `flow_sponsored` non-Anthropic cheap-model summarization
-(enforced at `modelCall` regardless of `COMPACTION_SUMMARIZER_MODEL`). Every
-`modelCall` and `summarizer.summarize` call requires an explicit `funding`
-argument. Flow's own BYO guard refusal (such as a replaced or removed pinned
-credential mid-turn) closes the turn with `byo_unavailable` without marking the
-key invalid; provider `401`/`403` and `429`/low-balance errors close with
-`byo_auth_failed` or `byo_limit_reached`, persisting only HTTP status,
-classified reason, and safe recovery copy (never raw provider diagnostic text),
-and never fall back to Flow's key or credits. Compaction always runs on `'loop'`
+and subagent turns run on `byo_loop` (pinning the credential slot by
+`credentialId` and decrypting its current key at exec time onto a shallow copy
+of the request, never mutating `built.request` or logging to
+`modelRequestDebug`, and partitioning prefix-cache state by
+`byo:<credentialId>:v<version>`): replacing the key mid-turn continues on the
+new key without killing the reply, pausing mid-turn finishes on the key, and
+removing the key mid-turn closes with `byo_unavailable` without marking status
+invalid. Compaction and handoff briefs on those threads use `flow_sponsored`
+non-Anthropic cheap-model summarization (enforced at `modelCall` regardless of
+`COMPACTION_SUMMARIZER_MODEL`). Every `modelCall` and `summarizer.summarize`
+call requires an explicit `funding` argument. Provider `401`/`403` errors close
+with `byo_auth_failed` (marking status `"invalid"`), Anthropic `400`
+low-credit-balance errors close with `byo_credits_exhausted` (marking status
+`"error"`), and `429` errors fail fast (1 gateway attempt) with
+`byo_limit_reached`, persisting only HTTP status, classified reason, and safe
+recovery copy (never raw provider diagnostic text), and never fall back to
+Flow's key or credits. Activating a writer's Anthropic API key wakes any
+`credits_exhausted`-blocked threads for that writer immediately instead of
+waiting for the 15 s wake sweep. Compaction always runs on `'loop'`
 and hands off its `'claude'` successor through the single dispatch loop in
 `run-start.ts`. Swap preview calls `previewSwapTurnRoute`, `resolveTurnRunner`,
 and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so a runner switch

@@ -247,6 +247,7 @@ import { readThreadActivity } from "../domains/threads/domain/thread-activity.js
 import {
   createDrizzleTopPrimaryChatResolver,
   requireThreadOwner,
+  TurnStartConflictError,
 } from "../domains/threads/index.js";
 import type {
   EventJournalReader,
@@ -664,6 +665,7 @@ export async function createProductionApp(input: {
         payload: { connectionId: row.id, ...unknownToEventPayload(cause) },
       }),
   });
+  let wakeCreditBlockedForUser: ((userId: UserId) => void) | null = null;
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
     cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
@@ -671,6 +673,7 @@ export async function createProductionApp(input: {
     anthropicBaseUrl: isProductionEnv
       ? undefined
       : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
+    onApiKeyActivated: (userId) => wakeCreditBlockedForUser?.(userId),
   });
   const modelAvailability = createWriterModelAvailability({
     gateway,
@@ -1257,6 +1260,34 @@ export async function createProductionApp(input: {
     publisher: reportPublisher,
     eventSink,
   });
+  wakeCreditBlockedForUser = (userId: UserId) => {
+    backgroundTasks.track(
+      (async () => {
+        const threadIds = await delivery.pendingCreditBlockedThreadsForUser?.(userId);
+        if (!threadIds || threadIds.length === 0) return;
+        const live = await runClaim.readMany(threadIds);
+        await Promise.all(
+          threadIds.map(async (threadId) => {
+            if (live.has(threadId)) return;
+            try {
+              await runStarter.start(threadId);
+            } catch (error) {
+              if (!(error instanceof TurnStartConflictError)) {
+                emitEvent(eventSink, {
+                  level: "warn",
+                  source: "runtime.wake",
+                  name: "wake.failed",
+                  correlation: { threadId },
+                  payload: unknownToEventPayload(error),
+                });
+              }
+            }
+          }),
+        );
+      })(),
+      "wake credit-blocked threads on payer activation",
+    );
+  };
   let wakeCursor: ThreadId | undefined;
   const recovery = {
     async scanWakes() {

@@ -7,6 +7,7 @@ export type ChatCardCopy =
   | "reply-declined"
   | "byo-auth-failed"
   | "byo-limit-reached"
+  | "byo-credits-exhausted"
   | "byo-unavailable"
   | "compaction-failed"
   | "brief-failed"

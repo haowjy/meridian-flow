@@ -33,6 +33,7 @@ export type TypedFailureReason =
   | "credits_exhausted"
   | "byo_auth_failed"
   | "byo_limit_reached"
+  | "byo_credits_exhausted"
   | "byo_unavailable";
 
 const SOURCE_OF: Record<TypedFailureReason, FailureSource> = {
@@ -59,6 +60,7 @@ const SOURCE_OF: Record<TypedFailureReason, FailureSource> = {
   credits_exhausted: "usage",
   byo_auth_failed: "provider",
   byo_limit_reached: "provider",
+  byo_credits_exhausted: "provider",
   byo_unavailable: "provider",
 };
 

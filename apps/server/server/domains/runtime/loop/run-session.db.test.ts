@@ -399,8 +399,8 @@ describe("RunSession", () => {
               credential: { id: "cred-1", version: 1, status: "accepted" },
             }
           : { route: "flow" },
-      decryptApiKey: async (_u, _p, id, version) =>
-        id === "cred-1" && version === 1 ? "sk-ant-pinned-v1" : null,
+      decryptApiKey: async (_u, _p, id) =>
+        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1 } : null,
       markStatusIfVersion: vi.fn(async () => true),
     };
 
@@ -455,7 +455,7 @@ describe("RunSession", () => {
     expect(balanceAfter).toEqual(balanceBefore);
   });
 
-  it("fails with byo_unavailable (and zero Flow dispatches) when pinned BYO credential changes mid-turn", async () => {
+  it("continues on the new key (with zero Flow debits) when BYO key is replaced mid-turn, and fails with byo_unavailable when removed mid-turn", async () => {
     const repos = createDrizzleRepositoriesForTest(db);
     const { id: projectId, userId } = await seedThreadProject(db);
     const journal = createDrizzleEventJournalReader(db);
@@ -480,24 +480,26 @@ describe("RunSession", () => {
         promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
       },
     ];
-    let currentVersion = 1;
-    let toolRan = false;
+    let currentKey: { apiKey: string; version: number } | null = {
+      apiKey: "sk-ant-v1",
+      version: 1,
+    };
+    let toolAction: "replace" | "remove" = "replace";
     const toolRegistry = createToolRegistry();
     toolRegistry.register({
       source: "core",
       definition: {
         type: "function",
         name: "read",
-        description: "replaces BYO credential mid-turn",
+        description: "replaces or removes BYO credential mid-turn",
         inputSchema: { type: "object", properties: {} },
       },
       input: z.object({}),
       execution: {
         type: "server",
         handler: async () => {
-          toolRan = true;
-          currentVersion = 2;
-          return { content: "replaced" };
+          currentKey = toolAction === "replace" ? { apiKey: "sk-ant-v2", version: 2 } : null;
+          return { content: toolAction };
         },
       },
     });
@@ -519,32 +521,51 @@ describe("RunSession", () => {
 
     const markStatusIfVersion = vi.fn(async () => true);
     deps.providerCredentials = {
-      readActiveRoute: async () => ({
-        route: "api_key",
-        credential: { id: "cred-1", version: currentVersion, status: "accepted" },
-      }),
-      decryptApiKey: async (_u, _p, id, version) =>
-        id === "cred-1" && version === currentVersion ? `sk-ant-v${version}` : null,
+      readActiveRoute: async () =>
+        currentKey
+          ? {
+              route: "api_key",
+              credential: { id: "cred-1", version: currentKey.version, status: "accepted" },
+            }
+          : { route: "flow" },
+      decryptApiKey: async (_u, _p, id) => (id === "cred-1" ? currentKey : null),
       markStatusIfVersion,
     };
 
-    let gatewayCalls = 0;
-    harness.rawGateway.stream = async function* () {
-      gatewayCalls += 1;
+    const seenAuthKeys: Array<string | undefined> = [];
+    let step = 0;
+    harness.rawGateway.stream = async function* (request) {
+      step += 1;
+      const auth = request.auth?.anthropic;
+      seenAuthKeys.push(auth && "apiKey" in auth ? auth.apiKey : undefined);
+      if (step === 1) {
+        yield {
+          type: "end",
+          result: {
+            content: [
+              {
+                type: "tool_use",
+                toolCallId: "call-1",
+                toolName: "read",
+                input: {},
+              },
+            ],
+            toolCalls: [{ id: "call-1", name: "read", arguments: {} }],
+            finishReason: "tool_use",
+            usage: { inputTokens: 100, outputTokens: 20 },
+            model: "claude-opus-5-5",
+            provider: "anthropic",
+          },
+        };
+        return;
+      }
       yield {
         type: "end",
         result: {
-          content: [
-            {
-              type: "tool_use",
-              toolCallId: "call-1",
-              toolName: "read",
-              input: {},
-            },
-          ],
-          toolCalls: [{ id: "call-1", name: "read", arguments: {} }],
-          finishReason: "tool_use",
-          usage: { inputTokens: 100, outputTokens: 20 },
+          content: [{ type: "text", text: "finished on new key" }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 120, outputTokens: 25 },
           model: "claude-opus-5-5",
           provider: "anthropic",
         },
@@ -552,17 +573,32 @@ describe("RunSession", () => {
     };
 
     const balanceBefore = await deps.creditLedger.getBalance({ userId });
-    const run = await harness.orchestrator.prepare({ threadId: thread.id, userText: "hello" });
-    const outcome = await run.execute();
-    const balanceAfter = await deps.creditLedger.getBalance({ userId });
+    const replaceRun = await harness.orchestrator.prepare({
+      threadId: thread.id,
+      userText: "replace",
+    });
+    const replaceOutcome = await replaceRun.execute();
+    expect(replaceOutcome.status).toBe("complete");
+    expect(seenAuthKeys).toEqual(["sk-ant-v1", "sk-ant-v2"]);
+    expect(await deps.creditLedger.getBalance({ userId })).toEqual(balanceBefore);
 
-    expect(toolRan).toBe(true);
-    expect(outcome.status).toBe("error");
-    if (outcome.status !== "error") throw new Error("expected error outcome");
-    expect((outcome.turn.metadata as { reason?: string } | null)?.reason).toBe("byo_unavailable");
-    expect(gatewayCalls).toBe(1);
+    // Now test removing the key mid-turn: fails with byo_unavailable and zero Flow dispatches.
+    toolAction = "remove";
+    step = 0;
+    seenAuthKeys.length = 0;
+    const removeRun = await harness.orchestrator.prepare({
+      threadId: thread.id,
+      userText: "remove",
+    });
+    const removeOutcome = await removeRun.execute();
+    expect(removeOutcome.status).toBe("error");
+    if (removeOutcome.status !== "error") throw new Error("expected error outcome");
+    expect((removeOutcome.turn.metadata as { reason?: string } | null)?.reason).toBe(
+      "byo_unavailable",
+    );
+    expect(seenAuthKeys).toEqual(["sk-ant-v2"]);
     expect(markStatusIfVersion).not.toHaveBeenCalled();
-    expect(balanceAfter).toEqual(balanceBefore);
+    expect(await deps.creditLedger.getBalance({ userId })).toEqual(balanceBefore);
   });
 
   it("keeps pinned BYO payer across automatic overflow compaction and retry after a mid-turn pause", async () => {
@@ -626,8 +662,8 @@ describe("RunSession", () => {
               credential: { id: "cred-1", version: 1, status: "accepted" },
             }
           : { route: "flow" },
-      decryptApiKey: async (_u, _p, id, version) =>
-        id === "cred-1" && version === 1 ? "sk-ant-pinned-v1" : null,
+      decryptApiKey: async (_u, _p, id) =>
+        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1 } : null,
       markStatusIfVersion: vi.fn(async () => true),
     };
 
@@ -788,8 +824,8 @@ describe("RunSession", () => {
               credential: { id: "cred-1", version: 1, status: "accepted" },
             }
           : { route: "flow" },
-      decryptApiKey: async (_u, _p, id, version) =>
-        id === "cred-1" && version === 1 ? "sk-ant-pinned-v1" : null,
+      decryptApiKey: async (_u, _p, id) =>
+        id === "cred-1" ? { apiKey: "sk-ant-pinned-v1", version: 1 } : null,
       markStatusIfVersion: vi.fn(async () => true),
     };
 

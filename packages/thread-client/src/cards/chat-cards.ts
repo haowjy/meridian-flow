@@ -146,11 +146,15 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           ? ("byo-auth-failed" as const)
           : failure.cause.code === "byo_limit_reached"
             ? ("byo-limit-reached" as const)
-            : failure.cause.code === "byo_unavailable"
-              ? ("byo-unavailable" as const)
-              : null;
-      const limitDetail =
-        byoCopy === "byo-limit-reached" ? providerErrorMessage(turn.metadata) : null;
+            : failure.cause.code === "byo_credits_exhausted"
+              ? ("byo-credits-exhausted" as const)
+              : failure.cause.code === "byo_unavailable"
+                ? ("byo-unavailable" as const)
+                : null;
+      const byoDetail =
+        byoCopy === "byo-limit-reached" || byoCopy === "byo-credits-exhausted"
+          ? providerErrorMessage(turn.metadata)
+          : null;
       cards.push(
         card({
           key: turn.id,
@@ -158,7 +162,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           copy: byoCopy ?? (isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed"),
           action: byoCopy ? "byo_recovery" : "retry",
           anchor: onTurn(turn.id),
-          ...(limitDetail ? { text: limitDetail } : {}),
+          ...(byoDetail ? { text: byoDetail } : {}),
         }),
       );
     }

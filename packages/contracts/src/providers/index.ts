@@ -43,6 +43,11 @@ export interface ProviderAccountResponse {
   provider: ProviderAccountView;
 }
 
+export interface RemoveProviderApiKeyResponse {
+  provider: ProviderAccountView;
+  undoToken: string | null;
+}
+
 export const aiProviderIdSchema = z.enum(AI_PROVIDERS);
 
 export const MAX_PROVIDER_API_KEY_LENGTH = 512;
@@ -56,6 +61,12 @@ export const putProviderApiKeySchema = z.object({
 });
 
 export type PutProviderApiKeyRequest = z.infer<typeof putProviderApiKeySchema>;
+
+export const restoreProviderApiKeySchema = z.object({
+  undoToken: z.string().min(1, "Undo token is required"),
+});
+
+export type RestoreProviderApiKeyRequest = z.infer<typeof restoreProviderApiKeySchema>;
 
 export const putProviderRoutingSchema = z.object({
   route: z.enum(PROVIDER_ROUTES),

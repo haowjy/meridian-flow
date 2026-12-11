@@ -152,14 +152,27 @@ export async function createGatewayFromEnv(
     options.onInfo(startupInfo);
   }
 
-  const gateway = createGateway({
+  const baseGatewayConfig = {
     providers,
     reasoningLevels: effortLevels(),
     ...gatewayOptions,
     attemptStallMs: parseEnvMs(env.MODEL_CALL_STALL_MS) ?? gatewayOptions.attemptStallMs,
     attemptCeilingMs: parseEnvMs(env.MODEL_CALL_TIMEOUT_MS) ?? gatewayOptions.attemptCeilingMs,
     onWarning: options?.onWarning,
+  };
+  const sharedGateway = createGateway(baseGatewayConfig);
+  // Writer-supplied keys fail fast on 429/errors so the writer gets immediate recovery actions
+  // instead of waiting through multi-attempt gateway backoff.
+  const byoGateway = createGateway({
+    ...baseGatewayConfig,
+    retry: { maxAttempts: 1, initialDelayMs: 0, maxDelayMs: 0 },
   });
+  const gateway: Gateway = {
+    stream: (request) =>
+      request.auth ? byoGateway.stream(request) : sharedGateway.stream(request),
+    listModels: () => sharedGateway.listModels(),
+    getDefaultModel: () => sharedGateway.getDefaultModel(),
+  };
 
   const dispatchModels = new Map(gateway.listModels().map((model) => [model.id, model]));
   return {

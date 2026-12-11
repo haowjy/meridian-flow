@@ -5,6 +5,8 @@ import {
   type PutProviderRoutingRequest,
   putProviderApiKeySchema,
   putProviderRoutingSchema,
+  type RestoreProviderApiKeyRequest,
+  restoreProviderApiKeySchema,
 } from "@meridian/contracts/providers";
 import { createError } from "nitro/h3";
 import { ProviderCredentialError } from "../domains/providers/index.js";
@@ -26,7 +28,18 @@ export function parseProviderParam(raw: unknown): AiProviderId {
 export function parsePutApiKey(raw: unknown): PutProviderApiKeyRequest {
   const parsed = putProviderApiKeySchema.safeParse(raw);
   if (!parsed.success) {
-    throw createError({ statusCode: 400, message: "API key is required" });
+    throw createError({
+      statusCode: 400,
+      message: parsed.error.issues[0]?.message ?? "API key is required",
+    });
+  }
+  return parsed.data;
+}
+
+export function parseRestoreApiKey(raw: unknown): RestoreProviderApiKeyRequest {
+  const parsed = restoreProviderApiKeySchema.safeParse(raw);
+  if (!parsed.success) {
+    throw createError({ statusCode: 400, message: "Undo token is required" });
   }
   return parsed.data;
 }

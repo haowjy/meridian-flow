@@ -898,6 +898,7 @@ export function createRuntimeDelivery(
     selectPending: inbox.selectPending,
     readPendingProjection: inbox.readPendingProjection,
     pendingMessageThreads: inbox.pendingMessageThreads,
+    pendingCreditBlockedThreadsForUser: inbox.pendingCreditBlockedThreadsForUser,
     enqueue: (draft: MessageDraft) =>
       threadLock.withThreadLock(draft.threadId, () => enqueue(draft)),
     answerRunState: (threadId: ThreadId) =>

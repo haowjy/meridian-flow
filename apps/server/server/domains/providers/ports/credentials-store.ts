@@ -45,12 +45,11 @@ export interface ProviderCredentialsStore {
     routing: StoredProviderRouting | null;
   }>;
 
-  findCredentialByIdAndVersion(
+  findCredentialById(
     userId: UserId,
     provider: AiProviderId,
     kind: ProviderCredentialKind,
     credentialId: ProviderCredentialId,
-    version: number,
   ): Promise<StoredProviderCredential | null>;
 
   saveApiKeyAtomic(input: {
@@ -68,7 +67,25 @@ export interface ProviderCredentialsStore {
     provider: AiProviderId,
   ): Promise<{
     route: ProviderRoute;
+    removed: {
+      credential: StoredProviderCredential;
+      previousRoute: ProviderRoute;
+    } | null;
   }>;
+
+  restoreApiKeyAtomic(input: {
+    userId: UserId;
+    provider: AiProviderId;
+    ciphertext: string;
+    keyHint: string;
+    status: ProviderCredentialStatus;
+    statusReason: string | null;
+    checkedAt: Date | null;
+    route: ProviderRoute;
+  }): Promise<
+    | { ok: true; credential: StoredProviderCredential; route: ProviderRoute }
+    | { ok: false; reason: "already_exists" }
+  >;
 
   setRoutingAtomic(
     userId: UserId,

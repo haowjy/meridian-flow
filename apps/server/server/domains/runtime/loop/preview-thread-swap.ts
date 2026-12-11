@@ -210,6 +210,7 @@ export async function previewThreadSwap(
     modelChanged ||
     effortChanged ||
     runnerChanged ||
+    cachePartitionChanged ||
     (!!lastSetup &&
       (setup.model !== lastSetup.modelId || (setup.effort ?? null) !== lastSetup.effort));
   const previousWarmSetup =

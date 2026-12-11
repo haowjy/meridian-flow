@@ -214,6 +214,7 @@ export async function executeLoop({
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
+  let lastDispatchedCredentialVersion: number | undefined;
   let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
   let compactionOverflow = false;
   let retriedContextOverflow = false;
@@ -687,20 +688,24 @@ export async function executeLoop({
     async invokeModel({ built, route, gatewayCallId }, ctx) {
       await ctx.emit({ type: "phase", phase: "generating" });
       let dispatchRequest = built.request;
+      lastDispatchedCredentialVersion =
+        route.kind === "byo_loop" ? route.credentialVersion : undefined;
       if (route.kind === "byo_loop") {
         // Decrypt writer key strictly at exec time on a shallow copy; built.request stays secret-free.
-        const apiKey =
-          route.credentialId && route.credentialVersion > 0
-            ? await deps.providerCredentials?.decryptApiKey(
-                thread.userId,
-                "anthropic",
-                route.credentialId,
-                route.credentialVersion,
-              )
-            : null;
-        dispatchRequest = apiKey
-          ? { ...built.request, auth: { anthropic: { apiKey } } }
-          : { ...built.request };
+        // Pin the credential slot (id), not version, so replacing the key mid-turn continues on the new key.
+        const decrypted = route.credentialId
+          ? await deps.providerCredentials?.decryptApiKey(
+              thread.userId,
+              "anthropic",
+              route.credentialId,
+            )
+          : null;
+        if (decrypted) {
+          lastDispatchedCredentialVersion = decrypted.version;
+          dispatchRequest = { ...built.request, auth: { anthropic: { apiKey: decrypted.apiKey } } };
+        } else {
+          dispatchRequest = { ...built.request };
+        }
       }
       const partialToolCalls = new Map<
         string,
@@ -865,13 +870,14 @@ export async function executeLoop({
           // Never persist raw provider diagnostic text from a credential-bearing request;
           // record only HTTP status, classified reason, and Flow's own safe recovery detail.
           const providerStatus = event.providerError?.status ?? null;
+          const activeVersion = lastDispatchedCredentialVersion ?? step.route.credentialVersion;
           if (event.code === "auth_error") {
-            if (step.route.credentialId && step.route.credentialVersion > 0) {
+            if (step.route.credentialId && activeVersion > 0) {
               await deps.providerCredentials
                 ?.markStatusIfVersion(
                   thread.userId,
                   step.route.credentialId,
-                  step.route.credentialVersion,
+                  activeVersion,
                   "invalid",
                   "Anthropic rejected this key.",
                 )
@@ -898,10 +904,33 @@ export async function executeLoop({
           const rawDetail = event.providerError?.message ?? event.message;
           const lowCreditBalance =
             event.code === "invalid_request" && /credit balance is too low/i.test(rawDetail);
-          if (event.code === "rate_limited" || lowCreditBalance) {
-            const safeLimitDetail = lowCreditBalance
-              ? "Your Anthropic API credit balance is too low."
-              : formatSafeRetryAfterDetail(event.retryAfterMs);
+          if (lowCreditBalance) {
+            if (step.route.credentialId && activeVersion > 0) {
+              await deps.providerCredentials
+                ?.markStatusIfVersion(
+                  thread.userId,
+                  step.route.credentialId,
+                  activeVersion,
+                  "error",
+                  "Your Anthropic account is out of credit.",
+                )
+                .catch(() => {});
+            }
+            await closeRun({
+              kind: "failed",
+              reason: "byo_credits_exhausted",
+              error: meridianErrorFromSystem(
+                "byo_credits_exhausted",
+                "Your Anthropic account is out of credit.",
+              ),
+              providerError: {
+                status: providerStatus,
+                message: "Add credit in Anthropic Console, or switch to Flow credits.",
+              },
+            });
+            return stop;
+          }
+          if (event.code === "rate_limited") {
             await closeRun({
               kind: "failed",
               reason: "byo_limit_reached",
@@ -911,7 +940,7 @@ export async function executeLoop({
               ),
               providerError: {
                 status: providerStatus,
-                message: safeLimitDetail,
+                message: "Wait a moment, then Retry.",
               },
             });
             return stop;
@@ -1230,18 +1259,6 @@ function runEnded(turn: Turn, yielded: boolean): RuntimeEvent | null {
     default:
       return null;
   }
-}
-
-function formatSafeRetryAfterDetail(retryAfterMs: number | undefined): string {
-  if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
-    if (retryAfterMs < 60_000) {
-      const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
-      return `Try again in about ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
-    }
-    const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
-    return `Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
-  }
-  return "Wait a moment and try again, or switch to Flow credits.";
 }
 
 function isErrorResult(block: Block): boolean {
