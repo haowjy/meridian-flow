@@ -21,9 +21,13 @@ export type StoredEditSession = {
 
 export function oneLinePreview(text: string): string {
   return text
-    .replace(/(?<=[^\s([{"'])\[([^\]]+)\]\([^)]+\)/g, " [$1]()")
-    .replace(/\[([^\]]+)\]\([^)]+\)(?=[^\s.,!?;:)\]}"'])/g, "$1 ")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, (match, label: string, offset: number, source: string) => {
+      const before = offset > 0 ? source[offset - 1] : "";
+      const after = source[offset + match.length] ?? "";
+      const padBefore = before && !/[\s([{"']/.test(before) ? " " : "";
+      const padAfter = after && !/[\s.,!?;:)\]}"']/.test(after) ? " " : "";
+      return `${padBefore}${label}${padAfter}`;
+    })
     .replace(/\s+/g, " ")
     .trim();
 }
