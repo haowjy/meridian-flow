@@ -1,10 +1,10 @@
+import { matchesChatWorkFilter } from "@meridian/contracts/protocol";
 import { type Query, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
 import {
-  filterMatchesWork,
   patchChatRow,
   patchDraftToReview,
   patchRunningHelper,
@@ -62,18 +62,8 @@ export function useProjectWake(projectId: string): void {
           exact: true,
         }),
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) }),
-        queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatSummary(projectId) }),
       ]);
     });
-    const refreshMatchingSummaries = (patchWorkId: string | null | undefined) => {
-      for (const query of queryClient
-        .getQueryCache()
-        .findAll({ queryKey: projectQueryKeys.chatSummary(projectId) })) {
-        if (filterMatchesWork(readWorkFilter(query.queryKey), patchWorkId)) {
-          scheduleChatRefresh(query);
-        }
-      }
-    };
     const refreshWorks = singleFlight(async () => {
       if (active) await refreshWorksSnapshotSince(queryClient, projectId, Date.now());
     });
@@ -120,7 +110,6 @@ export function useProjectWake(projectId: string): void {
                   }
                 : null,
             );
-            refreshMatchingSummaries(patch.workId);
             return;
           }
           const { matchedFeedHashes, threadsMatched } = patchChatRow(
@@ -135,21 +124,23 @@ export function useProjectWake(projectId: string): void {
                 lastActivityAt: patch.lastActivityAt,
                 updatedAt: patch.updatedAt,
                 chatState: patch.chatState,
+                ...(patch.workId !== undefined ? { workId: patch.workId } : {}),
+                ...(patch.work !== undefined ? { work: patch.work } : {}),
               }),
               projectChatItem: (item) => ({
                 ...item,
                 title: patch.title ?? item.title,
                 lastActivityAt: patch.lastActivityAt,
                 chatState: patch.chatState,
+                ...(patch.work !== undefined ? { work: patch.work } : {}),
               }),
             },
           );
-          refreshMatchingSummaries(patch.workId);
           for (const query of queryClient
             .getQueryCache()
             .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
             if (matchedFeedHashes.has(query.queryHash)) continue;
-            if (!filterMatchesWork(readWorkFilter(query.queryKey), patch.workId)) continue;
+            if (!matchesChatWorkFilter(readWorkFilter(query.queryKey), patch.workId)) continue;
             scheduleChatRefresh(query);
           }
           if (!threadsMatched) {

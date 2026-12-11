@@ -123,7 +123,6 @@ export function chatCommandDomain(client: QueryClient): CommandDomain {
     exact: true,
   });
   const feeds = (projectId: string) => ({ queryKey: projectQueryKeys.chatFeed(projectId) });
-  const summaries = (projectId: string) => ({ queryKey: projectQueryKeys.chatSummary(projectId) });
   const kind = (
     request: (body: ChatBody) => HttpRequest,
     reads: (projectId: string) => { queryKey: readonly unknown[]; exact?: boolean }[],
@@ -180,7 +179,7 @@ export function chatCommandDomain(client: QueryClient): CommandDomain {
         path: apiThreadPath(body.threadId),
         body: { projectId: body.projectId },
       }),
-      (projectId) => [threads(projectId), feeds(projectId), summaries(projectId)],
+      (projectId) => [threads(projectId), feeds(projectId)],
       removal,
     ),
     [CHAT_RESTORE_KIND]: kind(
@@ -189,7 +188,7 @@ export function chatCommandDomain(client: QueryClient): CommandDomain {
         path: apiThreadRestorePath(body.threadId),
         body: { projectId: body.projectId },
       }),
-      (projectId) => [threads(projectId), feeds(projectId), summaries(projectId)],
+      (projectId) => [threads(projectId), feeds(projectId)],
       removal,
       { awaitsCreation: false },
     ),

@@ -1,9 +1,8 @@
+import type { ChatWorkFilter } from "@meridian/contracts/protocol";
+
 export type ProjectChatFeedFilter = {
-  favorite?: boolean;
+  workFilter?: ChatWorkFilter;
   search?: string | null;
-  workId?: string | null;
-  excludeWorkId?: string | null;
-  noWork?: boolean;
   pinnedFirst?: boolean;
 };
 
@@ -19,14 +18,6 @@ export const projectQueryKeys = {
   chatFeed: (projectId: string) => ["projects", projectId, "chat-feed"] as const,
   chatFeedFilter: (projectId: string, filter: ProjectChatFeedFilter) =>
     [...projectQueryKeys.chatFeed(projectId), filter] as const,
-  chatSummary: (projectId: string) => ["projects", projectId, "chat-summary"] as const,
-  chatSummaryFilter: (
-    projectId: string,
-    filter: {
-      excludeWorkId?: string | null;
-      noWork?: boolean;
-    },
-  ) => [...projectQueryKeys.chatSummary(projectId), filter] as const,
   workCommands: (projectId: string) => ["projects", projectId, "work-commands"] as const,
   drafts: (projectId: string, draft: string) => ["projects", projectId, "drafts", draft] as const,
   draftsOf: (projectId: string) => ["projects", projectId, "drafts"] as const,

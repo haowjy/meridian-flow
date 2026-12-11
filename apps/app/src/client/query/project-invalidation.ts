@@ -27,19 +27,5 @@ export async function invalidateProjectChatFeed(
   client: QueryClient,
   projectId: string,
 ): Promise<void> {
-  await Promise.all([
-    client.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) }),
-    client.invalidateQueries({ queryKey: projectQueryKeys.chatSummary(projectId) }),
-  ]);
-}
-
-export function invalidateWorkThreads(
-  client: QueryClient,
-  projectId: string,
-  workId: string,
-): Promise<void> {
-  return client.invalidateQueries({
-    queryKey: projectQueryKeys.chatFeedFilter(projectId, { workId }),
-    exact: true,
-  });
+  await client.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) });
 }

@@ -5,6 +5,7 @@ import { type QueryClient, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOptionalDraftCommandOwner } from "@/client/account/account-context";
 import { listOwnerDrafts } from "@/client/api/drafts-api";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { useCreatedDrafts } from "./created-drafts";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { type ListQueryStatus, unwrapListQuery } from "./list-query";
@@ -51,7 +52,7 @@ export function ownerDraftsQueryOptions(projectId: string, owner: string) {
   return {
     queryKey: projectQueryKeys.drafts(projectId, owner),
     queryFn: () => listOwnerDrafts(projectId, owner),
-    staleTime: 15_000,
+    ...HINT_BACKED_QUERY,
   };
 }
 

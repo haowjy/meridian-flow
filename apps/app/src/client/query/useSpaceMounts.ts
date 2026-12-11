@@ -72,7 +72,6 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
     queryKey: projectQueryKeys.mounts(projectId),
     queryFn: ({ signal }) => listSpaceMounts(projectId, { signal }),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
   const personalMount = query.data?.personalMount ?? null;
