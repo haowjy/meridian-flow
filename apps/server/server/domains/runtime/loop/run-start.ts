@@ -548,6 +548,14 @@ async function loadRunStartContext(
       allConversationTurnIds.length === 0
         ? []
         : await repos.blocks.listByTurnIds(allConversationTurnIds);
+    const turnOrder = new Map(
+      lineage.conversationPath.map((turn, index) => [turn.id as string, index]),
+    );
+    allBlocks.sort(
+      (left, right) =>
+        (turnOrder.get(left.turnId) ?? 0) - (turnOrder.get(right.turnId) ?? 0) ||
+        left.sequence - right.sequence,
+    );
     const inheritedIds = new Set(lineage.inherited.conversation.map((turn) => turn.id));
     const localIds = new Set(lineage.local.conversation.map((turn) => turn.id));
     const inheritedBlocks = allBlocks.filter((block) => inheritedIds.has(block.turnId));

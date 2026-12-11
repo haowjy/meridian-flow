@@ -182,10 +182,15 @@ export async function executeLoop({
   const localTurnIds = allTurns
     .filter((turn) => turn.threadId === input.threadId)
     .map((turn) => turn.id as TurnId);
-  const allBlocks: Block[] = [
-    ...inheritedBlocks,
-    ...(localTurnIds.length === 0 ? [] : await repos.blocks.listByTurnIds(localTurnIds)),
-  ];
+  const localBlocks =
+    localTurnIds.length === 0 ? [] : await repos.blocks.listByTurnIds(localTurnIds);
+  const localTurnOrder = new Map(localTurnIds.map((id, index) => [id as string, index]));
+  localBlocks.sort(
+    (left, right) =>
+      (localTurnOrder.get(left.turnId) ?? 0) - (localTurnOrder.get(right.turnId) ?? 0) ||
+      left.sequence - right.sequence,
+  );
+  const allBlocks: Block[] = [...inheritedBlocks, ...localBlocks];
   let queuedDrain: Awaited<ReturnType<typeof drainInbox>> | undefined = {
     turns: [],
     blocks: [],
