@@ -354,10 +354,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           event,
           phase,
         );
-        if (plan?.kind !== "accept") return false;
-        if (phase === "drop") {
+        if (!plan) return false;
+        if (phase === "drag") return plan.kind === "accept";
+        if (plan.kind === "accept") {
           onComposerMutateRef.current?.();
           plan.commit?.(editor.view);
+        } else {
+          plan.atDrop?.();
         }
         return true;
       },

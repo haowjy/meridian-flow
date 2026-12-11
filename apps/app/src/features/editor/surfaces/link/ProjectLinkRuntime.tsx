@@ -113,7 +113,11 @@ export function ProjectLinkRuntime({
     const unregisterNavigator = surface.registerNavigator(navigate);
     const unregisterDragSource = startDrag
       ? surface.registerDragSource(({ entry, name, event }) =>
-          startDrag(event, { ref: entry, name }),
+          startDrag(event, {
+            ref: entry,
+            name,
+            kind: entry.kind === "folder" ? "folder" : "document",
+          }),
         )
       : () => {};
     const unregisterHandlers = surface.registerFollowHandlers({

@@ -17,6 +17,7 @@ import { isUploadUri } from "../attachments";
 export type OpenComposerReference = (reference: { documentId: string; uri: string }) => void;
 
 function catalogSourcesReady(catalog: ReferenceBrowserCatalog): boolean {
+  if (catalog.isComplete?.() === false) return false;
   const context = catalog.openContext();
   if (!context || context.warmSources.length === 0) return false;
   return context.warmSources.every((source) => catalog.port.status(source) === "ready");
@@ -154,7 +155,11 @@ export function useComposerLinkRuntime({
     const unregisterNavigator = surface.registerNavigator(navigate);
     const unregisterDrag = startDrag
       ? surface.registerDragSource(({ entry, name, event }) =>
-          startDrag(event, { ref: entry, name }),
+          startDrag(event, {
+            ref: entry,
+            name,
+            kind: entry.kind === "folder" ? "folder" : "document",
+          }),
         )
       : () => {};
     return () => {

@@ -21,7 +21,7 @@ export type CopyPlace = {
 export type DragEntry = {
   ref: EntryRef;
   name: string;
-  kind?: "document" | "folder" | "asset";
+  kind: "document" | "folder" | "asset";
   view: CopyContextEntryView;
   copyFrom?: CopyPlace;
 };
@@ -31,7 +31,12 @@ export type DragSource = "list-row" | "reference" | "trash";
 export type EntryDrag = { entries: readonly DragEntry[]; source: DragSource };
 
 export function trashDragEntry(entry: Pick<TrashEntry, "nodeId" | "kind" | "name">): DragEntry {
-  return { ref: trashRef(entry), name: entry.name, view: LIVE_VIEW };
+  return {
+    ref: trashRef(entry),
+    name: entry.name,
+    kind: entry.kind === "folder" ? "folder" : "document",
+    view: LIVE_VIEW,
+  };
 }
 
 export function trashRef(entry: Pick<TrashEntry, "nodeId" | "kind">): EntryRef {

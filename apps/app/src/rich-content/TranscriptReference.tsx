@@ -140,6 +140,7 @@ export function TranscriptReference({
       ? {
           ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
           name: resolution.label,
+          kind: exact.kind === "folder" ? "folder" : isUpload && uploadMedia ? "asset" : "document",
         }
       : null,
   );

@@ -39,9 +39,7 @@ function summarizeEntries(entries: readonly DragEntry[]): DroppedEntrySummary | 
   if (entries.length === 0) return null;
   let kind: DroppedEntrySummary["kind"] | null = null;
   for (const entry of entries) {
-    const next: DroppedEntrySummary["kind"] =
-      entry.kind ?? (entry.ref.kind === "folder" ? "folder" : "document");
-    kind = kind === null ? next : kind === next ? kind : "mixed";
+    kind = kind === null ? entry.kind : kind === entry.kind ? kind : "mixed";
   }
   return kind ? { kind, count: entries.length } : null;
 }
@@ -162,16 +160,20 @@ export function useChatPaneDrop({
         end();
       },
       onDrop(event) {
-        const next = resolveIntent(event);
         end();
-        if (!next) return;
-        event.preventDefault();
-        if (next.kind === "files") {
+        if (!latest.current.active || event.defaultPrevented) return;
+        const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
+        if (payloadKind === "files") {
+          event.preventDefault();
           const entries = droppedEntries(event.dataTransfer);
           if (entries.length > 0) latest.current.composerRef.current?.attachFiles(entries);
           return;
         }
-        latest.current.composerRef.current?.dropAtCaret(event.nativeEvent, "drop");
+        if (payloadKind !== "entries" && payloadKind !== "skill") return;
+        if (insideComposerEditor(event)) return;
+        if (latest.current.composerRef.current?.dropAtCaret(event.nativeEvent, "drop")) {
+          event.preventDefault();
+        }
       },
     }),
     [end, hover, resolveIntent],

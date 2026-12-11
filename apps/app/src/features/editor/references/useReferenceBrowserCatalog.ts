@@ -6,7 +6,7 @@ import {
   sameMount,
   UNFILED_ROOT,
 } from "@meridian/contracts/address";
-import { sourceAddress, type TreeListRef } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -224,28 +224,8 @@ export function useReferenceBrowserCatalog({
         }
         return null;
       },
+      isComplete: () => latest.current.trees.isComplete,
       uploadsStatus: () => latest.current.uploadsStatus,
-      isReferenceMissing: ({ id, authority }) => {
-        const { trees: current, flat: uploads } = latest.current;
-        if (authority.kind === "chat") {
-          if (!uploads || uploads.source.id !== authority.chatId) return false;
-          return !uploads.tree.entry(id);
-        }
-        const list: TreeListRef | null =
-          authority.kind === "project" || authority.kind === "mount"
-            ? { kind: "project", projectId: authority.projectId }
-            : authority.kind === "user"
-              ? { kind: "account", userId: authority.userId }
-              : authority.kind === "work"
-                ? { kind: "work-scratch", workId: authority.workId }
-                : authority.kind === "lineage"
-                  ? { kind: "lineage-scratch", rootThreadId: authority.rootThreadId }
-                  : null;
-        if (!list) return false;
-        const sourceId = treeRootId(list);
-        if (!current.isSourceComplete(sourceId)) return false;
-        return !current.tree(sourceId)?.findDocument(id);
-      },
       openContext: () => ({
         warmSources: latest.current.warmSources,
         works: latest.current.workRows,

@@ -1,5 +1,4 @@
 import type { DocumentId, ProjectId } from "@meridian/contracts";
-import { visibleMountedPath } from "@meridian/contracts/address";
 import type { CatalogScope, ProjectContextAuthority } from "@meridian/contracts/protocol";
 import {
   type ProjectContextTreeScheme,
@@ -34,6 +33,7 @@ import {
   loadChatUploadRows,
   loadFolderChains,
   mapAuthoritativeFile,
+  mountAliasFor,
   placedNodesSql,
   sourceAuthority,
   type TreeView,
@@ -96,6 +96,21 @@ export function classifyAuthoritativeIdentity(input: {
   });
 }
 
+function isOtherSpaceRoot(
+  source: typeof treeLists.$inferSelect | null,
+  sourceProjectId: ProjectId | undefined,
+  requestProjectId: string,
+): sourceProjectId is ProjectId {
+  return Boolean(
+    source &&
+      sourceProjectId &&
+      sourceProjectId !== requestProjectId &&
+      source.workId === null &&
+      source.rootThreadId === null &&
+      source.userId === null,
+  );
+}
+
 function classifySourceIdentity(input: {
   row: Omit<AvailabilityRow, "document"> & {
     node: { parentId: string | null; segment?: string; deleted: boolean };
@@ -103,25 +118,19 @@ function classifySourceIdentity(input: {
   requestProjectId: string;
   actorUserId: string;
   foldersById: ReadonlyMap<string, IdentityFolder>;
-  mountsByTargetSpaceId?: ReadonlyMap<string, string>;
+  mounts?: readonly { targetSpaceId: string; alias: string }[];
 }): IdentityClassification {
   const { node, source, sourceProject, work } = input.row;
   const projectId = sourceProject?.id;
   const isActorUserSource = source?.userId === input.actorUserId;
-  const mountAlias =
-    source &&
-    projectId &&
-    projectId !== input.requestProjectId &&
-    source.workId === null &&
-    source.rootThreadId === null &&
-    source.userId === null
-      ? input.mountsByTargetSpaceId?.get(projectId)
-      : undefined;
+  const isMountedSpace =
+    isOtherSpaceRoot(source, projectId, input.requestProjectId) &&
+    Boolean(input.mounts?.some((mount) => mount.targetSpaceId === projectId));
   if (
     projectId !== input.requestProjectId &&
     work?.projectId !== input.requestProjectId &&
     !isActorUserSource &&
-    !mountAlias
+    !isMountedSpace
   )
     return { kind: "not-visible" };
   if (!source) return { kind: "inconsistent" };
@@ -134,9 +143,9 @@ function classifySourceIdentity(input: {
       : "space";
   let scope: CatalogScope;
   let authority: ProjectContextAuthority;
-  if (mountAlias && projectId) {
-    scope = { kind: "project", projectId } as never;
-    authority = { kind: "project", projectId } as never;
+  if (isMountedSpace && projectId) {
+    scope = { kind: "project", projectId };
+    authority = { kind: "project", projectId };
   } else if (hasLineageOwnership && projectId && source.rootThreadId && input.row.ownerThreadRef) {
     scope = { kind: "lineage", projectId, rootThreadId: source.rootThreadId };
     authority = {
@@ -183,9 +192,10 @@ function classifySourceIdentity(input: {
     parentPath.unshift(folder.segment);
     folderId = folder.parentId;
   }
-  if (mountAlias) {
+  if (isMountedSpace && projectId) {
     const fullPath = [...parentPath, ...(node.segment ? [node.segment] : [])].join("/");
-    if (!visibleMountedPath(fullPath)) return { kind: "not-visible" };
+    const mountAlias = mountAliasFor(input.mounts, projectId, fullPath);
+    if (!mountAlias) return { kind: "not-visible" };
     return { kind: "valid", identity: { scope, authority, scheme, parentPath, mountAlias } };
   }
   return { kind: "valid", identity: { scope, authority, scheme, parentPath } };
@@ -414,22 +424,12 @@ async function readPlacedNodes(
           ])
         ).map((folder) => [folder.id, folder]),
       );
-      const needsMountResolution = [...facts.values()].some(
-        (row) =>
-          row.sourceProject?.id &&
-          row.sourceProject.id !== input.projectId &&
-          row.source.workId === null &&
-          row.source.rootThreadId === null &&
-          row.source.userId === null,
+      const needsMountResolution = [...facts.values()].some((row) =>
+        isOtherSpaceRoot(row.source, row.sourceProject?.id, input.projectId),
       );
-      const mountsByTargetSpaceId = new Map<string, string>();
-      if (needsMountResolution) {
-        for (const mount of await contextSpaceMounts(tx, input.projectId, actor.userId)) {
-          if (!mountsByTargetSpaceId.has(mount.targetSpaceId)) {
-            mountsByTargetSpaceId.set(mount.targetSpaceId, mount.alias);
-          }
-        }
-      }
+      const mounts = needsMountResolution
+        ? await contextSpaceMounts(tx, input.projectId, actor.userId)
+        : undefined;
       const live = (row: SourceFacts) =>
         (row.ownerThread?.visibility !== "private" ||
           row.ownerThread.createdByUserId === actor.userId) &&
@@ -442,7 +442,7 @@ async function readPlacedNodes(
           requestProjectId: input.projectId,
           actorUserId: actor.userId,
           foldersById,
-          mountsByTargetSpaceId,
+          mounts,
         });
 
       for (const row of documentRows) {
