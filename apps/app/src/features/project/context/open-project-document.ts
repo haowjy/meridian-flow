@@ -901,22 +901,27 @@ export function ProjectDocumentNavigationProvider({
               .fetchQuery(ownerDraftsQueryOptions(projectId, draftId))
               .catch(() => undefined);
           }
-          if (!data?.items.length) return null;
+          const item = data?.items.find((entry) => entry.documentId === documentId);
+          if (!data || !item) return null;
+          const tree = { findDocument: (id: string) => treesRef.current.find(id)?.file ?? null };
           let mounts = queryClient.getQueryData<ProjectMountsResponse>(
             projectQueryKeys.mounts(projectId),
           );
-          if (!mounts && data.lists.some((scope) => scope.scope === "attached")) {
+          let [file] = projectWorkDraftFiles([item], data.lists, tree, mounts);
+          if (
+            !mounts &&
+            file?.contextLocation &&
+            !file.contextLocation.mountAlias &&
+            data.lists.some((scope) => scope.listId === item.listId && scope.scope === "attached")
+          ) {
             mounts = await queryClient
               .fetchQuery(spaceMountsQueryOptions(projectId))
               .catch(() => undefined);
+            if (mounts) {
+              [file] = projectWorkDraftFiles([item], data.lists, tree, mounts);
+            }
           }
-          const files = projectWorkDraftFiles(
-            data.items,
-            data.lists,
-            { findDocument: (id) => treesRef.current.find(id)?.file ?? null },
-            mounts,
-          );
-          return files.find((file) => file.documentId === documentId) ?? null;
+          return file ?? null;
         },
         clearPageVersion: (documentId) => setDocumentView(accountId, projectId, documentId, null),
         pinDraft: (documentId, pin) => setDocumentView(accountId, projectId, documentId, { pin }),
