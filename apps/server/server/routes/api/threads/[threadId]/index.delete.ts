@@ -42,13 +42,5 @@ export default defineEventHandler(async (event) => {
     },
     () => undefined,
   );
-  await app.projectWakeHub.publish(
-    {
-      type: "project-chats-hint",
-      projectId,
-      removedChatIds: [threadId],
-    },
-    thread?.visibility === "space" ? undefined : user.userId,
-  );
   setResponseStatus(event, 204);
 });

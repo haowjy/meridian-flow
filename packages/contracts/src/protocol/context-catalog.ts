@@ -83,6 +83,7 @@ export type DraftHint = {
   type: "draft-hint";
   projectId: ProjectId;
   draft: DraftId;
+  toReview?: number;
 };
 
 export type ProjectChatHintPatch = {
@@ -92,6 +93,7 @@ export type ProjectChatHintPatch = {
   updatedAt: string;
   chatState: ChatState;
   workId?: string | null;
+  work?: { id: string; title: string } | null;
   kind?: ThreadKind;
   parentThreadId?: string | null;
   spawnStatus?: SpawnStatus | null;
@@ -108,6 +110,8 @@ export type ProjectChatsHint = {
   threadPatch?: ProjectChatHintPatch;
 };
 
+export type ProjectWorksHint = { type: "project-works-hint"; projectId: ProjectId };
+
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
 
 export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: ProjectId };
@@ -117,6 +121,7 @@ export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
+  | ProjectWorksHint
   | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint

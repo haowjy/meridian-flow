@@ -42,7 +42,6 @@ export default defineEventHandler(async (event) => {
       },
     );
     const restored = workAnswer(answer);
-    app.projectWakeHub.publish({ type: "project-chats-hint", projectId: restored.projectId });
     return serializeTransport(restored);
   } catch (error) {
     throwWorkMutationHttpError(error);

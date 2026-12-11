@@ -48,9 +48,5 @@ export default defineEventHandler(async (event) => {
     () => undefined,
   );
   if (result.changed) await app.workContextNotices.materializeIdle(threadId);
-  await app.projectWakeHub.publish(
-    { type: "project-chats-hint", projectId },
-    thread?.visibility === "space" ? undefined : user.userId,
-  );
   return serializeTransport(result);
 });

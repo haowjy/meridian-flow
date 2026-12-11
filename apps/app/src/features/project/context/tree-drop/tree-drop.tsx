@@ -78,9 +78,7 @@ class TreeDropStore {
   private counts = new Map<string, number>();
   private springs = new Map<string, ReturnType<typeof setTimeout>>();
   private gen = 0;
-  private keyListeners = new Map<string, Set<Listener>>();
-  private siblingListeners = new Map<string, Set<Listener>>();
-  private overListeners = new Set<Listener>();
+  private listeners = new Set<Listener>();
 
   constructor(routes: TreeDropRoutes) {
     this.routes = routes;
@@ -90,12 +88,6 @@ class TreeDropStore {
     const timer = this.springs.get(key);
     if (timer) clearTimeout(timer);
     this.springs.delete(key);
-  }
-
-  private notifyMap(map: Map<string, Set<Listener>>, key: string) {
-    const set = map.get(key);
-    if (!set) return;
-    for (const listener of set) listener();
   }
 
   private setOver(next: TreeDropOver | null) {
@@ -111,22 +103,7 @@ class TreeDropStore {
       return;
     }
     this.over = next;
-
-    if (prev?.key !== next?.key) {
-      if (prev) this.notifyMap(this.keyListeners, prev.key);
-      if (next) this.notifyMap(this.keyListeners, next.key);
-    } else if (prev && next && prev.refused !== next.refused) {
-      this.notifyMap(this.keyListeners, next.key);
-    }
-
-    const prevSib = activeSibling(prev);
-    const nextSib = activeSibling(next);
-    if (prevSib?.id !== nextSib?.id || prevSib?.kind !== nextSib?.kind) {
-      if (prevSib) this.notifyMap(this.siblingListeners, prevSib.id);
-      if (nextSib && nextSib.id !== prevSib?.id) this.notifyMap(this.siblingListeners, nextSib.id);
-    }
-
-    for (const listener of this.overListeners) listener();
+    for (const listener of this.listeners) listener();
   }
 
   enter(over: TreeDropOver, reveal: (() => void) | undefined) {
@@ -175,36 +152,10 @@ class TreeDropStore {
     return this.gen;
   }
 
-  subscribeKey(key: string, listener: Listener): () => void {
-    let set = this.keyListeners.get(key);
-    if (!set) {
-      set = new Set();
-      this.keyListeners.set(key, set);
-    }
-    set.add(listener);
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
     return () => {
-      set.delete(listener);
-      if (set.size === 0) this.keyListeners.delete(key);
-    };
-  }
-
-  subscribeSibling(siblingId: string, listener: Listener): () => void {
-    let set = this.siblingListeners.get(siblingId);
-    if (!set) {
-      set = new Set();
-      this.siblingListeners.set(siblingId, set);
-    }
-    set.add(listener);
-    return () => {
-      set.delete(listener);
-      if (set.size === 0) this.siblingListeners.delete(siblingId);
-    };
-  }
-
-  subscribeOver(listener: Listener): () => void {
-    this.overListeners.add(listener);
-    return () => {
-      this.overListeners.delete(listener);
+      this.listeners.delete(listener);
     };
   }
 
@@ -264,7 +215,7 @@ export function TreeDropScope({
 export function useTreeDropOver(): TreeDropOver | null {
   const store = useContext(ScopeContext);
   const subscribe = useCallback(
-    (listener: Listener) => (store ? store.subscribeOver(listener) : () => {}),
+    (listener: Listener) => (store ? store.subscribe(listener) : NOOP_SUBSCRIBE()),
     [store],
   );
   return useSyncExternalStore(
@@ -324,8 +275,8 @@ export function useTreeDropTarget(
 
   const subscribeDropState = useCallback(
     (listener: Listener) =>
-      store && subscribeState ? store.subscribeKey(key, listener) : NOOP_SUBSCRIBE(),
-    [store, subscribeState, key],
+      store && subscribeState ? store.subscribe(listener) : NOOP_SUBSCRIBE(),
+    [store, subscribeState],
   );
   const dropState = useSyncExternalStore<TreeDropState>(
     subscribeDropState,
@@ -334,8 +285,7 @@ export function useTreeDropTarget(
   );
 
   const subscribeEdge = useCallback(
-    (listener: Listener) =>
-      store && siblingId ? store.subscribeSibling(siblingId, listener) : NOOP_SUBSCRIBE(),
+    (listener: Listener) => (store && siblingId ? store.subscribe(listener) : NOOP_SUBSCRIBE()),
     [store, siblingId],
   );
   const edge = useSyncExternalStore(

@@ -1,19 +1,9 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
-import {
-  type ChatState,
-  type ChatStateKind,
-  NEUTRAL_CHAT_STATE,
-  type ProjectChatSummary,
-  type ThreadKind,
-} from "@meridian/contracts/threads";
+import { type ChatState, NEUTRAL_CHAT_STATE, type ThreadKind } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { inArray, type SQL, type SQLWrapper, sql } from "drizzle-orm";
+import { inArray, type SQLWrapper, sql } from "drizzle-orm";
 import { chatDraftId } from "../../../../shared/draft-owner.js";
-import {
-  currentDrizzleDb,
-  type DrizzleDatabase,
-  type DrizzleDb,
-} from "../../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import { deriveChatState } from "../../domain/chat-state.js";
 import type { ChatStateReader } from "../../ports/repositories.js";
 import { threadActionRequiredSql } from "./visible-conversation-sql.js";
@@ -26,12 +16,6 @@ export type ColdAtResolver = (
 ) => string | null;
 
 const noColdAt: ColdAtResolver = () => null;
-
-const ROLLUP_RANK: Record<ChatStateKind, number> = {
-  needs_you: 0,
-  working: 1,
-  your_turn: 2,
-};
 
 const pendingReviewCountSql = sql<number>`COALESCE((
   SELECT COALESCE(d.pending_document_count, 0) + COALESCE(d.pending_folder_count, 0)
@@ -74,89 +58,6 @@ export function chatStatusFactColumns(cols: ChatStatusFactColumnsInput) {
         AND child.spawn_status = 'running'
         AND child.deleted_at IS NULL
     )`,
-  };
-}
-
-type SummaryFactSqlRow = {
-  has_chats: boolean;
-  has_lease: boolean | null;
-  has_open_ask: boolean | null;
-  blocked_reason: string | null;
-  has_queued_work: boolean | null;
-  has_running_subagent: boolean | null;
-};
-
-export async function summarizeMatchingChatState(
-  conn: DrizzleDb,
-  matchingThreadsSql: SQL,
-): Promise<ProjectChatSummary> {
-  const facts = chatStatusFactColumns({
-    id: sql`m.id`,
-    activeLeafTurnId: sql`m.active_leaf_turn_id`,
-    inboxBlockedReason: sql`m.inbox_blocked_reason`,
-  });
-  const rows = Array.from(
-    (await conn.execute<SummaryFactSqlRow>(sql`
-      WITH matching AS (
-        ${matchingThreadsSql}
-      ),
-      facts AS (
-        SELECT
-          ${facts.hasLease} AS has_lease,
-          ${facts.hasOpenAsk} AS has_open_ask,
-          ${facts.blockedReason} AS blocked_reason,
-          ${facts.hasQueuedWork} AS has_queued_work,
-          ${facts.hasRunningSubagent} AS has_running_subagent
-        FROM matching m
-      ),
-      active AS (
-        SELECT * FROM facts
-        WHERE has_lease
-           OR has_open_ask
-           OR blocked_reason IS NOT NULL
-           OR has_queued_work
-           OR has_running_subagent
-      )
-      SELECT
-        EXISTS (SELECT 1 FROM matching) AS has_chats,
-        a.has_lease,
-        a.has_open_ask,
-        a.blocked_reason,
-        a.has_queued_work,
-        a.has_running_subagent
-      FROM (SELECT 1) AS anchor
-      LEFT JOIN active a ON true
-    `)) as unknown as Iterable<SummaryFactSqlRow>,
-  );
-
-  let state: ChatStateKind = "your_turn";
-  for (const row of rows) {
-    if (
-      row.has_lease === null &&
-      row.has_open_ask === null &&
-      row.blocked_reason === null &&
-      row.has_queued_work === null &&
-      row.has_running_subagent === null
-    ) {
-      continue;
-    }
-    const derived = deriveChatState({
-      hasLease: Boolean(row.has_lease),
-      hasOpenAsk: Boolean(row.has_open_ask),
-      blockedReason: row.blocked_reason === "credits_exhausted" ? "credits_exhausted" : null,
-      hasQueuedWork: Boolean(row.has_queued_work),
-      hasRunningSubagent: Boolean(row.has_running_subagent),
-      coldAt: null,
-      toReview: 0,
-    });
-    if (ROLLUP_RANK[derived.state] < ROLLUP_RANK[state]) {
-      state = derived.state;
-    }
-  }
-
-  return {
-    state,
-    hasChats: Boolean(rows[0]?.has_chats),
   };
 }
 

@@ -4,15 +4,14 @@ import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
-import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
+import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { role } from "@/components/ui/roles";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
 import { useNewDocument } from "../context/use-new-document";
@@ -132,13 +131,10 @@ function ChatChoices({
   const [query, setQuery] = useState("");
   const shown = useSideItem().item;
   const { workId, noWorkId } = useWorkScope(projectId);
-  const { scopedFeed, othersFeed, failed, groups, pinnedIds } = useChatGroups(
-    projectId,
-    workId,
-    noWorkId,
-  );
+  const { scopedFeed, othersFeed, groups, pinnedIds } = useChatGroups(projectId, workId, noWorkId);
   const search = query.trim();
-  const searchFeed = useProjectChatFeed(projectId, false, search || null, null, {
+  const searchFeed = useProjectChatFeed(projectId, {
+    search: search || null,
     enabled: Boolean(search),
   });
   const found = search ? searchFeed.items : [];
@@ -156,16 +152,6 @@ function ChatChoices({
       </li>
     );
   };
-  const loading = (
-    <ListLine density="menu" iconSlot status>
-      <Trans>Loading…</Trans>
-    </ListLine>
-  );
-  const state = failed ? (
-    <InlineErrorRow message={<Trans>Couldn't load chats.</Trans>} />
-  ) : scopedFeed.isPending ? (
-    loading
-  ) : undefined;
   return (
     <Picker label={t`Beside`} busy={search ? searchFeed.isFetching : undefined}>
       <PickerSearch
@@ -191,71 +177,45 @@ function ChatChoices({
       />
       <PickerResults bound="fill" stale={Boolean(search) && searchFeed.isPlaceholderData}>
         {search ? (
-          <PickerSection
+          <ChatFeedList
+            feed={searchFeed}
+            density="menu"
+            iconSlot
+            mode="picker-section"
             label={t`Results`}
-            state={
-              searchFeed.isPending ? (
-                loading
-              ) : found.length === 0 ? (
-                <ListLine density="menu" iconSlot>
-                  <Trans>No chats match “{search}”.</Trans>
-                </ListLine>
-              ) : undefined
-            }
+            isEmpty={found.length === 0}
+            empty={<Trans>No chats match “{search}”.</Trans>}
           >
             {found.map(row)}
-            {searchFeed.hasNextPage ? (
-              <ShowMoreRow
-                onMore={() => void searchFeed.fetchNextPage()}
-                busy={searchFeed.isFetchingNextPage || searchFeed.isPlaceholderData}
-              />
-            ) : null}
-          </PickerSection>
+          </ChatFeedList>
         ) : (
           <>
-            <PickerSection state={state}>
+            <ChatFeedList
+              feed={scopedFeed}
+              density="menu"
+              iconSlot
+              mode="picker-section"
+              isEmpty={groups.pinned.length + groups.scoped.length === 0}
+            >
               {groups.pinned.map(row)}
               {groups.scoped.map(row)}
-              {scopedFeed.hasNextPage ? (
-                <ShowMoreRow
-                  onMore={() => void scopedFeed.fetchNextPage()}
-                  busy={scopedFeed.isFetchingNextPage}
-                />
-              ) : null}
-            </PickerSection>
+            </ChatFeedList>
             {groups.othersPinned.length + groups.others.length > 0 ? (
-              <PickerSection label={t`Other chats`}>
+              <ChatFeedList
+                feed={othersFeed}
+                density="menu"
+                iconSlot
+                mode="picker-section"
+                label={t`Other chats`}
+                isEmpty={false}
+              >
                 {groups.othersPinned.map(row)}
                 {groups.others.map(row)}
-                {othersFeed.hasNextPage ? (
-                  <ShowMoreRow
-                    onMore={() => void othersFeed.fetchNextPage()}
-                    busy={othersFeed.isFetchingNextPage}
-                  />
-                ) : null}
-              </PickerSection>
+              </ChatFeedList>
             ) : null}
           </>
         )}
       </PickerResults>
     </Picker>
-  );
-}
-
-function ShowMoreRow({ onMore, busy }: { onMore: () => void; busy: boolean }) {
-  return (
-    <li>
-      <ListRow
-        density="menu"
-        onOpen={() => {
-          if (!busy) onMore();
-        }}
-        title={
-          <span className={role.secondary}>
-            {busy ? <Trans>Loading…</Trans> : <Trans>Show more</Trans>}
-          </span>
-        }
-      />
-    </li>
   );
 }

@@ -41,22 +41,20 @@ export function useReviewReference(mode: ReviewMode | null): ReviewReference | n
   useEffect(() => {
     if (!registry || !projectId || !documentId || !key) return;
     let cancelled = false;
-    let retained = false;
     const owner = `review-reference:${host}:${key}`;
-    void registry.ensureReady().then(() => {
+    const lease = registry.admit(
+      projectId as ProjectId,
+      documentId as DocumentId,
+      draftId as DraftId | undefined,
+    );
+    registry.retain(owner, [lease]);
+    void registry.get(lease).then((session) => {
       if (cancelled) return;
-      const lease = registry.admit(
-        projectId as ProjectId,
-        documentId as DocumentId,
-        draftId as DraftId | undefined,
-      );
-      registry.retain(owner, [lease]);
-      retained = true;
-      setDocs({ key, docs: registry.get(lease).docs });
+      setDocs({ key, docs: session.docs });
     });
     return () => {
       cancelled = true;
-      if (retained) registry.release(owner);
+      registry.release(owner);
     };
   }, [registry, host, projectId, documentId, draftId, key]);
   if (!target) return null;
