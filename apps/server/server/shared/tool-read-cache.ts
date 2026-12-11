@@ -1,8 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { SpaceRole } from "@meridian/contracts/projects";
 
 export interface ToolReadCache {
-  spaceRoles: Map<string, Promise<SpaceRole | null>>;
   listIds: Map<string, Promise<string | null>>;
   treeListSources: Map<string, unknown>;
   folderChains: Map<string, Map<string, readonly unknown[]>>;
@@ -16,7 +14,6 @@ const storage = new AsyncLocalStorage<ToolReadCache>();
 export function runWithToolReadCache<T>(operation: () => Promise<T>): Promise<T> {
   return storage.run(
     {
-      spaceRoles: new Map(),
       listIds: new Map(),
       treeListSources: new Map(),
       folderChains: new Map(),
