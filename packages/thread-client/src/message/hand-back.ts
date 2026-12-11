@@ -5,9 +5,10 @@ import {
   DEFAULT_FILETYPE,
   filetypeForExtension,
 } from "@meridian/contracts/protocol";
+import { parseRequestId } from "@meridian/contracts/request-id";
 import type { HandBackResult } from "@meridian/contracts/threads";
 import type { WorkHandle } from "@meridian/contracts/works";
-import { imageCapable as imageFile } from "./occurrences";
+import { imageCapable as imageFile, referenceNode } from "./occurrences";
 import type {
   BuiltMessageDoc,
   MessageDoc,
@@ -120,17 +121,16 @@ function paragraphsOf(
       });
     } else if (block.type === "reference") {
       if (block.kind === "folder") {
-        inline({
-          type: "composerReference",
-          attrs: {
-            reference: {
-              kind: "folder",
-              folderId: block.folderId,
-              uri: block.uri,
-              label: spelledLabel(block.text),
-            },
-          },
-        });
+        inline(
+          parseRequestId(block.folderId)
+            ? referenceNode({
+                kind: "folder",
+                folderId: block.folderId,
+                uri: block.uri,
+                label: spelledLabel(block.text),
+              })
+            : textOf(block.text),
+        );
         continue;
       }
       const next = blocks[index + 1];
@@ -155,24 +155,19 @@ function chip(
   label: string,
   imageCapable: boolean,
 ): MessageInlineNode | null {
+  if (!parseRequestId(target.documentId)) return null;
   const facts = resolve(target);
   if (!facts) return null;
   const known: ReferenceFacts =
     imageCapable && !imageFile(facts.fileType) ? { ...facts, fileType: "image" } : facts;
-  return {
-    type: "composerReference",
-    attrs: {
-      reference: {
-        kind: "document",
-        documentId: target.documentId,
-        uri: target.uri,
-        ...known,
-        label,
-        imageCapable,
-        upload: null,
-      },
-    },
-  };
+  return referenceNode({
+    kind: "document",
+    documentId: target.documentId,
+    uri: target.uri,
+    label,
+    imageCapable: imageCapable || imageFile(known.fileType),
+    upload: null,
+  });
 }
 
 export function composerDocFromHandedBack(
@@ -191,6 +186,7 @@ function hasContent(node: MessageDoc): boolean {
   if (node.type === "text") return !!node.text;
   if (
     node.type === "composerSkill" ||
+    node.type === "reference" ||
     node.type === "composerReference" ||
     node.type === "hardBreak"
   )

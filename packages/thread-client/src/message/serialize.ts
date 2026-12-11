@@ -1,5 +1,6 @@
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
-import { referenceOccurrence, skillOccurrence } from "./occurrences";
+import { formatMarkdownLink } from "@meridian/markup/links";
+import { messageReferenceFromNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
 import type { MessageDoc, MessageMark, MessageReference, SerializedMessage } from "./types";
 
 function longestBacktickRun(value: string): number {
@@ -18,7 +19,12 @@ function longestBacktickRun(value: string): number {
 
 function hasAuthoredContent(node: MessageDoc): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.length > 0);
-  if (node.type === "composerReference" || node.type === "composerSkill") return true;
+  if (
+    node.type === "reference" ||
+    node.type === "composerReference" ||
+    node.type === "composerSkill"
+  )
+    return true;
   if (node.type === "horizontalRule") return true;
   return (node.content ?? []).some(hasAuthoredContent);
 }
@@ -133,8 +139,18 @@ export function serializeMessageDoc(
       }
       return;
     }
-    if (node.type === "composerReference") {
-      const value = node.attrs?.reference as MessageReference;
+    if (node.type === "reference" || node.type === "composerReference") {
+      const value =
+        node.type === "reference"
+          ? messageReferenceFromNodeAttrs(node.attrs)
+          : (node.attrs?.reference as MessageReference | undefined);
+      if (!value) {
+        const href = typeof node.attrs?.href === "string" ? node.attrs.href : "";
+        const label = typeof node.attrs?.label === "string" ? node.attrs.label : "";
+        if (href) emitText(formatMarkdownLink(label || href, href));
+        else if (label) emitText(label);
+        return;
+      }
       options.onReference?.(value);
       const occurrence = referenceOccurrence(value);
       blocks.push(occurrence);

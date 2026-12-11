@@ -14,6 +14,9 @@ export {
 } from "./message/hand-back";
 export {
   imageCapable,
+  messageReferenceFromNodeAttrs,
+  referenceNode,
+  referenceNodeAttrs,
   referenceOccurrence,
   referenceSpelling,
   skillOccurrence,
@@ -26,6 +29,7 @@ export type {
   MessageInlineNode,
   MessageParagraphNode,
   MessageReference,
+  MessageReferenceAttrs,
   MessageReferenceNode,
   MessageSkill,
   MessageSkillNode,

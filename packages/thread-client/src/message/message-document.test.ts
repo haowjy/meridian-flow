@@ -1,24 +1,19 @@
 import { resolveDocumentHref } from "@meridian/contracts";
 import { describe, expect, it } from "vitest";
+import { referenceNode } from "./occurrences";
 import { serializeMessageDoc } from "./serialize";
 
 describe("serializeMessageDoc reference occurrences", () => {
-  const reference = (uri: string, label: string, displayText?: string) => ({
-    type: "composerReference",
-    attrs: {
-      reference: {
-        kind: "document",
-        documentId: "01900000-0000-7000-8000-000000000001",
-        uri,
-        fileType: "markdown",
-        authority: { kind: "project", projectId: "01900000-0000-7000-8000-000000000002" },
-        label,
-        ...(displayText === undefined ? {} : { displayText }),
-        imageCapable: false,
-        upload: null,
-      },
-    },
-  });
+  const reference = (uri: string, label: string, displayText?: string) =>
+    referenceNode({
+      kind: "document",
+      documentId: "01900000-0000-7000-8000-000000000001",
+      uri,
+      label,
+      ...(displayText === undefined ? {} : { displayText }),
+      imageCapable: false,
+      upload: null,
+    });
 
   it("spells a reference as a standard link to its canonical URI, which the model reads", () => {
     const envelope = serializeMessageDoc({
@@ -99,10 +94,7 @@ describe("non-editor CLI-shaped message documents", () => {
           content: [
             { type: "composerSkill", attrs: skill },
             { type: "text", text: "Compare this" },
-            {
-              type: "composerReference",
-              attrs: { reference: { kind: "document", documentId, ...reference } },
-            },
+            referenceNode({ kind: "document", documentId, ...reference }),
           ],
         },
       ],
@@ -145,12 +137,9 @@ describe("non-editor CLI-shaped message documents", () => {
             { type: "composerSkill", attrs: skill },
             { type: "composerSkill", attrs: skill },
             { type: "text", text: "Compare\n" },
-            { type: "composerReference", attrs: { reference } },
-            {
-              type: "composerReference",
-              attrs: { reference: { ...reference, displayText: "again" } },
-            },
-            { type: "composerReference", attrs: { reference: folder } },
+            referenceNode(reference),
+            referenceNode({ ...reference, displayText: "again" }),
+            referenceNode(folder),
           ],
         },
       ],
@@ -196,6 +185,7 @@ it("visits every reference once while uploads win admission in either order", ()
     uri: "kb/notes.md",
     label: "notes",
     imageCapable: false,
+    upload: null,
   };
   const uploaded = { ...reference, upload: { intakeId: "intake-1" } };
   for (const occurrences of [
@@ -209,10 +199,7 @@ it("visits every reference once while uploads win admission in either order", ()
         content: [
           {
             type: "paragraph",
-            content: occurrences.map((value) => ({
-              type: "composerReference",
-              attrs: { reference: value },
-            })),
+            content: occurrences.map((value) => referenceNode(value)),
           },
         ],
       },

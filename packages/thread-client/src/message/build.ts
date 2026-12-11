@@ -1,3 +1,4 @@
+import { referenceNode } from "./occurrences";
 import type { BuiltMessageDoc, MessageInlineNode, MessageReference, MessageSkill } from "./types";
 
 export function buildMessageDoc(input: {
@@ -13,7 +14,6 @@ export function buildMessageDoc(input: {
     if (index) content.push({ type: "hardBreak" });
     if (line) content.push({ type: "text", text: line });
   });
-  for (const reference of input.references ?? [])
-    content.push({ type: "composerReference", attrs: { reference } });
+  for (const reference of input.references ?? []) content.push(referenceNode(reference));
   return { type: "doc", content: [{ type: "paragraph", content }] };
 }

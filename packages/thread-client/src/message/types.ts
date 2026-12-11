@@ -55,13 +55,22 @@ export type MessageDoc = {
   content?: readonly MessageDoc[];
 };
 
+export type MessageReferenceAttrs = {
+  href: string;
+  ref: string | null;
+  title: string | null;
+  label: string;
+  imageCapable?: boolean;
+  uploadIntakeId?: string | null;
+};
+
 export type MessageSkillNode = {
   type: "composerSkill";
   attrs: MessageSkill;
 };
 export type MessageReferenceNode = {
-  type: "composerReference";
-  attrs: { reference: MessageReference };
+  type: "reference";
+  attrs: MessageReferenceAttrs;
 };
 export type MessageTextNode = { type: "text"; text: string };
 export type MessageHardBreakNode = { type: "hardBreak" };
