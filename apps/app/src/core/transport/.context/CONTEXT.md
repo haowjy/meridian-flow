@@ -29,12 +29,13 @@ an ack cannot prove saved. Each Join resets saved evidence; a missing frame or
 omitted doc key proves nothing. Sign-out and teardown waits must wake on a saved
 frame even when no further text arrives.
 
-Saved frames, room versions (`LORO_VERSION_CRDT`), and save-failure notices (`LORO_SAVE_FAILED_CRDT`)
-travel through the update frame path and fragment like ordinary batches. Reassemble before dispatch
-and dispatch by CRDT tag, or the copy will try to import a control frame as document data. Leave
-`JoinRequest.version` and `JoinResponseOk.version` empty so large documents never hit `loro-protocol`'s
-256 KiB single-message cap. A save-failure notice marks the session failing until the next saved frame
-or reconnect clears it.
+Flow's control frames (room versions and saved versions) travel under one unused CRDT tag
+(`LORO_CONTROL_CRDT`) with a 1-byte kind prefix through the update frame path and fragment like
+ordinary batches. Reassemble before dispatch and dispatch by CRDT tag, or the copy will try to
+import a control frame as document data. Leave `JoinRequest.version` and `JoinResponseOk.version`
+empty so large documents never hit `loro-protocol`'s 256 KiB single-message cap. `DocumentSession`
+marks a save overdue when edits authored in this tab were acknowledged more than
+`ROOM_SAVE_MAX_WAIT_MS` plus a margin ago and are still not covered by a saved frame.
 
 ## Acknowledgement
 

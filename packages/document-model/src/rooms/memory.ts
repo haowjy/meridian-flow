@@ -217,9 +217,6 @@ export function createMemoryDocumentRooms(shape: ShapeSchema): MemoryDocumentRoo
       set.add(listener);
       return () => set.delete(listener);
     },
-    subscribeSaveFailed() {
-      return () => {};
-    },
     async flush(room) {
       const loaded = loadedRooms.get(loroRoomName(room));
       if (loaded) flush(loaded);

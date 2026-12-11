@@ -8,9 +8,20 @@
 
 import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { hasBlockId, newBlockId } from "@meridian/prosemirror-schema";
-import { Fragment, type Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
+import { Fragment, type Node as ProseMirrorNode } from "@tiptap/pm/model";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
-import { AddMarkStep, RemoveMarkStep, ReplaceStep } from "@tiptap/pm/transform";
+import {
+  AddMarkStep,
+  type Mappable,
+  RemoveMarkStep,
+  ReplaceStep,
+  Step,
+  StepMap,
+  StepResult,
+} from "@tiptap/pm/transform";
+
+// Above this count, one `SetBlockIdsStep` avoids pushing thousands of doc copies into `transaction.docs`.
+const BATCH_REWRITE_THRESHOLD = 8;
 
 function blocksOf(doc: ProseMirrorNode): Array<{ node: ProseMirrorNode; pos: number }> {
   const out: Array<{ node: ProseMirrorNode; pos: number }> = [];
@@ -80,45 +91,111 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
   }
 
   const claimed = new Set<string>();
+  const rewrites = new Map<number, string>();
+  let minPos = Number.POSITIVE_INFINITY;
+  let maxPos = -1;
   for (const { node, pos } of newBlocks) {
     const id = node.attrs.id as string | null;
     const owner = id != null && (owners.get(id) === pos || (!owners.has(id) && !claimed.has(id)));
     if (owner) claimed.add(id as string);
-    else transaction.setNodeAttribute(pos, "id", newBlockId());
-  }
-}
-
-function mapFragmentIds(fragment: Fragment, claim: (id: unknown) => unknown): Fragment {
-  const children: ProseMirrorNode[] = [];
-  let changed = false;
-  fragment.forEach((child) => {
-    const content = child.isTextblock ? child.content : mapFragmentIds(child.content, claim);
-    const id = hasBlockId(child) ? claim(child.attrs.id) : child.attrs.id;
-    if (content !== child.content || id !== child.attrs.id) {
-      changed = true;
-      const attrs = hasBlockId(child) ? { ...child.attrs, id } : child.attrs;
-      children.push(child.type.create(attrs, content, child.marks));
-    } else {
-      children.push(child);
+    else {
+      rewrites.set(pos, newBlockId());
+      if (pos < minPos) minPos = pos;
+      if (pos > maxPos) maxPos = pos;
     }
-  });
-  return changed ? Fragment.fromArray(children) : fragment;
+  }
+  if (rewrites.size === 0) return;
+  if (rewrites.size <= BATCH_REWRITE_THRESHOLD) {
+    for (const [pos, id] of rewrites) transaction.setNodeAttribute(pos, "id", id);
+    return;
+  }
+  // A ReplaceStep would collapse positions inside the span in `transaction.mapping`; a Step with
+  // `StepMap.empty` rewrites all ids in one O(N) pass without shifting any position or selection.
+  transaction.step(new SetBlockIdsStep(rewrites, minPos, maxPos));
 }
 
-/**
- * Assigns fresh block ids to pasted blocks before ProseMirror builds the paste transaction,
- * avoiding one AttrStep (and a full doc copy in `transaction.docs`) per pasted block.
- */
-export function assignPastedBlockIds(slice: Slice, doc: ProseMirrorNode): Slice {
-  const taken = new Set<string>();
-  for (const { node } of blocksOf(doc)) {
-    const id = node.attrs.id as string | null;
-    if (id != null) taken.add(id);
+class SetBlockIdsStep extends Step {
+  constructor(
+    private readonly rewrites: ReadonlyMap<number, string>,
+    private readonly minPos: number,
+    private readonly maxPos: number,
+  ) {
+    super();
   }
-  const content = mapFragmentIds(slice.content, (raw) => {
-    const id = typeof raw === "string" && !taken.has(raw) ? raw : newBlockId();
-    taken.add(id);
-    return id;
-  });
-  return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
+
+  apply(doc: ProseMirrorNode): StepResult {
+    const children: ProseMirrorNode[] = [];
+    let offset = 0;
+    let changed = false;
+    for (let i = 0; i < doc.childCount; i += 1) {
+      const child = doc.child(i);
+      const end = offset + child.nodeSize;
+      if (end > this.minPos && offset <= this.maxPos) {
+        const next = rewriteIds(child, offset, this.rewrites);
+        if (next !== child) changed = true;
+        children.push(next);
+      } else {
+        children.push(child);
+      }
+      offset = end;
+    }
+    if (!changed) return StepResult.ok(doc);
+    return StepResult.ok(doc.copy(Fragment.fromArray(children)));
+  }
+
+  getMap(): StepMap {
+    return StepMap.empty;
+  }
+
+  invert(doc: ProseMirrorNode): Step {
+    const previous = new Map<number, string | null>();
+    for (const pos of this.rewrites.keys()) {
+      const id = doc.nodeAt(pos)?.attrs.id;
+      previous.set(pos, typeof id === "string" ? id : null);
+    }
+    return new SetBlockIdsStep(previous as ReadonlyMap<number, string>, this.minPos, this.maxPos);
+  }
+
+  map(mapping: Mappable): Step | null {
+    const mapped = new Map<number, string>();
+    let minPos = Number.POSITIVE_INFINITY;
+    let maxPos = -1;
+    for (const [pos, id] of this.rewrites) {
+      const result = mapping.mapResult(pos, 1);
+      if (result.deleted) continue;
+      mapped.set(result.pos, id);
+      if (result.pos < minPos) minPos = result.pos;
+      if (result.pos > maxPos) maxPos = result.pos;
+    }
+    return mapped.size > 0 ? new SetBlockIdsStep(mapped, minPos, maxPos) : null;
+  }
+
+  toJSON(): Record<string, unknown> {
+    return { stepType: "setBlockIds", from: this.minPos, to: this.maxPos + 1 };
+  }
+}
+
+function rewriteIds(
+  node: ProseMirrorNode,
+  pos: number,
+  rewrites: ReadonlyMap<number, string>,
+): ProseMirrorNode {
+  const nextId = rewrites.get(pos);
+  let content = node.content;
+  if (!node.isTextblock && node.childCount > 0) {
+    const children: ProseMirrorNode[] = [];
+    let childPos = pos + 1;
+    let changed = false;
+    for (let i = 0; i < node.childCount; i += 1) {
+      const child = node.child(i);
+      const nextChild = rewriteIds(child, childPos, rewrites);
+      if (nextChild !== child) changed = true;
+      children.push(nextChild);
+      childPos += child.nodeSize;
+    }
+    if (changed) content = Fragment.fromArray(children);
+  }
+  if (nextId === undefined && content === node.content) return node;
+  const attrs = nextId !== undefined ? { ...node.attrs, id: nextId } : node.attrs;
+  return node.type.create(attrs, content, node.marks);
 }

@@ -2,6 +2,7 @@ import { documentSnapshots, type StoredFrontiers } from "@meridian/database/sche
 import { type DocVersion, docVersion } from "@meridian/document-model";
 import { sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
+import { chunks } from "./chunks.js";
 import type { DrizzleDb } from "./drizzle-transaction.js";
 
 type SnapshotRow<Key extends string> = { roomKey: string; docKey: Key; doc: LoroDoc };
@@ -17,8 +18,7 @@ export async function writeSnapshots<Key extends string>(
 ): Promise<{ bytes: number; stored: Map<Key, DocVersion> }> {
   const stored = new Map<Key, DocVersion>();
   let bytes = 0;
-  for (let at = 0; at < rows.length; at += SNAPSHOT_WRITE_BATCH) {
-    const chunk = rows.slice(at, at + SNAPSHOT_WRITE_BATCH);
+  for (const chunk of chunks(rows, SNAPSHOT_WRITE_BATCH)) {
     const values = chunk.map(({ roomKey, docKey, doc }) => {
       stored.set(docKey, docVersion(doc));
       const snapshot = doc.export({ mode: "snapshot" });

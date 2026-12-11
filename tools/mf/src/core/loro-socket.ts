@@ -2,11 +2,13 @@ import {
   API_AUTH_ME_PATH,
   authIdentitySchema,
   createFrameReader,
+  decodeLoroControl,
   decodeLoroJoinExtra,
   docUpdateFrames,
+  encodeLoroControl,
   encodeLoroJoinAuth,
   freshBatchId,
-  LORO_VERSION_CRDT,
+  LORO_CONTROL_CRDT,
   LORO_WS_PATH,
   type LoroJoinExtra,
 } from "@meridian/contracts/protocol";
@@ -111,7 +113,12 @@ export class LoroSocket {
           version: new Uint8Array(),
         }),
       );
-      for (const frame of docUpdateFrames(roomId, input.version, freshBatchId(), LORO_VERSION_CRDT))
+      for (const frame of docUpdateFrames(
+        roomId,
+        encodeLoroControl("version", input.version),
+        freshBatchId(),
+        LORO_CONTROL_CRDT,
+      ))
         this.ws.send(frame);
     });
   }
@@ -165,17 +172,21 @@ export class LoroSocket {
       case MessageType.DocUpdate: {
         const room = this.rooms.get(message.roomId);
         if (!room) return;
-        if (message.crdt === LORO_VERSION_CRDT) {
-          const pending = room.pendingJoin;
-          const [version] = message.updates;
-          if (!pending || !version) return;
-          room.pendingJoin = undefined;
-          room.answer?.resolve({
-            permission: pending.permission,
-            version,
-            extra: pending.extra,
-          });
-          room.answer = undefined;
+        if (message.crdt === LORO_CONTROL_CRDT) {
+          for (const update of message.updates) {
+            const control = decodeLoroControl(update);
+            if (control?.kind === "version") {
+              const pending = room.pendingJoin;
+              if (!pending) continue;
+              room.pendingJoin = undefined;
+              room.answer?.resolve({
+                permission: pending.permission,
+                version: control.payload,
+                extra: pending.extra,
+              });
+              room.answer = undefined;
+            }
+          }
           return;
         }
         if (message.crdt !== CrdtType.Loro) return;

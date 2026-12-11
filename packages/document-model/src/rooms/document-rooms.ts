@@ -15,7 +15,6 @@ export interface RoomSync {
   update: Uint8Array | null;
   // Every doc's saved version, encoded: a doc it doesn't name has nothing saved.
   saved: Uint8Array;
-  saveFailed?: boolean;
 }
 
 export interface DocumentRooms<Tx> {
@@ -43,8 +42,6 @@ export interface DocumentRooms<Tx> {
   subscribe(room: DocumentRoom, listener: (batch: RoomBatch) => void): () => void;
 
   subscribeSaved(room: DocumentRoom, listener: (saved: Uint8Array) => void): () => void;
-
-  subscribeSaveFailed(room: DocumentRoom, listener: () => void): () => void;
 
   flush(room: DocumentRoom): Promise<void>;
 

@@ -1,12 +1,12 @@
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
+  decodeLoroControl,
   decodeLoroJoinExtra,
+  encodeLoroControl,
   encodeLoroJoinAuth,
+  LORO_CONTROL_CRDT,
   LORO_JOIN_ERROR,
   LORO_ROOM_ERROR,
-  LORO_SAVE_FAILED_CRDT,
-  LORO_SAVED_CRDT,
-  LORO_VERSION_CRDT,
   LORO_WS_PATH,
   type LoroRoom,
   loroRoomErrorOf,
@@ -101,7 +101,6 @@ export type LoroRoomTransport = {
   subscribeAccess(listener: (access: RoomAccess, readOnlyWhy?: ClosedOwnerWhy) => void): () => void;
   subscribeServerAcknowledgement(listener: (acknowledged: boolean) => void): () => void;
   subscribeSaved(listener: () => void): () => void;
-  subscribeSaveFailed(listener: (failed: boolean) => void): () => void;
   destroy(): void;
 };
 
@@ -146,14 +145,12 @@ export function createLoroRoomTransport({
   const accessListeners = new Set<(access: RoomAccess, readOnlyWhy?: ClosedOwnerWhy) => void>();
   const ackListeners = new Set<(acknowledged: boolean) => void>();
   const savedListeners = new Set<() => void>();
-  const saveFailedListeners = new Set<(failed: boolean) => void>();
   let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
   let access: RoomAccess | null = null;
   let readOnlyWhy: ClosedOwnerWhy | undefined;
   let socket: WebSocket | null = null;
   let joined = false;
   let pendingJoin: { permission: "read" | "write"; readOnlyWhy?: ClosedOwnerWhy } | null = null;
-  let saveFailed = false;
   let destroyed = false;
   let attempt = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -184,11 +181,6 @@ export function createLoroRoomTransport({
   const saved = new Map<DocKey, DocVersion>();
   const emitSaved = () => {
     for (const listener of savedListeners) listener();
-  };
-  const emitSaveFailed = (failed: boolean) => {
-    if (saveFailed === failed) return;
-    saveFailed = failed;
-    for (const listener of saveFailedListeners) listener(failed);
   };
   const fragments = new Map<string, { count: number; parts: Uint8Array[] }>();
   let resolveSynced!: () => void;
@@ -280,7 +272,6 @@ export function createLoroRoomTransport({
     const version = decodeRoomVersion(bytes);
     mergeVersion(saved, version);
     mergeVersion(server, version);
-    emitSaveFailed(false);
     settleSentWaiters();
     emitSaved();
   };
@@ -296,7 +287,6 @@ export function createLoroRoomTransport({
     mergeVersion(server, joinVersion);
     // Nothing counts as saved on this connection until the server's saved frame says so.
     saved.clear();
-    emitSaveFailed(false);
     if (permission === "write") emitAccess("edit");
     else emitAccess("read", why);
     if (presence) {
@@ -318,10 +308,15 @@ export function createLoroRoomTransport({
     emitSaved();
   };
 
+  const receiveControl = (bytes: Uint8Array) => {
+    const control = decodeLoroControl(bytes);
+    if (!control) return;
+    if (control.kind === "version") receiveJoinVersion(control.payload);
+    else if (control.kind === "saved") receiveSaved(control.payload);
+  };
+
   const receive = (crdt: CrdtType, bytes: Uint8Array) => {
-    if (crdt === LORO_VERSION_CRDT) receiveJoinVersion(bytes);
-    else if (crdt === LORO_SAVED_CRDT) receiveSaved(bytes);
-    else if (crdt === LORO_SAVE_FAILED_CRDT) emitSaveFailed(true);
+    if (crdt === LORO_CONTROL_CRDT) receiveControl(bytes);
     else receiveBatch(bytes);
   };
 
@@ -448,7 +443,7 @@ export function createLoroRoomTransport({
         }),
         version: new Uint8Array(),
       });
-      sendBatch(LORO_VERSION_CRDT, encodeRoomVersion(copy.version()));
+      sendBatch(LORO_CONTROL_CRDT, encodeLoroControl("version", encodeRoomVersion(copy.version())));
     };
     ws.onmessage = (event) => {
       if (socket !== ws) return;
@@ -481,7 +476,6 @@ export function createLoroRoomTransport({
     socket = null;
     joined = false;
     pendingJoin = null;
-    emitSaveFailed(false);
     unacked.clear();
     fragments.clear();
     if (destroyed || ended()) return;
@@ -503,7 +497,6 @@ export function createLoroRoomTransport({
     socket = null;
     joined = false;
     pendingJoin = null;
-    emitSaveFailed(false);
     ws?.close(1000, "room-ended");
   };
 
@@ -563,11 +556,6 @@ export function createLoroRoomTransport({
     subscribeSaved(listener) {
       savedListeners.add(listener);
       return () => savedListeners.delete(listener);
-    },
-    subscribeSaveFailed(listener) {
-      saveFailedListeners.add(listener);
-      listener(saveFailed);
-      return () => saveFailedListeners.delete(listener);
     },
     destroy() {
       if (destroyed) return;

@@ -1,6 +1,11 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
-import { LORO_JOIN_ERROR, LORO_ROOM_ERROR, loroRoomName } from "@meridian/contracts/protocol";
+import {
+  LORO_JOIN_ERROR,
+  LORO_ROOM_ERROR,
+  loroRoomName,
+  ROOM_SAVE_MAX_WAIT_MS,
+} from "@meridian/contracts/protocol";
 import {
   batchEnd,
   type DocChange,
@@ -55,6 +60,7 @@ export type { SchemaFence } from "./schema-fence";
 
 const LOCAL_PERSISTENCE_TRANSPORT_TIMEOUT_MS = 1_000;
 const TAB_QUIET_MS = 4_000;
+const SAVE_OVERDUE_MS = ROOM_SAVE_MAX_WAIT_MS + 2_000;
 
 export type DocumentSessionStatus =
   | "detached"
@@ -131,6 +137,9 @@ export class DocumentSession {
   private transportSynced = false;
   // A batch the server sent counts too: a session let go before it is saved leaves it beyond the mark.
   private readonly unsaved = new Map<DocKey, DocVersion>();
+  // Only edits authored in this tab: used to detect when acknowledged local edits go unsaved past the server's window.
+  private readonly localUnsaved = new Map<DocKey, DocVersion>();
+  private saveOverdueTimer: ReturnType<typeof setTimeout> | undefined;
   private tabQuietTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly onUndeliveredTabWrites: () => void;
   private readonly onCopyRefused: (() => Promise<void>) | undefined;
@@ -267,7 +276,9 @@ export class DocumentSession {
   }
 
   private publishBatch(batch: Uint8Array): void {
-    mergeVersion(this.unsaved, batchEnd(batch));
+    const end = batchEnd(batch);
+    mergeVersion(this.unsaved, end);
+    mergeVersion(this.localUnsaved, end);
     this.copy.append(batch);
     this.contentChanged();
     if (this.inert) return;
@@ -446,12 +457,8 @@ export class DocumentSession {
         this.recomputeStatus();
       }),
       provider.subscribeSaved(() => {
-        this.noteSaved();
-        this.recomputeStatus();
-      }),
-      provider.subscribeSaveFailed((failed) => {
-        this.saveFailed = failed;
-        this.recomputeStatus();
+        const advancedLocal = this.noteSaved();
+        this.recomputeStatus(advancedLocal);
       }),
     );
     void this.watchTransportSync(provider);
@@ -469,13 +476,75 @@ export class DocumentSession {
     await remove();
   }
 
-  private noteSaved(): void {
+  private noteSaved(): boolean {
     const provider = this.transportProvider;
-    if (!provider || this.docs.isFreed) return;
+    if (!provider || this.docs.isFreed) return false;
     const known = provider.savedVersion();
-    if (versionCovers(this.saved, known)) return;
+    let advancedLocal = false;
+    for (const [key, version] of this.localUnsaved) {
+      const incoming = known.get(key);
+      if (!incoming) continue;
+      const prev = this.saved.get(key);
+      for (const peer of version.keys()) {
+        if ((incoming.get(peer) ?? 0) > (prev?.get(peer) ?? 0)) {
+          advancedLocal = true;
+          break;
+        }
+      }
+      if (advancedLocal) break;
+    }
+    if (versionCovers(this.saved, known)) return advancedLocal;
     mergeVersion(this.saved, known);
     this.copy.markSaved(this.saved);
+    return advancedLocal;
+  }
+
+  private pruneLocalUnsaved(): void {
+    const saved = this.transportProvider?.savedVersion() ?? this.saved;
+    for (const [key, version] of this.localUnsaved) {
+      if (docCovers(saved.get(key), version)) this.localUnsaved.delete(key);
+    }
+  }
+
+  private hasAcknowledgedLocalUnsaved(status: DocumentSessionStatus): boolean {
+    if (this.access === "read" || status !== "synced" || !this.transportProvider) return false;
+    const server = this.transportProvider.serverVersion();
+    const saved = this.transportProvider.savedVersion();
+    for (const [key, local] of this.localUnsaved) {
+      const serverDoc = server.get(key);
+      if (!serverDoc) continue;
+      const savedDoc = saved.get(key);
+      for (const peer of local.keys()) {
+        if ((serverDoc.get(peer) ?? 0) > (savedDoc?.get(peer) ?? 0)) return true;
+      }
+    }
+    return false;
+  }
+
+  private clearSaveOverdue(): void {
+    clearTimeout(this.saveOverdueTimer);
+    this.saveOverdueTimer = undefined;
+    this.saveFailed = false;
+  }
+
+  private updateSaveOverdue(status: DocumentSessionStatus, savedAdvancedLocal: boolean): void {
+    this.pruneLocalUnsaved();
+    if (!this.hasAcknowledgedLocalUnsaved(status)) {
+      this.clearSaveOverdue();
+      return;
+    }
+    if (savedAdvancedLocal) this.clearSaveOverdue();
+    if (!this.saveFailed && !this.saveOverdueTimer) {
+      this.saveOverdueTimer = setTimeout(() => {
+        this.saveOverdueTimer = undefined;
+        if (this.destroyed) return;
+        this.pruneLocalUnsaved();
+        if (this.hasAcknowledgedLocalUnsaved(this.deriveStatus())) {
+          this.saveFailed = true;
+          this.recomputeStatus();
+        }
+      }, SAVE_OVERDUE_MS);
+    }
   }
 
   private computeUndeliverable(): boolean {
@@ -511,7 +580,7 @@ export class DocumentSession {
     this.transportSynced = false;
     this.status = "detached";
     this.serverHasLocalChanges = false;
-    this.saveFailed = false;
+    this.clearSaveOverdue();
     previous.destroy();
     this.emit();
   }
@@ -751,7 +820,7 @@ export class DocumentSession {
     this.resolveLifecycleCompleted();
     this.status = "destroyed";
     this.serverHasLocalChanges = false;
-    this.saveFailed = false;
+    this.clearSaveOverdue();
     this.emit();
     if (typeof window !== "undefined") {
       window.removeEventListener("pagehide", this.onPageHide);
@@ -775,9 +844,10 @@ export class DocumentSession {
     return this.destroyPromise;
   }
 
-  private recomputeStatus(): void {
+  private recomputeStatus(savedAdvancedLocal = false): void {
     if (this.destroyed) return;
     const next = this.deriveStatus();
+    this.updateSaveOverdue(next, savedAdvancedLocal);
     const acknowledged =
       next === "synced" &&
       (this.access === "read" ? !this.holdsUndeliverable : this.transportAcknowledged);

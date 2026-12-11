@@ -69,18 +69,39 @@ export const PEER_ID_LIMIT = 1n << 64n;
 
 export const ROOM_SAVE_MAX_WAIT_MS = 10_000;
 
-/** loro-protocol has no message for "saved": a saved frame borrows the tag of a CRDT Flow never uses. */
-export const LORO_SAVED_CRDT = CrdtType.Flock;
-
 /**
- * loro-protocol caps JoinRequest and JoinResponseOk at MAX_MESSAGE_SIZE (256 KiB) without
- * fragmentation. Room versions grow with block count, so both sides exchange them through
- * `docUpdateFrames` under this unused CRDT tag and leave Join's inline `version` empty.
+ * loro-protocol has no room-control messages and caps Join at MAX_MESSAGE_SIZE without
+ * fragmentation. Flow's control payloads (join versions and saved versions) travel through
+ * `docUpdateFrames` under this unused CRDT tag with a 1-byte kind prefix.
  */
-export const LORO_VERSION_CRDT = CrdtType.LoroEphemeralStorePersisted;
+export const LORO_CONTROL_CRDT = CrdtType.Flock;
 
-/** Server notice that persisting the room's snapshots failed; cleared by the next `LORO_SAVED_CRDT`. */
-export const LORO_SAVE_FAILED_CRDT = CrdtType.Elo;
+export type LoroControlMessage =
+  | { kind: "version"; payload: Uint8Array }
+  | { kind: "saved"; payload: Uint8Array };
+
+const CONTROL_KIND = {
+  version: 1,
+  saved: 2,
+} as const;
+
+export function encodeLoroControl(
+  kind: LoroControlMessage["kind"],
+  payload: Uint8Array,
+): Uint8Array {
+  const out = new Uint8Array(1 + payload.byteLength);
+  out[0] = CONTROL_KIND[kind];
+  out.set(payload, 1);
+  return out;
+}
+
+export function decodeLoroControl(bytes: Uint8Array): LoroControlMessage | null {
+  if (bytes.byteLength === 0) return null;
+  const payload = bytes.subarray(1);
+  if (bytes[0] === CONTROL_KIND.version) return { kind: "version", payload };
+  if (bytes[0] === CONTROL_KIND.saved) return { kind: "saved", payload };
+  return null;
+}
 
 export interface LoroJoinAuth {
   schema: string;
