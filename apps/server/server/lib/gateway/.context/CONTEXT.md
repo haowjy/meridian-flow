@@ -50,8 +50,13 @@ and newly added fields never leak into events, journal, snapshots or JSONL.
 
 Charge the writer schedule and record the serving host's estimated cost separately.
 Tier each calculation by its own schedule; compaction uses its own policy rather than
-a price breakpoint. Keep writer rates stable on route moves. A missing usage frame on
-Stop is a cost to Flow, not the writer; DeepInfra sends usage at stream completion.
+a price breakpoint. Keep writer rates stable on route moves. DeepInfra enables `continuous_usage_stats` so stopped or stalled streams settle real provider
+usage once a chunk arrives. When a stopped call after dispatch or a mid-stream failure with
+partial output lacks provider usage, Flow estimates request input plus streamed output tokens
+(or output tokens only when Anthropic already reported exact input/cache counts on
+`message_start`), charges that estimate, and marks the row `price_source = 'estimated'`.
+Pre-response errors and stalls with no partial output produce no `GenerateResult` and remain
+uncharged (`0`).
 Host changes start cold because prefix cache prediction compares provider as well as
 model. Cache retention is chosen by thread kind so the cached prefix doesn't vary on
 each request. The provider can keep a default cache even when Flow asks for none.

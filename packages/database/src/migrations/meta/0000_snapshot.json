@@ -813,7 +813,7 @@
       "checkConstraints": {
         "model_responses_price_source_valid": {
           "name": "model_responses_price_source_valid",
-          "value": "\"model_responses\".\"price_source\" IN ('computed', 'unknown')"
+          "value": "\"model_responses\".\"price_source\" IN ('computed', 'estimated', 'unknown')"
         },
         "model_responses_predicted_cache_state_valid": {
           "name": "model_responses_predicted_cache_state_valid",
@@ -4904,7 +4904,7 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": 4001000
+          "default": 4002000
         },
         "content_seq": {
           "name": "content_seq",

@@ -60,6 +60,7 @@ export interface RegisteredProvider {
   apiKeyEnv: string;
   baseUrl?: string;
   imageLinks?: true;
+  continuousUsageStats?: true;
   offerings: readonly RegisteredOffering[];
 }
 
@@ -369,6 +370,7 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
       apiKeyEnv: row.apiKeyEnv,
       ...(row.baseUrl === undefined ? {} : { baseUrl: row.baseUrl }),
       ...(row.imageLinks ? { imageLinks: true as const } : {}),
+      ...(row.continuousUsageStats ? { continuousUsageStats: true as const } : {}),
       offerings: offerings.filter((offering) => offering.providerCost.host === row.id),
     }),
   ).filter((provider) => provider.offerings.length > 0);
@@ -481,6 +483,7 @@ export function toProviderConfig(entry: RegisteredProvider): ProviderConfig {
     adapter: entry.adapter,
     baseUrl: entry.baseUrl,
     ...(entry.imageLinks ? { imageLinks: true as const } : {}),
+    ...(entry.continuousUsageStats ? { continuousUsageStats: true as const } : {}),
     models: entry.offerings.map((offering) => toModelInfo(entry, offering)),
   };
 }

@@ -1,6 +1,7 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { Usage } from "@meridian/contracts/runtime";
 import {
+  estimateOutputTokens,
   estimateRequestTokens,
   type Gateway,
   type GenerateRequest,
@@ -15,6 +16,7 @@ import {
   estimateModelMillicredits,
   type ModelTokenRateSource,
   type PriceSchedule,
+  type UsageMeteringStatus,
 } from "./costing/pricing.js";
 
 export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
@@ -62,14 +64,13 @@ export function createModelCall(deps: ModelCallDeps) {
       return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
-    const inputTokens =
-      Math.min(
-        estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
-        model.contextWindow,
-      ) + 1024;
+    const estimatedInputTokens = Math.min(
+      estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
+      model.contextWindow,
+    );
     const estimate = estimateModelMillicredits(
       writer,
-      inputTokens,
+      estimatedInputTokens + 1024,
       model.maxOutputTokens,
       deps.margin,
     );
@@ -101,30 +102,60 @@ export function createModelCall(deps: ModelCallDeps) {
       }
     } finally {
       try {
-        if (result) ({ provider, model: modelId } = result);
-        if (result && !result.meteringStatus) usage = result.usage;
-        cost = computeModelCost({
-          provider,
-          model: modelId,
-          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-          meteringStatus: usage ? undefined : "missing_usage",
-          rateSource: deps.rateSource,
-          margin: deps.margin,
-        });
+        let meteringStatus: UsageMeteringStatus | undefined;
+        if (result) {
+          ({ provider, model: modelId } = result);
+          const { content } = result;
+          const streamedOutputTokens = () => estimateOutputTokens(content, model.tokenizer);
+          if (result.meteringStatus === "missing_usage") {
+            usage = { inputTokens: estimatedInputTokens, outputTokens: streamedOutputTokens() };
+            meteringStatus = "estimated";
+          } else if (result.outputUsageIncomplete) {
+            usage = {
+              ...result.usage,
+              outputTokens: Math.max(result.usage.outputTokens, streamedOutputTokens()),
+            };
+            meteringStatus = "estimated_output";
+          } else {
+            usage = result.usage;
+          }
+          result = { ...result, usage };
+        }
+        if (usage) {
+          cost = computeModelCost({
+            provider,
+            model: modelId,
+            usage,
+            meteringStatus,
+            rateSource: deps.rateSource,
+            margin: deps.margin,
+          });
+        }
       } finally {
         await settle(cost?.millicredits ?? "0");
       }
     }
-    return {
-      kind: "dispatched",
-      responseId: input.responseId,
-      result,
-      error,
-      provider,
-      model: modelId,
-      usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-      cost,
-    } as const;
+    return result && cost
+      ? ({
+          kind: "dispatched",
+          responseId: input.responseId,
+          result,
+          error,
+          provider,
+          model: modelId,
+          usage: result.usage,
+          cost,
+        } as const)
+      : ({
+          kind: "dispatched",
+          responseId: input.responseId,
+          result: undefined,
+          error,
+          provider,
+          model: modelId,
+          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
+          cost,
+        } as const);
   };
 }
 

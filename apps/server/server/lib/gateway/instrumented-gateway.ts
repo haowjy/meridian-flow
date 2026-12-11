@@ -138,7 +138,7 @@ function streamClosePayload(input: {
 
 type StreamTerminal =
   | { type: "end"; at: number; result: GenerateResult }
-  | { type: "error"; at: number; errorCode?: string; cause?: unknown };
+  | { type: "error"; at: number; errorCode?: string; cause?: unknown; result?: GenerateResult };
 
 function elapsedMs(startedAt: number, endedAt: number): number {
   return Math.max(0, Math.round(endedAt - startedAt));
@@ -184,7 +184,7 @@ function createStreamObservation(input: {
         gatewayObservationDurationMs: elapsedMs(input.startedAt, terminalAt),
         chunkCount,
         chunkCounts,
-        result: terminal?.type === "end" ? terminal.result : undefined,
+        result: terminal?.result,
         outcome,
         errorCode,
       }),
@@ -219,7 +219,15 @@ function createStreamObservation(input: {
           const endedAt = performance.now();
           terminal = { type: "end", result: event.result, at: endedAt };
         } else if (terminal === undefined && event.type === "error") {
-          terminal = { type: "error", errorCode: event.code, at: performance.now() };
+          if (event.result) {
+            route = { provider: event.result.provider, model: event.result.model };
+          }
+          terminal = {
+            type: "error",
+            errorCode: event.code,
+            at: performance.now(),
+            ...(event.result ? { result: event.result } : {}),
+          };
         }
 
         if (input.verboseChunks) {
