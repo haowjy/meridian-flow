@@ -172,6 +172,8 @@ function CardView({
 }) {
   const inline = typeof card.anchor !== "string" && !("turn" in card.anchor);
   const dismiss = card.action === "dismiss" ? dismissOf(card, handlers) : undefined;
+  const stackedRecovery = card.action === "byo_recovery";
+  const byoDetail = card.copy === "byo-limit-reached" && card.text ? card.text : null;
   return (
     <FailureCard
       tone="error"
@@ -181,19 +183,29 @@ function CardView({
       note={
         card.copy === "updates-disconnected" ? (
           <p>{t`Reload to see the latest replies.`}</p>
-        ) : card.copy === "byo-limit-reached" && card.text ? (
-          <p>{card.text}</p>
         ) : undefined
       }
     >
-      <p
-        className={inline ? undefined : "min-w-0 flex-1"}
-        data-chat-card={card.copy}
-        data-failure-id={card.key}
-      >
-        {chatCardText(card)}
-      </p>
-      <CardAction card={card} handlers={handlers} recovery={recovery} />
+      {stackedRecovery ? (
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p data-chat-card={card.copy} data-failure-id={card.key}>
+            {chatCardText(card)}
+          </p>
+          {byoDetail ? <p className="text-xs text-muted-foreground">{byoDetail}</p> : null}
+          <CardAction card={card} handlers={handlers} recovery={recovery} />
+        </div>
+      ) : (
+        <>
+          <p
+            className={inline ? undefined : "min-w-0 flex-1"}
+            data-chat-card={card.copy}
+            data-failure-id={card.key}
+          >
+            {chatCardText(card)}
+          </p>
+          <CardAction card={card} handlers={handlers} recovery={recovery} />
+        </>
+      )}
     </FailureCard>
   );
 }
@@ -237,7 +249,7 @@ function CardAction({
       const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
       const showRetry = card.copy === "byo-auth-failed" || card.copy === "byo-limit-reached";
       return (
-        <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {showOpenAiAccounts ? button(t`Open AI accounts`, handlers.byo.openAiAccounts) : null}
           {handlers.byo.canSwitchToFlowCredits
             ? button(
