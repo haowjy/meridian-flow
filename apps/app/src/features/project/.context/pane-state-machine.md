@@ -113,7 +113,7 @@ flowchart TD
 |---|---|
 | Pick in the left sidebar | `openMain(X)` (`to: "main"`, `clearPageVersion: true`; skips the note popout) |
 | Pick a `.context/` note inside main, side, chat, or References | `openPopout(X)` on desktop (unless `background` or review); survives Write/Chat switches |
-| "Open in editor" inside the note popout | replays the note's open request with `to: "editor"` (`openMain(X)` in Write, `openSide(X)` in Chat) and closes X in the popout once committed |
+| "Open in editor" inside the note popout | opens X's currently displayed version and address (`useDocumentPaint`) with `to: "editor"` (`openMain(X)` in Write, `openSide(X)` in Chat) and closes X in the popout once committed |
 | Pick a non-note document inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
 | Pick in the side's picker | `openSide(X)`; it lists only the other kind |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |

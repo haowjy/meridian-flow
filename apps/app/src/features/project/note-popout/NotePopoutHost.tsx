@@ -22,12 +22,12 @@ import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
 import { DocumentHost } from "../context/DocumentHost";
 import {
-  type OpenInEditorRequest,
   useDescribeProjectDocument,
   useOpenInEditor,
   useRegisterNotePopout,
 } from "../context/open-project-document";
 import { TabChipFrame, TabCloseButton } from "../shell/MainTabStrip";
+import { useDocumentPaint } from "../views";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -209,6 +209,7 @@ export function NotePopoutHost({
     resolvedDirect ?? (described?.documentId === activeId ? described.document : null);
   const activeFailed =
     !resolvedDirect && described?.documentId === activeId && described.done && !described.document;
+  const paint = useDocumentPaint(projectId, activeDocument);
 
   const resolveNoteTitle = useCallback(
     (documentId: string, fallback?: string) => {
@@ -250,28 +251,31 @@ export function NotePopoutHost({
   const handleOpenInEditor = useCallback(() => {
     if (!popout || !activeId) return;
     const id = activeId;
-    const base: OpenInEditorRequest = activeNote?.openRequest ?? {
-      documentId: id,
-      ...(activeDocument && activeDocument.kind !== "new" && activeDocument.mountAlias
+    const draftId = paint.draft?.draftId;
+    const mount =
+      activeDocument && activeDocument.kind !== "new" && activeDocument.mountAlias
         ? {
-            mount: {
-              alias: activeDocument.mountAlias,
-              path: activeDocument.path,
-              title: activeDocument.name,
-            },
+            alias: activeDocument.mountAlias,
+            path: activeDocument.path,
+            title: activeDocument.name,
           }
-        : {}),
-    };
+        : undefined;
+    const workId =
+      activeDocument && activeDocument.kind !== "new" && activeDocument.scheme === "scratch"
+        ? activeDocument.workId
+        : undefined;
+    const title = activeDocument?.name ?? activeNote?.title;
     void openInEditor({
-      ...base,
+      documentId: id,
       to: "editor",
-      signal: undefined,
-      replace: undefined,
-      background: undefined,
+      ...(draftId ? { draftId } : {}),
+      ...(mount ? { mount } : {}),
+      ...(workId ? { workId } : {}),
+      ...(title ? { title } : {}),
     }).then((outcome) => {
       if (outcome.kind === "committed") popout.closeNote(id);
     });
-  }, [activeDocument, activeId, activeNote, openInEditor, popout]);
+  }, [activeDocument, activeId, activeNote?.title, openInEditor, paint.draft?.draftId, popout]);
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {

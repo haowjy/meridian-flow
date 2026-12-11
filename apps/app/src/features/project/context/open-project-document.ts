@@ -92,7 +92,6 @@ export type NotePopoutOpenRequest = {
   title?: string;
   from?: string;
   document?: OpenDocument;
-  openRequest?: OpenInEditorRequest;
 };
 
 export type DocumentPlacementPort = (
@@ -259,6 +258,39 @@ export class ProjectDocumentNavigationAdapter {
       if (mount) {
         const path = mount.path.replace(/^\/+/, "");
         if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
+        const drafted = draftId ? await this.dependencies.findDraftFile(draftId, documentId) : null;
+        if (!isCurrent()) return { kind: "cancelled" };
+        if (
+          draftId &&
+          drafted?.contextLocation &&
+          !isReservedCommentPath(drafted.contextLocation.path)
+        ) {
+          return await this.openDraftItem({
+            projectId,
+            documentId,
+            draft: {
+              draftId,
+              itemKey: drafted.item.itemKey,
+              contextLocation: {
+                ...drafted.contextLocation,
+                mountAlias: drafted.contextLocation.mountAlias ?? mount.alias,
+              },
+              documentName: drafted.documentName ?? undefined,
+              draftOnly: drafted.draftOnly,
+            },
+            workId,
+            focus,
+            replace,
+            background,
+            opener,
+            title: title ?? mount.title,
+            fromDocumentId,
+            mayPopout,
+            mayPlaceSide,
+            isCurrent,
+            canCommit,
+          });
+        }
         const file = treeFileFromMountedLink({
           documentId,
           mountAlias: mount.alias,
@@ -279,11 +311,6 @@ export class ProjectDocumentNavigationAdapter {
             kind: "document",
             documentId,
             mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
-          },
-          popoutRequest: {
-            documentId,
-            mount,
-            ...((title ?? file.name) ? { title: title ?? file.name } : {}),
           },
           isCurrent,
           commitMain: () =>
@@ -422,11 +449,6 @@ export class ProjectDocumentNavigationAdapter {
           ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
           ...(liveMount ? { mount: liveMount } : {}),
         },
-        popoutRequest: {
-          documentId,
-          ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
-          ...((title ?? identity.file.name) ? { title: title ?? identity.file.name } : {}),
-        },
         isCurrent,
         commitMain: () =>
           this.commitFile({
@@ -462,7 +484,6 @@ export class ProjectDocumentNavigationAdapter {
     pin?: DraftPin;
     placement: { kind: "document"; documentId: string; workId?: string; mount?: ShownMount };
     placementDraft?: DraftPin & { review?: ReviewTarget; changeId?: string };
-    popoutRequest: OpenInEditorRequest;
     isCurrent: () => boolean;
     commitMain: () => Promise<OpenDocumentOutcome>;
   }): Promise<OpenDocumentOutcome> {
@@ -477,7 +498,6 @@ export class ProjectDocumentNavigationAdapter {
           title: input.title,
           from: input.fromDocumentId,
           document: input.tab,
-          openRequest: input.popoutRequest,
         });
         return { kind: "committed", documentId: input.documentId };
       }
@@ -556,12 +576,6 @@ export class ProjectDocumentNavigationAdapter {
         ...(draft.review
           ? { review: draft.review, ...(draft.changeId ? { changeId: draft.changeId } : {}) }
           : {}),
-      },
-      popoutRequest: {
-        documentId,
-        draft,
-        ...(workId ? { workId } : {}),
-        ...((title ?? draft.documentName) ? { title: title ?? draft.documentName } : {}),
       },
       isCurrent,
       commitMain: () =>
