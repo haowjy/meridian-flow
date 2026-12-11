@@ -65,14 +65,22 @@ and a finished reply both return `retry`, so the next step compacts or closes th
 boundary. The run's `RuntimeEventSink` publishes the lease phase and ignores the other events,
 because Flow settles turns through delivery; a harness runner will report through the same sink.
 
-Every turn has a `runner_kind`, writer turns included; the column defaults to `'loop'` and nothing
-writes another value yet. A harness turn will also hold the `external_session_ref` it can resume
-from; the finalizer writes the ref only when the turn ends `complete` or `awaiting_answer`.
-Swap preview asks `resolveRunnerStart` whether the candidate runner resumes or must have history
-projected into it, passing `turns.hasSessionBeyond`: a later turn in the lineage (a fork, or a
-branch an edit forgot) that went on in the same session makes resuming it replay turns not on this
-branch. The app never sends a candidate `runnerKind` to the preview, so until a second runner
-exists the preview always assumes the loop and never reports a runner change.
+Every turn has a `runner_kind`, writer turns included; the column defaults to `'loop'`.
+`resolveTurnRunner` picks `'claude'` for non-subagent assistant turns on Claude models when a
+`SandboxHost` is configured and the writer is paid (or under non-production `FLOW_CLAUDE_HARNESS_FORCE=1`).
+`executeClaudeHarness` drives `createClaudeHarnessRunner` over Flow's `SandboxHost` and calls the same
+stateless persistence primitives as `executeLoop` (`publishLeasePhase`, `createDeltaJournal`,
+`persistModelResponse`, `persistToolResult`, `delivery.close`). Flow MCP executes tools and returns
+`_meta["meridian.flow/toolResult"]` while writing zero `turn_blocks`; the Claude sink owns all blocks
+and events, buffers `tool.end` until `response.completed` persists `tool_use`, and reconciles errored
+`documentCommand` tool ends without `_meta` against `commands.resolveCommand`.
+
+A harness turn holds the `external_session_ref` it can resume from (via `--resume --fork-session`,
+leaving prior sessions immutable on cancel); the finalizer writes the ref only when the turn ends
+`complete` or `awaiting_answer`. Compaction always runs on `'loop'` and hands off its `'claude'`
+successor turn through the single dispatch loop in `run-start.ts`. Swap preview calls
+`resolveTurnRunner` and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) to detect runner
+switches and report `history_converted`.
 
 `loop/` imports no `node:*` module and uses no `Buffer`, so it can move into a Durable Object;
 a Biome override in `biome.json` holds that. Two operations still cross actors and need a design before that

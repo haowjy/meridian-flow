@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { numberedView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
@@ -10,11 +11,15 @@ import type {
   UpdateImportResponse,
 } from "@meridian/contracts/agents";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
+import {
+  createUnisolatedLocalBackend,
+  localSandboxPath,
+} from "@meridian-flow/runtime/sandbox/local";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
@@ -144,6 +149,7 @@ import {
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
+import type { ModelTokenRate } from "../domains/runtime/costing/pricing.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
@@ -175,6 +181,7 @@ import {
   createPrefixCacheStateService,
   createReportPublisher,
   createRunStarter,
+  createSandboxHost,
   createSpawnToolRegistrations,
   createSubagentActivityRefresher,
   createToolExecutor,
@@ -194,6 +201,7 @@ import {
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
+  type SandboxHost,
   sweepWakes,
   type ThreadControls,
   type ToolExecutor,
@@ -205,6 +213,7 @@ import {
   type WorkContextReader,
 } from "../domains/runtime/index.js";
 import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
+import type { ResolveClaudeModelEndpoint } from "../domains/runtime/loop/runner-selection.js";
 import { modelInfo, threadModelId } from "../domains/runtime/loop/turn-context-assembly.js";
 import { createWakeIfRunnable } from "../domains/runtime/loop/wake-if-runnable.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
@@ -417,6 +426,44 @@ export async function createProductionApp(input: {
 }> {
   const environment = input.environment ?? process.env;
   const eventSink = input.eventSink;
+  const isProductionEnv =
+    environment.NODE_ENV === "production" || environment.APP_ENV === "production";
+  const useLocalSandbox = environment.FLOW_SANDBOX_BACKEND === "local";
+  const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || tmpdir();
+  const sandboxHost: SandboxHost | undefined = useLocalSandbox
+    ? createSandboxHost({
+        backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
+        resolveExecPath: (sandbox, sandboxPath) =>
+          localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
+      })
+    : undefined;
+  const devForceRunner =
+    !isProductionEnv && environment.FLOW_CLAUDE_HARNESS_FORCE === "1"
+      ? ("claude" as const)
+      : undefined;
+  const mcpInternalBaseUrl = (
+    environment.FLOW_MCP_INTERNAL_URL || `http://127.0.0.1:${environment.PORT || "3000"}`
+  ).replace(/\/+$/, "");
+  const resolveClaudeModelEndpoint: ResolveClaudeModelEndpoint | undefined = useLocalSandbox
+    ? () => {
+        const apiKey = environment.FLOW_DEEPSEEK_API_KEY;
+        if (!apiKey) {
+          throw new Error("FLOW_DEEPSEEK_API_KEY is required for local Claude harness runs");
+        }
+        return {
+          wireModel: "deepseek-chat",
+          wire: "anthropic",
+          canonicalProvider: "deepseek",
+          canonicalModel: "deepseek-chat",
+          bare: true,
+          env: {
+            ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
+            ANTHROPIC_API_KEY: apiKey,
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+          },
+        };
+      }
+    : undefined;
   const debugPaths = resolveDebugPathsEnabled({
     rawNodeEnv: environment.NODE_ENV,
     rawAppEnv: environment.APP_ENV,
@@ -629,6 +676,9 @@ export async function createProductionApp(input: {
     treeLists,
     removals: documentRemovals,
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
+    onDraftRemoved: (draftId) => {
+      void sandboxHost?.reclaimDestination(`draft:${draftId}`);
+    },
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({
@@ -805,7 +855,17 @@ export async function createProductionApp(input: {
     uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
-  const rateSource = registryTokenRateSource();
+  const localClaudeOverrideRates: readonly ModelTokenRate[] = useLocalSandbox
+    ? [
+        {
+          provider: "deepseek",
+          model: "deepseek-chat",
+          writer: { input: 0.3, output: 1.2, cache_read: 0.006 },
+          writerSource: "local DeepSeek Anthropic endpoint (model-data.json)",
+        },
+      ]
+    : [];
+  const rateSource = registryTokenRateSource(localClaudeOverrideRates);
   const modelCall = createModelCall({
     gateway,
     credits: billingUsage,
@@ -1073,6 +1133,13 @@ export async function createProductionApp(input: {
     },
     tree: treeLists,
     works: workProjectionMutation,
+    onPurged: async ({ workId, draftIds }) => {
+      if (!sandboxHost) return;
+      await Promise.all([
+        sandboxHost.reclaimDestination(`work:${workId}:live`),
+        ...draftIds.map((draftId) => sandboxHost.reclaimDestination(`draft:${draftId}`)),
+      ]);
+    },
   });
   const orphanRepair = createOrphanReportRepair({
     toolRegistry,
@@ -1258,8 +1325,24 @@ export async function createProductionApp(input: {
     compactionPolicyFor,
     runnerSelection: {
       defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
-      sandboxHostConfigured: false,
+      sandboxHostConfigured: sandboxHost !== undefined,
+      ...(devForceRunner ? { devForceRunner } : {}),
     },
+    ...(sandboxHost && resolveClaudeModelEndpoint
+      ? {
+          claudeHarness: {
+            sandboxHost,
+            resolveModelEndpoint: resolveClaudeModelEndpoint,
+            mintMcpToken: (scope, ttlMs) => flowMcp.tokens.mint(scope, ttlMs),
+            mcpUrlFor: (projectId: ProjectId) =>
+              `${mcpInternalBaseUrl}/api/projects/${projectId}/mcp`,
+            commands: commandResolver,
+            rateSource,
+            margin: BILLING_MARGIN,
+            ...(environment.FLOW_CLAUDE_BINARY ? { binary: environment.FLOW_CLAUDE_BINARY } : {}),
+          },
+        }
+      : {}),
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1373,8 +1456,10 @@ export async function createProductionApp(input: {
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
           defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
-          sandboxHostConfigured: false,
+          sandboxHostConfigured: sandboxHost !== undefined,
           isPaidUser: (userId) => billingUsage.isPaidUser(userId),
+          ...(devForceRunner ? { devForceRunner } : {}),
+          ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
         },
         thread,
         candidate,
@@ -1424,7 +1509,6 @@ export async function createProductionApp(input: {
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
-        () => flowMcp.close(),
       ]);
       const producersSettled = producersClosed.catch(() => {});
       await settleCleanups([
@@ -1450,6 +1534,7 @@ export async function createProductionApp(input: {
           } finally {
             agentPresence.dispose();
             presence.dispose();
+            await settleCleanups([() => sandboxHost?.close(), () => flowMcp.close()]);
           }
         },
       ]);
