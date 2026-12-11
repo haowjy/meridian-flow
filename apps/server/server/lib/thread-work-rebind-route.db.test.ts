@@ -11,6 +11,7 @@ import {
 import { processDetachedWork } from "../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../test-support/journal-writer.js";
 import { waitForPostgresLock } from "../test-support/lock-interleave.js";
+import { NO_PROJECT_HINTS } from "../test-support/project-hints.js";
 import { createTestWorkProjectionMutation } from "../test-support/work-projection.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -48,6 +49,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const threads = createDrizzleRepositoriesForTest(db);
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),

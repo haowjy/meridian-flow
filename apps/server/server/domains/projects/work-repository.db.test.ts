@@ -66,6 +66,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const fileAccessChanges = createLocalFileAccessChanges();
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges,
       projectionMutation,

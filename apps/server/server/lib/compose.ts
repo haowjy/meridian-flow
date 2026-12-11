@@ -342,6 +342,8 @@ export type AppServices = {
   projectContextAvailability: ProjectContextAvailabilityPort;
   documentAddresses: DocumentAddressResolver;
   projectWakeHub: ProjectWakeHub;
+  /** Sends a live chat's current list row to the clients that can see it. */
+  publishChatRow(threadId: ThreadId): Promise<void>;
   documentLinks: DocumentLinkResolver;
   linkScopes: DocumentLinkScopes;
   projects: ProjectBootstrapRepository;
@@ -878,6 +880,7 @@ export async function createProductionApp(input: {
     projectionMutation: workProjectionMutation,
     fileAccessChanges,
     lineageScratch,
+    hints: projectHints,
     arrivals: linkAheadRegistry,
   });
   const creditLedger = createDrizzleCreditLedger(db);
@@ -971,6 +974,43 @@ export async function createProductionApp(input: {
       "contended claim release wake",
     );
   });
+  const publishChatRow = async (threadId: ThreadId): Promise<void> => {
+    const [thread, chatStates] = await Promise.all([
+      threadRepos.threads.findById(threadId),
+      threadRepos.chatStates.readMany([threadId]),
+    ]);
+    if (!thread) return;
+    const workId =
+      thread.kind === "subagent" && thread.parentThreadId
+        ? ((await threadRepos.threadWorks.findPrimary(thread.parentThreadId))?.workId ?? null)
+        : (thread.workId ?? null);
+    const chatState = chatStates.get(threadId) ?? {
+      state: "your_turn" as const,
+      reason: null,
+      coldAt: null,
+      toReview: 0,
+    };
+    await projectWakeHub.publish(
+      {
+        type: "project-chats-hint",
+        projectId: thread.projectId,
+        threadPatch: {
+          threadId: thread.id,
+          title: thread.title,
+          lastActivityAt: thread.lastActivityAt,
+          updatedAt: thread.updatedAt,
+          chatState,
+          workId,
+          kind: thread.kind,
+          parentThreadId: thread.parentThreadId,
+          spawnStatus: thread.spawnStatus,
+          visibility: thread.visibility,
+          userId: thread.userId,
+        },
+      },
+      thread.visibility === "space" ? undefined : thread.userId,
+    );
+  };
   const threadEventHub = createThreadEventHub({
     journalReader,
     journalWriter,
@@ -979,53 +1019,15 @@ export async function createProductionApp(input: {
     onLifecycleCommitted: (threadId) => {
       if (!projectWakeHub.hasSubscribers()) return;
       backgroundTasks.track(
-        Promise.all([
-          threadRepos.threads.findById(threadId),
-          threadRepos.chatStates.readMany([threadId]),
-        ])
-          .then(async ([thread, chatStates]) => {
-            if (!thread) return;
-            const workId =
-              thread.kind === "subagent" && thread.parentThreadId
-                ? ((await threadRepos.threadWorks.findPrimary(thread.parentThreadId))?.workId ??
-                  null)
-                : (thread.workId ?? null);
-            const chatState = chatStates.get(threadId) ?? {
-              state: "your_turn" as const,
-              reason: null,
-              coldAt: null,
-              toReview: 0,
-            };
-            return projectWakeHub.publish(
-              {
-                type: "project-chats-hint",
-                projectId: thread.projectId,
-                threadPatch: {
-                  threadId: thread.id,
-                  title: thread.title,
-                  lastActivityAt: thread.lastActivityAt,
-                  updatedAt: thread.updatedAt,
-                  chatState,
-                  workId,
-                  kind: thread.kind,
-                  parentThreadId: thread.parentThreadId,
-                  spawnStatus: thread.spawnStatus,
-                  visibility: thread.visibility,
-                  userId: thread.userId,
-                },
-              },
-              thread.visibility === "space" ? undefined : thread.userId,
-            );
-          })
-          .catch((error) =>
-            emitEvent(eventSink, {
-              level: "warn",
-              source: "threads.event_hub",
-              name: "project_chats_hint.failed",
-              correlation: { threadId },
-              payload: unknownToEventPayload(error),
-            }),
-          ),
+        publishChatRow(threadId).catch((error) =>
+          emitEvent(eventSink, {
+            level: "warn",
+            source: "threads.event_hub",
+            name: "project_chats_hint.failed",
+            correlation: { threadId },
+            payload: unknownToEventPayload(error),
+          }),
+        ),
         "project chats hint",
       );
     },
@@ -1161,8 +1163,6 @@ export async function createProductionApp(input: {
     agentCatalog,
     publishProjectChatsHint: (projectId: ProjectId) =>
       projectWakeHub.publish({ type: "project-chats-hint", projectId }),
-    publishProjectWorksHint: (projectId: ProjectId) =>
-      projectWakeHub.publish({ type: "project-works-hint", projectId }),
   };
   const asks = createAskService({
     repos: threadRepos,
@@ -1551,6 +1551,7 @@ export async function createProductionApp(input: {
       availability: projectContextAvailability,
     }),
     projectWakeHub,
+    publishChatRow,
     documentLinks,
     linkScopes,
     projects,

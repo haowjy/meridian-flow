@@ -1,4 +1,5 @@
 import type { Database } from "@meridian/database";
+import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../context/index.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
@@ -32,6 +33,7 @@ export function createProjectWorkRepositoriesForTest(db: Database) {
     projectionMutation: createTestWorkProjectionMutation(db),
     fileAccessChanges,
     lineageScratch: createDrizzleLineageScratchLifecycle(db),
+    hints: NO_PROJECT_HINTS,
   });
   return {
     works,

@@ -76,7 +76,6 @@ async function settleMutation(
   if ("work" in result) return { ...modelWork(result.work), closed: "deleted" };
 
   const { before, after, changed } = result;
-  if (changed) await deps.publishProjectWorksHint?.(after.projectId);
   return {
     output: modelWork(after),
     metadata: {
@@ -253,7 +252,6 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
         goal: command.goal,
       },
     );
-    await deps.publishProjectWorksHint?.(thread.projectId);
     return {
       output: modelWork(work),
       metadata: {
@@ -299,10 +297,6 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       work.id,
       work.projectId,
     );
-    if (transition.changed) {
-      await deps.publishProjectWorksHint?.(work.projectId);
-      await deps.publishProjectChatsHint?.(work.projectId);
-    }
     const before = transition.before ?? work;
     return {
       output: modelWork(transition.after ?? before),

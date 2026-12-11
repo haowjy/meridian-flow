@@ -1,5 +1,6 @@
 import type { CommandId, ProjectId } from "@meridian/contracts";
 import { renameThreadRequestSchema, serializeTransport } from "@meridian/contracts/protocol";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import { requireThreadOwner } from "../../../../domains/threads/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
@@ -49,35 +50,7 @@ export default defineEventHandler(async (event) => {
     },
     () => undefined,
   );
-  if (!thread.deletedAt) {
-    const chatStates = await app.threadRepos.chatStates.readMany([thread.id]);
-    const chatState = chatStates.get(thread.id) ?? {
-      state: "your_turn" as const,
-      reason: null,
-      coldAt: null,
-      toReview: 0,
-    };
-    await app.projectWakeHub.publish(
-      {
-        type: "project-chats-hint",
-        projectId: thread.projectId,
-        threadPatch: {
-          threadId: result.threadId,
-          title: result.title,
-          lastActivityAt: thread.lastActivityAt,
-          updatedAt: result.updatedAt,
-          chatState,
-          workId: thread.workId ?? null,
-          kind: thread.kind,
-          parentThreadId: thread.parentThreadId,
-          spawnStatus: thread.spawnStatus,
-          visibility: thread.visibility,
-          userId: thread.userId,
-        },
-      },
-      thread.visibility === "space" ? undefined : thread.userId,
-    );
-  }
+  if (!thread.deletedAt) await app.publishChatRow(thread.id as ThreadId);
   const { status: _status, ...renamed } = result;
   return serializeTransport(renamed);
 });

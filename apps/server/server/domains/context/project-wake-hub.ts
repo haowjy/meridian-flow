@@ -1,3 +1,4 @@
+import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, threads } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -81,5 +82,7 @@ export function createProjectHints(wake: ProjectWakePort): ProjectHintPort {
     publishDraftHints: publishLossy,
     publishChatUploadsHint: (projectId, privateTo) =>
       publishLossy([{ type: "chat-uploads-hint", projectId }], privateTo),
+    publishProjectWorksHint: (projectId) =>
+      publishLossy([{ type: "project-works-hint", projectId: projectId as ProjectId }]),
   };
 }

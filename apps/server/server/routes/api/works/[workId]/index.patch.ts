@@ -41,7 +41,5 @@ export default defineEventHandler(async (event) => {
       status: body.status as string | null | undefined,
     },
   );
-  const updated = workAnswer(answer);
-  await app.projectWakeHub.publish({ type: "project-works-hint", projectId: updated.projectId });
-  return serializeTransport(updated);
+  return serializeTransport(workAnswer(answer));
 });

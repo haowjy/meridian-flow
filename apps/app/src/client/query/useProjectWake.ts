@@ -174,6 +174,8 @@ export function useProjectWake(projectId: string): void {
         }
       } else if (hint.type === "project-works-hint") {
         refreshWorks();
+        // Chat rows embed their Work's title, and deleting or restoring a Work moves its chats.
+        refreshChats();
       } else if (hint.type === "draft-hint") {
         refreshDrafts(hint.draft);
       } else if (hint.type === "chat-uploads-hint") {
