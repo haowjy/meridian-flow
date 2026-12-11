@@ -85,7 +85,7 @@ export function useMessageEdit(input: {
     if (turn?.role !== "compaction") return;
     captureStashIfIdle();
     const instructions = readCompactionFacts(turn).instructions;
-    const commandText = instructions ? `/compact ${instructions}` : "/compact";
+    const commandText = instructions ? `/compact ${instructions}` : "/compact ";
     const doc = plainComposerDoc(commandText);
     const end = composerDocEnd(doc);
     draft.replaceDraft({

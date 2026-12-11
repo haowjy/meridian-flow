@@ -33,6 +33,7 @@ import {
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
+import { getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
@@ -189,6 +190,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   } = props;
   const onComposerMutateRef = useRef(onComposerMutate);
   onComposerMutateRef.current = onComposerMutate;
+  const onCancelEditRef = useRef(onCancelEdit);
+  onCancelEditRef.current = onCancelEdit;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const regionRef = useRef<HTMLDivElement>(null);
   const appliedChange = useRef(props.externalChange?.seq);
@@ -444,6 +447,18 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onDrop: attachFiles,
   });
 
+  useEffect(() => {
+    if (!editing || !editor || editor.isDestroyed) return;
+    const chrome = getEditorChrome(editor);
+    if (!chrome) return;
+    const layer = chrome.openLayer({
+      id: "composer-edit",
+      ownerId: "composer",
+      close: () => onCancelEditRef.current?.(),
+    });
+    return () => layer.release();
+  }, [editing, editor]);
+
   const showStop = !editing && !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDownCapture = (event: React.KeyboardEvent) => {
@@ -457,13 +472,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (event.key === "Escape" && showStop && !stopInProgress) {
       event.preventDefault();
       onStop?.();
-    }
-  };
-  const keyDownBubble = (event: React.KeyboardEvent) => {
-    if (event.defaultPrevented) return;
-    if (event.key === "Escape" && editing) {
-      event.preventDefault();
-      onCancelEdit?.();
     }
   };
   const failureCard = submitFailure ? (
@@ -521,7 +529,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               }
               className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
               onKeyDownCapture={keyDownCapture}
-              onKeyDown={keyDownBubble}
             />
           </div>
           {editor ? <AtReferenceMenu editor={editor} /> : null}

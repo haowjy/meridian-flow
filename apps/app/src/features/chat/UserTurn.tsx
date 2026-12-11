@@ -182,18 +182,6 @@ function UserTurnComponent({
           className="mt-[var(--chat-space-inline)] flex min-h-6 items-center justify-end gap-[var(--chat-space-inline)]"
           data-user-turn-actions
         >
-          {editing ? (
-            <Chip kind="label" data-editing-indicator="">
-              {t`Editing`}
-            </Chip>
-          ) : null}
-          {branchControls && onSwitchBranch ? (
-            <VersionSwitcher
-              controls={branchControls}
-              switching={switchingBranch}
-              onSwitch={onSwitchBranch}
-            />
-          ) : null}
           {handoff || onEdit ? (
             <div className="user-turn-actions flex items-center gap-[var(--chat-space-inline)] transition-opacity">
               {onEdit ? (
@@ -210,6 +198,18 @@ function UserTurnComponent({
               ) : null}
               {handoff ? <HandoffTurnAction turnId={turn.id} /> : null}
             </div>
+          ) : null}
+          {editing ? (
+            <Chip kind="label" data-editing-indicator="">
+              {t`Editing`}
+            </Chip>
+          ) : null}
+          {branchControls && onSwitchBranch ? (
+            <VersionSwitcher
+              controls={branchControls}
+              switching={switchingBranch}
+              onSwitch={onSwitchBranch}
+            />
           ) : null}
         </div>
       ) : null}
