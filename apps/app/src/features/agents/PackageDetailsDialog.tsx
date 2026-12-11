@@ -19,12 +19,13 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
+import { openAgentImport } from "./agent-import-store";
 import { scopeLabelOf } from "./agents-flat-list";
-import { SentenceList } from "./FindingsChip";
-import { findingSentence } from "./findings";
+import { groupedFindings } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { type PackageRef, packageImportOf, packageTitleOf } from "./package-save";
 import { usePackageUpdates } from "./package-update";
+import { ErrorGroups, NoteGroups } from "./ResultLists";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 import { useTakeUpstreamFile } from "./take-upstream-file";
 import { UndoUpdate, UpdateResult } from "./UpdateResult";
@@ -77,16 +78,26 @@ export function PackageDetailsDialog({
     status?.state !== "removed" &&
     !hasDuplicateImport &&
     (importInfo !== null || hasUnreadableImport);
-  const updateState = pkg ? updates.stateOf(pkg, status) : null;
+  const updateState = pkg ? updates.stateOf(pkg) : null;
   const undoable = writable && pkg !== null && Boolean(importInfo?.undoable);
   const deletedUpstream = importInfo?.deleted ?? [];
   const changes = status?.changes ?? [];
-  const errors = (status?.findings ?? [])
-    .filter((finding) => finding.severity === "error")
-    .map(findingSentence);
-  const warnings = (status?.findings ?? [])
-    .filter((finding) => finding.severity === "warning")
-    .map(findingSentence);
+  const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
+  const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
+  const warningCount = warnings.size + missingDependencies.length;
+  const openPackageFile = pkg
+    ? (file: string) => {
+        onClose();
+        openFile(pkg.level, `${pkg.folder}${file}`);
+      }
+    : undefined;
+  const importDependency =
+    pkg && writable
+      ? (url: string) => {
+          onClose();
+          openAgentImport(projectId, pkg.level, url);
+        }
+      : undefined;
 
   const locationPath = (() => {
     if (!shown) return null;
@@ -100,14 +111,14 @@ export function PackageDetailsDialog({
   return (
     <>
       <Dialog open={target !== null} onOpenChange={(open) => !open && onClose()}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <DialogContent className="flex max-h-[85svh] w-[calc(100vw-1rem)] flex-col overflow-hidden p-5 sm:w-full sm:max-w-md sm:p-6">
+          <DialogHeader className="shrink-0 pr-8 text-left">
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription className={scopeLabel === title ? "sr-only" : undefined}>
               {scopeLabel}
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="flex flex-col gap-4">
+          <DialogBody className="flex min-h-0 flex-1 flex-col gap-4">
             <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
               <dt className="text-muted-foreground">
                 <Trans>Scope</Trans>
@@ -199,6 +210,7 @@ export function PackageDetailsDialog({
                 state={updateState}
                 undoable={undoable}
                 onUndo={() => void updates.undo(pkg)}
+                onDismiss={() => updates.dismiss(pkg)}
                 onOpenFile={(levelPath) => {
                   onClose();
                   openFile(pkg.level, levelPath);
@@ -295,25 +307,31 @@ export function PackageDetailsDialog({
               </div>
             ) : null}
 
-            {errors.length > 0 ? (
-              <div className="flex flex-col gap-1 rounded-md border border-destructive/30 bg-destructive-tint p-2.5 text-xs text-destructive">
+            {errorCount > 0 ? (
+              <div className="flex flex-col gap-1.5 rounded-md border border-destructive/30 bg-destructive-tint p-2.5 text-xs text-destructive">
                 <p className="font-medium">
-                  {plural(errors.length, { one: "# error", other: "# errors" })}
+                  {plural(errorCount, { one: "# error", other: "# errors" })}
                 </p>
-                <SentenceList items={errors} />
+                <ErrorGroups errors={errors} label={(file) => file} open={openPackageFile} />
               </div>
             ) : null}
 
-            {warnings.length > 0 ? (
-              <div className="flex flex-col gap-1 rounded-md border border-warning/40 bg-warning-tint p-2.5 text-xs text-warning-ink">
+            {warningCount > 0 ? (
+              <div className="flex flex-col gap-1.5 rounded-md border border-warning/40 bg-warning-tint p-2.5 text-xs text-warning-ink">
                 <p className="font-medium">
-                  {plural(warnings.length, { one: "# note", other: "# notes" })}
+                  {plural(warningCount, { one: "# note", other: "# notes" })}
                 </p>
-                <SentenceList items={warnings} />
+                <NoteGroups
+                  missingDependencies={missingDependencies}
+                  warnings={warnings}
+                  label={(file) => file}
+                  open={openPackageFile}
+                  importDependency={importDependency}
+                />
               </div>
             ) : null}
           </DialogBody>
-          <DialogFooter className="flex flex-wrap items-center justify-between gap-2 sm:justify-between">
+          <DialogFooter className="flex shrink-0 flex-wrap items-center justify-between gap-2 sm:justify-between">
             <div>
               {!isBuiltin && onOpenFolder ? (
                 <Button

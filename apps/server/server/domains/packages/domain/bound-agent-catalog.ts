@@ -258,7 +258,7 @@ export function createBoundAgentCatalog(
         }
       : null;
 
-  const { statuses, keepLastGood, ...saver } = createPackageSaver({
+  const { statuses, keepLastGood, settlePackages, ...saver } = createPackageSaver({
     store,
     levels,
     levelFiles: input.levelFiles,
@@ -386,8 +386,8 @@ export function createBoundAgentCatalog(
     ...createPackageImporter({
       store,
       levelFiles: input.levelFiles,
-      saver,
-      preview: { levels, keepLastGood },
+      settlePackages,
+      preview: { levels, keepLastGood, resolveModels },
     }),
 
     async list(userId, { projectId }) {
