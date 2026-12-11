@@ -170,6 +170,9 @@ offers the hook. See [object input](../objects/.context/CONTEXT.md#typing).
   left; Safari and Firefox may conceal files until drop.
 - A drop doesn't resize a table or spill out of a cell. Chips and pictures
   snap outside code spans and cannot land in fences; ordinary text can.
+  A dropped pill, moved in prose or new from a Files row, takes its
+  spacing from one rule in `inline-snap.ts` (the owner chose Google Docs'
+  word spacing); dragged text lands exactly as dropped.
   A moved multi-block range leaves the unselected ends in their original
   blocks instead of joining them. Trim adjacent prose space, not code
   whitespace. Dragging a carried file uses a Loro anchor for its insertion
