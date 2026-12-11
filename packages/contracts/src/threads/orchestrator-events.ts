@@ -143,7 +143,7 @@ export type OrchestratorEvent =
       threadCostUsd?: string;
       model?: string | null;
       provider?: string | null;
-      threadUsage?: ThreadUsage;
+      threadUsage: ThreadUsage;
     }
   | {
       type: "agent.spawn";

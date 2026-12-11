@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
-import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
+import type { Thread, ThreadLiveState, Work } from "@meridian/contracts/protocol";
 import {
   answeredControlIds,
   isHandoffSeed,
@@ -138,15 +138,6 @@ export type ChatViewProps = {
   activeWork?: Work | null;
   snapshotLiveState?: ThreadLiveState | null;
   snapshotNextSeq?: string | null;
-  snapshotThreadUsage?: {
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheReportedInputTokens: number;
-    cacheReportedCalls: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-    cacheResets: number;
-  } | null;
   historySettled: boolean;
   composerStrip?: ReactNode;
   active?: boolean;
@@ -159,7 +150,6 @@ export function ChatView({
   snapshotWriteMode,
   activeWork = null,
   snapshotLiveState = null,
-  snapshotThreadUsage = null,
   historySettled,
   composerStrip,
   active = true,
@@ -193,8 +183,9 @@ export function ChatView({
   const inheritedView = useInheritedView(activeThread, derivation?.inherited ?? null);
   const olderTurns = useOlderTurns(threadId);
   const storedTurns = useLocalTurns(threadId);
-  const syncedThreadUsage = useThreadStore((state) => state.syncedByThread[threadId]?.threadUsage);
-  const effectiveThreadUsage = syncedThreadUsage ?? snapshotThreadUsage ?? null;
+  const threadUsage = useThreadStore(
+    (state) => state.syncedByThread[threadId]?.threadUsage ?? null,
+  );
   const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);
@@ -861,7 +852,7 @@ export function ChatView({
                           loadingOlderTurns={olderTurns.loading}
                           olderTurnsFailed={olderTurns.failed}
                           onLoadOlderTurns={olderTurns.loadMore}
-                          threadUsage={effectiveThreadUsage}
+                          threadUsage={threadUsage}
                         />
                       </div>
                     </SubagentStopScope>

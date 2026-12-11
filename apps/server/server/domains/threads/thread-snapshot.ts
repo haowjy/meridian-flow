@@ -279,30 +279,13 @@ export async function buildThreadSnapshot(
     const inheritedTurns: Turn[] = [];
     const inheritedOwnerByTurnId: Record<string, string> = {};
 
-    for (const entry of page.entries) {
-      if (entry.ownerThreadId === threadId) {
-        localEntries.push({ turn: entry.turn, blocks: entry.blocks });
+    const unsettledOldestFirst = [...(page.unsettledTail ?? [])].reverse();
+    for (const { turn, blocks } of [...page.entries, ...unsettledOldestFirst]) {
+      if (turn.threadId === threadId) {
+        localEntries.push({ turn, blocks });
       } else {
-        inheritedOwnerByTurnId[entry.turn.id] = entry.ownerThreadId;
-        inheritedTurns.push({
-          ...entry.turn,
-          blocks: toClientSafeBlocks(entry.blocks),
-        });
-      }
-    }
-    if (page.unsettledTail) {
-      for (let i = page.unsettledTail.length - 1; i >= 0; i -= 1) {
-        const entry = page.unsettledTail[i];
-        if (!entry) continue;
-        if (entry.turn.threadId === threadId) {
-          localEntries.push(entry);
-        } else {
-          inheritedOwnerByTurnId[entry.turn.id] = entry.turn.threadId;
-          inheritedTurns.push({
-            ...entry.turn,
-            blocks: toClientSafeBlocks(entry.blocks),
-          });
-        }
+        inheritedOwnerByTurnId[turn.id] = turn.threadId;
+        inheritedTurns.push({ ...turn, blocks: toClientSafeBlocks(blocks) });
       }
     }
 

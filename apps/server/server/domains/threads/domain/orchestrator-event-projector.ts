@@ -417,7 +417,7 @@ export function createOrchestratorEventProjector() {
               cacheWriteTokens: event.cacheWriteTokens ?? null,
               costUsd: event.costUsd,
               turnCostUsd: event.turnCostUsd,
-              ...(event.threadUsage ? { threadUsage: event.threadUsage } : {}),
+              threadUsage: event.threadUsage,
             },
           }),
         ];
