@@ -58,6 +58,7 @@
 :is([data-link-chip][role="link"], [data-link-chip][aria-haspopup="menu"], a[data-link-chip]):not(
   [aria-disabled="true"]
 ):hover,
+[data-link-chip]:has(> [role="link"]:not([aria-disabled="true"])):hover,
 [data-link-chip][data-linked-hover="true"] {
   background-color: var(--color-ink-fill-strong);
 }
@@ -99,7 +100,8 @@
   color: var(--color-destructive);
 }
 
-:root[data-focus-keys] [data-link-chip]:focus-visible {
+:root[data-focus-keys] [data-link-chip]:focus-visible,
+:root[data-focus-keys] [data-link-chip] > [role="link"]:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -143,6 +145,7 @@ a[data-link-kind="external"]::after {
 
 [data-link-chip-slot]
   [data-link-chip]:is([role="link"], [aria-haspopup="menu"]):not([aria-disabled="true"]):hover,
+[data-link-chip-slot] [data-link-chip]:has(> [role="link"]:not([aria-disabled="true"])):hover,
 [data-link-chip-slot] [data-link-chip][data-linked-hover="true"] {
   background-color: color-mix(
     in oklab,

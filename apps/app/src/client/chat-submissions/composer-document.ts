@@ -211,7 +211,7 @@ function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
 
 export const ComposerReferenceNode = Node.create({
   name: "composerReference",
-  group: "inline",
+  group: "inline pill",
   inline: true,
   atom: true,
   selectable: true,
@@ -277,7 +277,7 @@ export const ComposerReferenceNode = Node.create({
 
 export const ComposerSkillNode = Node.create({
   name: "composerSkill",
-  group: "inline",
+  group: "inline pill",
   inline: true,
   atom: true,
   selectable: true,
@@ -353,7 +353,7 @@ function chipText(upload: ComposerPendingUploadAttrs, state: UploadState): strin
 
 export const ComposerUploadNode = Node.create({
   name: "composerUpload",
-  group: "inline",
+  group: "inline pill",
   inline: true,
   atom: true,
   selectable: true,

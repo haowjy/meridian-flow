@@ -154,7 +154,7 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
  * keeps its exact characters; anything else lands exactly as dropped.
  */
 export function wordUnit(slice: Slice, selection: Selection | null): Fragment | null {
-  const pill = loneInlineAtom(slice);
+  const pill = loneInlinePill(slice);
   if (pill) return Fragment.from(pill);
   if (!(selection instanceof TextSelection) || selection.empty) return null;
   const { $from, $to } = selection;
@@ -185,12 +185,10 @@ export function wordUnit(slice: Slice, selection: Selection | null): Fragment | 
 }
 
 function isInlinePill(node: PMNode | null | undefined): boolean {
-  return Boolean(
-    node?.isInline && node.isAtom && !node.isText && !node.type.spec.linebreakReplacement,
-  );
+  return Boolean(node?.isInline && node.type.isInGroup("pill"));
 }
 
-export function loneInlineAtom(slice: Slice | null | undefined): PMNode | null {
+export function loneInlinePill(slice: Slice | null | undefined): PMNode | null {
   if (slice?.content.childCount !== 1) return null;
   const first = slice.content.firstChild;
   if (first && isInlinePill(first)) return slice.openStart === 0 ? first : null;
@@ -208,7 +206,7 @@ export function loneInlineAtom(slice: Slice | null | undefined): PMNode | null {
 }
 
 export function loneReference(slice: Slice | null | undefined): PMNode | null {
-  const pill = loneInlineAtom(slice);
+  const pill = loneInlinePill(slice);
   return pill?.type.name === "reference" ? pill : null;
 }
 

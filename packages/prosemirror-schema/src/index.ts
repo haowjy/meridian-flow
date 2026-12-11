@@ -76,7 +76,7 @@ const basicNodeOverrides = {
 
   reference: {
     inline: true,
-    group: "inline",
+    group: "inline pill",
     atom: true,
     selectable: true,
     attrs: {

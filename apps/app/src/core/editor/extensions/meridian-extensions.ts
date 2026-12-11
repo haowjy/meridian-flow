@@ -683,7 +683,7 @@ export const MeridianLink = Link.extend({
 export const MeridianReference = Node.create({
   name: "reference",
   inline: true,
-  group: "inline",
+  group: "inline pill",
   atom: true,
   selectable: true,
   draggable: true,

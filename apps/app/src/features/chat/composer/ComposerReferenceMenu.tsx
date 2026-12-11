@@ -137,6 +137,19 @@ export function ComposerReferenceMenu({
   const uploadProjectId =
     isUpload && "projectId" in reference.authority ? reference.authority.projectId : null;
   const uploadKey = isUpload ? attachmentKeyForDocument(reference.documentId) : null;
+  const handleOpenClick = (event: React.MouseEvent) => {
+    event.preventDefault();
+    follow?.();
+    const position = getPos();
+    if (position !== undefined && editor.isEditable)
+      editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
+  };
+  const handleOpenKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    event.stopPropagation();
+    event.preventDefault();
+    follow?.();
+  };
   const chipElement =
     reference.kind === "folder" ? (
       <button
@@ -149,57 +162,59 @@ export function ComposerReferenceMenu({
       >
         <EntryName name={label} suffix={suffix} />
       </button>
+    ) : isUpload && uploadMedia ? (
+      <span
+        data-composer-reference=""
+        data-link-chip-media=""
+        {...linkChipAttributes(referenceChip(reference, !unavailable))}
+        {...(uploadKey ? attachmentHoverProps(uploadKey) : {})}
+      >
+        {/* biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL. */}
+        <span
+          className="inline-flex min-w-0 items-center gap-[0.25em] rounded-[var(--radius-sm)]"
+          tabIndex={0}
+          role="link"
+          aria-disabled={!follow}
+          aria-description={unavailable ? t`No longer available` : undefined}
+          aria-label={spoken}
+          onClick={handleOpenClick}
+          onKeyDown={handleOpenKeyDown}
+        >
+          <UploadChipMedia
+            projectId={uploadProjectId}
+            documentId={reference.documentId}
+            name={label}
+            fileType={uploadMedia.fileType}
+            isImage={uploadMedia.isImage}
+          />
+          <span className="min-w-0 truncate">
+            <EntryName name={label} suffix={suffix} />
+          </span>
+        </span>
+        {editor.isEditable ? (
+          <LinkChipRemoveButton
+            name={spoken}
+            onRemove={() => {
+              if (uploadKey) setLinkedHover(editor.view.dom, uploadKey, false);
+              replace(null);
+            }}
+          />
+        ) : null}
+      </span>
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span
         data-composer-reference=""
-        data-link-chip-media={isUpload ? "" : undefined}
         {...linkChipAttributes(referenceChip(reference, !unavailable))}
-        {...(uploadKey ? attachmentHoverProps(uploadKey) : {})}
         tabIndex={0}
         role="link"
         aria-disabled={!follow}
         aria-description={unavailable ? t`No longer available` : undefined}
         aria-label={spoken}
-        onClick={(event) => {
-          event.preventDefault();
-          follow?.();
-          const position = getPos();
-          if (position !== undefined && editor.isEditable)
-            editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
-        }}
-        onKeyDown={(event) => {
-          if (event.key !== "Enter") return;
-          event.stopPropagation();
-          event.preventDefault();
-          follow?.();
-        }}
+        onClick={handleOpenClick}
+        onKeyDown={handleOpenKeyDown}
       >
-        {isUpload && uploadMedia ? (
-          <>
-            <UploadChipMedia
-              projectId={uploadProjectId}
-              documentId={reference.documentId}
-              name={label}
-              fileType={uploadMedia.fileType}
-              isImage={uploadMedia.isImage}
-            />
-            <span className="min-w-0 truncate">
-              <EntryName name={label} suffix={suffix} />
-            </span>
-            {editor.isEditable ? (
-              <LinkChipRemoveButton
-                name={spoken}
-                onRemove={() => {
-                  if (uploadKey) setLinkedHover(editor.view.dom, uploadKey, false);
-                  replace(null);
-                }}
-              />
-            ) : null}
-          </>
-        ) : (
-          <EntryName name={label} suffix={suffix} />
-        )}
+        <EntryName name={label} suffix={suffix} />
       </span>
     );
   return (

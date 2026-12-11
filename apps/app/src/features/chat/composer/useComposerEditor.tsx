@@ -36,7 +36,7 @@ import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-refere
 import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
-import { loneInlineAtom } from "@/core/editor/landing/inline-snap";
+import { loneInlinePill } from "@/core/editor/landing/inline-snap";
 import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
@@ -143,7 +143,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
                 // move the node instead of inserting a duplicate.
                 const announceDrag = (event: DragEvent) => {
                   if (!view.dragging || !startDragRef.current) return;
-                  const dragged = loneInlineAtom(view.dragging.slice);
+                  const dragged = loneInlinePill(view.dragging.slice);
                   if (dragged?.type.name !== "composerReference") return;
                   const reference = dragged.attrs.reference as ComposerReferenceAttrs | null;
                   if (!reference) return;

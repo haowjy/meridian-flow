@@ -1,8 +1,7 @@
 import { useMemo } from "react";
 import { useChatUploads } from "@/client/query/useChatUploads";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
-import { topChatOf } from "@/client/query/useTopChat";
+import { useTopChatId } from "@/client/query/useTopChat";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import type { TranscriptReferenceResolution } from "@/rich-content/TranscriptReference";
 
@@ -15,13 +14,7 @@ export function useReferenceAvailability(
   const projectId = useProjectDocumentNavigationProjectId();
   const trees = useProjectTrees(projectId ?? "");
   const key = keys.join("\u0000");
-  const { threads } = useProjectThreads(projectId ?? "", {
-    enabled: Boolean(projectId && threadId && key),
-  });
-  const thread = threadId
-    ? (threads?.find((candidate) => candidate.id === threadId) ?? null)
-    : null;
-  const chatId = topChatOf(thread, threads)?.chatId ?? (thread ? null : (threadId ?? null));
+  const chatId = useTopChatId(projectId, threadId, Boolean(key));
   const {
     uploads,
     isLoading: uploadsLoading,

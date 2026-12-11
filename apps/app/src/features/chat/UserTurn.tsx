@@ -4,6 +4,7 @@ import type { WriterText } from "@meridian/thread-client";
 import { Loader2, Pencil, X } from "lucide-react";
 import { memo, useMemo } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
+import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
@@ -43,6 +44,7 @@ export const UserTurn = memo(function UserTurn({
   const handoff = useTurnDerivation() !== null && !queued && turn.status === "complete";
   const projectId = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenPlacedDocument(projectId ?? undefined);
+  const topChatId = useTopChatId(projectId, threadId, projected.references.length > 0);
   const resolutions = useReferenceAvailability(
     useMemo(
       () => [
@@ -68,7 +70,7 @@ export const UserTurn = memo(function UserTurn({
         ?.uri;
     void openDocument(documentId, {
       ...options,
-      ...(uri ? { uri, chatId: threadId } : {}),
+      ...(uri ? { uri, chatId: topChatId ?? undefined } : {}),
     });
   };
 
