@@ -90,10 +90,27 @@ export function defaultGeometry(
   bounds: ContainerBounds,
   source: { left: number; right: number } | null,
 ): NotePopoutGeometry {
-  const width = NOTE_POPOUT_DEFAULT_WIDTH;
   const height = NOTE_POPOUT_DEFAULT_HEIGHT;
-  const rightEdge = bounds.width - width - NOTE_POPOUT_INSET;
-  const x = source && source.left > bounds.width - source.right ? source.left - width : rightEdge;
+  if (!source) {
+    const width = NOTE_POPOUT_DEFAULT_WIDTH;
+    return clampGeometry(
+      {
+        x: bounds.width - width - NOTE_POPOUT_INSET,
+        y: NOTE_POPOUT_DEFAULT_TOP,
+        width,
+        height,
+      },
+      bounds,
+    );
+  }
+
+  const placeLeft = source.left > bounds.width - source.right;
+  const room = placeLeft
+    ? source.left - NOTE_POPOUT_INSET * 2
+    : bounds.width - source.right - NOTE_POPOUT_INSET * 2;
+  const width = Math.max(NOTE_POPOUT_MIN_WIDTH, Math.min(NOTE_POPOUT_DEFAULT_WIDTH, room));
+  const x = placeLeft ? source.left - NOTE_POPOUT_INSET - width : source.right + NOTE_POPOUT_INSET;
+
   return clampGeometry(
     {
       x,
