@@ -1,4 +1,4 @@
-import { classifyLinkTarget, parseLinkRef } from "@meridian/contracts";
+import { classifyLinkTarget, parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
 import { type Editor, Extension } from "@tiptap/core";
 import {
   type EditorState,
@@ -244,7 +244,7 @@ export const LinkSurfaceExtension = Extension.create({
            */
           const announceDrag = (event: DragEvent) => {
             if (!view.dragging || !surface.dragSource) return;
-            const dragged = draggedLinkEntry(view);
+            const dragged = draggedLinkEntry(view, getLinkAnswerCache(editor)?.baseUri ?? null);
             if (dragged) surface.dragSource({ ...dragged, event });
           };
           view.dom.addEventListener("dragstart", announceDrag);
@@ -300,18 +300,24 @@ export const LinkSurfaceExtension = Extension.create({
 function linkEntryOf(
   attrs: Record<string, unknown>,
   name: string,
-): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
-  const ref = parseLinkRef(linkKeyOfAttrs(attrs).ref);
-  if (ref?.kind === "doc") return { entry: { kind: "file", id: ref.documentId }, name };
-  if (ref?.kind === "folder") return { entry: { kind: "folder", id: ref.folderId }, name };
+  baseUri: string | null,
+): { entry: { kind: "file" | "folder"; id: string }; name: string; uri?: string } | null {
+  const key = linkKeyOfAttrs(attrs);
+  const ref = parseLinkRef(key.ref);
+  const uri = key.href ? resolveDocumentHref(key.href, baseUri)?.uri : undefined;
+  if (ref?.kind === "doc")
+    return { entry: { kind: "file", id: ref.documentId }, name, ...(uri ? { uri } : {}) };
+  if (ref?.kind === "folder")
+    return { entry: { kind: "folder", id: ref.folderId }, name, ...(uri ? { uri } : {}) };
   return null;
 }
 
 function draggedLinkEntry(
   view: EditorView,
-): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
+  baseUri: string | null,
+): { entry: { kind: "file" | "folder"; id: string }; name: string; uri?: string } | null {
   const dragged = loneReference(view.dragging?.slice);
-  return dragged ? linkEntryOf(dragged.attrs, String(dragged.attrs.label ?? "")) : null;
+  return dragged ? linkEntryOf(dragged.attrs, String(dragged.attrs.label ?? ""), baseUri) : null;
 }
 
 function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {

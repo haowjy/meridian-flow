@@ -1,7 +1,7 @@
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { HandBackResult } from "@meridian/contracts/threads";
-import { type MarkupCodec, markdownCodec } from "@meridian/markup";
+import { type MarkupCodec, markdownCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { referenceNode } from "./occurrences";
 import type { MessageDoc, MessageInlineNode, MessageMark } from "./types";
@@ -12,8 +12,21 @@ function documentMarkdownCodec(): MarkupCodec {
   return cachedCodec;
 }
 
-const SENTINEL_RE = /\uE000(\d+)\uE001/g;
 const COMPOSER_MARKS = new Set(["strong", "em", "code", "strike", "link"]);
+
+type Sentinel = {
+  format(id: number): string;
+  re: RegExp;
+};
+
+function createSentinel(rawText: string): Sentinel {
+  let tag = "M";
+  while (rawText.includes(`\uE000${tag}`)) tag += "M";
+  return {
+    format: (id: number) => `\uE000${tag}:${id}\uE001`,
+    re: new RegExp(`\uE000${tag}:(\\d+)\uE001`, "g"),
+  };
+}
 
 type InlinePlaceholder = {
   node: MessageInlineNode;
@@ -34,17 +47,13 @@ function spelledLabel(text: string): string {
   return text;
 }
 
-function uriName(uri: string): string {
-  const last = uri.split(/[?#]/)[0]?.split("/").filter(Boolean).at(-1);
-  return last || uri;
-}
-
 function replaceSentinelsWithFallback(
   value: string,
   placeholders: readonly InlinePlaceholder[],
+  sentinel: Sentinel,
 ): string {
   return value.replace(
-    SENTINEL_RE,
+    sentinel.re,
     (match, rawIndex: string) => placeholders[Number(rawIndex)]?.fallbackText ?? match,
   );
 }
@@ -52,6 +61,7 @@ function replaceSentinelsWithFallback(
 function expandText(
   value: string,
   placeholders: readonly InlinePlaceholder[],
+  sentinel: Sentinel,
   marks?: readonly MessageMark[],
 ): MessageDoc[] {
   const out: MessageDoc[] = [];
@@ -66,11 +76,13 @@ function expandText(
     });
   };
   let cursor = 0;
-  SENTINEL_RE.lastIndex = 0;
-  for (let match = SENTINEL_RE.exec(value); match !== null; match = SENTINEL_RE.exec(value)) {
+  sentinel.re.lastIndex = 0;
+  for (let match = sentinel.re.exec(value); match !== null; match = sentinel.re.exec(value)) {
     if (match.index > cursor) pushText(value.slice(cursor, match.index));
     const placeholder = placeholders[Number(match[1])];
-    if (placeholder) out.push(placeholder.node);
+    if (placeholder) {
+      out.push(marks?.length ? { ...placeholder.node, marks } : placeholder.node);
+    }
     cursor = match.index + match[0].length;
   }
   if (cursor < value.length) pushText(value.slice(cursor));
@@ -80,12 +92,13 @@ function expandText(
 function normalizeInlines(
   nodes: readonly MessageDoc[] | undefined,
   placeholders: readonly InlinePlaceholder[],
+  sentinel: Sentinel,
 ): MessageDoc[] {
   const out: MessageDoc[] = [];
   for (const node of nodes ?? []) {
     if (node.type === "text" && typeof node.text === "string") {
       const marks = node.marks?.filter((mark) => COMPOSER_MARKS.has(mark.type));
-      out.push(...expandText(node.text, placeholders, marks));
+      out.push(...expandText(node.text, placeholders, sentinel, marks));
       continue;
     }
     if (node.type === "hard_break") {
@@ -101,6 +114,7 @@ function normalizeInlines(
           ...expandText(
             label,
             placeholders,
+            sentinel,
             href ? [{ type: "link", attrs: { href, title } }] : undefined,
           ),
         );
@@ -110,10 +124,10 @@ function normalizeInlines(
     if (node.type === "image") {
       const alt = typeof node.attrs?.alt === "string" ? node.attrs.alt : "";
       const src = typeof node.attrs?.src === "string" ? node.attrs.src : "";
-      out.push(...expandText(`![${alt}](${src})`, placeholders));
+      out.push(...expandText(`![${alt}](${src})`, placeholders, sentinel));
       continue;
     }
-    if (node.content) out.push(...normalizeInlines(node.content, placeholders));
+    if (node.content) out.push(...normalizeInlines(node.content, placeholders, sentinel));
   }
   return out;
 }
@@ -121,9 +135,10 @@ function normalizeInlines(
 function normalizeCodeBlock(
   node: MessageDoc,
   placeholders: readonly InlinePlaceholder[],
+  sentinel: Sentinel,
 ): MessageDoc {
   const raw = (node.content ?? []).map((child) => child.text ?? "").join("");
-  const text = replaceSentinelsWithFallback(raw, placeholders);
+  const text = replaceSentinelsWithFallback(raw, placeholders, sentinel);
   return {
     type: "code_block",
     ...(node.attrs ? { attrs: node.attrs } : {}),
@@ -131,17 +146,24 @@ function normalizeCodeBlock(
   };
 }
 
+function isPlainParagraph(node: MessageDoc | undefined): boolean {
+  if (!node || node.type !== "paragraph") return false;
+  if (node.attrs?.level != null) return false;
+  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
+}
+
 function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
+  const rawText = blocks.map((block) => (block.type === "text" ? block.text : "")).join("");
+  const sentinel = createSentinel(rawText);
   const placeholders: InlinePlaceholder[] = [];
   let markdown = "";
   const pushPlaceholder = (node: MessageInlineNode, fallbackText: string) => {
     const id = placeholders.length;
     placeholders.push({ node, fallbackText });
-    markdown += `\uE000${id}\uE001`;
+    markdown += sentinel.format(id);
   };
 
-  for (let index = 0; index < blocks.length; index += 1) {
-    const block = blocks[index] as UserMessageBlock;
+  for (const block of blocks) {
     if (block.type === "text") {
       markdown += block.text;
     } else if (block.type === "skill") {
@@ -152,32 +174,12 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
         },
         block.text,
       );
-    } else if (block.type === "reference") {
-      if (block.kind === "folder") {
-        if (parseRequestId(block.folderId)) {
-          pushPlaceholder(
-            referenceNode({
-              kind: "folder",
-              folderId: block.folderId,
-              uri: block.uri,
-              label: spelledLabel(block.text),
-            }),
-            block.text,
-          );
-        } else {
-          markdown += block.text;
-        }
-        continue;
-      }
-      const next = blocks[index + 1];
-      const hasImage =
-        next?.type === "image" && next.documentId === block.documentId && next.uri === block.uri;
-      if (hasImage) index += 1;
-      if (parseRequestId(block.documentId)) {
+    } else if (block.kind === "folder") {
+      if (parseRequestId(block.folderId)) {
         pushPlaceholder(
           referenceNode({
-            kind: "document",
-            documentId: block.documentId,
+            kind: "folder",
+            folderId: block.folderId,
             uri: block.uri,
             label: spelledLabel(block.text),
           }),
@@ -186,44 +188,59 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
       } else {
         markdown += block.text;
       }
+    } else if (parseRequestId(block.documentId)) {
+      pushPlaceholder(
+        referenceNode({
+          kind: "document",
+          documentId: block.documentId,
+          uri: block.uri,
+          label: spelledLabel(block.text),
+        }),
+        block.text,
+      );
     } else {
-      if (parseRequestId(block.documentId)) {
-        pushPlaceholder(
-          referenceNode({
-            kind: "document",
-            documentId: block.documentId,
-            uri: block.uri,
-            label: uriName(block.uri),
-          }),
-          block.uri,
-        );
-      } else {
-        markdown += block.uri;
-      }
+      markdown += block.text;
     }
   }
 
   if (!markdown) return [{ type: "paragraph" }];
-  const parsed = documentMarkdownCodec().parse(markdown);
+  const codec = documentMarkdownCodec();
+  const parsed = codec.parse(markdown);
   if (parsed.blocks.length === 0) return [{ type: "paragraph" }];
 
-  return parsed.blocks.map((pmBlock): MessageDoc => {
+  const out: MessageDoc[] = [];
+  parsed.blocks.forEach((pmBlock, index) => {
     const json = pmBlock.toJSON() as MessageDoc;
+    let emitted: MessageDoc[];
     if (json.type === "paragraph") {
-      const content = normalizeInlines(json.content, placeholders);
-      return {
-        type: "paragraph",
-        ...(json.attrs ? { attrs: json.attrs } : {}),
-        ...(content.length ? { content } : {}),
-      };
+      const content = normalizeInlines(json.content, placeholders, sentinel);
+      emitted = [
+        {
+          type: "paragraph",
+          ...(json.attrs ? { attrs: json.attrs } : {}),
+          ...(content.length ? { content } : {}),
+        },
+      ];
+    } else if (json.type === "code_block") {
+      emitted = [normalizeCodeBlock(json, placeholders, sentinel)];
+    } else if (json.type === "horizontal_rule") {
+      emitted = [{ type: "horizontal_rule", ...(json.attrs ? { attrs: json.attrs } : {}) }];
+    } else {
+      const raw = codec
+        .serializeBlocks([pmBlock], UNSCOPED_DOCUMENT_LINKS)
+        .map((entry) => entry.body)
+        .join("\n\n");
+      emitted = raw.split("\n").map((line) => {
+        const content = expandText(line, placeholders, sentinel);
+        return content.length ? { type: "paragraph", content } : { type: "paragraph" };
+      });
     }
-    if (json.type === "code_block") return normalizeCodeBlock(json, placeholders);
-    if (json.type === "horizontal_rule") {
-      return { type: "horizontal_rule", ...(json.attrs ? { attrs: json.attrs } : {}) };
+    if (index > 0 && isPlainParagraph(out.at(-1)) && isPlainParagraph(emitted[0])) {
+      out.push({ type: "paragraph" });
     }
-    const content = expandText(pmBlock.textContent, placeholders);
-    return content.length ? { type: "paragraph", content } : { type: "paragraph" };
+    out.push(...emitted);
   });
+  return out;
 }
 
 export function composerDocFromHandedBack(handedBack: HandBackResult["handedBack"]): MessageDoc {

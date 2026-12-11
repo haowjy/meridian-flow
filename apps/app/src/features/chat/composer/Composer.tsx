@@ -410,6 +410,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       editor.commands.focus(undefined, { scrollIntoView: false });
       return;
     }
+    uploads.discardHeld(holder);
     inFlight.current = envelope;
     const recorded = await Promise.resolve(onSubmit(envelope)).catch(() => false);
     inFlight.current = null;

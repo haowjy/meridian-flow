@@ -393,27 +393,6 @@
   --prose-space-row: 0.125em;
   --prose-space-quote: 0.25em;
   --link-chip-surface: var(--color-card);
-  & h1 {
-    font-size: 1.35em;
-    font-weight: 600;
-    line-height: 1.3;
-    margin-block: 0.2em;
-  }
-  & h2 {
-    font-size: 1.2em;
-    font-weight: 600;
-    line-height: 1.35;
-    margin-block: 0.15em;
-  }
-  & h3,
-  & h4,
-  & h5,
-  & h6 {
-    font-size: 1.05em;
-    font-weight: 600;
-    line-height: 1.4;
-    margin-block: 0.125em;
-  }
 }
 
 :is([data-composer], [data-comment-composer])[data-expanded] .composer-input {

@@ -5,7 +5,7 @@ import {
   canonicalComposerDoc,
   composerDocEnd,
   composerDocHasContent,
-  ownedUploadsOf,
+  hasOwnedUploads,
   parseRestorableComposerDraft,
 } from "./composer-document";
 
@@ -104,9 +104,9 @@ export class ComposerSessionDraft {
     if (!this.mintsChat) return false;
     if (snapshots.every((_, index) => recordIds[index] && this.hasReceived(recordIds[index])))
       return true;
-    const recovered = snapshots.some((snapshot) => ownedUploadsOf(snapshot.doc).length > 0);
+    const recovered = snapshots.some((snapshot) => hasOwnedUploads(snapshot.doc));
     const typed = this.typed();
-    const park = recovered && typed !== null && ownedUploadsOf(typed.doc).length > 0;
+    const park = recovered && typed !== null && hasOwnedUploads(typed.doc);
     const before = { current: this.current, chatId: this.chatId, parked: this.parked };
     if (park && typed) {
       this.parked = [...this.parked, { chatId: this.chatId, draft: typed }];
@@ -299,7 +299,7 @@ export class ComposerSessionDraft {
   }
 
   constructor(accountId: string, scope: ComposerDraftScope, storage: StorageSource = "session") {
-    this.key = `meridian:composer-draft:v1:${JSON.stringify([accountId, scope.kind, scope.id])}`;
+    this.key = `meridian:composer-draft:v2:${JSON.stringify([accountId, scope.kind, scope.id])}`;
     this.record = browserRecord<StoredComposerDraft>(
       storage,
       { key: this.key, version: 2, accountId, scope: JSON.stringify([scope.kind, scope.id]) },
@@ -434,8 +434,8 @@ export function storedChatDraftIds(accountId: string): string[] {
   try {
     for (let i = 0; i < window.sessionStorage.length; i++) {
       const key = window.sessionStorage.key(i);
-      if (!key?.startsWith("meridian:composer-draft:v1:")) continue;
-      const [owner, kind, id] = JSON.parse(key.slice("meridian:composer-draft:v1:".length));
+      if (!key?.startsWith("meridian:composer-draft:v2:")) continue;
+      const [owner, kind, id] = JSON.parse(key.slice("meridian:composer-draft:v2:".length));
       if (
         owner === accountId &&
         kind === "chat" &&

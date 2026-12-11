@@ -1,10 +1,11 @@
+export { isUploadUri } from "@/client/chat-submissions/composer-document";
 export { ComposerAttachmentTray, SentAttachmentTray } from "./AttachmentTrays";
 export {
   type AttachmentTileItem,
   attachmentHoverProps,
   attachmentKeyForDocument,
   classifyAttachmentMedia,
-  isUploadUri,
+  isFileAttachmentUri,
   setLinkedHover,
   uploadNameFromUri,
 } from "./attachment-model";

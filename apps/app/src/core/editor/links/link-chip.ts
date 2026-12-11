@@ -106,7 +106,9 @@ function documentIcon(
   )
     return "image";
   if (path && classifyDocumentKind(path) === "note") return "note";
-  return !source || source.scheme === "space" ? "file" : source.scheme;
+  return !source || source.scheme === "space" || source.scheme === "uploads"
+    ? "file"
+    : source.scheme;
 }
 
 function fileFacts(name: string, mimeType: string, sizeBytes: number | null): string | null {

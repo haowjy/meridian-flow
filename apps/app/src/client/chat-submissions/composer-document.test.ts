@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   composerReferenceContent,
-  ownedUploadsOf,
+  hasOwnedUploads,
   parseRestorableComposerDraft,
   plainComposerDoc,
   serializeComposerDraft,
@@ -20,17 +20,13 @@ describe("restorable draft selection", () => {
   });
 });
 
-it("derives unique owned uploads in occurrence order without changing the submitted message", () => {
+it("detects owned uploads from the document without changing the submitted message", () => {
   const docId = uuid(10);
-  const upload = {
-    intakeId: docId,
-    documentId: docId,
-    uri: ".meridian/uploads/notes.md",
-  };
+  const uri = ".meridian/uploads/notes.md";
   const reference = {
     kind: "document" as const,
     documentId: docId,
-    uri: upload.uri,
+    uri,
     label: "notes",
   };
   const doc = plainComposerDoc("Compare ");
@@ -43,17 +39,16 @@ it("derives unique owned uploads in occurrence order without changing the submit
     revision: 7,
     selection: { anchor: 2, head: 2 },
   });
-  expect(ownedUploadsOf(doc)).toEqual([upload]);
+  expect(hasOwnedUploads(doc)).toBe(true);
+  expect(hasOwnedUploads(plainComposerDoc("plain"))).toBe(false);
   expect(message.text).toBe(
     "Compare [notes](/.meridian/uploads/notes.md)[notes](/.meridian/uploads/notes.md)",
   );
   expect(message.references).toEqual([
     {
       kind: "document",
-      documentId: upload.documentId,
-      uri: upload.uri,
-      purpose: "upload",
-      intakeId: upload.intakeId,
+      documentId: docId,
+      uri,
     },
   ]);
 });

@@ -1,9 +1,17 @@
 import { parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { classifyFiletype, filetypeForPath, readSegment } from "@meridian/contracts/protocol";
+import {
+  classifyFiletype,
+  filetypeForKnownPath,
+  filetypeForPath,
+  readSegment,
+  splitExtension,
+} from "@meridian/contracts/protocol";
 import type { WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
+import { isUploadUri } from "@/client/chat-submissions/composer-document";
+import { isImageFile } from "@/core/editor/images/image-workflow";
 import { escapeCssIdent } from "@/lib/css-selector";
 
 export type AttachmentMediaKind = {
@@ -21,13 +29,11 @@ export type AttachmentTileItem = {
   count: number;
 };
 
-export function isUploadUri(uri: string): boolean {
-  return parseToolAddress(uri)?.mount.kind === "uploads";
-}
-
-function isFileAttachmentUri(uri: string): boolean {
+export function isFileAttachmentUri(uri: string): boolean {
   if (isUploadUri(uri)) return true;
-  return classifyFiletype(filetypeForPath(uri)).kind === "binary";
+  const known = filetypeForKnownPath(uri);
+  if (known !== null) return classifyFiletype(known).kind === "binary";
+  return splitExtension(uploadNameFromUri(uri)).extension.length > 0;
 }
 
 export function attachmentKeyForDocument(documentId: string): string {
@@ -57,7 +63,7 @@ export function classifyAttachmentMedia(input: {
   const byType = classifyFiletype(fileType);
   const byName = classifyFiletype(filetypeForPath(input.name));
   const isImage = Boolean(
-    input.mimeType?.startsWith("image/") ||
+    isImageFile({ name: input.name, type: input.mimeType ?? "" }) ||
       (byType.kind === "binary" && byType.fileType === "image") ||
       (byName.kind === "binary" && byName.fileType === "image"),
   );

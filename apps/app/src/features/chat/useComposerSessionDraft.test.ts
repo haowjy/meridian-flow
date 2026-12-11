@@ -35,7 +35,7 @@ afterEach(() => vi.useRealTimers());
 describe("session composer drafts", () => {
   it("restores an existing v2 draft without Edit receipts and drops v1 drafts", () => {
     const tab = storage();
-    const key = `meridian:composer-draft:v1:${JSON.stringify([account, scope.kind, scope.id])}`;
+    const key = `meridian:composer-draft:v2:${JSON.stringify([account, scope.kind, scope.id])}`;
     tab.setItem(
       key,
       JSON.stringify({

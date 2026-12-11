@@ -62,27 +62,6 @@ describe("hand-back composer content", () => {
     expect(
       serializeMessageDoc(composerDocFromHandedBack([{ userTurnId: "f", blocks: malformedId }])),
     ).toMatchObject({ text: "[x](/manuscript/x.md)", references: [] });
-
-    const plain: UserMessageBlock[] = [
-      {
-        type: "reference",
-        kind: "document",
-        text: "[sketch](/.meridian/chats/c1/scratch/sketch)",
-        documentId: uuid(4),
-        uri: ".meridian/chats/c1/scratch/sketch" as never,
-      },
-      { type: "image", documentId: uuid(4), uri: ".meridian/chats/c1/scratch/sketch" as never },
-    ];
-    const kept = composerDocFromHandedBack([{ userTurnId: "s", blocks: plain }]);
-    expect(serializeMessageDoc(kept).blocks).toEqual([plain[0]]);
-
-    const bare: UserMessageBlock[] = [
-      { type: "image", documentId: uuid(5), uri: ".meridian/chats/c1/scratch/x.png" as never },
-    ];
-    const alone = serializeMessageDoc(
-      composerDocFromHandedBack([{ userTurnId: "m", blocks: bare }]),
-    );
-    expect(alone.blocks.map((block) => block.type)).toEqual(["reference"]);
   });
 
   it("rebuilds bold, lists, and code blocks through the document markdown parser", () => {

@@ -21,6 +21,7 @@ export type CopyPlace = {
 export type DragEntry = {
   ref: EntryRef;
   name: string;
+  uri?: string;
   kind: "document" | "folder" | "asset";
   view: CopyContextEntryView;
   copyFrom?: CopyPlace;

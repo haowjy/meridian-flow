@@ -25,6 +25,7 @@ import {
   type LinkTarget,
   linkChip,
   linkChipAttributes,
+  linkChipDetail,
   linkTargetHref,
   MIDDLE_BUTTON,
   referenceChip,
@@ -32,9 +33,8 @@ import {
 import {
   attachmentHoverProps,
   attachmentKeyForDocument,
-  classifyAttachmentMedia,
+  isFileAttachmentUri,
   isUploadUri,
-  uploadNameFromUri,
 } from "@/features/chat/attachments";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 
@@ -119,15 +119,12 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
-  const isUpload = Boolean(
-    exact?.kind === "document" && !notSent && resolvedUri && isUploadUri(resolvedUri) && !gone,
+  const isFilePill = Boolean(
+    exact?.kind === "document" &&
+      exactAvailable &&
+      ((answer?.state === "document" && Boolean(answer.document.file)) ||
+        (resolvedUri && isFileAttachmentUri(resolvedUri))),
   );
-  const uploadName =
-    isUpload && resolvedUri
-      ? (resolvedLabel ?? plainTextOf(children).trim()) ||
-        uploadNameFromUri(resolvedUri, exact?.id ?? "")
-      : "";
-  const uploadMedia = isUpload ? classifyAttachmentMedia({ name: uploadName }) : null;
   const follow = notSent
     ? undefined
     : openFolder && targetFolderId
@@ -141,18 +138,26 @@ export function TranscriptReference({
           ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
           : undefined;
   const label = authoredLabel !== "true" && resolvedLabel ? resolvedLabel : children;
+  const displayName = resolvedLabel ?? plainTextOf(children).trim();
   const drag = useReferenceDrag(
     exact && exactAvailable
       ? {
           ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
-          name: resolvedLabel ?? plainTextOf(children).trim(),
-          kind: exact.kind === "folder" ? "folder" : isUpload && uploadMedia ? "asset" : "document",
+          name: displayName,
+          uri: resolvedUri || undefined,
+          kind: exact.kind === "folder" ? "folder" : isFilePill ? "asset" : "document",
         }
       : null,
   );
   if (unfollowable) return <span title={targetHref}>{label}</span>;
   const chip = exact
-    ? referenceChip({ kind: exact.kind, uri: resolvedUri }, exactAvailable)
+    ? answer && !notSent
+      ? linkChip(
+          { kind: "address", addressKind: exact.kind, uri: resolvedUri },
+          answer,
+          navigation?.resolution?.baseUri ?? null,
+        )
+      : referenceChip({ kind: exact.kind, uri: resolvedUri }, exactAvailable)
     : syntax && linkChip(syntax, answer, navigation?.resolution?.baseUri ?? null);
   const missing =
     chip?.state === "draft"
@@ -160,17 +165,22 @@ export function TranscriptReference({
       : chip?.state !== "dashed"
         ? undefined
         : notSent
-          ? t`Image wasn't sent`
+          ? chip.icon === "image"
+            ? t`Image wasn't sent`
+            : resolvedUri && isUploadUri(resolvedUri)
+              ? t`File wasn't sent`
+              : t`No longer available`
           : gone
             ? t`No longer available`
             : t`Doesn't exist yet`;
   const labelText = notSent ? plainTextOf(label).trim() : "";
   const accessibleLabel =
     notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
-  const uploadHover =
-    isUpload && exact?.kind === "document"
+  const attachmentHover =
+    exact?.kind === "document" && exactAvailable
       ? attachmentHoverProps(attachmentKeyForDocument(exact.id))
       : undefined;
+  const detail = notSent ? missing : (linkChipDetail(answer, null) ?? undefined);
   const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
@@ -180,10 +190,10 @@ export function TranscriptReference({
       aria-disabled={!follow}
       aria-label={accessibleLabel}
       aria-description={notSent ? undefined : missing}
-      title={chip?.state === "draft" ? missing : isUpload ? uploadName : undefined}
-      data-link-detail={notSent ? missing : undefined}
+      title={chip?.state === "draft" ? missing : isFilePill ? displayName : undefined}
+      data-link-detail={detail}
       {...(chip ? linkChipAttributes(chip) : {})}
-      {...uploadHover}
+      {...attachmentHover}
       {...drag}
       onClick={(event) => {
         const background = event.metaKey || event.ctrlKey;

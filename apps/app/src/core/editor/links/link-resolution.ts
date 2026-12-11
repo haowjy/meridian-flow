@@ -258,7 +258,20 @@ export function createLinkAnswerCache(): LinkAnswerCache {
   return {
     subscribe(listener) {
       listeners.add(listener);
-      const unsubscribeUploads = uploads.subscribe((changed) => listener(changed));
+      const unsubscribeUploads = uploads.subscribe((changed) => {
+        if (current) {
+          for (const id of changed) {
+            if (uploads.of(id) !== null) continue;
+            const prefix = `doc:${id}\u0000`;
+            for (const key of current.failed)
+              if (key.startsWith(prefix)) current.failed.delete(key);
+            for (const key of current.answers.keys()) {
+              if (key.startsWith(prefix)) current.answers.delete(key);
+            }
+          }
+        }
+        listener(changed);
+      });
       return () => {
         listeners.delete(listener);
         unsubscribeUploads();

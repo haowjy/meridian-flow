@@ -17,12 +17,13 @@ import {
   type LocalLinkAnswer,
   linkTargetHref,
 } from "@/core/editor/links";
+import { uploads } from "@/core/uploads/upload-store";
 import { createProjectLinkCatalog } from "./project-link-catalog";
 import type { LinkableDocument, LinkableDocumentIndex } from "./useLinkableDocuments";
 
 export type LinkResolutionScope = {
   projectId: string;
-  workId: string;
+  workId?: string | null;
   draftId?: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
@@ -61,6 +62,7 @@ export function createProjectLinkResolver(
     local({ ref, target }) {
       if (target.kind === "external" || (target.kind === "relative" && !baseUri)) return UNASKED;
       const parsed = parseLinkRef(ref);
+      if (parsed?.kind === "doc" && uploads.of(parsed.documentId) !== null) return UNASKED;
       // A draft-only placement can also be a draft surviving a Live deletion.
       if (
         draftId &&
@@ -110,7 +112,7 @@ export function createProjectLinkResolver(
 
     async remote(questions) {
       const response = await resolveDocumentLinks(projectId, {
-        ...(rootThreadId ? { rootThreadId } : { workId }),
+        ...(rootThreadId ? { rootThreadId } : workId ? { workId } : {}),
         ...(draftId === undefined ? {} : { draftId }),
         ...(chatThreadId ? { chatId: chatThreadId } : {}),
         baseUri,

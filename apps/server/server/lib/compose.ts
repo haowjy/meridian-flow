@@ -1271,7 +1271,7 @@ export async function createProductionApp(input: {
       return (await requireThreadOwner(threadRepos, threadId, actorUserId, { send: true }))
         .projectId;
     },
-    verifyChatUpload: createChatUploadVerifier({
+    isOwnedChatUpload: createChatUploadVerifier({
       identities: uploadIdentity,
       chats: contextPorts.topPrimaryChats,
     }),

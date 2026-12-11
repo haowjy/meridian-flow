@@ -1,4 +1,3 @@
-import { parseToolAddress } from "@meridian/contracts/address";
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
 import {
   type NestedNode,
@@ -36,31 +35,46 @@ function isPlainParagraph(node: MessageDoc | undefined): boolean {
   return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
 }
 
-function formatMarkedText(raw: string, marks?: readonly MessageMark[]): string {
-  if (!raw || !marks?.length) return raw;
-  const codeMark = marks.some((mark) => mark.type === "code");
-  let formatted: string;
-  if (codeMark) {
-    const fence = "`".repeat(longestBacktickRun(raw) + 1);
-    const padded = raw.startsWith("`") || raw.endsWith("`") ? ` ${raw} ` : raw;
-    formatted = `${fence}${padded}${fence}`;
-  } else {
-    const leading = raw.match(/^\s*/)?.[0] ?? "";
-    const trailing = raw.match(/\s*$/)?.[0] ?? "";
-    const core = raw.slice(leading.length, raw.length - trailing.length);
-    if (!core) return raw;
-    formatted = core;
-    for (const mark of marks) {
-      if (mark.type === "strong") formatted = `**${formatted}**`;
-      else if (mark.type === "em") formatted = `*${formatted}*`;
-      else if (mark.type === "strike") formatted = `~~${formatted}~~`;
-    }
-    formatted = `${leading}${formatted}${trailing}`;
+function linkHrefOf(marks?: readonly MessageMark[]): string | null {
+  const href = marks?.find((mark) => mark.type === "link")?.attrs?.href;
+  return typeof href === "string" && href.length > 0 ? href : null;
+}
+
+function hasMark(marks: readonly MessageMark[] | undefined, type: string): boolean {
+  return Boolean(marks?.some((mark) => mark.type === type));
+}
+
+function withoutMark(
+  marks: readonly MessageMark[] | undefined,
+  type: string,
+): readonly MessageMark[] | undefined {
+  if (!marks?.length) return undefined;
+  const next = marks.filter((mark) => mark.type !== type);
+  return next.length > 0 ? next : undefined;
+}
+
+function stripMark(nodes: readonly MessageDoc[], type: string): MessageDoc[] {
+  return nodes.map((node) => ({ ...node, marks: withoutMark(node.marks, type) }));
+}
+
+const STYLE_MARKS: readonly { type: string; fence: string }[] = [
+  { type: "strong", fence: "**" },
+  { type: "em", fence: "*" },
+  { type: "strike", fence: "~~" },
+];
+
+function rawInlineText(node: MessageDoc, linePrefix: string): string {
+  if (node.type === "text") return node.text ?? "";
+  if (node.type === "hard_break") return `\n${linePrefix}`;
+  if (node.type === "composerSkill") {
+    const slug = node.attrs?.slug;
+    return typeof slug === "string" && slug ? `/${slug}` : "";
   }
-  const linkMark = marks.find((mark) => mark.type === "link");
-  const href = typeof linkMark?.attrs?.href === "string" ? linkMark.attrs.href : null;
-  if (href) return `[${formatted}](${href})`;
-  return formatted;
+  if (node.type === "reference") {
+    const value = parseReferenceNodeAttrs(node.attrs);
+    return value ? referenceOccurrence(value).text : "";
+  }
+  return (node.content ?? []).map((child) => rawInlineText(child, linePrefix)).join("");
 }
 
 export function serializeMessageDoc(
@@ -80,8 +94,8 @@ export function serializeMessageDoc(
     else blocks.push({ type: "text", text: value });
   };
 
-  const walkInline = (node: MessageDoc, linePrefix: string) => {
-    if (node.type === "text") return emitText(formatMarkedText(node.text ?? "", node.marks));
+  const emitUnmarkedInline = (node: MessageDoc, linePrefix: string) => {
+    if (node.type === "text") return emitText(node.text ?? "");
     if (node.type === "hard_break") return emitText(`\n${linePrefix}`);
     if (node.type === "composerSkill") {
       const slug = node.attrs?.slug;
@@ -113,27 +127,79 @@ export function serializeMessageDoc(
         return;
       }
       const key = `document:${value.documentId}\0${value.uri}`;
-      const isUpload = parseToolAddress(value.uri)?.mount.kind === "uploads";
-      const proposed: SubmittedReference = isUpload
-        ? {
-            kind: "document",
-            documentId: value.documentId,
-            uri: value.uri,
-            purpose: "upload",
-            intakeId: value.documentId,
-          }
-        : {
-            kind: "document",
-            documentId: value.documentId,
-            uri: value.uri,
-            purpose: "reference",
-          };
-      const previous = references.get(key);
-      if (!previous || (proposed.kind === "document" && proposed.purpose === "upload"))
-        references.set(key, proposed);
+      if (!references.has(key)) {
+        references.set(key, { kind: "document", documentId: value.documentId, uri: value.uri });
+      }
       return;
     }
-    for (const child of node.content ?? []) walkInline(child, linePrefix);
+    walkInlineList(node.content ?? [], linePrefix);
+  };
+
+  const walkInlineList = (nodes: readonly MessageDoc[], linePrefix: string) => {
+    let i = 0;
+    while (i < nodes.length) {
+      const first = nodes[i] as MessageDoc;
+      const href = linkHrefOf(first.marks);
+      if (href) {
+        let j = i + 1;
+        while (j < nodes.length && linkHrefOf(nodes[j]?.marks) === href) j += 1;
+        emitText("[");
+        walkInlineList(stripMark(nodes.slice(i, j), "link"), linePrefix);
+        emitText(`](${href})`);
+        i = j;
+        continue;
+      }
+      if (hasMark(first.marks, "code")) {
+        let j = i + 1;
+        while (j < nodes.length && hasMark(nodes[j]?.marks, "code")) j += 1;
+        const run = nodes.slice(i, j);
+        const raw = run.map((child) => rawInlineText(child, linePrefix)).join("");
+        const fence = "`".repeat(longestBacktickRun(raw) + 1);
+        const pad = raw.startsWith("`") || raw.endsWith("`") ? " " : "";
+        emitText(`${fence}${pad}`);
+        for (const child of run) emitUnmarkedInline(child, linePrefix);
+        emitText(`${pad}${fence}`);
+        i = j;
+        continue;
+      }
+      const style = STYLE_MARKS.find(({ type }) => hasMark(first.marks, type));
+      if (style) {
+        let j = i + 1;
+        while (j < nodes.length && hasMark(nodes[j]?.marks, style.type)) j += 1;
+        const run = stripMark(nodes.slice(i, j), style.type);
+        let leading = "";
+        let trailing = "";
+        const firstNode = run[0];
+        if (firstNode?.type === "text" && typeof firstNode.text === "string") {
+          leading = firstNode.text.match(/^\s*/)?.[0] ?? "";
+          if (leading) run[0] = { ...firstNode, text: firstNode.text.slice(leading.length) };
+        }
+        const lastNode = run.at(-1);
+        if (lastNode?.type === "text" && typeof lastNode.text === "string") {
+          trailing = lastNode.text.match(/\s*$/)?.[0] ?? "";
+          if (trailing) {
+            run[run.length - 1] = {
+              ...lastNode,
+              text: lastNode.text.slice(0, lastNode.text.length - trailing.length),
+            };
+          }
+        }
+        const hasCore = run.some((child) => child.type !== "text" || Boolean(child.text));
+        if (!hasCore) {
+          emitText(leading + trailing);
+        } else {
+          if (leading) emitText(leading);
+          emitText(style.fence);
+          walkInlineList(run, linePrefix);
+          emitText(style.fence);
+          if (trailing) emitText(trailing);
+        }
+        i = j;
+        continue;
+      }
+      emitUnmarkedInline(first, linePrefix);
+      i += 1;
+    }
   };
 
   const walkBlock = (node: MessageDoc, linePrefix: string) => {
@@ -154,10 +220,10 @@ export function serializeMessageDoc(
         const level = Math.max(1, Math.min(6, Math.round(rawLevel)));
         emitText(`${"#".repeat(level)} `);
       }
-      for (const child of node.content ?? []) walkInline(child, linePrefix);
+      walkInlineList(node.content ?? [], linePrefix);
       return;
     }
-    walkInline(node, linePrefix);
+    walkInlineList([node], linePrefix);
   };
 
   const rawChildren = (doc.content ?? []).filter(

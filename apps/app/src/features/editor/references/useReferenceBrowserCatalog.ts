@@ -164,6 +164,9 @@ export function useReferenceBrowserCatalog({
     };
     return {
       projectId,
+      workId: workId ?? null,
+      rootThreadId: rootThreadId ?? null,
+      chatThreadId: chatThreadId ?? null,
       label,
       resolveReference: (reference) => {
         const { trees: current } = latest.current;
@@ -256,7 +259,16 @@ export function useReferenceBrowserCatalog({
           }),
       },
     };
-  }, [accountId, label, projectId, projectPending, queryClient]);
+  }, [
+    accountId,
+    chatThreadId,
+    label,
+    projectId,
+    projectPending,
+    queryClient,
+    rootThreadId,
+    workId,
+  ]);
 }
 
 function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null {

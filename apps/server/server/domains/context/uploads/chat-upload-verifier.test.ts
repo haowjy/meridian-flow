@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { createChatUploadVerifier } from "./chat-upload-verifier.js";
 
 it("admits only the sending thread's top chat as the upload's owner", async () => {
-  const verify = createChatUploadVerifier({
+  const isOwned = createChatUploadVerifier({
     identities: {
       lookupUpload: async () => ({ intakeId: "intake", ownerChatId: "chat-a" }) as never,
     },
@@ -11,9 +11,7 @@ it("admits only the sending thread's top chat as the upload's owner", async () =
         ({ chatId: threadId === "subagent-of-a" ? "chat-a" : threadId, chatRef: "c1" }) as never,
     },
   });
-  const reference = { documentId: "document", intakeId: "intake" };
-  expect(await verify(reference, "chat-a")).toBe(true);
-  expect(await verify(reference, "subagent-of-a")).toBe(true);
-  expect(await verify(reference, "chat-b")).toBe(false);
-  expect(await verify({ ...reference, intakeId: "other" }, "chat-a")).toBe(false);
+  expect(await isOwned("document", "chat-a")).toBe(true);
+  expect(await isOwned("document", "subagent-of-a")).toBe(true);
+  expect(await isOwned("document", "chat-b")).toBe(false);
 });

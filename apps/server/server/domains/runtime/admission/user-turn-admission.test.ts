@@ -29,13 +29,9 @@ function input(overrides: Partial<UserTurnAdmissionInput> = {}): UserTurnAdmissi
     blocks: [
       { type: "text", text: "see " },
       { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
-      { type: "image", documentId, uri },
       { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
-      { type: "image", documentId, uri },
     ],
-    references: [
-      { kind: "document" as const, documentId, uri, purpose: "upload", intakeId: "intake-1" },
-    ],
+    references: [{ kind: "document" as const, documentId, uri }],
     ...overrides,
   };
 }
@@ -52,11 +48,13 @@ function accepted() {
   };
 }
 
-function availableResolution(resolvedUri = uri) {
+function availableResolution(resolvedUri = uri, isUpload = resolvedUri.includes("/uploads/")) {
   return {
     kind: "available" as const,
     documentId,
-    authority: { kind: "work" as const, projectId, workId: "no-work", workHandle: null },
+    authority: isUpload
+      ? { kind: "chat" as const, projectId, chatId: threadId, chatRef: "c1" }
+      : { kind: "work" as const, projectId, workId: "no-work", workHandle: null },
     entry: {
       kind: "file" as const,
       entryId: documentId,
@@ -125,7 +123,7 @@ function harness(
     },
     availability,
     threadProject,
-    verifyChatUpload: vi.fn(async () => chatUploadMatches),
+    isOwnedChatUpload: vi.fn(async () => chatUploadMatches),
     authorizeActivatedSkills,
     producer: { enqueue: producer },
   });
@@ -145,13 +143,7 @@ const IMAGE_FACTS = { mediaType: "image/png", sizeBytes: 5, name: "image.png" };
 describe("UserTurnAdmission", () => {
   it("parses ordered occurrences and normalizes extra fields", () => {
     const parsed = parseUserMessageBlocks(input().blocks);
-    expect(parsed.map((block) => block.type)).toEqual([
-      "text",
-      "reference",
-      "image",
-      "reference",
-      "image",
-    ]);
+    expect(parsed.map((block) => block.type)).toEqual(["text", "reference", "reference"]);
     expect(parseUserMessageBlocks([{ type: "text", text: "hi", extra: true }])).toEqual([
       { type: "text", text: "hi" },
     ]);
@@ -166,18 +158,19 @@ describe("UserTurnAdmission", () => {
         uri: ".meridian/chats/c1/uploads//map.png",
       },
       { type: "reference", kind: "document", text: occurrenceText, documentId },
+      { type: "image", documentId, uri },
     ]) {
       expect(() => parseUserMessageBlocks([invalid])).toThrow(InvalidAdmissionError);
     }
-    expect(() =>
+    expect(
       parseSubmittedReferences([
-        { kind: "document" as const, documentId, uri, purpose: "reference" },
-        { kind: "document" as const, documentId, uri, purpose: "upload", intakeId: "intake" },
+        { kind: "document" as const, documentId, uri },
+        { kind: "document" as const, documentId, uri },
       ]),
-    ).toThrow(InvalidAdmissionError);
+    ).toEqual([{ kind: "document", documentId, uri }]);
   });
 
-  it("fingerprints occurrence spelling, identity, order, multiplicity, images, and provenance", async () => {
+  it("fingerprints occurrence spelling, identity, order, and multiplicity", async () => {
     const alternateId = "77777777-7777-4777-8777-777777777777" as never;
     const base = input();
     const parsed = parseUserMessageBlocks(base.blocks);
@@ -193,41 +186,21 @@ describe("UserTurnAdmission", () => {
             documentId,
             uri,
           },
-          { type: "image", documentId, uri },
           { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
-          { type: "image", documentId, uri },
         ],
       }),
       input({
         blocks: parsed.map((block) =>
           block.type === "text" ? block : { ...block, documentId: alternateId },
         ),
-        references: [
-          {
-            kind: "document" as const,
-            documentId: alternateId,
-            uri,
-            purpose: "upload",
-            intakeId: "intake-1",
-          },
-        ],
+        references: [{ kind: "document" as const, documentId: alternateId, uri }],
       }),
       input({
         blocks: [
           { type: "text", text: "see " },
           { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
-          { type: "image", documentId, uri },
         ],
       }),
-      input({
-        blocks: [
-          { type: "text", text: "see " },
-          { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
-          { type: "reference", kind: "document", text: occurrenceText, documentId, uri },
-          { type: "image", documentId, uri },
-        ],
-      }),
-      input({ references: [{ kind: "document" as const, documentId, uri, purpose: "reference" }] }),
     ];
     for (const variant of variants) {
       const variantFingerprint = canonicalAdmissionFingerprint({
@@ -254,12 +227,11 @@ describe("UserTurnAdmission", () => {
       },
     ];
     const orderedReferences = [
-      { kind: "document" as const, documentId, uri, purpose: "reference" as const },
+      { kind: "document" as const, documentId, uri },
       {
         documentId: alternateId,
         uri: ".meridian/chats/c1/uploads/alternate.png",
         kind: "document" as const,
-        purpose: "reference" as const,
       },
     ];
     expect(
@@ -303,8 +275,6 @@ describe("UserTurnAdmission", () => {
         kind: "document" as const,
         documentId,
         uri,
-        purpose: "upload",
-        intakeId: "intake-1",
         relationship: "created",
       },
     ]);
@@ -373,71 +343,56 @@ describe("UserTurnAdmission", () => {
     });
   });
 
-  it.each([
-    [
-      "indeterminate",
-      [
-        {
-          kind: "indeterminate",
-          documentId,
-          checkedGeneration: "1",
-          reason: "identity_inconsistent",
-        },
-      ],
-      true,
-    ],
-    ["upload identity mismatch", [availableResolution()], false],
-  ])(
-    "degrades %s identity in place without veto or retargeting",
-    async (_label, resolutions, chatUploadMatches) => {
-      const withUploadImage = harness(null, resolutions, chatUploadMatches);
-      await expect(withUploadImage.service.admit(input())).resolves.toMatchObject({
-        kind: "accepted",
-      });
-      expect(withUploadImage.captured()?.blocks).toEqual([
-        { type: "text", text: "see " },
-        {
-          type: "reference",
-          kind: "document",
-          text: occurrenceText,
-          documentId,
-          uri,
-          unavailable: true,
-        },
-        {
-          type: "reference",
-          kind: "document",
-          text: occurrenceText,
-          documentId,
-          uri,
-          unavailable: true,
-        },
-      ]);
-      expect(withUploadImage.captured()?.references).toEqual([]);
-      expect(withUploadImage.captured()?.text).toBe(`see ${occurrenceText}${occurrenceText}`);
-      expect(withUploadImage.availability.placed).toHaveBeenCalledTimes(1);
+  it("marks unadmitted references unavailable without veto or retargeting, and admits other chats' uploads as reading", async () => {
+    const indeterminate = harness(null, [
+      {
+        kind: "indeterminate",
+        documentId,
+        checkedGeneration: "1",
+        reason: "identity_inconsistent",
+      },
+    ]);
+    await expect(indeterminate.service.admit(input())).resolves.toMatchObject({
+      kind: "accepted",
+    });
+    expect(indeterminate.captured()?.blocks).toEqual([
+      { type: "text", text: "see " },
+      {
+        type: "reference",
+        kind: "document",
+        text: occurrenceText,
+        documentId,
+        uri,
+        unavailable: true,
+      },
+      {
+        type: "reference",
+        kind: "document",
+        text: occurrenceText,
+        documentId,
+        uri,
+        unavailable: true,
+      },
+    ]);
+    expect(indeterminate.captured()?.references).toEqual([]);
+    expect(indeterminate.captured()?.text).toBe(`see ${occurrenceText}${occurrenceText}`);
+    expect(indeterminate.availability.placed).toHaveBeenCalledTimes(1);
 
-      const h = harness(null, resolutions, chatUploadMatches);
-      const mentionsOnly = input({
-        blocks: (input().blocks as { type: string }[]).filter((block) => block.type !== "image"),
-      });
-      await expect(h.service.admit(mentionsOnly)).resolves.toMatchObject({ kind: "accepted" });
-      expect(h.captured()?.blocks).toEqual([
-        { type: "text", text: "see " },
-        { type: "text", text: "map" },
-        { type: "text", text: "map" },
-      ]);
-      expect(h.captured()?.references).toEqual([]);
-      expect(
-        h
-          .captured()
-          ?.blocks.filter((block) => block.type === "text" || block.type === "reference")
-          .map((block) => block.text)
-          .join(""),
-      ).toBe("see mapmap");
-      expect(h.availability.placed).toHaveBeenCalledTimes(1);
-    },
-  );
+    const otherChatUpload = harness(null, [availableResolution()], false);
+    await expect(otherChatUpload.service.admit(input())).resolves.toMatchObject({
+      kind: "accepted",
+    });
+    expect(otherChatUpload.captured()?.blocks.map((block) => block.type)).toEqual([
+      "text",
+      "reference",
+      "image",
+      "reference",
+      "image",
+    ]);
+    expect(otherChatUpload.captured()?.references).toEqual([
+      { kind: "document", documentId, uri, relationship: "reading" },
+    ]);
+  });
 
   it("admits a New-chat upload by identity and records the address it now has, whatever its name", async () => {
     const h = harness(null, [availableResolution(".meridian/chats/c1/uploads/moved.png")]);
@@ -477,9 +432,7 @@ describe("UserTurnAdmission", () => {
               uri: "manuscript/old.png",
             },
           ],
-          references: [
-            { kind: "document", documentId, uri: "manuscript/old.png", purpose: "reference" },
-          ],
+          references: [{ kind: "document", documentId, uri: "manuscript/old.png" }],
         }),
       ),
     ).resolves.toMatchObject({ kind: "accepted" });
@@ -499,7 +452,6 @@ describe("UserTurnAdmission", () => {
         kind: "document",
         documentId,
         uri: "manuscript/renamed.png",
-        purpose: "reference",
         relationship: "reading",
       },
     ]);
@@ -509,8 +461,6 @@ describe("UserTurnAdmission", () => {
         documentId,
         uri: ".meridian/chats/c1/uploads/moved.png",
         kind: "document" as const,
-        purpose: "upload",
-        intakeId: "intake-1",
         relationship: "created",
       },
     ]);
@@ -525,17 +475,8 @@ describe("UserTurnAdmission", () => {
         input({
           blocks: [
             { type: "reference", kind: "document", text: spelled(bare), documentId, uri: bare },
-            { type: "image", documentId, uri: bare },
           ],
-          references: [
-            {
-              kind: "document",
-              documentId,
-              uri: bare,
-              purpose: "upload",
-              intakeId: "intake-1",
-            },
-          ],
+          references: [{ kind: "document", documentId, uri: bare }],
         }),
       );
       expect(h.captured()?.blocks[0]).toMatchObject({ text: spelled(chatUri), uri: chatUri });
@@ -543,7 +484,7 @@ describe("UserTurnAdmission", () => {
     }
   });
 
-  it("rejects invalid membership and image pairing", async () => {
+  it("rejects invalid membership and client image blocks", async () => {
     const h = harness();
     await expect(
       h.service.admit(

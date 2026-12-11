@@ -1,10 +1,6 @@
 import { classifyLinkTarget, isInternalLinkTarget, parseLinkRef } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import type {
-  SubmittedReference,
-  UploadIntakeResult,
-  UserMessageBlock,
-} from "@meridian/contracts/protocol";
+import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
 import {
   type MessageSkill,
   parseReferenceNodeAttrs,
@@ -21,11 +17,6 @@ import { createComposerEditorExtensions } from "@/core/editor/config";
 
 export type ComposerDraftRevision = number;
 export type ComposerSelection = Readonly<{ anchor: number; head: number }>;
-export type ComposerOwnedUpload = Readonly<{
-  intakeId: string;
-  documentId: string;
-  uri: UploadIntakeResult["uri"];
-}>;
 export type ComposerDraftSnapshot = Readonly<{
   revision: ComposerDraftRevision;
   doc: JSONContent;
@@ -148,30 +139,16 @@ export function restoreComposerSelection(editor: Editor, selection: ComposerSele
   );
 }
 
-function isUploadUri(uri: string): boolean {
+export function isUploadUri(uri: string): boolean {
   return parseToolAddress(uri)?.mount.kind === "uploads";
 }
 
-export function ownedUploadsOf(doc: JSONContent): ComposerOwnedUpload[] {
-  const ownedUploads: ComposerOwnedUpload[] = [];
-  const seenIntakes = new Set<string>();
-  const walk = (node: JSONContent) => {
-    if (node.type === "reference") {
-      const ref = parseReferenceNodeAttrs(node.attrs);
-      if (ref?.kind === "document" && isUploadUri(ref.uri) && !seenIntakes.has(ref.documentId)) {
-        seenIntakes.add(ref.documentId);
-        ownedUploads.push({
-          intakeId: ref.documentId,
-          documentId: ref.documentId,
-          uri: ref.uri as UploadIntakeResult["uri"],
-        });
-      }
-      return;
-    }
-    node.content?.forEach(walk);
-  };
-  walk(doc);
-  return ownedUploads;
+export function hasOwnedUploads(doc: JSONContent): boolean {
+  if (doc.type === "reference") {
+    const ref = parseReferenceNodeAttrs(doc.attrs);
+    return Boolean(ref?.kind === "document" && isUploadUri(ref.uri));
+  }
+  return (doc.content ?? []).some(hasOwnedUploads);
 }
 
 export function composerDocHasContent(node: JSONContent): boolean {
@@ -285,7 +262,7 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
       if (node.type === "reference") {
         const valid = validateReferenceNode(node.attrs);
         if (!valid) throw new Error("Invalid reference");
-        return valid;
+        return node.marks?.length ? { ...valid, marks: node.marks } : valid;
       }
       if (node.type === "composerSkill" && !parseClipboardSkill(JSON.stringify(node.attrs)))
         throw new Error("Invalid skill");

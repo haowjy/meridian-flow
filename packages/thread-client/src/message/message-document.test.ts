@@ -102,9 +102,7 @@ describe("non-editor CLI-shaped message documents", () => {
       { type: "text", text: "Compare this" },
       { type: "reference", kind: "document", text: spelling, documentId, uri: reference.uri },
     ]);
-    expect(message.references).toEqual([
-      { kind: "document", documentId, uri: reference.uri, purpose: "reference" },
-    ]);
+    expect(message.references).toEqual([{ kind: "document", documentId, uri: reference.uri }]);
     expect(message.text).toBe(`/reviseCompare this${spelling}`);
     expect(message.activatedSkillSlugs).toEqual(["revise"]);
   });
@@ -166,14 +164,14 @@ describe("non-editor CLI-shaped message documents", () => {
       },
     ]);
     expect(message.references).toEqual([
-      { kind: "document", documentId, uri: reference.uri, purpose: "reference" },
+      { kind: "document", documentId, uri: reference.uri },
       { kind: "folder", folderId: folder.folderId, uri: folder.uri },
     ]);
     expect(message.activatedSkillSlugs).toEqual(["revise"]);
   });
 });
 
-it("visits every reference once and marks upload URIs with purpose upload and intakeId = documentId", () => {
+it("visits every reference once and deduplicates submitted references", () => {
   const uploaded = {
     kind: "document" as const,
     documentId: "01900000-0000-7000-8000-000000000001",
@@ -200,8 +198,6 @@ it("visits every reference once and marks upload URIs with purpose upload and in
       kind: "document",
       documentId: uploaded.documentId,
       uri: uploaded.uri,
-      purpose: "upload",
-      intakeId: uploaded.documentId,
     },
   ]);
 });

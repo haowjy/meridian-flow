@@ -63,6 +63,7 @@ export type ReferenceRow =
       suffix?: string;
       location: string;
       fileKind: "document" | "asset";
+      mimeType?: string | null;
       /** The note's alias the query matched; the inserted link reads as this. */
       alias?: string;
       action: ReferenceSelectAction;
@@ -191,6 +192,7 @@ export function referenceRowForFile(
     ...(file.suffix ? { suffix: file.suffix } : {}),
     location: locationOf(file.path),
     fileKind: file.editable ? "document" : "asset",
+    mimeType: file.editable ? null : (file.mimeType ?? null),
     action: { type: "select", reference },
   };
 }

@@ -32,20 +32,19 @@ export type SkillOccurrence = {
 export type UserMessageBlock =
   | { type: "text"; text: string }
   | ReferenceOccurrence
-  | SkillOccurrence
-  | { type: "image"; documentId: DocumentId; uri: string };
+  | SkillOccurrence;
 
 export type AdmittedMessageBlock =
-  | Exclude<
-      UserMessageBlock,
-      { type: "image" } | Extract<ReferenceOccurrence, { kind: "document" }>
-    >
-  | (Extract<ReferenceOccurrence, { kind: "document" }> & { unavailable?: true })
-  | (Extract<UserMessageBlock, { type: "image" }> &
-      Pick<
-        StoredMediaPart,
-        "mediaType" | "sizeBytes" | "name" | "chatCopy" | "dimensions" | "previewDimensions"
-      >);
+  | Exclude<UserMessageBlock, ReferenceOccurrence>
+  | (ReferenceOccurrence & { unavailable?: true })
+  | ({
+      type: "image";
+      documentId: DocumentId;
+      uri: string;
+    } & Pick<
+      StoredMediaPart,
+      "mediaType" | "sizeBytes" | "name" | "chatCopy" | "dimensions" | "previewDimensions"
+    >);
 
 function isSingleLinkDestination(dest: string): boolean {
   if (!dest) return false;
@@ -119,25 +118,13 @@ export function userMessageBlocksFromTurn(
 ): UserMessageBlock[] {
   const ordered = [...blocks].sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
   return ordered.flatMap((block): UserMessageBlock[] => {
-    if (block.blockType === "media") {
-      const content = block.content as Partial<StoredMediaPart> | null;
-      return content?.type === "media" && content.ref && "documentId" in content.ref
-        ? [
-            {
-              type: "image",
-              documentId: content.ref.documentId as DocumentId,
-              uri: content.ref.uri,
-            },
-          ]
-        : [];
-    }
     if (block.blockType !== "text") return [];
     if (typeof block.content === "string") return [{ type: "text", text: block.content }];
     const reference = referenceOccurrenceContent(block);
     if (reference) {
-      if (reference.kind === "folder") return [reference];
       if (reference.unavailable)
         return [{ type: "text", text: referenceLabelText(reference.text) }];
+      if (reference.kind === "folder") return [reference];
       const { read: _read, ...document } = reference;
       return [document];
     }
@@ -147,13 +134,7 @@ export function userMessageBlocksFromTurn(
 }
 
 export type SubmittedReference =
-  | {
-      kind: "document";
-      documentId: DocumentId;
-      uri: string;
-      purpose: "reference" | "upload";
-      intakeId?: string;
-    }
+  | { kind: "document"; documentId: DocumentId; uri: string }
   | { kind: "folder"; folderId: FolderId; uri: string };
 
 export type AdmissionFingerprint = string;
@@ -229,7 +210,7 @@ export type ReadReferenceOccurrence =
         media?: JsonValue;
       };
     })
-  | Extract<ReferenceOccurrence, { kind: "folder" }>;
+  | (Extract<ReferenceOccurrence, { kind: "folder" }> & { unavailable?: true });
 
 export function referenceOccurrenceContent(block: {
   blockType: unknown;
@@ -264,7 +245,7 @@ export function referenceOccurrenceContent(block: {
     return null;
   }
   if ("unavailable" in content) {
-    if (content.kind !== "document" || content.unavailable !== true || "read" in content) {
+    if (content.unavailable !== true || "read" in content) {
       return null;
     }
   }
