@@ -4,7 +4,6 @@ import type {
   Block,
   JsonObject,
   JsonValue,
-  ModelResponse,
   ModelResponseReceivedRow,
   OrchestratorEvent,
   ToolContentPart,
@@ -168,41 +167,20 @@ export async function persistModelResponse(input: {
           }
         }
 
-        const threadUsage = sumThreadUsage([...existingResponses, response]);
-        const clientResponse: ModelResponse = {
-          id: response.id,
-          turnId: response.turnId,
-          sequence: response.sequence,
-          provider: response.provider,
-          model: response.model,
-          inputTokens: response.inputTokens ?? 0,
-          outputTokens: response.outputTokens ?? 0,
-          reasoningTokens: response.reasoningTokens ?? null,
-          cacheReadTokens: response.cacheReadTokens ?? null,
-          cacheWriteTokens: response.cacheWriteTokens ?? null,
-          cacheReset: response.cacheReset ?? false,
-          costUsd: response.costUsd ?? null,
-          millicredits: response.millicredits ?? null,
-          priceSource: response.priceSource,
-          finishReason: response.finishReason ?? null,
-          latencyMs: response.latencyMs ?? null,
-          requestMessageCount: response.requestMessageCount,
-          requestStartedAt: response.requestStartedAt ?? null,
-          timeToFirstTokenMs: response.timeToFirstTokenMs ?? null,
-          generationMs: response.generationMs ?? null,
-          predictedCacheState: response.predictedCacheState,
-          predictedCacheReason: response.predictedCacheReason,
-          createdAt: response.requestStartedAt ?? new Date().toISOString(),
-        };
-        events.push({
-          type: "usage",
-          response: clientResponse,
-          threadUsage,
-        });
-
         return {
           result: { responseId, updatedTurn, createdBlocks },
           events,
+          afterProject: (projectedResponses) => {
+            const clientResponse = projectedResponses.find((entry) => entry.id === response.id);
+            if (!clientResponse) return [];
+            return [
+              {
+                type: "usage",
+                response: clientResponse,
+                threadUsage: sumThreadUsage([...existingResponses, clientResponse]),
+              },
+            ];
+          },
         };
       }),
   );

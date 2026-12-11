@@ -98,14 +98,6 @@ export function renderWorkspaceText(input: {
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
   connections?: readonly string[];
 }): string {
-  const lineage = input.rootThreadRef
-    ? dirAddress(
-        formatAddress({
-          mount: { kind: "scratch", owner: { kind: "chat", chatRef: input.rootThreadRef } },
-          path: "",
-        }),
-      )
-    : null;
   const workScratch = input.current.handle
     ? dirAddress(
         formatAddress({
@@ -114,18 +106,24 @@ export function renderWorkspaceText(input: {
         }),
       )
     : null;
+  const lineage =
+    !workScratch && input.rootThreadRef
+      ? dirAddress(
+          formatAddress({
+            mount: { kind: "scratch", owner: { kind: "chat", chatRef: input.rootThreadRef } },
+            path: "",
+          }),
+        )
+      : null;
   const writeMode = input.aiWriteMode === "direct" ? "auto-apply" : "draft";
   const workSection = [
     ...currentWorkLines(input.current),
     `Write mode: ${writeMode}`,
-    ...(lineage
-      ? workScratch
-        ? [
-            `Scratch pad: ${workScratch} (this Work)`,
-            `Earlier scratch pad (before this chat had a Work): ${lineage}`,
-          ]
-        : [`Scratch pad: ${lineage} (this chat lineage)`]
-      : []),
+    ...(workScratch
+      ? [`Scratch pad: ${workScratch} (this Work)`]
+      : lineage
+        ? [`Scratch pad: ${lineage} (this chat lineage)`]
+        : []),
     ...(input.chatRef
       ? [
           `Uploads: ${dirAddress(formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" }))}`,
@@ -189,7 +187,9 @@ export function createWorkContextReader(deps: {
         deps.topPrimaryChats.resolveTopPrimaryChat(input.threadId),
       ]);
       const [root, attachedSpaces] = await Promise.all([
-        deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
+        work.handle
+          ? Promise.resolve(null)
+          : deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
         deps.listSpaceMounts
           ? deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
           : Promise.resolve([]),

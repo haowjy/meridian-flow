@@ -1,5 +1,10 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import { isClosingRow, type OrchestratorEvent, type Turn } from "@meridian/contracts/threads";
+import {
+  isClosingRow,
+  type ModelResponse,
+  type OrchestratorEvent,
+  type Turn,
+} from "@meridian/contracts/threads";
 import {
   type LiveEventWriter,
   projectReadModelEvent,
@@ -29,10 +34,16 @@ export type PersistenceDeps = {
   savepoint?: <T>(operation: () => Promise<T>) => Promise<T>;
 };
 
+export type PersistOperationResult<T> = {
+  result: T;
+  events: OrchestratorEvent[];
+  afterProject?: (modelResponses: readonly ModelResponse[]) => OrchestratorEvent[];
+};
+
 export async function persistAndAppendEvents<T>(
   deps: PersistenceDeps,
   threadId: ThreadId,
-  operation: () => Promise<{ result: T; events: OrchestratorEvent[] }>,
+  operation: () => Promise<PersistOperationResult<T>>,
   options?: { afterEvents?: (result: T) => Promise<void> },
 ): Promise<{ result: T; events: OrchestratorEvent[]; createdTurns: Turn[] }> {
   return deps.repos.transaction(() => projectAndAppendEvents(deps, threadId, operation, options));
@@ -116,24 +127,29 @@ function withCreatedBlocks(events: OrchestratorEvent[]): OrchestratorEvent[] {
 async function projectAndAppendEvents<T>(
   deps: PersistenceDeps,
   threadId: ThreadId,
-  operation: () => Promise<{ result: T; events: OrchestratorEvent[] }>,
+  operation: () => Promise<PersistOperationResult<T>>,
   options?: { afterEvents?: (result: T) => Promise<void> },
 ): Promise<{ result: T; events: OrchestratorEvent[]; createdTurns: Turn[] }> {
   const persisted = await operation();
   const createdTurns: Turn[] = [];
+  const createdResponses: ModelResponse[] = [];
   for (const event of persisted.events) {
-    const created = await projectReadModelEvent(deps.repos, event);
-    if (event.type === "turn.created" && created) {
-      event.turn.position = created.position;
-      createdTurns.push(created);
+    const projected = await projectReadModelEvent(deps.repos, event);
+    if (event.type === "turn.created" && projected?.kind === "turn") {
+      event.turn.position = projected.turn.position;
+      createdTurns.push(projected.turn);
+    } else if (event.type === "model.response_received" && projected?.kind === "model_response") {
+      createdResponses.push(projected.response);
     }
   }
-  if (persisted.events.length > 0) {
-    await deps.eventWriter.appendEvents(threadId, withCreatedBlocks(persisted.events));
+  const trailing = persisted.afterProject?.(createdResponses) ?? [];
+  const events = trailing.length > 0 ? [...persisted.events, ...trailing] : persisted.events;
+  if (events.length > 0) {
+    await deps.eventWriter.appendEvents(threadId, withCreatedBlocks(events));
   }
-  for (const event of persisted.events) {
+  for (const event of events) {
     await detectFailures(deps, threadId, event);
   }
   await options?.afterEvents?.(persisted.result);
-  return { ...persisted, createdTurns };
+  return { result: persisted.result, events, createdTurns };
 }
