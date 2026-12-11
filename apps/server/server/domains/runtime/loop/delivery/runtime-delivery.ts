@@ -74,7 +74,7 @@ export type RunStartBoundary<T> = {
         completedControlIds?: string[];
         preparationFailure?: unknown;
         expectedForgetting?: ForgettingDecision;
-        setupStillCurrent?: (currentThread?: Thread) => Promise<boolean>;
+        setupStillCurrent?: (currentThread: Thread) => Promise<boolean>;
         persistPromptBake?: () => Promise<void>;
         admit?: () => Promise<void>;
       })
@@ -126,7 +126,7 @@ export type DeliverySelectionFields = {
   workContext?: RenderedWorkContext;
   notices: Notice[];
   activeLeafTurnId: TurnId | null;
-  thread?: Thread;
+  thread: Thread;
 };
 export type DeliverySelection = DeliverySelectionFields & {
   next: InboxWorkSelection;

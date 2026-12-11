@@ -130,8 +130,7 @@ async function runDrainTurn(
     signal: input.signal,
     retryOf: input.retryOf,
     async prepare(selection) {
-      const setupThread = selection.thread ?? (await deps.repos.threads.findById(input.threadId));
-      if (!setupThread) throw new Error(`Thread not found: ${input.threadId}`);
+      const setupThread = selection.thread;
       const batch = selection.batch;
       const control = selection.next.kind === "control" ? selection.next.control : null;
       const hint = control?.body.kind === "ask_resolved" ? control.body : null;
@@ -366,15 +365,10 @@ async function runDrainTurn(
         events,
         expectedForgetting: forgetting,
         setupStillCurrent: async (currentThread) => {
-          const [current, binding] = await Promise.all([
-            currentThread
-              ? Promise.resolve(currentThread)
-              : deps.repos.threads.findById(input.threadId),
-            deps.agentRevisions.readThreadBinding(input.threadId),
-          ]);
+          const binding = await deps.agentRevisions.readThreadBinding(input.threadId);
           if (
-            current?.overrides.model !== setupThread.overrides.model ||
-            current?.overrides.effort !== setupThread.overrides.effort ||
+            currentThread.overrides.model !== setupThread.overrides.model ||
+            currentThread.overrides.effort !== setupThread.overrides.effort ||
             binding?.revision?.id !== selectedBinding?.revision?.id ||
             binding?.configuration.catalogSlug !== selectedBinding?.configuration.catalogSlug
           ) {

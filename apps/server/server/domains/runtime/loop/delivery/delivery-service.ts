@@ -140,9 +140,7 @@ export function createRuntimeDelivery(
     const pendingBatch = projection.messages;
     const boundIds = new Set(projection.run?.messageIds ?? []);
     const continuation = pendingBatch.find(isAskResolved);
-    const hasOpenAsk = continuation
-      ? false
-      : (projection.hasOpenAsk ?? (await deps.repos.asks.findOpenByThread(threadId)) !== null);
+    const hasOpenAsk = continuation ? false : projection.hasOpenAsk;
     return {
       pendingBatch,
       boundIds,
