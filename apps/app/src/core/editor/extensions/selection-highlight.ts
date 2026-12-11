@@ -33,25 +33,28 @@ export const SelectionHighlightExtension = Extension.create({
         },
         view(view) {
           let ranges: Range[] = [];
-          const redraw = () => {
+          const redraw = (show: boolean) => {
             const highlight = sharedHighlight();
             for (const range of ranges) highlight.delete(range);
-            ranges = view.hasFocus() ? textRanges(view) : [];
+            ranges = show ? textRanges(view) : [];
             for (const range of ranges) highlight.add(range);
           };
-          view.dom.addEventListener("focus", redraw);
-          view.dom.addEventListener("blur", redraw);
-          redraw();
+          const refresh = () => redraw(view.hasFocus());
+          view.dom.addEventListener("focus", refresh);
+          view.dom.addEventListener("blur", refresh);
+          refresh();
           return {
+            // Any update can re-render text under the selection (another person's caret, a
+            // flash), which leaves the old ranges on removed nodes, so every update redraws.
             update: (_view, prior) => {
-              if (prior.selection.eq(view.state.selection) && prior.doc === view.state.doc) return;
-              redraw();
+              if (prior.selection.empty && view.state.selection.empty && ranges.length === 0)
+                return;
+              refresh();
             },
             destroy: () => {
-              view.dom.removeEventListener("focus", redraw);
-              view.dom.removeEventListener("blur", redraw);
-              ranges = [];
-              redraw();
+              view.dom.removeEventListener("focus", refresh);
+              view.dom.removeEventListener("blur", refresh);
+              redraw(false);
             },
           };
         },
@@ -81,9 +84,11 @@ function selectedPills(state: EditorState): DecorationSet {
   if (!range) return DecorationSet.empty;
   const pills = pillsIn(state, range.from, range.to);
   if (pills.length === 0) return DecorationSet.empty;
+  // A selection that is one pill and nothing else has no text beside it to carry the band.
+  const alone = range.to - range.from === 1;
   return DecorationSet.create(
     state.doc,
-    pills.map((pos) => Decoration.node(pos, pos + 1, { "data-selected": "" })),
+    pills.map((pos) => Decoration.node(pos, pos + 1, { "data-selected": alone ? "alone" : "" })),
   );
 }
 

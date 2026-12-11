@@ -788,7 +788,6 @@ export const MeridianReference = Node.create({
       dom.setAttribute("data-link-chip-slot", "");
       dom.contentEditable = "false";
       const chip = dom.appendChild(document.createElement("a"));
-      chip.tabIndex = 0;
 
       const links = mountedLinks(editor);
       let current = node;

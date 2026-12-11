@@ -135,3 +135,8 @@ a[data-link-kind="external"]::after {
 [data-paints-selection]:not(.ProseMirror-focused) [data-link-chip-slot][data-selected] {
   background-color: transparent;
 }
+
+/* A pill selected on its own has no text beside it to carry the band, so the pill itself turns. */
+:is(.ProseMirror-selectednode, [data-selected="alone"])[data-link-chip-slot] > [data-link-chip] {
+  background-color: var(--color-selection);
+}
