@@ -230,18 +230,16 @@ function sliceDropTransaction(
   return { transaction, from, to: end };
 }
 
-// Where a moved pill left, no doubled space and no space dangling before
-// punctuation or at either end of the block.
+// Where a moved pill left, keep only the spaces a pill there would get: no
+// doubled space, none at a block's ends, before punctuation or inside brackets.
 function closeGap(transaction: Transaction, gap: number): void {
   const $gap = transaction.doc.resolve(gap);
   if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
   const before = $gap.nodeBefore?.isText ? ($gap.nodeBefore.text ?? "").slice(-1) : "";
   const after = $gap.nodeAfter?.isText ? ($gap.nodeAfter.text ?? "").slice(0, 1) : "";
-  const atStart = $gap.parentOffset === 0;
-  const atEnd = $gap.parentOffset === $gap.parent.content.size;
-  if (before === " " && (after === " " || atEnd || /[.,;:!?)\]}”’]/u.test(after))) {
+  if (before === " " && (after === " " || !pillNeedsSpaceAfter($gap))) {
     transaction.delete(gap - 1, gap);
-  } else if (after === " " && atStart) {
+  } else if (after === " " && !pillNeedsSpaceBefore($gap)) {
     transaction.delete(gap, gap + 1);
   }
 }

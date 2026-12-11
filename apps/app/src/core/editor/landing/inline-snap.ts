@@ -94,15 +94,16 @@ export function snapOutOfAtom(
   return pos;
 }
 
-// Chinese and Japanese write without spaces between words: each character
-// stands alone, so nothing snaps across them and no space is added beside them.
-const unspaced = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]\p{M}*$/u;
-
+// Chinese and Japanese write without spaces between words, so each of their
+// characters is a word of its own and nothing snaps across them.
 function isWordCharacter(character: string): boolean {
-  return /[\p{L}\p{M}\p{N}_]/u.test(character) && !unspaced.test(character);
+  return (
+    /[\p{L}\p{M}\p{N}_]/u.test(character) &&
+    !/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u.test(character)
+  );
 }
 
-export function snapToWordEdge(doc: PMNode, pos: number): number {
+function snapToWordEdge(doc: PMNode, pos: number): number {
   const run = runAround(
     doc,
     pos,
@@ -151,30 +152,34 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
 // A pill sits in prose the way Google Docs places a dragged word: a space
 // against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
-// A straight quote closes after text and opens before it.
-function wordLike(
-  node: PMNode | null | undefined,
-  pattern: RegExp,
-  edge: (text: string) => string,
-): boolean {
-  if (!node) return false;
-  if (!node.isText) return node.isInline && node.isLeaf && !node.type.spec.linebreakReplacement;
-  const text = node.text ?? "";
-  return pattern.test(text) && !unspaced.test(edge(text));
+// A straight quote closes after text and opens before it. Chinese and
+// Japanese, quoted or not, get no space. The text is read across marks, and
+// another pill reads as U+FFFC, so it counts as a word.
+const SPACE_BEFORE = /(?:[\p{L}\p{M}\p{N}_\uFFFC.,;:!?)\]}”’]|\S["'])$/u;
+const SPACE_AFTER = /^(?:[\p{L}\p{M}\p{N}_\uFFFC([{“‘]|["']\S)/u;
+const UNSPACED_BEFORE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]\p{M}*["'”’]?$/u;
+const UNSPACED_AFTER = /^["'“‘]?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u;
+const REACH = 4;
+
+function textAround($pos: ResolvedPos, side: "before" | "after"): string {
+  const { parent, parentOffset } = $pos;
+  const [from, to] =
+    side === "before"
+      ? [Math.max(0, parentOffset - REACH), parentOffset]
+      : [parentOffset, Math.min(parent.content.size, parentOffset + REACH)];
+  return parent.textBetween(from, to, undefined, (leaf) =>
+    leaf.type.spec.linebreakReplacement ? "\n" : "\uFFFC",
+  );
 }
 
 export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
-  return wordLike($pos.nodeBefore, /(?:[\p{L}\p{M}\p{N}_.,;:!?)\]}”’]|\S["'])$/u, (text) =>
-    text.replace(/["']$/u, ""),
-  );
+  const text = textAround($pos, "before");
+  return SPACE_BEFORE.test(text) && !UNSPACED_BEFORE.test(text);
 }
 
 export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
-  return wordLike(
-    $pos.nodeAfter,
-    /^(?:[\p{L}\p{M}\p{N}_([{“‘]|["']\S)/u,
-    (text) => /^["']?.\p{M}*/u.exec(text)?.[0] ?? "",
-  );
+  const text = textAround($pos, "after");
+  return SPACE_AFTER.test(text) && !UNSPACED_AFTER.test(text);
 }
 
 export function pillLanding(doc: PMNode, pos: number): number {
