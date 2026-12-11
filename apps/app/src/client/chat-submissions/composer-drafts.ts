@@ -1,5 +1,7 @@
 import { type HandBackCommand, type MessageDoc, prependMessageDoc } from "@meridian/thread-client";
+import type { JSONContent } from "@tiptap/core";
 import { browserRecord, isRecord, type StorageSource } from "@/client/storage/browser-record";
+import { uploads } from "@/core/uploads/upload-store";
 import type { ComposerDraftChange, ComposerDraftSnapshot } from "./composer-document";
 import {
   canonicalComposerDoc,
@@ -299,22 +301,10 @@ export class ComposerSessionDraft {
     snapshot: ComposerDraftSnapshot,
     recordId?: string,
   ): boolean {
-    const rescue = this.dirtyEditDraft();
-    const nextNormal = rescue ? this.withReturned([rescue]) : this.current;
-    const next = parseRestorableComposerDraft({
-      ...snapshot,
-      revision: this.nextRevision(snapshot.revision),
-    });
-    if (!next) return false;
-    return this.commit(nextNormal, {
-      received: recordId ? new Set([...this.received, recordId]) : this.received,
-      notices: this.notices,
-      handBacks: this.handBacksPending,
-      // Recovered rejected edits hold unsaved writer changes not present in the transcript,
-      // so loadedRevision = 0 ensures they are preserved if later displaced.
-      editSession: { target, draft: next, loadedRevision: recordId ? 0 : next.revision },
-      bumpEditor: true,
-    });
+    // Recovered rejected edits hold unsaved writer changes not present in the transcript,
+    // so a mismatched loadedRevision ensures restoreSlots marks them dirty (loadedRevision = 0).
+    const loadedRevision = recordId ? -1 : snapshot.revision;
+    return this.restoreSlots([], { target, draft: snapshot, loadedRevision }, recordId);
   }
 
   startEdit(target: EditTarget, snapshot: ComposerDraftSnapshot): boolean {
@@ -342,6 +332,7 @@ export class ComposerSessionDraft {
   restoreSlots(
     normalSnapshots: readonly ComposerDraftSnapshot[],
     editSession: StoredEditSession | null,
+    recordId?: string,
   ): boolean {
     if (normalSnapshots.length === 0 && !editSession) return true;
     const nextEdit = editSession
@@ -358,7 +349,7 @@ export class ComposerSessionDraft {
       ? editSession.draft.revision !== editSession.loadedRevision
       : false;
     return this.commit(nextNormal, {
-      received: this.received,
+      received: recordId ? new Set([...this.received, recordId]) : this.received,
       notices: this.notices,
       handBacks: this.handBacksPending,
       ...(editSession && nextEdit
@@ -599,12 +590,21 @@ export class ComposerSessionDraft {
     return ids;
   };
 
-  heldDocumentIds = (): Set<string> => {
+  private heldDocumentIds(): Set<string> {
     const ids = new Set<string>();
     if (this.current) referencedDocumentIds(this.current.doc, ids);
     if (this.activeEdit) referencedDocumentIds(this.activeEdit.draft.doc, ids);
     for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
     return ids;
+  }
+
+  discardSentUploads = (holder: string, sentDoc: JSONContent): void => {
+    const stillHeld = this.heldDocumentIds();
+    const discard = new Set<string>();
+    for (const id of referencedDocumentIds(sentDoc)) {
+      if (!stillHeld.has(id)) discard.add(id);
+    }
+    if (discard.size > 0) uploads.discardHeld(holder, discard);
   };
 
   updateDraft = (change: ComposerDraftChange): void => {

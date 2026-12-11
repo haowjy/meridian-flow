@@ -14,6 +14,7 @@ import type { Selection } from "@tiptap/pm/state";
 import { Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import type { AuthoritativeReference, ReferenceTerminalRow } from "@/core/completion";
 import { createComposerEditorExtensions } from "@/core/editor/config";
+import { referenceDocumentId } from "@/core/editor/file-drop";
 
 export type ComposerDraftRevision = number;
 export type ComposerSelection = Readonly<{ anchor: number; head: number }>;
@@ -152,10 +153,8 @@ export function hasUploadReferences(doc: JSONContent): boolean {
 }
 
 export function referencedDocumentIds(doc: JSONContent, ids = new Set<string>()): Set<string> {
-  if (doc.type === "reference") {
-    const ref = doc.attrs?.ref;
-    if (typeof ref === "string" && ref.startsWith("doc:")) ids.add(ref.slice(4));
-  }
+  const id = referenceDocumentId(doc.type, doc.attrs);
+  if (id) ids.add(id);
   for (const child of doc.content ?? []) referencedDocumentIds(child, ids);
   return ids;
 }

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { UploadIntakeResult } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
+import type { JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
@@ -82,7 +83,7 @@ export type ComposerUploadPort = Readonly<{
 
 export type ComposerDraftUploadSlots = Readonly<{
   hiddenDocumentIds: () => ReadonlySet<string>;
-  heldDocumentIds: () => ReadonlySet<string>;
+  discardSentUploads: (holder: string, sentDoc: JSONContent) => void;
   subscribe: (listener: () => void) => () => void;
 }>;
 
@@ -419,11 +420,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         return ready;
       },
     });
-    return () => {
-      unregister();
-      uploads.discardHeld(holder);
-    };
+    return unregister;
   }, [editor, holder, queryClient, resolvedUploadPort, uploadKind, uploadProjectId, uploadChatId]);
+  useEffect(() => () => uploads.discardHeld(holder), [holder]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -449,12 +448,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded) {
-      const stillHeld = draftSlots?.heldDocumentIds();
-      const discard = new Set<string>();
-      for (const id of referencedDocumentIds(envelope.draft.doc)) {
-        if (!stillHeld?.has(id)) discard.add(id);
-      }
-      if (discard.size > 0) uploads.discardHeld(holder, discard);
+      if (draftSlots) draftSlots.discardSentUploads(holder, envelope.draft.doc);
+      else uploads.discardHeld(holder, referencedDocumentIds(envelope.draft.doc));
       clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });

@@ -406,12 +406,7 @@ describe("edit session draft isolation and recovery", () => {
         editWithUpload.snapshot.selection,
       );
       draft.handoffSubmitted(envelope.draft, { isEdit: true });
-      const stillHeld = draft.heldDocumentIds();
-      const discard = new Set<string>();
-      for (const id of referencedDocumentIds(envelope.draft.doc)) {
-        if (!stillHeld.has(id)) discard.add(id);
-      }
-      if (discard.size > 0) uploads.discardHeld(holder, discard);
+      draft.discardSentUploads(holder, envelope.draft.doc);
 
       // Sent edit's upload is discarded; normal draft's uploading & failed entries survive.
       expect(uploads.read("u-edit")).toBeNull();
