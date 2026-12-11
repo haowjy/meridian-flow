@@ -9,6 +9,7 @@ import { createDrizzleWorkContextRefreshPublisher } from "../domains/runtime/ada
 import { createDrizzleRepositories } from "../domains/threads/adapters/drizzle/repositories.js";
 import {
   buildLocalActiveLineage,
+  loadActiveLineage,
   loadLocalActivePath,
 } from "../domains/threads/domain/active-lineage.js";
 import type {
@@ -57,9 +58,11 @@ export async function findThreadMediaInclusions(
   repos: Pick<ThreadRepositories, "threads" | "turns" | "mediaInclusions">,
   threadId: ThreadId,
 ) {
-  const turns = await listLocalConversationTurns(repos, threadId);
+  const thread = await repos.threads.findByIdIncludingDeleted(threadId);
+  if (!thread) return [];
+  const lineage = await loadActiveLineage(repos, thread);
   return repos.mediaInclusions.findForTurns(
     threadId,
-    turns.map((turn) => turn.id),
+    lineage.conversationPath.map((turn) => turn.id),
   );
 }
