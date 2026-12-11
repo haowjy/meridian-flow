@@ -186,7 +186,7 @@ export function ChatView({
   const navigation = useChatNavigation();
   const pendingCreation = useIsThreadPendingCreation(threadId);
   const derivation = useDerivationStatus(threadId);
-  const inherited = useInheritedView(activeThread, derivation?.inherited ?? null);
+  const inheritedView = useInheritedView(activeThread, derivation?.inherited ?? null);
   const olderTurns = useOlderTurns(threadId);
   const storedTurns = useThreadStore(
     (state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS,
@@ -245,7 +245,7 @@ export function ChatView({
     () => switchState(runState)?.rows.some((row) => row.awaitsRun) ?? false,
     [runState],
   );
-  const inheritedTranscript = inherited.view?.transcript ?? null;
+  const inheritedTranscript = inheritedView?.transcript ?? null;
   const opening = useMemo(
     () =>
       intent?.kind === "handoff" &&
@@ -563,7 +563,6 @@ export function ChatView({
       pendingCreation,
       canOpen: openThread !== null,
     });
-  const inheritedView = inherited.view;
   const { overrides, boundAgent, pendingAgent } = useThreadSetup(
     threadId,
     activeThread?.overrides ?? NO_OVERRIDES,
@@ -878,7 +877,6 @@ export function ChatView({
                           isStandIn={isStandIn}
                           busy={running}
                           inherited={inheritedView}
-                          onRetryInherited={inherited.failed ? inherited.retry : null}
                           hasOlderTurns={olderTurns.hasOlderTurns}
                           loadingOlderTurns={olderTurns.loading}
                           olderTurnsFailed={olderTurns.failed}

@@ -18,18 +18,10 @@ export type InheritedView = {
 
 const OLDER_PAGE_LIMIT = 50;
 
-export type InheritedViewState = {
-  view: InheritedView | null;
-  failed: boolean;
-  retry: () => void;
-};
-
-const NOT_A_FORK: InheritedViewState = { view: null, failed: false, retry: () => undefined };
-
 export function useInheritedView(
   thread: Pick<Thread, "id" | "originType"> | null,
   optimistic: InheritedView | null,
-): InheritedViewState {
+): InheritedView | null {
   const isFork = thread?.originType === "fork";
   const threadId = thread?.id ?? "";
   const inheritedTurns = useThreadStore((state) =>
@@ -42,7 +34,7 @@ export function useInheritedView(
     isFork ? state.syncedByThread[threadId]?.inheritedOwners : undefined,
   );
 
-  const view = useMemo<InheritedView | null>(() => {
+  return useMemo<InheritedView | null>(() => {
     if (!isFork) return null;
     if (inheritedTurns && inheritedOwnerByTurnId && inheritedOwners) {
       if (inheritedTurns.length > 0 || inheritedOwners.size > 0) {
@@ -54,13 +46,6 @@ export function useInheritedView(
     }
     return optimistic;
   }, [isFork, inheritedTurns, inheritedOwnerByTurnId, inheritedOwners, optimistic]);
-
-  if (!isFork) return NOT_A_FORK;
-  return {
-    view,
-    failed: false,
-    retry: () => undefined,
-  };
 }
 
 export type OlderTurnsLoader = {

@@ -64,7 +64,6 @@ export type TurnListProps = {
   isStandIn?: ((turnId: string) => boolean) | null;
   busy?: boolean;
   inherited?: InheritedView | null;
-  onRetryInherited?: (() => void) | null;
   hasOlderTurns?: boolean;
   loadingOlderTurns?: boolean;
   olderTurnsFailed?: boolean;
@@ -82,13 +81,11 @@ export type TurnListProps = {
 
 type ListRow =
   | ViewRow
-  | { kind: "inherited-failed" }
   | { kind: "older-failed" }
   | { kind: "queued-controls"; key: string; controls: readonly QueuedControl[] };
 
 const QUEUED_CONTROLS_KEY = "queued-controls";
 const SWITCHES_BEFORE_REPLY_KEY = "queued-controls-before-reply";
-const INHERITED_FAILED_KEY = "inherited-failed";
 const OLDER_FAILED_KEY = "older-failed";
 const NO_CONTROLS: readonly QueuedControl[] = [];
 
@@ -111,7 +108,6 @@ export function TurnList({
   isStandIn = null,
   busy = false,
   inherited = null,
-  onRetryInherited = null,
   hasOlderTurns = false,
   loadingOlderTurns = false,
   olderTurnsFailed = false,
@@ -136,17 +132,13 @@ export function TurnList({
       tailControls: pending.filter((control) => !control.awaitsRun),
     };
   }, [controls?.queued]);
-  const showOlderFailed = Boolean(olderTurnsFailed && onLoadOlderTurns && !onRetryInherited);
-  const rowOffset = onRetryInherited || showOlderFailed ? 1 : 0;
+  const showOlderFailed = Boolean(olderTurnsFailed && onLoadOlderTurns);
+  const rowOffset = showOlderFailed ? 1 : 0;
   const { controlSlot } = view;
   const noticeAt = beforeReply.length ? rowOffset + controlSlot : -1;
   const listRows = useMemo<ListRow[]>(
     () => [
-      ...(onRetryInherited
-        ? [{ kind: "inherited-failed" as const }]
-        : showOlderFailed
-          ? [{ kind: "older-failed" as const }]
-          : []),
+      ...(showOlderFailed ? [{ kind: "older-failed" as const }] : []),
       ...rows.slice(0, controlSlot),
       ...(beforeReply.length
         ? [
@@ -162,7 +154,7 @@ export function TurnList({
         ? [{ kind: "queued-controls" as const, key: QUEUED_CONTROLS_KEY, controls: tailControls }]
         : []),
     ],
-    [onRetryInherited, showOlderFailed, beforeReply, tailControls, rows, controlSlot],
+    [showOlderFailed, beforeReply, tailControls, rows, controlSlot],
   );
   const listIndexOf = useCallback(
     (rowIdx: number) => rowIdx + rowOffset + (noticeAt >= 0 && rowIdx >= controlSlot ? 1 : 0),
@@ -180,7 +172,6 @@ export function TurnList({
     getItemKey: (index) => {
       const row = listRows[index];
       if (!row) return index;
-      if (row.kind === "inherited-failed") return INHERITED_FAILED_KEY;
       if (row.kind === "older-failed") return OLDER_FAILED_KEY;
       return row.kind === "queued-controls" ? row.key : row.renderKey;
     },
@@ -226,10 +217,7 @@ export function TurnList({
     if (!viewport) return;
     const movedToIndex = listRows.findIndex(
       (row) =>
-        row.kind !== "inherited-failed" &&
-        row.kind !== "older-failed" &&
-        row.kind !== "queued-controls" &&
-        row.renderKey === prevKey,
+        row.kind !== "older-failed" && row.kind !== "queued-controls" && row.renderKey === prevKey,
     );
     if (movedToIndex > rowOffset) {
       const addedCount = movedToIndex - rowOffset;
@@ -283,16 +271,6 @@ export function TurnList({
 
   const renderRow = useCallback(
     (row: ListRow, idx: number) => {
-      if (row.kind === "inherited-failed") {
-        return (
-          <div data-inherited-failed className="pb-[var(--chat-space-turn)]">
-            <InlineErrorRow
-              message={t`Couldn't load the conversation this fork continues.`}
-              onRetry={onRetryInherited ?? undefined}
-            />
-          </div>
-        );
-      }
       if (row.kind === "older-failed") {
         return (
           <div data-older-turns-failed className="pb-[var(--chat-space-turn)]">
@@ -369,7 +347,6 @@ export function TurnList({
       lastQueuedTurnId,
       onEditStopped,
       onLoadOlderTurns,
-      onRetryInherited,
       queue,
       queuedCount,
       rowIndexOf,
@@ -406,11 +383,7 @@ export function TurnList({
                 const row = listRows[virtualItem.index];
                 if (!row) return null;
                 const transcriptRow =
-                  row.kind === "queued-controls" ||
-                  row.kind === "inherited-failed" ||
-                  row.kind === "older-failed"
-                    ? null
-                    : row;
+                  row.kind === "queued-controls" || row.kind === "older-failed" ? null : row;
                 return (
                   <li
                     key={virtualItem.key}
