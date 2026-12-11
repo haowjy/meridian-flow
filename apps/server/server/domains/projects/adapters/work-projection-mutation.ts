@@ -101,8 +101,8 @@ export function createWorkProjectionMutation(input: {
     const workIds = [...state.reconcileWorkIds].sort();
     const rootThreadIds = [...state.reconcileRootIds].sort();
     const draftCounts = await input.pendingCounts.countPendingByOwners({ workIds, rootThreadIds });
-    const wake = (projectId: string, draft: string) =>
-      hints.set(draft, draftHint(projectId, draft));
+    const wake = (projectId: string, draft: string, toReview?: number) =>
+      hints.set(draft, draftHint(projectId, draft, toReview));
     const perKey = (column: AnyColumn, keys: readonly string[], value: (key: string) => number) =>
       sql`(case ${column} ${sql.join(
         keys.map((key) =>
@@ -112,8 +112,8 @@ export function createWorkProjectionMutation(input: {
         ),
         sql` `,
       )} end)`;
+    const byDraft = new Map(draftCounts.map((row) => [row.draftId, row]));
     if (draftCounts.length) {
-      const byDraft = new Map(draftCounts.map((row) => [row.draftId, row]));
       const ids = [...byDraft.keys()];
       const documents = perKey(drafts.id, ids, (id) => byDraft.get(id)?.documents ?? 0);
       const folders = perKey(drafts.id, ids, (id) => byDraft.get(id)?.folders ?? 0);
@@ -135,7 +135,8 @@ export function createWorkProjectionMutation(input: {
         ).map(({ id }) => id as string),
       );
       for (const row of draftCounts)
-        if (movedDrafts.has(row.draftId)) wake(row.projectId, row.draftId);
+        if (movedDrafts.has(row.draftId))
+          wake(row.projectId, row.draftId, row.documents + row.folders);
     }
     if (workIds.length > 0) {
       const totals = new Map<string, { documents: number; folders: number }>();
@@ -163,7 +164,12 @@ export function createWorkProjectionMutation(input: {
           ),
         )
         .returning({ projectId: works.projectId, draftId: workDefaultDraftSql() });
-      for (const work of movedWorks) if (work.draftId) wake(work.projectId, work.draftId);
+      for (const work of movedWorks) {
+        if (work.draftId && !hints.has(work.draftId)) {
+          const row = byDraft.get(work.draftId);
+          wake(work.projectId, work.draftId, row ? row.documents + row.folders : undefined);
+        }
+      }
     }
     input.draftOwnerHints.publishDraftHints([...hints.values()]);
   }
@@ -281,6 +287,8 @@ export function createWorkProjectionMutation(input: {
   return mutation;
 }
 
-function draftHint(projectId: string, draft: string): DraftHint {
-  return { type: "draft-hint", projectId, draft };
+function draftHint(projectId: string, draft: string, toReview?: number): DraftHint {
+  return toReview === undefined
+    ? { type: "draft-hint", projectId, draft }
+    : { type: "draft-hint", projectId, draft, toReview };
 }

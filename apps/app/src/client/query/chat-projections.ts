@@ -199,3 +199,49 @@ export function removeChatRow(client: QueryClient, projectId: string, threadId: 
     projectChatItem: () => null,
   });
 }
+
+export function patchDraftToReview(
+  client: QueryClient,
+  projectId: string,
+  draftId: string,
+  toReview: number,
+): void {
+  notifyManager.batch(() => {
+    const threadsQuery = client.getQueryCache().find<ThreadListItem[] | null>({
+      queryKey: projectQueryKeys.threads(projectId),
+      exact: true,
+    });
+    const list = threadsQuery?.state.data;
+    if (!threadsQuery || !list) {
+      // ProjectChatItem has no draftId; without the cached thread list we cannot map draft -> chat.
+      void client.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) });
+      return;
+    }
+    const matchingThreadIds = new Set<string>();
+    let updated: ThreadListItem[] | undefined;
+    for (const [index, item] of list.entries()) {
+      if (item.draftId !== draftId) {
+        if (updated) updated.push(item);
+        continue;
+      }
+      matchingThreadIds.add(item.id);
+      if (item.chatState.toReview === toReview) {
+        if (updated) updated.push(item);
+        continue;
+      }
+      if (!updated) updated = list.slice(0, index);
+      updated.push({ ...item, chatState: { ...item.chatState, toReview } });
+    }
+    if (updated) threadsQuery.setState({ data: updated });
+    if (matchingThreadIds.size === 0) return;
+    for (const query of client
+      .getQueryCache()
+      .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
+      patchCachedFeed(query, (item) =>
+        matchingThreadIds.has(item.id) && item.chatState.toReview !== toReview
+          ? { ...item, chatState: { ...item.chatState, toReview } }
+          : item,
+      );
+    }
+  });
+}

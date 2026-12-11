@@ -6,6 +6,7 @@ import { singleFlight } from "@/lib/single-flight";
 import {
   filterMatchesWork,
   patchChatRow,
+  patchDraftToReview,
   patchRunningHelper,
   readWorkFilter,
 } from "./chat-projections";
@@ -16,7 +17,7 @@ import { invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { invalidateAfterWrite } from "./when-read";
-import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
+import { patchWorkLastActivity, refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
 export function useProjectWake(projectId: string): void {
   const queryClient = useQueryClient();
@@ -99,6 +100,9 @@ export function useProjectWake(projectId: string): void {
           !hint.removedChatIds?.length
         ) {
           const patch = hint.threadPatch;
+          if (patch.workId) {
+            patchWorkLastActivity(queryClient, projectId, patch.workId, patch.lastActivityAt);
+          }
           if (patch.kind === "subagent" && patch.parentThreadId) {
             patchRunningHelper(
               queryClient,
@@ -177,6 +181,9 @@ export function useProjectWake(projectId: string): void {
         // Chat rows embed their Work's title, and deleting or restoring a Work moves its chats.
         refreshChats();
       } else if (hint.type === "draft-hint") {
+        if (hint.toReview !== undefined) {
+          patchDraftToReview(queryClient, projectId, hint.draft, hint.toReview);
+        }
         refreshDrafts(hint.draft);
       } else if (hint.type === "chat-uploads-hint") {
         refreshSources();

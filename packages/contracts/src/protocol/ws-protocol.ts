@@ -321,6 +321,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     type: z.literal("draft-hint"),
     projectId: z.string().min(1),
     draft: z.string().regex(/^[0-9a-z]{12}$/),
+    toReview: z.number().int().nonnegative().optional(),
   }),
   z.object({
     type: z.literal("comments-hint"),

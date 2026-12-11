@@ -138,6 +138,7 @@ export function draftCommandsDomain(client: QueryClient): CommandDomain {
       const { projectId } = record.body as ChatDraftBody;
       rereadThenObserve(client, bound, (each) => each.id === record.id, [
         { queryKey: projectQueryKeys.threads(projectId), exact: true },
+        { queryKey: projectQueryKeys.chatFeed(projectId) },
       ]);
       void refreshDraftReads(
         client,

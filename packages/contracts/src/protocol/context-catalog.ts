@@ -83,6 +83,7 @@ export type DraftHint = {
   type: "draft-hint";
   projectId: ProjectId;
   draft: DraftId;
+  toReview?: number;
 };
 
 export type ProjectChatHintPatch = {
