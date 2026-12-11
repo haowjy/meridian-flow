@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { EventType } from "@meridian/contracts/protocol";
+import { EventType, type ThreadSnapshotResponse } from "@meridian/contracts/protocol";
 import { parseWorkReceipt, WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -8,7 +8,6 @@ import { announce } from "@/client/announcements";
 import { useThreadTransport } from "@/client/providers/TransportProvider";
 import { invalidateThreadProjectionDependencies } from "@/client/query/thread-invalidation";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
-import type { DeserializedThreadSnapshot } from "@/client/query/thread-snapshot-query";
 import { patchThreadWorkBinding } from "@/client/query/thread-work-binding-cache";
 import { convergeWorkProjection } from "@/client/query/work-projection-cache";
 import { repairWorksSnapshot } from "@/client/query/works-projection-acquisition";
@@ -72,7 +71,7 @@ export function useThreadWorkProjections({
         }
         const binding = decodeWorkProjection(threadId, event);
         if (!binding) return;
-        const thread = client.getQueryData<DeserializedThreadSnapshot>(
+        const thread = client.getQueryData<ThreadSnapshotResponse>(
           threadQueryKeys.snapshot(threadId),
         )?.thread;
         patchThreadWorkBinding(client, binding, accountSignal);

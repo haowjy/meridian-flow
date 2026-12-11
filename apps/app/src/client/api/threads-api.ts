@@ -267,12 +267,6 @@ export function rebindThreadWork(
   });
 }
 
-export function deserializeThreadSnapshot(
-  response: ThreadSnapshotResponse,
-): ThreadSnapshotResponse {
-  return response;
-}
-
 export function getThreadModelRequestDebugRecords({
   data,
 }: {

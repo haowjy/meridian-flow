@@ -58,7 +58,7 @@ function hasReadDocumentBodies(blocks: JsonValue): boolean {
   return false;
 }
 
-function trimToolResultValue(result: JsonValue): JsonValue {
+function trimToolResultValue(result: JsonValue, toolName: string | undefined): JsonValue {
   if (!isObjectContent(result)) return result;
 
   // Read tool result (`meridian.agent-edit.v1`): elide full document bodies; the row title uses
@@ -68,8 +68,13 @@ function trimToolResultValue(result: JsonValue): JsonValue {
     return hasReadDocumentBodies(blocks) ? { ...rest, blocksElided: true } : rest;
   }
 
+  // Other tools share field names (bash results carry `files` too), so trim by the call's tool.
   // Grep tool result: UI caps at 4 files (`GREP_CAP = 4`); preserve totalFiles and totalMatches.
-  if (Array.isArray(result.files) && result.files.length > GREP_PREVIEW_CAP) {
+  if (
+    toolName === "grep" &&
+    Array.isArray(result.files) &&
+    result.files.length > GREP_PREVIEW_CAP
+  ) {
     const totalFiles = Math.max(
       typeof result.totalFiles === "number" ? result.totalFiles : 0,
       result.files.length,
@@ -92,7 +97,11 @@ function trimToolResultValue(result: JsonValue): JsonValue {
   }
 
   // Directory listing (`ls`): UI caps at 8 entries (`LISTING_CAP = 8`); preserve totalEntries.
-  if (Array.isArray(result.entries) && result.entries.length > LISTING_PREVIEW_CAP) {
+  if (
+    toolName === "ls" &&
+    Array.isArray(result.entries) &&
+    result.entries.length > LISTING_PREVIEW_CAP
+  ) {
     const totalEntries = Math.max(
       typeof result.totalEntries === "number" ? result.totalEntries : 0,
       result.entries.length,
@@ -107,7 +116,27 @@ function trimToolResultValue(result: JsonValue): JsonValue {
   return result;
 }
 
-export function toClientSafeBlock(block: Block, options?: { full?: boolean }): Block {
+function toolNamesByCallId(blocks: readonly Block[]): Map<string, string> {
+  const names = new Map<string, string>();
+  for (const block of blocks) {
+    if (block.blockType !== "tool_use" || !isObjectContent(block.content)) continue;
+    const { toolCallId, toolName } = block.content;
+    if (typeof toolCallId === "string" && typeof toolName === "string")
+      names.set(toolCallId, toolName);
+  }
+  return names;
+}
+
+/** Each tool result's call must be among `blocks` for its preview to be trimmed. */
+export function toClientSafeBlocks(blocks: readonly Block[]): Block[] {
+  const toolNames = toolNamesByCallId(blocks);
+  return blocks.map((block) => toClientSafeBlock(block, { toolNames }));
+}
+
+export function toClientSafeBlock(
+  block: Block,
+  options?: { full?: boolean; toolNames?: ReadonlyMap<string, string> },
+): Block {
   if (block.blockType === "reasoning" || block.blockType === "thinking") {
     if (!isObjectContent(block.content) || !("providerOptions" in block.content)) {
       return block;
@@ -121,7 +150,15 @@ export function toClientSafeBlock(block: Block, options?: { full?: boolean }): B
     const { content: _modelParts, ...withoutModelParts } = block.content;
     const nextContent =
       !options?.full && "result" in withoutModelParts && withoutModelParts.result !== undefined
-        ? { ...withoutModelParts, result: trimToolResultValue(withoutModelParts.result) }
+        ? {
+            ...withoutModelParts,
+            result: trimToolResultValue(
+              withoutModelParts.result,
+              typeof withoutModelParts.toolCallId === "string"
+                ? options?.toolNames?.get(withoutModelParts.toolCallId)
+                : undefined,
+            ),
+          }
         : withoutModelParts;
     return {
       ...block,
@@ -304,10 +341,7 @@ export async function buildThreadSnapshot(
       turnLimit !== undefined
         ? await repos.blocks.listByTurnIds(windowTurnIds)
         : await repos.blocks.listByThread(threadId);
-    const blocksByTurn = groupBy(
-      blocks.map((block) => toClientSafeBlock(block)),
-      (block) => block.turnId,
-    );
+    const blocksByTurn = groupBy(toClientSafeBlocks(blocks), (block) => block.turnId);
     const responsesByTurn = groupBy(responses, (response) => response.turnId);
     const siblings = groupBy(turns, (turn) => turn.prevTurnId);
     const siblingIds = new Map(
@@ -370,7 +404,7 @@ export async function buildThreadSnapshot(
             ownerByTurnId[entry.turn.id] = entry.ownerThreadId;
             inheritedTurns.push({
               ...entry.turn,
-              blocks: entry.blocks.map((block) => toClientSafeBlock(block)),
+              blocks: toClientSafeBlocks(entry.blocks),
             });
           }
           inherited = {

@@ -1,3 +1,4 @@
+import type { ThreadSnapshotResponse } from "@meridian/contracts/protocol";
 import { acceptsSnapshot, createThreadSync, SNAPSHOT_RETRY_MS } from "@meridian/thread-client/sync";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useReducer, useRef } from "react";
@@ -6,18 +7,14 @@ import { useThreadTransport } from "@/client/providers/TransportProvider";
 import { useIsThreadPendingCreation, useThreadActions } from "@/client/stores";
 import { afterCurrentDispatch } from "@/lib/after-current-dispatch";
 import { threadQueryKeys } from "./thread-query-keys";
-import {
-  type DeserializedThreadSnapshot,
-  StaleThreadSnapshot,
-  threadSnapshotQueryOptions,
-} from "./thread-snapshot-query";
+import { StaleThreadSnapshot, threadSnapshotQueryOptions } from "./thread-snapshot-query";
 
 export type ThreadSnapshotSyncStatus = {
-  snapshot: DeserializedThreadSnapshot | null;
-  thread: DeserializedThreadSnapshot["thread"] | null;
-  liveState: DeserializedThreadSnapshot["liveState"] | null;
-  chatState: DeserializedThreadSnapshot["chatState"] | null;
-  nextSeq: DeserializedThreadSnapshot["nextSeq"] | null;
+  snapshot: ThreadSnapshotResponse | null;
+  thread: ThreadSnapshotResponse["thread"] | null;
+  liveState: ThreadSnapshotResponse["liveState"] | null;
+  chatState: ThreadSnapshotResponse["chatState"] | null;
+  nextSeq: ThreadSnapshotResponse["nextSeq"] | null;
   settled: boolean;
   isError: boolean;
   isFetching: boolean;

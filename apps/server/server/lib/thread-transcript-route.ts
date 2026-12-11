@@ -9,7 +9,7 @@ import {
   type ThreadRepository,
   type TranscriptPageInput,
 } from "../domains/threads/index.js";
-import { toClientSafeBlock } from "../domains/threads/thread-snapshot.js";
+import { toClientSafeBlocks } from "../domains/threads/thread-snapshot.js";
 
 export interface ThreadTranscriptRouteDeps {
   repos: Pick<ThreadRepositories, "readSnapshot" | "threads" | "turns" | "blocks">;
@@ -73,13 +73,13 @@ export async function handleReadThreadTranscript(
       ...page,
       entries: page.entries.map((entry) => ({
         ...entry,
-        blocks: entry.blocks.map((block) => toClientSafeBlock(block)),
+        blocks: toClientSafeBlocks(entry.blocks),
       })),
       ...(page.unsettledTail
         ? {
             unsettledTail: page.unsettledTail.map((entry) => ({
               ...entry,
-              blocks: entry.blocks.map((block) => toClientSafeBlock(block)),
+              blocks: toClientSafeBlocks(entry.blocks),
             })),
           }
         : {}),

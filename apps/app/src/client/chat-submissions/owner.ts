@@ -11,11 +11,7 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
 import { createProjectThread } from "@/client/api/projects-api";
-import {
-  deserializeThreadSnapshot,
-  enqueueThreadControl,
-  getThreadSnapshot,
-} from "@/client/api/threads-api";
+import { enqueueThreadControl, getThreadSnapshot } from "@/client/api/threads-api";
 import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
 import {
@@ -664,7 +660,7 @@ export class ChatSubmissionOwner {
       if (!current()) return;
       if (!missing) {
         if (!snapshot) throw new Error("Thread snapshot response is empty");
-        const thread = deserializeThreadSnapshot(snapshot).thread;
+        const thread = snapshot.thread;
         actions.ensureThread(thread);
         this.destination = "created";
         this.rebuild();

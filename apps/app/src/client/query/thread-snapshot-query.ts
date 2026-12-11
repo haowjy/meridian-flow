@@ -10,28 +10,26 @@
  * `useThreadSnapshotCache`, which subscribes to the cache without installing an observer
  * (an observer's options would replace the host's on the shared key) and never fetches.
  */
+
+import type { ThreadSnapshotResponse } from "@meridian/contracts/protocol";
 import { hashKey, type QueryState, queryOptions, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
-import { deserializeThreadSnapshot, getThreadSnapshot } from "@/client/api/threads-api";
+import { getThreadSnapshot } from "@/client/api/threads-api";
 import { threadQueryKeys } from "./thread-query-keys";
-
-export type DeserializedThreadSnapshot = ReturnType<typeof deserializeThreadSnapshot>;
 
 export class StaleThreadSnapshot extends Error {}
 
 export type SnapshotGuard = {
   accountSignal: AbortSignal;
-  accept(snapshot: ReturnType<typeof deserializeThreadSnapshot>): void;
+  accept(snapshot: ThreadSnapshotResponse): void;
 };
 
 export function threadSnapshotQueryOptions(threadId: string, guard?: SnapshotGuard) {
   return queryOptions({
     queryKey: threadQueryKeys.snapshot(threadId),
-    queryFn: async ({ signal }): Promise<DeserializedThreadSnapshot> => {
+    queryFn: async ({ signal }): Promise<ThreadSnapshotResponse> => {
       const requestSignal = guard ? AbortSignal.any([guard.accountSignal, signal]) : signal;
-      const snapshot = deserializeThreadSnapshot(
-        await getThreadSnapshot({ data: { threadId }, signal: requestSignal }),
-      );
+      const snapshot = await getThreadSnapshot({ data: { threadId }, signal: requestSignal });
       requestSignal.throwIfAborted();
       guard?.accept(snapshot);
       return snapshot;
@@ -41,7 +39,7 @@ export function threadSnapshotQueryOptions(threadId: string, guard?: SnapshotGua
 
 export function useThreadSnapshotCache(
   threadId: string | null,
-): QueryState<DeserializedThreadSnapshot, Error> | undefined {
+): QueryState<ThreadSnapshotResponse, Error> | undefined {
   const client = useQueryClient();
   const queryKey = threadQueryKeys.snapshot(threadId ?? "");
   const hash = hashKey(queryKey);
@@ -61,6 +59,6 @@ export function useThreadSnapshotCache(
     [client, hash],
   );
   return useSyncExternalStore(subscribe, () =>
-    client.getQueryState<DeserializedThreadSnapshot, Error>(queryKey),
+    client.getQueryState<ThreadSnapshotResponse, Error>(queryKey),
   );
 }
