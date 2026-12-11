@@ -59,9 +59,7 @@ export type ThreadSwapPreviewDeps = {
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
   coldCacheWarningMinInputTokens?: number;
-  defaultRunnerForModel?: (modelId: string) => RunnerKind | undefined;
   sandboxHostConfigured?: boolean;
-  isPaidUser?: (userId: string) => Promise<boolean>;
   devForceRunner?: RunnerKind;
   resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
   hasRunnerSession?: (sessionId: string) => Promise<boolean>;
@@ -91,13 +89,10 @@ export async function previewThreadSwap(
   const model = deps.resolveDispatchModel(setup.model);
   const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
-  const runner = await resolveTurnRunner({
+  const runner = resolveTurnRunner({
     threadKind: thread.kind,
     turnRole: "assistant",
-    modelId: selectedModelId,
-    defaultRunnerForModel: deps.defaultRunnerForModel ?? (() => undefined),
     sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
-    isPaidUser: () => deps.isPaidUser?.(thread.userId) ?? Promise.resolve(false),
     devForceRunner: deps.devForceRunner,
   });
   const targetRoute = resolveEffectiveModelRoute({

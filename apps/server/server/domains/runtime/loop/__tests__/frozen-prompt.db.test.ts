@@ -808,9 +808,8 @@ describe("in-place Agent swaps", () => {
           hasRunnerSession: async (sessionId) => sessionId === "s1",
           ...(runnerPolicy?.claude
             ? {
-                defaultRunnerForModel: () => "claude" as const,
                 sandboxHostConfigured: true,
-                isPaidUser: async () => true,
+                devForceRunner: "claude" as const,
               }
             : {}),
         },

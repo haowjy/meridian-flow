@@ -11,22 +11,19 @@
       "maker": "anthropic",
       "match": ["claude-opus-*"],
       "exclude": ["claude-opus-4*", "claude-opus-5"],
-      "tier": "primary",
-      "defaultRunner": "claude"
+      "tier": "primary"
     },
     "sonnet": {
       "maker": "anthropic",
       "match": ["claude-sonnet-*"],
       "exclude": ["claude-sonnet-4*", "claude-sonnet-5"],
-      "tier": "primary",
-      "defaultRunner": "claude"
+      "tier": "primary"
     },
     "fable": {
       "maker": "anthropic",
       "match": ["claude-fable-*"],
       "exclude": ["claude-fable-5"],
-      "tier": "experimental",
-      "defaultRunner": "claude"
+      "tier": "experimental"
     },
     "sol": {
       "maker": "openai",
@@ -64,8 +61,7 @@
       "maker": "anthropic",
       "match": ["claude-haiku-*"],
       "exclude": ["claude-haiku-4*", "claude-haiku-5"],
-      "tier": "experimental",
-      "defaultRunner": "claude"
+      "tier": "experimental"
     },
     "flash-lite": {
       "maker": "google",

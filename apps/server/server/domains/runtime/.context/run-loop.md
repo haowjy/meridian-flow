@@ -64,13 +64,15 @@ Loop step transitions and runner-session rules live in
 through delivery.
 
 Runner choice (`'loop'` or `'claude'`) is decided once at turn reservation in
-`delivery-service.ts` via `resolveTurnRunner` (defaulting to `'loop'`; `'claude'`
-for non-subagent assistant turns on Claude models when a `SandboxHost` is
-configured and the writer is paid, or under non-production
-`FLOW_CLAUDE_HARNESS_FORCE=1`). Compaction always runs on `'loop'` and hands off
-its `'claude'` successor through the single dispatch loop in `run-start.ts`. Swap
-preview calls `resolveTurnRunner` and `resolveRunnerStart` (passing
-`turns.hasSessionBeyond`) so a runner switch reports `history_converted`.
+`delivery-service.ts` via `resolveTurnRunner`. Every turn runs on `'loop'` except
+non-subagent assistant turns when a `SandboxHost` is configured and non-production
+`FLOW_CLAUDE_HARNESS_FORCE=1` is set. Anthropic's hosting conditions forbid paying
+for or intermediating Claude Code usage on end users' behalf, so there is no
+production runner rule until writers can authenticate with their own credentials.
+Compaction always runs on `'loop'` and hands off its `'claude'` successor through
+the single dispatch loop in `run-start.ts`. Swap preview calls `resolveTurnRunner`
+and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so a runner switch
+reports `history_converted`.
 
 Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
 writing `turn_blocks`; the Claude sink owns all blocks and events, buffers

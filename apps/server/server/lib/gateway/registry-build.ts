@@ -10,7 +10,6 @@ import {
   type ReasoningSupport,
   type TokenizerFamily,
 } from "@meridian-flow/runtime/gateway";
-import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import type { PriceSchedule, ProviderCost, Rates } from "../../domains/runtime/costing/pricing.js";
 import {
   PROMPT_HINT_NAMES,
@@ -32,7 +31,6 @@ export interface RegisteredModel {
   maker: string;
   family: string;
   tier: ModelFamily["tier"];
-  defaultRunner?: RunnerKind;
   newest: boolean;
   tokenizer: TokenizerFamily;
   displayName: string;
@@ -345,7 +343,6 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
         maker: family.maker,
         family: family.id,
         tier: family.tier,
-        ...(family.defaultRunner ? { defaultRunner: family.defaultRunner } : {}),
         newest: newestIds.has(id),
         tokenizer: tokenizer.value,
         displayName: names.get(id) as string,

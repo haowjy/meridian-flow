@@ -70,10 +70,9 @@ export function createRuntimeDelivery(
     scheduleWake(task: () => Promise<void>): void;
     writeModeSwitch: WriteModeSwitchPort;
     resolveTurnRunner: (input: {
-      thread: Pick<Thread, "kind" | "userId">;
+      thread: Pick<Thread, "kind">;
       turnRole: Turn["role"];
-      modelId: string | undefined;
-    }) => Promise<RunnerKind>;
+    }) => RunnerKind;
   },
 ) {
   const { inbox, leaseStore, threadLock } = deps;
@@ -444,10 +443,9 @@ export function createRuntimeDelivery(
         continueTask: input.continueTask,
       });
       if (prepared.context) {
-        runnerKind = await deps.resolveTurnRunner({
+        runnerKind = deps.resolveTurnRunner({
           thread: prepared.context.thread,
           turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
-          modelId: prepared.context.resolvedModel?.id,
         });
       }
       preparationFailure = prepared.successorFailure;

@@ -275,15 +275,11 @@ async function runDrainTurn(
       const isCompactionTurn =
         preflight?.compaction.kind === "compact" ||
         (preparationError !== null && control?.body.kind === "compact");
-      const resolvedModelId = preflight?.assembled.resolvedModel?.id;
       const turnRole = isCompactionTurn ? "compaction" : "assistant";
-      const resolveRunner = () =>
-        resolveTurnRunnerForDeps(deps, {
-          thread: setupThread,
-          turnRole,
-          modelId: resolvedModelId,
-        });
-      const runnerKind = await resolveRunner();
+      const runnerKind = resolveTurnRunnerForDeps(deps, {
+        thread: setupThread,
+        turnRole,
+      });
       const reservedTurn = reservationTurn(
         {
           id:
@@ -384,7 +380,7 @@ async function runDrainTurn(
           ) {
             return false;
           }
-          return (await resolveRunner()) === runnerKind;
+          return true;
         },
         persistPromptBake: preflight
           ? async () => {

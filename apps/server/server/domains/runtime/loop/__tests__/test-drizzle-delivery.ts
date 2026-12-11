@@ -28,7 +28,7 @@ export function createTestDrizzleDelivery(
     notices: createTestNoticePort(),
     runClaim: createDrizzleRunClaim(db),
     runStarter: { async start() {} },
-    resolveTurnRunner: async () => LOOP_RUNNER,
+    resolveTurnRunner: () => LOOP_RUNNER,
     recoverCommands: async () => {},
     async publishFinalizedReports() {},
     writeModeSwitch: {

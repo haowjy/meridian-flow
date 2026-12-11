@@ -1029,7 +1029,6 @@ export async function createProductionApp(input: {
     commands: commandResolver,
   });
   const runnerSelection: RunnerSelectionPolicy = {
-    defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
     sandboxHostConfigured: sandboxHost !== undefined,
     ...(devForceRunner ? { devForceRunner } : {}),
   };
@@ -1039,8 +1038,7 @@ export async function createProductionApp(input: {
     recoverCommands,
     repos: threadRepos,
     eventWriter: threadEventHub,
-    resolveTurnRunner: (input) =>
-      resolveTurnRunnerForDeps({ runnerSelection, billingUsage }, input),
+    resolveTurnRunner: (input) => resolveTurnRunnerForDeps({ runnerSelection }, input),
     runClaim,
     notices,
     runStarter,
@@ -1511,7 +1509,6 @@ export async function createProductionApp(input: {
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
           ...runnerSelection,
-          isPaidUser: (userId) => billingUsage.isPaidUser(userId),
           ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
           ...(sandboxHost
             ? {

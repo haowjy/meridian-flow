@@ -12,7 +12,6 @@ import type { ModelUsageOwner } from "../../../shared/usage-owner.js";
 
 export interface TurnCreditAdmission {
   canStartTurn(userId: string): Promise<boolean>;
-  isPaidUser(userId: string): Promise<boolean>;
   debit(owner: ModelUsageOwner & { usageEventId: string }, millicredits: string): Promise<void>;
 }
 
