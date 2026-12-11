@@ -230,11 +230,7 @@ export type WsServerMessage =
       message?: string;
     }
   | { type: "ping"; ts: number }
-  | import("./context-catalog.js").DraftHint
-  | import("./context-catalog.js").ProjectChatsHint
-  | import("./context-catalog.js").ChatUploadsHint
-  | import("./context-catalog.js").AgentFilesHint
-  | import("./context-catalog.js").McpConnectionsHint
+  | import("./context-catalog.js").CatalogChannelMessage
   | AskAnswerReply
   | {
       type: "error";
@@ -304,6 +300,14 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     type: z.literal("draft-hint"),
     projectId: z.string().min(1),
     draft: z.string().regex(/^[0-9a-z]{12}$/),
+  }),
+  z.object({
+    type: z.literal("comments-hint"),
+    projectId: z.string().min(1),
+    draft: z
+      .string()
+      .regex(/^[0-9a-z]{12}$/)
+      .optional(),
   }),
   wsAskAnswerOkSchema,
   wsAskAnswerErrorSchema,

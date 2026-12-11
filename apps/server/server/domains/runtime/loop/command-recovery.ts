@@ -1,12 +1,13 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, Turn } from "@meridian/contracts/threads";
 import { ToolCallPairing } from "@meridian-flow/runtime/gateway";
-import { modelEditIds } from "../../../shared/model-edit-ids.js";
+import { flowMcpResponseId, modelEditIds } from "../../../shared/model-edit-ids.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import type { CommandResolver } from "../ports/command-resolver.js";
 import { didNotRunResult, type ToolRegistry } from "../tools/index.js";
-import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
-import { type PersistenceDeps, persistAndAppendEvents } from "./persistence.js";
+import type { PersistenceDeps } from "./persistence.js";
+import { persistToolResult } from "./request-settlement.js";
+import { LOOP_RUNNER } from "./thread-setup.js";
 
 export function createCommandRecovery(deps: {
   repos: PersistenceDeps["repos"];
@@ -23,11 +24,14 @@ export function createCommandRecovery(deps: {
       if (block.blockType === "tool_use") calls.call(toolCallId, block);
       else if (block.blockType === "tool_result") calls.answer(toolCallId);
     }
+    const isLoopTurn = (turn.runnerKind ?? LOOP_RUNNER) === LOOP_RUNNER;
+    const mcpResponseId = isLoopTurn ? undefined : flowMcpResponseId(turn.id);
     const open = calls.unanswered().flatMap((block) => {
       const { toolCallId, toolName } = block.content as { toolCallId: string; toolName: string };
-      if (!block.responseId || !deps.toolRegistry.getRegistration(toolName)?.documentCommand)
-        return [];
-      return [{ key: { responseId: block.responseId, toolCallId }, toolCallId }];
+      if (!deps.toolRegistry.getRegistration(toolName)?.documentCommand) return [];
+      const responseId = mcpResponseId ?? block.responseId;
+      if (!responseId) return [];
+      return [{ key: { responseId, toolCallId }, toolCallId }];
     });
     if (open.length === 0) return;
     const thread = await deps.repos.threads.findByIdIncludingDeleted(threadId);
@@ -44,28 +48,19 @@ export function createCommandRecovery(deps: {
       const outcome = await deps.commands.resolveCommand(key);
       const toolResult =
         outcome.status === "never" ? didNotRunResult(toolCallId) : outcome.result.toolResult;
-      const { content, result, isError, metadata } = toolResult;
-      const block = contentForBlockInput({
-        id: modelEditIds(key).blockId,
+      const persisted = await persistToolResult({
+        deps,
+        threadId,
         turnId: turn.id,
-        blockType: "tool_result",
-        sequence: sequence++,
-        content: {
-          toolCallId,
-          content,
-          result,
-          ...(isError !== undefined ? { isError } : {}),
-          ...(metadata ? { metadata } : {}),
-        },
-        status: "complete",
+        sequence,
+        blockId: modelEditIds(key).blockId,
+        toolCallId,
+        content: toolResult.content,
+        result: toolResult.result,
+        isError: toolResult.isError,
+        metadata: toolResult.metadata,
       });
-      await persistAndAppendEvents(deps, threadId, async () => ({
-        result: localBlockFromEvent(block),
-        events: [
-          { type: "block.upserted", block },
-          { type: "tool.result", toolCallId, content, result, isError },
-        ],
-      }));
+      sequence = persisted.nextSequence;
     }
   };
 }

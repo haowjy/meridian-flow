@@ -29,16 +29,10 @@ Filters and exports use that projection or the live one, never a second store.
 
 ## Producers
 
-The tap attaches at two seams: the thread socket's, `SocketLifecycleController`, and the
-Loro room socket's, `setLoroWireTap`. `installTraceCapture()` registers both, and the agent
-API, before a subtree can create the socket. The runtime debug toggle controls the viewer,
-not capture. Fast Refresh has to preserve observer sequences through `import.meta.hot.data`. The
-[transport context](../../../core/transport/.context/CONTEXT.md) owns the wire
-vocabulary.
+Register wire taps before any subtree can create a socket. The runtime debug
+toggle controls the viewer, not capture, and Fast Refresh must preserve observer
+sequences through `import.meta.hot.data` ([transport context](../../../core/transport/.context/CONTEXT.md)).
 
-Thread records keep only an allowlisted message class, thread ID, sequence, AG-UI event
-type, direction and byte size. They never copy user, agent or tool content, nested
-catch-up events, socket URLs or native close-reason text. Loro records carry the room's
-message class (join, update, ack, leave, error) and its document or draft correlation,
-never the update bytes, the Join's auth or its versions.
+Trace records are allowlisted metadata—never content, nested catch-up events,
+socket URLs, close-reason text, Join auth, versions or update bytes.
 

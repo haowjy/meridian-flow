@@ -1,8 +1,17 @@
-import { parseToolAddress } from "@meridian/contracts/address";
-import type {
-  CatalogFileEntry,
-  ContextOwner,
-  ProjectContextTreeScheme,
+import { makeAddress, parseToolAddress } from "@meridian/contracts/address";
+import {
+  type CatalogFileEntry,
+  type ChatUploadsResult,
+  type ContextOwner,
+  classifyFiletype,
+  type DocumentFileType,
+  documentFileTypeFor,
+  entryExtension,
+  filetypeForKnownPath,
+  filetypeForPath,
+  type ProjectContextTreeScheme,
+  readSegment,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import type { OpenDocument, OpenDocumentOwner, ServerOpenDocument } from "@/client/stores";
 import type { TreeFile } from "@/core/project-tree/tree-view";
@@ -74,11 +83,9 @@ export function treeFileFromCatalogEntry(entry: CatalogFileEntry): TreeFile {
     documentId: entry.entryId,
     name: entry.name,
     extension: entry.extension,
-    aliases: entry.aliases,
     path: `/${entry.path.join("/")}`,
     uri: entry.uri,
     provisionalName: entry.provisionalName,
-    hasProperties: entry.hasProperties ?? false,
   };
   if (entry.editable)
     return { ...base, editable: true, filetype: entry.filetype, schemaType: entry.schemaType };
@@ -90,6 +97,97 @@ export function treeFileFromCatalogEntry(entry: CatalogFileEntry): TreeFile {
     ...(entry.disposition === "custom" ? { filetype: entry.filetype } : {}),
     ...(entry.mimeType ? { mimeType: entry.mimeType } : {}),
   };
+}
+
+export function treeFileFromChatUpload(
+  row: ChatUploadsResult["uploads"][number],
+  parentId: string,
+): TreeFile | null {
+  const address = parseToolAddress(row.uri);
+  if (!address) return null;
+  const { suffix, name } = readSegment(address.path);
+  const type = classifyFiletype(row.fileType);
+  const base = {
+    kind: "file" as const,
+    entryId: row.documentId,
+    documentId: row.documentId,
+    parentId,
+    name,
+    suffix,
+    extension:
+      type.kind === "tracked" && type.schemaType === "document"
+        ? ""
+        : splitExtension(name).extension,
+    path: address.path,
+    uri: row.uri,
+    provisionalName: false,
+  };
+  return type.kind === "tracked"
+    ? { ...base, editable: true, filetype: row.fileType, schemaType: type.schemaType }
+    : {
+        ...base,
+        editable: false,
+        disposition: type.kind === "custom" ? "custom" : "binary",
+        fileType: type.kind === "unknown" ? "binary" : type.fileType,
+      };
+}
+
+export function treeFileFromMountedLink(input: {
+  documentId: string;
+  mountAlias: string;
+  path: string;
+  title?: string;
+  file?: { fileType: string; mimeType: string | null };
+}): TreeFile {
+  const cleanPath = input.path.replace(/^\/+/, "");
+  const fullPath = `/${cleanPath}`;
+  const basename = readSegment(cleanPath.slice(cleanPath.lastIndexOf("/") + 1)).name;
+  const name = basename || input.title || input.documentId;
+  const uri = makeAddress({ kind: "mount", alias: input.mountAlias }, cleanPath).normalized;
+  const base = {
+    kind: "file" as const,
+    entryId: input.documentId,
+    parentId: "",
+    documentId: input.documentId,
+    name,
+    extension: entryExtension({ kind: input.file ? "file" : "document", name }),
+    path: fullPath,
+    uri,
+    provisionalName: false,
+  };
+  if (input.file) {
+    const filetype = filetypeForKnownPath(fullPath);
+    const fileType = resolvedDocumentFileType(input.file.fileType, filetype, input.file.mimeType);
+    return {
+      ...base,
+      editable: false,
+      disposition: filetype === "notebook" ? "custom" : "binary",
+      fileType,
+      ...(filetype === "notebook" ? { filetype } : {}),
+      ...(input.file.mimeType ? { mimeType: input.file.mimeType } : {}),
+    };
+  }
+  const filetype = filetypeForPath(fullPath);
+  const classification = classifyFiletype(filetype);
+  if (classification.kind === "tracked") {
+    return { ...base, editable: true, filetype, schemaType: classification.schemaType };
+  }
+  return {
+    ...base,
+    editable: false,
+    disposition: classification.kind === "custom" ? "custom" : "binary",
+    fileType: classification.kind === "unknown" ? "binary" : classification.fileType,
+    ...(classification.kind === "custom" ? { filetype } : {}),
+  };
+}
+
+function resolvedDocumentFileType(
+  raw: string,
+  filetype: ReturnType<typeof filetypeForKnownPath>,
+  mimeType: string | null,
+): DocumentFileType {
+  if (raw === "pdf" || raw === "image" || raw === "docx" || raw === "binary") return raw;
+  return documentFileTypeFor({ filetype, mimeType: mimeType ?? "" }) ?? "binary";
 }
 
 export const serverDocumentFromFile = openDocumentFromFile;

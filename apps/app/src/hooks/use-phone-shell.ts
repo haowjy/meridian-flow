@@ -8,11 +8,17 @@ export const PHONE_SHELL_QUERY = `(pointer: coarse) and ${NARROW}, ${SHORT_TOUCH
 function mediaQuery(query: string) {
   return {
     subscribe(onChange: () => void) {
+      if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return () => {};
+      }
       const mql = window.matchMedia(query);
       mql.addEventListener("change", onChange);
       return () => mql.removeEventListener("change", onChange);
     },
-    snapshot: () => window.matchMedia(query).matches,
+    snapshot: () =>
+      typeof window !== "undefined" && typeof window.matchMedia === "function"
+        ? window.matchMedia(query).matches
+        : false,
   };
 }
 

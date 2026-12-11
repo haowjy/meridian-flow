@@ -1,4 +1,11 @@
 import {
+  classifyLinkTarget,
+  internalClipboardTarget,
+  isInternalLinkTarget,
+  linkTargetHref,
+  normalizeLinkHref,
+} from "@meridian/contracts";
+import {
   documentMarks,
   HEADING_LEVELS,
   type HeadingLevel,
@@ -26,13 +33,8 @@ import { Table, TableView } from "@tiptap/extension-table";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
-import {
-  DOMSerializer,
-  type Node as ProseMirrorNode,
-  type ResolvedPos,
-  Slice,
-} from "@tiptap/pm/model";
-import { Plugin, Selection } from "@tiptap/pm/state";
+import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
+import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
 import { FigureNodeView } from "../FigureNodeView";
@@ -49,15 +51,9 @@ import {
 import { JsxContainerNodeView, JsxLeafNodeView } from "../JsxNodeViews";
 import { tablePressPlugin } from "../landing/table-press";
 import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboard";
-import { drawLinkAnswer } from "../links/link-mark-view";
+import { commitLinkDraft, resolveLinkDraft } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
-import {
-  classifyLinkTarget,
-  internalClipboardTarget,
-  isInternalLinkTarget,
-  linkTargetHref,
-  normalizeLinkHref,
-} from "../links/link-target";
+import { drawReferenceAnswer } from "../links/reference-node-view";
 import { exitFence, objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
@@ -574,97 +570,99 @@ const LINK_MARK_REF_ATTRIBUTE = {
     clipboardLinkRef(element.getAttribute(LINK_KEPT_REF_ATTRIBUTE)),
 };
 
-function linkElementAttributes(HTMLAttributes: Record<string, unknown>): Record<string, unknown> {
+function externalLinkAttributes(HTMLAttributes: Record<string, unknown>): Record<string, unknown> {
   const target = classifyLinkTarget(String(HTMLAttributes.href ?? ""));
-  const folder = target && isInternalLinkTarget(target) && target.addressKind === "folder";
-  return target
-    ? {
-        ...HTMLAttributes,
-        href: isInternalLinkTarget(target) ? undefined : linkTargetHref(target),
-        "data-meridian-link": isInternalLinkTarget(target) ? HTMLAttributes.href : undefined,
-        role: folder ? "button" : "link",
-        "aria-haspopup": folder ? "menu" : undefined,
-        tabindex: "0",
-        "data-link-kind": target.kind,
-      }
-    : { ...HTMLAttributes, href: "" };
+  if (target?.kind !== "external") return { ...HTMLAttributes, href: "" };
+  return {
+    ...HTMLAttributes,
+    href: linkTargetHref(target),
+    role: "link",
+    tabindex: "0",
+    "data-link-kind": "external",
+  };
+}
+
+function referenceElementAttributes(
+  attrs: Record<string, unknown>,
+  HTMLAttributes: Record<string, unknown>,
+): Record<string, unknown> {
+  const href = String(attrs.href ?? "");
+  const target = classifyLinkTarget(href);
+  if (!target || !isInternalLinkTarget(target)) {
+    return { ...HTMLAttributes, href: "" };
+  }
+  const folder = target.addressKind === "folder";
+  return {
+    ...HTMLAttributes,
+    href: undefined,
+    "data-meridian-link": href,
+    role: folder ? "button" : "link",
+    "aria-haspopup": folder ? "menu" : undefined,
+  };
 }
 
 export const MeridianLink = Link.extend({
   inclusive: false,
 
   /**
-   * Rendered, not stored: `data-link-kind` is what lets CSS give an external
-   * link its trailing arrow. An internal link's chip is drawn by the mark
-   * view (`addMarkView`), never from the mark. It is absent from
-   * `addAttributes`, so it never reaches the schema, the wire format, or
-   * another peer's document.
-   *
-   * It replaces TipTap's own renderHTML, so it also carries TipTap's fence:
-   * an href the classifier does not recognize renders with no destination.
-   * A `javascript:` URL can still reach the document through a markdown parse,
-   * and it must not become a live link when it does.
+   * External links only. Replaces TipTap's own renderHTML so an href the
+   * classifier does not recognize as external renders with no destination.
    */
   renderHTML({ HTMLAttributes }) {
     return [
       "a",
-      mergeAttributes(this.options.HTMLAttributes, linkElementAttributes(HTMLAttributes)),
+      mergeAttributes(this.options.HTMLAttributes, externalLinkAttributes(HTMLAttributes)),
       0,
-    ];
-  },
-
-  addMarkView() {
-    const { editor, options } = this;
-    return ({ mark, HTMLAttributes }) => {
-      const { dom, contentDOM } = DOMSerializer.renderSpec(document, [
-        "a",
-        mergeAttributes(options.HTMLAttributes, linkElementAttributes(HTMLAttributes)),
-        0,
-      ]);
-      const element = dom as HTMLElement;
-      const release = drawLinkAnswer(element, mark.attrs, mountedLinks(editor));
-      return {
-        dom: element,
-        contentDOM,
-        ignoreMutation: (mutation) => mutation.type === "attributes" && mutation.target === element,
-        destroy: release,
-      };
-    };
-  },
-
-  parseHTML() {
-    return [
-      {
-        tag: "[data-meridian-link]",
-        getAttrs: (element) => {
-          const href = internalClipboardTarget(element.getAttribute("data-meridian-link"));
-          return href ? { href } : false;
-        },
-      },
-      ...(this.parent?.() ?? []),
     ];
   },
 
   addAttributes() {
     return {
-      href: {
-        default: "",
-        parseHTML: (element) =>
-          internalClipboardTarget(element.getAttribute("data-meridian-link")) ??
-          element.getAttribute("href"),
-      },
+      href: { default: "" },
       title: { default: null },
       ref: LINK_MARK_REF_ATTRIBUTE,
     };
   },
+
+  addProseMirrorPlugins() {
+    const parent = this.parent?.() ?? [];
+    const editor = this.editor;
+    return [
+      ...parent,
+      new Plugin({
+        key: new PluginKey("meridianLinkPaste"),
+        props: {
+          handlePaste: (view, _event, slice) => {
+            if (view.state.selection.empty) return false;
+            let textContent = "";
+            slice.content.forEach((node) => {
+              textContent += node.textContent;
+            });
+            if (!textContent || /\s/.test(textContent)) return false;
+            const candidate = /^www\./i.test(textContent)
+              ? (normalizeLinkHref(textContent) ?? "")
+              : textContent;
+            const target = classifyLinkTarget(candidate);
+            if (target?.kind !== "external") return false;
+            // A pasted address links the selection the way Cmd+K does.
+            const draft = resolveLinkDraft(editor);
+            return (
+              commitLinkDraft(editor, draft, { text: draft.text, href: target.url }) === "applied"
+            );
+          },
+        },
+      }),
+    ];
+  },
 }).configure({
   openOnClick: false,
+  linkOnPaste: false,
 
   /**
-   * TipTap's web-scheme allow-list drops old internal hrefs on parse.
-   * The classifier accepts them while still blocking `javascript:` and `data:`.
+   * External links stay on the `link` mark; internal links parse into `reference`
+   * nodes instead. This also blocks `javascript:` and `data:`.
    */
-  isAllowedUri: (uri) => classifyLinkTarget(String(uri ?? "")) !== null,
+  isAllowedUri: (uri) => classifyLinkTarget(String(uri ?? ""))?.kind === "external",
 
   /**
    * Bare-URL autolink stays (§5.5), but it may not swallow the relative
@@ -680,6 +678,150 @@ export const MeridianLink = Link.extend({
   defaultProtocol: "https",
 
   HTMLAttributes: { target: null, rel: "noopener noreferrer" },
+});
+
+export const MeridianReference = Node.create({
+  name: "reference",
+  inline: true,
+  group: "inline",
+  atom: true,
+  selectable: true,
+  draggable: true,
+
+  addAttributes() {
+    return {
+      href: { default: "", rendered: false },
+      ref: LINK_MARK_REF_ATTRIBUTE,
+      title: { default: null },
+      label: { default: "", rendered: false },
+    };
+  },
+
+  parseHTML() {
+    return [
+      {
+        tag: "[data-meridian-link]",
+        getAttrs: (element) => {
+          const href = internalClipboardTarget(element.getAttribute("data-meridian-link"));
+          if (!href) return false;
+          return {
+            href,
+            ref: clipboardLinkRef(element.getAttribute(LINK_KEPT_REF_ATTRIBUTE)),
+            title: element.getAttribute("title"),
+            label: element.textContent ?? "",
+          };
+        },
+      },
+      {
+        tag: "a[href]",
+        getAttrs: (element) => {
+          const rawHref = element.getAttribute("href");
+          const target = rawHref ? classifyLinkTarget(rawHref) : null;
+          if (!target || !isInternalLinkTarget(target)) return false;
+          return {
+            href: linkTargetHref(target),
+            ref: clipboardLinkRef(element.getAttribute(LINK_KEPT_REF_ATTRIBUTE)),
+            title: element.getAttribute("title"),
+            label: element.textContent ?? "",
+          };
+        },
+      },
+    ];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      "a",
+      mergeAttributes(referenceElementAttributes(node.attrs, HTMLAttributes)),
+      String(node.attrs.label ?? ""),
+    ];
+  },
+
+  addNodeView() {
+    const { editor } = this;
+    return ({ node }) => {
+      const dom = document.createElement("span");
+      dom.setAttribute("data-link-chip-slot", "");
+      const chip = dom.appendChild(document.createElement("a"));
+
+      const links = mountedLinks(editor);
+      let current = node;
+
+      const applyStatic = (next: ProseMirrorNode) => {
+        const href = String(next.attrs.href ?? "");
+        const target = classifyLinkTarget(href);
+        if (target && isInternalLinkTarget(target)) {
+          chip.setAttribute("data-meridian-link", href);
+        } else {
+          chip.removeAttribute("data-meridian-link");
+        }
+        chip.textContent = String(next.attrs.label ?? "");
+      };
+
+      applyStatic(node);
+      let release = drawReferenceAnswer(chip, node.attrs, links);
+
+      return {
+        dom,
+        update(updatedNode) {
+          if (updatedNode.type !== current.type) return false;
+          if (updatedNode.eq(current)) return true;
+          const sameKey =
+            updatedNode.attrs.href === current.attrs.href &&
+            updatedNode.attrs.ref === current.attrs.ref &&
+            updatedNode.attrs.title === current.attrs.title;
+          current = updatedNode;
+          applyStatic(updatedNode);
+          if (!sameKey) {
+            release();
+            release = drawReferenceAnswer(chip, updatedNode.attrs, links);
+          }
+          return true;
+        },
+        ignoreMutation: () => true,
+        destroy() {
+          release();
+        },
+      };
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      ArrowRight: () => {
+        const { state } = this.editor;
+        const { selection } = state;
+        if (!(selection instanceof TextSelection) || !selection.empty) return false;
+        const after = selection.$from.nodeAfter;
+        if (after?.type.name !== "reference") return false;
+        this.editor.view.dispatch(
+          state.tr.setSelection(TextSelection.create(state.doc, selection.from + after.nodeSize)),
+        );
+        return true;
+      },
+      ArrowLeft: () => {
+        const { state } = this.editor;
+        const { selection } = state;
+        if (!(selection instanceof TextSelection) || !selection.empty) return false;
+        const before = selection.$from.nodeBefore;
+        if (before?.type.name !== "reference") return false;
+        this.editor.view.dispatch(
+          state.tr.setSelection(TextSelection.create(state.doc, selection.from - before.nodeSize)),
+        );
+        return true;
+      },
+    };
+  },
+
+  renderText({ node }) {
+    return String(node.attrs.label ?? "");
+  },
+
+  extendNodeSchema() {
+    return {
+      leafText: (node: ProseMirrorNode) => String(node.attrs.label ?? ""),
+    };
+  },
 });
 
 export const MeridianImage = Image.extend<ImageOptions & { projectId?: string; owner?: string }>({

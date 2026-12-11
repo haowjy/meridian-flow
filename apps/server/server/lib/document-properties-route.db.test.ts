@@ -1,15 +1,17 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { documents, projects, users } from "@meridian/database/schema";
-import { inArray } from "drizzle-orm";
+import { projects, users } from "@meridian/database/schema";
+import { mdxCodec } from "@meridian/markup";
+import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { describe, expect, it } from "vitest";
-import { createDrizzleDocumentPropertiesReader } from "../domains/context/index.js";
 import { createProjectRepositoryForTest } from "../domains/projects/test-support/project-repository.js";
-import { listIdOf } from "../domains/tree/index.js";
+import { createTreeReader, listIdOf } from "../domains/tree/index.js";
 import { accountUserSource } from "../test-support/draft-tree-seeds.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../test-support/drizzle-reset.js";
 import { drizzleFileAccess } from "../test-support/file-grants.js";
 import { treeSeeder } from "../test-support/tree-seed.js";
 import { readDocumentPropertiesForRoute } from "./document-properties-route.js";
+
+const codec = mdxCodec({ schema: buildDocumentSchema() });
 
 const DATABASE_URL = process.env.DATABASE_URL;
 const RUN =
@@ -27,6 +29,7 @@ if (!RUN) {
     const BOOK_DOC = "00000000-0000-4000-8000-000000000b21";
     const USER_DOC = "00000000-0000-4000-8000-000000000b22";
     const STRANGER_DOC = "00000000-0000-4000-8000-000000000b23";
+    const PLAIN_DOC = "00000000-0000-4000-8000-000000000b24";
     const database = useRollbackTestDatabase(DATABASE_URL, {
       prepareSuite: (db) => deleteDrizzleRows(db, [users]),
     });
@@ -49,21 +52,32 @@ if (!RUN) {
         accountUserSource(db, WRITER),
         listIdOf(db, { kind: "project", projectId: STRANGER_BOOK }),
       ]);
-      const properties = { format: "yaml", text: "aliases: [Gate]\ntags: [a, b]\n" };
+      const markdownWithProperties = "---\naliases: [Gate]\ntags: [a, b]\n---\n\nBody\n";
+      const bodies = new Map<string, string>([
+        [BOOK_DOC, markdownWithProperties],
+        [USER_DOC, markdownWithProperties],
+        [STRANGER_DOC, markdownWithProperties],
+        [PLAIN_DOC, "Body without properties\n"],
+      ]);
       const seeder = treeSeeder(db);
       for (const [index, id] of [BOOK_DOC, USER_DOC, STRANGER_DOC].entries())
         await seeder.document(sourceIds[index] as string, `doc-${index}`, { id });
-      await db
-        .update(documents)
-        .set({ metadata: { properties } })
-        .where(inArray(documents.id, [BOOK_DOC, USER_DOC, STRANGER_DOC]));
+      await seeder.document(sourceIds[0] as string, "plain", { id: PLAIN_DOC });
       return {
         read: (input: { userId: string; projectId: string; documentId: string }) =>
           readDocumentPropertiesForRoute(
             {
               fileAccess: drizzleFileAccess(db),
               projectRepo: createProjectRepositoryForTest({ db }),
-              documentProperties: createDrizzleDocumentPropertiesReader(db),
+              liveDocuments: createTreeReader(db),
+              documentSync: {
+                readMarkdownRoom: async (room, fn) => {
+                  const blocks = codec.parse(bodies.get(room.documentId) ?? "").blocks;
+                  return fn({
+                    project: () => blocks.map((node) => ({ node })),
+                  } as never);
+                },
+              },
             },
             input,
           ),
@@ -108,6 +122,9 @@ if (!RUN) {
 
     it("answers 404 for a document with no properties", async () => {
       const { read } = await seed();
+      await expect(
+        read({ userId: WRITER, projectId: BOOK, documentId: PLAIN_DOC }),
+      ).rejects.toMatchObject({ statusCode: 404 });
       await expect(
         read({
           userId: WRITER,

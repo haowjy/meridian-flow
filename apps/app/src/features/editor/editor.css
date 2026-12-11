@@ -430,8 +430,61 @@
   display: block;
 }
 
-.meridian-editor .meridian-comment {
-  box-shadow: inset 0 -2px 0 0 color-mix(in oklab, var(--color-warning) 60%, transparent);
+.meridian-editor .ProseMirror span[data-comment-id] {
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-editor .ProseMirror span[data-comment-id][data-comment-state="open"] {
+  background: color-mix(in oklch, var(--color-comment-bg-active) 50%, transparent);
+}
+
+.meridian-editor
+  .ProseMirror
+  span[data-comment-id][data-comment-state="open"]:is(
+    [data-comment-active="true"],
+    [data-comment-hovered="true"]
+  ) {
+  background: color-mix(in oklch, var(--color-comment-bg-active) 90%, transparent);
+}
+
+.meridian-editor .ProseMirror .meridian-comment-draft {
+  background: var(--color-comment-bg-active);
+}
+
+/* Omit inline icons inside prose reference pills so sentences read smoothly; kind icons remain in the References panel, hover preview, and picker. */
+.meridian-editor .ProseMirror [data-link-chip]::before {
+  display: none;
+}
+
+/* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
+  display: inline;
+  padding: 0;
+  margin-inline: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: inherit;
+  cursor: text;
+}
+
+.meridian-editor-shell[data-hide-internal-links="true"]
+  .ProseMirror
+  [data-link-chip-slot]
+  > [data-link-chip]:hover {
+  background-color: transparent;
+}
+
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
+  display: none;
+}
+
+/* Clean prose / view mode: hide passage comment highlights. */
+.meridian-editor-shell[data-hide-comments="true"]
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
+  background-color: transparent;
 }
 
 .meridian-collab-selection {

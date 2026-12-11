@@ -16,15 +16,15 @@
  * selectable object adds a row to
  * [`../../objects/object-types.ts`](../../objects/object-types.ts).
  *
- * Two things this deliberately does NOT do, for every lane at once:
+ * Two rules this enforces for every lane at once:
  *
- * - **Own Escape.** The host does. The lane registers semantic retreat beside
- *   its ordinary bindings, so editor Chrome and Composer can place the same
- *   backtrack/root-dismiss action in their own arbitration order.
- * - **Gate on transaction origin.** `shouldShow` is evaluated on every
- *   transaction, so using it to keep remote writes from opening a menu would
- *   also close an open menu every time a collaborator typed anywhere in the
- *   chapter. A lane's own predicate already needs the local caret.
+ * - **The host owns Escape.** The lane registers dismissal beside its ordinary
+ *   bindings, so editor Chrome and Composer place dismissal in their own
+ *   arbitration order. Escape always closes.
+ * - **A closed menu opens only on the writer's own edit.** `shouldShow` keeps
+ *   chapter load, selection restores, remote sync, undo/redo, and paste/drop/cut
+ *   from popping a menu open over an unfinished trigger, while keeping an
+ *   already-open menu alive across a collaborator's edits.
  *
  * One thing it inherits rather than decides: a dismissal stays dismissed. The
  * suggestion plugin maps the dismissed range forward, so a second trigger typed
@@ -32,9 +32,10 @@
  * trigger text is deleted, not when it is repeated.
  */
 
+import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { type Editor, Extension, type Range } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import Suggestion, { exitSuggestion, type SuggestionProps } from "@tiptap/suggestion";
 
 import {
@@ -77,13 +78,6 @@ export type SuggestionLaneSpec<TCatalog, TCandidate, TRow = TCandidate, TMeta = 
   allows: (doc: PMNode, from: number) => boolean;
   items: (catalog: TCatalog, query: string) => readonly TCandidate[];
   rowId: (entry: TRow) => string;
-  entries?: (input: {
-    editor: Editor;
-    catalog: TCatalog;
-    range: Range;
-    items: readonly TCandidate[];
-  }) => readonly TRow[];
-  choosable?: (entry: TRow) => boolean;
   meta?: (catalog: TCatalog) => TMeta;
   choose: (input: {
     editor: Editor;
@@ -94,13 +88,34 @@ export type SuggestionLaneSpec<TCatalog, TCandidate, TRow = TCandidate, TMeta = 
   }) => void;
   driver: SuggestionLaneDriverFactory<TCatalog, TCandidate, TRow, TMeta>;
   keyBindings?: (menu: SuggestionMenu<TRow, TMeta>) => SuggestionKeyBindings;
-  backtrack?: (input: { editor: Editor; catalog: TCatalog; range: Range }) => boolean;
 };
 
 export type SuggestionLane<TCatalog, TEntry, TMeta = null> = {
   extension: Extension<SuggestionLaneOptions<TCatalog>>;
   getMenu: (editor: Editor | null | undefined) => SuggestionMenu<TEntry, TMeta> | null;
 };
+
+function rootTransaction(tr: Transaction): Transaction {
+  let current = tr;
+  const seen = new Set<Transaction>();
+  while (!seen.has(current)) {
+    seen.add(current);
+    const parent = current.getMeta("appendedTransaction") as Transaction | undefined;
+    if (!parent) break;
+    current = parent;
+  }
+  return current;
+}
+
+function isWriterEdit(tr: Transaction): boolean {
+  const origin = rootTransaction(tr);
+  if (!origin.docChanged) return false;
+  if (origin.getMeta(loroSyncKey) === REMOTE_META) return false;
+  if (origin.getMeta("addToHistory") === false) return false;
+  if (origin.getMeta("history$")) return false;
+  const uiEvent = origin.getMeta("uiEvent");
+  return uiEvent !== "paste" && uiEvent !== "drop" && uiEvent !== "cut";
+}
 
 export function createSuggestionLane<TCatalog, TCandidate, TRow = TCandidate, TMeta = null>(
   spec: SuggestionLaneSpec<TCatalog, TCandidate, TRow, TMeta>,
@@ -127,34 +142,17 @@ export function createSuggestionLane<TCatalog, TCandidate, TRow = TCandidate, TM
       ): SuggestionMenuModel<TRow, TMeta> | null => {
         const current = catalog();
         if (!current) return null;
-        const entries = spec.entries
-          ? spec.entries({
-              editor,
-              catalog: current,
-              range: frame.triggerRange,
-              items: frame.candidates,
-            })
-          : (frame.candidates as unknown as readonly TRow[]);
+        const entries = spec.items(current, frame.query) as unknown as readonly TRow[];
         return {
           rows: entries,
           rowId: spec.rowId,
           label: spec.label(current),
           meta: (spec.meta?.(current) ?? null) as TMeta,
-          choosable: spec.choosable,
           choose: (entry, action) => {
             const live = catalog();
             if (live)
               spec.choose({ editor, catalog: live, range: frame.triggerRange, entry, action });
           },
-          backtrack: spec.backtrack
-            ? () => {
-                const live = catalog();
-                return live
-                  ? (spec.backtrack?.({ editor, catalog: live, range: frame.triggerRange }) ??
-                      false)
-                  : false;
-              }
-            : undefined,
         };
       };
       const driver = spec.driver({ editor, catalog, defaultProject });
@@ -167,9 +165,11 @@ export function createSuggestionLane<TCatalog, TCandidate, TRow = TCandidate, TM
         triggerRange: props.range,
         candidates: props.items,
         anchorRect: props.clientRect ?? (() => null),
-        loading: props.loading,
         requestExit: () => exitSuggestion(editor.view, pluginKey),
       });
+      // Captured in `allow` immediately before `shouldShow` runs in the same apply step;
+      // reading `editor.state` inside `shouldShow` is stale during `appendTransaction`.
+      let wasActive = false;
       return [
         Suggestion<TCandidate, TRow>({
           editor,
@@ -178,12 +178,13 @@ export function createSuggestionLane<TCatalog, TCandidate, TRow = TCandidate, TM
           allowSpaces: spec.allowSpaces ?? false,
           startOfLine: false,
           allowedPrefixes: null,
-          allow: ({ state, range }) =>
-            options.catalog() !== null && spec.allows(state.doc, range.from),
-          items: ({ query }) => {
-            const current = options.catalog();
-            return current ? [...spec.items(current, query)] : [];
+          // All lanes compute items synchronously; disabling the async fetch avoids double onUpdate per keystroke.
+          minQueryLength: Number.POSITIVE_INFINITY,
+          allow: ({ state, range, isActive }) => {
+            wasActive = Boolean(isActive);
+            return options.catalog() !== null && spec.allows(state.doc, range.from);
           },
+          shouldShow: ({ transaction }) => wasActive || isWriterEdit(transaction),
           command: () => {},
           render: () => {
             let hostLease: SuggestionHostLease | null = null;
@@ -198,10 +199,7 @@ export function createSuggestionLane<TCatalog, TCandidate, TRow = TCandidate, TM
                       ArrowUp: () => driver.menu.move(-1),
                       Enter: () => driver.menu.chooseActive("enter"),
                     },
-                    retreat: {
-                      backtrack: () => driver.menu.backtrack(),
-                      dismiss: () => driver.menu.dismiss(),
-                    },
+                    retreat: { dismiss: () => driver.menu.dismiss() },
                   }) ?? null;
                 driver.start(frameFrom(props));
               },

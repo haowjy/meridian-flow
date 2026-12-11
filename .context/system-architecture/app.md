@@ -1,11 +1,6 @@
 # App
 
-`apps/app/src`: the web app. Follow the numbers for one chat turn: a route mounts the workspace (1),
-which shows the chat (2). The chat sends the message (3) through the client, which posts it and
-listens on the thread socket (4). The server streams the reply back (5) and the chat draws it from
-the thread store (6). When the model edits a document, the edit arrives over the Loro socket (7) and
-the editor shows it (8). No dependency rule is written for these layers, so read an arrow as
-"uses". The server's side: [a message becomes an edit](flows/message-becomes-edit.md).
+The web app; no dependency rule is written for its layers, so read an arrow as "uses".
 
 ```mermaid
 flowchart LR
@@ -31,8 +26,6 @@ flowchart LR
   routes -->|"mounts the project list and the pages around it"| library
   conversation -->|"renders text and UI with"| shared
   routes -->|"mounts the debug overlay"| debug
-  note1["Steps 7 and 8 do not call each other: the server pushes the edit to core over the Loro socket, and the editor shows it from its document session."]:::note
-  note1 -.- core
 ```
 
 ## routes
@@ -57,8 +50,6 @@ The workspace shell: main and side panes, tabs, Works and routing.
 ## conversation
 
 Chat and the Agent picker.
-
-The transcript uses the same view model as `./mf`.
 
 - Kind: group
 - Opens: [Conversation](app-conversation.md)

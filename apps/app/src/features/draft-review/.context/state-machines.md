@@ -2,17 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [review lifetime](../DraftReviewProvider.tsx)
-- [review toolbar](../ReviewBar.tsx)
-- [review widgets](../../../core/editor/extensions/review-changes/ReviewChangesExtension.ts)
-- [change navigation](../ReviewStepper.tsx)
-- [press and Undo](../usePressCommands.ts)
-- [account command journal](../../../client/draft-commands/draft-command-owner.ts)
-- [Changes list and notice](../../project/shell/sidebar/ChangesSource.tsx)
-- [page notice](../PageNotice.tsx)
-
 [Review runtime](draft-review.md) describes the address and journal contracts.
 
 ## Review changes
@@ -53,7 +42,7 @@ stateDiagram-v2
 Skipped Spaces still report the shared result on the card. Apply and Discard
 Undo is tab-local; reply Redo survives reload because the receipt names it.
 
-Pattern: [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
+### Result notice
 
 ```mermaid
 stateDiagram-v2
@@ -84,9 +73,6 @@ stateDiagram-v2
 
 Skipped Spaces do not change these transitions. The card shows the
 shared result notice for Undo or Redo, even when every list was skipped.
-
-Apply and Discard Undo is only in the original tab. Reply Redo survives reload
-because the receipt names the server command.
 
 The pattern:
 [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).

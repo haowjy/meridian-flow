@@ -18,12 +18,15 @@ when the original sender is gone. A normal CORS refusal creates no document
 write. Import replaces a pasted data image's link only after the bytes belong
 to the project; refusal keeps the link.
 
-**Remote pictures never load on their own.** Render a web source through
-RemoteImagePlaceholder; a click uses the proxy, not a direct request. Apply
-that policy to Markdown, pasted HTML and figures as well as image nodes.
-Clipboard and drag HTML carry the URL in data-remote-src, not src, because
-an img src can fetch outside the app's renderer. The app's image CSP backs
-up the boundary; signed asset URLs are render-time values, not stored content.
+**Remote pictures never load on their own:** fetching a web URL on open leaks
+reading activity and lets prompt-injected image URLs exfiltrate text
+([Editor Images](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/editor/images.md#remote-images)).
+Render a web source through RemoteImagePlaceholder; a click uses the proxy, not
+a direct request. Apply that policy to Markdown, pasted HTML and figures as well
+as image nodes. Clipboard and drag HTML carry the URL in data-remote-src, not
+src, because an img src can fetch outside the app's renderer. The app's image
+CSP backs up the boundary; signed asset URLs are render-time values, not stored
+content.
 
 ## Size, cap and states
 

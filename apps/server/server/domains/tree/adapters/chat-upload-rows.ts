@@ -31,7 +31,10 @@ export async function loadChatUploadRows(
       mimeType: documents.mimeType,
       sizeBytes: documents.sizeBytes,
       hasPreview: documents.hasPreview,
-      metadata: documents.metadata,
+      imageWidth: documents.imageWidth,
+      imageHeight: documents.imageHeight,
+      previewWidth: documents.previewWidth,
+      previewHeight: documents.previewHeight,
     })
     .from(uploadIntakes)
     .innerJoin(

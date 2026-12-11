@@ -40,7 +40,7 @@ const idAttr = { default: null };
 const blockAttrs = { id: idAttr, ...nestingAttrs };
 
 const basicNodeDefaults = {
-  doc: specOnly(basicNodes.doc),
+  doc: { content: "frontmatter? block+" },
   text: specOnly(basicNodes.text),
   hard_break: specOnly(basicNodes.hard_break),
 } satisfies Record<string, NodeSpec>;
@@ -74,10 +74,33 @@ const basicNodeOverrides = {
     draggable: true,
   },
 
+  reference: {
+    inline: true,
+    group: "inline",
+    atom: true,
+    selectable: true,
+    attrs: {
+      href: { default: "" },
+      ref: linkRefAttr,
+      title: { default: null },
+      label: { default: "" },
+    },
+    leafText: (node) => String(node.attrs.label ?? ""),
+  },
+
   horizontal_rule: { ...specOnly(basicNodes.horizontal_rule), attrs: blockAttrs },
 } satisfies Record<string, NodeSpec>;
 
 const customNodes = {
+  frontmatter: {
+    content: "text*",
+    marks: "",
+    code: true,
+    defining: true,
+    isolating: true,
+    attrs: blockAttrs,
+  },
+
   table: {
     attrs: { align: layoutAlignAttr, ...blockAttrs },
     content: "table_row+",

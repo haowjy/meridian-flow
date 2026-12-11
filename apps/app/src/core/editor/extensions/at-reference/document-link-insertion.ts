@@ -9,6 +9,7 @@ import {
 } from "@meridian/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
+import { insertTrailingSpaceIfNeeded } from "../../links/link-commands";
 
 export type DocumentLinkRange = { from: number; to: number };
 
@@ -53,22 +54,26 @@ function referenceLinkNode(
   schema: Schema,
   link: { label: string; ref: LinkRef; href: string },
 ): PMNode | null {
-  const mark = schema.marks.link;
-  if (!mark || !link.label) return null;
-  return schema.text(link.label, [mark.create({ href: link.href, title: null, ref: link.ref })]);
+  const refType = schema.nodes.reference;
+  if (!refType || !link.label) return null;
+  return refType.create({ href: link.href, title: null, ref: link.ref, label: link.label });
 }
 
-function insertDocumentLink(editor: Editor, range: DocumentLinkRange, link: PMNode): boolean {
+export function insertDocumentLink(
+  editor: Editor,
+  range: DocumentLinkRange,
+  link: PMNode,
+): boolean {
   if (!editor.isEditable) return false;
-  return (
-    editor
-      .chain()
-      .focus()
-      .insertContentAt(range, link)
-      // The link mark is non-inclusive, so the sentence continues unlinked; this
-      // clears what the insertion left in the stored marks so the very next
-      // keystroke agrees with that.
-      .unsetMark("link")
-      .run()
+  const { state } = editor;
+  const linkType = state.schema.marks.link;
+  const plainMarks = (state.storedMarks ?? state.doc.resolve(range.from).marks()).filter(
+    (mark) => mark.type !== linkType,
   );
+  const inserted = link.type.name === "reference" ? link.mark(plainMarks) : link;
+  const tr = state.tr.replaceWith(range.from, range.to, inserted);
+  insertTrailingSpaceIfNeeded(tr, range.from + inserted.nodeSize, plainMarks);
+  editor.view.dispatch(tr);
+  editor.commands.focus();
+  return true;
 }

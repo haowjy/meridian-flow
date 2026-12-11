@@ -225,6 +225,22 @@ const grepToolInputSchema = (view: DocumentView) =>
   );
 export type GrepToolInput = z.output<ReturnType<typeof grepToolInputSchema>>;
 
+const commentText = z.string().trim().min(1);
+const CommentToolInputSchema = z
+  .object({
+    action: z.enum(["list", "read", "add", "reply", "resolve", "reopen", "delete"]),
+    path: commentText.optional(),
+    passage: z
+      .string()
+      .max(64 * 1024)
+      .optional(),
+    body: commentText.max(64 * 1024).optional(),
+    tags: z.array(commentText.max(128)).max(50).optional(),
+    status: z.enum(["open", "resolved", "all"]).optional(),
+  })
+  .strict();
+export type CommentToolInput = z.output<typeof CommentToolInputSchema>;
+
 const BashToolInputSchema = z.strictObject({
   command: z.string().min(1).describe("Shell command line, run from the active Space's root."),
   timeoutMs: z
@@ -240,6 +256,7 @@ export const CORE_TOOL_NAMES = [
   "read",
   ...DOCUMENT_MUTATION_TOOLS,
   "work",
+  "comment",
   "ls",
   "grep",
   "bash",
@@ -422,7 +439,8 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "grep",
-        description: "Search document text across all context files.",
+        description:
+          "Search document text and .context notes. Skips comments and other dot entries.",
         inputSchema: modelToolSchema(grepInput),
       },
       input: grepInput,
@@ -431,6 +449,22 @@ export function createCoreToolRegistrations(
       historyKind: "routine",
       timeoutMs: 30_000,
       renderResult: renderAsText((value, input) => renderGrepResult(value, input)),
+    },
+    {
+      source: "core",
+      definition: {
+        type: "function",
+        name: "comment",
+        description:
+          "List writing and published comments. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
+        inputSchema: modelToolSchema(CommentToolInputSchema),
+      },
+      input: CommentToolInputSchema,
+      execution: { type: "server", handler: handlers.comment },
+      historyKind: (input) =>
+        input.action === "list" || input.action === "read" ? "routine" : "receipt",
+      sequential: true,
+      timeoutMs: 30_000,
     },
     {
       source: "core",

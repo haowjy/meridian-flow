@@ -57,7 +57,8 @@ export type EditorPopoverProps = {
   align?: ComponentProps<typeof PopoverContent>["align"];
   side?: ComponentProps<typeof PopoverContent>["side"];
   focusOnOpen?: "content" | "prose";
-  returnFocus?: () => void;
+  returnFocus?: false | (() => void);
+  onPointerDownOutside?: ComponentProps<typeof PopoverContent>["onPointerDownOutside"];
   className?: string;
   children: ReactNode;
 };
@@ -74,6 +75,7 @@ export function EditorPopover({
   side = "bottom",
   focusOnOpen = "content",
   returnFocus,
+  onPointerDownOutside,
   className,
   children,
 }: EditorPopoverProps) {
@@ -84,10 +86,14 @@ export function EditorPopover({
   measure.current = anchorRect ?? (() => (at ? new DOMRect(at.x, at.y, 0, 0) : null));
 
   const placed = useRef<DOMRect | null>(null);
+  const wasOpen = useRef(false);
   const here = open ? measure.current() : null;
-  if (!open) placed.current = null;
-  else if (here) placed.current = here;
+  if (open) {
+    if (isMeasuredRect(here)) placed.current = here;
+    else if (!wasOpen.current) placed.current = null;
+  }
   const mounted = open && (Boolean(trigger) || placed.current !== null);
+  wasOpen.current = mounted;
 
   // Radix carries its own Escape listener, so the kernel must not also
   // dismiss this one; `scope` is what lets a layer opened inside it — a
@@ -103,14 +109,18 @@ export function EditorPopover({
     open,
     close: () => onOpenChange(false),
     dismissal: "self",
-    returnFocus,
+    returnFocus: returnFocus === false ? undefined : returnFocus,
   });
 
   const contextElement = editor && !editor.isDestroyed ? editor.view.dom : undefined;
   const virtualRef = useMemo<{ current: EditorPopoverAnchor }>(
     () => ({
       current: {
-        getBoundingClientRect: () => measure.current() ?? placed.current ?? new DOMRect(),
+        getBoundingClientRect: () => {
+          const live = measure.current();
+          if (isMeasuredRect(live)) return live;
+          return placed.current ?? new DOMRect();
+        },
         contextElement,
       },
     }),
@@ -127,10 +137,12 @@ export function EditorPopover({
       <PopoverContent
         align={align}
         side={side}
+        collisionPadding={8}
         className={cn("w-auto", className)}
         onOpenAutoFocus={focusOnOpen === "prose" ? preventFocusIn : undefined}
-        onCloseAutoFocus={layer.onCloseAutoFocus}
+        onCloseAutoFocus={returnFocus === false ? preventFocusIn : layer.onCloseAutoFocus}
         onEscapeKeyDown={layer.onEscapeKeyDown}
+        onPointerDownOutside={onPointerDownOutside}
         // Focus alone is not a dismissal here; see the header.
         onFocusOutside={preventDismissal}
       >
@@ -138,6 +150,10 @@ export function EditorPopover({
       </PopoverContent>
     </Popover>
   );
+}
+
+function isMeasuredRect(rect: DOMRect | null): rect is DOMRect {
+  return rect !== null && (rect.width > 0 || rect.height > 0 || rect.top !== 0 || rect.left !== 0);
 }
 
 function preventFocusIn(event: Event) {

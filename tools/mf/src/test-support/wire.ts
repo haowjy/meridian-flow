@@ -470,7 +470,6 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
             sourceId: "source" as never,
             parentId: "source" as never,
             name: "Cover",
-            aliases: [],
             extension: "",
             path: ["cover.png"],
             uri: "kb/cover.png" as never,

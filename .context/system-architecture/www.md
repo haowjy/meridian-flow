@@ -1,10 +1,6 @@
 # www
 
-`apps/www/src`: the public landing site. TanStack Start renders the routes at build time with the
-app's address (1). Cloudflare Pages serves that HTML (2); the browser plays the landing page film,
-an animated story driven by scrolling (3), and follows “Sign in” and “Start writing” links to the
-app (4). The privacy policy, terms of service and support pages are linked from every footer.
-www never calls the app or the server. Back to the [system](system.md).
+The public landing site, prerendered; it never calls the app or the server. Back to the [system](system.md).
 
 ```mermaid
 flowchart LR
@@ -48,8 +44,6 @@ The page must still read without script.
 ## legal
 
 The privacy policy, terms of service and support pages.
-
-The effective date is intentionally marked blank until the owner fills it.
 
 - Kind: feature
 - Paths: `apps/www/src/features/legal`

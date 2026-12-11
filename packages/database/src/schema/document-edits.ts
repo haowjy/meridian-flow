@@ -55,9 +55,9 @@ export const documentEdits = pgTable(
   },
   (t) => [
     index("document_edits_document_idx").on(t.documentId),
-    index("document_edits_turn_idx").on(t.turnId),
-    index("document_edits_action_idx").on(t.actionId),
-    index("document_edits_command_idx").on(t.commandId),
+    index("document_edits_thread_idx").on(t.threadId).where(sql`${t.threadId} IS NOT NULL`),
+    index("document_edits_turn_idx").on(t.turnId).where(sql`${t.turnId} IS NOT NULL`),
+    index("document_edits_command_idx").on(t.commandId).where(sql`${t.commandId} IS NOT NULL`),
     check("document_edits_actor_valid", sql`${t.actor} IN ('agent','human','system')`),
     check(
       "document_edits_kind_valid",
@@ -120,9 +120,9 @@ export const treeEditReceipts = pgTable(
   },
   (t) => [
     index("tree_edit_receipts_thread_idx").on(t.threadId, t.shownAt),
-    index("tree_edit_receipts_turn_idx").on(t.turnId),
-    index("tree_edit_receipts_command_idx").on(t.commandId),
-    index("tree_edit_receipts_reverses_idx").on(t.reverses),
+    index("tree_edit_receipts_turn_idx").on(t.turnId).where(sql`${t.turnId} IS NOT NULL`),
+    index("tree_edit_receipts_command_idx").on(t.commandId).where(sql`${t.commandId} IS NOT NULL`),
+    index("tree_edit_receipts_reverses_idx").on(t.reverses).where(sql`${t.reverses} IS NOT NULL`),
     check("tree_edit_receipts_op_valid", sql`${t.op} IN ('create','move','delete','restore')`),
     check("tree_edit_receipts_kind_valid", sql`${t.kind} IN ('write','undo','redo')`),
     check(

@@ -153,7 +153,9 @@ export async function executeCompaction({
     ) => {
       if (prepared?.kind === "failed" && decision.trigger === "auto")
         throw new CompactionFailureError(prepared.failure);
-      if (prepared?.kind === "usable") return prepareCompactionContext(drain, prepared, selection);
+      if (prepared?.kind === "usable") {
+        return prepareCompactionContext(drain, prepared, selection);
+      }
       const completed = { ...currentTurn, status: "error" as const };
       const next = await prepareRequestContext({
         deps,

@@ -65,6 +65,9 @@ function rebuildNode(node: PMNode, edits: readonly Edit[]): PMNode {
 
 function withLink(node: PMNode, attrs: OccurrenceAttrs): PMNode {
   if (node.type.name === "image") return withSource(node, attrs);
+  if (node.type.name === "reference") {
+    return node.type.create({ ...node.attrs, ...attrs }, node.content, node.marks);
+  }
   if (!node.isText) return node;
   const old = node.marks.find((mark) => mark.type.name === "link");
   if (!old) return node;

@@ -32,6 +32,11 @@ export function shapeSchemaOf(schema: Schema): ShapeSchema {
       required,
       fillable:
         required && paragraph !== undefined && type.contentMatch.matchType(paragraph) !== null,
+      needsParagraphAfter: (child) => {
+        if (!paragraph || !schema.nodes[child]) return false;
+        const next = type.contentMatch.matchType(schema.nodes[child]);
+        return next !== null && !next.validEnd && next.matchType(paragraph)?.validEnd === true;
+      },
       accepts: (child) =>
         schema.nodes[child] !== undefined &&
         type.contentMatch.matchType(schema.nodes[child]) !== null,

@@ -12,7 +12,6 @@ export type ExportDocument = {
   fileType: string;
   storageUrl: string | null;
   sizeBytes: number | null;
-  metadata: unknown;
 };
 export type ExportSourceRoot = Pick<
   ExportDocument,

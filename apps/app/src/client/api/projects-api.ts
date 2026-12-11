@@ -191,6 +191,7 @@ export async function getProjectDocumentRead(
     urlFor(apiProjectDocumentReadPath(projectId, documentId), init),
     {
       headers: init?.headers,
+      signal: init?.signal,
       schema: contextReadResponseSchema,
     },
   );

@@ -1,11 +1,6 @@
 # Code
 
-The apps, and the packages under them. An arrow means "calls code from". The page shows layers,
-not a path, so no arrow is numbered. No package imports an app, and `prosemirror-schema` and
-`design-tokens` import no workspace code. `gateway` is not in this repository: it is
-the `@meridian-flow/runtime/gateway` entry of [`@meridian-flow/runtime`](https://github.com/haowjy/meridian-runtime/tree/main/src/gateway) from npm. Where the code breaks its written rules is on
-[dependencies](dependencies.md). `./mf` lives in `tools/`, outside these layers: see
-[system](system.md#mf).
+The apps and packages as layers; arrows mean "uses" and `gateway` comes from npm. Where the code breaks its written rules is on [dependencies](dependencies.md).
 
 ```mermaid
 flowchart TB

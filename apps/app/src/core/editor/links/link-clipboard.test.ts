@@ -15,11 +15,15 @@ import { createLinkAnswerCache, type LinkAnswer } from "./link-resolution";
 import { LINK_SURFACE_NAME } from "./link-storage";
 
 const schema = new Schema({
-  nodes: { doc: { content: "text*" }, text: {} },
-  marks: {
-    link: {
-      attrs: { href: {}, ref: { default: null } },
-      toDOM: (mark) => ["a", { "data-meridian-link": mark.attrs.href }, 0],
+  nodes: {
+    doc: { content: "inline*" },
+    text: { group: "inline" },
+    reference: {
+      inline: true,
+      group: "inline",
+      atom: true,
+      attrs: { href: {}, ref: { default: null }, label: { default: "" } },
+      toDOM: (node) => ["a", { "data-meridian-link": node.attrs.href }, String(node.attrs.label)],
     },
   },
 });
@@ -122,7 +126,7 @@ it("carries what a copied link names across the clipboard", async () => {
     const fragment = schema.node(
       "doc",
       null,
-      schema.text("x", [schema.marks.link.create({ href: copied.href, ref: copied.ref })]),
+      schema.nodes.reference.create({ href: copied.href, ref: copied.ref, label: "x" }),
     ).content;
     const html = document.createElement("div");
     const serializer = clipboard(copied.from).props.clipboardSerializer;

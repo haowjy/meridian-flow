@@ -119,10 +119,10 @@ it("two journal owners preserve the rejected fingerprint while drafts remain tab
   const draftB = new ComposerSessionDraft("account", { kind: "chat", id: "thread-1" }, () => tabB);
   const rejected = serializeComposerDraft(plainComposerDoc("Rejected words")).draft;
   const next = serializeComposerDraft(plainComposerDoc("New tab B writing"));
-  draftA.updateDraft({ text: "Rejected words", snapshot: rejected });
+  draftA.updateDraft({ hasContent: true, snapshot: rejected });
   a.record("account", existingThread({ text: "Rejected words", draft: rejected }));
   draftA.handoffSubmitted(rejected);
-  draftB.updateDraft({ text: next.text, snapshot: next.draft });
+  draftB.updateDraft({ hasContent: true, snapshot: next.draft });
   const seen = b.get("sub-1") as ChatSubmission;
   draftB.flush();
   expect(b.record("account", { ...seen, state: "rejected" })).toBe(true);

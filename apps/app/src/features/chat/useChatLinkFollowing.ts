@@ -160,6 +160,8 @@ export function useChatLinkFollowing({
         placeBeside,
         ...(document.trashed ? { trashed: true as const } : {}),
         ...(document.focus ? { focus: true as const } : {}),
+        ...(document.background ? { background: true as const } : {}),
+        ...(document.opener ? { opener: document.opener } : {}),
       }),
     [openReferenceDocument],
   );
@@ -200,9 +202,9 @@ export function useChatLinkFollowing({
 
   const navigation = useMemo<TranscriptLinkNavigation>(
     () => ({
-      follow: (target) => {
+      follow: (target, options) => {
         shellDoors?.retire();
-        follower.follow(target);
+        follower.follow(target, null, options?.background ? { background: true } : undefined);
       },
       openFolder,
       canFollow: follower.canFollow,

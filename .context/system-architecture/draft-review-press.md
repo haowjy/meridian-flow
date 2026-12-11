@@ -1,6 +1,6 @@
 # Server: press and unpress
 
-Apply and Discard use one command, `press`. The server selects the target lists, runs the text and tree halves, and stores the result. `unpress` takes back that command. The reply's [Undo](draft-review-reply.md#reply-press) is a third press verdict.
+Apply, Discard and a reply's [Undo](draft-review-reply.md#reply-press) are one command, `press`, reversed by `unpress`.
 
 - View: Request path
 
@@ -17,8 +17,8 @@ flowchart LR
   press-records["Press records<br/><small>say what can be taken back</small>"]:::store
   review -->|"1. posts scope and verdict"| press-command
   press-command -->|"2. selects eligible lists"| list-selection
-  press-command -->|"3. applies or discards blocks"| text-half
-  press-command -->|"4. applies or discards records"| tree-half
+  press-command -->|"3. applies or discards records"| tree-half
+  press-command -->|"4. applies or discards blocks"| text-half
   press-command -->|"5. saves what changed"| press-records
   press-command -->|"6. returns result"| review
   list-selection -->|"reports why"| skipped
@@ -39,7 +39,7 @@ flowchart LR
 
 Sends the scope and an optional Space list ID, without review versions.
 
-Change scope is text only. Document scope can include tree records; draft and Work scopes take both halves.
+Change scope normally takes only text. Apply also takes new files that the applied text links to, within the admitted Space lists. Document scope can include tree records; draft and Work scopes take both halves.
 
 - Kind: context
 - See: [usePressCommands](draft-review-app.md#controller)

@@ -1,6 +1,6 @@
 # App: conversation
 
-Chat on the screen. The composer sends the message through the client (1), which posts it (2); the server streams the events back (3) and the transcript draws them from the thread store (4). The composer picks an Agent and can preview a swap in a writable primary chat. The Agents tab opens Agent and skill definitions and saves packages. Back to the [app](app.md).
+Chat on the screen. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
   project -->|"shows the chat beside the document"| chat
   project -->|"shows Agent files' verdicts and Save with"| agents
   chat -->|"renders Markdown with"| shared
-  chat -->|"shows Drafted-documents cards from"| documents
+  chat -->|"shows draft rows, review actions and notices from"| documents
 ```
 
 ## chat

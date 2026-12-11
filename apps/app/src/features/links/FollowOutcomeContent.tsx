@@ -96,6 +96,7 @@ export function FollowOutcomeContent({
   outcome,
   projectId,
   scratchRootThreadId = null,
+  opener,
   onClose,
   onRetry,
   onOpen,
@@ -103,6 +104,7 @@ export function FollowOutcomeContent({
   outcome: LinkFollowOutcome;
   projectId: string | null;
   scratchRootThreadId?: string | null;
+  opener?: string;
   onClose: () => void;
   onRetry: () => void;
   onOpen: (document: LinkDocumentRef) => unknown;
@@ -158,6 +160,7 @@ export function FollowOutcomeContent({
               const document = {
                 documentId,
                 contextLocation: { scheme: creation.scheme, path: made.path },
+                ...(opener ? { opener } : {}),
               };
               await openCreated(document, async () => {
                 await onOpen({ documentId, focus: true });

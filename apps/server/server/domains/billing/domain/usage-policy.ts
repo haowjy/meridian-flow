@@ -10,6 +10,7 @@ export interface BillingUsagePolicy {
     signal: AbortSignal,
   ): Promise<((succeeded: boolean) => Promise<void>) | null>;
   canStartTurn(userId: string): Promise<boolean>;
+  debit(owner: ModelUsageOwner & { usageEventId: string }, millicredits: string): Promise<void>;
   reserve(
     owner: ModelUsageOwner & { usageEventId: string },
     estimate: bigint,
@@ -56,6 +57,10 @@ export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePoli
     },
     async canStartTurn(userId) {
       return (await balanceAfterEntitlement(ledger, userId)) > 0n;
+    },
+    async debit(owner, millicredits) {
+      assertOutsideTransaction("model call debit");
+      if (BigInt(millicredits) > 0n) await ledger.debit({ ...owner, millicredits });
     },
     async reserve(owner, estimate, signal) {
       assertOutsideTransaction("model call reservation");

@@ -22,11 +22,11 @@ import { getSchema, mergeAttributes, Node } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { Plugin, Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import type {
   AuthoritativeReference,
   DocumentReference,
+  ReferenceTerminalRow,
   StableReferenceAuthority,
 } from "@/core/completion";
 import { referenceUriForAuthority } from "@/core/completion";
@@ -51,8 +51,8 @@ export type ComposerDraftSnapshot = Readonly<{
   ownedUploads: readonly ComposerOwnedUpload[];
 }>;
 export type ComposerDraftChange = Readonly<{
-  text: string;
   snapshot: ComposerDraftSnapshot;
+  hasContent: boolean;
 }>;
 export type ComposerSubmitEnvelope = Readonly<{
   submissionId: string;
@@ -168,6 +168,15 @@ function parseAuthority(raw: unknown): StableReferenceAuthority | null {
   }
 }
 
+/** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
+export function pickedRowAttrs(row: ReferenceTerminalRow): ComposerReferenceAttrs {
+  const attrs = pickedReferenceAttrs(
+    row.action.reference,
+    row.kind === "file" ? row.fileKind : null,
+  );
+  return row.kind === "file" && row.alias ? { ...attrs, displayText: row.alias } : attrs;
+}
+
 export function pickedReferenceAttrs(
   reference: AuthoritativeReference,
   fileKind: "document" | "asset" | null,
@@ -225,23 +234,6 @@ export const ComposerReferenceNode = Node.create({
     return [
       new Plugin({
         props: {
-          decorations(state) {
-            const { from, to, empty } = state.selection;
-            if (empty) return null;
-            const decorations: Decoration[] = [];
-            state.doc.nodesBetween(from, to, (node, pos) => {
-              if (
-                node.type.name === "composerReference" &&
-                from <= pos &&
-                pos + node.nodeSize <= to
-              ) {
-                decorations.push(
-                  Decoration.node(pos, pos + node.nodeSize, { "data-selected": "" }),
-                );
-              }
-            });
-            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
-          },
           transformPastedHTML(html) {
             const container = document.createElement("div");
             container.innerHTML = html;
@@ -388,6 +380,7 @@ export const ComposerUploadNode = Node.create({
     const upload = props.node.attrs.upload as ComposerPendingUploadAttrs;
     const frame = document.createElement("span");
     frame.contentEditable = "false";
+    frame.setAttribute("data-link-chip-slot", "");
     let chip: HTMLElement | null = null;
     const draw = () => {
       const state = chipState(upload);
@@ -437,6 +430,49 @@ export function restoreComposerSelection(editor: Editor, selection: ComposerSele
       TextSelection.create(editor.state.doc, selection.anchor, selection.head),
     ),
   );
+}
+
+function collectOwnedUploads(doc: JSONContent): ComposerOwnedUpload[] {
+  const ownedUploads: ComposerOwnedUpload[] = [];
+  const seenIntakes = new Set<string>();
+  const walk = (node: JSONContent) => {
+    if (node.type === "composerReference") {
+      const attrs = node.attrs?.reference as ComposerReferenceAttrs | undefined;
+      const upload = attrs?.kind === "document" ? attrs.upload : null;
+      if (upload && !seenIntakes.has(upload.intakeId)) {
+        seenIntakes.add(upload.intakeId);
+        ownedUploads.push(upload);
+      }
+      return;
+    }
+    node.content?.forEach(walk);
+  };
+  walk(doc);
+  return ownedUploads;
+}
+
+export function composerDocHasContent(node: JSONContent): boolean {
+  if (node.type === "text") return Boolean(node.text && node.text.trim().length > 0);
+  if (node.type === "composerReference" || node.type === "horizontalRule") return true;
+  if (node.type === "composerSkill") {
+    return typeof node.attrs?.slug === "string" && node.attrs.slug.length > 0;
+  }
+  if (node.type === "codeBlock") {
+    return (node.content ?? []).some((child) => Boolean(child.text && child.text.length > 0));
+  }
+  return (node.content ?? []).some(composerDocHasContent);
+}
+
+export function snapshotComposerDraft(
+  doc: JSONContent,
+  revision = 0,
+  selection: ComposerSelection = { anchor: 1, head: 1 },
+): ComposerDraftSnapshot {
+  return { revision, doc, selection, ownedUploads: collectOwnedUploads(doc) };
+}
+
+export function serializeComposerText(doc: JSONContent): string {
+  return serializeMessageDoc(doc).text;
 }
 
 export function serializeComposerDraft(
@@ -569,11 +605,11 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
     });
     for (const { position, size } of uploads.reverse()) transform.delete(position, position + size);
     const mapped = selection.map(transform.doc, transform.mapping);
-    return serializeComposerDraft(
+    return snapshotComposerDraft(
       transform.doc.toJSON(),
       snapshot.revision,
       composerSelection(mapped),
-    ).draft;
+    );
   } catch {
     return null;
   }

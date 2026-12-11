@@ -9,7 +9,6 @@ import {
   STRUCTURE_KEY,
   versionCovers,
 } from "@meridian/document-model";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import {
   buildDocumentSchema,
   COLLAB_SCHEMA_VERSION,
@@ -44,7 +43,7 @@ it("reports only stored versions during a save and when a draft inherits Live st
   const finish = latch();
   const rooms = createPostgresDocumentRooms({
     db,
-    shape: shapeSchemaOf(schema),
+    schema,
     eventSink: createNoopEventSink(),
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
     bounds: { debounceMs: 60_000, maxDebounceMs: 60_000 },

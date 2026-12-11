@@ -1,7 +1,8 @@
 import type { Editor } from "@tiptap/core";
 import { useCallback } from "react";
 import { endUndoStep } from "@/core/editor/editor-history";
-import { FIELD_WRITE_META } from "@/core/editor/extensions/frontmatter-fold";
+import { FIELD_WRITE_META } from "@/core/editor/extensions/source-prefix-fold";
+import type { PropertyChange } from "@/core/properties/yaml-write";
 import { loadedMars } from "@/lib/mars-schema";
 import {
   type DefinitionKind,
@@ -10,11 +11,11 @@ import {
   isReadableReading,
   type ReadableDefinitionReading,
 } from "./definition-reading";
-import { type FieldChange, fieldWrite } from "./field-write";
+import { fieldWrite } from "./field-write";
 
 export type FieldWriteChanges =
-  | readonly FieldChange[]
-  | ((reading: ReadableDefinitionReading) => readonly FieldChange[]);
+  | readonly PropertyChange[]
+  | ((reading: ReadableDefinitionReading) => readonly PropertyChange[]);
 
 export type WriteField = (changes: FieldWriteChanges, options?: { discrete?: boolean }) => boolean;
 

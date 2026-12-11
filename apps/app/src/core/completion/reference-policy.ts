@@ -1,5 +1,5 @@
 import type { DocumentId, FolderId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import type {
   DocumentFileType,
   Filetype,
@@ -33,7 +33,7 @@ export type AuthoritativeReference = DocumentReference | FolderReference;
 
 export type ReferenceNavigationAction = {
   type: "navigate";
-  prefix: string;
+  writerPath: string;
   sourceId: string;
   containerId?: string;
 };
@@ -63,8 +63,8 @@ export type ReferenceRow =
       suffix?: string;
       location: string;
       fileKind: "document" | "asset";
-      aliases: readonly string[];
-      matchedAlias: string | null;
+      /** The note's alias the query matched; the inserted link reads as this. */
+      alias?: string;
       action: ReferenceSelectAction;
     }
   | {
@@ -126,31 +126,30 @@ export function referenceSourceOf(
   };
 }
 
-export type ReferenceRankingPriors = {
-  openDocumentIds?: ReadonlySet<string>;
-  contextualDocumentIds?: ReadonlySet<string>;
-};
-
 export type ReferenceKind = "document" | "asset" | "folder";
 
-export type ReferencePolicyOptions = ReferenceRankingPriors & {
+export type ReferencePolicyOptions = {
   kinds?: readonly ReferenceKind[];
+  /** Documents the writer opened lately, most recent first; they lead their tier. */
+  recentDocumentIds?: readonly string[];
+  /** Each note's aliases, by document id. */
+  aliases?: ReadonlyMap<string, readonly string[]>;
 };
 
 type RankedRow = {
   row: ReferenceRow;
   tier: number;
   primary: number;
-  open: number;
-  contextual: number;
+  recent: number;
+  depth: number;
   order: number;
-  matchedAlias: string | null;
 };
 
 export function authoritativeReferenceForFile(
   file: TreeFile,
   source: ReferenceSource,
 ): DocumentReference | null {
+  if (classifyDocumentKind(file.path) === "comment") return null;
   const uri = referenceUriForAuthority(file.uri, source.authority);
   if (!uri) return null;
   return {
@@ -167,6 +166,7 @@ export function folderReferenceForEntry(
   dir: TreeDirectory,
   source: ReferenceSource,
 ): FolderReference | null {
+  if (classifyDocumentKind(dir.path) === "comment") return null;
   const uri = referenceUriForAuthority(dir.uri, source.authority);
   return uri ? { kind: "folder", folderId: dir.entryId, uri, label: dir.name } : null;
 }
@@ -188,8 +188,6 @@ export function referenceRowForFile(
     ...(file.suffix ? { suffix: file.suffix } : {}),
     location: locationOf(file.path),
     fileKind: file.editable ? "document" : "asset",
-    aliases: file.aliases ?? [],
-    matchedAlias: null,
     action: { type: "select", reference },
   };
 }
@@ -218,25 +216,33 @@ export function rankReferenceRows(
   if (!validReferenceQuery(query) || limit <= 0) return [];
   const needle = normalizeReferenceName(query);
   const kinds = options.kinds ? new Set(options.kinds) : null;
+  const recency = new Map(options.recentDocumentIds?.map((id, at) => [id, at]));
   const ranked: RankedRow[] = [];
 
   rows.forEach((row, order) => {
     if (row.kind === "file" && kinds && !kinds.has(row.fileKind)) return;
+    const documentId = row.kind === "file" ? row.action.reference.documentId : null;
     const match = bestNameMatch(
       row.label,
-      row.kind === "file" ? row.aliases : row.kind === "folder-mention" ? [] : row.matchAliases,
+      row.kind === "file"
+        ? (options.aliases?.get(row.action.reference.documentId) ?? [])
+        : row.kind === "folder-mention"
+          ? []
+          : row.matchAliases,
       needle,
     );
     if (!match) return;
-    const documentId = row.kind === "file" ? row.action.reference.documentId : null;
     ranked.push({
-      row,
+      row:
+        row.kind === "file" && match.matchedAlias !== null
+          ? { ...row, alias: match.matchedAlias }
+          : row,
       tier: match.tier,
-      primary: match.matchedAlias === null ? 0 : 1,
-      open: documentId && options.openDocumentIds?.has(documentId) ? 0 : 1,
-      contextual: documentId && options.contextualDocumentIds?.has(documentId) ? 0 : 1,
+      // A note's alias is as good as its name; a Work or source matched by handle ranks below its name.
+      primary: match.matchedAlias === null || row.kind === "file" ? 0 : 1,
+      recent: (documentId ? recency.get(documentId) : undefined) ?? recency.size,
+      depth: locationDepth(row),
       order,
-      matchedAlias: match.matchedAlias,
     });
   });
 
@@ -244,8 +250,8 @@ export function rankReferenceRows(
     (left, right) =>
       left.tier - right.tier ||
       left.primary - right.primary ||
-      left.open - right.open ||
-      left.contextual - right.contextual ||
+      left.recent - right.recent ||
+      left.depth - right.depth ||
       left.order - right.order,
   );
 
@@ -255,9 +261,7 @@ export function rankReferenceRows(
     const identity = canonicalRowIdentity(match.row);
     if (seen.has(identity)) continue;
     seen.add(identity);
-    result.push(
-      match.row.kind === "file" ? { ...match.row, matchedAlias: match.matchedAlias } : match.row,
-    );
+    result.push(match.row);
     if (result.length === limit) break;
   }
   return result;
@@ -303,11 +307,16 @@ export function referenceUriForAuthority(
   }
 }
 
+function locationDepth(row: ReferenceRow): number {
+  if (row.kind === "source" || row.kind === "authority" || !row.location) return 0;
+  return row.location.split("/").filter(Boolean).length;
+}
+
 function canonicalRowIdentity(row: ReferenceRow): string {
   if (row.kind === "file") return `file:${row.action.reference.documentId}`;
   if (row.kind === "folder-mention") return `mention:${row.action.reference.folderId}`;
   if (row.kind === "authority") return `authority:${row.action.sourceId}`;
-  return `${row.kind}:${row.action.sourceId}:${row.action.containerId ?? row.action.prefix}`;
+  return `${row.kind}:${row.action.sourceId}:${row.action.containerId ?? row.action.writerPath}`;
 }
 
 function bestNameMatch(

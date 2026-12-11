@@ -2,14 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [room binding](../document-session.ts)
-- [session ownership](../document-session-registry-implementation.ts)
-- [unsent work holds](../document-session-teardown-owner.ts)
-- [Undo ownership](../editor-history.ts)
-- [extension ordering](../extensions/meridian-extensions.ts)
-
 ## Document session status
 
 The session derives connection status; only destroyed is stored.
@@ -20,7 +12,7 @@ stateDiagram-v2
   detached --> syncing: transport attached
   syncing --> synced: connected and the server has synced
   synced --> offline: disconnected, a terminal close, or a sign-in lapse
-  syncing --> offline: disconnected, a terminal close, or a sign-in lapse
+  syncing --> offline: a terminal close or a sign-in lapse
   offline --> synced: the transport reconnects
   syncing --> detached: detachTransport
   synced --> detached: detachTransport

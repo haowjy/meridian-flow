@@ -83,7 +83,6 @@ export function createDomInputSuggestionTransport<TRow, TMeta = null>(
     const frame = {
       ...matched,
       candidates: [] as never[],
-      loading: false,
       anchorRect: options.anchorRect ?? (() => inputCaretRect(input)),
       requestExit,
     };
@@ -106,7 +105,7 @@ export function createDomInputSuggestionTransport<TRow, TMeta = null>(
         Enter: () => driver.menu.chooseActive("enter"),
         Tab: () => driver.menu.chooseActive("tab"),
       },
-      retreat: { backtrack: () => driver.menu.backtrack(), dismiss: () => driver.menu.dismiss() },
+      retreat: { dismiss: () => driver.menu.dismiss() },
     });
   };
   const unsubscribe = driver.menu.subscribe(updateLease);

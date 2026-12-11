@@ -66,44 +66,31 @@ definitions that chats can bind. See [Agent definitions and availability][defini
 
 ## Imports
 
-- Inspect and Import are separate: Inspect writes nothing and provides a
-  commit/ref/path pin. A pinned fetch uses that commit even if the branch
-  disappeared. Share the destination and file map between review and
-  import; scope it to one package/plugin before inspecting the whole tree
-  and applying the selection. Whenever Mars discovers Agent or skill items,
-  store only `mars.toml`, `import.toml`, and selected items' folders (each
-  skill folder whole), dropping non-item repository files and unchecked items'
-  subtrees; when Mars finds no items, land the tree as text. Keep Flow's
-  import record independent of Mars validation.
-- One live import per name at each level. Re-import adds selections,
-  preserves local text and keeps dependencies locked. Dependencies live
-  alongside requesters; a hand-made package can satisfy a name. A
-  baseline has selections previously taken, not every upstream file.
-  Resolve the current level through Mars, preserving reviewed pins; if
-  necessary fall back to the new root. Its own files can land with a
-  dependency warning.
-- Import saves its writes atomically; Update and its Undo only change Live.
-  Update compares the upstream baseline, new upstream and Live, preserving
-  local edits and deletions. Without a baseline it only adds missing files
-  and can't offer Undo. A no-longer-needed dependency loses its record
-  and untouched files, not the writer's files. Folders left empty by its
-  deletions go with them. The record's `translator` names the Mars version
-  and Flow's file rule (`IMPORT_TRANSLATOR`): bump it when the import file
-  map changes, so Update re-translates a pinned import at the same commit.
-- Prepare new rooms before taking the level key, then recheck relevant
-  placement and dependency facts. Graph edits replan; typing doesn't.
-  Undo a complete group or none. Record what Update actually changed so
-  Undo can merge the inverse, remove unchanged additions and restore only
-  still-absent deletions.
-- Fetch cache keys must include credential scope and full pin. A shared
-  budget covers downloads and inflation across dependencies. Do not send
-  GitHub API credentials to codeload or another host. Rejected paths and
-  links cannot become files. See [package-fetch probes](qa/package-fetch.md).
+Import, dependency, baseline and Update behavior lives in
+[Importing Agents and Skills][imports]. Edit traps:
+
+- Share the destination and file map between review and import; scope to one
+  package/plugin before inspecting the whole tree. Whenever Mars discovers
+  Agent or skill items, store only `mars.toml`, `import.toml`, and selected
+  items' folders (each skill folder whole), dropping non-item repository files
+  and unchecked items' subtrees; when Mars finds no items, land the tree as
+  text. Keep Flow's import record independent of Mars validation.
+- The import record's `translator` names the Mars version and Flow's file rule
+  (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
+  re-translates a pinned import at the same commit. Folders left empty by an
+  Update's deletions go with them.
+- Prepare new rooms before taking the level key, then recheck placement and
+  dependency facts (graph edits replan; typing doesn't). Undo a complete update
+  group or none, recording what Update actually changed so Undo merges the
+  inverse without overwriting later edits.
+- Fetch cache keys must include credential scope and full pin; a shared budget
+  covers downloads and inflation across dependencies. Never send GitHub API
+  credentials to codeload or another host, and never let rejected paths or links
+  become files. See [package-fetch probes](qa/package-fetch.md).
 - Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
-  don't edit the bundle. Only automatic grant uses offline sources; manual
-  import and Update read GitHub. Provision once per account and mark the
-  grant before importing: a failure must not fail sign-in or repeatedly
-  retry on each request. The writer can still import it manually.
+  don't edit the bundle. Only automatic grant uses offline sources; mark the
+  grant before importing so a failure never fails sign-in or retries on each
+  request.
 
 ### Agent models
 
@@ -116,3 +103,4 @@ not the latest Save; use one resolver for the turn and picker. Save findings
 about unavailable model entries don't make the Agent invalid.
 
 [definitions]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/definitions.md
+[imports]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/imports.md

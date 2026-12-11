@@ -15,6 +15,8 @@
     "./components": "./src/components/index.ts",
     "./threads": "./src/threads/index.ts",
     "./test-support": "./src/threads/golden/index.ts",
+    "./comments": "./src/comments.ts",
+    "./writing-comment-metadata": "./src/writing-comment-metadata.ts",
     "./outputs": "./src/outputs/index.ts",
     "./projects": "./src/projects/index.ts",
     "./works": "./src/works/index.ts",

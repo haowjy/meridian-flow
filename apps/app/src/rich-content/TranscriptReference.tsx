@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import {
   createContext,
+  isValidElement,
   type ReactNode,
   useCallback,
   useContext,
@@ -31,7 +32,7 @@ import {
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 
 export type TranscriptLinkNavigation = {
-  follow(target: LinkTarget): void;
+  follow(target: LinkTarget, options?: { background?: boolean }): void;
   openFolder?: (folderId: string) => void;
   canFollow(target: LinkTarget): boolean;
   resolution: LinkAnswerCache | null;
@@ -52,7 +53,7 @@ export function referenceKey(kind: "document" | "folder", id: string): string {
 }
 export const TranscriptReferenceContext = createContext<{
   resolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
-  onOpen?: (documentId: string) => void;
+  onOpen?: (documentId: string, options?: { background?: boolean }) => void;
 }>({});
 
 export function TranscriptReference({
@@ -62,6 +63,7 @@ export function TranscriptReference({
   "data-uri": uri,
   "data-target-href": targetHref,
   "data-authored-label": authoredLabel,
+  "data-unavailable": unavailableAttr,
 }: {
   children?: ReactNode;
   "data-document-id"?: string;
@@ -69,29 +71,31 @@ export function TranscriptReference({
   "data-uri"?: string;
   "data-target-href"?: string;
   "data-authored-label"?: string;
+  "data-unavailable"?: string;
 }) {
   const { resolutions, onOpen } = useContext(TranscriptReferenceContext);
   const navigation = useContext(TranscriptLinkNavigationContext);
   const target = targetHref ? classifyLinkTarget(targetHref) : null;
   const trigger = useRef<HTMLSpanElement>(null);
+  const notSent = unavailableAttr === "true";
   const exact = documentId
     ? { kind: "document" as const, id: documentId }
     : folderId
       ? { kind: "folder" as const, id: folderId }
       : null;
-  const candidate = exact ? resolutions?.get(referenceKey(exact.kind, exact.id)) : null;
+  const candidate = exact && !notSent ? resolutions?.get(referenceKey(exact.kind, exact.id)) : null;
   const resolution =
     candidate && exact && candidate.kind === exact.kind && candidate.id === exact.id
       ? candidate
       : null;
   const syntax = !exact && target ? target : null;
   const syntaxFollowable = Boolean(syntax && navigation?.canFollow(syntax));
-  const unfollowable = Boolean(navigation && syntax && !syntaxFollowable);
+  const unfollowable = Boolean(syntax && !syntaxFollowable);
   const answer = useLinkAnswer(
     syntax && !unfollowable ? navigation : undefined,
     syntax ? linkTargetHref(syntax) : null,
   );
-  const gone = Boolean(exact) && resolution?.available === false;
+  const gone = Boolean(exact) && (notSent || resolution?.available === false);
   const targetFolderId =
     exact?.kind === "folder"
       ? exact.id
@@ -99,19 +103,20 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
-  const follow =
-    openFolder && targetFolderId
+  const follow = notSent
+    ? undefined
+    : openFolder && targetFolderId
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
         ? resolution?.available && onOpen
-          ? () => onOpen(resolution.id)
+          ? (options?: { background?: boolean }) => onOpen(resolution.id, options)
           : undefined
         : navigation && syntax && syntaxFollowable
-          ? () => navigation.follow(syntax)
+          ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
           : undefined;
   const label = authoredLabel !== "true" && resolution?.available ? resolution.label : children;
   const drag = useReferenceDrag(
-    exact && resolution?.available
+    exact && !notSent && resolution?.available
       ? {
           ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
           name: resolution.label,
@@ -120,16 +125,24 @@ export function TranscriptReference({
   );
   if (unfollowable) return <span title={targetHref}>{label}</span>;
   const chip = exact
-    ? referenceChip({ kind: exact.kind, uri: uri ?? "" }, resolution?.available ?? true)
-    : syntax && linkChip(syntax, answer);
+    ? referenceChip(
+        { kind: exact.kind, uri: uri ?? "" },
+        !notSent && (resolution?.available ?? true),
+      )
+    : syntax && linkChip(syntax, answer, navigation?.resolution?.baseUri ?? null);
   const missing =
     chip?.state === "draft"
       ? t`In a draft`
       : chip?.state !== "dashed"
         ? undefined
-        : gone
-          ? t`No longer available`
-          : t`Doesn't exist yet`;
+        : notSent
+          ? t`Image wasn't sent`
+          : gone
+            ? t`No longer available`
+            : t`Doesn't exist yet`;
+  const labelText = notSent ? plainTextOf(label).trim() : "";
+  const accessibleLabel =
+    notSent && missing ? (labelText ? `${labelText}, ${missing}` : missing) : undefined;
   const element = (
     // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
     <span
@@ -137,13 +150,18 @@ export function TranscriptReference({
       role="link"
       tabIndex={0}
       aria-disabled={!follow}
-      aria-description={missing}
+      aria-label={accessibleLabel}
+      aria-description={notSent ? undefined : missing}
       title={chip?.state === "draft" ? missing : undefined}
+      data-link-detail={notSent ? missing : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
       {...drag}
-      onClick={() => follow?.()}
+      onClick={(event) => {
+        const background = event.metaKey || event.ctrlKey;
+        follow?.(background ? { background: true } : undefined);
+      }}
       onAuxClick={(event) => {
-        if (event.button === MIDDLE_BUTTON) follow?.();
+        if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") {
@@ -165,7 +183,9 @@ export function TranscriptReference({
         }}
       >
         <ContextMenuLabel>{label}</ContextMenuLabel>
-        {uri || targetHref ? (
+        {notSent && missing ? (
+          <ContextMenuLabel className="max-w-80 break-all pt-0">{missing}</ContextMenuLabel>
+        ) : uri || targetHref ? (
           <ContextMenuLabel className="max-w-80 break-all pt-0">
             {uri ?? targetHref}
           </ContextMenuLabel>
@@ -192,6 +212,13 @@ export function InlineCodeReference({
     return <TranscriptReference data-target-href={target.uri}>{children}</TranscriptReference>;
   }
   return <code>{children}</code>;
+}
+
+function plainTextOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(plainTextOf).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) return plainTextOf(node.props.children);
+  return "";
 }
 
 function useLinkAnswer(

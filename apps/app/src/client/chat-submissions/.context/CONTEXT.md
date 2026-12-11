@@ -1,14 +1,8 @@
 # client/chat-submissions — contracts
 
-## Start here
-
-- [durable journal](../store.ts)
-- [delivery and settlement](../driver.ts)
-- [account ownership](../owner.ts)
-- [stored composer words](../composer-document.ts)
-
-- Enumeration keeps account IDs segment-safe. Lock requests are bounded so a
-  departed tab can't block takeover.
+- Account key prefixes end with `:` so one account ID can't prefix-match another
+  during enumeration. Every request made while holding a submission lock times
+  out, so a hung request can't block another tab.
 - The record is written before the first POST. For writer messages, only
   admission lookup or retirement can confirm rejection of the submission ID.
   An attempt's HTTP error, including a 429 before admission, says nothing about
@@ -24,17 +18,15 @@
 - Edit waits for the server to retire the rejected submission, writes the words
   to their new owner ahead of newer writing, then retires the local record. A
   crash in between can repeat words but never lose them.
-- The optimistic row is keyed by journal record ID, not attempt or submission
-  ID. Journal retirement removes that row even if a rebuild between the
-  admission acknowledgement and retirement projected it again.
+- Key the optimistic row by journal record ID, since attempt and submission IDs
+  change; journal retirement removes that row even if an intervening rebuild
+  re-projected it.
 - A reused submission ID with a different payload is an idempotency conflict.
 - A local write failure exposes Retry and doesn't authorize Edit or a re-mint.
 - Edit stores a tab-local receipt so a reload can't prepend twice.
-- A journal record carries its failure occurrence (`requestId`, `attempt`),
-  separate from the idempotent submission ID. The driver saves a new occurrence
-  before replay or Retry, so a failed local save can't collide with a later
-  attempt after reload. Restored failures read the saved occurrence and don't
-  allocate one while projecting.
+- Save a new failure occurrence (`requestId`, `attempt`) before replay or Retry
+  so a failed local save can't collide after reload; projection reads the saved
+  occurrence and never allocates one.
 - Storage events that change only occurrence metadata rebuild the view and don't
   wake another replay; another tab starting an attempt isn't evidence that it
   failed. Command additions, removals or state changes can wake it.

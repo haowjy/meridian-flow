@@ -44,8 +44,8 @@ declare module "@tiptap/core" {
 function linkedDocuments(doc: PMNode): Set<string> {
   const ids = new Set<string>();
   doc.descendants((node) => {
-    for (const mark of node.marks) {
-      const ref = mark.type.name === "link" ? mark.attrs.ref : null;
+    if (node.type.name === "reference") {
+      const ref = node.attrs.ref;
       if (typeof ref === "string" && ref.startsWith("doc:")) ids.add(ref.slice(4));
     }
   });

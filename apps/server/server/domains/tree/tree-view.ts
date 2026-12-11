@@ -2,6 +2,7 @@ import {
   type DocumentId,
   type FolderId,
   matchOmittedExtension,
+  type TreeEntryKind,
   type TreeListId,
 } from "@meridian/contracts";
 import { addressCandidates, readSegment } from "@meridian/contracts/protocol";
@@ -56,10 +57,15 @@ export type VisibleDocument = {
   segment: string;
   extension: string;
   fileType: string;
+  kindInTree: TreeEntryKind;
   storageUrl: string | null;
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  previewWidth: number | null;
+  previewHeight: number | null;
   metadata: JsonObject;
   rank: string;
   locationVersion: bigint;
@@ -119,6 +125,7 @@ export interface TreeReader {
     view: TreeView,
     id: DocumentId,
   ): Promise<{ kind: "found"; document: VisibleDocument } | { kind: "not_found" }>;
+  findByIds(view: TreeView, ids: readonly DocumentId[]): Promise<Map<DocumentId, VisibleDocument>>;
   findFolderById(view: TreeView, id: FolderId): Promise<VisibleFolder | null>;
   identityStatus(
     view: TreeView,
@@ -275,10 +282,15 @@ export function createTreeReader(db: Database): TreeReader {
       segment: row.segment,
       extension: row.extension,
       fileType: row.fileType,
+      kindInTree: row.kindInTree,
       storageUrl: row.storageUrl,
       mimeType: row.mimeType,
       sizeBytes: row.sizeBytes,
       hasPreview: row.hasPreview,
+      imageWidth: row.imageWidth,
+      imageHeight: row.imageHeight,
+      previewWidth: row.previewWidth,
+      previewHeight: row.previewHeight,
       metadata: row.metadata,
       rank: row.rank,
       locationVersion: row.locationVersion,
@@ -411,14 +423,38 @@ export function createTreeReader(db: Database): TreeReader {
     return ref ? { kind: "found", node: ref } : { kind: "not_found" };
   }
 
+  async function findByIds(
+    view: TreeView,
+    ids: readonly DocumentId[],
+  ): Promise<Map<DocumentId, VisibleDocument>> {
+    const valid = [...new Set(ids.filter(isUuid))];
+    if (!valid.length) return new Map();
+    const rows = await documentRows(view, (vd) => inArray(vd.id, valid));
+    if (!rows.length) return new Map();
+    const chains = await loadFolderChains(
+      tx(),
+      rows.map((row) => row.folderId),
+      view,
+    );
+    const found = new Map(
+      rows.map((row) => {
+        const path =
+          chainPrefix(row.folderId === null ? [] : (chains.get(row.folderId) ?? [])) + row.segment;
+        return [row.id, toDocument(row, path)] as const;
+      }),
+    );
+    // Postgres matches UUIDs in any case; key the result by the spelling each caller passed.
+    return new Map(
+      valid.flatMap((id) => {
+        const document = found.get(id.toLowerCase() as DocumentId);
+        return document ? [[id, document] as const] : [];
+      }),
+    );
+  }
+
   async function findById(view: TreeView, id: DocumentId) {
-    if (!isUuid(id)) return { kind: "not_found" } as const;
-    const [row] = await documentRows(view, (vd) => inArray(vd.id, [id]));
-    if (!row) return { kind: "not_found" } as const;
-    const chains = await loadFolderChains(tx(), [row.folderId], view);
-    const path =
-      chainPrefix(row.folderId === null ? [] : (chains.get(row.folderId) ?? [])) + row.segment;
-    return { kind: "found", document: toDocument(row, path) } as const;
+    const document = (await findByIds(view, [id])).get(id);
+    return document ? ({ kind: "found", document } as const) : ({ kind: "not_found" } as const);
   }
 
   async function findFolderById(view: TreeView, id: FolderId): Promise<VisibleFolder | null> {
@@ -671,6 +707,7 @@ export function createTreeReader(db: Database): TreeReader {
     folderIdsAt,
     childAt,
     findById,
+    findByIds,
     findFolderById,
     identityStatus,
     occupantsAt,

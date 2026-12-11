@@ -62,9 +62,12 @@ export function captureReadingPosition(editor: Editor, pane: HTMLElement): Readi
         editor.state.doc.resolve(hit.pos).parent.isTextblock
           ? hit.pos
           : null;
-      const text = textPos === null ? null : anchor(docs, doc, textPos);
       const line = textPos === null ? null : editor.view.coordsAtPos(textPos);
-      const offset = line
+      // A block with top chrome starts its first line below the reading line;
+      // anchoring to that line would scroll the chrome above the viewport on restore.
+      const onLine = line !== null && line.top <= top;
+      const text = onLine && textPos !== null ? anchor(docs, doc, textPos) : null;
+      const offset = onLine
         ? Math.max(0, Math.min(1, (top - line.top) / Math.max(1, line.bottom - line.top)))
         : Math.max(0, Math.min(1, (top - rect.top) / rect.height));
       viewport = { block, text, offset };

@@ -10,9 +10,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [stopped reply](../TurnStoppedLine.tsx)
 
 The design is
-[Chat Thread Rhythm](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/transcript.md)
+[How the Chat Transcript Looks](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/transcript.md)
 and
-[Finished Turns Carry Actions](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/turns.md).
+[Only a finished reply gets the action row](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/turns.md).
 
 ## Spacing
 
@@ -32,10 +32,8 @@ their component-size geometry.
 
 ## Which turns are finished
 
-`continuesResponse` marks the turns with no action row: the next visible turn is another
-assistant turn, the next turn is a writer turn the server stamped
-`metadata.delivery: "steer"`, or this is the latest turn while background subagents still
-run. Read the steer stamp rather than comparing timestamps.
+Read the server's `metadata.delivery: "steer"` stamp rather than comparing
+timestamps when deciding whether a turn continues a response.
 
 A reply stopped before it produced anything also has no action row: there is nothing to
 copy, and Hand off is already on the writer's message above it. Fork is not available at
@@ -52,25 +50,13 @@ original message or reply.
 
 ## The action row
 
-Copy takes the reply's items from `finalFrom` on, text and report payloads, and a
-reply's images travel inside that Markdown (`assistantTurnCopyMarkdown`). Markdown is
-the plain-text flavor and is
-memoized. The HTML flavor renders only inside the click handler, through a module-level
-pipeline that strips presentation properties on the HAST tree; a regex on serialized
-HTML corrupts code text. Stripping `className` leaves copied KaTeX unstyled. Report
-payloads stay in a fenced JSON block in both formats.
+Copy strips presentation properties on the HAST tree, never by regex on
+serialized HTML (which corrupts code text); stripping `className` leaves copied
+KaTeX unstyled. Keep report payloads in a fenced JSON block in both formats.
 
-Info is `TurnInfoButton`'s popover over `response.stats`, which `turnStats`
-(`@meridian/thread-client`) computes over every assistant part joined by
-`continuesResponse`, writer steer turns excluded. It has a Thread section and a Turn
-section. Cache hit is `cacheReadTokens / cacheReportedInputTokens`: only calls that
-reported cache count, so cache writes are misses. Output speed sums output tokens and
-`generationMs`. Don't derive speed from `latencyMs - timeToFirstTokenMs`: the server nulls
-`generationMs` when backpressure made the measurement unreliable.
-
-Debug opened from a reply's row scopes LLM Calls to every assistant part in that reply;
-the pill always opens unscoped. Settled actions use the shared enabled boolean, so they
-can't stay visible after debug is disabled.
+Cache hit counts only calls that reported cache (so cache writes are misses).
+Never derive output speed from `latencyMs - timeToFirstTokenMs`: the server
+nulls `generationMs` when backpressure made the measurement unreliable.
 
 ## Control placement
 

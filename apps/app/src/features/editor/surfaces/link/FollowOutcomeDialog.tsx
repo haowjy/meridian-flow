@@ -12,6 +12,7 @@
 
 import type { Editor } from "@tiptap/core";
 
+import { documentTabKey } from "@/client/project-shell/main-tabs";
 import { linkTargetHref } from "@/core/editor/links";
 import { FollowOutcomeContent, followOutcomeTitle } from "@/features/links";
 
@@ -23,7 +24,8 @@ import { useLinkSurface, useLinkSurfaceState } from "./useLinkSurface";
 export function FollowOutcomeDialog({ editor }: { editor: Editor }) {
   const surface = useLinkSurface(editor);
   const { follow } = useLinkSurfaceState(editor);
-  const { projectId, rootThreadId } = useEditorScope();
+  const { projectId, documentId, rootThreadId } = useEditorScope();
+  const opener = documentId ? documentTabKey(documentId) : undefined;
   const open = useEditorLinkDestination();
 
   if (!surface || !follow) return null;
@@ -45,6 +47,7 @@ export function FollowOutcomeDialog({ editor }: { editor: Editor }) {
         outcome={follow}
         projectId={projectId}
         scratchRootThreadId={rootThreadId}
+        opener={opener}
         onClose={() => surface.dismissFollow()}
         onRetry={() => surface.retryFollow()}
         onOpen={(document) => open(document)}

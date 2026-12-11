@@ -23,11 +23,14 @@ export type AddressParts = Pick<Address, "mount" | "path">;
 
 export type MountMode = "read" | "edit" | "draftable";
 
+/** Where documents made without a place live; writers see it as its own area, not a hidden folder. */
+export const UNFILED_ROOT = ".meridian/unfiled";
+
 const SPACE_PREFIXES = {
   manuscript: "manuscript",
   kb: "kb",
   agents: AGENTS_ROOT,
-  unfiled: ".meridian/unfiled",
+  unfiled: UNFILED_ROOT,
 } as const;
 
 type LegacySpaceArea = keyof typeof SPACE_PREFIXES;
@@ -51,9 +54,50 @@ const MOUNT_MODES = {
   mount: "read",
 } as const satisfies Record<Mount["kind"], MountMode>;
 
+/** Access boundary for mount-relative paths, not a display filter. */
 export function visibleMountedPath(path: string): boolean {
   const top = readSegment(path.split("/", 1)[0] ?? "").name;
   return !isHomeFolder(top);
+}
+
+function hiddenName(name: string): boolean {
+  return name.startsWith(".") && name !== "." && name !== "..";
+}
+
+export function hiddenEntry(path: string): boolean {
+  return path.split("/").some((segment) => hiddenName(readSegment(segment).name));
+}
+
+export const COMMENT_FOLDER = ".comments";
+
+export function isReservedCommentPath(path: string): boolean {
+  return classifyDocumentKind(path) === "comment";
+}
+
+/** Comments take precedence when an entry sits under both reserved folders. */
+export function classifyDocumentKind(resolvedPath: string): "comment" | "note" | "document" {
+  let note = false;
+  for (const segment of resolvedPath.split("/")) {
+    const { name } = readSegment(segment);
+    if (name === COMMENT_FOLDER) return "comment";
+    if (name === ".context") note = true;
+  }
+  return note ? "note" : "document";
+}
+
+export type TreeEntryKind = "normal" | "hidden" | "comment";
+
+export function classifyTreeEntry(path: string): TreeEntryKind {
+  if (classifyDocumentKind(path) === "comment") return "comment";
+  return hiddenEntry(path) ? "hidden" : "normal";
+}
+
+/** A note counts only when `.context` is its sole hidden folder, so notes inside dot folders such as `.mars/` stay out. */
+export function searchableProsePath(path: string): boolean {
+  return path.split("/").every((segment) => {
+    const { name } = readSegment(segment);
+    return !hiddenName(name) || name === ".context";
+  });
 }
 
 export const PERSONAL_SPACE_ALIAS = "me";

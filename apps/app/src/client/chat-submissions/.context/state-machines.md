@@ -1,16 +1,8 @@
 # Chat submission state machine
 
-## Start here
-
-- [durable journal](../store.ts)
-- [delivery and settlement](../driver.ts)
-- [account ownership](../owner.ts)
-- [stored composer words](../composer-document.ts)
-
-One message (or write-mode switch) the writer sent, from Send to the server's answer. Send
-writes it to a per-account journal in localStorage ([`store.ts`](../store.ts)), and [`driver.ts`](../driver.ts) posts it from
-there. The record has no status field: its state is which of `posted`, `state: "rejected"`
-and `answer` are set. The rules are in [CONTEXT.md](CONTEXT.md).
+One message or write-mode switch from Send to the server's answer. State is
+derived from `posted`, `state: "rejected"` and `answer`; don't add a status
+field. See [CONTEXT.md](CONTEXT.md).
 
 ```mermaid
 stateDiagram-v2
@@ -26,11 +18,9 @@ stateDiagram-v2
   answered --> [*]: pruned after the grace period
 ```
 
-An unresolved submission or rejected switch blocks later sends in that chat;
-otherwise a later message could land out of order. An answered switch stays
-stamped briefly so other tabs observe the same answer. An unanswered message
-keeps its ID and needs a lookup before replay; confirmed rejection permits a
-new submission ID. See [the admission contracts](CONTEXT.md).
+An unresolved submission or rejected switch blocks later sends in that chat so
+later messages can't land out of order. An answered switch stays stamped briefly
+so other tabs observe the same answer.
 
 The pattern:
 [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).

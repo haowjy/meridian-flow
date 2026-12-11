@@ -63,7 +63,7 @@ type HandoffBriefServiceDeps = {
   threadLock: ThreadLock;
   runClaim: Pick<RunClaim, "hold">;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
-  billingUsage: TurnCreditAdmission;
+  billingUsage: Pick<TurnCreditAdmission, "canStartTurn">;
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   generate: BriefGeneration;
   publishStatus(threadId: ThreadId): Promise<void>;

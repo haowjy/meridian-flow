@@ -1,4 +1,9 @@
-import { type Mount, makeAddress, visibleMountedPath } from "@meridian/contracts/address";
+import {
+  hiddenEntry,
+  type Mount,
+  makeAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import {
   type ContextSiblingPosition,
   canonicalLeaf,
@@ -30,12 +35,10 @@ type TreeFileBase = {
   presence?: "draft";
   name: string;
   extension: string;
-  aliases?: readonly string[];
   suffix?: string;
   path: string;
   uri: string;
   provisionalName: boolean;
-  hasProperties: boolean;
 };
 
 export type TreeFile =
@@ -72,9 +75,24 @@ export type TreeView = {
   descendants(id: string): readonly string[];
 };
 
-export function withoutSystemPaths(tree: TreeView, include?: (path: string) => boolean): TreeView {
-  const visible = ({ path }: TreeEntry) =>
-    visibleMountedPath(path.replace(/^\/+/, "")) || include?.(path);
+export function withoutSystemPaths(tree: TreeView): TreeView {
+  return filterTreeListings(tree, (path) => visibleMountedPath(path.replace(/^\/+/, "")));
+}
+
+export function withoutHiddenEntries(
+  tree: TreeView,
+  options?: { rootPath?: string; relativePath?: (path: string) => string | undefined },
+): TreeView {
+  const prefix = options?.rootPath ? `${options.rootPath}/` : null;
+  return filterTreeListings(tree, (path) => {
+    if (prefix?.startsWith(`${path}/`)) return true;
+    const relative = prefix && path.startsWith(prefix) ? path.slice(prefix.length) : path;
+    return !hiddenEntry(options?.relativePath?.(relative) ?? relative);
+  });
+}
+
+function filterTreeListings(tree: TreeView, include: (path: string) => boolean): TreeView {
+  const visible = ({ path }: TreeEntry) => include(path);
   return {
     ...tree,
     children: (id) => tree.children(id).filter(visible),
@@ -171,12 +189,10 @@ export function buildTreeView(input: {
             ...(isDraftOnly(node.id) ? { presence: "draft" as const } : {}),
             name: node.name,
             extension: entryExtension(node),
-            ...(node.aliases ? { aliases: node.aliases } : {}),
             ...(node.suffix ? { suffix: node.suffix } : {}),
             path,
             uri: uriOf(path),
             provisionalName: node.provisional,
-            hasProperties: node.hasProperties,
             ...classification(node),
           };
     entryCache.set(node.id, built);

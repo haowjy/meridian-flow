@@ -3,8 +3,8 @@ import { browserRecord, isRecord, type StorageSource } from "@/client/storage/br
 import type { ComposerDraftChange, ComposerDraftSnapshot } from "./composer-document";
 import {
   composerDocEnd,
+  composerDocHasContent,
   parseRestorableComposerDraft,
-  serializeComposerDraft,
 } from "./composer-document";
 
 export type ComposerDraftScope = { kind: "chat" | "new-chat" | "side-new-chat"; id: string };
@@ -230,7 +230,7 @@ export class ComposerSessionDraft {
   }
 
   private typed(): ComposerDraftSnapshot | null {
-    return this.current && serializeComposerDraft(this.current.doc).text ? this.current : null;
+    return this.current && composerDocHasContent(this.current.doc) ? this.current : null;
   }
 
   private withReturned(returned: readonly ComposerDraftSnapshot[]): ComposerDraftSnapshot | null {
@@ -362,7 +362,7 @@ export class ComposerSessionDraft {
     this.current = change.snapshot;
     this.dirty = true;
     if (this.timer !== null) clearTimeout(this.timer);
-    if (!change.text) this.flush();
+    if (!change.hasContent) this.flush();
     else this.timer = setTimeout(this.flush, 250);
   };
 
@@ -383,7 +383,7 @@ export class ComposerSessionDraft {
     if (!this.dirty) return;
     const draft = this.current && parseRestorableComposerDraft(this.current);
     const saved =
-      !draft || !serializeComposerDraft(draft.doc).text
+      !draft || !composerDocHasContent(draft.doc)
         ? this.record.write(
             this.received.size || this.handBacksPending.length
               ? {

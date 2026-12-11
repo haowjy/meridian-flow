@@ -1,10 +1,10 @@
 import type { DocumentView } from "@meridian/agent-edit";
 import { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftId, ThreadId } from "@meridian/contracts";
+import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents as documentsTable } from "@meridian/database/schema";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import {
   buildDocumentSchema,
   COLLAB_SCHEMA_VERSION,
@@ -121,17 +121,18 @@ type CollabDomainDeps = {
   aheadRegistrations?: AheadRegistrationRecovery;
   treeLists: TreeListStore;
   removals: DocumentRemovals;
-  liveTextHints?: {
-    hint(documentId: DocumentId): void;
+  documentReadHints?: {
+    hint(room: DocumentRoom): void;
     stop(): void;
   };
   agentCarets: AgentCarets;
+  onDraftRemoved?(draftId: DraftId): void;
 };
 
 export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
-  const liveAdvanced = (documentId: DocumentId) => {
-    derivations.schedule(documentId);
-    deps.liveTextHints?.hint(documentId);
+  const roomSaved = (room: DocumentRoom) => {
+    if (room.kind === "live") derivations.schedule(room.documentId);
+    deps.documentReadHints?.hint(room);
   };
   const modelEvidence = createDrizzleModelEvidence(deps.db);
   const schema = buildDocumentSchema();
@@ -139,10 +140,10 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const eventSink = deps.eventSink ?? createNoopEventSink();
   const rooms = createPostgresDocumentRooms({
     db: deps.db,
-    shape: shapeSchemaOf(schema),
+    schema,
     eventSink,
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
-    onLiveSaved: liveAdvanced,
+    onSaved: roomSaved,
     collectAheadRefs: createRoomAheadCollector({
       schema,
       lastAddress: documentLastAddress,
@@ -306,6 +307,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     threadChanged: deps.threadWorkContextChanged,
     treeLists: deps.treeLists,
     endRooms: (ended) => rooms.endRooms(ended),
+    onDraftRemoved: deps.onDraftRemoved,
   });
   const discardPurge = createDrizzleDiscardPurge(deps.db, {
     workProjection: deps.workProjectionMutation,
@@ -344,6 +346,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const presses = createDrizzlePress(deps.db, {
     workProjection: deps.workProjectionMutation,
     rooms,
+    schema,
     treeLists: deps.treeLists,
     onCommitted: async (documentId) => {
       await runDocumentWriteHook({ documentId }, "collab.press");
@@ -360,7 +363,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     importBinder: runtime.importBinder,
     lifecycle: {
       dispose: async () => {
-        deps.liveTextHints?.stop();
+        deps.documentReadHints?.stop();
         await rooms.close();
       },
     },
@@ -373,6 +376,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           .where(eq(documentsTable.id, documentId));
         return row ? unpackCollabSchemaVersion(row.version) : null;
       },
+      upgradeDocumentSchema: (documentId) => rooms.ensureUpgraded(documentId),
       onRoomsEnded(listener) {
         roomsEnded.add(listener);
         return () => roomsEnded.delete(listener);
@@ -389,6 +393,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       treeHistory: () => turnInverse.treeHistory,
     },
     documents: {
+      editMarkdownRoom: runtime.markdownDocuments.editMarkdownRoom,
+      readMarkdownRoom: runtime.markdownDocuments.readRoom,
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
       readSourceText: runtime.markdownDocuments.readSourceText,

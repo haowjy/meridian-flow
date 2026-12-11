@@ -93,7 +93,7 @@ function ImportCard({
             {button(t`Pick again`, pick)}
             {button(t`Import without them`, () => void coordinator.withoutMissing(importId), true)}
           </>
-        ) : state === "stalled" ? (
+        ) : state === "stalled" || state === "upload-failed" ? (
           button(t`Retry`, retry, true)
         ) : state === "failed" ? (
           button(t`Try again`, retry, true)
@@ -135,6 +135,25 @@ function ImportCard({
                 : undefined
             }
           />
+        ) : null}
+        {local.failedFiles?.length ? (
+          <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+            {local.failedFiles.map((file) => (
+              <li key={file.entryId}>
+                <InlineErrorRow
+                  className="p-0"
+                  message={
+                    <>
+                      <span className="block break-words font-medium text-foreground">
+                        {file.path}
+                      </span>
+                      <span className="text-muted-foreground">{file.message}</span>
+                    </>
+                  }
+                />
+              </li>
+            ))}
+          </ul>
         ) : null}
         {state === "needs-look" ? (
           <details>

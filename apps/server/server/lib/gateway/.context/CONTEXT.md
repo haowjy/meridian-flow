@@ -43,9 +43,8 @@ The package owns per-attempt stall and ceiling timers. `MODEL_CALL_STALL_MS` and
 
 ## Instrumentation
 
-One gateway decorator emits lifecycle events with `gatewayCallId`. Debug request capture
-has its own bounded port and copies named fields: auth and newly added fields don't
-leak into events, journal, snapshots or JSONL.
+Debug request capture has its own bounded port and copies named fields so auth
+and newly added fields never leak into events, journal, snapshots or JSONL.
 
 ## Cache and cost
 

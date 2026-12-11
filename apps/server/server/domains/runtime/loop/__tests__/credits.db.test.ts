@@ -26,6 +26,7 @@ describe("runtime credits", () => {
         async canStartTurn() {
           return allowed;
         },
+        async debit() {},
         async reserve() {
           return async () => {};
         },

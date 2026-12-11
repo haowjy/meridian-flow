@@ -1,8 +1,12 @@
-import type { LinkTarget } from "./link-target";
+import type { LinkTarget } from "@meridian/contracts";
 
-export type InternalLinkNavigator = (request: { target: LinkTarget; ref: string | null }) => void;
+export type InternalLinkNavigator = (request: {
+  target: LinkTarget;
+  ref: string | null;
+  background?: boolean;
+}) => void;
 
-export type LinkClickIntent = { action: "place-caret" } | { action: "follow" };
+export type LinkClickIntent = { action: "place-caret" } | { action: "follow"; background: boolean };
 
 export type LinkClickGesture = {
   button: number;
@@ -23,7 +27,7 @@ export function linkClickIntent({
   metaKey,
   swept,
 }: LinkClickGesture): LinkClickIntent {
-  if (button === MIDDLE_BUTTON) return { action: "follow" };
+  if (button === MIDDLE_BUTTON) return { action: "follow", background: true };
 
   if (altKey) return { action: "place-caret" };
   if (shiftKey) return { action: "place-caret" };
@@ -32,9 +36,9 @@ export function linkClickIntent({
   // Ctrl on Windows and Linux, Cmd on macOS. Taking both is safe: macOS turns
   // Ctrl+click into a context menu before it can become a click, and the claim
   // ladder has already answered that one.
-  if (ctrlKey || metaKey) return { action: "follow" };
+  if (ctrlKey || metaKey) return { action: "follow", background: true };
 
-  return { action: "follow" };
+  return { action: "follow", background: false };
 }
 
 export type LinkFollowResult = "opened" | "navigated" | "unavailable";
@@ -56,10 +60,11 @@ export function canFollowLink(
 export type LinkFollowRequest = {
   target: LinkTarget | null;
   ref: string | null;
+  background?: boolean;
 };
 
 export function followLink(
-  { target, ref }: LinkFollowRequest,
+  { target, ref, background }: LinkFollowRequest,
   navigator: InternalLinkNavigator | null,
   open: OpenExternalLink = openInNewTab,
 ): LinkFollowResult {
@@ -69,6 +74,6 @@ export function followLink(
     return "opened";
   }
   if (!navigator) return "unavailable";
-  navigator({ target, ref });
+  navigator({ target, ref, ...(background ? { background: true } : {}) });
   return "navigated";
 }

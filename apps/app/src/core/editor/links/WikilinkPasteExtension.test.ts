@@ -43,6 +43,14 @@ function editor(
 function links(target: Editor): [string, string, string | null][] {
   const out: [string, string, string | null][] = [];
   target.state.doc.descendants((node) => {
+    if (node.type.name === "reference") {
+      out.push([
+        String(node.attrs.label ?? ""),
+        String(node.attrs.href ?? ""),
+        (node.attrs.ref as string | null) ?? null,
+      ]);
+      return false;
+    }
     const mark = node.marks.find((candidate) => candidate.type.name === "link");
     if (mark && node.text) out.push([node.text, mark.attrs.href, mark.attrs.ref]);
   });

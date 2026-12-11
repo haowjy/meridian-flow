@@ -30,8 +30,8 @@ cannot be shared or deleted, and doesn't count as a Book.
 
 ## Counts
 
-Space library counts are from the owned Live tree (including Unfiled), not
-mounted Spaces or Work-only changes. Word counts follow the block index,
+Space library counts are from the owned Live tree, excluding dot entries,
+mounted Spaces and Work-only changes. Word counts follow the block index,
 not open rooms. Work catalog counts additionally cover readable attachments;
 stored shared counts cover only the Work's own Space.
 

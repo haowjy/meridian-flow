@@ -1,6 +1,10 @@
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import type { ComposerDraftSnapshot } from "./composer-document";
-import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
+import {
+  composerDocHasContent,
+  plainComposerDoc,
+  snapshotComposerDraft,
+} from "./composer-document";
 import {
   type ComposerDraftScope,
   type ComposerSessionDraft,
@@ -131,11 +135,11 @@ export async function cleanDeletedChat(
     const project = projectId ?? source.project ?? records.find((e) => e.projectId)?.projectId;
     const unsent = records.filter((entry) => !entry.control).sort(compareSubmissions);
     const snapshots = unsent.map(
-      (entry) => entry.draft ?? serializeComposerDraft(plainComposerDoc(entry.text)).draft,
+      (entry) => entry.draft ?? snapshotComposerDraft(plainComposerDoc(entry.text)),
     );
     const receipts = unsent.map((entry) => entry.recordId);
     const box =
-      source.initialDraft && serializeComposerDraft(source.initialDraft.doc).text
+      source.initialDraft && composerDocHasContent(source.initialDraft.doc)
         ? source.initialDraft
         : null;
     if (box) snapshots.push(box);

@@ -51,10 +51,21 @@ describe.runIf(enabled)("durable upload", () => {
       modifiedAt: 123,
     })),
   });
-  const send = (id: string, entryId: number, text = "hello") =>
-    service().receive(id, projectId, async () => [
-      { kind: "bytes", entryId, bytes: Buffer.from(text) },
+  const send = async (id: string, entryId: number, text = "hello", changedAfterPick?: boolean) => {
+    const bytes = Buffer.from(text);
+    const key = `imports/${id}/${entryId}/${Date.now().toString(16).padStart(12, "0").slice(0, 8)}-${Date.now().toString(16).padStart(12, "0").slice(8)}-7000-8000-${randomUUID().slice(24)}`;
+    await objects.put(key, bytes, "application/octet-stream");
+    return service().receive(id, projectId, async () => [
+      {
+        kind: "stored",
+        entryId,
+        objectKey: key,
+        sizeBytes: bytes.byteLength,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        ...(changedAfterPick ? { changedAfterPick: true } : {}),
+      },
     ]);
+  };
   beforeEach(async () => {
     await deleteDrizzleRows(db, [imports, users]);
     await db.insert(users).values(conformanceUserValues(userId, "upload-first"));
@@ -91,11 +102,11 @@ describe.runIf(enabled)("durable upload", () => {
     let release!: () => void, started!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve)),
       arrived = new Promise<void>((resolve) => (started = resolve));
-    const put = objects.put.bind(objects);
-    objects.put = async (...args) => {
+    const copy = objects.copy.bind(objects);
+    objects.copy = async (...args) => {
       started();
       await gate;
-      return put(...args);
+      return copy(...args);
     };
     const receive = send(input.importId, 0);
     await arrived;
@@ -176,14 +187,7 @@ describe.runIf(enabled)("durable upload", () => {
   it("records changed receipts and explicit missing-file skips, then serializes retry and give-up", async () => {
     const input = selection();
     await service().create(projectId, userId, input);
-    await service().receive(input.importId, projectId, async () => [
-      {
-        kind: "bytes",
-        entryId: 0,
-        bytes: Buffer.from("---\naliases: [Hero]\n---\nhi"),
-        changedAfterPick: true,
-      },
-    ]);
+    await send(input.importId, 0, "---\naliases: [Hero]\n---\nhi", true);
     expect((await repository.entries(input.importId)).find((e) => e.entryId === 0)).toMatchObject({
       reason: "changed_after_pick",
       receipt: { facts: { kind: "note" }, aliases: ["Hero"] },

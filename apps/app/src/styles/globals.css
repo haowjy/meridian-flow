@@ -100,6 +100,34 @@
 }
 
 @layer base {
+  ::selection {
+    background-color: var(--color-selection);
+  }
+  /* An editor that paints its own selection (selection-highlight.ts) hides the browser's,
+     except in text fields a node view puts inside it. */
+  [data-paints-selection] ::selection {
+    background-color: transparent;
+  }
+  [data-paints-selection] :is(input, textarea)::selection {
+    background-color: var(--color-selection);
+  }
+  ::highlight(meridian-selection) {
+    background-color: var(--color-selection);
+  }
+  /* Forced colours drop the painted highlight, so the browser's selection comes back there. */
+  @media (forced-colors: active) {
+    [data-paints-selection] ::selection {
+      background-color: Highlight;
+      color: HighlightText;
+    }
+    ::highlight(meridian-selection) {
+      background-color: transparent;
+    }
+    .ProseMirror-focused [data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
+      forced-color-adjust: none;
+      background-color: Highlight;
+    }
+  }
   * {
     @apply border-border outline-focus;
     scrollbar-width: thin;
@@ -437,7 +465,7 @@
   }
 }
 
-[data-composer][data-expanded] .composer-input {
+:is([data-composer], [data-comment-composer])[data-expanded] .composer-input {
   min-height: min(42vh, 22rem);
   max-height: min(62vh, 36rem);
 }

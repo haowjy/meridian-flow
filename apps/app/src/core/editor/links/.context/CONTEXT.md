@@ -15,9 +15,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 Cancel native navigation on click and auxclick: middle click must not let a
 raw internal href reach the browser's own resolver. Following keeps the old
 selection; a modifier that asks for selection or a press that travelled
-stays with the caret instead. Use the link classifier with TipTap: stock
-validation drops old internal hrefs and autolink mistakes chapter-213.md for
-an external site.
+stays with the caret instead. Use the link classifier with TipTap: an
+internal href must never become a link mark (it parses as a `reference` node),
+and autolink mistakes chapter-213.md for an external site.
 
 ## Assigning refs
 

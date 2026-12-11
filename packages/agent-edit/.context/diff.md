@@ -23,50 +23,16 @@ must not depend on the order a schema lists a node's attrs (`stableJson`).
 
 ## Only diff the units whose nodes changed
 
-Cache at the retained-node unit, with unit-local offsets, so changing one
-paragraph or shifting its position does not re-diff unrelated units.
+Never reuse schema-bound tokens or nodes across schemas, and keep cached offsets unit-local (copied on publication) so moving a paragraph or typing before it cannot mutate another unit's coordinates.
 
-Order matters within a unit:
+Run refine, then separate, then canonicalize, because retaining a leading block token can turn a complete replacement into a partial edge.
 
-1. Word and mark refinement runs before boundary separation, because retaining a leading block
-   token can turn a complete replacement into a partial edge.
-2. Separation splits partial edge blocks from complete consumed blocks, pairs complete replacement
-   blocks in order, and detaches excess blocks (inside one unit only). Adjacent pure fragments from
-   one separated replacement stay one edit. Intervals with no complete consumed block keep their
-   split/join structure.
-3. Canonicalization runs last against the final boundaries. It slides only pure insertions and
-   deletions, never replacements.
-
-Cached offsets are unit-local and publication copies them, so moving a paragraph or typing before
-it cannot mutate another unit's coordinates. No schema-bound token or node is reused across schemas.
-
-The size cap guards one oversized unit. A unit over budget skips word-level pairing: its token keys
-are diffed by `boundedDiff` (Myers, exact up to 1,000 edit operations, about 500 replaced words;
-cost bounded by that distance, not by size), so one typo in a 10,000-word paragraph is one small
-hunk. Past 1,000 operations it is one replacement of what its ends do not share.
+An oversized paragraph over budget must still show one typo as one small hunk.
 
 ## Block correspondence: by id
 
 Every block has a permanent `id` (`@meridian/prosemirror-schema` [`block-id.ts`](../../prosemirror-schema/src/block-id.ts): set where the block
 is made, kept through split, join, paste and undo), so the merge does not guess which
-block is which: `correspond(old, next, { byId: true })`.
+block is which.
 
-1. A block pairs with the block of the other side that has its id and a compatible kind (text
-   blocks with text blocks, others by type). A repeated id pairs its first block only.
-2. Of the pairs, the longest run in order stays; the rest are **moved** (`Correspondence.moved`).
-   When two blocks swapped, the one the other side edited stays and the unchanged one moved, so
-   its edit travels with it; a block the other side removed is the one that moved, so a move
-   against a removal is a clash (`staysFor` in [`content-merge/merge.ts`](../src/content-merge/merge.ts)).
-3. Blocks with no id pair among themselves by guess mode, in the gap between two staying pairs.
-4. **Pieces**: an unpaired block directly beside a pair, with half its words in the pair's other
-   side and the pair reading better with it, is a split's or a join's piece. An id pair is final:
-   pieces extend a unit and never move the pair (`rootUnits` re-roots guess pairs only), and a
-   block that has a pair of its own by id is nobody's piece.
-5. Every other block is removed or added. There is no scoring of leftovers against each other.
-6. Both sides made the same block at one place (equal but for ids: the same split, or the same
-   paragraph typed twice): one block, with live's id (`unifyAdded`, the rule
-   `same-block-added-twice`). Two similar but unequal paragraphs typed on both sides are two blocks.
-
-**Guess mode** (`correspond(old, next)`) is what the model's write (its Markdown has no ids) and a
-block with no id use; the merge calls the id mode, which guesses only for blocks without an id. The ends and anchors pair first, then each gap by same content, then the share of
-words in common; a gap too large to score is cut at its similar pairs.
+An ID pair is final and leftovers are never scored against each other; when blocks swap, the edited one stays so its edit travels, and a move against a removal is a clash.

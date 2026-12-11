@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import toolVersions from "../../../../.tool-versions?raw";
+import rootPackageJson from "../../../../package.json?raw";
 import caddyfile from "../../../../tools/deploy/ingress/Caddyfile?raw";
 import serverDockerfile from "../../../server/Dockerfile?raw";
 import appDockerfile from "../../Dockerfile?raw";
@@ -27,15 +27,19 @@ describe("the ingress and Dockerfiles follow the repository", () => {
     }
   });
 
-  it("builds on the Node version in .tool-versions", () => {
-    const pinned = toolVersions.match(/^node (\S+)/m)?.[1];
+  it("builds on the Node major required by package.json engines", () => {
+    const { engines } = JSON.parse(rootPackageJson) as { engines?: { node?: string } };
+    const major = engines?.node?.match(/(\d+)/)?.[1];
+    expect(major).toBeTruthy();
     for (const [service, dockerfile] of [
       ["server", serverDockerfile],
       ["app", appDockerfile],
     ]) {
       const from = [...dockerfile.matchAll(/^FROM node:(\S+?)-/gm)];
       expect(from.length, `${service} Dockerfile`).toBeGreaterThan(0);
-      for (const [, version] of from) expect(version).toBe(pinned);
+      for (const [, version] of from) expect(version.split(".")[0]).toBe(major);
+      // Build and runtime stages must use the same Node tag (sharp native packages in server).
+      expect(new Set(from.map(([, version]) => version)).size, `${service} Dockerfile`).toBe(1);
     }
   });
 });

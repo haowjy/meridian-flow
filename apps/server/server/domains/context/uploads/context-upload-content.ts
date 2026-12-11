@@ -26,14 +26,20 @@ export function createContextUploadContentPort(
       const classification = classifyFiletype(input.reservation.fileType);
       if (!source) {
         const { documentId, projectId, finalPath } = input.reservation;
-        await currentDrizzleDb(db).insert(documents).values({
-          id: documentId,
-          projectId,
-          storageUrl: input.storageUrl,
-          mimeType: input.mimeType,
-          sizeBytes: input.sizeBytes,
-          hasPreview: input.hasPreview,
-        });
+        await currentDrizzleDb(db)
+          .insert(documents)
+          .values({
+            id: documentId,
+            projectId,
+            storageUrl: input.storageUrl,
+            mimeType: input.mimeType,
+            sizeBytes: input.sizeBytes,
+            hasPreview: input.hasPreview,
+            imageWidth: input.imageDimensions?.width ?? null,
+            imageHeight: input.imageDimensions?.height ?? null,
+            previewWidth: input.previewDimensions?.width ?? null,
+            previewHeight: input.previewDimensions?.height ?? null,
+          });
         if (classification.kind === "tracked" && input.text.length > 0) {
           const content = await documentSync.bindMarkdown({
             holder: { documentId },
@@ -68,6 +74,8 @@ export function createContextUploadContentPort(
               mimeType: input.mimeType,
               sizeBytes: input.sizeBytes,
               hasPreview: input.hasPreview,
+              imageDimensions: input.imageDimensions,
+              previewDimensions: input.previewDimensions,
               filename: splitExtension(input.reservation.finalPath.split("/").pop() ?? ""),
               origin,
             });

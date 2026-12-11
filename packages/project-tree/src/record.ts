@@ -51,8 +51,6 @@ export type CreateRecord = RecordBase & {
   rank: string;
   filetype?: string;
   provisional?: true;
-  aliases?: string[];
-  hasProperties?: true;
   blob?: BlobRef;
 };
 export type MoveRecord = RecordBase & {
@@ -67,7 +65,12 @@ export type RenameRecord = RecordBase & {
   fromName: string;
   filetype?: string;
 };
-export type DeleteRecord = RecordBase & { type: "delete"; cascade: string[] };
+export type DeleteRecord = RecordBase & {
+  type: "delete";
+  cascade: string[];
+  // For a supplemental cascade, node is the owner of these members, not a new Trash root.
+  attachedTo?: string;
+};
 export type RestoreRecord = RecordBase & { type: "restore" };
 export type PurgeRecord = RecordBase & { type: "purge"; delete: string; nodes: string[] };
 

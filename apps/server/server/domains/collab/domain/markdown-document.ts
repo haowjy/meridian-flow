@@ -12,15 +12,19 @@ import {
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import {
+  COMMENT_STYLE_PREFIX,
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
   RoomDocs,
+  type ShapeBlock,
   type WriteOptions,
 } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
 import { shapeSchemaOf, writeCodeBlock } from "@meridian/loro-prosemirror";
 import type { DocumentLinkScope, MarkupCodec, PMNode } from "@meridian/markup";
+import { type PassageQuote, passageQuote } from "@meridian/markup/comments";
+import { firstBodyParagraphLink } from "@meridian/markup/links";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
 import { Err, Ok, type Result } from "../../../shared/result.js";
@@ -62,6 +66,13 @@ type MarkdownDocumentEngineDeps<Tx> = {
 
 class MergeChangesNothing extends Error {}
 
+type RoomEditInput = {
+  documentId: DocumentId;
+  origin: RuntimeOrigin;
+  threadId?: ThreadId;
+  view?: LinkView;
+};
+
 type DocumentChange = (doc: LoroDocument) => Promise<Result<void, SyncError>>;
 
 export type MarkdownDocumentEngine = {
@@ -70,6 +81,7 @@ export type MarkdownDocumentEngine = {
    * `read` settles, so nothing may keep it.
    */
   readRoom<T>(room: DocumentRoom, read: (doc: LoroDocument) => Promise<T>): Promise<T>;
+  editMarkdownRoom<T>(input: RoomEditInput, edit: (doc: LoroDocument) => Promise<T>): Promise<T>;
   serializeVersionedDocument(
     documentId: DocumentId,
     doc: LoroDocument,
@@ -81,7 +93,19 @@ export type MarkdownDocumentEngine = {
   readForExport(
     documentId: string,
     scope: DocumentLinkScope | ((links: HolderLinkScope) => DocumentLinkScope),
-  ): Promise<Result<{ markdown: string; version: Uint8Array }, SyncError>>;
+  ): Promise<
+    Result<
+      {
+        markdown: string;
+        version: Uint8Array;
+        /** Each comment mark's first range, as a stored quote. */
+        commentQuotes: ReadonlyMap<string, PassageQuote>;
+        /** The ref of the first link in the first body paragraph: a comment file's chapter link. */
+        chapterRef: string | null;
+      },
+      SyncError
+    >
+  >;
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
   readSourceText(documentId: DocumentId): Promise<string>;
   seedFromMarkdown(
@@ -247,13 +271,13 @@ export function createMarkdownDocumentEngine<Tx>(
     return Ok(undefined);
   }
 
-  async function changeDocument(
-    input: { documentId: DocumentId; origin: RuntimeOrigin; threadId?: ThreadId; view?: LinkView },
-    change: DocumentChange,
+  async function editRoom<T>(
+    input: RoomEditInput,
     format: { schemaType: TrackedSchemaType; filetype: string | null },
-  ): Promise<Result<{ markdown: string }, SyncError>> {
+    edit: (doc: LoroDocument, view: LinkView) => Promise<T>,
+  ): Promise<T> {
     const view = input.view ?? LIVE_VIEW;
-    const result = await deps.transaction("markdown.write", input.documentId, async (tx) => {
+    return deps.transaction("markdown.write", input.documentId, async (tx) => {
       const room =
         view.kind === "draft"
           ? await deps.roomFor(input.documentId, view)
@@ -263,21 +287,32 @@ export function createMarkdownDocumentEngine<Tx>(
         const before = docs.version();
         const code = format.schemaType === "code" ? format.filetype : null;
         const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(input.origin), code);
-        const changed = await change(doc);
-        if (!changed.ok) return changed;
+        const result = await edit(doc, view);
         const update = docs.exportSince(before);
         if (update.size > 0)
           await deps.rooms.commit(tx, room, encodeEnvelope(update), roomOriginOf(input.origin));
-        const blocks = blocksOf(doc);
-        const links = await spelling(input.documentId, blocks, view);
-        return Ok({ room, markdown: serializeForSchema(blocks, format.schemaType, links) });
+        return result;
       } finally {
         docs.free();
       }
     });
-    if (result.ok && result.value.room.kind === "live")
+  }
+
+  async function changeDocument(
+    input: RoomEditInput,
+    change: DocumentChange,
+    format: { schemaType: TrackedSchemaType; filetype: string | null },
+  ): Promise<Result<{ markdown: string }, SyncError>> {
+    const result = await editRoom(input, format, async (doc, view) => {
+      const changed = await change(doc);
+      if (!changed.ok) return changed;
+      const blocks = blocksOf(doc);
+      const links = await spelling(input.documentId, blocks, view);
+      return Ok({ markdown: serializeForSchema(blocks, format.schemaType, links) });
+    });
+    if (result.ok && input.view?.kind !== "draft")
       await deps.afterWrite?.({ documentId: input.documentId, threadId: input.threadId });
-    return result.ok ? Ok({ markdown: result.value.markdown }) : result;
+    return result;
   }
 
   async function readVersionedMarkdown(
@@ -315,6 +350,12 @@ export function createMarkdownDocumentEngine<Tx>(
   return {
     readRoom,
 
+    async editMarkdownRoom(input, edit) {
+      const format = await documentFormat(input.documentId);
+      if (!format.ok) throwSyncError(format.error);
+      return editRoom(input, format.value, edit);
+    },
+
     serializeVersionedDocument: versionedRead,
 
     async readForExport(documentId, scope) {
@@ -336,7 +377,13 @@ export function createMarkdownDocumentEngine<Tx>(
                     deps.exportCodec,
                   )
                 : serializeForSchema(blocks, format.value.schemaType, scope);
-            return { markdown, version: encodeRoomVersion(doc.docs.shownVersion()) };
+            const code = format.value.schemaType === "code";
+            return {
+              markdown,
+              version: encodeRoomVersion(doc.docs.shownVersion()),
+              commentQuotes: code ? new Map() : extractFirstRangeCommentQuotes(doc.top()),
+              chapterRef: code ? null : (firstBodyParagraphLink(blocks)?.attrs.ref ?? null),
+            };
           },
         ),
       );
@@ -484,4 +531,70 @@ export class DocumentSyncError extends Error {
 
 function throwSyncError(error: SyncError): never {
   throw new DocumentSyncError(error);
+}
+
+function* textBlocksOf(
+  blocks: readonly ShapeBlock[],
+): Iterable<Extract<ShapeBlock, { kind: "text" }>> {
+  for (const block of blocks) {
+    if (block.kind === "container") yield* textBlocksOf(block.children);
+    else yield block;
+  }
+}
+
+function extractFirstRangeCommentQuotes(blocks: readonly ShapeBlock[]): Map<string, PassageQuote> {
+  type Run = { blockId: string; from: number; to: number; text: string };
+  const firstRuns = new Map<string, Run[]>();
+  const closed = new Set<string>();
+  const blockTexts = new Map<string, string>();
+  for (const block of textBlocksOf(blocks)) {
+    let offset = 0;
+    let lineText = "";
+    for (const item of block.inline) {
+      const from = offset;
+      const isRef = item.kind === "inline" && item.node === "reference";
+      const text =
+        item.kind === "text" ? item.text : isRef ? String(item.attrs.label ?? "") : "\uFFFC";
+      offset += text.length;
+      lineText += text;
+      const present = new Set<string>();
+      for (const [key, value] of Object.entries(item.marks)) {
+        if (key.startsWith(COMMENT_STYLE_PREFIX) && value) {
+          present.add(key.slice(COMMENT_STYLE_PREFIX.length));
+        }
+      }
+      if (item.kind === "text" || isRef) {
+        for (const id of firstRuns.keys()) {
+          if (!closed.has(id) && !present.has(id)) closed.add(id);
+        }
+      }
+      for (const id of present) {
+        if (closed.has(id)) continue;
+        const runs = firstRuns.get(id) ?? [];
+        runs.push({ blockId: block.id, from, to: offset, text });
+        firstRuns.set(id, runs);
+      }
+    }
+    if (firstRuns.size > 0) blockTexts.set(block.id, lineText);
+  }
+  const quotes = new Map<string, PassageQuote>();
+  for (const [id, runs] of firstRuns) {
+    const passage = runs
+      .map((run, i) =>
+        i === 0 || runs[i - 1].blockId === run.blockId ? run.text : `\n\n${run.text}`,
+      )
+      .join("");
+    if (!passage) continue;
+    const first = runs[0];
+    const last = runs[runs.length - 1];
+    quotes.set(
+      id,
+      passageQuote(
+        passage,
+        { line: blockTexts.get(first.blockId) ?? "", from: first.from },
+        { line: blockTexts.get(last.blockId) ?? "", to: last.to },
+      ),
+    );
+  }
+  return quotes;
 }

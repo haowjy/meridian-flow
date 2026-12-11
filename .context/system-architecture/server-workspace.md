@@ -1,6 +1,6 @@
 # Server: workspace
 
-The domains about the writer's Space and what they were doing in it. Opening a Space: `projects` checks the writer's Space membership and role (1), and `recent-documents` lists what was opened lately from the document catalog (2). Archiving or deleting a Work reaches into the documents group and the object store. Back to the [server](server.md).
+The domains about the writer's Space and what they did in it. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR
@@ -17,8 +17,6 @@ flowchart LR
   conversation -->|"gates each write on the chat's Work"| projects
   projects -->|"keeps Spaces, members, invites and Works"| postgres
   projects -->|"purges a deleted Work's bytes"| objectstore
-  note1["Archiving or deleting a Work reaches into the documents group and the object store, which is why projects has arrows out of this group."]:::note
-  note1 -.- projects
 ```
 
 ## projects
@@ -35,8 +33,6 @@ Revocation drops open rooms and subscriptions. Work writes read lifecycle under 
 ## recent-documents
 
 Recently opened documents.
-
-Use the catalog through the public indexes, not the Context port.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/recent-documents`

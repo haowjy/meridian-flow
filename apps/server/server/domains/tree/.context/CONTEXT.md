@@ -2,13 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [Trash retention](../drizzle-document-trash.ts)
-- [tree facts](../tree-relations.ts)
-- [list authority](../adapters/drizzle-tree-list-store.ts)
-- [content disposal](../release-document-content.ts)
-
 The [list store](tree-list-store.md) owns the tree's durable record and its SQL views. Readers compose
 [`tree-relations.ts`](../tree-relations.ts) with a `TreeView`: a draft's rows replace their Live counterparts, including
 when the draft removes a node. Placement comes from the view; content facts and ownership come
@@ -20,6 +13,11 @@ Trash still places a node. Its document keeps its room; Restore brings back the 
 A document in no view has neither a Live nor a draft row. Work purge can leave a draft-created
 document in no view without sending it to Trash. The [content lifecycle](../../context/.context/state-machines.md)
 shows when either kind can be released.
+
+A chapter's Live delete takes its comments, even outside the deleted subtree.
+Derive the chapter before writing the new placements; after that, the tree list's
+delete entry is the authority for the Trash batch. Restore and purge use that recorded
+membership, not current links. Shared notes never join the batch through a link.
 
 ## Retention ([`drizzle-document-trash.ts`](../drizzle-document-trash.ts))
 

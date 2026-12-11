@@ -1,6 +1,6 @@
 # App: core
 
-What the features stand on. A document session is opened by the editor core (1); it asks the transport to connect the Loro socket (2); the server's updates arrive on it (3) and the transport reports sync status back to the session (4). The browser's copy of the project's tree list is read by every screen that shows a name or a place. Back to the [app](app.md).
+What the features stand on. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
@@ -42,7 +42,7 @@ The TipTap schema and the Loro document session.
 The app schema must mirror the shared ProseMirror schema.
 
 - Kind: module
-- Paths: `apps/app/src/core/editor`
+- Paths: `apps/app/src/core/editor`, `apps/app/src/core/properties`
 - Docs: [CONTEXT](../../apps/app/src/core/editor/.context/CONTEXT.md), [AGENTS](../../apps/app/src/core/editor/AGENTS.md)
 - Machines: [editor core](../../apps/app/src/core/editor/.context/state-machines.md)
 
@@ -82,7 +82,7 @@ The sidebar version applies to Space, attachment and Personal Space lists, not S
 
 The tree the screens read: rows with paths and addresses, sidebar Undo, and the records the server bounced.
 
-Placement has one source: list replay. Sidebar Undo uses the focused list, not the editor. Trash is the undo for deletion; neither a delete notice nor Restore adds another Undo.
+Placement has one source: list replay. Sidebar Undo uses the focused list, not the editor; for deletion and Trash rules see [Undo](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/undo.md).
 
 - Kind: module
 - Paths: `apps/app/src/core/project-tree`
