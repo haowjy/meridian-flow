@@ -414,9 +414,12 @@ function parseToolInput(raw: string): JsonValue | undefined {
   try {
     return JSON.parse(raw) as JsonValue;
   } catch {
-    // A stopped or still-streaming call holds truncated JSON: repair it so the card can name its document.
+    // A stopped or still-streaming call holds truncated JSON. Repair it, then drop the last field: it may
+    // be cut short, and a half-sent path would name the wrong document.
     try {
-      return JSON.parse(jsonrepair(raw)) as JsonValue;
+      const repaired = JSON.parse(jsonrepair(raw)) as JsonValue;
+      if (!repaired || typeof repaired !== "object" || Array.isArray(repaired)) return undefined;
+      return Object.fromEntries(Object.entries(repaired).slice(0, -1));
     } catch {
       return undefined;
     }

@@ -82,6 +82,10 @@ function bashCommandLine(tool: ToolView): string | undefined {
   return line ? truncatePattern(line) : undefined;
 }
 
+function ongoing(text: string): string {
+  return text.endsWith("…") ? text : `${text}…`;
+}
+
 function truncatePattern(pattern: string): string {
   return pattern.length <= 60 ? pattern : `${pattern.slice(0, 59).trimEnd()}…`;
 }
@@ -169,7 +173,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       if (!pattern) return tenses(t`Searching…`, t`Searched context`);
       const quoted = `“${truncatePattern(pattern)}”`;
       return {
-        active: { verb: t`Searching`, parameter: `${quoted}…` },
+        active: { verb: t`Searching`, parameter: ongoing(quoted) },
         complete: { verb: t`Searched`, parameter: quoted },
       };
     },
@@ -184,7 +188,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       if (!path) return tenses(t`Exploring folders…`, t`Explored folders`);
       const folder = folderDisplayName(path);
       return {
-        active: { verb: t`Exploring`, parameter: `${folder}…` },
+        active: { verb: t`Exploring`, parameter: ongoing(folder) },
         complete: { verb: t`Explored`, parameter: folder },
       };
     },
@@ -268,7 +272,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       if (!connection || !name) return tenses(t`Using a connection…`, t`Used a connection`);
       const label = mcpToolLabel(connection, name);
       return {
-        active: { verb: `${connection}:`, parameter: `${label}…` },
+        active: { verb: `${connection}:`, parameter: ongoing(label) },
         complete: { verb: `${connection}:`, parameter: label },
       };
     },
@@ -298,7 +302,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       if (asked.length === 1 && only?.connection && only.tool) {
         const named = `${only.connection}: ${mcpToolLabel(only.connection, only.tool)}`;
         return {
-          active: { verb: t`Reading how to use`, parameter: `${named}…` },
+          active: { verb: t`Reading how to use`, parameter: ongoing(named) },
           complete: { verb: t`Read how to use`, parameter: named },
         };
       }
@@ -326,12 +330,12 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       const quoted = `“${truncatePattern(query)}”`;
       if (site) {
         return {
-          active: { verb: t`Searching ${site}`, parameter: `${quoted}…` },
+          active: { verb: t`Searching ${site}`, parameter: ongoing(quoted) },
           complete: { verb: t`Searched ${site}`, parameter: quoted },
         };
       }
       return {
-        active: { verb: t`Searching the web`, parameter: `${quoted}…` },
+        active: { verb: t`Searching the web`, parameter: ongoing(quoted) },
         complete: { verb: t`Searched the web`, parameter: quoted },
       };
     },
@@ -353,7 +357,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
             : activeTarget;
       return {
         active: activeTarget
-          ? { verb: t`Reading`, parameter: `${activeTarget}…` }
+          ? { verb: t`Reading`, parameter: ongoing(activeTarget) }
           : { verb: t`Reading page…` },
         complete: completeTarget
           ? { verb: t`Read`, parameter: completeTarget }
@@ -372,7 +376,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       if (!command)
         return tenses(t`Running a command…`, failed ? t`Command failed` : t`Ran a command`);
       return {
-        active: { verb: t`Running`, parameter: `${command}…` },
+        active: { verb: t`Running`, parameter: ongoing(command) },
         complete: { verb: failed ? t`Command failed` : t`Ran`, parameter: command },
       };
     },
@@ -401,7 +405,7 @@ function documentTenses(
   if (!file) return tenses(`${activeVerb}…`, completeVerb);
   const name = documentDisplayName(file);
   return {
-    active: { verb: activeVerb, parameter: `${name}…` },
+    active: { verb: activeVerb, parameter: ongoing(name) },
     complete: { verb: completeVerb, parameter: name },
   };
 }
@@ -428,7 +432,7 @@ function copyTenses(tool: ToolView): ToolActivityVocabulary {
   if (!destination) return tenses(`${active}…`, complete);
   const name = documentDisplayName(destination);
   return {
-    active: { verb: active, parameter: `${name}…` },
+    active: { verb: active, parameter: ongoing(name) },
     complete: { verb: complete, parameter: name },
   };
 }
@@ -438,7 +442,7 @@ function restoreTenses(tool: ToolView): ToolActivityVocabulary {
   if (!file) return tenses(t`Restoring…`, t`Restored`);
   const name = documentDisplayName(file);
   return {
-    active: { verb: t`Restoring`, parameter: `${name}…` },
+    active: { verb: t`Restoring`, parameter: ongoing(name) },
     complete: { verb: t`Restored`, parameter: name },
   };
 }
@@ -483,7 +487,7 @@ function moveTenses(tool: ToolView, names?: OwnerNames): ToolActivityVocabulary 
   if (kind === "reorder")
     return tenses(t`Changing the position of ${source}…`, t`Changed the position of ${source}`);
   return {
-    active: { verb: active, parameter: `${place}…` },
+    active: { verb: active, parameter: ongoing(place) },
     complete: { verb: complete, parameter: place },
   };
 }
