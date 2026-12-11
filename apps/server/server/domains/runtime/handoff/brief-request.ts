@@ -10,7 +10,7 @@ import { projectActiveHistory } from "../loop/compaction/index.js";
 import { changedDocumentUris } from "../loop/compaction-revisions.js";
 import type { OrchestratorDeps } from "../loop/orchestrator.js";
 import { prepareRequestContext } from "../loop/request-preparation.js";
-import { resolveTurnRouteForDeps } from "../loop/runner-selection.js";
+import { resolveHandoffPayerFunding } from "../loop/runner-selection.js";
 import { threadModelId } from "../loop/turn-context-assembly.js";
 import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 import { previousAttemptRejectedAsTooLarge } from "../summary/summary-path.js";
@@ -47,23 +47,10 @@ export async function resolveHandoffBriefFunding(
       gateway: deps.gateway,
     }),
   ]);
-  const [sourceRoute, destRoute] = await Promise.all([
-    source
-      ? resolveTurnRouteForDeps(deps, {
-          thread: source,
-          turnRole: "compaction",
-          modelId: sourceModelId,
-        })
-      : Promise.resolve(null),
-    resolveTurnRouteForDeps(deps, {
-      thread: destination,
-      turnRole: "compaction",
-      modelId: destModelId,
-    }),
-  ]);
-  return sourceRoute?.billing === "flow_sponsored" || destRoute.billing === "flow_sponsored"
-    ? "flow_sponsored"
-    : "writer_credits";
+  return resolveHandoffPayerFunding(deps, {
+    userId: destination.userId,
+    modelIds: [sourceModelId, destModelId],
+  });
 }
 
 export async function generateHandoffBrief(

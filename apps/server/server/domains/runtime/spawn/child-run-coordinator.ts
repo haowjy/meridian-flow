@@ -11,11 +11,13 @@ import type {
   SubagentThreadFactory,
   ThreadRepositories,
   ThreadRepository,
+  TurnRepository,
 } from "../../threads/index.js";
 import { createBoundConversation, TurnStartConflictError } from "../../threads/index.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import type { RunClaim, WakeRefusal } from "../loop/ports.js";
 import { WakeRefusedError } from "../loop/run-turn-port.js";
+import { readTurnPayer } from "../loop/runner-selection.js";
 import { threadReferenceBlock } from "../thread-reference.js";
 import { type InvalidArgumentsResult, renderInvalidArguments } from "../tools/invalid-arguments.js";
 import { appendSubagentActivity } from "./activity-event.js";
@@ -67,16 +69,16 @@ export interface ChildRunOptions {
 
 export interface ChildRunCoordinatorDeps
   extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable"> {
-  modelsForUser?: (
-    userId: string,
-  ) => Promise<Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">>;
+  modelsForByoProviders?: (
+    activeByoProviders: ReadonlySet<string>,
+  ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
   repos: {
     threads: Pick<
       ThreadRepository,
       "updateSpawnLifecycle" | "findLiveByProjectRef" | "findById" | "lockByIdIncludingDeleted"
     >;
-    turns: Parameters<typeof resolveReadableThread>[0]["turns"];
+    turns: Parameters<typeof resolveReadableThread>[0]["turns"] & Pick<TurnRepository, "findById">;
     subagentThreads: SubagentThreadFactory;
     transaction: ThreadRepositories["transaction"];
   };
@@ -127,8 +129,13 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       };
     }
 
-    const writerModels = deps.modelsForUser
-      ? await deps.modelsForUser(input.parentThread.userId)
+    const parentTurn = await deps.repos.turns.findById(input.parentTurnId);
+    const parentPayer = readTurnPayer(parentTurn);
+    const parentByoProviders = parentPayer?.anthropicByo
+      ? new Set<string>(["anthropic"])
+      : new Set<string>();
+    const writerModels = deps.modelsForByoProviders
+      ? deps.modelsForByoProviders(parentByoProviders)
       : deps;
     const resolution = await resolveChildInvocation(
       {

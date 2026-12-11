@@ -12,6 +12,7 @@ import {
   saveProviderApiKey,
   setProviderRouting,
 } from "@/client/api/providers-api";
+import { agentCatalogQueryKey } from "./useAgentCatalog";
 
 export const providersQueryKey = (accountId: string) =>
   ["account", accountId, "providers"] as const;
@@ -29,10 +30,15 @@ function upsertProvider(
   });
 }
 
-function invalidateProviderDependents(queryClient: QueryClient, accountId: string): void {
+export function invalidateProviderDependents(queryClient: QueryClient, accountId: string): void {
   void queryClient.invalidateQueries({ queryKey: ["models", accountId] });
+  void queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId) });
   void queryClient.invalidateQueries({
-    predicate: (query) => query.queryKey[0] === "threads" && query.queryKey[2] === "swap-preview",
+    predicate: (query) =>
+      (query.queryKey[0] === "threads" && query.queryKey[2] === "swap-preview") ||
+      (query.queryKey[0] === "projects" &&
+        query.queryKey[2] === "agent-catalog" &&
+        query.queryKey[3] === accountId),
   });
 }
 

@@ -1,4 +1,5 @@
-import type { TurnId } from "@meridian/contracts/runtime";
+import { numberedView } from "@meridian/agent-edit";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -7,9 +8,11 @@ import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { createDrizzleEventJournalReader } from "../../threads/adapters/drizzle/event-reader.js";
+import { createConversationSummarizer } from "../summary/conversation-summarizer.js";
 import { createToolRegistry } from "../tools/index.js";
 import { createRuntimeHarness } from "./__tests__/runtime-harness.js";
 import { createInertGateway } from "./__tests__/test-gateway.js";
+import { keepOpenInstructions } from "./compaction/important-files.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { DEFAULT_LEASE_TTL_MS } from "./ports.js";
 import { sweepWakes } from "./sweep-wakes.js";
@@ -559,6 +562,316 @@ describe("RunSession", () => {
     expect((outcome.turn.metadata as { reason?: string } | null)?.reason).toBe("byo_unavailable");
     expect(gatewayCalls).toBe(1);
     expect(markStatusIfVersion).not.toHaveBeenCalled();
+    expect(balanceAfter).toEqual(balanceBefore);
+  });
+
+  it("keeps pinned BYO payer across automatic overflow compaction and retry after a mid-turn pause", async () => {
+    const repos = createDrizzleRepositoriesForTest(db);
+    const { id: projectId, userId } = await seedThreadProject(db);
+    const journal = createDrizzleEventJournalReader(db);
+    const sink = createInMemoryEventSink();
+    const thread = await repos.threads.create({
+      aiWriteMode: "direct",
+      userId,
+      projectId,
+    });
+    const claudeGateway = createInertGateway("claude-opus-5-5");
+    claudeGateway.listModels = () => [
+      {
+        id: "claude-opus-5-5",
+        provider: "anthropic",
+        wire: "anthropic",
+        displayName: "Claude Opus",
+        tokenizer: "anthropic",
+        contextWindow: 200_000,
+        maxOutputTokens: 8_192,
+        reasoning: { efforts: [] },
+        inputModalities: ["text"],
+        promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
+      },
+      {
+        id: "gpt-5.6-luna",
+        provider: "openai",
+        wire: "openai",
+        displayName: "GPT 5.6 Luna",
+        tokenizer: "o200k",
+        contextWindow: 128_000,
+        maxOutputTokens: 8_192,
+        reasoning: { efforts: [] },
+        inputModalities: ["text"],
+        promptCache: { kind: "automatic", shortTtlSeconds: 300, longTtlSeconds: 3600 },
+      },
+    ];
+    const harness = createRuntimeHarness(db, {
+      repos,
+      gateway: claudeGateway,
+      eventSink: sink,
+      headSeq: (id) => journal.headSeq(id),
+      boundThreads: () => [thread.id],
+    });
+    const deps = harness.deps;
+    await deps.creditLedger.grant({
+      userId,
+      source: "manual",
+      amountMillicredits: "1000000",
+      reason: "session",
+    });
+
+    let activeRoute: "api_key" | "flow" = "api_key";
+    deps.providerCredentials = {
+      readActiveRoute: async () =>
+        activeRoute === "api_key"
+          ? {
+              route: "api_key",
+              credential: { id: "cred-1", version: 1, status: "accepted" },
+            }
+          : { route: "flow" },
+      decryptApiKey: async (_u, _p, id, version) =>
+        id === "cred-1" && version === 1 ? "sk-ant-pinned-v1" : null,
+      markStatusIfVersion: vi.fn(async () => true),
+    };
+
+    const summaryFundings: string[] = [];
+    const realSummarizer = createConversationSummarizer({
+      keepOpenInstructions: keepOpenInstructions(numberedView),
+      gateway: deps.gateway,
+      modelCall: deps.modelCall,
+      eventSink: deps.eventSink,
+      prefixCacheStateFor: async () => ({ state: "warm", reason: "reusable_prefix" }),
+      modelRequestDebug: deps.modelRequestDebug,
+      toolRegistry: deps.toolRegistry,
+      compactionPolicyFor: deps.compactionPolicyFor,
+      config: { model: "claude-opus-5-5" },
+    });
+    deps.summarizer = {
+      ...realSummarizer,
+      async summarize(summarizeInput) {
+        summaryFundings.push(summarizeInput.funding);
+        return realSummarizer.summarize(summarizeInput);
+      },
+    };
+
+    // Seed two completed exchanges so automatic overflow compaction has earlier history to compact.
+    harness.rawGateway.stream = async function* () {
+      yield {
+        type: "end",
+        result: {
+          content: [{ type: "text", text: "Earlier chapter draft complete." }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 100, outputTokens: 20 },
+          model: "claude-opus-5-5",
+          provider: "anthropic",
+        },
+      };
+    };
+    for (const prompt of ["old history ".repeat(1500), "Draft chapter two."]) {
+      const prior = await harness.orchestrator.prepare({
+        threadId: thread.id,
+        userText: prompt,
+      });
+      expect((await prior.execute()).status).toBe("complete");
+    }
+
+    const seenCalls: Array<{ model: string | undefined; apiKey: string | undefined }> = [];
+    let overflowed = false;
+    harness.rawGateway.stream = async function* (request) {
+      const auth = request.auth?.anthropic;
+      seenCalls.push({
+        model: request.model,
+        apiKey: auth && "apiKey" in auth ? auth.apiKey : undefined,
+      });
+      if (request.model === "gpt-5.6-luna") {
+        yield {
+          type: "end",
+          result: {
+            content: [{ type: "text", text: "Summary of chapter one." }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 80, outputTokens: 15 },
+            model: "gpt-5.6-luna",
+            provider: "openai",
+          },
+        };
+        return;
+      }
+      if (!overflowed) {
+        overflowed = true;
+        // Writer pauses their key while the initial BYO call is in flight.
+        activeRoute = "flow";
+        yield {
+          type: "error",
+          code: "context_overflow",
+          message: "Provider window exceeded",
+          retryable: false,
+        };
+        return;
+      }
+      yield {
+        type: "end",
+        result: {
+          content: [{ type: "text", text: "Continued after compaction." }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 90, outputTokens: 20 },
+          model: "claude-opus-5-5",
+          provider: "anthropic",
+        },
+      };
+    };
+
+    const balanceBefore = await deps.creditLedger.getBalance({ userId });
+    const run = await harness.orchestrator.prepare({
+      threadId: thread.id,
+      userText: "Continue to chapter two.",
+    });
+    const outcome = await run.execute();
+    const balanceAfter = await deps.creditLedger.getBalance({ userId });
+
+    expect(outcome.status).toBe("complete");
+    expect(summaryFundings).toEqual(["flow_sponsored"]);
+    expect(seenCalls).toEqual([
+      { model: "claude-opus-5-5", apiKey: "sk-ant-pinned-v1" },
+      { model: "gpt-5.6-luna", apiKey: undefined },
+      { model: "claude-opus-5-5", apiKey: "sk-ant-pinned-v1" },
+    ]);
+    expect(balanceAfter).toEqual(balanceBefore);
+  });
+
+  it("inherits parent BYO payer on Anthropic subagent after parent pauses its key mid-turn", async () => {
+    const repos = createDrizzleRepositoriesForTest(db);
+    const { id: projectId, userId } = await seedThreadProject(db);
+    const journal = createDrizzleEventJournalReader(db);
+    const sink = createInMemoryEventSink();
+    const parent = await repos.threads.create({
+      aiWriteMode: "direct",
+      userId,
+      projectId,
+    });
+    const boundThreadIds = new Set<ThreadId>([parent.id]);
+    const claudeGateway = createInertGateway("claude-opus-5-5");
+    claudeGateway.listModels = () => [
+      {
+        id: "claude-opus-5-5",
+        provider: "anthropic",
+        wire: "anthropic",
+        displayName: "Claude Opus",
+        tokenizer: "anthropic",
+        contextWindow: 200_000,
+        maxOutputTokens: 8_192,
+        reasoning: { efforts: [] },
+        inputModalities: ["text"],
+        promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
+      },
+    ];
+    const harness = createRuntimeHarness(db, {
+      repos,
+      gateway: claudeGateway,
+      eventSink: sink,
+      headSeq: (id) => journal.headSeq(id),
+      boundThreads: () => [...boundThreadIds],
+    });
+    const deps = harness.deps;
+    await deps.creditLedger.grant({
+      userId,
+      source: "manual",
+      amountMillicredits: "1000000",
+      reason: "session",
+    });
+
+    let activeRoute: "api_key" | "flow" = "api_key";
+    deps.providerCredentials = {
+      readActiveRoute: async () =>
+        activeRoute === "api_key"
+          ? {
+              route: "api_key",
+              credential: { id: "cred-1", version: 1, status: "accepted" },
+            }
+          : { route: "flow" },
+      decryptApiKey: async (_u, _p, id, version) =>
+        id === "cred-1" && version === 1 ? "sk-ant-pinned-v1" : null,
+      markStatusIfVersion: vi.fn(async () => true),
+    };
+
+    const seenCalls: Array<{ who: "parent" | "child"; apiKey: string | undefined }> = [];
+    let childTurnId: TurnId | undefined;
+    const balanceBefore = await deps.creditLedger.getBalance({ userId });
+    const parentRun = await harness.orchestrator.prepare({
+      threadId: parent.id,
+      userText: "Spawn a child.",
+    });
+    const child = await repos.threads.createSubagent({
+      id: crypto.randomUUID() as ThreadId,
+      userId,
+      projectId,
+      aiWriteMode: "direct",
+      parentThreadId: parent.id,
+      rootThreadId: parent.rootThreadId,
+      originTurnId: parentRun.executionTurnId,
+      spawnDepth: 1,
+      title: "Anthropic child",
+      spawnStatus: "running",
+    });
+    boundThreadIds.add(child.id);
+
+    harness.rawGateway.stream = async function* (request) {
+      const isParent = request.correlation?.threadId === parent.id;
+      const auth = request.auth?.anthropic;
+      seenCalls.push({
+        who: isParent ? "parent" : "child",
+        apiKey: auth && "apiKey" in auth ? auth.apiKey : undefined,
+      });
+      if (isParent) {
+        // Writer pauses key while parent holds its lease, before the child is admitted.
+        activeRoute = "flow";
+        const childRun = await harness.orchestrator.prepare({
+          threadId: child.id,
+          userText: "Child work",
+          child: {
+            parentThreadId: parent.id,
+            parentExecutionId: parentRun.executionId,
+            background: false,
+            origin: "spawn",
+            sender: { ref: parent.ref, title: parent.title },
+          },
+          executionReport: {
+            correlation: {
+              origin: "spawn",
+              deliveryMode: "direct",
+              callerThreadId: parent.id,
+              callerTurnId: parentRun.executionTurnId,
+              toolCallId: "spawn-call-1",
+              cardBlockId: null,
+            },
+          },
+        });
+        childTurnId = childRun.executionTurnId;
+        const childOutcome = await childRun.execute();
+        expect(childOutcome.status).toBe("complete");
+      }
+      yield {
+        type: "end",
+        result: {
+          content: [{ type: "text", text: "done" }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 100, outputTokens: 10 },
+          model: "claude-opus-5-5",
+          provider: "anthropic",
+        },
+      };
+    };
+
+    const parentOutcome = await parentRun.execute();
+    const balanceAfter = await deps.creditLedger.getBalance({ userId });
+    const childResponses = childTurnId ? await repos.modelResponses.listByTurn(childTurnId) : [];
+
+    expect(parentOutcome.status).toBe("complete");
+    expect(seenCalls).toEqual([
+      { who: "parent", apiKey: "sk-ant-pinned-v1" },
+      { who: "child", apiKey: "sk-ant-pinned-v1" },
+    ]);
+    expect(childResponses.map((row) => row.millicredits)).toEqual(["0"]);
     expect(balanceAfter).toEqual(balanceBefore);
   });
 });

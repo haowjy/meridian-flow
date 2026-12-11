@@ -32,9 +32,9 @@ import {
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
 import {
+  previewSwapTurnRoute,
   type ResolveClaudeModelEndpoint,
   resolveEffectiveModelRoute,
-  resolveTurnRoute,
   resolveTurnRunner,
   sinceLastCompaction,
 } from "./runner-selection.js";
@@ -97,10 +97,8 @@ export async function previewThreadSwap(
   const model = deps.resolveDispatchModel(setup.model);
   const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
-  const targetTurnRoute = await resolveTurnRoute({
+  const targetTurnRoute = await previewSwapTurnRoute({
     userId: thread.userId,
-    threadKind: thread.kind,
-    turnRole: "assistant",
     modelId: selectedModelId,
     readActiveRoute: deps.readActiveRoute,
     modelMaker: deps.modelMaker,

@@ -113,6 +113,7 @@ export function agentModelUnavailableReasons(
 
 export interface WriterModelAvailability {
   activeByoProviders(userId: UserId): Promise<ReadonlySet<string>>;
+  forActiveByoProviders(activeByoProviders: ReadonlySet<string>): AgentModels;
   forUser(userId: UserId): Promise<AgentModels>;
   isUsable(
     model: { provider: string } | undefined,
@@ -126,16 +127,17 @@ export function createWriterModelAvailability(input: {
   activeByoProvidersFor(userId: UserId): Promise<ReadonlySet<string>>;
 }): WriterModelAvailability {
   const resolveModelNameFor = modelFor(input.gateway);
+  const forActiveByoProviders = (activeByo: ReadonlySet<string>): AgentModels => ({
+    modelFor: resolveModelNameFor,
+    offeredModels: offeredModelRows(input.gateway, input.flowBackedProviders, activeByo),
+    modelUnavailable: (model) =>
+      agentModelUnavailableReasons(input.gateway, model, input.flowBackedProviders, activeByo),
+  });
   return {
     activeByoProviders: (userId) => input.activeByoProvidersFor(userId),
+    forActiveByoProviders,
     async forUser(userId): Promise<AgentModels> {
-      const activeByo = await input.activeByoProvidersFor(userId);
-      return {
-        modelFor: resolveModelNameFor,
-        offeredModels: offeredModelRows(input.gateway, input.flowBackedProviders, activeByo),
-        modelUnavailable: (model) =>
-          agentModelUnavailableReasons(input.gateway, model, input.flowBackedProviders, activeByo),
-      };
+      return forActiveByoProviders(await input.activeByoProvidersFor(userId));
     },
     isUsable(model, activeByoProviders) {
       return isModelUsableForWriter(model, input.flowBackedProviders, activeByoProviders);

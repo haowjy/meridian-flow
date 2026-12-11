@@ -72,29 +72,36 @@ Runner choice (`'loop'` or `'claude'`) is decided once at turn reservation in
 when non-production `FLOW_CLAUDE_HARNESS_FORCE=1` is set). Every turn runs on
 `'loop'` except non-subagent assistant turns on `flow_loop` when a `SandboxHost`
 is configured and `FLOW_CLAUDE_HARNESS_FORCE=1` is set. Funding and credential
-routing (`flow_loop` or `byo_loop`) are resolved once per turn via
-`resolveTurnRoute` at turn start (and per newly split successor turn in
-delivery) and carried pinned through execution, tool continuations, and
-compaction — never re-derived mid-turn from the account setting, so pause,
-replace, or remove apply from the next turn. When a writer selects their own
-Anthropic API key (`provider_routing.route = 'api_key'`), Anthropic primary and
-subagent turns run on `byo_loop` (decrypting the pinned credential id/version at
-exec time onto a shallow copy of the request, never mutating `built.request` or
-logging to `modelRequestDebug`, and partitioning prefix-cache state by
-`byo:<credentialId>:v<version>`), while compaction and handoff briefs on those
-threads use `flow_sponsored` non-Anthropic cheap-model summarization (enforced
-at `modelCall` regardless of `COMPACTION_SUMMARIZER_MODEL`). Every `modelCall`
-and `summarizer.summarize` call requires an explicit `funding` argument. Flow's
-own BYO guard refusal (such as a replaced or removed pinned credential mid-turn)
-closes the turn with `byo_unavailable` without marking the key invalid; provider
-`401`/`403` and `429`/low-balance errors close with `byo_auth_failed` or
-`byo_limit_reached`, persisting only HTTP status, classified reason, and safe
-recovery copy (never raw provider diagnostic text), and never fall back to
-Flow's key or credits. Compaction always runs on `'loop'` and hands off its
-`'claude'` successor through the single dispatch loop in `run-start.ts`. Swap
-preview calls `resolveTurnRoute`, `resolveTurnRunner`, and `resolveRunnerStart`
-(passing `turns.hasSessionBeyond`) so a runner switch reports
-`history_converted` and BYO targets report `estimatedExtraInputCredits: null`.
+routing (`TurnPayer`: `flow_loop` or `byo_loop`, plus any pinned `anthropicByo`)
+are resolved once at writer message adoption via `adoptTurnPayer` in
+`run-start.ts` (and once at handoff start via `resolveHandoffPayerFunding` in
+`handoff/brief-request.ts`) and persisted on the owning turn record
+(`turn.metadata.payer`). Every piece of work started on behalf of that request —
+tool continuations, automatic compaction, compaction retries, delivery
+successors, ask-resumed turns, and Anthropic subagents (from the parent turn
+record) — reads its payer from the owning/parent turn record via
+`readTurnPayer` / `deriveTurnPayerForModel` and never re-queries the live
+account route, so pause, replace, or remove apply from the next writer request.
+Non-Anthropic children keep their own Flow funding. When a writer selects their
+own Anthropic API key (`provider_routing.route = 'api_key'`), Anthropic primary
+and subagent turns run on `byo_loop` (decrypting the pinned credential
+id/version at exec time onto a shallow copy of the request, never mutating
+`built.request` or logging to `modelRequestDebug`, and partitioning prefix-cache
+state by `byo:<credentialId>:v<version>`), while compaction and handoff briefs
+on those threads use `flow_sponsored` non-Anthropic cheap-model summarization
+(enforced at `modelCall` regardless of `COMPACTION_SUMMARIZER_MODEL`). Every
+`modelCall` and `summarizer.summarize` call requires an explicit `funding`
+argument. Flow's own BYO guard refusal (such as a replaced or removed pinned
+credential mid-turn) closes the turn with `byo_unavailable` without marking the
+key invalid; provider `401`/`403` and `429`/low-balance errors close with
+`byo_auth_failed` or `byo_limit_reached`, persisting only HTTP status,
+classified reason, and safe recovery copy (never raw provider diagnostic text),
+and never fall back to Flow's key or credits. Compaction always runs on `'loop'`
+and hands off its `'claude'` successor through the single dispatch loop in
+`run-start.ts`. Swap preview calls `previewSwapTurnRoute`, `resolveTurnRunner`,
+and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so a runner switch
+reports `history_converted` and BYO targets report
+`estimatedExtraInputCredits: null`.
 
 Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
 writing `turn_blocks`; the Claude sink owns all blocks and events, buffers

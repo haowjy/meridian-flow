@@ -1338,7 +1338,7 @@ export async function createProductionApp(input: {
     delivery,
     wakes: runClaim,
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
-    modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
+    modelsForByoProviders: (activeByo) => modelAvailability.forActiveByoProviders(activeByo),
     modelFor: modelFor(gateway),
     repos: {
       threads: threadRepos.threads,

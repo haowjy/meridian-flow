@@ -61,8 +61,10 @@ import {
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import {
+  deriveTurnPayerForModel,
   fundingForRoute,
-  resolveTurnRouteForDeps,
+  readTurnPayer,
+  type TurnPayer,
   type TurnRouteDecision,
 } from "./runner-selection.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
@@ -119,7 +121,7 @@ export type ExecuteLoopResult =
       turn: Turn;
       thread: Thread;
       context: AssembledNextTurnContext;
-      route: TurnRouteDecision;
+      payer: TurnPayer;
       turns: Turn[];
       blocks: Block[];
       inboxAckIds: string[];
@@ -133,7 +135,7 @@ export async function executeLoop({
   initialTurns,
   inheritedBlocks,
   initialContext,
-  initialRoute,
+  initialPayer,
   initialCompaction,
   initialExecutionAdmitted,
   carriedReservedFor: initialCarriedReservedFor,
@@ -145,7 +147,7 @@ export async function executeLoop({
   initialTurns: Turn[];
   inheritedBlocks: Block[];
   initialContext: AssembledNextTurnContext | undefined;
-  initialRoute: TurnRouteDecision;
+  initialPayer: TurnPayer;
   initialCompaction: CompactionDecision;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
@@ -165,7 +167,7 @@ export async function executeLoop({
   };
 
   let currentTurn: Turn = reservedTurn;
-  let currentTurnRoute: TurnRouteDecision = initialRoute;
+  let currentTurnPayer: TurnPayer = readTurnPayer(reservedTurn) ?? initialPayer;
   let carriedReservedFor = initialCarriedReservedFor;
   const requestedReplyTurnId = "replyTurnId" in input ? input.replyTurnId : undefined;
   let preferredSuccessorTurnId =
@@ -271,6 +273,7 @@ export async function executeLoop({
           signal: input.signal,
         }),
       prepareNextContext: async (drain, _current, selection) => {
+        const activePayer = readTurnPayer(currentTurn) ?? currentTurnPayer;
         if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
           return {
             events: [],
@@ -278,7 +281,7 @@ export async function executeLoop({
             blocks: [],
             requiresSplit: false,
             context: preparedContext,
-            route: currentTurnRoute,
+            payer: activePayer,
           };
         }
         const latestUserTurn =
@@ -305,11 +308,13 @@ export async function executeLoop({
           ...(overflow ? { compactionOverflow: true } : {}),
           outstanding: selection.outstanding,
         });
-        const nextRoute = await resolveTurnRouteForDeps(deps, {
-          thread: prepared.assembled.thread,
-          turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
-          modelId: prepared.assembled.resolvedModel?.id ?? prepared.assembled.generateRequest.model,
-        });
+        const nextModelId =
+          prepared.assembled.resolvedModel?.id ?? prepared.assembled.generateRequest.model;
+        const nextPayer = deriveTurnPayerForModel(
+          activePayer,
+          nextModelId,
+          deps.runnerSelection?.modelMaker,
+        );
         return {
           events: prepared.events,
           turns: prepared.turns,
@@ -317,7 +322,7 @@ export async function executeLoop({
           requiresSplit: prepared.events.length > 0,
           compaction: prepared.compaction,
           context: prepared.assembled,
-          route: nextRoute,
+          payer: nextPayer,
         };
       },
     };
@@ -373,7 +378,8 @@ export async function executeLoop({
       const next = result.next;
       allTurns.push(next);
       currentTurn = next;
-      if (result.route) currentTurnRoute = result.route;
+      const nextPayer = readTurnPayer(next) ?? result.payer;
+      if (nextPayer) currentTurnPayer = nextPayer;
       if (next.role === "assistant") {
         carriedReservedFor = [];
         continuingTask = false;
@@ -401,7 +407,7 @@ export async function executeLoop({
         turn: currentTurn,
         thread,
         context: preparedContext,
-        route: currentTurnRoute,
+        payer: readTurnPayer(currentTurn) ?? currentTurnPayer,
         turns: allTurns,
         blocks: allBlocks,
         inboxAckIds: result.drain.ackIds,
@@ -419,7 +425,7 @@ export async function executeLoop({
       input,
       thread,
       currentTurn: currentTurn,
-      route: currentTurnRoute,
+      payer: readTurnPayer(currentTurn) ?? currentTurnPayer,
       allTurns,
       allBlocks,
       boundary: boundaryInput(),
@@ -596,7 +602,7 @@ export async function executeLoop({
       const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
         ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
         : undefined;
-      const stepRoute = currentTurnRoute;
+      const stepRoute = (readTurnPayer(currentTurn) ?? currentTurnPayer).route;
       const cachePartition =
         stepRoute.kind === "byo_loop"
           ? byoCachePartition(stepRoute.credentialId, stepRoute.credentialVersion)
