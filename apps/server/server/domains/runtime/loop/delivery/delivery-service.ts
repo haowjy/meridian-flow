@@ -69,7 +69,7 @@ export function createRuntimeDelivery(
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
     writeModeSwitch: WriteModeSwitchPort;
-    resolveTurnRunner?: (input: {
+    resolveTurnRunner: (input: {
       thread: Pick<Thread, "kind" | "userId">;
       turnRole: Turn["role"];
       modelId: string | undefined;
@@ -443,7 +443,7 @@ export function createRuntimeDelivery(
         ...selection,
         continueTask: input.continueTask,
       });
-      if (prepared.context && deps.resolveTurnRunner) {
+      if (prepared.context) {
         runnerKind = await deps.resolveTurnRunner({
           thread: prepared.context.thread,
           turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
