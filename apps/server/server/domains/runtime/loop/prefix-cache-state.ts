@@ -25,6 +25,15 @@ import {
   walkLocalAncestors,
 } from "../../threads/index.js";
 import { linkWindowAt } from "./media-link-window.js";
+import { FLOW_CACHE_PARTITION } from "./thread-setup.js";
+
+function readCachePartition(requestParams: ModelResponse["requestParams"]): string {
+  const value =
+    requestParams && typeof requestParams === "object" && "cachePartition" in requestParams
+      ? requestParams.cachePartition
+      : undefined;
+  return typeof value === "string" && value.length > 0 ? value : FLOW_CACHE_PARTITION;
+}
 
 type CacheHistoryThread = Pick<
   Thread,
@@ -89,6 +98,7 @@ export interface PrefixCacheState {
 export interface DerivePrefixCacheStateInput {
   model: string;
   provider: string;
+  cachePartition?: string;
   promptCache?: PromptCacheDescriptor;
   nowMs: number;
   history: PrefixCacheHistory;
@@ -216,8 +226,12 @@ export function selectReusablePrefixResponse(input: DerivePrefixCacheStateInput)
   if (!response) return unavailable("no_response");
   const boundary = boundaryAtOrAfterResponse(history, response);
   if (boundary) return unavailable(boundary);
-  // A route switch keeps the model id and empties the cache: a response with no provider reads cold too.
-  if (response.model !== input.model || response.provider !== input.provider) {
+  // A route or credential-partition switch keeps the model id and empties the cache: a response with no provider reads cold too.
+  if (
+    response.model !== input.model ||
+    response.provider !== input.provider ||
+    readCachePartition(response.requestParams) !== (input.cachePartition ?? FLOW_CACHE_PARTITION)
+  ) {
     return unavailable("model_changed");
   }
   if (responseBakeChanged(history, response)) return unavailable("prompt_epoch");
@@ -261,6 +275,7 @@ export interface PrefixCacheStateRequest {
   threadId: ThreadId;
   throughTurnId?: TurnId;
   model: (Pick<ModelInfo, "id" | "provider"> & { promptCache?: PromptCacheDescriptor }) | null;
+  cachePartition?: string;
   now?: Date | number;
   knownLocalTurns?: readonly Turn[];
   mediaLinkWindowSeconds?: number;
@@ -346,6 +361,7 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
     return {
       model: input.model.id,
       provider: input.model.provider,
+      ...(input.cachePartition === undefined ? {} : { cachePartition: input.cachePartition }),
       promptCache: input.model.promptCache,
       nowMs,
       ...(input.mediaLinkWindowSeconds === undefined

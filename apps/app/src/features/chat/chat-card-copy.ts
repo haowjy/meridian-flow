@@ -10,6 +10,14 @@ export function chatCardText(card: ChatCard): string {
       return t`Reply failed`;
     case "reply-declined":
       return t`The model provider refused this message`;
+    case "byo-auth-failed":
+      return t`Your Anthropic API key wasn't accepted.`;
+    case "byo-limit-reached":
+      return t`Your Anthropic limit was reached.`;
+    case "byo-credits-exhausted":
+      return t`Your Anthropic account is out of credit.`;
+    case "byo-unavailable":
+      return t`Your own Anthropic connection isn't available here.`;
     case "compaction-failed":
       return t`Couldn't summarize earlier messages`;
     case "brief-failed":
@@ -49,5 +57,16 @@ export function chatCardText(card: ChatCard): string {
       return controlWithdrawFailedCopy({ kind: "compact" });
     case "switch-withdraw-failed":
       return controlWithdrawFailedCopy({ kind: "write_mode", mode: "draft" });
+  }
+}
+
+export function chatCardDetail(card: ChatCard): string | null {
+  switch (card.copy) {
+    case "byo-credits-exhausted":
+      return t`Add credit in Anthropic Console, or switch to Flow credits.`;
+    case "byo-limit-reached":
+      return t`Wait a moment, then Retry.`;
+    default:
+      return null;
   }
 }

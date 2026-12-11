@@ -38,7 +38,9 @@ import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
+import { useBillingBalance } from "@/client/query/useBilling";
 import { useLineage } from "@/client/query/useLineageTitle";
+import { useAnthropicProvider, useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -50,6 +52,7 @@ import {
   useThreadAsks,
   useThreadStore,
 } from "@/client/stores";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
@@ -523,6 +526,39 @@ export function ChatView({
     if (control) withdrawControl(control);
   });
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
+  const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
+  const billingBalance = useBillingBalance();
+  const anthropicProvider = useAnthropicProvider();
+  const setProviderRouting = useSetProviderRouting("anthropic");
+  const canSwitchToFlowCredits =
+    (billingBalance.data?.canStartTurn ?? false) && anthropicProvider.account?.route === "api_key";
+  const hasPausedAnthropicKey =
+    Boolean(anthropicProvider.account?.apiKey) &&
+    anthropicProvider.account?.route === "flow" &&
+    anthropicProvider.isSubscribed;
+  const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
+    setProviderRouting.mutate("flow", {
+      onSuccess: () => retryReplyCard(turnId),
+      onError: (error) => {
+        notifyFailure({
+          key: "byo-switch-flow",
+          title: t`Couldn't switch to Flow credits`,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
+  });
+  const useAnthropicApiKeyCard = useCommittedEvent(() => {
+    setProviderRouting.mutate("api_key", {
+      onError: (error) => {
+        notifyFailure({
+          key: "byo-switch-api-key",
+          title: t`Couldn't switch to your Anthropic API key`,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
+  });
   const cardHandlers = useMemo<ChatCardHandlers>(
     () => ({
       retryReply: retryReplyCard,
@@ -534,12 +570,23 @@ export function ChatView({
       sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
       control: { retry: retryControlCard, stop: stopControlCard },
       addUsage: addUsageCard,
+      byo: {
+        openAiAccounts: openAiAccountsCard,
+        switchToFlowCredits: switchToFlowCreditsCard,
+        useAnthropicApiKey: useAnthropicApiKeyCard,
+        hasPausedAnthropicKey,
+        canSwitchToFlowCredits,
+        switchingToFlowCredits: setProviderRouting.isPending,
+      },
     }),
     [
       addUsageCard,
+      canSwitchToFlowCredits,
       dismissHandBackCard,
       dismissSendNowCard,
       editMessageCard,
+      hasPausedAnthropicKey,
+      openAiAccountsCard,
       retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,
@@ -547,7 +594,10 @@ export function ChatView({
       retryLostCard,
       retryReplyCard,
       retrySendNowCard,
+      setProviderRouting.isPending,
       stopControlCard,
+      switchToFlowCreditsCard,
+      useAnthropicApiKeyCard,
     ],
   );
 
@@ -873,7 +923,9 @@ export function ChatView({
                           preview={swapPreview}
                           currentAgentSlug={boundCatalogAgent?.slug ?? null}
                           currentModelId={overrides.model ?? boundCatalogAgent?.model ?? null}
+                          currentEffort={overrides.effort ?? boundCatalogAgent?.effort ?? null}
                           onRevert={handleRevertWarmSetup}
+                          onOpenAiAccounts={openAiAccountsCard}
                           onStartNewChat={
                             handoffCutoff && boundCatalogAgent && isPickable(boundCatalogAgent)
                               ? handleStartNewChatFromBanner

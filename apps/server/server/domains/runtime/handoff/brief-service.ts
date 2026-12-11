@@ -26,7 +26,7 @@ import { settleSummaryResponses } from "../loop/settle-summary-responses.js";
 import type { ThreadLock } from "../loop/thread-lock.js";
 import type { HandoffBriefStopper } from "../ports/handoff-briefs.js";
 import type { ToolRegistry } from "../tools/types.js";
-import type { HandoffBriefOutcome } from "./brief-request.js";
+import type { HandoffBriefFunding, HandoffBriefOutcome } from "./brief-request.js";
 import { completeHandoffSeed, handoffSeedBlock } from "./seed.js";
 
 const REMOTE_STOP_POLL_MS = 5_000;
@@ -52,6 +52,7 @@ type BriefGeneration = (input: {
   destination: Thread;
   seed: Turn;
   signal: AbortSignal;
+  funding: HandoffBriefFunding;
 }) => Promise<{ outcome: HandoffBriefOutcome; failure?: HandoffFailureOutcome }>;
 
 type HandoffBriefServiceDeps = {
@@ -64,6 +65,7 @@ type HandoffBriefServiceDeps = {
   runClaim: Pick<RunClaim, "hold">;
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
   billingUsage: Pick<TurnCreditAdmission, "canStartTurn">;
+  resolveFunding?: (input: { destination: Thread; seed: Turn }) => Promise<HandoffBriefFunding>;
   toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   generate: BriefGeneration;
   publishStatus(threadId: ThreadId): Promise<void>;
@@ -217,7 +219,13 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
       if (!initial || initial.thread.id !== input.threadId || initial.seed.status !== "pending")
         return;
       publishStatus(initial.thread.id);
-      if (!(await deps.billingUsage.canStartTurn(initial.thread.userId))) {
+      const funding = deps.resolveFunding
+        ? await deps.resolveFunding({ destination: initial.thread, seed: initial.seed })
+        : "writer_credits";
+      if (
+        funding === "writer_credits" &&
+        !(await deps.billingUsage.canStartTurn(initial.thread.userId))
+      ) {
         await finish(input.threadId, input.seedTurnId, {
           outcome: {
             kind: "failed",
@@ -271,6 +279,7 @@ export function createHandoffBriefs(deps: HandoffBriefServiceDeps): HandoffBrief
           destination: initial.thread,
           seed: initial.seed,
           signal: controller.signal,
+          funding,
         });
       } catch (error) {
         if (controller.signal.aborted) {

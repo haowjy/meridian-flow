@@ -827,6 +827,7 @@ else
         handoff,
         seed,
         new AbortController().signal,
+        "writer_credits",
       );
       const request = summaryRequests[0];
       expect(brief.outcome.kind).toBe("complete");

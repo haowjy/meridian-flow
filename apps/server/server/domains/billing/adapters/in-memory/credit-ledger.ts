@@ -345,7 +345,11 @@ export function createInMemoryCreditLedger(
       return lots.some((lot) => {
         if (lot.userId !== input.userId || lot.source !== source) return false;
         if (input.source === "free" && !lot.reason?.startsWith("free_tier_")) return false;
-        if (source === "subscription") return lot.expiresAt !== null && lot.expiresAt > now;
+        if (source === "subscription") {
+          return (
+            lot.expiresAt !== null && lot.expiresAt.getTime() + (input.graceMs ?? 0) > now.getTime()
+          );
+        }
         return lot.expiresAt === null || lot.expiresAt > now;
       });
     },

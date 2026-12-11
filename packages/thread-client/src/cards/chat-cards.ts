@@ -152,7 +152,18 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         }),
       );
     } else if (turn.role === "assistant" && classifyTurn(turn) === "bubble") {
-      const declined = isProviderDeclined(turn.metadata);
+      const failure = replyFailure(turn);
+      const byoCopy =
+        failure.cause.code === "byo_auth_failed"
+          ? ("byo-auth-failed" as const)
+          : failure.cause.code === "byo_limit_reached"
+            ? ("byo-limit-reached" as const)
+            : failure.cause.code === "byo_credits_exhausted"
+              ? ("byo-credits-exhausted" as const)
+              : failure.cause.code === "byo_unavailable"
+                ? ("byo-unavailable" as const)
+                : null;
+      const declined = !byoCopy && isProviderDeclined(turn.metadata);
       const providerMessage = declined
         ? replyProviderError(turn.metadata)?.message.trim() || null
         : null;
@@ -161,9 +172,9 @@ export function chatCards(input: ChatCardsInput): ChatCards {
       cards.push(
         card({
           key: turn.id,
-          failure: replyFailure(turn),
-          copy: declined ? "reply-declined" : "reply-failed",
-          action: canEditMessage ? "edit_message" : "retry",
+          failure,
+          copy: byoCopy ?? (declined ? "reply-declined" : "reply-failed"),
+          action: byoCopy ? "byo_recovery" : canEditMessage ? "edit_message" : "retry",
           anchor: onTurn(turn.id),
           text: providerMessage,
         }),
