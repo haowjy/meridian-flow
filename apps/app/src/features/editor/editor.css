@@ -430,12 +430,10 @@
   display: block;
 }
 
-/* Every highlight in prose is one line tall, like the browser's own selection: an inline
-   background covers only the font's text box (1.21em for Inter), so padding fills the rest. */
 .meridian-editor
   .ProseMirror
   :is(span[data-comment-id], .meridian-comment-draft, .meridian-collab-selection) {
-  padding-block: calc((1lh - 1.21em) / 2);
+  padding-block: 0.0625rem;
 }
 
 .meridian-editor .ProseMirror span[data-comment-id] {

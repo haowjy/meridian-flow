@@ -103,6 +103,14 @@
   ::selection {
     background-color: var(--color-selection);
   }
+  /* An editor that paints its own selection (see selection-highlight.ts) hides the browser's. */
+  [data-paints-selection] ::selection {
+    background-color: transparent;
+  }
+  .meridian-selection {
+    background-color: var(--color-selection);
+    padding-block: 0.0625rem;
+  }
   * {
     @apply border-border outline-focus;
     scrollbar-width: thin;

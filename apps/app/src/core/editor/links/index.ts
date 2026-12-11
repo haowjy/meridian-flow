@@ -97,7 +97,7 @@ export {
   type LinkSurfaceState,
   linkMenuRange,
 } from "./link-surface";
-export { selectedPillsPlugin } from "./selected-pills";
+export { selectionHighlightPlugin } from "./selection-highlight";
 export {
   WikilinkPasteExtension,
   type WikilinkPasteOptions,

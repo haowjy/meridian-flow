@@ -14,10 +14,10 @@ meaning, classification, resolution and follow policy belong to
   fill is an ink overlay, so no surface sets its own chip tone. The one exception is
   prose, which mixes that overlay onto the page colour so a highlight behind a pill
   shows around it, not through it.
-- In an editor a pill sits in a `data-link-chip-slot` element one line tall. The
-  browser never paints its selection over a pill, so the slot paints it, and every
-  highlight (selection, comment) stays one rectangle the height of the line. A pill
-  must stay shorter than the slot.
+- In an editor a pill sits in a `data-link-chip-slot` element as tall as a text
+  highlight, and the editor paints its own selection (`selectionHighlightPlugin`), so
+  every highlight (selection, comment) is one band that hugs the text and shows at the
+  pill's sides. The browser's selection would fill the whole line.
 - Don't make Editor hover depend on a role on the `<a>`.
 - Core names families and doesn't import icons.
 

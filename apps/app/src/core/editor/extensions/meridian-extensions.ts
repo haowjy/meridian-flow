@@ -54,7 +54,7 @@ import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboa
 import { addExternalLinkMark } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
-import { selectedPillsPlugin } from "../links/selected-pills";
+import { selectionHighlightPlugin } from "../links/selection-highlight";
 import { exitFence, objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
@@ -821,7 +821,7 @@ export const MeridianReference = Node.create({
   },
 
   addProseMirrorPlugins() {
-    return [selectedPillsPlugin(this.name)];
+    return [selectionHighlightPlugin(this.name)];
   },
 
   addKeyboardShortcuts() {

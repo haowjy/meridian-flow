@@ -81,13 +81,11 @@
   color: var(--color-destructive);
 }
 
-/* In an editor a pill sits in a slot one line tall. The browser never paints its selection
-   over the pill, so the slot does, as the same rectangle it paints over the text beside it. */
+/* In an editor a pill sits in a slot as tall as a text highlight, so a highlight around the
+   pill (selection, comment) is the same band as over the text beside it, showing at its sides. */
 [data-link-chip-slot] {
-  display: inline-block;
-  height: 1lh;
+  padding-block: 0.0625rem;
   padding-inline: 0.125em;
-  vertical-align: baseline;
 }
 
 [data-link-chip-slot] > [data-link-chip] {
