@@ -22,7 +22,7 @@ export function LinkChipMedia({
 }) {
   if (isImage) {
     return (
-      <span className="relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-ink-fill">
+      <span className="relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-ink-fill [contain:layout]">
         {thumbnailUrl ? (
           <img
             src={thumbnailUrl}
@@ -42,7 +42,7 @@ export function LinkChipMedia({
   return (
     <span
       className={cn(
-        "inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-[3px] px-0.5 text-[7px] font-bold tracking-tight",
+        "inline-flex h-4 min-w-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] px-0.5 text-[7px] font-bold leading-none tracking-tight [contain:layout]",
         badge.tone === "pdf"
           ? "bg-destructive-tint text-destructive"
           : badge.tone === "docx"

@@ -132,19 +132,7 @@ a[data-link-kind="external"]::after {
   );
 }
 
-[data-link-chip-slot] [data-link-chip][data-link-chip-media] {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25em;
-  max-width: 15em;
-  vertical-align: -0.1875em;
-}
-
-[data-link-chip][data-link-chip-media]::before {
-  display: none;
-}
-
-[data-link-chip="dashed"] {
+[data-link-chip-slot] [data-link-chip="dashed"] {
   background-color: var(--link-chip-surface, var(--color-paper));
 }
 

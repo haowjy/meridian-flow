@@ -202,14 +202,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       ComposerSkillNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(ComposerSkillAtom, {
-            attrs: { "data-link-chip-slot": "" },
+            attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
           }),
       }),
       ComposerUploadNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(ComposerUploadChipView, {
-            attrs: { "data-link-chip-slot": "" },
+            attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
           }),
       }),

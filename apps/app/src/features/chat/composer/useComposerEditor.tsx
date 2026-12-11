@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { AnyExtension, Editor } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
@@ -18,6 +19,7 @@ import {
   type ComposerDraftChange,
   type ComposerDraftRevision,
   type ComposerDraftSnapshot,
+  type ComposerReferenceAttrs,
   ComposerReferenceNode,
   composerDocHasContent,
   composerReferenceContent,
@@ -34,9 +36,11 @@ import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-refere
 import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
+import { loneInlineAtom } from "@/core/editor/landing/inline-snap";
 import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
+import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { cn } from "@/lib/utils";
 import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
 import { useLiveReferences } from "./useLiveReferences";
@@ -81,6 +85,9 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const suppressDraftChangeRef = useRef(false);
   const onOpenReferenceRef = useRef(options.onOpenReference);
   onOpenReferenceRef.current = options.onOpenReference;
+  const startDrag = useReferenceDragStart();
+  const startDragRef = useRef(startDrag);
+  startDragRef.current = startDrag;
   const referenceCatalogRef = useRef(referenceCatalog);
   referenceCatalogRef.current = referenceCatalog;
   const catalogSubscribers = useRef(new Set<() => void>());
@@ -122,10 +129,42 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
           ReactNodeViewRenderer(
             (nodeProps) => <ComposerReferenceMenu {...nodeProps} readRuntime={readRuntime} />,
             {
-              attrs: { "data-link-chip-slot": "" },
+              attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
               update: ({ oldNode, newNode }) => oldNode.eq(newNode),
             },
           ),
+        addProseMirrorPlugins() {
+          return [
+            ...(this.parent?.() ?? []),
+            new Plugin({
+              view: (view) => {
+                // Announce dragged composer references to other drop targets after ProseMirror's
+                // own dragstart has populated `view.dragging`, so drops back into this composer
+                // move the node instead of inserting a duplicate.
+                const announceDrag = (event: DragEvent) => {
+                  if (!view.dragging || !startDragRef.current) return;
+                  const dragged = loneInlineAtom(view.dragging.slice);
+                  if (dragged?.type.name !== "composerReference") return;
+                  const reference = dragged.attrs.reference as ComposerReferenceAttrs | null;
+                  if (!reference) return;
+                  startDragRef.current(event, {
+                    ref:
+                      reference.kind === "folder"
+                        ? { kind: "folder", id: reference.folderId }
+                        : { kind: "file", id: reference.documentId },
+                    name: reference.displayText ?? reference.label,
+                  });
+                };
+                view.dom.addEventListener("dragstart", announceDrag);
+                return {
+                  destroy() {
+                    view.dom.removeEventListener("dragstart", announceDrag);
+                  },
+                };
+              },
+            }),
+          ];
+        },
       }),
       SelectionHighlightExtension,
       AtReferenceExtension.configure({

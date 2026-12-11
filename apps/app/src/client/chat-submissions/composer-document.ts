@@ -215,6 +215,7 @@ export const ComposerReferenceNode = Node.create({
   inline: true,
   atom: true,
   selectable: true,
+  draggable: true,
   addAttributes: () => ({
     reference: {
       default: null,
@@ -280,6 +281,7 @@ export const ComposerSkillNode = Node.create({
   inline: true,
   atom: true,
   selectable: true,
+  draggable: true,
   addAttributes: () => ({
     slug: { default: "", rendered: false },
     name: { default: "", rendered: false },
@@ -355,6 +357,7 @@ export const ComposerUploadNode = Node.create({
   inline: true,
   atom: true,
   selectable: true,
+  draggable: true,
   addAttributes: () => ({ upload: { default: null } }),
   parseHTML: () => [
     {

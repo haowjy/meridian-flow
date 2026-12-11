@@ -154,7 +154,7 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
  * keeps its exact characters; anything else lands exactly as dropped.
  */
 export function wordUnit(slice: Slice, selection: Selection | null): Fragment | null {
-  const pill = loneReference(slice);
+  const pill = loneInlineAtom(slice);
   if (pill) return Fragment.from(pill);
   if (!(selection instanceof TextSelection) || selection.empty) return null;
   const { $from, $to } = selection;
@@ -184,20 +184,32 @@ export function wordUnit(slice: Slice, selection: Selection | null): Fragment | 
   return to > from ? doc.slice(from, to).content : null;
 }
 
-export function loneReference(slice: Slice | null | undefined): PMNode | null {
+function isInlinePill(node: PMNode | null | undefined): boolean {
+  return Boolean(
+    node?.isInline && node.isAtom && !node.isText && !node.type.spec.linebreakReplacement,
+  );
+}
+
+export function loneInlineAtom(slice: Slice | null | undefined): PMNode | null {
   if (slice?.content.childCount !== 1) return null;
   const first = slice.content.firstChild;
-  if (first?.type.name === "reference") return slice.openStart === 0 ? first : null;
+  if (first && isInlinePill(first)) return slice.openStart === 0 ? first : null;
   if (
     slice.openStart > 0 &&
     slice.openEnd > 0 &&
     first?.isTextblock &&
     first.childCount === 1 &&
-    first.firstChild?.type.name === "reference"
+    first.firstChild &&
+    isInlinePill(first.firstChild)
   ) {
     return first.firstChild;
   }
   return null;
+}
+
+export function loneReference(slice: Slice | null | undefined): PMNode | null {
+  const pill = loneInlineAtom(slice);
+  return pill?.type.name === "reference" ? pill : null;
 }
 
 // Whole words and pills sit in prose the way Word's and the Mac's smart cut

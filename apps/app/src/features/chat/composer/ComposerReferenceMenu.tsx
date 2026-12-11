@@ -30,7 +30,6 @@ import { linkChipAttributes, referenceChip } from "@/core/editor/links";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { twinSuffix } from "@/core/project-tree/tree-view";
 import { ReferenceSuggestionMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
-import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { FolderMenu, useFolderMenuHost } from "@/features/project/context/FolderMenu";
 import {
   attachmentHoverProps,
@@ -62,8 +61,11 @@ export function ComposerReferenceMenu({
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
   const parsed = parseToolAddress(reference.uri);
+  const uploadUri = isUploadUri(reference.uri);
   const suffix =
-    reference.displayText === undefined && parsed ? twinSuffix(parsed.path) : undefined;
+    reference.displayText === undefined && parsed && !uploadUri
+      ? twinSuffix(parsed.path)
+      : undefined;
   const spoken = suffix ? `${label}~${suffix}` : label;
   const runtime = readRuntime();
   const unavailable = useSyncExternalStore(
@@ -89,13 +91,6 @@ export function ComposerReferenceMenu({
       ? () => readRuntime().onOpen?.(reference)
       : undefined;
   const folderHost = useFolderMenuHost();
-  const drag = useReferenceDrag({
-    ref:
-      reference.kind === "folder"
-        ? { kind: "folder", id: reference.folderId }
-        : { kind: "file", id: reference.documentId },
-    name: label,
-  });
   // Closing the menu or popover puts the caret after the pill, as clicking the pill does, so
   // Enter sends and typing continues.
   const focus = () => {
@@ -131,7 +126,7 @@ export function ComposerReferenceMenu({
     setEditing(null);
     editor.commands.focus();
   };
-  const isUpload = reference.kind === "document" && !unavailable && isUploadUri(reference.uri);
+  const isUpload = reference.kind === "document" && !unavailable && uploadUri;
   const uploadMedia = isUpload
     ? classifyAttachmentMedia({
         name: label,
@@ -151,7 +146,6 @@ export function ComposerReferenceMenu({
         aria-haspopup="menu"
         aria-disabled={!folderHost}
         aria-label={spoken}
-        {...drag}
       >
         <EntryName name={label} suffix={suffix} />
       </button>
@@ -167,7 +161,6 @@ export function ComposerReferenceMenu({
         aria-disabled={!follow}
         aria-description={unavailable ? t`No longer available` : undefined}
         aria-label={spoken}
-        {...drag}
         onClick={(event) => {
           event.preventDefault();
           follow?.();
