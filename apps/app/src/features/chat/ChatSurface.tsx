@@ -55,13 +55,13 @@ export function ChatSurface({ title, surfaceRef, children, footer, header }: Cha
         <div ref={footerRef} className="pointer-events-none absolute inset-x-0 bottom-0">
           <ChatColumn>
             <div
-              className="pointer-events-auto pt-3"
+              className="pt-3"
               style={{
                 paddingBottom:
                   "calc(var(--mobile-keyboard-height, 0px) + max(env(safe-area-inset-bottom), 1.25rem))",
               }}
             >
-              {footer}
+              <div className="pointer-events-auto">{footer}</div>
             </div>
           </ChatColumn>
         </div>
