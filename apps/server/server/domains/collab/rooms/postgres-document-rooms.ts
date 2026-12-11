@@ -1286,7 +1286,13 @@ export function createPostgresDocumentRooms(input: {
             ? heldLive.fork(freshServerPeerId())
             : buildFromRows(byRoom.get(liveName) ?? [], null, freshServerPeerId());
           try {
-            result.set(name, buildFromRows(byRoom.get(name) ?? [], liveDocs, peer));
+            const docs = buildFromRows(byRoom.get(name) ?? [], liveDocs, peer);
+            try {
+              // A copy owns the Live copy it reads through; `fork` makes one that does.
+              result.set(name, docs.fork(peer));
+            } finally {
+              docs.free();
+            }
           } finally {
             liveDocs.free();
           }
