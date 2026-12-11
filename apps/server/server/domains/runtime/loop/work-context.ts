@@ -35,7 +35,7 @@ export interface RenderStandingInput {
   workBinding?: ThreadWorkBinding;
   aiWriteMode?: AiWriteMode;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
-  connectionsCatalogue?: string | null;
+  connections?: readonly string[];
 }
 
 export interface WorkContextReader {
@@ -109,7 +109,7 @@ export function renderStandingText(input: {
   rootThreadRef?: string;
   chatRef?: string;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
-  connectionsCatalogue?: string | null;
+  connections?: readonly string[];
 }): string {
   const lineage = input.rootThreadRef
     ? dirAddress(
@@ -148,9 +148,10 @@ export function renderStandingText(input: {
   const spacesSection = input.attachedSpaces?.length
     ? attachedSpacesInstruction(input.attachedSpaces)
     : undefined;
-  return [workSection, spacesSection, input.connectionsCatalogue || undefined]
-    .filter(Boolean)
-    .join("\n\n");
+  const connectionsLine = input.connections?.length
+    ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
+    : undefined;
+  return [workSection, spacesSection, connectionsLine].filter(Boolean).join("\n\n");
 }
 
 export function createWorkContextReader(deps: {
@@ -226,7 +227,7 @@ export function createWorkContextReader(deps: {
           chatRef: chat?.chatRef,
           mayUnarchive: mayChangeWorks(permission),
           attachedSpaces,
-          connectionsCatalogue: input.connectionsCatalogue,
+          connections: input.connections,
         }),
         current: { ...current, workspaceFingerprint },
       };

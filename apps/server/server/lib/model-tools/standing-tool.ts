@@ -10,23 +10,25 @@ export function createStandingHandler(deps: ToolWiringDeps) {
     }
     const connectionGrant = ctx.held?.connections.grant;
     const heldConnections = ctx.held?.connections.triples;
-    const [attachedSpaces, connectionsCatalogue] = await Promise.all([
+    const [attachedSpaces, connections] = await Promise.all([
       deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId }),
       (async () => {
-        if (!deps.connections) return null;
+        if (!deps.connections) return undefined;
         if (connectionGrant) {
-          if (!connectionGrant.call && !connectionGrant.describe) return null;
-          if (!heldConnections?.length) return null;
-          return deps.connections.catalogue(heldConnections);
+          if (!connectionGrant.call && !connectionGrant.describe) return undefined;
+          return heldConnections?.length
+            ? heldConnections.map((connection) => connection.name)
+            : undefined;
         }
-        return (await deps.connections.bake(thread)).catalogue;
+        const baked = (await deps.connections.bake(thread)).bakedConnections;
+        return baked.length ? baked.map((connection) => connection.name) : undefined;
       })(),
     ]);
     const { text } = await deps.workContext.renderStanding({
       threadId: thread.id,
       workBinding: ctx.workBinding,
       attachedSpaces,
-      connectionsCatalogue,
+      connections,
     });
     return { output: text };
   };

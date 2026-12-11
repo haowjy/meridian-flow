@@ -258,16 +258,15 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
 
   const workspaceUpdate = assembled.pendingWorkspaceUpdate;
   if (workspaceUpdate && compaction.kind === "generate") {
-    const connectionsCatalogue =
-      input.deps.connections &&
+    const connections =
       (assembled.held.connectionGrant.call || assembled.held.connectionGrant.describe) &&
       assembled.held.connections.length > 0
-        ? await input.deps.connections.catalogue(assembled.held.connections)
-        : null;
+        ? assembled.held.connections.map((connection) => connection.name)
+        : undefined;
     const { text } = await input.deps.workContext.renderStanding({
       threadId: input.threadId,
       workBinding: workspaceUpdate.binding,
-      connectionsCatalogue,
+      connections,
     });
     const prev = assembled.preparationUpdates.turns.at(-1) ?? input.turns.at(-1) ?? null;
     const turn = {
