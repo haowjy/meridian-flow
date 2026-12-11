@@ -37,7 +37,9 @@ divider keeps a neutral label; only its card reports failure, so
 nothing survives once a replacement is queued. An autocompaction's failure stays
 quiet, carried by the failed reply under the newest message.
 
-A complete divider offers Fork and Info, not reversal, Copy or Hand off.
+A complete divider offers Fork and Info, not reversal, Copy or Hand off. Any local terminal
+divider (`complete`, `cancelled`, or `error`) also offers Edit (loading `/compact <instructions>`
+into the bottom composer to create a sibling compaction) and shows `< k / N >` when branched.
 
 ## Composer during a run
 

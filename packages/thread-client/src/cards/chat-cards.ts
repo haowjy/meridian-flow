@@ -9,6 +9,7 @@ import {
 import type { Turn } from "@meridian/contracts/protocol";
 import { isProviderDeclined } from "@meridian/contracts/protocol";
 import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
+import type { UnresolvedBranchSwitch } from "../branch/switch-operation";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
 import type { FailedSendNow } from "../hand-back/send-now";
@@ -31,6 +32,7 @@ export type ChatCardsInput = {
   turns: NormalizedTurns;
   runState: RunStateView;
   handBack: readonly (UnresolvedHandBack | FailedSendNow)[];
+  branchSwitches?: readonly UnresolvedBranchSwitch[];
   retries: readonly RetryOutcome[];
   briefStops: readonly BriefStopFailure[];
   controls: readonly CardControl[];
@@ -96,6 +98,20 @@ export function chatCards(input: ChatCardsInput): ChatCards {
       }),
     );
   cards.push(...handBackCards(input.handBack, input.runState));
+  for (const entry of input.branchSwitches ?? []) {
+    const kind =
+      entry.status === "refused" ? "refused" : entry.status === "unsaved" ? "unsaved" : "lost";
+    cards.push(
+      card({
+        key: occurrenceKey(entry.occurrence),
+        failure: classifyCommandFailure({ kind }),
+        copy: "branch-switch-failed",
+        action: entry.status === "refused" ? "dismiss" : "try_again",
+        anchor: "composer",
+        requestId: entry.requestId,
+      }),
+    );
+  }
 
   const eligible = new Set(turns.slice(latest?.index ?? 0));
   const current = (turn: Turn) => eligible.has(turn);

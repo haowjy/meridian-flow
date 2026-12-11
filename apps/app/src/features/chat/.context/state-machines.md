@@ -7,6 +7,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [Work binding](../ComposerWorkControl.tsx)
 - [queued controls](../thread-controls/thread-controls.ts)
 - [derived chats](../derivation/derive-conversation.ts)
+- [message edit](../useMessageEdit.ts)
+- [branch switch](../useBranchSwitch.ts)
 
 The chat feature's own machines. Product words are in the
 [glossary](../../../../../../.context/glossary.md). The states a turn and a run go through are
@@ -79,3 +81,33 @@ stateDiagram-v2
 `created` is kept until the tab forgets the chat so the destination never flashes empty
 between the optimistic view and the server's. A failure is shown on the destination, where
 the writer already is.
+
+## Message edit
+
+Editing a settled local writer message or terminal compaction divider in the bottom composer
+([`useMessageEdit`](../useMessageEdit.ts)). Unsent composer content is stashed on entry and
+restored on Cancel, Escape, Send, target disappearance, or leaving the chat.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> editing: Edit on a local settled message or terminal compaction divider
+  editing --> editing: Edit a different turn (keeps original stash)
+  editing --> idle: Cancel, Escape, target leaves active branch, or Send commits
+```
+
+## Branch switch
+
+Switching a branched turn to a sibling version (`createBranchSwitchOperation` wired in
+[`useBranchSwitch`](../useBranchSwitch.ts)). Follows
+[a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> switching: click < or > (records command in session draft)
+  switching --> idle: confirmed (applies returned snapshot, prepends any handed-back queue)
+  switching --> failed: refused, ambiguous, unsaved, or unwritten
+  failed --> switching: Try again
+  failed --> idle: Dismiss (refused) or another tab reconciles
+```

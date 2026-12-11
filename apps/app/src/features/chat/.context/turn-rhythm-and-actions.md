@@ -40,13 +40,19 @@ copy, and Hand off is already on the writer's message above it. Fork is not avai
 that spot, an accepted cost. It carries no "Stopped" label and no Retry: a stop is deliberate, and Retry would
 resend the same words.
 
-## Edit after Stop
+## Message edit and version switcher
 
-Only the latest stopped reply's writer message offers Edit (the steer if it has
-one). A later closing turn makes it history. Restore through the same draft
-builder as hand-back and rejected sends: chips remain chips, returned words go
-above typed ones, and the caret follows those words. Edit doesn't retract the
-original message or reply.
+Any local settled, non-queued writer message offers Edit in its hover/focus action row (and
+local terminal compaction dividers offer Edit summary instructions). Clicking Edit stashes
+unsent composer content, loads the target into the bottom composer through the shared draft
+builder (`composerDocFromHandedBack`), highlights the target turn, and docks an attached
+`Editing message` strip above the composer. Sending creates a sibling version at
+`target.parentTurnId` and restores the stashed draft; Cancel or Escape restores the stashed
+draft without changing the transcript.
+
+When a local turn has two or more siblings (`siblingIds.length >= 2`), `< k / N >` stays
+always visible on its action row (never hidden behind hover) and is clickable while a reply
+streams. Read-only shared chats hide Edit and `< k / N >`.
 
 ## The action row
 

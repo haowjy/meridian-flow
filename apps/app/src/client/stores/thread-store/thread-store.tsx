@@ -80,6 +80,7 @@ function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
     setStreamingThreadId: state.setStreamingThreadId,
     ensureThread: state.ensureThread,
     ensureOptimisticUserTurn: state.ensureOptimisticUserTurn,
+    applyThreadSnapshot: state.applyThreadSnapshot,
     acknowledgeUserTurn: state.acknowledgeUserTurn,
     removeOptimisticUserTurn: state.removeOptimisticUserTurn,
     invalidateThreadSnapshot: state.invalidateThreadSnapshot,
@@ -178,7 +179,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
             if (!readCell(thread.id)) writeCell(thread.id, EMPTY_SYNCED_THREAD);
           },
 
-          ensureOptimisticUserTurn(threadId, recordId, blocks) {
+          ensureOptimisticUserTurn(threadId, recordId, blocks, editOfTurnId) {
             const id = `${OPTIMISTIC_TURN_ID_PREFIX}${recordId}`;
             const synced = cellOf(threadId);
             const existing = synced.turns.find((turn) => turn.id === id);
@@ -190,8 +191,31 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
               now: Date.now(),
               prevTurnId: synced.turns.at(-1)?.id ?? null,
             });
-            writeCell(threadId, sync.appendLocalUserTurn(synced, turn));
+            writeCell(
+              threadId,
+              editOfTurnId
+                ? sync.appendLocalEditTurn(synced, editOfTurnId, turn)
+                : sync.appendLocalUserTurn(synced, turn),
+            );
             return turn;
+          },
+
+          applyThreadSnapshot(threadId, snapshot) {
+            const runState = snapshot.liveState.runState;
+            let applied = false;
+            update(threadId, (synced) => {
+              const next = sync.applyRead(synced, {
+                turns: snapshot.turns,
+                asks: snapshot.asks,
+                nextSeq: snapshot.nextSeq,
+                runningTurnId: runState.execution?.currentTurnId ?? null,
+                runState,
+              });
+              if (!next) return synced;
+              applied = true;
+              return next;
+            });
+            if (applied) readApplied(threadId, snapshot);
           },
 
           acknowledgeUserTurn(threadId, optimisticTurnId, serverTurnId, snapshotFloorNextSeq) {

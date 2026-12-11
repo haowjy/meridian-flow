@@ -14,6 +14,7 @@ export type ChatCardCopy =
   | "stop-failed"
   | "hand-back-failed"
   | "send-now-failed"
+  | "branch-switch-failed"
   | "usage-blocked"
   | "send-failed"
   | "send-unavailable"

@@ -168,8 +168,8 @@ export function useChatSubmissions(
 
   return {
     presentation: driver.current?.presentation,
-    submit: (envelope: ComposerSubmitEnvelope) =>
-      driver.current?.submit(envelope) ?? Promise.resolve(false),
+    submit: (envelope: ComposerSubmitEnvelope, options?: { editOfTurnId?: string }) =>
+      driver.current?.submit(envelope, options) ?? Promise.resolve(false),
     switches: {
       pending: driver.current?.switches ?? NO_SWITCHES,
       submit: (id: string, mode: AiWriteMode) => driver.current?.submitSwitch(id, mode) ?? false,

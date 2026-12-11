@@ -33,6 +33,9 @@ type ChatComposerProps = {
   writeMode: AiWriteMode;
   onWriteModeChange: (mode: AiWriteMode) => void;
   composerStrip?: ReactNode;
+  editStrip?: ReactNode;
+  editing?: boolean;
+  onCancelEdit?: () => void;
   swapBanner?: ReactNode;
   fileDropActive: boolean;
   availableSkills: ReturnType<typeof useThreadAvailableSkills>["skills"];
@@ -58,6 +61,9 @@ function ChatComposerComponent({
   writeMode,
   onWriteModeChange,
   composerStrip,
+  editStrip,
+  editing = false,
+  onCancelEdit,
   swapBanner,
   fileDropActive,
   availableSkills,
@@ -81,6 +87,10 @@ function ChatComposerComponent({
     [ref],
   );
   const ask = useAskTakeover(accountId, threadId, composer);
+  const { holdOff } = ask;
+  useEffect(() => {
+    if (editing) holdOff();
+  }, [editing, holdOff]);
   const dock = useDraftDock({ threadId, generating, active });
   const openReferenceDocument = useOpenPlacedDocument(projectId);
   const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
@@ -100,13 +110,16 @@ function ChatComposerComponent({
         ref={composerRef}
         takeover={ask.takeover}
         askOpen={ask.open}
+        editing={editing}
+        onCancelEdit={onCancelEdit}
         onComposerMutate={ask.takeover ? ask.holdOff : undefined}
         fileDropActive={fileDropActive}
         attached={
           <>
-            {ask.askStrip || composerStrip ? (
+            {ask.askStrip || editStrip || composerStrip ? (
               <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
                 {ask.askStrip}
+                {editStrip}
                 {composerStrip}
               </div>
             ) : null}

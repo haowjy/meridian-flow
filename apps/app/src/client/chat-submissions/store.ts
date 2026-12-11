@@ -48,6 +48,7 @@ export type ChatSubmission = {
   blocks: UserMessageBlock[];
   references: SubmittedReference[];
   activatedSkillSlugs: string[];
+  editOfTurnId?: string;
   state?: "rejected";
   control?: { kind: "write_mode"; mode: AiWriteMode };
   answer?: ControlAnswer;
@@ -125,6 +126,8 @@ function parseSubmission(value: unknown): ChatSubmission | null {
     !Array.isArray(value.references) ||
     !value.references.every(isObject) ||
     !isStringArray(value.activatedSkillSlugs) ||
+    (value.editOfTurnId !== undefined &&
+      (typeof value.editOfTurnId !== "string" || !value.editOfTurnId)) ||
     (value.state !== undefined && value.state !== "rejected") ||
     (value.posted !== undefined && value.posted !== true) ||
     (value.answer !== undefined && !parseAnswer(value.answer))
@@ -162,6 +165,7 @@ function parseSubmission(value: unknown): ChatSubmission | null {
     blocks: value.blocks as UserMessageBlock[],
     references: value.references as SubmittedReference[],
     activatedSkillSlugs: value.activatedSkillSlugs,
+    ...(typeof value.editOfTurnId === "string" ? { editOfTurnId: value.editOfTurnId } : {}),
     ...(isObject(value.occurrence) &&
     typeof value.occurrence.requestId === "string" &&
     Number.isSafeInteger(value.occurrence.attempt) &&

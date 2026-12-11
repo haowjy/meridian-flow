@@ -537,6 +537,18 @@
   --prose-color: var(--color-muted-foreground);
 }
 
+[data-turn-role="user"][data-editing] .user-message-bubble {
+  border-color: var(--color-focus);
+  background-color: var(--color-ink-fill-strong);
+}
+
+[data-compaction-divider][data-editing] {
+  border-radius: var(--radius-md);
+  background-color: var(--color-ink-fill);
+  padding-inline: var(--chat-space-inline);
+  margin-inline: calc(var(--chat-space-inline) * -1);
+}
+
 @utility focus-ring {
   outline: 2px none var(--focus-ring-color, var(--color-focus));
   outline-offset: var(--focus-ring-offset, -2px);

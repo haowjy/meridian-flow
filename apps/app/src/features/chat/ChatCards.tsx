@@ -12,6 +12,7 @@ export type ChatCardHandlers = {
   retryLost: (turnId: string) => void;
   retryBriefStop: (turnId: string) => void;
   handBack: { retry: (requestId: string) => void; dismiss: (requestId: string) => void };
+  branchSwitch: { retry: (requestId: string) => void; dismiss: (requestId: string) => void };
   sendNow: { retry: () => void; dismiss: () => void };
   control: { retry: (controlId: string) => void; stop: (controlId: string) => void };
   addUsage: () => void;
@@ -193,7 +194,9 @@ function CardView({
 function dismissOf(card: ChatCard, handlers: ChatCardHandlers): (() => void) | undefined {
   if (card.copy === "send-now-failed") return handlers.sendNow.dismiss;
   const requestId = card.requestId;
-  return requestId ? () => handlers.handBack.dismiss(requestId) : undefined;
+  if (!requestId) return undefined;
+  if (card.copy === "branch-switch-failed") return () => handlers.branchSwitch.dismiss(requestId);
+  return () => handlers.handBack.dismiss(requestId);
 }
 
 function CardAction({
@@ -274,5 +277,8 @@ function tryAgain(
   }
   if (card.copy === "send-now-failed") return button(label, handlers.sendNow.retry);
   const requestId = card.requestId;
-  return requestId ? button(label, () => handlers.handBack.retry(requestId)) : null;
+  if (!requestId) return null;
+  if (card.copy === "branch-switch-failed")
+    return button(label, () => handlers.branchSwitch.retry(requestId));
+  return button(label, () => handlers.handBack.retry(requestId));
 }

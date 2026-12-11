@@ -146,6 +146,8 @@ export type ComposerProps = {
   fileDropActive?: boolean;
   takeover?: ReactNode;
   askOpen?: boolean;
+  editing?: boolean;
+  onCancelEdit?: () => void;
   onComposerMutate?: () => void;
 };
 export type ComposerHandle = {
@@ -181,6 +183,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     fileDropActive = false,
     takeover,
     askOpen = false,
+    editing = false,
+    onCancelEdit,
     onComposerMutate,
   } = props;
   const onComposerMutateRef = useRef(onComposerMutate);
@@ -440,9 +444,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onDrop: attachFiles,
   });
 
-  const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
+  const showStop = !editing && !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
-  const keyDown = (event: React.KeyboardEvent) => {
+  const keyDownCapture = (event: React.KeyboardEvent) => {
     if (
       event.target instanceof Element &&
       event.target.closest(
@@ -453,6 +457,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (event.key === "Escape" && showStop && !stopInProgress) {
       event.preventDefault();
       onStop?.();
+    }
+  };
+  const keyDownBubble = (event: React.KeyboardEvent) => {
+    if (event.defaultPrevented) return;
+    if (event.key === "Escape" && editing) {
+      event.preventDefault();
+      onCancelEdit?.();
     }
   };
   const failureCard = submitFailure ? (
@@ -509,7 +520,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   : undefined
               }
               className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
-              onKeyDownCapture={keyDown}
+              onKeyDownCapture={keyDownCapture}
+              onKeyDown={keyDownBubble}
             />
           </div>
           {editor ? <AtReferenceMenu editor={editor} /> : null}
@@ -579,7 +591,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 size="sm"
                 onClick={() => void submit()}
                 disabled={!hasContent || submitDisabled || uploadsHeld !== null}
-                label={t`Send message`}
+                label={editing ? t`Send edited message` : t`Send message`}
                 aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
                 className={running ? "relative rounded-full" : "rounded-lg"}
               >

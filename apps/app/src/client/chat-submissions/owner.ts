@@ -98,7 +98,12 @@ const key = (accountId: string, recordId: string) => `${accountId}:${recordId}`;
 function projectRow(accountId: string, entry: NewChatSubmission, actions: ThreadStoreActions): Row {
   const rows = threadModel(accountId, entry.threadId).rows;
   const id = key(accountId, entry.recordId);
-  const turn = actions.ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks);
+  const turn = actions.ensureOptimisticUserTurn(
+    entry.threadId,
+    entry.recordId,
+    entry.blocks,
+    entry.editOfTurnId,
+  );
   let row = rows.get(id);
   if (!row) {
     row = { threadId: entry.threadId, turnId: turn.id, fresh: false };
@@ -689,7 +694,10 @@ export class ChatSubmissionOwner {
     }
   }
 
-  submit = async (envelope: ComposerSubmitEnvelope): Promise<boolean> => {
+  submit = async (
+    envelope: ComposerSubmitEnvelope,
+    options?: { editOfTurnId?: string },
+  ): Promise<boolean> => {
     const { accountId, threadId, projectId, actions, current } = this.options;
     if (!current()) return false;
     const creation = this.entries().find((entry) => entry.creation)?.creation;
@@ -703,6 +711,7 @@ export class ChatSubmissionOwner {
       blocks: [...envelope.blocks],
       references: [...envelope.references],
       activatedSkillSlugs: [...envelope.activatedSkillSlugs],
+      ...(options?.editOfTurnId ? { editOfTurnId: options.editOfTurnId } : {}),
       draft: envelope.draft,
       creation,
     };

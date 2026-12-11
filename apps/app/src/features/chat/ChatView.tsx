@@ -89,6 +89,7 @@ import {
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
 import { optimisticForkPrefix, useInheritedView } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
+import { EditingMessageStrip } from "./EditingMessageStrip";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
 import { SubagentDisclosureProvider } from "./subagent/DisclosureStore";
@@ -98,15 +99,16 @@ import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
 import { useSwitchView } from "./thread-controls/useSwitchView";
 import { useThreadControls } from "./thread-controls/useThreadControls";
+import { useBranchSwitch } from "./useBranchSwitch";
 import { useChatCardAnnouncer } from "./useChatCardAnnouncer";
 import { useChatLinkFollowing } from "./useChatLinkFollowing";
 import { useChatStop } from "./useChatStop";
 import { useChatSubmissions } from "./useChatSubmissions";
 import { useChatThreadSession } from "./useChatThreadSession";
 import { useCommittedEvent } from "./useCommittedEvent";
-import { useEditStopped } from "./useEditStopped";
 import { useHandBack } from "./useHandBack";
 import { useLiveTurnAnnouncements } from "./useLiveTurnAnnouncements";
+import { useMessageEdit } from "./useMessageEdit";
 import { useQueueControls } from "./useQueueControls";
 import { useReplyRetry } from "./useReplyRetry";
 import { useSendNow } from "./useSendNow";
@@ -166,6 +168,7 @@ export function ChatView({
     onDrop: (entries) => composerRef.current?.attachFiles(entries),
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
+  const scrollToTurnRef = useRef<((turnId: string) => void) | null>(null);
   const [tailFollowRevision, requestTailFollow] = useReducer((value: number) => value + 1, 0);
 
   useLayoutEffect(() => {
@@ -309,20 +312,6 @@ export function ChatView({
   });
   useControlTurnAnnouncements(turns);
   const { enqueue: enqueueControl } = controls;
-  const chatCommands = useMemo<readonly ComposerChatCommand[]>(
-    () => [
-      {
-        slug: "compact",
-        name: t`Summarize earlier messages`,
-        description: t`Keep a summary of the conversation so far`,
-        run: (instructions) => {
-          requestTailFollow();
-          enqueueControl(instructions ? { kind: "compact", instructions } : { kind: "compact" });
-        },
-      },
-    ],
-    [enqueueControl],
-  );
 
   const settings = useSettingsNavigation();
   const lineage = useLineage(
@@ -353,13 +342,36 @@ export function ChatView({
     ],
   );
   const handBack = useHandBack({ threadId, accountId, scope: stopScope });
-  const editStopped = useEditStopped({
+  const branchSwitch = useBranchSwitch({ threadId, accountId, scope: stopScope });
+  const messageEdit = useMessageEdit({
     threadId,
     accountId,
     turns,
     scope: stopScope,
     composer: composerRef,
   });
+  const runCompactCommand = useCommittedEvent((instructions: string | null) => {
+    requestTailFollow();
+    const editingCompactionId =
+      messageEdit.target?.kind === "compaction" ? messageEdit.target.turnId : undefined;
+    enqueueControl({
+      kind: "compact",
+      ...(editingCompactionId ? { editOfTurnId: editingCompactionId } : {}),
+      ...(instructions ? { instructions } : {}),
+    });
+    if (editingCompactionId) messageEdit.finishEdit();
+  });
+  const chatCommands = useMemo<readonly ComposerChatCommand[]>(
+    () => [
+      {
+        slug: "compact",
+        name: t`Summarize earlier messages`,
+        description: t`Keep a summary of the conversation so far`,
+        run: runCompactCommand,
+      },
+    ],
+    [runCompactCommand],
+  );
   const subagentStopScope = useMemo(
     () => ({ accountId, scope: stopScope }),
     [accountId, stopScope],
@@ -397,6 +409,7 @@ export function ChatView({
         turns: normalized,
         runState,
         handBack: [...handBack.unresolved, ...(sendNow.failed ? [sendNow.failed] : [])],
+        branchSwitches: branchSwitch.unresolved,
         retries: [...replyRetry.outcomes, ...brief.outcomes],
         briefStops: brief.stopFailures,
         controls: controls.queued,
@@ -411,6 +424,7 @@ export function ChatView({
       unavailable,
       brief.outcomes,
       brief.stopFailures,
+      branchSwitch.unresolved,
       controls.queued,
       submissions.presentation,
       handBack.unresolved,
@@ -437,6 +451,7 @@ export function ChatView({
   const { retry: retryReplyPress } = replyRetry;
   const { retry: retryBrief, stop: stopBrief } = brief;
   const { operation: handBackOperation } = handBack;
+  const { operation: branchSwitchOperation } = branchSwitch;
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
   const retryReplyCard = useCommittedEvent((turnId: string) => {
@@ -468,6 +483,12 @@ export function ChatView({
   const dismissHandBackCard = useCommittedEvent((requestId: string) =>
     handBackOperation.dismiss(requestId),
   );
+  const retryBranchSwitchCard = useCommittedEvent((requestId: string) => {
+    void branchSwitchOperation.retry(requestId);
+  });
+  const dismissBranchSwitchCard = useCommittedEvent((requestId: string) =>
+    branchSwitchOperation.dismiss(requestId),
+  );
   const retrySendNowCard = useCommittedEvent(() => retrySendNow());
   const dismissSendNowCard = useCommittedEvent(() => dismissSendNow());
   const retryControlCard = useCommittedEvent((controlId: string) => retryControl(controlId));
@@ -483,14 +504,17 @@ export function ChatView({
       retryLost: retryLostCard,
       retryBriefStop: retryBriefStopCard,
       handBack: { retry: retryHandBackCard, dismiss: dismissHandBackCard },
+      branchSwitch: { retry: retryBranchSwitchCard, dismiss: dismissBranchSwitchCard },
       sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
       control: { retry: retryControlCard, stop: stopControlCard },
       addUsage: addUsageCard,
     }),
     [
       addUsageCard,
+      dismissBranchSwitchCard,
       dismissHandBackCard,
       dismissSendNowCard,
+      retryBranchSwitchCard,
       retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,
@@ -720,11 +744,32 @@ export function ChatView({
   const handleSubmit = useCommittedEvent(
     async (envelope: Parameters<typeof submissions.submit>[0]) => {
       replyRetry.clearRefused();
-      const recorded = await submissions.submit(envelope);
-      if (recorded) requestTailFollow();
+      const target = messageEdit.target;
+      if (target?.kind === "compaction") {
+        const instructions = envelope.text.trim();
+        requestTailFollow();
+        enqueueControl({
+          kind: "compact",
+          editOfTurnId: target.turnId,
+          ...(instructions ? { instructions } : {}),
+        });
+        messageEdit.finishEdit(envelope.acceptedRevision);
+        return true;
+      }
+      const recorded = await submissions.submit(
+        envelope,
+        target?.kind === "message" ? { editOfTurnId: target.turnId } : undefined,
+      );
+      if (recorded) {
+        if (target?.kind === "message") messageEdit.finishEdit(envelope.acceptedRevision);
+        requestTailFollow();
+      }
       return recorded;
     },
   );
+  const jumpToEditedTurn = useCommittedEvent(() => {
+    if (messageEdit.target) scrollToTurnRef.current?.(messageEdit.target.turnId);
+  });
 
   const handleStop = useCommittedEvent(() => {
     if (run?.kind === "placeholder") brief.stop(run.turn.id);
@@ -778,6 +823,17 @@ export function ChatView({
                     writeMode={controls.writeMode}
                     onWriteModeChange={handleWriteModeChange}
                     composerStrip={composerStrip}
+                    editStrip={
+                      messageEdit.target ? (
+                        <EditingMessageStrip
+                          target={messageEdit.target}
+                          onJumpToTarget={jumpToEditedTurn}
+                          onCancel={messageEdit.cancelEdit}
+                        />
+                      ) : undefined
+                    }
+                    editing={messageEdit.target !== null}
+                    onCancelEdit={messageEdit.cancelEdit}
                     swapBanner={
                       swapCold ? (
                         <AdaptiveSwapBanner
@@ -825,7 +881,12 @@ export function ChatView({
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
                           brief={readOnlyChat ? undefined : brief}
-                          onEditStopped={readOnlyChat ? undefined : editStopped}
+                          editingTurnId={readOnlyChat ? null : (messageEdit.target?.turnId ?? null)}
+                          onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
+                          onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
+                          onSwitchBranch={readOnlyChat ? null : branchSwitch.switchTo}
+                          switchingBranch={branchSwitch.pendingTargetTurnId !== null}
+                          scrollToTurnRef={scrollToTurnRef}
                           isStandIn={isStandIn}
                           busy={running}
                           inherited={inheritedView}

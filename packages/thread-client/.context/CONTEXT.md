@@ -32,7 +32,7 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 Preserve authored whitespace and every chip occurrence; deduplicate submitted
 identities, not rendered occurrences. A document upload's metadata takes
 precedence. Hand-back restores literal Markdown so resending yields the same
-blocks. Failed Send Edit and Edit after Stop use the same prepend operation.
+blocks. Failed Send Edit, hand-back, and message Edit use the same composer document builder.
 Return a link instead of guessing a document chip's owner or authority.
 
 ## Turn reduction

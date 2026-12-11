@@ -1,8 +1,10 @@
 import type { CommandGroup } from "../../core/command";
 import { threadAnswerCommand } from "./answer";
+import { threadBranchCommand } from "./branch";
 import { threadCancelCommand } from "./cancel";
 import { threadContextCommand } from "./context";
 import { threadCreateCommand } from "./create";
+import { threadEditCommand } from "./edit";
 import { threadEventsCommand } from "./events";
 import { threadListCommand } from "./list";
 import { threadQueueHandBackCommand, threadQueueSendNowCommand } from "./queue";
@@ -21,6 +23,8 @@ export const threadGroup: CommandGroup = {
     threadEventsCommand,
     threadCreateCommand,
     threadSendCommand,
+    threadEditCommand,
+    threadBranchCommand,
     threadTailCommand,
     threadStopCommand,
     threadAnswerCommand,

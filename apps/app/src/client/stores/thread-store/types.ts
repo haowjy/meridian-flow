@@ -1,4 +1,10 @@
-import type { Thread, Turn, TurnStatus, UserMessageBlock } from "@meridian/contracts/protocol";
+import type {
+  Thread,
+  ThreadSnapshotResponse,
+  Turn,
+  TurnStatus,
+  UserMessageBlock,
+} from "@meridian/contracts/protocol";
 import type {
   ChatAsks,
   RunStateAction,
@@ -25,7 +31,9 @@ export type ThreadStoreActions = {
     threadId: string,
     recordId: string,
     blocks: readonly UserMessageBlock[],
+    editOfTurnId?: string,
   ): Turn;
+  applyThreadSnapshot(threadId: string, snapshot: ThreadSnapshotResponse): void;
   acknowledgeUserTurn(
     threadId: string,
     optimisticTurnId: string,

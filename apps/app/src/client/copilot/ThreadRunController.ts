@@ -25,6 +25,7 @@ export type SubmissionPayload = {
   blocks: readonly UserMessageBlock[];
   references: readonly SubmittedReference[];
   activatedSkillSlugs: readonly string[];
+  editOfTurnId?: string;
 };
 
 export type SubmissionOutcome = {
@@ -145,6 +146,7 @@ export class ThreadRunController {
             blocks: envelope.blocks,
             references: envelope.references,
             activatedSkillSlugs: envelope.activatedSkillSlugs,
+            ...(envelope.editOfTurnId ? { editOfTurnId: envelope.editOfTurnId } : {}),
           },
           signal,
         }),
