@@ -251,6 +251,7 @@ export function createDrizzleUploadIntakeRepository(
       if (!reservation) throw new Error("Upload reservation unavailable during finalize");
       return reservation;
     },
+    // Matches the upload_intakes_chat_path unique index, which spans all actors on (project_id, owner_thread_id, final_path).
     async chatPathTaken(projectId, chatId, path) {
       const [row] = await currentDrizzleDb(db)
         .select({ id: uploadIntakes.documentId })

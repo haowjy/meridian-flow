@@ -1,9 +1,11 @@
 import { numberedView } from "@meridian/agent-edit";
+import type { ProjectId, UserId } from "@meridian/contracts";
 import { createDb, type Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
   documents,
   projects,
+  spaceMembers,
   threads,
   treeNodes,
   uploadIntakes,
@@ -28,7 +30,9 @@ import {
   incomingObjectKey,
   type ObjectStorePort,
 } from "../../storage/index.js";
+import { createDrizzleProjectContextAvailability } from "../adapters/project-context-availability.js";
 import { createContextUploadContentPort } from "./context-upload-content.js";
+import { createDrizzleChatUploads } from "./drizzle-chat-uploads.js";
 import { createDrizzleUploadIntakeRepository } from "./drizzle-upload-intake.js";
 import { createUploadIntake, type UploadContentPort, type UploadIntake } from "./upload-intake.js";
 import { uploadBytes } from "./upload-test-support.js";
@@ -343,6 +347,74 @@ if (!RUN) {
           .from(uploadIntakes)
           .where(eq(uploadIntakes.documentId, result.value.documentId)),
       ).toMatchObject([{ ownerThreadId: NEW_CHAT, state: "finalized", finalPath: "chapter" }]);
+    });
+
+    it("excludes another editor's pre-send upload once the chat's thread is created", async () => {
+      const db = database.current;
+      await seed(db);
+      const projectId = PROJECT as ProjectId;
+      const editorB = "00000000-0000-4000-8000-000000000b01" as UserId;
+      await db.insert(users).values(conformanceUserValues(editorB, "upload-intake-editor-b"));
+      await db.insert(spaceMembers).values({
+        spaceId: projectId,
+        userId: editorB,
+        role: "edit",
+      });
+      const store = createInMemoryObjectStore();
+      const service = productionIntake(db, store);
+      const bytes = new TextEncoder().encode("# Notes\n");
+      const fromB = await uploadBytes(service, store, {
+        intakeId: intakeUuid(20),
+        actorUserId: editorB,
+        projectId: PROJECT,
+        chatId: NEW_CHAT,
+        filename: "from-b.md",
+        mimeType: "text/markdown",
+        bytes,
+      });
+      if (!fromB.ok) throw new Error(fromB.error.code);
+      const fromA = await uploadBytes(service, store, {
+        intakeId: intakeUuid(21),
+        actorUserId: USER,
+        projectId: PROJECT,
+        chatId: NEW_CHAT,
+        filename: "from-a.md",
+        mimeType: "text/markdown",
+        bytes,
+      });
+      if (!fromA.ok) throw new Error(fromA.error.code);
+
+      const chatUploads = createDrizzleChatUploads(db);
+      const availability = createDrizzleProjectContextAvailability(db);
+
+      expect(
+        (await chatUploads.list(PROJECT, NEW_CHAT, USER)).uploads.map((u) => u.documentId),
+      ).toEqual([fromA.value.documentId]);
+      expect(
+        (await chatUploads.list(PROJECT, NEW_CHAT, editorB)).uploads.map((u) => u.documentId),
+      ).toEqual([fromB.value.documentId]);
+
+      await db.insert(threads).values({
+        id: NEW_CHAT,
+        projectId: PROJECT,
+        rootThreadId: NEW_CHAT,
+        createdByUserId: USER,
+        ref: "c2",
+      });
+
+      expect(
+        (await chatUploads.list(PROJECT, NEW_CHAT, USER)).uploads.map((u) => u.documentId),
+      ).toEqual([fromA.value.documentId]);
+      expect(await chatUploads.byDocumentId(fromB.value.documentId)).toBeNull();
+      const placed = await availability.placed(
+        {
+          projectId,
+          documentIds: [fromA.value.documentId, fromB.value.documentId],
+        },
+        { userId: USER },
+      );
+      expect(placed.documents.has(fromA.value.documentId)).toBe(true);
+      expect(placed.documents.has(fromB.value.documentId)).toBe(false);
     });
 
     describe("start, PUT, finish", () => {
