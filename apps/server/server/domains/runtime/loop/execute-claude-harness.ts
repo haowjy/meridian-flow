@@ -506,7 +506,6 @@ export async function executeClaudeHarness({
         tools: "",
         permissionMode: "dontAsk",
         allowedTools: ["mcp__flow__*"],
-        bare: endpoint.bare,
         appendSystemPrompt,
         model: endpoint.wireModel,
         ...(preparedContext.gatewayParams.reasoning

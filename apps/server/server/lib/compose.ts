@@ -484,7 +484,6 @@ export async function createProductionApp(input: {
           canonicalProvider: "deepseek",
           canonicalModel: "deepseek-chat",
           promptCache: { kind: "automatic", shortTtlSeconds: 3600, longTtlSeconds: 3600 },
-          bare: true,
           env: {
             ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
             ANTHROPIC_API_KEY: apiKey,

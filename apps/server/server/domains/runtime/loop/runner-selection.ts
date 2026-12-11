@@ -12,7 +12,6 @@ export interface ClaudeModelEndpoint {
   canonicalProvider: string;
   canonicalModel: string;
   promptCache?: PromptCacheDescriptor;
-  bare: boolean;
   env: Record<string, string>;
 }
 
