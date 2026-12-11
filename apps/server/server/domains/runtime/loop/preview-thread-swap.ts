@@ -99,6 +99,7 @@ export async function previewThreadSwap(
       : undefined;
   const targetProvider = effectiveEndpoint?.canonicalProvider ?? model?.provider;
   const targetModel = effectiveEndpoint?.canonicalModel ?? model?.id;
+  const targetWire = effectiveEndpoint?.wire ?? model?.wire;
   const localLast = "state" in facts ? null : lastPrefixResponse(facts.history);
   const forkLast =
     "state" in facts || !facts.forkOwner ? null : lastPrefixResponse(facts.forkOwner);
@@ -180,7 +181,8 @@ export async function previewThreadSwap(
     dropsReasoning({
       previousWire: lastSetup?.wire ?? previousModel?.wire,
       previousProvider: response.provider,
-      model,
+      targetWire,
+      targetProvider,
       effort,
       agentChanged,
       modelChanged,
@@ -242,7 +244,8 @@ function sinceLastCompaction(turns: readonly Turn[]) {
 function dropsReasoning(input: {
   previousWire: ModelInfo["wire"] | undefined;
   previousProvider: string;
-  model: ModelInfo | undefined;
+  targetWire: ModelInfo["wire"] | undefined;
+  targetProvider: string | undefined;
   effort: string | null;
   effortChanged: boolean;
   agentChanged: boolean;
@@ -251,8 +254,8 @@ function dropsReasoning(input: {
   switch (input.previousWire) {
     case "anthropic":
       return (
-        input.model?.wire !== "anthropic" ||
-        input.model.provider !== input.previousProvider ||
+        input.targetWire !== "anthropic" ||
+        input.targetProvider !== input.previousProvider ||
         (input.effortChanged && input.effort === "none") ||
         input.agentChanged
       );

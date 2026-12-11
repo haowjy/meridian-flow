@@ -15,6 +15,7 @@ import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-ski
 import { rebakeThread } from "./begin-prompt-epoch.js";
 import { localBlockFromEvent } from "./block-helpers.js";
 import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
+import { executeClaudeHarness } from "./execute-claude-harness.js";
 import { executeLoop } from "./execute-loop.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
 import { planMessageTurns } from "./inbox-context.js";
@@ -476,24 +477,60 @@ async function runDrainTurn(
       if (setup.preparationError) throw new RequestPreparationError(setup.preparationError);
       if (!preflight && reservedTurn.role !== "system")
         throw new Error("Request context is unavailable after preparation failed");
-      return executeLoop({
-        deps,
-        input,
-        thread: preflight?.assembled.thread ?? setup.thread,
-        reservedTurn,
-        initialTurns: [
-          ...inheritedTurns,
-          ...localTurns,
-          ...(skillBody ? [skillBody.turn] : []),
-          ...messageTurns,
-          ...setup.controlTurns,
-        ],
-        inheritedBlocks,
-        initialContext: preflight?.assembled,
-        initialCompaction: preflight?.compaction ?? { kind: "generate" },
-        initialExecutionAdmitted: setup.executionAdmitted,
-        carriedReservedFor: setup.carriedReservedFor,
-      });
+      let nextTurn = reservedTurn;
+      let nextThread = preflight?.assembled.thread ?? setup.thread;
+      let nextContext = preflight?.assembled;
+      let nextTurns = [
+        ...inheritedTurns,
+        ...localTurns,
+        ...(skillBody ? [skillBody.turn] : []),
+        ...messageTurns,
+        ...setup.controlTurns,
+      ];
+      let nextInboxAckIds: string[] | undefined;
+      let nextCompaction = preflight?.compaction ?? { kind: "generate" as const };
+      let nextExecutionAdmitted = setup.executionAdmitted;
+      let nextCarriedReservedFor = setup.carriedReservedFor;
+
+      for (;;) {
+        if (nextTurn.role === "assistant" && nextTurn.runnerKind === "claude") {
+          if (!nextContext) {
+            throw new Error("Request context is unavailable for Claude harness turn");
+          }
+          return executeClaudeHarness({
+            deps,
+            input,
+            thread: nextThread,
+            currentTurn: nextTurn,
+            allTurns: nextTurns.some((turn) => turn.id === nextTurn.id)
+              ? nextTurns
+              : [...nextTurns, nextTurn],
+            preparedContext: nextContext,
+            inboxAckIds: nextInboxAckIds,
+          });
+        }
+        const result = await executeLoop({
+          deps,
+          input,
+          thread: nextThread,
+          reservedTurn: nextTurn,
+          initialTurns: nextTurns,
+          inheritedBlocks,
+          initialContext: nextContext,
+          initialCompaction: nextCompaction,
+          initialExecutionAdmitted: nextExecutionAdmitted,
+          carriedReservedFor: nextCarriedReservedFor,
+        });
+        if (result.kind === "completed") return result.turn;
+        nextTurn = result.turn;
+        nextThread = result.thread;
+        nextContext = result.context;
+        nextTurns = result.turns;
+        nextInboxAckIds = result.inboxAckIds;
+        nextCompaction = { kind: "generate" };
+        nextExecutionAdmitted = true;
+        nextCarriedReservedFor = [];
+      }
     },
   };
 }

@@ -26,6 +26,7 @@ import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
 import type { CompactionPolicy } from "./compaction/index.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
+import type { ClaudeHarnessDeps } from "./execute-claude-harness.js";
 import type { RunClaim, TurnCreditAdmission } from "./ports.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { ReferenceReader } from "./reference-context.js";
@@ -105,6 +106,7 @@ export interface OrchestratorDeps {
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
   documentEvidence: DocumentEvidence;
   runnerSelection?: RunnerSelectionPolicy;
+  claudeHarness?: ClaudeHarnessDeps;
 }
 
 export function createOrchestrator(deps: OrchestratorDeps) {

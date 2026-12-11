@@ -60,6 +60,7 @@ import {
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import { resolveTurnRunner } from "./runner-selection.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
 import { LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
@@ -102,6 +103,18 @@ function buildGenerateRequestFromAssembled(input: {
   };
 }
 
+export type ExecuteLoopResult =
+  | { kind: "completed"; turn: Turn }
+  | {
+      kind: "handoff";
+      turn: Turn;
+      thread: Thread;
+      context: AssembledNextTurnContext;
+      turns: Turn[];
+      blocks: Block[];
+      inboxAckIds: string[];
+    };
+
 export async function executeLoop({
   deps,
   input,
@@ -124,7 +137,7 @@ export async function executeLoop({
   initialCompaction: CompactionDecision;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
-}): Promise<Turn> {
+}): Promise<ExecuteLoopResult> {
   const { repos, eventWriter } = deps;
   const eventSink = deps.eventSink;
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
@@ -182,6 +195,7 @@ export async function executeLoop({
   };
   let executionSelector: TurnId | null = initialExecutionAdmitted ? reservedTurn.id : null;
   let terminalControl = false;
+  let runnerHandoff: Extract<ExecuteLoopResult, { kind: "handoff" }> | undefined;
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
@@ -271,6 +285,16 @@ export async function executeLoop({
           ...(overflow ? { compactionOverflow: true } : {}),
           outstanding: selection.outstanding,
         });
+        const turnRole = prepared.compaction.kind === "compact" ? "compaction" : "assistant";
+        const runnerKind = await resolveTurnRunner({
+          threadKind: thread.kind,
+          turnRole,
+          modelId: prepared.assembled.resolvedModel?.id,
+          defaultRunnerForModel: deps.runnerSelection?.defaultRunnerForModel ?? (() => undefined),
+          sandboxHostConfigured: deps.runnerSelection?.sandboxHostConfigured ?? false,
+          isPaidUser: () => deps.billingUsage.isPaidUser(thread.userId),
+          devForceRunner: deps.runnerSelection?.devForceRunner,
+        });
         return {
           events: prepared.events,
           turns: prepared.turns,
@@ -278,6 +302,7 @@ export async function executeLoop({
           requiresSplit: prepared.events.length > 0,
           compaction: prepared.compaction,
           context: prepared.assembled,
+          runnerKind,
         };
       },
     };
@@ -348,6 +373,23 @@ export async function executeLoop({
     if (result.context) {
       preparedContext = result.context;
       thread = preparedContext.thread;
+    }
+    if (
+      !result.compaction &&
+      currentTurn.role === "assistant" &&
+      (currentTurn.runnerKind ?? LOOP_RUNNER) !== LOOP_RUNNER &&
+      preparedContext
+    ) {
+      runnerHandoff = {
+        kind: "handoff",
+        turn: currentTurn,
+        thread,
+        context: preparedContext,
+        turns: allTurns,
+        blocks: allBlocks,
+        inboxAckIds: result.drain.ackIds,
+      };
+      return result.drain;
     }
     if (result.compaction) return compact(result.compaction);
     return result.drain;
@@ -509,7 +551,7 @@ export async function executeLoop({
       }
 
       queuedDrain = undefined;
-      if (terminalControl) return stop;
+      if (terminalControl || runnerHandoff) return stop;
       if (yieldRequested) {
         await yieldExit();
         return stop;
@@ -963,7 +1005,7 @@ export async function executeLoop({
   async function drive(): Promise<Turn> {
     for (;;) {
       try {
-        if (terminalControl) return currentTurn;
+        if (terminalControl || runnerHandoff) return currentTurn;
         await runAgentLoop(loop);
       } catch (err) {
         if (err instanceof LostRunError) {
@@ -1033,9 +1075,10 @@ export async function executeLoop({
   }
 
   const finished = await drive();
+  if (runnerHandoff) return runnerHandoff;
   const ended = runEnded(finished, yielded);
   if (ended) await events.emit(ended);
-  return finished;
+  return { kind: "completed", turn: finished };
 }
 
 function runEnded(turn: Turn, yielded: boolean): RuntimeEvent | null {
