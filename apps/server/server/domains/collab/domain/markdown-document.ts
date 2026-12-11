@@ -13,19 +13,25 @@ import {
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import {
   COMMENT_STYLE_PREFIX,
+  type DocKey,
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
   RoomDocs,
   type ShapeBlock,
+  seedDocument,
   type WriteOptions,
 } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
-import { shapeSchemaOf, writeCodeBlock } from "@meridian/loro-prosemirror";
+import {
+  blocksOf as shapeBlocksOf,
+  shapeSchemaOf,
+  writeCodeBlock,
+} from "@meridian/loro-prosemirror";
 import type { DocumentLinkScope, MarkupCodec, PMNode } from "@meridian/markup";
 import { type PassageQuote, passageQuote } from "@meridian/markup/comments";
 import { firstBodyParagraphLink } from "@meridian/markup/links";
-import { isEmptyDocument } from "@meridian/prosemirror-schema";
+import { isEmptyDocument, withBlockIds } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type {
@@ -340,22 +346,27 @@ export function createMarkdownDocumentEngine<Tx>(
       if (content.schemaType === "code") {
         writeCodeBlock(docs, content.markdown, content.blocks[0]?.attrs.language ?? null, write);
       } else if (content.blocks.length > 0) {
-        const handle = new LoroDocument(docs, deps.schema, write);
-        if (content.blocks.length <= SEED_BLOCK_BATCH) {
-          handle.insertBlocks(null, { blocks: [...content.blocks] });
-        } else {
-          // Yield between batches so seeding a large note never stalls the event loop past HTTP keep-alive timeouts.
-          let tail = null;
-          for (let start = 0; start < content.blocks.length; start += SEED_BLOCK_BATCH) {
-            const inserted = handle.insertBlocks(tail, {
-              blocks: content.blocks.slice(start, start + SEED_BLOCK_BATCH),
-            });
-            tail = inserted.at(-1) ?? tail;
-            await yieldTick();
-          }
-        }
+        const blocks = shapeBlocksOf(
+          deps.schema.topNodeType.create(
+            null,
+            content.blocks.map((block) => withBlockIds(block)),
+          ),
+        );
+        // Yield between batches so seeding a large note never stalls the event loop past HTTP keep-alive timeouts.
+        await seedDocument(docs, blocks, {
+          ...write,
+          batchSize: SEED_BLOCK_BATCH,
+          yieldBatch: blocks.length > SEED_BLOCK_BATCH ? yieldTick : undefined,
+        });
       }
-      return encodeEnvelope(docs.snapshots());
+      if (content.blocks.length <= SEED_BLOCK_BATCH) return encodeEnvelope(docs.snapshots());
+      const snapshots = new Map<DocKey, Uint8Array>();
+      let exported = 0;
+      for (const [key, doc] of docs.owned()) {
+        snapshots.set(key, doc.export({ mode: "snapshot" }));
+        if (++exported % SEED_BLOCK_BATCH === 0) await yieldTick();
+      }
+      return encodeEnvelope(snapshots);
     } finally {
       docs.free();
     }

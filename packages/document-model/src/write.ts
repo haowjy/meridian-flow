@@ -1,8 +1,8 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import { encodeEnvelope } from "./envelope.js";
-import { inMap, inText } from "./handles.js";
-import { orderKeys, type Random } from "./order-key.js";
+import { inMap, inText, scoped } from "./handles.js";
+import { insertKeysBetween, orderKeys, type Random } from "./order-key.js";
 import {
   emptyParagraphOf,
   isLowSurrogate,
@@ -297,6 +297,68 @@ function indexOf(previous: readonly ShapeBlock[]) {
 
 const sameIds = (a: readonly BlockId[], b: readonly BlockId[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
+
+export interface SeedDocumentOptions extends WriteOptions {
+  /** Top-level blocks written per batch before calling `yieldBatch`. Defaults to 1000. */
+  batchSize?: number;
+  /** Optional yield between batches when seeding a large document on a shared event loop. */
+  yieldBatch?: () => Promise<void>;
+}
+
+/**
+ * Populates a brand-new, empty, non-draft `RoomDocs` in linear time without building a
+ * `StructureView` or re-validating existing blocks. Yields between batches when `yieldBatch` is
+ * provided so large seeds do not stall the event loop.
+ */
+export async function seedDocument(
+  docs: RoomDocs,
+  blocks: readonly ShapeBlock[],
+  options: SeedDocumentOptions = {},
+): Promise<void> {
+  if (docs.draft) throw new Error("seedDocument requires a non-draft RoomDocs");
+  if (blocks.length === 0) return;
+  const { shape } = docs;
+  const random = options.random ?? Math.random;
+  const batchSize = options.batchSize ?? 1000;
+  const keys = insertKeysBetween(null, null, blocks.length, docs.peer, random);
+
+  for (let start = 0; start < blocks.length; start += batchSize) {
+    const end = Math.min(start + batchSize, blocks.length);
+    scoped(docs.structure.getMap("order"), (orderMap) =>
+      scoped(docs.structure.getMap("parent"), (parentMap) =>
+        scoped(docs.structure.getMap("node"), (nodeMap) =>
+          scoped(docs.structure.getMap("attrs"), (attrsMap) => {
+            function writeBlock(block: ShapeBlock, parent: BlockId | null, key: string) {
+              orderMap.set(block.id, key);
+              parentMap.set(block.id, parent);
+              nodeMap.set(block.id, block.node);
+              for (const [name, value] of Object.entries(storedAttrs(block.attrs)))
+                attrsMap.set(`${block.id}/${name}`, value as never);
+              if (block.kind === "container") {
+                const childKeys = insertKeysBetween(
+                  null,
+                  null,
+                  block.children.length,
+                  docs.peer,
+                  random,
+                );
+                for (let j = 0; j < block.children.length; j++)
+                  writeBlock(block.children[j], block.id, childKeys[j]);
+                return;
+              }
+              const rule = shape.node(block.node);
+              if (!rule) throw new Error(`unknown node ${block.node}`);
+              writeText(docs, block.id, block.inline, { rule, shape }, options);
+            }
+            for (let i = start; i < end; i++) writeBlock(blocks[i], null, keys[i]);
+          }),
+        ),
+      ),
+    );
+    if (end < blocks.length && options.yieldBatch) await options.yieldBatch();
+  }
+  docs.commit(docs.structure, options);
+}
 
 export function commitStructure(
   docs: RoomDocs,

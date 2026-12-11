@@ -31,8 +31,9 @@ counting them as excluded links; use the stored href when the inventory
 doesn't know the target. Leave leading front matter out of published prose.
 Space archives still preserve these writing files, links and metadata.
 Copy assets into snapshot-owned keys so releasing a live object cannot break
-publication; for images the browser cannot draw natively (e.g. HEIC, TIFF)
-that have a stored preview, copy the preview so readers can render them.
+publication; for browser-rendered outputs, copy the stored preview of images
+the browser cannot draw natively (e.g. HEIC, TIFF) so readers can render them,
+while downloadable bundles (`video-export`) copy the original bytes.
 
 ## Reader and interactive clients
 

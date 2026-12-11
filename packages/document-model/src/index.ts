@@ -132,6 +132,8 @@ export {
 export {
   type DocChange,
   encodeChanges,
+  type SeedDocumentOptions,
+  seedDocument,
   spliceInline,
   type WriteOptions,
   writeDocument,

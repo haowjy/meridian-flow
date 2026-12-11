@@ -58,11 +58,7 @@ type RecordState = {
   attempt?: UploadAttempt;
   retiredUntil?: number;
   picked: PickedReceived[];
-  stalledRetry?: ReturnType<typeof setTimeout>;
-  stalledAttempts: number;
 };
-
-const STALLED_RETRY_MS = [3_000, 6_000, 12_000, 24_000, 30_000] as const;
 
 export class ImportCoordinator {
   private records = new Map<string, RecordState>();
@@ -111,35 +107,7 @@ export class ImportCoordinator {
   }
   private local(record: RecordState, patch: Partial<LocalUpload>) {
     record.view = { ...record.view, local: { ...record.view.local, ...patch } };
-    if (record.view.local.phase === "stalled" && !record.view.local.stopAsked)
-      this.scheduleStalledRetry(record);
-    else if (record.view.local.phase !== "stalled" || record.view.local.stopAsked)
-      this.clearStalledRetry(record);
     this.publish();
-  }
-  private clearStalledRetry(record: RecordState) {
-    if (record.stalledRetry !== undefined) {
-      clearTimeout(record.stalledRetry);
-      record.stalledRetry = undefined;
-    }
-  }
-  private scheduleStalledRetry(record: RecordState) {
-    if (record.stalledRetry !== undefined || this.lifetime.signal.aborted || !this.current(record))
-      return;
-    const delay = STALLED_RETRY_MS[Math.min(record.stalledAttempts, STALLED_RETRY_MS.length - 1)];
-    record.stalledRetry = setTimeout(() => {
-      record.stalledRetry = undefined;
-      if (
-        !this.current(record) ||
-        record.view.local.phase !== "stalled" ||
-        record.view.local.busy ||
-        record.view.local.stopAsked
-      )
-        return;
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      record.stalledAttempts += 1;
-      void this.retry(record.view.importId);
-    }, delay);
   }
   private resumeStalled() {
     for (const record of this.records.values()) {
@@ -149,8 +117,6 @@ export class ImportCoordinator {
         record.view.local.stopAsked
       )
         continue;
-      this.clearStalledRetry(record);
-      record.stalledAttempts = 0;
       void this.retry(record.view.importId);
     }
   }
@@ -176,7 +142,6 @@ export class ImportCoordinator {
     }
   }
   private retire(record: RecordState) {
-    this.clearStalledRetry(record);
     record.controller.abort();
     record.attempt?.end();
   }
@@ -194,10 +159,8 @@ export class ImportCoordinator {
     const memory = this.rootMemory.get(summary.importId);
     if (summary.root?.created && memory?.drawn && memory.deadline === undefined)
       this.rootMemory.set(summary.importId, { ...memory, deadline: Date.now() + 30000 });
-    if (summary.counts.received > record.view.summary.counts.received) record.stalledAttempts = 0;
     const doneUpload = summary.state !== "uploading";
     if (doneUpload) {
-      this.clearStalledRetry(record);
       record.held.clear();
       record.picked = [];
       record.attempt?.end();
@@ -229,7 +192,6 @@ export class ImportCoordinator {
       revision: 0,
       creation: "created",
       picked: [],
-      stalledAttempts: 0,
     };
   }
   start() {
@@ -455,22 +417,28 @@ export class ImportCoordinator {
         )
           record.creation = "local";
         if (record.creation === "local") this.refuse(record, error);
-        else
+        else {
+          const offline = isOfflineUploadError(error);
+          if (offline) this.disconnected = true;
           this.local(record, {
             phase: "stalled",
-            error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
+            error: offline ? undefined : refusalSentence(error),
           });
+        }
       }
       return;
     }
     try {
       await this.sendAwaiting(record, attempt);
     } catch (error) {
-      if (this.live(record, attempt))
+      if (this.live(record, attempt)) {
+        const offline = isOfflineUploadError(error);
+        if (offline) this.disconnected = true;
         this.local(record, {
           phase: "stalled",
-          error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
+          error: offline ? undefined : refusalSentence(error),
         });
+      }
     }
   }
   private async fresh(record: RecordState): Promise<ImportDetail | null> {
@@ -506,6 +474,7 @@ export class ImportCoordinator {
       if (this.current(record)) {
         const uploading = record.view.summary.state === "uploading" && record.held.size > 0;
         const offline = isOfflineUploadError(error);
+        if (offline) this.disconnected = true;
         this.local(record, {
           error: uploading && offline ? undefined : refusalSentence(error),
           ...(uploading
@@ -630,13 +599,17 @@ export class ImportCoordinator {
           if (outcome.kind === "answered" && outcome.entry.state !== "awaiting") {
             record.held.delete(outcome.entry.entryId);
             failed.delete(outcome.entry.entryId);
-          } else if (outcome.kind === "failed" && !isOfflineUploadError(outcome.cause)) {
-            const held = record.held.get(outcome.entryId);
-            failed.set(outcome.entryId, {
-              entryId: outcome.entryId,
-              path: held?.path || held?.file.name || "",
-              message: uploadFailureMessage(outcome.cause),
-            });
+          } else if (outcome.kind === "failed") {
+            if (isOfflineUploadError(outcome.cause)) {
+              this.disconnected = true;
+            } else {
+              const held = record.held.get(outcome.entryId);
+              failed.set(outcome.entryId, {
+                entryId: outcome.entryId,
+                path: held?.path || held?.file.name || "",
+                message: uploadFailureMessage(outcome.cause),
+              });
+            }
           }
         }
       },
@@ -747,7 +720,6 @@ export class ImportCoordinator {
   async retry(id: string) {
     const record = this.records.get(id);
     if (!record) return;
-    this.clearStalledRetry(record);
     await this.command(record, async () => {
       if (record.creation === "created" && record.view.summary.state === "failed")
         this.install(

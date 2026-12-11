@@ -34,7 +34,7 @@ stateDiagram-v2
   uploading --> stalled: a send failed
   uploading --> missing: some awaited files are not in this selection
   uploading --> wrong_root: the folder picked is not the one imported
-  stalled --> uploading: resume (automatic on reconnect/backoff, or Retry)
+  stalled --> uploading: resume (automatic on reconnect, or Retry)
   missing --> uploading: the files are supplied
   uploading --> [*]: the server leaves uploading
   state "wrong-root" as wrong_root

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { makeAddress } from "@meridian/contracts";
+import type { OutputKind } from "@meridian/contracts/outputs";
 import { classifyFiletype } from "@meridian/contracts/protocol";
 import type { UserId } from "@meridian/contracts/runtime";
 import {
@@ -40,6 +41,19 @@ export type SnapshotDependencies = OutputSource & {
 type Target = typeof outputTargets.$inferSelect;
 type Item = typeof spaceSnapshotItems.$inferInsert;
 
+function publishesBrowserAsset(kind: OutputKind): boolean {
+  switch (kind) {
+    case "review":
+    case "serial":
+    case "blog":
+    case "web-game":
+    case "roleplay":
+      return true;
+    case "video-export":
+      return false;
+  }
+}
+
 export async function publishSnapshot(deps: SnapshotDependencies, output: Target, actor: UserId) {
   const captured = await runInRootDrizzleReadSnapshot(deps.db, async () => {
     await requireSpaceRole(deps, output.spaceId, actor, "edit");
@@ -58,7 +72,10 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
       if (storageUrl) {
         const from = objectStoreKeyFromStorageUrl(storageUrl);
         if (!from) throw new Error("Invalid storage URL for snapshot asset");
-        const sourceKey = drawObjectKey({ key: from, mimeType, hasPreview }) ?? from;
+        const sourceKey =
+          (publishesBrowserAsset(output.kind)
+            ? drawObjectKey({ key: from, mimeType, hasPreview })
+            : null) ?? from;
         const storageKey = `outputs/${id}/${item.itemKey}`;
         keys.push(storageKey);
         let copy = await deps.objects.copy(sourceKey, storageKey);
