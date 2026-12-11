@@ -558,10 +558,11 @@ describe("frozen prompt provider requests", () => {
     await rig.run();
     expect(rig.requests).toHaveLength(4);
     const rendered = rig.requests.map((request) => JSON.stringify(request.messages));
+    expect(rendered[0]).toContain("Current Work: none");
     expect(rendered[1]).toContain("Request-only reminder.");
     expect(rendered[1]).toContain("Use distinctive dialogue.");
     expect(rendered[2]).toContain(`Subagent ${child.ref} finished`);
-    expect(rendered[2]).toContain("Your workspace changed: run standing for current details.");
+    expect(rendered[2]).toContain(`Current Work: ${work.handle} \\"Revision\\"`);
     expect(rendered[2]).not.toContain("Private report body");
     expect(new Set(rig.requests.map((request) => systemHash(request.messages))).size).toBe(1);
   });
@@ -601,7 +602,7 @@ describe("frozen prompt provider requests", () => {
             message.content.some(
               (part) =>
                 part.type === "text" &&
-                part.text.includes("Your workspace changed: run standing for current details."),
+                part.text.includes(`Current Work: ${work.handle} "Later Work"`),
             ),
         ),
       ).toBe(true);

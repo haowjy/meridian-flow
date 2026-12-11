@@ -300,13 +300,18 @@ export function createRuntimeDelivery(
     const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
     if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
     let binding: ThreadWorkBinding | undefined;
+    let textContent: string | undefined;
     try {
-      const current = await deps.workContext.readBinding(threadId, { aiWriteMode: mode });
+      const rendered = await deps.workContext.renderStanding({
+        threadId,
+        aiWriteMode: mode,
+      });
+      textContent = rendered.text;
       binding = {
-        workId: current.execution.scope.workId,
-        draftId: current.execution.draftId,
-        ...(current.workspaceFingerprint
-          ? { workspaceFingerprint: current.workspaceFingerprint }
+        workId: rendered.current.execution.scope.workId,
+        draftId: rendered.current.execution.draftId,
+        ...(rendered.current.workspaceFingerprint
+          ? { workspaceFingerprint: rendered.current.workspaceFingerprint }
           : {}),
       };
     } catch {
@@ -319,6 +324,7 @@ export function createRuntimeDelivery(
       mode,
       controlMessageId: control.id,
       binding,
+      textContent,
     });
     await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => {
       await deps.repos.threads.setAiWriteMode(threadId, mode);

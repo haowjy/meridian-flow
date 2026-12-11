@@ -736,7 +736,12 @@ describe("drain-only start", () => {
       enqueuedAt.toISOString(),
     );
     expect(turns.find((turn) => turn.id === second.id)?.prevTurnId).toBe(first.id);
-    expect(turns.find((turn) => turn.role === "assistant")?.prevTurnId).toBe(second.id);
+    const workspaceTurn = turns.find(
+      (turn) => turn.role === "system" && turn.prevTurnId === second.id,
+    );
+    expect(turns.find((turn) => turn.role === "assistant")?.prevTurnId).toBe(
+      workspaceTurn?.id ?? second.id,
+    );
     expect(await inbox.selectPending(thread.id)).toEqual([]);
   });
 });

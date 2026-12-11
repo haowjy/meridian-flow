@@ -37,7 +37,6 @@ import {
   prepareNextTurnContext,
   renderPreparedTurnContext,
 } from "./turn-context-assembly.js";
-import { WORKSPACE_CHANGED_NOTICE } from "./work-context.js";
 
 export type PrepareRequestInput = {
   inRunContinuation?: boolean;
@@ -259,6 +258,17 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
 
   const workspaceUpdate = assembled.pendingWorkspaceUpdate;
   if (workspaceUpdate && compaction.kind === "generate") {
+    const connectionsCatalogue =
+      input.deps.connections &&
+      (assembled.held.connectionGrant.call || assembled.held.connectionGrant.describe) &&
+      assembled.held.connections.length > 0
+        ? await input.deps.connections.catalogue(assembled.held.connections)
+        : null;
+    const { text } = await input.deps.workContext.renderStanding({
+      threadId: input.threadId,
+      workBinding: workspaceUpdate.binding,
+      connectionsCatalogue,
+    });
     const prev = assembled.preparationUpdates.turns.at(-1) ?? input.turns.at(-1) ?? null;
     const turn = {
       ...createLocalTurn({
@@ -276,7 +286,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       id: turn.id,
       turnId: turn.id,
       blockType: "text",
-      textContent: WORKSPACE_CHANGED_NOTICE,
+      textContent: text,
       sequence: 0,
       status: "complete",
     });

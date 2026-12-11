@@ -302,6 +302,7 @@ export async function prepareNextTurnContext(
       pendingBake = { kind: "swap", content: bakeContent };
       staticSystemPrompt = bakeContent.staticSystemPrompt;
       bakedWorkBinding = bakeContent.workBinding;
+      liveWorkBinding = bakeContent.workBinding ?? undefined;
       held = bakedToolSurface(bakeContent);
     } else {
       staticSystemPrompt = bake.staticSystemPrompt;
@@ -340,12 +341,14 @@ export async function prepareNextTurnContext(
         throw new Error("Thread prompt freeze returned an unfrozen thread");
       staticSystemPrompt = result.bake.staticSystemPrompt;
       bakedWorkBinding = result.bake.workBinding;
+      liveWorkBinding = result.bake.workBinding ?? undefined;
       held = bakedToolSurface(result.bake);
       tools = declaredTools(result.bake);
     } else {
       pendingBake = { kind: "initial", content: bakeContent };
       staticSystemPrompt = bakeContent.staticSystemPrompt;
       bakedWorkBinding = bakeContent.workBinding;
+      liveWorkBinding = bakeContent.workBinding ?? undefined;
       held = bakedToolSurface(bakeContent);
     }
   }
@@ -407,10 +410,12 @@ export async function prepareNextTurnContext(
   };
   const localTurns = input.turns.filter((turn) => turn.threadId === thread.id);
   const refreshedWorkBinding = latestShownWorkBinding(localTurns, modelHistory.blocks);
-  const lastSeenBinding = refreshedWorkBinding ?? bakedWorkBinding;
+  const effectiveLiveWorkBinding =
+    liveWorkBinding ?? (!refreshedWorkBinding ? (bakedWorkBinding ?? undefined) : undefined);
   const pendingWorkspaceUpdate =
-    liveWorkBinding && workspaceChanged(lastSeenBinding, liveWorkBinding)
-      ? { binding: liveWorkBinding }
+    effectiveLiveWorkBinding &&
+    (!refreshedWorkBinding || workspaceChanged(refreshedWorkBinding, effectiveLiveWorkBinding))
+      ? { binding: effectiveLiveWorkBinding }
       : undefined;
   const cacheKeyOwner = await findCutoffOwnerThreadId(
     thread,
@@ -482,14 +487,17 @@ function workBindingForRequest(
 
 function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]) {
   const shownTurnIds = new Set(blocks.map((block) => block.turnId));
-  const bakePosition = turns.reduce(
+  const compactionPosition = turns.reduce(
     (latest, turn) =>
-      turn.promptBakeId && turn.status === "complete" ? Math.max(latest, turn.position) : latest,
+      turn.role === "compaction" && turn.status === "complete"
+        ? Math.max(latest, turn.position)
+        : latest,
     -1,
   );
   let latest: { position: number; binding: ThreadWorkBinding } | undefined;
   for (const turn of turns) {
-    if (turn.position <= (latest?.position ?? bakePosition) || !shownTurnIds.has(turn.id)) continue;
+    if (turn.position <= (latest?.position ?? compactionPosition) || !shownTurnIds.has(turn.id))
+      continue;
     const workUpdate = WorkUpdateMetadataCodec.safeParse(turn.metadata);
     if (workUpdate.success) {
       latest = { position: turn.position, binding: workUpdate.data.binding };

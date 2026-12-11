@@ -32,7 +32,7 @@ import type { SandboxHost, SandboxLease } from "../sandbox/sandbox-host.js";
 import { formatInvokedSkills } from "./activated-skills.js";
 import { resolveThreadPreloadedSkills } from "./available-skills.js";
 import { formatFlowToolReceipt, toCanonicalTurns } from "./canonical-history.js";
-import { STANDING_SYSTEM_INSTRUCTION } from "./composed-system-prompt.js";
+import { WORKSPACE_SYSTEM_INSTRUCTION } from "./composed-system-prompt.js";
 import { LostRunError } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
@@ -172,7 +172,7 @@ export async function executeClaudeHarness({
     preparedContext.agentContext.agentBody,
     preparedContext.agentContext.appendPrompt,
     preparedContext.agentContext.permissionGuidance,
-    STANDING_SYSTEM_INSTRUCTION,
+    WORKSPACE_SYSTEM_INSTRUCTION,
     preloadedSkills.length > 0 ? formatInvokedSkills(preloadedSkills) : undefined,
     FLOW_SPACE_TOOLS_NOTE,
   ]

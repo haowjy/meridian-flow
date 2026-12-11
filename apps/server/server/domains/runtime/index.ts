@@ -132,7 +132,6 @@ export {
   type RenderedWorkContext,
   type RenderStandingInput,
   renderStandingText,
-  WORKSPACE_CHANGED_NOTICE,
   type WorkContextReader,
 } from "./loop/work-context.js";
 export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";

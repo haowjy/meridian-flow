@@ -391,10 +391,17 @@ else
         await backgroundTasks.drain();
 
         const turns = await fixture.repos.turns.listByThread(fixture.destination.id);
-        const answer = turns.find(
-          (turn) => turn.role === "assistant" && turn.prevTurnId === queued.id,
+        const workspaceTurn = turns.find(
+          (turn) => turn.role === "system" && turn.prevTurnId === queued.id,
         );
-        expect(answer).toMatchObject({ status: "complete", prevTurnId: queued.id });
+        const answer = turns.find(
+          (turn) =>
+            turn.role === "assistant" && turn.prevTurnId === (workspaceTurn?.id ?? queued.id),
+        );
+        expect(answer).toMatchObject({
+          status: "complete",
+          prevTurnId: workspaceTurn?.id ?? queued.id,
+        });
         expect(answer?.position).toBeGreaterThan(
           (await fixture.repos.turns.findById(fixture.seed.id))?.position ?? 0,
         );

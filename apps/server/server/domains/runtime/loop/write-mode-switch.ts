@@ -5,7 +5,6 @@ import type { WorkRepository } from "../../projects/index.js";
 import { writeModeSwitchMetadata } from "../../threads/index.js";
 import { contentForBlockInput } from "./block-helpers.js";
 import { createLocalTurn } from "./local-turn.js";
-import { WORKSPACE_CHANGED_NOTICE } from "./work-context.js";
 
 export interface WriteModeSwitchPort {
   setWorkDefault(workId: WorkId, mode: AiWriteMode, projectId: string): Promise<void>;
@@ -27,6 +26,7 @@ export function writeModeSwitchTurn(input: {
   mode: AiWriteMode;
   controlMessageId: string;
   binding?: ThreadWorkBinding;
+  textContent?: string;
 }): { turn: Turn; block: BlockUpsertedRow } {
   const turn = {
     ...createLocalTurn({
@@ -49,7 +49,8 @@ export function writeModeSwitchTurn(input: {
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: WORKSPACE_CHANGED_NOTICE,
+    textContent:
+      input.textContent ?? `Write mode: ${input.mode === "direct" ? "auto-apply" : "draft"}`,
     sequence: 0,
     status: "complete",
   });
