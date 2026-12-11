@@ -14,7 +14,6 @@ import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { WorkProjectionMutation } from "../../../projects/index.js";
 import { toDate } from "../../domain/contract-serialization.js";
 import { turnCountsAsActivity } from "../../domain/turn-activity-policy.js";
-import { TurnStartConflictError } from "../../domain/turn-start-transition.js";
 import type {
   CreateTurnInput,
   TurnRepository,
@@ -154,22 +153,6 @@ export function createDrizzleTurnRepository(
             .from(schema.turns)
             .where(eq(schema.turns.id, input.id));
           if (existingById) return mapTurn(existingById);
-        }
-
-        if (!input.prevTurnId) {
-          const [existingRoot] = await activeDb
-            .select({ id: schema.turns.id })
-            .from(schema.turns)
-            .where(
-              and(
-                eq(schema.turns.threadId, input.threadId),
-                sql`${schema.turns.parentTurnId} IS NULL`,
-              ),
-            )
-            .limit(1);
-          if (existingRoot) {
-            throw new TurnStartConflictError(input.threadId, "already_exists");
-          }
         }
 
         const [threadContext] = await activeDb

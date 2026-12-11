@@ -237,6 +237,7 @@ export const threadHandBacks = pgTable("thread_hand_backs", {
   answered: uuid("answered").array().notNull(),
   gone: uuid("gone").array().notNull(),
   cancelledExecutionId: text("cancelled_execution_id"),
+  branchTargetLeafId: uuid("branch_target_leaf_id").$type<TurnId>(),
   createdAt: createdAt(),
 });
 
@@ -387,8 +388,8 @@ export const turns = pgTable(
     index("turns_pending_placeholders")
       .on(table.id)
       .where(pendingPlaceholderPredicate({ status: table.status, role: table.role })),
-    uniqueIndex("turns_thread_single_root")
-      .on(table.threadId)
+    index("turns_thread_roots")
+      .on(table.threadId, table.position.asc())
       .where(sql`${table.parentTurnId} IS NULL`),
     check(
       "turns_no_self_parent",
