@@ -16,6 +16,7 @@ export type EditTarget =
 export type StoredEditSession = {
   target: EditTarget;
   draft: ComposerDraftSnapshot;
+  loadedRevision: number;
 };
 
 export function oneLinePreview(text: string): string {
@@ -62,7 +63,12 @@ function parseStoredEditSession(value: unknown): StoredEditSession | null {
   )
     return null;
   const draft = parseRestorableComposerDraft(value.draft);
-  return draft ? { target: { kind, turnId, preview }, draft } : null;
+  if (!draft) return null;
+  const loadedRevision =
+    typeof value.loadedRevision === "number" && Number.isSafeInteger(value.loadedRevision)
+      ? value.loadedRevision
+      : draft.revision;
+  return { target: { kind, turnId, preview }, draft, loadedRevision };
 }
 
 export const handBackReceipt = (requestId: string) => `handBack:${requestId}`;
@@ -263,21 +269,32 @@ export class ComposerSessionDraft {
     return this.revisionFloor;
   }
 
+  private dirtyEditDraft(): ComposerDraftSnapshot | null {
+    if (!this.activeEdit) return null;
+    if (this.activeEdit.draft.revision === this.activeEdit.loadedRevision) return null;
+    return composerDocHasContent(this.activeEdit.draft.doc) ? this.activeEdit.draft : null;
+  }
+
   private openEdit(
     target: EditTarget,
     snapshot: ComposerDraftSnapshot,
     recordId?: string,
   ): boolean {
+    const rescue = this.dirtyEditDraft();
+    const nextNormal = rescue ? this.withReturned([rescue]) : this.current;
+    if (rescue && !nextNormal) return false;
     const next = parseRestorableComposerDraft({
       ...snapshot,
       revision: this.nextRevision(snapshot.revision),
     });
     if (!next) return false;
-    return this.commit(this.current, {
+    return this.commit(nextNormal, {
       received: recordId ? new Set([...this.received, recordId]) : this.received,
       notices: this.notices,
       handBacks: this.handBacksPending,
-      editSession: { target, draft: next },
+      // Recovered rejected edits hold unsaved writer changes not present in the transcript,
+      // so loadedRevision = 0 ensures they are preserved if later displaced.
+      editSession: { target, draft: next, loadedRevision: recordId ? 0 : next.revision },
       bumpEditor: true,
     });
   }
@@ -286,19 +303,37 @@ export class ComposerSessionDraft {
     return this.openEdit(target, snapshot);
   }
 
-  recoverEdit(target: EditTarget, snapshot: ComposerDraftSnapshot, recordId: string): boolean {
+  recoverEdit(
+    target: EditTarget | null,
+    snapshot: ComposerDraftSnapshot,
+    recordId: string,
+  ): boolean {
     if (this.hasReceived(recordId)) return true;
-    return this.openEdit(target, snapshot, recordId);
+    if (target) return this.openEdit(target, snapshot, recordId);
+    const rescue = this.dirtyEditDraft();
+    const nextNormal = this.withReturned(rescue ? [snapshot, rescue] : [snapshot]);
+    if (!nextNormal) return false;
+    return this.commit(nextNormal, {
+      received: new Set([...this.received, recordId]),
+      notices: this.notices,
+      handBacks: this.handBacksPending,
+      editSession: null,
+      bumpEditor: true,
+    });
   }
 
-  exitEdit(): boolean {
+  exitEdit(options?: { preserveChanges?: boolean }): boolean {
     if (!this.activeEdit) return true;
-    const nextNormal = this.current
-      ? parseRestorableComposerDraft({
-          ...this.current,
-          revision: this.nextRevision(),
-        })
-      : null;
+    const rescue = options?.preserveChanges ? this.dirtyEditDraft() : null;
+    const nextNormal = rescue
+      ? this.withReturned([rescue])
+      : this.current
+        ? parseRestorableComposerDraft({
+            ...this.current,
+            revision: this.nextRevision(),
+          })
+        : null;
+    if (rescue && !nextNormal) return false;
     return this.commit(nextNormal, {
       received: this.received,
       notices: this.notices,

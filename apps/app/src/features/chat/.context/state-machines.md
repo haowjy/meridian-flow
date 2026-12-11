@@ -96,18 +96,24 @@ through the chat-submission journal with `editOfTurnId`.
 stateDiagram-v2
   [*] --> idle
   idle --> editing: Edit on a settled writer message, refusal card, or compaction divider
-  editing --> editing: Edit a different turn or recover a rejected edit (replaces open edit draft; normal draft untouched)
-  editing --> idle: Cancel, Escape, or target leaves active branch (normal draft untouched)
+  editing --> editing: Edit a different turn or recover a rejected edit (prepends changed edit to normal draft)
+  editing --> idle: Cancel or Escape (discards edit; normal draft untouched)
+  editing --> idle: Target leaves active branch (prepends changed edit to normal draft)
   editing --> submitting: send edited draft with editOfTurnId
   submitting --> idle: journalled in chat-submissions or enqueued in control queue (normal draft untouched)
 ```
 
-Entering `editing` writes the loaded turn into `ComposerSessionDraft.editSession` and
-highlights `targetTurnId` in the transcript; cancelling or finishing `submitting` clears
-`editSession` and restores the untouched normal draft. Rejected edits recover from the
-send-failed card's **Edit** action by retiring the journal entry on the server and loading only
-the rejected edit draft back into `editSession` (`recoverEdit`), leaving the normal draft
-untouched (or prepending to the normal draft if the target turn left the active branch).
+Entering `editing` writes the loaded turn and its `loadedRevision` into
+`ComposerSessionDraft.editSession` and highlights `targetTurnId` in the transcript. Cancel or
+Escape discards the edit on purpose and restores the untouched normal draft; finishing
+`submitting` clears `editSession` and restores the untouched normal draft. Whenever an open
+edit closes for any other reason (its target leaves the active branch, another turn's Edit
+opens, or a rejected edit recovers) and the writer modified it since load,
+`ComposerSessionDraft` prepends the edit draft atop the normal draft before clearing or
+replacing `editSession`. Rejected edits recover from the send-failed card's **Edit** action by
+retiring the journal entry on the server and calling `recoverEdit` (loading into `editSession`
+when the target is still on the active branch, or prepending to the normal draft and closing
+`editSession` when the target left).
 
 ## Branch switch
 

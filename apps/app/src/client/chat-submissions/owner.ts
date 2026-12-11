@@ -377,19 +377,15 @@ export class ChatSubmissionOwner {
           if (!entry.draft) return false;
           const target = this.transferDestination(entry);
           const targetTurn = actions.findServerTurn(threadId, entry.editOfTurnId);
-          const recovered =
+          const editTarget =
             targetTurn?.role === "user"
-              ? target.recoverEdit(
-                  {
-                    kind: "message",
-                    turnId: targetTurn.id,
-                    preview: oneLinePreview(projectWriterText(targetTurn).text),
-                  },
-                  entry.draft,
-                  entry.recordId,
-                )
-              : target.prependSnapshots([entry.draft], [entry.recordId]);
-          if (!recovered) return false;
+              ? {
+                  kind: "message" as const,
+                  turnId: targetTurn.id,
+                  preview: oneLinePreview(projectWriterText(targetTurn).text),
+                }
+              : null;
+          if (!target.recoverEdit(editTarget, entry.draft, entry.recordId)) return false;
           dismissCohort();
           return true;
         }

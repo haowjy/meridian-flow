@@ -49,7 +49,9 @@ untouched), loads the target into the bottom composer through the shared draft b
 (`composerDocFromHandedBack`), highlights the target turn, and docks an attached
 `Editing message` strip above the composer. Sending creates a sibling version at
 `target.prevTurnId` and returns to the untouched normal draft; Cancel or Escape discards
-the edit and returns to the untouched normal draft without changing the transcript.
+the edit and returns to the untouched normal draft without changing the transcript. If an
+open edit closes because its target left the active branch or another Edit opens, any typed
+changes in the edit are prepended to the normal draft instead of dropped.
 
 When a local turn has two or more siblings (`siblingIds.length >= 2`), `< k / N >` stays
 always visible on its action row (never hidden behind hover) and is clickable while a reply

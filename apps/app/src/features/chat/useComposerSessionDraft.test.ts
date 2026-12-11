@@ -280,4 +280,49 @@ describe("edit session draft isolation and recovery", () => {
     expect(draftText(reloaded.editorDraft)).toBe("Rejected edit");
     expect(draftText(reloaded.initialDraft)).toBe("Normal draft");
   });
+
+  it("prepends typed edit changes to the normal draft when an edit closes without Cancel or Send", () => {
+    const scope = { kind: "chat" as const, id: "preserve-edit-changes" };
+    const draft = new ComposerSessionDraft(account, scope);
+    const targetA = { kind: "message" as const, turnId: "u1", preview: "Original A" };
+    const targetB = { kind: "message" as const, turnId: "u2", preview: "Original B" };
+
+    draft.updateDraft(change("Normal draft", 1));
+    draft.flush();
+
+    // Unchanged edit closing because target left does not prepend anything.
+    expect(draft.startEdit(targetA, change("Original A", 0).snapshot)).toBe(true);
+    expect(draft.exitEdit({ preserveChanges: true })).toBe(true);
+    expect(draft.editSession).toBeNull();
+    expect(draftText(draft.initialDraft)).toBe("Normal draft");
+
+    // Modified edit closing because target left (even across reload) prepends atop normal draft.
+    expect(draft.startEdit(targetA, change("Original A", 0).snapshot)).toBe(true);
+    const revA = draft.editorDraft?.revision ?? 0;
+    draft.updateDraft(change("Changed A", revA + 1));
+    draft.flush();
+    const reloaded = new ComposerSessionDraft(account, scope);
+    expect(reloaded.exitEdit({ preserveChanges: true })).toBe(true);
+    expect(reloaded.editSession).toBeNull();
+    expect(draftText(reloaded.initialDraft)).toBe("Changed A\n\nNormal draft");
+    expect(draftText(reloaded.editorDraft)).toBe("Changed A\n\nNormal draft");
+
+    // Starting Edit on B while A has typed changes prepends A's changes atop normal draft.
+    expect(reloaded.startEdit(targetA, change("Original A", 0).snapshot)).toBe(true);
+    const revA2 = reloaded.editorDraft?.revision ?? 0;
+    reloaded.updateDraft(change("Second change A", revA2 + 1));
+    expect(reloaded.startEdit(targetB, change("Original B", 0).snapshot)).toBe(true);
+    expect(reloaded.editSession?.target).toEqual(targetB);
+    expect(draftText(reloaded.editorDraft)).toBe("Original B");
+    expect(draftText(reloaded.initialDraft)).toBe("Second change A\n\nChanged A\n\nNormal draft");
+
+    // Recovering a rejected edit whose target is gone while B has typed changes preserves both.
+    const revB = reloaded.editorDraft?.revision ?? 0;
+    reloaded.updateDraft(change("Changed B", revB + 1));
+    expect(reloaded.recoverEdit(null, change("Rejected C", 0).snapshot, "rec-gone-1")).toBe(true);
+    expect(reloaded.editSession).toBeNull();
+    expect(draftText(reloaded.initialDraft)).toBe(
+      "Rejected C\n\nChanged B\n\nSecond change A\n\nChanged A\n\nNormal draft",
+    );
+  });
 });

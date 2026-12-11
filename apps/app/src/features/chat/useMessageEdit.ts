@@ -114,11 +114,12 @@ export function useMessageEdit(input: {
     draft.exitEdit();
   });
 
-  // Exit edit mode if the target turn leaves the active branch after history settles.
+  // Exit edit mode if the target turn leaves the active branch after history settles,
+  // preserving any typed edit changes onto the normal draft.
   useEffect(() => {
     if (!historySettled || !target) return;
     if (findServerTurn(threadId, target.turnId)) return;
-    draft.exitEdit();
+    draft.exitEdit({ preserveChanges: true });
   }, [draft, findServerTurn, historySettled, target, threadId, turns]);
 
   return {
