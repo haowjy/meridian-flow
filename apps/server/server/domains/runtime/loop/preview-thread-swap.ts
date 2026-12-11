@@ -1,4 +1,6 @@
+import type { UserId } from "@meridian/contracts";
 import { sameAgent } from "@meridian/contracts/agents";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type {
   Thread,
@@ -9,6 +11,7 @@ import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { exactCredits } from "../../../shared/credits.js";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
+import type { ActiveProviderRoute } from "../../providers/index.js";
 import {
   bakeAt,
   bakeInEffect,
@@ -31,10 +34,12 @@ import {
 import {
   type ResolveClaudeModelEndpoint,
   resolveEffectiveModelRoute,
+  resolveTurnRoute,
   resolveTurnRunner,
   sinceLastCompaction,
 } from "./runner-selection.js";
 import {
+  byoCachePartition,
   FLOW_CACHE_PARTITION,
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
@@ -62,6 +67,8 @@ export type ThreadSwapPreviewDeps = {
   coldCacheWarningMinInputTokens?: number;
   sandboxHostConfigured?: boolean;
   devForceRunner?: RunnerKind;
+  modelMaker?: (modelId: string | undefined) => string | undefined;
+  readActiveRoute?: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
   resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
   hasRunnerSession?: (sessionId: string) => Promise<boolean>;
 };
@@ -95,6 +102,14 @@ export async function previewThreadSwap(
     turnRole: "assistant",
     sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
     devForceRunner: deps.devForceRunner,
+  });
+  const targetTurnRoute = await resolveTurnRoute({
+    userId: thread.userId,
+    threadKind: thread.kind,
+    turnRole: "assistant",
+    modelId: selectedModelId,
+    readActiveRoute: deps.readActiveRoute,
+    modelMaker: deps.modelMaker,
   });
   const targetRoute = resolveEffectiveModelRoute({
     runner,
@@ -143,7 +158,10 @@ export async function previewThreadSwap(
     previousRunner !== "claude" ||
     (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
   const previousCachePartition = lastSetup?.cachePartition ?? FLOW_CACHE_PARTITION;
-  const targetCachePartition = FLOW_CACHE_PARTITION;
+  const targetCachePartition =
+    targetTurnRoute.kind === "byo_loop"
+      ? byoCachePartition(targetTurnRoute.credentialId, targetTurnRoute.credentialVersion)
+      : FLOW_CACHE_PARTITION;
   const previousWarm =
     previousRoute &&
     previousSessionAvailable &&
@@ -251,7 +269,11 @@ export async function previewThreadSwap(
   const minInputTokens =
     deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =
-    cold && rate && response && response.inputTokens >= minInputTokens
+    targetTurnRoute.billing === "flow_credits" &&
+    cold &&
+    rate &&
+    response &&
+    response.inputTokens >= minInputTokens
       ? exactCredits(
           extraInputMillicredits(
             rate.writer,

@@ -1,5 +1,5 @@
 import { createReplyMutations } from "@meridian/agent-edit/integration";
-import { meridianErrorFromGateway } from "@meridian/contracts/errors";
+import { meridianErrorFromGateway, meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
@@ -60,9 +60,15 @@ import {
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import { resolveTurnRouteForDeps, type TurnRouteDecision } from "./runner-selection.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
-import { FLOW_CACHE_PARTITION, LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
+import {
+  byoCachePartition,
+  FLOW_CACHE_PARTITION,
+  LOOP_RUNNER,
+  resolvedEffort,
+} from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import { resolveHeldTools } from "./tool-updates.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
@@ -469,6 +475,7 @@ export async function executeLoop({
 
   type LoopStep = {
     built: BuiltGenerateRequest;
+    route: TurnRouteDecision;
     inboxAckIds: string[];
     gatewayCallId: string;
     planningBlockIds: readonly string[];
@@ -571,7 +578,15 @@ export async function executeLoop({
       const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
         ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
         : undefined;
-      const cachePartition = FLOW_CACHE_PARTITION;
+      const stepRoute = await resolveTurnRouteForDeps(deps, {
+        thread,
+        turnRole: "assistant",
+        modelId: built.resolvedModel?.id ?? request.model,
+      });
+      const cachePartition =
+        stepRoute.kind === "byo_loop"
+          ? byoCachePartition(stepRoute.credentialId, stepRoute.credentialVersion)
+          : FLOW_CACHE_PARTITION;
       const requestParams = {
         mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
         modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
@@ -639,6 +654,7 @@ export async function executeLoop({
         kind: "generate",
         step: {
           built,
+          route: stepRoute,
           inboxAckIds: drain.ackIds,
           gatewayCallId,
           planningBlockIds,
@@ -648,8 +664,24 @@ export async function executeLoop({
       };
     },
 
-    async invokeModel({ built, gatewayCallId }, ctx) {
+    async invokeModel({ built, route, gatewayCallId }, ctx) {
       await ctx.emit({ type: "phase", phase: "generating" });
+      let dispatchRequest = built.request;
+      if (route.kind === "byo_loop") {
+        // Decrypt writer key strictly at exec time on a shallow copy; built.request stays secret-free.
+        const apiKey =
+          route.credentialId && route.credentialVersion > 0
+            ? await deps.providerCredentials?.decryptApiKey(
+                thread.userId,
+                "anthropic",
+                route.credentialId,
+                route.credentialVersion,
+              )
+            : null;
+        dispatchRequest = apiKey
+          ? { ...built.request, auth: { anthropic: { apiKey } } }
+          : { ...built.request };
+      }
       const partialToolCalls = new Map<
         string,
         { toolName: string; arguments: string; targetRecorded: boolean }
@@ -669,8 +701,15 @@ export async function executeLoop({
             threadId: input.threadId,
             turnId: currentTurn.id,
           },
-          request: built.request,
+          request: dispatchRequest,
           responseId: gatewayCallId,
+          funding:
+            route.kind === "byo_loop"
+              ? "byo"
+              : route.billing === "flow_sponsored"
+                ? "flow_sponsored"
+                : "writer_credits",
+          ...(route.kind === "byo_loop" ? { byoAuthMode: route.authMode } : {}),
           async beforeDispatch() {
             if (await cancellationRequested()) throw new CompactionCancelledError();
             iteration += 1;
@@ -796,6 +835,47 @@ export async function executeLoop({
           retriedContextOverflow = true;
           compactionOverflow = true;
           return { kind: "retry" };
+        }
+        if (step.route.kind === "byo_loop") {
+          if (event.code === "auth_error") {
+            if (step.route.credentialId && step.route.credentialVersion > 0) {
+              await deps.providerCredentials
+                ?.markStatusIfVersion(
+                  thread.userId,
+                  step.route.credentialId,
+                  step.route.credentialVersion,
+                  "invalid",
+                  "Anthropic rejected this key.",
+                )
+                .catch(() => {});
+            }
+            await closeRun({
+              kind: "failed",
+              reason: "byo_auth_failed",
+              error: meridianErrorFromSystem(
+                "byo_auth_failed",
+                "Your Anthropic API key wasn't accepted.",
+              ),
+              ...(event.providerError ? { providerError: event.providerError } : {}),
+            });
+            return stop;
+          }
+          const detail = event.providerError?.message ?? event.message;
+          if (
+            event.code === "rate_limited" ||
+            (event.code === "invalid_request" && /credit balance is too low/i.test(detail))
+          ) {
+            await closeRun({
+              kind: "failed",
+              reason: "byo_limit_reached",
+              error: meridianErrorFromSystem(
+                "byo_limit_reached",
+                "Your Anthropic limit was reached.",
+              ),
+              ...(event.providerError ? { providerError: event.providerError } : {}),
+            });
+            return stop;
+          }
         }
         await closeRun({
           kind: "failed",

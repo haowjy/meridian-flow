@@ -30,7 +30,10 @@ export type TypedFailureReason =
   | "interrupted"
   | "orphaned"
   | "shutdown"
-  | "credits_exhausted";
+  | "credits_exhausted"
+  | "byo_auth_failed"
+  | "byo_limit_reached"
+  | "byo_unavailable";
 
 const SOURCE_OF: Record<TypedFailureReason, FailureSource> = {
   network_error: "transport",
@@ -54,6 +57,9 @@ const SOURCE_OF: Record<TypedFailureReason, FailureSource> = {
   orphaned: "bug",
   shutdown: "bug",
   credits_exhausted: "usage",
+  byo_auth_failed: "provider",
+  byo_limit_reached: "provider",
+  byo_unavailable: "provider",
 };
 
 export type ReplyFailureInput = {

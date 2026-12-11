@@ -37,10 +37,14 @@ Cancellation doesn't roll back an already-committed write. Recovery uses
 the same outcome seam; [frontier ownership](document-text.md#observation-frontiers)
 stays on the document side.
 
-All paid requests take the account's hold. After waiting for it, recheck
+All Flow-credit paid requests take the account's hold. After waiting for it, recheck
 the owned lease before dispatch; the debit is independent of the publishing
 transaction and can survive lost ownership. A last response that spent into
-debt may still close successfully if nothing else needs a call.
+debt may still close successfully if nothing else needs a call. BYO Anthropic
+API-key (`byo_loop`) calls and Flow-sponsored compaction on BYO threads skip
+turn-start credit admission and model-call holds, recording `millicredits: "0"`
+with estimated list price in `costUsd` (`pricingSnapshot.billing = "byo"` or
+`"flow_sponsored"`).
 
 ## Queue, release, and shutdown
 
@@ -66,13 +70,21 @@ through delivery.
 Runner choice (`'loop'` or `'claude'`) is decided once at turn reservation in
 `delivery-service.ts` via `resolveTurnRunner`. Every turn runs on `'loop'` except
 non-subagent assistant turns when a `SandboxHost` is configured and non-production
-`FLOW_CLAUDE_HARNESS_FORCE=1` is set. Anthropic's hosting conditions forbid paying
-for or intermediating Claude Code usage on end users' behalf, so there is no
-production runner rule until writers can authenticate with their own credentials.
-Compaction always runs on `'loop'` and hands off its `'claude'` successor through
-the single dispatch loop in `run-start.ts`. Swap preview calls `resolveTurnRunner`
-and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so a runner switch
-reports `history_converted`.
+`FLOW_CLAUDE_HARNESS_FORCE=1` is set. Funding and credential routing (`flow_loop`
+or `byo_loop`) are resolved via `resolveTurnRoute`: when a writer selects their
+own Anthropic API key (`provider_routing.route = 'api_key'`), Anthropic primary
+and subagent turns run on `byo_loop` (decrypting the key at exec time onto a
+shallow copy of the request, never mutating `built.request` or logging to
+`modelRequestDebug`, and partitioning prefix-cache state by
+`byo:<credentialId>:v<version>`), while automatic compaction on those threads
+uses `flow_sponsored` cheap-model compaction. A missing, rejected (`401`/`403`),
+rate-limited (`429`), or out-of-balance (`400`) writer key closes the turn with
+`byo_auth_failed` or `byo_limit_reached` and never falls back to Flow's key or
+credits. Compaction always runs on `'loop'` and hands off its `'claude'` successor through
+the single dispatch loop in `run-start.ts`. Swap preview calls `resolveTurnRunner`,
+`resolveTurnRoute`, and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so
+a runner switch reports `history_converted` and BYO targets report
+`estimatedExtraInputCredits: null`.
 
 Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
 writing `turn_blocks`; the Claude sink owns all blocks and events, buffers

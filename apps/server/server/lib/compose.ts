@@ -922,6 +922,7 @@ export async function createProductionApp(input: {
   const rateSource = registryTokenRateSource(localClaudeOverrideRates);
   const modelCall = createModelCall({
     gateway,
+    flowBackedProviders,
     credits: billingUsage,
     rateSource,
     margin: BILLING_MARGIN,
@@ -1048,6 +1049,7 @@ export async function createProductionApp(input: {
   const runnerSelection: RunnerSelectionPolicy = {
     sandboxHostConfigured: sandboxHost !== undefined,
     ...(devForceRunner ? { devForceRunner } : {}),
+    modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
   };
   const delivery = createDrizzleRuntimeDelivery(db, {
     backgroundTasks,
@@ -1403,6 +1405,7 @@ export async function createProductionApp(input: {
     promptHintsFor,
     compactionPolicyFor,
     runnerSelection,
+    providerCredentials,
     ...(sandboxHost && resolveClaudeModelEndpoint
       ? {
           claudeHarness: {
@@ -1527,6 +1530,7 @@ export async function createProductionApp(input: {
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
           ...runnerSelection,
+          readActiveRoute: providerCredentials.readActiveRoute,
           ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
           ...(sandboxHost
             ? {

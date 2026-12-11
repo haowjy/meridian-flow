@@ -23,6 +23,7 @@ import type { OrchestratorDeps } from "./orchestrator.js";
 import type { PersistenceDeps } from "./persistence.js";
 import { prepareRequestContext } from "./request-preparation.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import { resolveTurnRouteForDeps } from "./runner-selection.js";
 import { applyPersistedBake } from "./turn-context-assembly.js";
 
 export async function executeCompaction({
@@ -61,6 +62,12 @@ export async function executeCompaction({
   let summary: SummaryOutcome;
   try {
     input.signal?.throwIfAborted();
+    const compactionRoute = await resolveTurnRouteForDeps(deps, {
+      thread,
+      turnRole: "compaction",
+      modelId: decision.requestInHand.model,
+    });
+    const flowSponsoredCompaction = compactionRoute.billing === "flow_sponsored";
     summary =
       decision.plan.outcome !== "planned" || decision.refusal
         ? {
@@ -85,6 +92,9 @@ export async function executeCompaction({
             writerInstructions: decision.instructions,
             changedDocuments: changed,
             requestInHand: decision.requestInHand,
+            ...(flowSponsoredCompaction
+              ? { forceCheapModel: true, funding: "flow_sponsored" as const }
+              : {}),
             knownTooLarge:
               decision.knownTooLarge ??
               previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id, "compaction"),

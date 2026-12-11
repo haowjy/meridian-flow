@@ -30,8 +30,16 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import { resolveTurnRunnerForDeps } from "./runner-selection.js";
-import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
+import {
+  resolveTurnRouteForDeps,
+  resolveTurnRunnerForDeps,
+  sameTurnRoute,
+} from "./runner-selection.js";
+import {
+  applyPersistedBake,
+  persistPreparedPromptBake,
+  threadModelId,
+} from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
 export async function prepareLoop(
@@ -44,7 +52,21 @@ export async function prepareLoop(
     throw new Error(`Thread not found: ${input.threadId}`);
   }
 
-  if (!(await deps.billingUsage.canStartTurn(thread.userId))) {
+  const admissionModelId = await threadModelId({
+    thread,
+    agentRevisions: deps.agentRevisions,
+    agentCatalog: deps.agentCatalog,
+    gateway: deps.gateway,
+  });
+  const admissionRoute = await resolveTurnRouteForDeps(deps, {
+    thread,
+    turnRole: "assistant",
+    modelId: admissionModelId,
+  });
+  if (
+    admissionRoute.billing === "flow_credits" &&
+    !(await deps.billingUsage.canStartTurn(thread.userId))
+  ) {
     if (isDrainRun(input)) await deps.delivery.blockForUsage(input.lease);
     throw meridianErrorFromSystem(
       "credits_exhausted",
@@ -276,6 +298,13 @@ async function runDrainTurn(
         preflight?.compaction.kind === "compact" ||
         (preparationError !== null && control?.body.kind === "compact");
       const turnRole = isCompactionTurn ? "compaction" : "assistant";
+      const preparedModelId =
+        preflight?.assembled.resolvedModel?.id ?? preflight?.assembled.generateRequest.model;
+      const preparedRoute = await resolveTurnRouteForDeps(deps, {
+        thread: setupThread,
+        turnRole,
+        modelId: preparedModelId,
+      });
       const runnerKind = resolveTurnRunnerForDeps(deps, {
         thread: setupThread,
         turnRole,
@@ -380,7 +409,12 @@ async function runDrainTurn(
           ) {
             return false;
           }
-          return true;
+          const currentRoute = await resolveTurnRouteForDeps(deps, {
+            thread: current ?? setupThread,
+            turnRole,
+            modelId: preparedModelId,
+          });
+          return sameTurnRoute(preparedRoute, currentRoute);
         },
         persistPromptBake: preflight
           ? async () => {

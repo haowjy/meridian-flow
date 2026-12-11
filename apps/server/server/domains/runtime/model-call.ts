@@ -40,6 +40,7 @@ export const creditsExhaustedError = () =>
 interface ModelCallDeps {
   gateway: Pick<Gateway, "stream">;
   resolveModel(id: string | undefined): { model: ModelInfo; writer: PriceSchedule } | undefined;
+  flowBackedProviders?: ReadonlySet<string>;
   credits: ModelCallCredits;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
@@ -76,6 +77,31 @@ export function createModelCall(deps: ModelCallDeps) {
       return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
+
+    // Refuse dispatching Flow-funded calls to a provider registered without Flow credentials (BYO-only).
+    if (
+      funding !== "byo" &&
+      deps.flowBackedProviders &&
+      !deps.flowBackedProviders.has(model.provider)
+    ) {
+      const error: Extract<StreamEvent, { type: "error" }> = {
+        type: "error",
+        code: "invalid_request",
+        message: `The model ${model.id} isn't available without your own API key.`,
+        retryable: false,
+      };
+      await input.observe?.(error);
+      return {
+        kind: "dispatched",
+        responseId: input.responseId,
+        error,
+        result: undefined,
+        provider: model.provider,
+        model: model.id,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        cost: undefined,
+      } as const;
+    }
 
     // Guard against @meridian-flow/runtime/gateway's clientForRequest falling back to Flow's
     // own provider client when request.auth[provider] is missing or has an empty apiKey.

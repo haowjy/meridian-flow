@@ -1,9 +1,38 @@
 import type { UserId } from "@meridian/contracts";
+import type { AiProviderId, ProviderCredentialId } from "@meridian/contracts/providers";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { Thread, Turn } from "@meridian/contracts/threads";
 import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import type { RunnerKind } from "@meridian-flow/runtime/loop";
+import type { ActiveProviderRoute } from "../../providers/index.js";
 import { LOOP_RUNNER } from "./thread-setup.js";
+
+export type TurnRouteDecision =
+  | {
+      kind: "flow_loop";
+      runner: "loop";
+      billing: "flow_credits" | "flow_sponsored";
+    }
+  | {
+      kind: "byo_loop";
+      runner: "loop";
+      billing: "writer";
+      authMode: "api_key";
+      credentialId: ProviderCredentialId;
+      credentialVersion: number;
+    };
+
+export function sameTurnRoute(a: TurnRouteDecision, b: TurnRouteDecision): boolean {
+  if (a.kind !== b.kind || a.runner !== b.runner || a.billing !== b.billing) return false;
+  if (a.kind === "byo_loop" && b.kind === "byo_loop") {
+    return (
+      a.authMode === b.authMode &&
+      a.credentialId === b.credentialId &&
+      a.credentialVersion === b.credentialVersion
+    );
+  }
+  return true;
+}
 
 export interface ClaudeModelEndpoint {
   wireModel: string;
@@ -64,6 +93,67 @@ export function resolveEffectiveModelRoute(input: {
 export interface RunnerSelectionPolicy {
   sandboxHostConfigured: boolean;
   devForceRunner?: RunnerKind;
+  modelMaker?: (modelId: string | undefined) => string | undefined;
+}
+
+export async function resolveTurnRoute(input: {
+  userId: UserId;
+  threadKind: Thread["kind"];
+  turnRole: Turn["role"];
+  modelId: string | undefined;
+  readActiveRoute?: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
+  modelMaker?: (modelId: string | undefined) => string | undefined;
+}): Promise<TurnRouteDecision> {
+  const maker =
+    input.modelMaker?.(input.modelId) ??
+    (input.modelId?.startsWith("claude-") ? "anthropic" : undefined);
+
+  if (!input.readActiveRoute || maker !== "anthropic") {
+    return { kind: "flow_loop", runner: LOOP_RUNNER, billing: "flow_credits" };
+  }
+
+  const active = await input.readActiveRoute(input.userId, "anthropic");
+  if (active.route !== "api_key") {
+    return { kind: "flow_loop", runner: LOOP_RUNNER, billing: "flow_credits" };
+  }
+
+  if (input.turnRole === "compaction") {
+    return { kind: "flow_loop", runner: LOOP_RUNNER, billing: "flow_sponsored" };
+  }
+
+  // Own Anthropic API keys always run on Flow's loop runner (for both primary chats and subagents)
+  // and never silently fall back to Flow credits, even if the credential row disappeared mid-race.
+  return {
+    kind: "byo_loop",
+    runner: LOOP_RUNNER,
+    billing: "writer",
+    authMode: "api_key",
+    credentialId: active.credential?.id ?? ("" as ProviderCredentialId),
+    credentialVersion: active.credential?.version ?? 0,
+  };
+}
+
+export async function resolveTurnRouteForDeps(
+  deps: {
+    runnerSelection?: RunnerSelectionPolicy;
+    providerCredentials?: {
+      readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute>;
+    };
+  },
+  input: {
+    thread: Pick<Thread, "userId" | "kind">;
+    turnRole: Turn["role"];
+    modelId: string | undefined;
+  },
+): Promise<TurnRouteDecision> {
+  return resolveTurnRoute({
+    userId: input.thread.userId,
+    threadKind: input.thread.kind,
+    turnRole: input.turnRole,
+    modelId: input.modelId,
+    readActiveRoute: deps.providerCredentials?.readActiveRoute,
+    modelMaker: deps.runnerSelection?.modelMaker,
+  });
 }
 
 export function resolveTurnRunner(input: {
