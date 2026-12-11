@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import type { DevPorts } from "./dev-ports.ts";
 import { unpublishFromTailnet } from "./dev-tailscale.ts";
@@ -33,6 +35,15 @@ const STATE_FILE = path.join(".meridian", "dev-stack.json");
 const IDLE_STOP_FILE = path.join(".meridian", "dev-idle-stopped");
 const START_LOCK_FILE = path.join(".meridian", "dev-start.lock");
 export const DEV_LOG = path.join("logs", "dev.log");
+
+export function devLocalSandboxRoot(checkout: string): string {
+  const hash = createHash("sha256").update(checkout).digest("hex").slice(0, 12);
+  return path.join(os.tmpdir(), `flow-dev-sandboxes-${hash}`);
+}
+
+export function cleanDevLocalSandboxes(checkout: string): void {
+  fs.rmSync(devLocalSandboxRoot(checkout), { recursive: true, force: true });
+}
 
 function ps(args: string[]): string {
   try {
@@ -116,6 +127,7 @@ export function retireStack(
   if (readStackState(checkout)?.pid === stack.pid) {
     fs.rmSync(path.join(checkout, STATE_FILE), { force: true });
   }
+  cleanDevLocalSandboxes(checkout);
 }
 
 export function browserPorts(
@@ -235,7 +247,10 @@ export async function terminateTree(refs: readonly ProcessRef[], graceMs: number
 
 export async function stopStack(checkout: string): Promise<boolean> {
   const state = readStackState(checkout);
-  if (!state) return false;
+  if (!state) {
+    cleanDevLocalSandboxes(checkout);
+    return false;
+  }
   const supervisor = { pid: state.pid, start: state.processStart };
   const supervisorAlive = isSameProcess(supervisor);
   const roots = [...(supervisorAlive ? [supervisor] : []), ...state.services.filter(isSameProcess)];

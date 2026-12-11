@@ -1,4 +1,6 @@
+import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { numberedView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
@@ -442,7 +444,21 @@ export async function createProductionApp(input: {
       },
     });
   }
-  const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || tmpdir();
+  const ownedLocalSandboxRoot =
+    useLocalSandbox && !environment.FLOW_SANDBOX_LOCAL_ROOT
+      ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
+      : null;
+  const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
+  if (useLocalSandbox) {
+    mkdirSync(localSandboxRoot, { recursive: true });
+  }
+  const cleanupOwnedSandboxRoot = () => {
+    if (!ownedLocalSandboxRoot) return;
+    rmSync(ownedLocalSandboxRoot, { recursive: true, force: true });
+  };
+  if (ownedLocalSandboxRoot) {
+    process.once("exit", cleanupOwnedSandboxRoot);
+  }
   const sandboxHost: SandboxHost | undefined = useLocalSandbox
     ? createSandboxHost({
         backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
@@ -1565,7 +1581,16 @@ export async function createProductionApp(input: {
           } finally {
             agentPresence.dispose();
             presence.dispose();
-            await settleCleanups([() => sandboxHost?.close(), () => flowMcp.close()]);
+            await settleCleanups([
+              () => sandboxHost?.close(),
+              () => flowMcp.close(),
+              () => {
+                if (ownedLocalSandboxRoot) {
+                  process.off("exit", cleanupOwnedSandboxRoot);
+                  cleanupOwnedSandboxRoot();
+                }
+              },
+            ]);
           }
         },
       ]);
