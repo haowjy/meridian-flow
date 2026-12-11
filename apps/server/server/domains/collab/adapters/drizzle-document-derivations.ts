@@ -283,17 +283,19 @@ export function createDrizzleDocumentDerivationStore(
           .from(documents)
           .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
           .where(inArray(documents.id, [...documentIds]));
-        const cuts: DocumentDerivationCut[] = [];
+        const loadedDocs: LoroDocument[] = [];
         try {
-          const captured = await Promise.all(
+          const settled = await Promise.allSettled(
             rows.map(async (row) => {
               const documentId = row.id as DocumentId;
               const [address, doc] = await Promise.all([
                 lastAddress(documentId),
-                readLive(documentId),
+                readLive(documentId).then((loaded) => {
+                  loadedDocs.push(loaded);
+                  return loaded;
+                }),
               ]);
               if (row.inLive && !address) {
-                doc.docs.free();
                 throw new Error(`Missing canonical URI for live document ${documentId}`);
               }
               const holderUri = address && !address.deleted ? address.uri : null;
@@ -310,10 +312,13 @@ export function createDrizzleDocumentDerivationStore(
               } satisfies DocumentDerivationCut;
             }),
           );
-          cuts.push(...captured);
-          return cuts;
+          const failed = settled.find((result) => result.status === "rejected");
+          if (failed?.status === "rejected") throw failed.reason;
+          return settled.map(
+            (result) => (result as PromiseFulfilledResult<DocumentDerivationCut>).value,
+          );
         } catch (error) {
-          for (const cut of cuts) cut.doc.docs.free();
+          for (const doc of loadedDocs) doc.docs.free();
           throw error;
         }
       });

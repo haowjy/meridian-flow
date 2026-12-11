@@ -113,7 +113,10 @@ export function createDocumentDerivationService(input: {
         const entry = prepared[i] as (typeof prepared)[number];
         if (certified[i]) {
           scheduled.cancel(entry.cut.documentId);
-          if (entry.outputs.links.some((row) => row.aheadId))
+          if (
+            entry.cut.holderUri !== null &&
+            entry.outputs.links.some((row) => row.aheadId && row.address)
+          )
             await input.store.registerAheads(entry.cut.documentId);
         } else {
           try {
