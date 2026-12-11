@@ -30,6 +30,7 @@ export {
   type SyncedTurnStoreOptions,
   syncedTurnStore,
   updateAsks,
+  upsertServerTurn,
 } from "./synced-thread";
 export {
   createThreadSync,

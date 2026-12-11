@@ -112,7 +112,7 @@ export function useThreadSnapshotSync(threadId: string): ThreadSnapshotSyncStatu
     const held =
       cached &&
       cached.thread.id === threadId &&
-      cached.thread.userId === accountId &&
+      (cached.thread.userId === accountId || cached.thread.visibility === "space") &&
       !queryClient.getQueryState(threadQueryKeys.snapshot(threadId))?.isInvalidated
         ? cached
         : undefined;
@@ -122,8 +122,9 @@ export function useThreadSnapshotSync(threadId: string): ThreadSnapshotSyncStatu
   const accepted =
     !accountSignal.aborted &&
     data?.thread.id === threadId &&
-    data.thread.userId === accountId &&
-    acceptsSnapshot(binding.state.get(), data.nextSeq);
+    (data.thread.userId === accountId || data.thread.visibility === "space") &&
+    (binding.state.get().runState.history !== null ||
+      acceptsSnapshot(binding.state.get(), data.nextSeq));
   const snapshot = accepted ? data : null;
   const settled = binding.state.get().runState.history !== null || isError;
 

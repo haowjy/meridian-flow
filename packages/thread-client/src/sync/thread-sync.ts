@@ -6,6 +6,7 @@ import {
   parseSeq,
   RUN_STATE_EVENT,
   readRunState,
+  readUserTurnCreated,
   readWriteModeSwitched,
   type SequencedEvent,
   type ThreadLiveState,
@@ -13,6 +14,7 @@ import {
   TURNS_FORGOTTEN_EVENT,
   type Turn,
   type TurnStatus,
+  USER_TURN_CREATED_EVENT,
   WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus, type RunState } from "@meridian/contracts/threads";
@@ -38,6 +40,7 @@ import {
   receiveRunState,
   type SyncedThread,
   syncedTurnStore,
+  upsertServerTurn,
 } from "./synced-thread";
 
 export const REFRESH_DEBOUNCE_MS = 250;
@@ -230,6 +233,16 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             }
             return;
           }
+          if (event.type === EventType.CUSTOM && event.name === USER_TURN_CREATED_EVENT) {
+            const created = readUserTurnCreated(event.value);
+            if (created && created.turn.threadId === threadId && parseSeq(seq) !== null) {
+              flush();
+              state.set(upsertServerTurn(state.get(), created.turn));
+              seenUnheldWriterIds.delete(created.turn.id);
+              delivered(seq);
+            }
+            return;
+          }
           if (event.type === EventType.CUSTOM && event.name === WRITE_MODE_SWITCHED_EVENT) {
             const switched = readWriteModeSwitched(event.value);
             if (switched && parseSeq(seq) !== null) {
@@ -408,6 +421,17 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       started = true;
       markHeldTurnsRewritten();
       if (held && accept(held, true) === "applied") return true;
+      if (held && state.get().runState.history !== null) {
+        const heldCursor = state.get().deliveryCursor;
+        const resume = held.liveState.resumeAfterSeq;
+        const expected = generation;
+        const after =
+          heldCursor !== null && compareSeq(heldCursor, resume) > 0 ? heldCursor : resume;
+        const acquired = subscribe(expected, after);
+        if (current(expected)) unsubscribe = acquired;
+        else acquired();
+        return true;
+      }
       requestSnapshot("any");
       return false;
     },

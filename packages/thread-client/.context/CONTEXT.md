@@ -43,8 +43,12 @@ Return a link instead of guessing a document chip's owner or authority.
   rows and a running turn but is authoritative on terminal state. Admission
   advances the floor even when its local row is gone.
 - Apply a read before subscribing. Initially it must meet the admission floor
-  and advance past the delivery cursor. Subsequent reads must not move the
-  handler. Flush buffered text before merging the read with its record.
+  and advance past the delivery cursor. When remounting a thread that already
+  holds loaded history in memory (`runState.history !== null`) alongside a
+  non-invalidated cached read, resume the subscription directly from
+  `max(deliveryCursor, resumeAfterSeq)` without re-downloading a snapshot.
+  Subsequent reads must not move the handler. Flush buffered text before merging
+  the read with its record.
 - A turn's end-of-stream check compares status and own text with the first
   covering read. A turn seeded or rewritten by a read cannot later pass as
   independent stream evidence, even if replay opens and ends it again.

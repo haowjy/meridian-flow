@@ -340,6 +340,35 @@ export function appendLocalUserTurn(synced: SyncedThread, turn: Turn): SyncedThr
   return { ...synced, turns: [...synced.turns, turn] };
 }
 
+export function upsertServerTurn(synced: SyncedThread, turn: Turn): SyncedThread {
+  if (synced.tombstones.has(turn.id)) return synced;
+  const index = synced.turns.findIndex((existing) => existing.id === turn.id);
+  if (index >= 0) {
+    const existing = synced.turns[index];
+    if (!existing) return synced;
+    const merged: Turn =
+      turn.role === "user"
+        ? { ...turn, blocks: turn.blocks.length > 0 ? turn.blocks : existing.blocks }
+        : {
+            ...existing,
+            position: turn.position,
+            prevTurnId: turn.prevTurnId,
+            origin: turn.origin,
+            writeMode: turn.writeMode,
+            metadata: turn.metadata ?? existing.metadata,
+            executionId: turn.executionId ?? existing.executionId,
+            reservedForUserTurnIds:
+              turn.reservedForUserTurnIds.length > 0
+                ? turn.reservedForUserTurnIds
+                : existing.reservedForUserTurnIds,
+          };
+    const nextTurns = synced.turns.slice();
+    nextTurns[index] = merged;
+    return { ...synced, turns: nextTurns };
+  }
+  return { ...synced, turns: [...synced.turns, turn] };
+}
+
 export function acknowledgeAdmission(
   synced: SyncedThread,
   optimisticTurnId: string,
