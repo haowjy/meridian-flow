@@ -33,6 +33,7 @@ export type SelectionSource = {
   ): { entry: DragEntry; grants: readonly SelectionGrant[]; list: EntryList } | null;
   openKey?(): string | null;
   scrollTo?(key: string): void;
+  container?(): HTMLElement | null;
 };
 
 export type SelectionRun = "single" | "start" | "middle" | "end";
@@ -69,10 +70,26 @@ export function leaveSelections(refs: readonly EntryRef[]) {
   for (const leave of departures) leave(keys);
 }
 
+function orderedSources(sources: ReadonlySet<SelectionSource>): SelectionSource[] {
+  const list = [...sources];
+  if (list.length <= 1) return list;
+  return list.sort((a, b) => {
+    const elA = a.container?.();
+    const elB = b.container?.();
+    if (!elA || !elB || elA === elB) return 0;
+    const pos = elA.compareDocumentPosition(elB);
+    if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+    if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+    return 0;
+  });
+}
+
 export function useEntrySelection(): EntrySelection {
   const [explicit, setExplicit] = useState<ReadonlySet<string> | null>(null);
+  const [sourceVersion, setSourceVersion] = useState(0);
   const anchor = useRef<string | null>(null);
   const sources = useRef(new Set<SelectionSource>());
+  const renderedOrderKey = useRef("");
   const root = useRef<HTMLDivElement>(null);
   const focusUntil = useRef(0);
   const parked = useRef<HTMLElement | null>(null);
@@ -119,11 +136,28 @@ export function useEntrySelection(): EntrySelection {
 
   const allOrder = useCallback((): string[] => {
     const keys: string[] = [];
-    for (const source of sources.current) {
+    for (const source of orderedSources(sources.current)) {
       for (const key of source.order()) keys.push(key);
     }
     return keys;
   }, []);
+
+  const registerSource = useCallback(
+    (source: SelectionSource) => {
+      sources.current.add(source);
+      if (shown.current !== null) {
+        const nextKey = allOrder().join("\0");
+        if (nextKey !== renderedOrderKey.current) {
+          renderedOrderKey.current = nextKey;
+          setSourceVersion((version) => version + 1);
+        }
+      }
+      return () => {
+        sources.current.delete(source);
+      };
+    },
+    [allOrder],
+  );
 
   const openKey = useCallback((): string | null => {
     for (const source of sources.current) {
@@ -134,6 +168,8 @@ export function useEntrySelection(): EntrySelection {
   }, []);
 
   return useMemo<EntrySelection>(() => {
+    void sourceVersion;
+    renderedOrderKey.current = explicit ? allOrder().join("\0") : "";
     const findEntry = (key: string) => {
       for (const source of sources.current) {
         const hit = source.entry(key);
@@ -260,14 +296,11 @@ export function useEntrySelection(): EntrySelection {
         focusUntil.current = Date.now() + FOCUS_RECLAIM_MS;
       },
       settleFocus,
-      registerSource(source) {
-        sources.current.add(source);
-        return () => {
-          sources.current.delete(source);
-        };
-      },
+      registerSource,
     };
-  }, [explicit, draggable, allOrder, openKey, settleFocus]);
+    // `sourceVersion` is read via `sources.current` so a source mounting under an already-active
+    // selection refreshes `runOf`.
+  }, [explicit, sourceVersion, draggable, allOrder, openKey, settleFocus, registerSource]);
 }
 
 const SelectionContext = createContext<EntrySelection | null>(null);

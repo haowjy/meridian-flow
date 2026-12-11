@@ -115,11 +115,11 @@ export function TrashSource({
       .filter(({ nodeId }) => deletion.isPending || purged.has(nodeId))
       .map(({ nodeId, deleteId }) => [nodeId, deleteId]),
   );
-  const selection = useOptionalEntrySelection();
+  const registerSource = useOptionalEntrySelection()?.registerSource;
   const selectionDataRef = useRef({ entries, shown: trash.shown, purging });
   selectionDataRef.current = { entries, shown: trash.shown, purging };
   useEffect(() => {
-    if (!selection) return;
+    if (!registerSource) return;
     const activeEntries = () =>
       selectionDataRef.current.entries.filter(
         (entry) => selectionDataRef.current.purging.get(entry.nodeId) !== entry.deleteId,
@@ -152,8 +152,8 @@ export function TrashSource({
         return hit ? entryKey(trashRef(hit)) : null;
       },
     };
-    return selection.registerSource(source);
-  }, [selection]);
+    return registerSource(source);
+  }, [registerSource]);
   const eligible = entries.filter(
     (entry) => purging.get(entry.nodeId) !== entry.deleteId && !isHeld(entry),
   );

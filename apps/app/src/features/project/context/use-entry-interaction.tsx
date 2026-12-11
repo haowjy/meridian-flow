@@ -19,7 +19,7 @@ export type EntryCreation = (kind: ContextCreateKind, parentPath: string) => voi
 
 export type ImportHere = { start: (kind: "folder" | "files") => void; folders: boolean };
 
-export function entryActions(
+function entryActions(
   capabilities: EntryCapabilities,
   create?: EntryCreation,
   importHere?: ImportHere,

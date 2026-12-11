@@ -29,17 +29,18 @@ function Row({ row }: { row: DragEntry }) {
 
 function List({ rows }: { rows: DragEntry[] }) {
   const selection = useEntrySelection();
+  const registerSource = selection.registerSource;
   useEffect(() => {
     const byKey = new Map(
       rows.map((row, index) => [entryKey(row.ref), { entry: row, active: index === 0 }]),
     );
-    return selection.registerSource({
+    return registerSource({
       order: () => rows.map((row) => entryKey(row.ref)),
       entry: (key) => byKey.get(key) ?? null,
       grant: () => null,
       openKey: () => (rows[0] ? entryKey(rows[0].ref) : null),
     });
-  }, [selection, rows]);
+  }, [registerSource, rows]);
   return (
     <EntrySelectionProvider selection={selection}>
       <button

@@ -57,7 +57,6 @@ import { useCreateEntryForm } from "./use-create-entry-form";
 import {
   type EntryCapabilities,
   type EntryCreation,
-  entryActions,
   useEntryInteraction,
 } from "./use-entry-interaction";
 import { useRenameEntryForm } from "./use-rename-entry-form";
@@ -129,15 +128,16 @@ function isTextField(target: EventTarget | null): boolean {
 function useFlattenedSelectionSource(
   flattened: ReturnType<typeof flattenTree>,
   activeDocId: string | null,
+  containerRef: React.RefObject<HTMLDivElement | null>,
   scrollToKey?: (key: string, align?: "start" | "auto") => void,
 ) {
-  const selection = useOptionalEntrySelection();
+  const registerSource = useOptionalEntrySelection()?.registerSource;
   const shell = useShellTreeVersion();
   const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
   const selectionDataRef = useRef({ flattened, activeDocId, draftId, scrollToKey });
   selectionDataRef.current = { flattened, activeDocId, draftId, scrollToKey };
   useEffect(() => {
-    if (!selection) return;
+    if (!registerSource) return;
     const source: SelectionSource = {
       order() {
         const keys: string[] = [];
@@ -168,14 +168,7 @@ function useFlattenedSelectionSource(
         if (!row || !isSelectableRow(row)) return null;
         const curEnv = row.env;
         const node = row.kind === "dir" ? row.dir : row.file;
-        const actions = entryActions(
-          curEnv.capabilities,
-          curEnv.creation?.request,
-          undefined,
-          node.kind === "dir" && Boolean(curEnv.onExtractToSpace),
-          Boolean(curEnv.editCopy?.(node)),
-        );
-        const grants = SELECTION_GRANTS.filter((grant) => actions.includes(grant));
+        const grants = SELECTION_GRANTS.filter((grant) => curEnv.capabilities.includes(grant));
         const list = curEnv.scheme === "home" ? "account" : "project";
         return {
           entry: buildDragEntry(node, curEnv.scheme, curEnv.owner, curDraft),
@@ -191,14 +184,13 @@ function useFlattenedSelectionSource(
         const row = cur.rows[idx];
         return row && isSelectableRow(row) ? row.entryKey : null;
       },
-      scrollTo: scrollToKey
-        ? (key) => {
-            selectionDataRef.current.scrollToKey?.(key, "auto");
-          }
-        : undefined,
+      scrollTo(key) {
+        selectionDataRef.current.scrollToKey?.(key, "auto");
+      },
+      container: () => containerRef.current,
     };
-    return selection.registerSource(source);
-  }, [selection, scrollToKey]);
+    return registerSource(source);
+  }, [registerSource, containerRef]);
 }
 
 export function VirtualContextTree({
@@ -352,7 +344,7 @@ export function VirtualContextTree({
     virtualizer.scrollToIndex(idx, { align: "auto" });
   }, [activeDocId, flattened.indexByDocumentId, scrollElement, virtualizer]);
 
-  useFlattenedSelectionSource(flattened, activeDocId, scrollToKey);
+  useFlattenedSelectionSource(flattened, activeDocId, listRef, scrollToKey);
 
   const moveFocusToIndex = useCallback(
     (index: number) => {
@@ -640,7 +632,7 @@ export function PlainContextTree({
     env.activeDocumentId && flattened.indexByDocumentId.has(env.activeDocumentId)
       ? env.activeDocumentId
       : null;
-  useFlattenedSelectionSource(flattened, activeDocId);
+  useFlattenedSelectionSource(flattened, activeDocId, containerRef);
   useEffect(() => {
     if (!activeDocId) {
       lastRevealedDoc.current = null;

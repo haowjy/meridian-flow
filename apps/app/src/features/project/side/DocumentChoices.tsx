@@ -262,6 +262,7 @@ function RecentChoiceSelection({
   children: ReactNode;
 }) {
   const selection = useEntrySelection();
+  const registerSource = selection.registerSource;
   const dataRef = useRef({ recents, current });
   dataRef.current = { recents, current };
   useEffect(() => {
@@ -300,8 +301,8 @@ function RecentChoiceSelection({
           : null;
       },
     };
-    return selection.registerSource(source);
-  }, [selection]);
+    return registerSource(source);
+  }, [registerSource]);
   return <EntrySelectionProvider selection={selection}>{children}</EntrySelectionProvider>;
 }
 
