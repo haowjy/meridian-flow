@@ -12,6 +12,7 @@ import {
   type ContextOwner,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
+  type ProjectMountsResponse,
 } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -38,6 +39,7 @@ import type { ShownMount } from "@/client/project-shell/store";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
+import { spaceMountsQueryOptions } from "@/client/query/useSpaceMounts";
 import { projectWorkDraftFiles, type ReviewFileTarget } from "@/client/query/work-draft-files";
 import {
   isEditorScheme,
@@ -867,12 +869,19 @@ export function ProjectDocumentNavigationProvider({
               .catch(() => undefined);
           }
           if (!data?.items.length) return null;
-          const scopesByList = new Map(data.lists.map((scope) => [scope.listId, scope]));
+          let mounts = queryClient.getQueryData<ProjectMountsResponse>(
+            projectQueryKeys.mounts(projectId),
+          );
+          if (!mounts && data.lists.some((scope) => scope.scope === "attached")) {
+            mounts = await queryClient
+              .fetchQuery(spaceMountsQueryOptions(projectId))
+              .catch(() => undefined);
+          }
           const files = projectWorkDraftFiles(
             data.items,
+            data.lists,
             { findDocument: (id) => treesRef.current.find(id)?.file ?? null },
-            undefined,
-            scopesByList,
+            mounts,
           );
           return files.find((file) => file.documentId === documentId) ?? null;
         },

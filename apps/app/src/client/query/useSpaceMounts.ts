@@ -67,12 +67,18 @@ export function useMountedTreeView(
   }, [session, snapshot, alias, version]);
 }
 
+export function spaceMountsQueryOptions(projectId: string) {
+  return {
+    queryKey: projectQueryKeys.mounts(projectId),
+    queryFn: ({ signal }: { signal: AbortSignal }) => listSpaceMounts(projectId, { signal }),
+    staleTime: 30_000,
+  };
+}
+
 export function useSpaceMounts(projectId: string, options?: { enabled?: boolean }) {
   const query = useQuery({
-    queryKey: projectQueryKeys.mounts(projectId),
-    queryFn: ({ signal }) => listSpaceMounts(projectId, { signal }),
+    ...spaceMountsQueryOptions(projectId),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
   const personalMount = query.data?.personalMount ?? null;
