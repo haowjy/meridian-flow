@@ -1,16 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { FileQuestion, Trash2 } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
-import {
-  lazy,
-  type ReactNode,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShownDocuments } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { mainTabKey } from "@/client/project-shell/main-tabs";
@@ -23,13 +14,8 @@ import { cn } from "@/lib/utils";
 import { ChatPaneController } from "./ChatPaneController";
 import { ChatSurface } from "./chat/ChatSurface";
 import { RecentChatsLanding } from "./chat/RecentChatsLanding";
-import { DocumentHost, MainDocumentStatus } from "./context/DocumentHost";
+import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "./context/DocumentHost";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
-
-const LazyTrashedDocument = lazy(() =>
-  import("./context/TrashedDocument").then((m) => ({ default: m.TrashedDocument })),
-);
-
 import { subscribeTreeReveal } from "./context/tree-reveal";
 import { useDocumentStanding } from "./context/use-document-standing";
 import { useNewDocument } from "./context/use-new-document";
@@ -320,13 +306,11 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
             ) : (
               <ProjectRouteBoundary {...mask}>
                 {!props.contextLive ? null : trashedId ? (
-                  <Suspense fallback={null}>
-                    <LazyTrashedDocument
-                      key={trashedId}
-                      projectId={projectId}
-                      documentId={trashedId}
-                    />
-                  </Suspense>
+                  <TrashedDocumentHost
+                    key={trashedId}
+                    projectId={projectId}
+                    documentId={trashedId}
+                  />
                 ) : main.document.requested ? (
                   <MainDocumentStatus main={main.document} />
                 ) : (

@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, useEffect } from "react";
 import { expect, it, vi } from "vitest";
 import { withReactRoot } from "@/test-support/react-dom-harness";
 import { type DragEntry, entryKey, LIVE_VIEW } from "./entry";
@@ -14,8 +14,8 @@ function entry(id: string): DragEntry {
   };
 }
 
-function Row({ row, active }: { row: DragEntry; active: boolean }) {
-  const { selection, selected, rowProps } = useEntrySelectionRow(row, active);
+function Row({ row }: { row: DragEntry }) {
+  const { selection, selected, rowProps } = useEntrySelectionRow(row);
   return (
     <button
       type="button"
@@ -29,6 +29,18 @@ function Row({ row, active }: { row: DragEntry; active: boolean }) {
 
 function List({ rows }: { rows: DragEntry[] }) {
   const selection = useEntrySelection();
+  const registerSource = selection.registerSource;
+  useEffect(() => {
+    const byKey = new Map(
+      rows.map((row, index) => [entryKey(row.ref), { entry: row, active: index === 0 }]),
+    );
+    return registerSource({
+      order: () => rows.map((row) => entryKey(row.ref)),
+      entry: (key) => byKey.get(key) ?? null,
+      grant: () => null,
+      openKey: () => (rows[0] ? entryKey(rows[0].ref) : null),
+    });
+  }, [registerSource, rows]);
   return (
     <EntrySelectionProvider selection={selection}>
       <button
@@ -36,8 +48,8 @@ function List({ rows }: { rows: DragEntry[] }) {
         id="moved"
         onClick={() => selection.replace([entryKey(rows[1]?.ref ?? entry("").ref)])}
       />
-      {rows.map((row, index) => (
-        <Row key={row.ref.id} row={row} active={index === 0} />
+      {rows.map((row) => (
+        <Row key={row.ref.id} row={row} />
       ))}
     </EntrySelectionProvider>
   );

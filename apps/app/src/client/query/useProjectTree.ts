@@ -29,17 +29,17 @@ export function useTreeList(list: TreeListRef | null): {
     setHeld(handle);
     return () => handle.release();
   }, [registry, room]);
-  const session =
-    held && loroRoomName({ kind: "tree", list: held.session.list }) === room ? held.session : null;
+  const matching = held && loroRoomName({ kind: "tree", list: held.list }) === room ? held : null;
   const subscribe = useCallback(
-    (listener: () => void) => session?.subscribe(listener) ?? (() => undefined),
-    [session],
+    (listener: () => void) => matching?.subscribe(listener) ?? (() => undefined),
+    [matching],
   );
   const snapshot = useSyncExternalStore(
     subscribe,
-    () => session?.getSnapshot() ?? null,
+    () => matching?.session?.getSnapshot() ?? null,
     () => null,
   );
+  const session = matching?.session ?? null;
   return useMemo(() => ({ session, snapshot }), [session, snapshot]);
 }
 

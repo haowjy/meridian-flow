@@ -39,13 +39,13 @@ function whenListSynced(
     };
     const onAbort = () => finish(false);
     const check = () => {
-      const { status } = held.session.getSnapshot();
+      const status = held.session?.getSnapshot().status ?? "waiting";
       if (status === "synced") finish(true);
       else if (status === "denied" || status === "unauthenticated" || status === "broken")
         finish(false);
     };
     signal.addEventListener("abort", onAbort, { once: true });
-    stop = held.session.subscribe(check);
+    stop = held.subscribe(check);
     if (signal.aborted) onAbort();
     else check();
   });

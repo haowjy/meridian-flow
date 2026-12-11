@@ -1,7 +1,8 @@
 import type { DraftId } from "@meridian/contracts";
 import { type AccountId, type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import type { ConnectivityHintsPort } from "@/core/transport/connectivity-hints";
+import type { CollabRuntime } from "@/core/transport/collab-runtime";
+import { cachedCollabRuntime, loadCollabRuntime } from "@/core/transport/load-collab-runtime";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import type { DocumentSession, DocumentSessionTransportFactory } from "./document-session";
 import type {
@@ -10,7 +11,6 @@ import type {
   RoomAcknowledgement,
   RoomAcknowledgementScope,
 } from "./document-session-registry";
-import type { DocumentSessionRuntime } from "./document-session-runtime";
 import { DocumentSessionTeardownOwner } from "./document-session-teardown-owner";
 import {
   type CopyHold,
@@ -19,31 +19,6 @@ import {
   LocalDocumentCopies,
 } from "./local-document-copies";
 import { readSchemaFenceQuarantine, writeSchemaFenceQuarantine } from "./schema-fence";
-
-let cachedRuntime: DocumentSessionRuntime | null = null;
-let runtimePromise: Promise<DocumentSessionRuntime> | null = null;
-
-function loadDocumentSessionRuntime(): Promise<DocumentSessionRuntime> {
-  if (cachedRuntime) return Promise.resolve(cachedRuntime);
-  runtimePromise ??= import("./document-session-runtime").then(
-    (m) => {
-      cachedRuntime = m.documentSessionRuntime;
-      return m.documentSessionRuntime;
-    },
-    (error) => {
-      runtimePromise = null;
-      throw error;
-    },
-  );
-  return runtimePromise;
-}
-
-export type DocumentSessionTransportSource =
-  | DocumentSessionTransportFactory
-  | {
-      onAccountChanged: () => void;
-      connectivityHints?: ConnectivityHintsPort;
-    };
 
 const SESSION_SOFT_CAP = 50;
 const SESSION_TEARDOWN_GRACE_MS = 3_000;
@@ -91,34 +66,10 @@ export class DocumentSessionRegistry {
   constructor(
     private readonly accountId: AccountId,
     private readonly accountClosing: AbortSignal,
-    private readonly transportSource: DocumentSessionTransportSource,
+    private readonly createTransport: (runtime: CollabRuntime) => DocumentSessionTransportFactory,
     private readonly signedIn: () => boolean,
   ) {
     this.copies = new LocalDocumentCopies(accountId);
-  }
-
-  async ensureReady(): Promise<void> {
-    await loadDocumentSessionRuntime();
-  }
-
-  private requireRuntime(): DocumentSessionRuntime {
-    if (!cachedRuntime) {
-      throw new Error("DocumentSessionRegistry runtime not loaded; call ensureReady() first");
-    }
-    return cachedRuntime;
-  }
-
-  private transportFactory(): DocumentSessionTransportFactory {
-    if (typeof this.transportSource === "function") return this.transportSource;
-    const { onAccountChanged, connectivityHints } = this.transportSource;
-    const createTransport = this.requireRuntime().createLoroRoomTransport;
-    return (options) =>
-      createTransport({
-        ...options,
-        account: this.accountId,
-        onAccountChanged,
-        connectivityHints,
-      });
   }
 
   admit(projectId: ProjectId, documentId: DocumentId, draftId?: DraftId): DocumentSessionLease {
@@ -195,13 +146,16 @@ export class DocumentSessionRegistry {
   }
 
   async deliverStoredCopies(): Promise<void> {
-    const { unsent } = await this.storedUnsent();
-    for (const room of withLiveRooms(unsent.map(({ room }) => room))) this.openToDeliver(room);
+    const { unsent, runtime } = await this.storedUnsent();
+    if (!runtime) return;
+    for (const room of withLiveRooms(unsent.map(({ room }) => room)))
+      this.openToDeliver(room, runtime);
   }
 
   private async openStoredUnsent(deadline: number): Promise<DocumentRoom[] | null> {
-    const { unsent, unreadable } = await this.storedUnsent();
+    const { unsent, unreadable, runtime } = await this.storedUnsent();
     if (unreadable) return null;
+    if (!runtime) return [];
     const rooms = withLiveRooms(unsent.map(({ room }) => room));
     let timer: ReturnType<typeof setTimeout> | undefined;
     const drained = await Promise.race([
@@ -220,39 +174,40 @@ export class DocumentSessionRegistry {
     if (!drained || this.accountClosing.aborted) return null;
     const current = new Set((await this.copies.currentCopies()).map(({ name }) => name));
     const remaining = unsent.filter(({ name }) => current.has(name)).map(({ room }) => room);
-    for (const room of withLiveRooms(remaining)) this.openToDeliver(room);
+    for (const room of withLiveRooms(remaining)) this.openToDeliver(room, runtime);
     return remaining;
   }
 
   private async storedUnsent(): Promise<{
     unsent: { name: string; room: DocumentRoom }[];
     unreadable: boolean;
+    runtime: CollabRuntime | null;
   }> {
     const unsent: { name: string; room: DocumentRoom }[] = [];
     let unreadable = false;
     const copies = await this.copies.currentCopies();
-    if (copies.length === 0) return { unsent, unreadable };
-    const { storedOpsBeyondMark } = await loadDocumentSessionRuntime();
+    if (copies.length === 0) return { unsent, unreadable, runtime: null };
+    const runtime = await loadCollabRuntime();
     // One at a time: holding every copy's bytes at once costs their sum.
     for (const { name, room } of copies) {
       if (this.openSession(room)) continue;
       try {
-        if (await this.copies.holds(name, storedOpsBeyondMark)) unsent.push({ name, room });
+        if (await this.copies.holds(name, runtime.storedOpsBeyondMark)) unsent.push({ name, room });
       } catch (error) {
         reportError(error);
         unreadable = true;
       }
     }
-    return { unsent, unreadable };
+    return { unsent, unreadable, runtime };
   }
 
-  private openToDeliver(room: DocumentRoom): void {
+  private openToDeliver(room: DocumentRoom, runtime: CollabRuntime): void {
     if (this.accountClosing.aborted || !this.signedIn()) return;
     if (this.openSession(room) || this.teardownOwner.retiring(loroRoomName(room))) return;
     if (room.kind === "fork" && !this.openSession({ kind: "live", documentId: room.documentId }))
       return;
     const target = this.roomFor(room);
-    this.open(target);
+    this.open(target, runtime);
     this.scheduleTeardownIfUnretained(target);
   }
 
@@ -260,8 +215,9 @@ export class DocumentSessionRegistry {
     return this.copies.observe(observer);
   }
 
-  get(lease: DocumentSessionLease): DocumentSession {
-    return this.open(this.requireLease(lease));
+  async get(lease: DocumentSessionLease): Promise<DocumentSession> {
+    const runtime = await loadCollabRuntime();
+    return this.open(this.requireLease(lease), runtime);
   }
 
   unacknowledgedRooms(
@@ -289,8 +245,6 @@ export class DocumentSessionRegistry {
         ? [...(await this.pressRoomsToAcknowledge(scope)), ...(scope.required ?? [])]
         : scope;
     if (pending.aborted || targets.length === 0) return !pending.aborted;
-    await this.ensureReady();
-    if (pending.aborted) return false;
     const byRoom = new Map(targets.map((target) => [loroRoomName(target.room), target]));
     const rooms = new Map(
       withLiveRooms(targets.map(({ room }) => room)).map((room) => [loroRoomName(room), room]),
@@ -302,8 +256,8 @@ export class DocumentSessionRegistry {
     this.retain(owner, leases);
     try {
       await Promise.all(
-        leases.map((lease) => {
-          const session = this.get(lease);
+        leases.map(async (lease) => {
+          const session = await this.get(lease);
           const target = byRoom.get(loroRoomName(lease.room));
           if (!target) return undefined;
           return session.whenSentAcknowledged(pending, target.version).then((delivered) => {
@@ -329,7 +283,7 @@ export class DocumentSessionRegistry {
       withLiveRooms(candidates.filter(includesRoom)).map((room) => [loroRoomName(room), room]),
     );
     const { storedOpsBeyondMark } =
-      copies.length > 0 ? await loadDocumentSessionRuntime() : { storedOpsBeyondMark: null };
+      copies.length > 0 ? await loadCollabRuntime() : { storedOpsBeyondMark: null };
     const present = await Promise.all(
       [...rooms].map(async ([key, room]) => {
         const copy = byRoom.get(key);
@@ -358,11 +312,12 @@ export class DocumentSessionRegistry {
     }
     this.enter(slot, OPEN);
     try {
+      const runtime = await loadCollabRuntime();
       if (slot.session.refusedCopyDeletion) {
         await slot.session.refusedCopyDeletion;
-        await this.replaceRoom(slot.session, slot.copy, false);
+        await this.replaceRoom(slot.session, slot.copy, false, runtime);
       } else {
-        slot.session.restartTransport(this.transportFactory());
+        slot.session.restartTransport(this.createTransport(runtime));
       }
     } finally {
       this.scheduleTeardownIfUnretained(room);
@@ -497,27 +452,34 @@ export class DocumentSessionRegistry {
     return room?.slot?.session === session ? room : null;
   }
 
-  private open(room: Room): DocumentSession {
+  private open(room: Room, runtime: CollabRuntime): DocumentSession {
     if (room.slot) this.enter(room.slot, OPEN);
     this.teardownOwner.assertAvailable(loroRoomName(room.room));
     if (room.slot) {
       const { session } = room.slot;
-      if (session.getSnapshot().status === "detached") this.attachSessionTransport(session);
+      if (session.getSnapshot().status === "detached")
+        this.attachSessionTransport(session, runtime);
       return session;
     }
     const slot = this.openCopy(
       room.room,
       documentSessionPersistenceKey(this.accountId, room.room),
       null,
+      runtime,
     );
-    if (slot.copy.incarnation > 0) void this.dropOlder(slot).catch(reportError);
+    if (slot.copy.incarnation > 0) void this.dropOlder(slot, runtime).catch(reportError);
     room.slot = slot;
-    this.attachSessionTransport(slot.session);
+    this.attachSessionTransport(slot.session, runtime);
     this.maybeWarnLiveDocCap();
     return slot.session;
   }
 
-  private openCopy(room: DocumentRoom, copyKey: string, access: RoomAccess | null): Slot {
+  private openCopy(
+    room: DocumentRoom,
+    copyKey: string,
+    access: RoomAccess | null,
+    runtime: CollabRuntime,
+  ): Slot {
     const live =
       room.kind === "fork"
         ? (this.openSession({ kind: "live", documentId: room.documentId }) ?? undefined)
@@ -533,9 +495,8 @@ export class DocumentSessionRegistry {
       },
     );
     const copy = { key: copyKey, incarnation, hold: held.then(({ hold }) => hold) };
-    const { DocumentSession, historyCutOff } = this.requireRuntime();
     let session!: DocumentSession;
-    session = new DocumentSession({
+    session = new runtime.DocumentSession({
       room,
       live,
       persistence: {
@@ -545,30 +506,34 @@ export class DocumentSessionRegistry {
       },
       access,
       persistSchemaFence: (fence) => writeSchemaFenceQuarantine(session.roomKey, fence),
-      onUndeliveredTabWrites: () => this.deliverTabWrites(session),
+      onUndeliveredTabWrites: () => this.deliverTabWrites(session, runtime),
       onCopyRefused: () => this.copies.discardRefused(copyKey, incarnation, () => this.dropWords()),
     });
     const quarantine = readSchemaFenceQuarantine(session.roomKey);
     if (quarantine) session.raiseSchemaFence(quarantine);
     session.subscribe((snapshot) => {
       if (snapshot.holdsUndeliverableEdits)
-        this.requestReplacement(session, copy, historyCutOff(snapshot.connectionState));
+        this.requestReplacement(
+          session,
+          copy,
+          runtime.historyCutOff(snapshot.connectionState),
+          runtime,
+        );
     });
     session.subscribe(() => this.settleDrainedRoom(session));
     return { session, copy, phase: OPEN };
   }
 
-  private async dropOlder({ session, copy }: Slot): Promise<void> {
+  private async dropOlder({ session, copy }: Slot, runtime: CollabRuntime): Promise<void> {
     // Until the first Join the copy is not the server's, and everything would look unsent.
     await session.whenSynced();
     if (session.isRoomEnded() || session.docs.isFreed) return;
     const older = await this.copies.openOlder(copy.key, copy.incarnation);
     const server = session.docs.isFreed ? null : session.docs.version();
-    const { storedWordsBeyond } = this.requireRuntime();
     await Promise.all(
       older.map(async ({ loaded, finish }) => {
         try {
-          if (server && storedWordsBeyond(loaded, server)) this.dropWords();
+          if (server && runtime.storedWordsBeyond(loaded, server)) this.dropWords();
         } finally {
           await finish();
         }
@@ -577,49 +542,65 @@ export class DocumentSessionRegistry {
   }
 
   /** In a microtask, never inside the session's own `emit`. */
-  private requestReplacement(session: DocumentSession, copy: Slot["copy"], refused: boolean): void {
+  private requestReplacement(
+    session: DocumentSession,
+    copy: Slot["copy"],
+    refused: boolean,
+    runtime: CollabRuntime,
+  ): void {
     if (session.replaced) return;
-    queueMicrotask(() => void this.replaceRoom(session, copy, refused).catch(reportError));
+    queueMicrotask(() => void this.replaceRoom(session, copy, refused, runtime).catch(reportError));
   }
 
   private async replaceRoom(
     old: DocumentSession,
     copy: Slot["copy"],
     refused: boolean,
+    runtime: CollabRuntime,
   ): Promise<void> {
     if (old.replaced || !(refused || this.roomOf(old))) return;
     const words = old.undeliverableWords();
     old.makeInert();
     if (words) this.dropWords();
-    if (refused) await this.dropCopy(incarnationName(copy.key, copy.incarnation));
+    if (refused) await this.dropCopy(incarnationName(copy.key, copy.incarnation), runtime);
     await this.copies.advance(copy.key, copy.incarnation);
     const room = this.roomOf(old);
     if (!room?.slot) return;
     const replaced = room.slot;
-    const next = this.install(room, this.openCopy(old.room, copy.key, old.getSnapshot().access));
+    const next = this.install(
+      room,
+      this.openCopy(old.room, copy.key, old.getSnapshot().access, runtime),
+      runtime,
+    );
     // Each fork is rebuilt over the new Live session, then the old Live session retires after them.
     const forks =
       old.room.kind === "live"
         ? [...(this.documents.get(old.room.documentId)?.forks.values() ?? [])]
         : [];
-    this.retireReplaced(replaced, next, Promise.all(forks.map((fork) => this.rebuildFork(fork))));
+    this.retireReplaced(
+      replaced,
+      next,
+      runtime,
+      Promise.all(forks.map((fork) => this.rebuildFork(fork, runtime))),
+    );
   }
 
-  private rebuildFork(fork: Room): Promise<void> {
+  private rebuildFork(fork: Room, runtime: CollabRuntime): Promise<void> {
     const old = fork.slot;
     if (!old) return Promise.resolve();
     old.session.makeInert();
     const next = this.install(
       fork,
-      this.openCopy(old.session.room, old.copy.key, old.session.getSnapshot().access),
+      this.openCopy(old.session.room, old.copy.key, old.session.getSnapshot().access, runtime),
+      runtime,
     );
-    return this.retireReplaced(old, next);
+    return this.retireReplaced(old, next, runtime);
   }
 
-  private install(room: Room, slot: Slot): Slot {
+  private install(room: Room, slot: Slot, runtime: CollabRuntime): Slot {
     if (room.slot) this.enter(room.slot, OPEN);
     room.slot = slot;
-    this.attachSessionTransport(slot.session);
+    this.attachSessionTransport(slot.session, runtime);
     this.notifyReplacement(slot.session.roomKey, slot.session);
     this.scheduleTeardownIfUnretained(room);
     return slot;
@@ -631,12 +612,17 @@ export class DocumentSessionRegistry {
    * read the older incarnations, so words another tab wrote into the same copy meanwhile come back
    * too.
    */
-  private retireReplaced(replaced: Slot, next: Slot, after?: Promise<unknown>): Promise<void> {
+  private retireReplaced(
+    replaced: Slot,
+    next: Slot,
+    runtime: CollabRuntime,
+    after?: Promise<unknown>,
+  ): Promise<void> {
     const retired = Promise.resolve(after)
       .then(() => this.teardownOwner.retireReplaced(replaced.session))
       .catch((error: unknown) => reportError(error))
       .then(async () => (await replaced.copy.hold).release());
-    void retired.then(() => this.dropOlder(next)).catch(reportError);
+    void retired.then(() => this.dropOlder(next, runtime)).catch(reportError);
     return retired;
   }
 
@@ -658,9 +644,9 @@ export class DocumentSessionRegistry {
     if (this.accountClosing.aborted) throw new Error("Account is closing");
   }
 
-  private attachSessionTransport(session: DocumentSession): void {
+  private attachSessionTransport(session: DocumentSession, runtime: CollabRuntime): void {
     if (session.getSnapshot().schemaFence) return;
-    session.attachTransport(this.transportFactory());
+    session.attachTransport(this.createTransport(runtime));
   }
 
   observeDroppedTyping(observer: () => void): () => void {
@@ -670,9 +656,8 @@ export class DocumentSessionRegistry {
     };
   }
 
-  private async dropCopy(name: string): Promise<void> {
-    const { storedWordsBeyond } = await loadDocumentSessionRuntime();
-    if (await this.copies.holds(name, storedWordsBeyond)) this.dropWords();
+  private async dropCopy(name: string, runtime: CollabRuntime): Promise<void> {
+    if (await this.copies.holds(name, runtime.storedWordsBeyond)) this.dropWords();
   }
 
   private dropWords(): void {
@@ -727,18 +712,27 @@ export class DocumentSessionRegistry {
         }
         wanted.add(room);
       }
-    for (const room of wanted) this.open(room);
+    const runtime = cachedCollabRuntime();
+    if (runtime) {
+      for (const room of wanted) this.open(room, runtime);
+    } else if (wanted.size > 0) {
+      void loadCollabRuntime()
+        .then(() => {
+          if (!this.accountClosing.aborted) this.reconcileRetainedSessions();
+        })
+        .catch(reportError);
+    }
     for (const room of this.rooms())
       if (room.slot && !wanted.has(room) && !this.isRetained(room)) this.scheduleTeardown(room);
   }
 
-  private deliverTabWrites(session: DocumentSession): void {
+  private deliverTabWrites(session: DocumentSession, runtime: CollabRuntime): void {
     const room = this.roomOf(session);
     if (!room?.slot || this.accountClosing.aborted) return;
     if (session.getSnapshot().status !== "detached" || !this.mustKeepForUnsentEdits(session))
       return;
     this.enter(room.slot, OPEN);
-    this.attachSessionTransport(session);
+    this.attachSessionTransport(session, runtime);
     if (!this.isRetained(room)) this.releaseUnheld(room, room.slot);
   }
 

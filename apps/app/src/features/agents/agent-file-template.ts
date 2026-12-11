@@ -32,14 +32,11 @@ export async function agentFileTemplate(levelPath: string): Promise<string | nul
 }
 
 export async function writeFirstText(
-  registry: Pick<DocumentSessionRegistryPort, "admit" | "get" | "retain" | "release"> & {
-    ensureReady?: DocumentSessionRegistryPort["ensureReady"];
-  },
+  registry: Pick<DocumentSessionRegistryPort, "admit" | "get" | "retain" | "release">,
   projectId: string,
   documentId: string,
   text: string,
 ): Promise<void> {
-  await registry.ensureReady?.();
   const [{ readCodeBlock }, { roomSchema }] = await Promise.all([
     import("@meridian/loro-prosemirror"),
     import("@/core/editor/room-content"),
@@ -48,7 +45,7 @@ export async function writeFirstText(
   const owner = `first-text:${documentId}`;
   registry.retain(owner, [lease]);
   try {
-    const session = registry.get(lease);
+    const session = await registry.get(lease);
     await session.whenLocalPersistenceSynced();
     if (readCodeBlock(session.docs, roomSchema())?.textContent) return;
     session.writeCodeText(text, "source");

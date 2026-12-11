@@ -35,8 +35,8 @@ export class ProjectStandings {
         entry.answers = new Map();
         for (const each of [...entry.listeners]) each();
       };
-      const stopProject = handle.session.subscribe(changed);
-      const stopAccount = account.session.subscribe(changed);
+      const stopProject = handle.subscribe(changed);
+      const stopAccount = account.subscribe(changed);
       const stopScratch = this.lists.subscribeScratch(changed);
       const entry: Watched = {
         handle,
@@ -90,14 +90,17 @@ export class ProjectStandings {
   standing(projectId: string, documentId: string, draftId?: string): DocumentStanding {
     const watched = this.projects.get(projectId);
     if (!watched) return WAITING;
+    const projectSession = watched.handle.session;
+    const accountSession = watched.account.session;
+    if (!projectSession || !accountSession) return WAITING;
     let answer = draftId ? undefined : watched.answers.get(documentId);
     if (!answer) {
-      const list = ({ session }: TreeListHandle) => ({
+      const list = (session: NonNullable<TreeListHandle["session"]>) => ({
         snapshot: session.getSnapshot(),
         projection: session.replay(),
         replayDraft: (draftId: string) => session.replay({ draft: draftId }),
       });
-      answer = standingAcross(list(watched.handle), list(watched.account), documentId, draftId);
+      answer = standingAcross(list(projectSession), list(accountSession), documentId, draftId);
       if (answer.kind === "not-in-list") {
         for (const session of this.lists.scratchSessions()) {
           const placed = standingIn(
@@ -115,10 +118,10 @@ export class ProjectStandings {
   }
 
   inProjectList(projectId: string, documentId: string): boolean {
-    return this.projects.get(projectId)?.handle.session.replay().nodes.has(documentId) ?? false;
+    return this.projects.get(projectId)?.handle.session?.replay().nodes.has(documentId) ?? false;
   }
 
   status(projectId: string): TreeListSnapshot["status"] {
-    return this.projects.get(projectId)?.handle.session.getSnapshot().status ?? "waiting";
+    return this.projects.get(projectId)?.handle.session?.getSnapshot().status ?? "waiting";
   }
 }
