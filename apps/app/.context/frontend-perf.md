@@ -18,7 +18,7 @@ value for SSR.
 
 ## Editor and Loro loading
 
-`EditorView`, `DefinitionEditorView`, `TrashedDocument`, `SettingsDialog`, and lowlight grammars
+`EditorView`, `DefinitionEditorView`, `TrashedDocument`, `SettingsSections`, and lowlight grammars
 load lazily on demand, and `loro-crdt` loads as a real `.wasm` asset via `loro-crdt/web`
 streaming instantiation (`src/core/transport/loro-crdt-browser.ts`) only when a document session or
 tree list room opens. Keep `/` (`AccountLifetime`) and chat-only views free of static imports to

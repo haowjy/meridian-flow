@@ -25,23 +25,34 @@ export function retryableLazy<T extends ComponentType<any>>(
   };
 }
 
-type LazyChunkBoundaryProps = {
+type SurfaceErrorBoundaryProps = {
   onReset?: () => void;
   fallback: (retry: () => void) => ReactNode;
   children: ReactNode;
 };
 
-type LazyChunkBoundaryState = { failed: boolean };
+type SurfaceErrorBoundaryState = { failed: boolean };
 
-export class LazyChunkBoundary extends Component<LazyChunkBoundaryProps, LazyChunkBoundaryState> {
-  state: LazyChunkBoundaryState = { failed: false };
+/**
+ * Contains both lazy chunk load failures and render crashes inside the surface
+ * the writer opened, instead of replacing the whole route with an error screen.
+ */
+export class SurfaceErrorBoundary extends Component<
+  SurfaceErrorBoundaryProps,
+  SurfaceErrorBoundaryState
+> {
+  state: SurfaceErrorBoundaryState = { failed: false };
 
-  static getDerivedStateFromError(): LazyChunkBoundaryState {
+  static getDerivedStateFromError(): SurfaceErrorBoundaryState {
     return { failed: true };
   }
 
   componentDidCatch(error: unknown): void {
     reportError(error);
+  }
+
+  componentWillUnmount(): void {
+    if (this.state.failed) this.props.onReset?.();
   }
 
   private readonly retry = () => {

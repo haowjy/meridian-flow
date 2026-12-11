@@ -1,4 +1,3 @@
-import { Trans } from "@lingui/react/macro";
 import { createFileRoute, Outlet, redirect, useSearch } from "@tanstack/react-router";
 import { getAuth } from "@workos/authkit-tanstack-react-start";
 import { lazy, type ReactNode, Suspense, useEffect } from "react";
@@ -15,11 +14,9 @@ import { AppQueryProvider } from "@/client/query/AppQueryProvider";
 import { useMcpConnectionsAtOpen } from "@/client/query/useMcpConnections";
 import { bindAccountRecents } from "@/client/recents";
 import { FailureToaster } from "@/components/app/failure-toast";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { LazyChunkBoundary, retryableLazy } from "@/components/app/LazyChunkBoundary";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import { deleteStaleYjsCopies } from "@/core/stale-yjs-copies";
+import { SettingsDialog } from "@/features/account/SettingsDialog";
 import { useSettingsNavigation } from "@/features/account/settings-navigation";
 import { isSettingsSection, type SettingsSection } from "@/features/account/settings-sections";
 import { installTraceCapture } from "@/features/debug/trace/install-trace-capture";
@@ -42,11 +39,6 @@ if (typeof indexedDB !== "undefined") void deleteStaleYjsCopies(indexedDB);
 // so the entire feature (and its lazy chunk) is dead-code-eliminated from
 // production builds. Off by default in dev; toggle with ?debug=1 / ⌘⌃D, then
 // Alt+click any turn/block to inspect its record. See features/debug.
-const settingsDialogLazy = retryableLazy(() =>
-  import("@/features/account/SettingsDialog").then((m) => ({ default: m.SettingsDialog })),
-);
-const LazySettingsDialog = settingsDialogLazy.Component;
-
 const DebugOverlay =
   import.meta.env.DEV || import.meta.env.VITE_DEBUG_OVERLAY === "1"
     ? lazy(() => import("@/features/debug/DebugOverlay").then((m) => ({ default: m.DebugOverlay })))
@@ -162,28 +154,5 @@ function SettingsDialogHost() {
   }, [section, open, close]);
 
   if (!section) return null;
-  return (
-    <LazyChunkBoundary
-      onReset={settingsDialogLazy.reset}
-      fallback={(retry) => (
-        <Dialog
-          open
-          onOpenChange={(next) => {
-            if (!next) close();
-          }}
-        >
-          <DialogContent className="max-w-sm gap-2 p-3" aria-describedby={undefined}>
-            <DialogTitle className="px-2">
-              <Trans>Settings</Trans>
-            </DialogTitle>
-            <InlineErrorRow message={<Trans>Couldn't open Settings.</Trans>} onRetry={retry} />
-          </DialogContent>
-        </Dialog>
-      )}
-    >
-      <Suspense fallback={null}>
-        <LazySettingsDialog />
-      </Suspense>
-    </LazyChunkBoundary>
-  );
+  return <SettingsDialog />;
 }

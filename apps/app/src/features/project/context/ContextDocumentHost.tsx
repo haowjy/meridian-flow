@@ -5,9 +5,9 @@ import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisitio
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { LazyChunkBoundary, retryableLazy } from "@/components/app/LazyChunkBoundary";
+import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture } from "@/components/app/PaintHold";
-import { Button } from "@/components/ui/button";
+import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
 import { definitionTargetOf } from "@/features/agents/definition/definition-target";
@@ -105,25 +105,29 @@ export function ContextDocumentHost({
           aria-busy={!failed && !hosted}
         >
           {failed ? (
-            <div className="grid h-full place-items-center">
-              <MainSurface joined={inMain && active} className="space-y-3 text-center">
-                <InlineErrorRow
-                  message={
-                    failureReason === "not-visible" ? (
-                      <Trans>Access lost (not saving to the server)</Trans>
-                    ) : (
-                      <Trans>Couldn't open this document.</Trans>
-                    )
-                  }
-                  className="justify-center p-0"
+            retry && failureReason !== "not-visible" && failureReason !== "deleted" ? (
+              <MainSurface joined={inMain && active} className="h-full">
+                <SurfaceLoadFailure
+                  title={<Trans>Couldn’t open this document</Trans>}
+                  onRetry={retry}
                 />
-                {retry && failureReason !== "not-visible" && failureReason !== "deleted" ? (
-                  <Button type="button" size="sm" variant="secondary" onClick={retry}>
-                    <Trans>Retry</Trans>
-                  </Button>
-                ) : null}
               </MainSurface>
-            </div>
+            ) : (
+              <div className="grid h-full place-items-center">
+                <MainSurface joined={inMain && active} className="space-y-3 text-center">
+                  <InlineErrorRow
+                    message={
+                      failureReason === "not-visible" ? (
+                        <Trans>Access lost (not saving to the server)</Trans>
+                      ) : (
+                        <Trans>Couldn’t open this document.</Trans>
+                      )
+                    }
+                    className="justify-center p-0"
+                  />
+                </MainSurface>
+              </div>
+            )
           ) : null}
           {!failed && !hosted ? <DelayedContentSkeleton className="absolute inset-0" /> : null}
           {failed || !hosted ? null : (
@@ -135,23 +139,18 @@ export function ContextDocumentHost({
                   readOnly={readOnly}
                 />
               ) : null}
-              <LazyChunkBoundary
+              <SurfaceErrorBoundary
                 onReset={() => {
                   editorViewLazy.reset();
                   definitionEditorViewLazy.reset();
                 }}
                 fallback={(retryChunk) => (
-                  <div className="grid h-full place-items-center">
-                    <MainSurface joined={inMain && active} className="space-y-3 text-center">
-                      <InlineErrorRow
-                        message={<Trans>Couldn't open this document.</Trans>}
-                        className="justify-center p-0"
-                      />
-                      <Button type="button" size="sm" variant="secondary" onClick={retryChunk}>
-                        <Trans>Retry</Trans>
-                      </Button>
-                    </MainSurface>
-                  </div>
+                  <MainSurface joined={inMain && active} className="h-full">
+                    <SurfaceLoadFailure
+                      title={<Trans>Couldn’t open this document</Trans>}
+                      onRetry={retryChunk}
+                    />
+                  </MainSurface>
                 )}
               >
                 <Suspense fallback={<DelayedContentSkeleton className="absolute inset-0" />}>
@@ -166,7 +165,7 @@ export function ContextDocumentHost({
                     <LazyEditorView {...editorViewProps} />
                   )}
                 </Suspense>
-              </LazyChunkBoundary>
+              </SurfaceErrorBoundary>
             </>
           )}
         </div>
