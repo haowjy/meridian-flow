@@ -191,6 +191,11 @@ export function useProjectWake(projectId: string): void {
       clearTimeout(chatWakeTimer);
       pendingChatReads.clear();
       unsubscribe();
+      // Hint-backed reads never go stale on their own; without hints they must refetch on return.
+      void queryClient.invalidateQueries({
+        queryKey: projectQueryKeys.project(projectId),
+        refetchType: "none",
+      });
     };
   }, [projectId, queryClient, transport, accountId]);
 }

@@ -695,7 +695,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID as never,
         after: null,
         limit: 20,
-        favorite: false,
         workFilter: { kind: "all" as const },
         search: null,
       };

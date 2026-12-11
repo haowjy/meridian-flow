@@ -26,28 +26,32 @@ export function useChatGroups(
   const isNoWork = effectiveWorkId === noWorkId;
   const othersOpen = options?.othersOpen ?? true;
   const openOtherActive = options?.openOtherActive ?? false;
-  const scopedFilter: ChatWorkFilter = effectiveWorkId
-    ? { kind: "work", workId: effectiveWorkId, ...(isNoWork ? { includeUnassigned: true } : {}) }
-    : { kind: "all" };
-  const othersFilter = useMemo<ChatWorkFilter>(
-    () =>
-      effectiveWorkId
-        ? {
-            kind: "excludeWork",
-            workId: effectiveWorkId,
-            ...(isNoWork ? { excludeUnassigned: true } : {}),
-          }
-        : { kind: "all" },
-    [effectiveWorkId, isNoWork],
-  );
+  const { scopedFilter, othersFilter } = useMemo((): {
+    scopedFilter: ChatWorkFilter;
+    othersFilter: ChatWorkFilter | null;
+  } => {
+    if (!effectiveWorkId) return { scopedFilter: { kind: "all" }, othersFilter: null };
+    return {
+      scopedFilter: {
+        kind: "work",
+        workId: effectiveWorkId,
+        ...(isNoWork ? { includeUnassigned: true } : {}),
+      },
+      othersFilter: {
+        kind: "excludeWork",
+        workId: effectiveWorkId,
+        ...(isNoWork ? { excludeUnassigned: true } : {}),
+      },
+    };
+  }, [effectiveWorkId, isNoWork]);
   const scopedFeed = useProjectChatFeed(projectId, {
     workFilter: scopedFilter,
     pinnedFirst: true,
   });
   const othersFeed = useProjectChatFeed(projectId, {
-    workFilter: othersFilter,
+    workFilter: othersFilter ?? undefined,
     pinnedFirst: true,
-    enabled: effectiveWorkId !== null && (othersOpen || openOtherActive),
+    enabled: othersFilter !== null && (othersOpen || openOtherActive),
   });
   const { threads: allThreads } = useProjectThreads(projectId);
   const pendingSends = usePendingSendThreadIds();
@@ -60,7 +64,6 @@ export function useChatGroups(
     const othersPinned: ProjectChatItem[] = [];
     const othersRest: ProjectChatItem[] = [];
     let othersState: ChatStateKind = "your_turn";
-    let othersHasChats = false;
 
     for (const item of scopedFeed.items) {
       states.set(item.id, effectiveChatState(item.chatState, pendingSends.has(item.id)));
@@ -86,17 +89,14 @@ export function useChatGroups(
         othersRest.push(item);
       }
     }
-    if (effectiveWorkId !== null) {
-      const rollupSource = allThreads
-        ? allThreads.filter((thread) => matchesChatWorkFilter(othersFilter, thread.workId ?? null))
-        : othersFeed.items;
-      othersHasChats = rollupSource.length > 0 || othersPinned.length + othersRest.length > 0;
-      for (const item of rollupSource) {
-        const state = effectiveChatState(item.chatState, pendingSends.has(item.id));
-        if (ROLLUP_RANK[state.state] < ROLLUP_RANK[othersState]) {
-          othersState = state.state;
-        }
-      }
+    const otherThreads = othersFilter
+      ? (allThreads ?? []).filter((thread) =>
+          matchesChatWorkFilter(othersFilter, thread.workId ?? null),
+        )
+      : [];
+    for (const thread of otherThreads) {
+      const state = effectiveChatState(thread.chatState, pendingSends.has(thread.id));
+      if (ROLLUP_RANK[state.state] < ROLLUP_RANK[othersState]) othersState = state.state;
     }
     return {
       states,
@@ -106,9 +106,9 @@ export function useChatGroups(
       othersPinned,
       othersRest,
       othersState,
-      othersHasChats,
+      othersHasChats: otherThreads.length + othersPinned.length + othersRest.length > 0,
     };
-  }, [scopedFeed.items, othersFeed.items, allThreads, effectiveWorkId, othersFilter, pendingSends]);
+  }, [scopedFeed.items, othersFeed.items, allThreads, othersFilter, pendingSends]);
 
   const settled = !scopedFeed.isFetching && !othersFeed.isFetching;
   return {

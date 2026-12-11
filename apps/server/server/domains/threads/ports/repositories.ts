@@ -374,7 +374,6 @@ export interface ProjectChatFeedRepository {
     userId: UserId;
     after: ProjectChatCursorKey | null;
     limit: number;
-    favorite: boolean;
     workFilter: ChatWorkFilter;
     pinnedFirst?: boolean;
     search: string | null;

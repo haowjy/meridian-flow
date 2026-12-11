@@ -25,14 +25,13 @@ async function createTitledThread(
 
 async function pageIds(
   h: ChatFeedConformanceHarness,
-  options: { favorite?: boolean; search?: string | null } = {},
+  options: { search?: string | null } = {},
 ): Promise<string[]> {
   const page = await h.repos.chatFeed.queryPage({
     projectId: h.projectId,
     userId: h.userId,
     after: null,
     limit: 50,
-    favorite: options.favorite ?? false,
     search: options.search ?? null,
     workFilter: { kind: "all" },
   });
@@ -71,13 +70,7 @@ export async function expectChatFeedCursorAcrossFilterContract(
     "00000000-0000-4000-8000-00000000d003",
   ];
   for (const id of ids) await createTitledThread(h, id, "Filtered sect chat");
-  for (const id of ids) {
-    await h.repos.threadUserState.update({
-      threadId: id as ThreadId,
-      userId: h.userId as UserId,
-      isFavorite: true,
-    });
-  }
+  await createTitledThread(h, "00000000-0000-4000-8000-00000000d004", "Unrelated");
   const expectedOrder = [...ids].sort().reverse();
 
   const firstPage = await h.repos.chatFeed.queryPage({
@@ -85,20 +78,18 @@ export async function expectChatFeedCursorAcrossFilterContract(
     userId: h.userId,
     after: null,
     limit: 2,
-    favorite: true,
     search: "sect",
     workFilter: { kind: "all" },
   });
   expect(firstPage.map((item) => item.id)).toEqual(expectedOrder.slice(0, 2));
   const last = firstPage[1];
-  if (!last) throw new Error("Expected a second favorited row on the filtered first page");
+  if (!last) throw new Error("Expected a second row on the filtered first page");
 
   const secondPage = await h.repos.chatFeed.queryPage({
     projectId: h.projectId,
     userId: h.userId,
     after: { sortAt: last.lastActivityAt, threadId: last.id as ThreadId, isFavorite: null },
     limit: 2,
-    favorite: true,
     search: "sect",
     workFilter: { kind: "all" },
   });
@@ -134,45 +125,31 @@ export async function expectChatFeedWorkFilterContract(
     true,
     h.projectId,
   );
-  await h.repos.threadUserState.update({
-    threadId: inWorkFavorite as ThreadId,
-    userId: h.userId as UserId,
-    isFavorite: true,
-  });
-  await h.repos.threadUserState.update({
-    threadId: inOtherWork as ThreadId,
-    userId: h.userId as UserId,
-    isFavorite: true,
-  });
 
-  const page = (options: { favorite?: boolean; search?: string | null } = {}) =>
+  const page = (options: { search?: string | null } = {}) =>
     h.repos.chatFeed.queryPage({
       projectId: h.projectId,
       userId: h.userId,
       after: null,
       limit: 50,
-      favorite: options.favorite ?? false,
       search: options.search ?? null,
       workFilter: { kind: "work", workId: workId as WorkId },
     });
   expect((await page()).map((item) => item.id).sort()).toEqual(
     [inWorkFavorite, inWorkOther].sort(),
   );
-  expect((await page({ favorite: true, search: "sect" })).map((item) => item.id)).toEqual([
-    inWorkFavorite,
-  ]);
+  expect((await page({ search: "favorite" })).map((item) => item.id)).toEqual([inWorkFavorite]);
 
   const first = await h.repos.chatFeed.queryPage({
     projectId: h.projectId,
     userId: h.userId,
     after: null,
     limit: 1,
-    favorite: true,
     search: "sect",
     workFilter: { kind: "work", workId: workId as WorkId },
   });
   const firstItem = first[0];
-  if (!firstItem) throw new Error("Expected one Work-filtered favorite");
+  if (!firstItem) throw new Error("Expected one Work-filtered chat");
   const rest = await h.repos.chatFeed.queryPage({
     projectId: h.projectId,
     userId: h.userId,
@@ -182,9 +159,10 @@ export async function expectChatFeedWorkFilterContract(
       isFavorite: null,
     },
     limit: 50,
-    favorite: true,
     search: "sect",
     workFilter: { kind: "work", workId: workId as WorkId },
   });
-  expect([...first, ...rest].map((item) => item.id)).toEqual([inWorkFavorite]);
+  expect([...first, ...rest].map((item) => item.id).sort()).toEqual(
+    [inWorkFavorite, inWorkOther].sort(),
+  );
 }

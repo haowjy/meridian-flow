@@ -5,8 +5,7 @@ import type { ThreadVisibility } from "./thread.js";
 export type ChatWorkFilter =
   | { kind: "all" }
   | { kind: "work"; workId: string; includeUnassigned?: boolean }
-  | { kind: "excludeWork"; workId: string; excludeUnassigned?: boolean }
-  | { kind: "unassigned" };
+  | { kind: "excludeWork"; workId: string; excludeUnassigned?: boolean };
 
 export function matchesChatWorkFilter(
   filter: ChatWorkFilter | undefined,
@@ -14,8 +13,6 @@ export function matchesChatWorkFilter(
 ): boolean {
   if (workId === undefined || !filter || filter.kind === "all") return true;
   switch (filter.kind) {
-    case "unassigned":
-      return workId === null;
     case "work":
       return workId === filter.workId || (Boolean(filter.includeUnassigned) && workId === null);
     case "excludeWork":

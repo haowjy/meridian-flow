@@ -186,7 +186,6 @@ else
         userId: ids.userId,
         after: null,
         limit: 2,
-        favorite: false,
         search: null,
       });
       expect(oldWorkFeed).toHaveLength(0);
@@ -197,7 +196,6 @@ else
         userId: ids.userId,
         after: null,
         limit: 2,
-        favorite: false,
         search: null,
       });
       expect(newWorkFeed).toHaveLength(1);

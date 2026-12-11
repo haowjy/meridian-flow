@@ -10,6 +10,7 @@ export const projectQueryKeys = {
   all: ["projects"] as const,
   list: ["projects", "list"] as const,
   detail: (projectId: string) => ["projects", "detail", projectId] as const,
+  project: (projectId: string) => ["projects", projectId] as const,
   trash: (projectId: string) => ["projects", projectId, "trash"] as const,
   trashedDocument: (projectId: string, documentId: string) =>
     [...projectQueryKeys.trash(projectId), documentId] as const,

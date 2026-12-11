@@ -29,11 +29,6 @@ function buildWorkFilterSql(filter: ChatWorkFilter): SQL {
   switch (filter.kind) {
     case "all":
       return sql`TRUE`;
-    case "unassigned":
-      return sql`NOT EXISTS (
-        SELECT 1 FROM thread_works matched_tw
-        WHERE matched_tw.thread_id = t.id AND matched_tw.is_primary = true
-      )`;
     case "work":
       return filter.includeUnassigned
         ? sql`(EXISTS (
@@ -104,7 +99,6 @@ export function createDrizzleProjectChatFeedRepository(
           AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
           AND t.kind = 'primary'
           AND t.deleted_at IS NULL
-          AND (NOT ${input.favorite} OR COALESCE(tus.is_favorite, false))
           AND ${workFilter}
           AND (${searchPattern}::text IS NULL OR t.title ILIKE ${searchPattern} ESCAPE '\\')
           AND ${cursorFilter}

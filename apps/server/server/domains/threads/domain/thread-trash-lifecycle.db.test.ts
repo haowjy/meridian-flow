@@ -134,7 +134,6 @@ describe.skipIf(!enabled || !databaseUrl)("thread trash lifecycle (postgres)", a
       userId: ids.user,
       after: null,
       limit: 20,
-      favorite: false,
       workFilter: { kind: "work", workId },
       search: null,
     });

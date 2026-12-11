@@ -54,7 +54,6 @@ export function apiProjectThreadByRefPath(projectId: string, ref: string): strin
 
 export type ProjectChatFeedRequestOptions = {
   cursor?: string | null;
-  favorite?: boolean;
   search?: string | null;
   workFilter?: ChatWorkFilter;
   pinnedFirst?: boolean;
@@ -66,7 +65,6 @@ export function apiProjectChatFeedPath(
 ): string {
   const query = new URLSearchParams();
   if (opts?.cursor) query.set("cursor", opts.cursor);
-  if (opts?.favorite) query.set("favorite", "true");
   if (opts?.search) query.set("q", opts.search);
   const filter = opts?.workFilter;
   if (filter) {
@@ -78,9 +76,6 @@ export function apiProjectChatFeedPath(
       case "excludeWork":
         query.set("excludeWorkId", filter.workId);
         if (filter.excludeUnassigned) query.set("noWork", "true");
-        break;
-      case "unassigned":
-        query.set("noWork", "true");
         break;
       case "all":
         break;

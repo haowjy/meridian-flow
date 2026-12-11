@@ -20,7 +20,6 @@ export async function getProjectChatFeedPage(input: {
   projectId: string;
   userId: string;
   cursor?: string | null;
-  favorite?: boolean;
   search?: string | null;
   workFilter?: ChatWorkFilter;
   pinnedFirst?: boolean;
@@ -34,7 +33,6 @@ export async function getProjectChatFeedPage(input: {
   }
   const search = input.search?.trim().slice(0, MAX_SEARCH_LENGTH) || null;
   const pinnedFirst = input.pinnedFirst ?? false;
-  const favorite = input.favorite ?? false;
   return getChatFeedPage({
     cursor: input.cursor,
     invalidCursorMessage: "Invalid Project chat cursor",
@@ -46,7 +44,6 @@ export async function getProjectChatFeedPage(input: {
         userId: input.userId,
         after,
         limit,
-        favorite,
         workFilter,
         pinnedFirst,
         search,

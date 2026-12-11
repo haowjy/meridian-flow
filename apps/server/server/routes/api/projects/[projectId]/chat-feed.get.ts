@@ -13,22 +13,11 @@ import { isUuid, parseRequestId } from "../../../../shared/uuid.js";
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const projectId = getRouterParam(event, "projectId") ?? "";
-  const {
-    cursor: cursorValue,
-    favorite,
-    q,
-    workId,
-    excludeWorkId,
-    noWork,
-    pinnedFirst,
-  } = getQuery(event);
+  const { cursor: cursorValue, q, workId, excludeWorkId, noWork, pinnedFirst } = getQuery(event);
   const parsedWorkId = typeof workId === "string" ? parseRequestId(workId) : null;
   const parsedExcludeWorkId =
     typeof excludeWorkId === "string" ? parseRequestId(excludeWorkId) : null;
-  if (favorite !== undefined && favorite !== "true") {
-    throw createError({ statusCode: 400, statusMessage: "Invalid Favorites filter" });
-  }
-  if (noWork !== undefined && noWork !== "true") {
+  if (noWork !== undefined && (noWork !== "true" || (!workId && !excludeWorkId))) {
     throw createError({ statusCode: 400, statusMessage: "Invalid noWork filter" });
   }
   if (pinnedFirst !== undefined && pinnedFirst !== "true") {
@@ -58,9 +47,7 @@ export default defineEventHandler(async (event) => {
           workId: parsedExcludeWorkId,
           ...(withNoWork ? { excludeUnassigned: true } : {}),
         }
-      : withNoWork
-        ? { kind: "unassigned" }
-        : { kind: "all" };
+      : { kind: "all" };
   try {
     await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
     return serializeTransport(
@@ -70,7 +57,6 @@ export default defineEventHandler(async (event) => {
         projectId,
         userId: user.userId,
         cursor: cursorValue,
-        favorite: favorite === "true",
         search: q ?? null,
         workFilter,
         pinnedFirst: pinnedFirst === "true",
