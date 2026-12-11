@@ -10,7 +10,6 @@ import type { ToolWrongCallKind } from "@meridian/contracts/observability";
 import { isReturnResultOutcome } from "@meridian/contracts/spawn";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { modelEditIds } from "../../../shared/model-edit-ids.js";
-import { runWithToolReadCache } from "../../../shared/tool-read-cache.js";
 import type { EventSink } from "../../observability/index.js";
 import type { CommandResolver } from "../ports/command-resolver.js";
 import {
@@ -514,12 +513,10 @@ export function createToolExecutor(
     call: ToolCallInput,
     ctx: ToolExecutionContext,
   ): Promise<ToolExecutionResult> {
-    return runWithToolReadCache(async () => {
-      const registration = registry.getRegistration(call.name);
-      const key = commandKey(registration, call, ctx);
-      const attempted = await attempt(call, ctx, registration, key);
-      return "exit" in attempted ? settleExit(call, registration, key, attempted.exit) : attempted;
-    });
+    const registration = registry.getRegistration(call.name);
+    const key = commandKey(registration, call, ctx);
+    const attempted = await attempt(call, ctx, registration, key);
+    return "exit" in attempted ? settleExit(call, registration, key, attempted.exit) : attempted;
   }
 
   async function executeTools(
