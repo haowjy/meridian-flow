@@ -35,6 +35,7 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
 import { FigureNodeView } from "../FigureNodeView";
@@ -753,6 +754,29 @@ export const MeridianReference = Node.create({
         },
       };
     };
+  },
+
+  /** A pill inside a text selection reads as selected: ProseMirror marks only a NodeSelection. */
+  addProseMirrorPlugins() {
+    const type = this.type;
+    return [
+      new Plugin({
+        props: {
+          decorations(state) {
+            const { from, to, empty } = state.selection;
+            if (empty || !(state.selection instanceof TextSelection)) return null;
+            const decorations: Decoration[] = [];
+            state.doc.nodesBetween(from, to, (node, pos) => {
+              if (node.type === type && from <= pos && pos + node.nodeSize <= to)
+                decorations.push(
+                  Decoration.node(pos, pos + node.nodeSize, { "data-selected": "" }),
+                );
+            });
+            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
+          },
+        },
+      }),
+    ];
   },
 
   addKeyboardShortcuts() {
