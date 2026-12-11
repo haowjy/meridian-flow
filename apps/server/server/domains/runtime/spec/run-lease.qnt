@@ -1947,12 +1947,14 @@ module run_lease_departed_msg_adopted_mutant {
 }
 
 // Mutant: finalizer opens an ask without checking !cancelRequested && onActiveLineage.
+// Uses a smaller state space (2 messages, 1 compaction, 1 press) so random simulation
+// reliably reaches the 4-step requestPendingAsk -> cancel -> finalizeAsk path.
 module run_lease_off_path_ask_mutant {
   import run_lease(
-    SERVERS = Set(1, 2),
-    MSGS = Set(1, 2, 3),
-    COMPACTS = Set(10, 11),
-    PRESSES = Set(1, 2),
+    SERVERS = Set(1),
+    MSGS = Set(1, 2),
+    COMPACTS = Set(10),
+    PRESSES = Set(1),
     DISPATCH_USES_EXPIRY_FILTERED_READ = false,
     CANCEL_BY_TURN_FILTERS_EXPIRY = false,
     DEPART_RETRACTS_BRANCH_VERSION = false,

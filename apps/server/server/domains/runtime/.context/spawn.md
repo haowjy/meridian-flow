@@ -44,11 +44,16 @@ over the durable fence.
 **Chat lock order.** Take the project write key when mutating project or Work
 state, then the chat advisory lock (`pg_advisory_xact_lock`, parents-first for
 multi-thread), then the chat row (`FOR NO KEY UPDATE`), then ask rows
-(`ORDER BY id FOR UPDATE`, no `SKIP LOCKED`) only when touched. Because every
-ask reader-for-update and writer takes the chat advisory lock first, concurrent
-ask locks on the same chat cannot interleave. A flagged run closes its own
-pending ask; an answer that claimed the row first wins unless its chat was
-deleted. Card reversal takes the same locks early.
+(`ORDER BY id FOR UPDATE`, no `SKIP LOCKED`) only when touched. Every runtime
+ask reader-for-update and writer takes the chat advisory lock first, so
+concurrent ask locks on the same chat cannot interleave. Work delete and purge
+call `lockWorkChats` without `runtimeThreadLock` (locking only thread rows in
+parents-first order): `cascadeDelete` updates only `threads` and
+`project_results` (never `asks`; live asks were already stopped under
+`withThreadLock` in `beforeLock`), and purge deletes `threads` (`ON DELETE
+CASCADE` to `asks`), preserving thread-row-before-asks order. A flagged run
+closes its own pending ask; an answer that claimed the row first wins unless
+its chat was deleted. Card reversal takes the same locks early.
 
 Use parents-first `(spawn_depth, id)` for Stop, Work delete, restore
 and purge. The project key stabilizes membership across spawn and rebind.

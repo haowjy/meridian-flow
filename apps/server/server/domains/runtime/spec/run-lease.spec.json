@@ -34,8 +34,7 @@
     {
       "main": "run_lease_off_path_ask_mutant",
       "invariant": "invNoOffPathOpenAsk",
-      "maxSamples": 150000,
-      "maxSteps": 25,
+      "maxSamples": 50000,
       "description": "publishing an ask without checking !cancelRequested && onActiveLineage opens an ask off the active branch"
     },
     {
@@ -162,7 +161,7 @@
   ],
   "approval": {
     "fingerprint": "656f2105d8cf6a462eb4ad0a47e08f69f2eece7a04018885b5510c8486482d8f",
-    "specFingerprint": "4d5c99321de9462db6d9cd81a14a457f86153eeb4f5eee2712ef5754498a2264",
+    "specFingerprint": "8615e910de981dcf97660c1166e16306ccaaca364f6509e7ef5999288d1d7dab",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",

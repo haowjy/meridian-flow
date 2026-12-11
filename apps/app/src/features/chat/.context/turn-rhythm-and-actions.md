@@ -43,12 +43,13 @@ resend the same words.
 ## Message edit and version switcher
 
 Any local settled, non-queued writer message offers Edit in its hover/focus action row (and
-local terminal compaction dividers offer Edit summary instructions). Clicking Edit stashes
-unsent composer content, loads the target into the bottom composer through the shared draft
-builder (`composerDocFromHandedBack`), highlights the target turn, and docks an attached
+local terminal compaction dividers offer Edit summary instructions). Clicking Edit opens a
+separate `editSession` slot on `ComposerSessionDraft` (leaving the normal unsent draft
+untouched), loads the target into the bottom composer through the shared draft builder
+(`composerDocFromHandedBack`), highlights the target turn, and docks an attached
 `Editing message` strip above the composer. Sending creates a sibling version at
-`target.prevTurnId` and restores the stashed draft; Cancel or Escape restores the stashed
-draft without changing the transcript.
+`target.prevTurnId` and returns to the untouched normal draft; Cancel or Escape discards
+the edit and returns to the untouched normal draft without changing the transcript.
 
 When a local turn has two or more siblings (`siblingIds.length >= 2`), `< k / N >` stays
 always visible on its action row (never hidden behind hover) and is clickable while a reply
