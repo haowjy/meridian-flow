@@ -612,7 +612,7 @@ function ActiveSessionEditorView({
               ) : undefined
             }
             commentsBar={
-              showRightColumnBar ? (
+              showToolbar && showRightColumnBar ? (
                 <EditorCommentsBar
                   showComments={showCommentsToggle}
                   showReferences={showReferencesToggle}
