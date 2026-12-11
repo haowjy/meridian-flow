@@ -27,6 +27,7 @@ async function readDatabaseUrl(): Promise<string> {
 
 type SqlClient = {
   (strings: TemplateStringsArray, ...values: unknown[]): Promise<Record<string, unknown>[]>;
+  json(value: unknown): unknown;
   end(options?: { timeout?: number }): Promise<void>;
 };
 
@@ -108,19 +109,22 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
       role: "user" | "assistant" | "compaction";
       origin: "writer" | "assistant" | "system";
       status: "complete" | "error";
+      finishReason?: string | null;
       promptBakeId?: string | null;
       compactionModel?: string | null;
       forgottenByTurnId?: string | null;
       error?: string | null;
       metadata?: Record<string, unknown> | null;
       text?: string;
+      customBlock?: Record<string, unknown>;
       response?: { model: string; provider: string; inputTokens: number; outputTokens: number };
     }) => {
       const now = new Date();
+      const responseId = input.response ? randomUUID() : null;
       await sql`
         INSERT INTO turns (
           id, thread_id, parent_turn_id, position, prompt_bake_id, compaction_model,
-          role, origin, status, forgotten_by_turn_id, error, metadata,
+          role, origin, status, finish_reason, forgotten_by_turn_id, error, metadata,
           total_input_tokens, total_output_tokens, total_cost_usd, response_count,
           created_at, completed_at
         ) VALUES (
@@ -133,9 +137,10 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
           ${input.role},
           ${input.origin},
           ${input.status},
+          ${input.finishReason ?? null},
           ${input.forgottenByTurnId ?? null}::uuid,
           ${input.error ?? null},
-          ${input.metadata ? JSON.stringify(input.metadata) : null}::jsonb,
+          ${input.metadata ? sql.json(input.metadata) : null},
           ${input.response?.inputTokens ?? 0},
           ${input.response?.outputTokens ?? 0},
           '0',
@@ -144,29 +149,14 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
           ${now.toISOString()}::timestamptz
         )
       `;
-      if (input.text !== undefined) {
-        await sql`
-          INSERT INTO turn_blocks (
-            id, turn_id, block_type, sequence, model_text, content, status
-          ) VALUES (
-            ${randomUUID()}::uuid,
-            ${input.id}::uuid,
-            'text',
-            0,
-            ${input.text},
-            ${JSON.stringify({ text: input.text })}::jsonb,
-            'complete'
-          )
-        `;
-      }
-      if (input.response) {
+      if (input.response && responseId) {
         await sql`
           INSERT INTO model_responses (
             id, turn_id, sequence, provider, model, price_source,
             input_tokens, output_tokens, cost_usd, request_message_count,
             request_started_at, predicted_cache_state, predicted_cache_reason
           ) VALUES (
-            ${randomUUID()}::uuid,
+            ${responseId}::uuid,
             ${input.id}::uuid,
             0,
             ${input.response.provider},
@@ -179,6 +169,36 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
             ${now.toISOString()}::timestamptz,
             'warm',
             'reusable_prefix'
+          )
+        `;
+      }
+      if (input.text !== undefined) {
+        await sql`
+          INSERT INTO turn_blocks (
+            id, turn_id, model_response_id, block_type, sequence, model_text, content, status
+          ) VALUES (
+            ${randomUUID()}::uuid,
+            ${input.id}::uuid,
+            ${responseId}::uuid,
+            'text',
+            0,
+            ${input.text},
+            ${sql.json(input.text)},
+            'complete'
+          )
+        `;
+      } else if (input.customBlock !== undefined) {
+        await sql`
+          INSERT INTO turn_blocks (
+            id, turn_id, block_type, sequence, model_text, content, status
+          ) VALUES (
+            ${randomUUID()}::uuid,
+            ${input.id}::uuid,
+            'custom',
+            0,
+            '',
+            ${sql.json(input.customBlock)},
+            'complete'
           )
         `;
       }
@@ -201,6 +221,7 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
       role: "assistant",
       origin: "assistant",
       status: "complete",
+      finishReason: "end_turn",
       text: "Root v2 reply: starting in media res inside the courtyard.",
       response: { model: "mock-model", provider: "mock", inputTokens: 120, outputTokens: 40 },
     });
@@ -213,13 +234,27 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
       role: "compaction",
       origin: "system",
       status: "complete",
+      finishReason: "end_turn",
       promptBakeId: initialBakeId,
       compactionModel: "mock-model",
       metadata: {
         trigger: "manual",
         compactedThrough: { turnId: rootV2ReplyId },
+        pinnedRequestTurnIds: [],
+        elisions: [],
+        historyReadable: true,
+        promptEpoch: { cause: "compaction" },
       },
-      text: "Compacted courtyard opening.",
+      customBlock: {
+        kind: "compaction",
+        props: {
+          summary: "Compacted courtyard opening.",
+          excludedTurnCount: 2,
+          tokensBefore: 160,
+          tokensAfter: 60,
+          model: "mock-model",
+        },
+      },
     });
 
     // Mid-chat branch v1 (includes a forgotten failed attempt retried by midV1ReplyId)
@@ -248,6 +283,7 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
       role: "assistant",
       origin: "assistant",
       status: "complete",
+      finishReason: "end_turn",
       metadata: { retryOf: failedAttemptId },
       text: "Mid v1 reply: Elder Mo steps out beside the fountain.",
       response: { model: "mock-model", provider: "mock", inputTokens: 200, outputTokens: 55 },
@@ -275,6 +311,7 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
       role: "assistant",
       origin: "assistant",
       status: "complete",
+      finishReason: "end_turn",
       text: "Mid v2 reply: mist drifts across the empty flagstones.",
       response: { model: "mock-model", provider: "mock", inputTokens: 210, outputTokens: 60 },
     });
