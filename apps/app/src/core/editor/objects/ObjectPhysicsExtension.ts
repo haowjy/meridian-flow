@@ -483,7 +483,8 @@ function selectedObjectRange(
   const object = selectedObject(state);
   if (object) return { from: object.pos, to: object.pos + object.node.nodeSize };
   const { selection } = state;
-  if (!(selection instanceof NodeSelection)) return null;
+  // An inline piece (a link pill) is selected like the words around it, not ringed.
+  if (!(selection instanceof NodeSelection) || selection.node.isInline) return null;
   return { from: selection.from, to: selection.to };
 }
 

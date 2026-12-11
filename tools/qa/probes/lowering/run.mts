@@ -51,6 +51,12 @@ const cases: ReadonlyArray<{
     wantLinks: { ".comments/pacing.md": [], "https://example.com/": ["young hound"] },
   },
   {
+    name: "relabeling an internal link preserves the reference pill",
+    before: "The [old dog](notes/dog.md) ran.",
+    after: "The [young hound](notes/dog.md) ran.",
+    wantLinks: { "notes/dog.md": ["young hound"] },
+  },
+  {
     name: "an omitted ordinary hyperlink does not carry",
     before: "The [old dog](https://example.com/) ran.",
     after: "The young hound ran.",
@@ -137,9 +143,23 @@ try {
       const target = { documentId, path: `${documentId}.md` };
       const [paragraph] = markup.parse(before).blocks;
       const nodes: ReturnType<typeof schema.text>[] = [];
-      paragraph.forEach((node, offset) => {
-        const cuts = [...new Set([offset, offset + node.nodeSize, ...comments.flat()])]
-          .filter((cut) => cut >= offset && cut <= offset + node.nodeSize)
+      let textOffset = 0;
+      paragraph.forEach((node) => {
+        const length = node.textContent.length;
+        if (!node.isText) {
+          const marks = comments.reduce(
+            (marks, [start, end], id) =>
+              start < textOffset + length && end > textOffset
+                ? schema.marks.comment.create({ id: String(id) }).addToSet(marks)
+                : marks,
+            node.marks,
+          );
+          nodes.push(node.mark(marks));
+          textOffset += length;
+          return;
+        }
+        const cuts = [...new Set([textOffset, textOffset + length, ...comments.flat()])]
+          .filter((cut) => cut >= textOffset && cut <= textOffset + length)
           .sort((a, b) => a - b);
         for (let i = 1; i < cuts.length; i++) {
           const from = cuts[i - 1];
@@ -151,8 +171,11 @@ try {
                 : marks,
             node.marks,
           );
-          nodes.push(schema.text(node.textContent.slice(from - offset, to - offset), marks));
+          nodes.push(
+            schema.text(node.textContent.slice(from - textOffset, to - textOffset), marks),
+          );
         }
+        textOffset += length;
       });
       await host.seed(documentId, [paragraph.type.create({ id: "paragraph" }, nodes)]);
       const frontiers: ObservationFrontier[] = [];
@@ -201,8 +224,26 @@ try {
       );
       for (const name of ["strong", "em"])
         assert.deepEqual(covered(name), want[name]?.flat() ?? []);
+      const linked = (href: string) => {
+        const ranges: string[] = [];
+        let previous = false;
+        result.forEach((node) => {
+          if (node.type.name === "reference") {
+            previous = false;
+            if (node.attrs.href === href) ranges.push(String(node.attrs.label ?? ""));
+            return;
+          }
+          const hasMark = node.marks.some(
+            (mark) => mark.type.name === "link" && mark.attrs.href === href,
+          );
+          if (hasMark && previous) ranges[ranges.length - 1] += node.textContent;
+          else if (hasMark) ranges.push(node.textContent);
+          previous = hasMark;
+        });
+        return ranges;
+      };
       for (const [href, ranges] of Object.entries(wantLinks))
-        assert.deepEqual(covered("link", { href }), ranges);
+        assert.deepEqual(linked(href), ranges);
       console.log(`ok   ${name}`);
     } catch (error) {
       failures++;

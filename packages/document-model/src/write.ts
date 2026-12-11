@@ -321,7 +321,15 @@ export function writeText(
   const current = readInline(docs.textOf(id), rules.rule, rules.shape);
   if (sameValue(current, wantedItems)) return null;
   const { key, doc, before } = docs.writableText(id);
-  const target = wantedUnits(wantedItems);
+  spliceInline(doc, wantedItems, rules);
+  docs.commit(doc, options);
+  const after = doc.frontiers();
+  return sameValue(before, after) ? null : { key, doc, before, after };
+}
+
+/** Rewrites `doc` to `inline` with the smallest text splice, so concurrent edits elsewhere in it still merge. */
+export function spliceInline(doc: LoroDoc, inline: readonly InlineItem[], rules: TextRules): void {
+  const target = wantedUnits(inline);
   const shown = shownUnits(doc, rules.rule, rules.shape);
   const splice = spliceOf(
     shown.map((unit) => unit.ch).join(""),
@@ -335,9 +343,6 @@ export function writeText(
     target.slice(splice.index, splice.index + splice.insert),
   );
   inText(doc, (text) => patchStyles(text, shownUnits(doc, rules.rule, rules.shape), target, rules));
-  docs.commit(doc, options);
-  const after = doc.frontiers();
-  return sameValue(before, after) ? null : { key, doc, before, after };
 }
 
 function spliceOf(a: string, b: string): { index: number; remove: number; insert: number } {

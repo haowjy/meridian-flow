@@ -69,6 +69,41 @@ function renderLink(mark: PMMark, content: ReactNode): ReactNode {
   return content;
 }
 
+const MARK_TAGS: Record<string, string> = {
+  strong: "strong",
+  em: "em",
+  code: "code",
+  strike: "s",
+};
+
+function renderResolvedReference(
+  reference: MarkdownReferenceOccurrence,
+  content: ReactNode,
+): ReactNode {
+  return (
+    <TranscriptReference
+      data-document-id={reference.kind === "document" ? reference.documentId : undefined}
+      data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
+      data-uri={reference.uri}
+      data-authored-label="true"
+      data-unavailable={reference.kind === "document" && reference.unavailable ? "true" : undefined}
+    >
+      {content}
+    </TranscriptReference>
+  );
+}
+
+function wrapInlineMarks(content: ReactNode, marks: readonly PMMark[]): ReactNode {
+  let wrapped = content;
+  for (const mark of marks) {
+    if (mark.type.name === "link") continue;
+    const tag = MARK_TAGS[mark.type.name];
+    if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
+    wrapped = createElement(tag, null, wrapped);
+  }
+  return wrapped;
+}
+
 function children(
   node: PMNode,
   breaks: boolean,
@@ -79,6 +114,24 @@ function children(
   const result: ReactNode[] = [];
   for (let index = 0; index < node.childCount; index++) {
     const child = node.child(index);
+    if (child.type.name === "reference") {
+      const run = presentation?.runs.get(runKey("link", [...path, index]));
+      const reference = presentation && referenceForRun(run?.[0], presentation.references);
+      const label = wrapInlineMarks(String(child.attrs.label ?? ""), child.marks);
+      const target = classifyLinkTarget(String(child.attrs.href ?? ""));
+      result.push(
+        <Fragment key={index}>
+          {reference ? (
+            renderResolvedReference(reference, label)
+          ) : target ? (
+            <TranscriptReference data-target-href={child.attrs.href}>{label}</TranscriptReference>
+          ) : (
+            label
+          )}
+        </Fragment>,
+      );
+      continue;
+    }
     const link = child.marks.find((mark) => mark.type.name === "link");
     if (!link) {
       result.push(
@@ -117,23 +170,11 @@ function children(
       ).some(Boolean);
     result.push(
       <Fragment key={key}>
-        {reference ? (
-          <TranscriptReference
-            data-document-id={reference.kind === "document" ? reference.documentId : undefined}
-            data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
-            data-uri={reference.uri}
-            data-authored-label="true"
-            data-unavailable={
-              reference.kind === "document" && reference.unavailable ? "true" : undefined
-            }
-          >
-            {label}
-          </TranscriptReference>
-        ) : hasSkills ? (
-          label
-        ) : (
-          renderLink(link, label)
-        )}
+        {reference
+          ? renderResolvedReference(reference, label)
+          : hasSkills
+            ? label
+            : renderLink(link, label)}
       </Fragment>,
     );
   }
@@ -248,13 +289,7 @@ function renderDocumentNode(
         content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
         continue;
       }
-      const tags: Record<string, string> = {
-        strong: "strong",
-        em: "em",
-        code: "code",
-        strike: "s",
-      };
-      const tag = tags[mark.type.name];
+      const tag = MARK_TAGS[mark.type.name];
       if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
       content = createElement(tag, null, content);
     }

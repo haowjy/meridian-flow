@@ -132,6 +132,7 @@ export {
 export {
   type DocChange,
   encodeChanges,
+  spliceInline,
   type WriteOptions,
   writeDocument,
 } from "./write.js";
