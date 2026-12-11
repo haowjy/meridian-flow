@@ -31,7 +31,9 @@ import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
+import { useBillingBalance } from "@/client/query/useBilling";
 import { useLineage } from "@/client/query/useLineageTitle";
+import { useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -43,6 +45,7 @@ import {
   useThreadAsks,
   useThreadStore,
 } from "@/client/stores";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
@@ -476,6 +479,22 @@ export function ChatView({
     if (control) withdrawControl(control);
   });
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
+  const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
+  const billingBalance = useBillingBalance();
+  const setProviderRouting = useSetProviderRouting("anthropic");
+  const canSwitchToFlowCredits = billingBalance.data?.canStartTurn ?? false;
+  const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
+    setProviderRouting.mutate("flow", {
+      onSuccess: () => retryReplyCard(turnId),
+      onError: (error) => {
+        notifyFailure({
+          key: "byo-switch-flow",
+          title: t`Couldn't switch to Flow credits`,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
+  });
   const cardHandlers = useMemo<ChatCardHandlers>(
     () => ({
       retryReply: retryReplyCard,
@@ -486,11 +505,19 @@ export function ChatView({
       sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
       control: { retry: retryControlCard, stop: stopControlCard },
       addUsage: addUsageCard,
+      byo: {
+        openAiAccounts: openAiAccountsCard,
+        switchToFlowCredits: switchToFlowCreditsCard,
+        canSwitchToFlowCredits,
+        switchingToFlowCredits: setProviderRouting.isPending,
+      },
     }),
     [
       addUsageCard,
+      canSwitchToFlowCredits,
       dismissHandBackCard,
       dismissSendNowCard,
+      openAiAccountsCard,
       retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,
@@ -498,7 +525,9 @@ export function ChatView({
       retryLostCard,
       retryReplyCard,
       retrySendNowCard,
+      setProviderRouting.isPending,
       stopControlCard,
+      switchToFlowCreditsCard,
     ],
   );
 
@@ -784,7 +813,9 @@ export function ChatView({
                           preview={swapPreview}
                           currentAgentSlug={boundCatalogAgent?.slug ?? null}
                           currentModelId={overrides.model ?? boundCatalogAgent?.model ?? null}
+                          currentEffort={overrides.effort ?? boundCatalogAgent?.effort ?? null}
                           onRevert={handleRevertWarmSetup}
+                          onOpenAiAccounts={openAiAccountsCard}
                           onStartNewChat={
                             handoffCutoff && boundCatalogAgent && isPickable(boundCatalogAgent)
                               ? handleStartNewChatFromBanner

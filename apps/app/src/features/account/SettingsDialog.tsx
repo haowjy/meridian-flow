@@ -18,7 +18,7 @@ import { Trans } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import type { LucideIcon } from "lucide-react";
-import { CircleUserRound, CreditCard, Plug, SlidersHorizontal } from "lucide-react";
+import { CircleUserRound, CreditCard, KeyRound, Plug, SlidersHorizontal } from "lucide-react";
 import { type ReactNode, useCallback, useEffect } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import type { AccountPreference, SettingKey } from "@/client/account/useAccountSettings";
@@ -42,8 +42,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { ByoUsageList } from "@/features/billing/ByoUsageList";
 import { UsageCard } from "@/features/billing/UsageCard";
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
+import { AiAccountsSection } from "@/features/providers/AiAccountsSection";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { useTextSize } from "@/hooks/use-text-size";
 import { SUPPORTED_LOCALES, type SupportedLocale } from "@/lib/i18n";
@@ -86,6 +88,7 @@ export function useSettingsNavigation() {
 const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   profile: CircleUserRound,
   preferences: SlidersHorizontal,
+  "ai-accounts": KeyRound,
   connections: Plug,
   usage: CreditCard,
 };
@@ -96,6 +99,8 @@ function SectionLabel({ section }: { section: SettingsSection }) {
       return <Trans>Profile</Trans>;
     case "preferences":
       return <Trans>Preferences</Trans>;
+    case "ai-accounts":
+      return <Trans>AI accounts</Trans>;
     case "connections":
       return <Trans>Connections</Trans>;
     case "usage":
@@ -114,6 +119,7 @@ function phoneSections(): PhoneSettingsSectionItem[] {
 const SECTION_CONTENT: Record<SettingsSection, (presentation: SectionPresentation) => ReactNode> = {
   profile: (presentation) => <ProfileSection presentation={presentation} />,
   preferences: (presentation) => <PreferencesSection presentation={presentation} />,
+  "ai-accounts": () => <AiAccountsSection />,
   connections: () => <ConnectionsSection />,
   usage: () => <UsageSection />,
 };
@@ -457,6 +463,7 @@ function UsageSection() {
 
       <div className="space-y-5">
         <UsageCard variant="compact" />
+        <ByoUsageList variant="compact" />
 
         <Button asChild variant="outline">
           <Link to="/billing">

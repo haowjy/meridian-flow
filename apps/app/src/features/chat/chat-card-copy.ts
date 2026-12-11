@@ -10,6 +10,12 @@ export function chatCardText(card: ChatCard): string {
       return t`Reply failed`;
     case "reply-declined":
       return t`Reply declined`;
+    case "byo-auth-failed":
+      return t`Your Anthropic API key wasn't accepted.`;
+    case "byo-limit-reached":
+      return t`Your Anthropic limit was reached.`;
+    case "byo-unavailable":
+      return t`Your own Anthropic connection isn't available here.`;
     case "compaction-failed":
       return t`Couldn't summarize earlier messages`;
     case "brief-failed":

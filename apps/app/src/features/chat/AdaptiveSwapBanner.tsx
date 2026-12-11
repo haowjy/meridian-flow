@@ -45,13 +45,17 @@ export function AdaptiveSwapBanner({
   preview,
   currentAgentSlug,
   currentModelId,
+  currentEffort,
   onRevert,
+  onOpenAiAccounts,
   onStartNewChat,
 }: {
   preview: ThreadSwapPreview | null;
   currentAgentSlug: string | null;
   currentModelId: string | null;
+  currentEffort?: string | null;
   onRevert?: (setup: WarmSetup) => void;
+  onOpenAiAccounts?: () => void;
   onStartNewChat?: () => void;
 }) {
   if (!preview) return null;
@@ -59,6 +63,14 @@ export function AdaptiveSwapBanner({
   if (!message) return null;
 
   const prev = preview.previousWarmSetup;
+  const isRoutingOnly =
+    prev !== null &&
+    prev.agentSlug === currentAgentSlug &&
+    prev.modelId === currentModelId &&
+    (currentEffort === undefined || prev.effort === currentEffort);
+  const showRevert = Boolean(prev && onRevert && !isRoutingOnly);
+  const showOpenAiAccounts = Boolean(isRoutingOnly && onOpenAiAccounts);
+  const hasPrimaryAction = showRevert || showOpenAiAccounts;
 
   return (
     <div
@@ -71,7 +83,7 @@ export function AdaptiveSwapBanner({
         <span className="truncate">{message}</span>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
-        {prev && onRevert ? (
+        {showRevert && prev && onRevert ? (
           <button
             type="button"
             className="inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
@@ -80,11 +92,20 @@ export function AdaptiveSwapBanner({
             {revertLabel(prev, currentAgentSlug, currentModelId)}
           </button>
         ) : null}
+        {showOpenAiAccounts && onOpenAiAccounts ? (
+          <button
+            type="button"
+            className="inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            onClick={onOpenAiAccounts}
+          >
+            <Trans>Open AI accounts</Trans>
+          </button>
+        ) : null}
         {onStartNewChat ? (
           <button
             type="button"
             className={
-              prev && onRevert
+              hasPrimaryAction
                 ? "inline-flex h-6 items-center justify-center rounded-md px-2 text-[11.5px] font-medium whitespace-nowrap text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 : "inline-flex h-6 items-center justify-center rounded-md border border-warning/35 bg-card px-2 text-[11.5px] font-medium whitespace-nowrap text-foreground transition-colors hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             }

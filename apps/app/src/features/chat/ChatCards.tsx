@@ -15,6 +15,12 @@ export type ChatCardHandlers = {
   sendNow: { retry: () => void; dismiss: () => void };
   control: { retry: (controlId: string) => void; stop: (controlId: string) => void };
   addUsage: () => void;
+  byo: {
+    openAiAccounts: () => void;
+    switchToFlowCredits: (turnId: string) => void;
+    canSwitchToFlowCredits: boolean;
+    switchingToFlowCredits: boolean;
+  };
 };
 
 const ChatCardsContext = createContext<readonly ChatCard[]>([]);
@@ -175,6 +181,8 @@ function CardView({
       note={
         card.copy === "updates-disconnected" ? (
           <p>{t`Reload to see the latest replies.`}</p>
+        ) : card.copy === "byo-limit-reached" && card.text ? (
+          <p>{card.text}</p>
         ) : undefined
       }
     >
@@ -223,6 +231,25 @@ function CardAction({
       return button(t`Reload`, () => window.location.reload());
     case "add_usage":
       return button(t`Add credits`, handlers.addUsage);
+    case "byo_recovery": {
+      if (typeof anchor === "string" || !("turn" in anchor)) return null;
+      const turnId = anchor.turn;
+      const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
+      const showRetry = card.copy === "byo-auth-failed" || card.copy === "byo-limit-reached";
+      return (
+        <div className="flex w-full flex-wrap items-center gap-1.5 pt-1">
+          {showOpenAiAccounts ? button(t`Open AI accounts`, handlers.byo.openAiAccounts) : null}
+          {handlers.byo.canSwitchToFlowCredits
+            ? button(
+                t`Switch Claude models to Flow credits`,
+                () => handlers.byo.switchToFlowCredits(turnId),
+                handlers.byo.switchingToFlowCredits,
+              )
+            : null}
+          {showRetry ? button(t`Retry`, () => handlers.retryReply(turnId)) : null}
+        </div>
+      );
+    }
     case "retry":
       if (typeof anchor !== "string" && "turn" in anchor) {
         const turnId = anchor.turn;

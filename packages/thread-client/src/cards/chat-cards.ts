@@ -131,13 +131,23 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         }),
       );
     } else if (turn.role === "assistant" && classifyTurn(turn) === "bubble") {
+      const failure = replyFailure(turn);
+      const byoCopy =
+        failure.cause.code === "byo_auth_failed"
+          ? ("byo-auth-failed" as const)
+          : failure.cause.code === "byo_limit_reached"
+            ? ("byo-limit-reached" as const)
+            : failure.cause.code === "byo_unavailable"
+              ? ("byo-unavailable" as const)
+              : null;
       cards.push(
         card({
           key: turn.id,
-          failure: replyFailure(turn),
-          copy: isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed",
-          action: "retry",
+          failure,
+          copy: byoCopy ?? (isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed"),
+          action: byoCopy ? "byo_recovery" : "retry",
           anchor: onTurn(turn.id),
+          ...(byoCopy === "byo-limit-reached" && turn.error ? { text: turn.error } : {}),
         }),
       );
     }

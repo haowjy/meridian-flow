@@ -29,6 +29,7 @@ import {
   BILLING_MARGIN,
   type BillingService,
   createBillingDomain,
+  createDrizzleByoUsageReader,
   createDrizzleCreditLedger,
 } from "../domains/billing/index.js";
 import { createDrizzleWorkDraftPendingStore } from "../domains/collab/adapters/drizzle-work-draft-pending.js";
@@ -882,6 +883,7 @@ export async function createProductionApp(input: {
   const summarizerModel = compactionSummarizerModel(environment.COMPACTION_SUMMARIZER_MODEL);
   const billingDomain = createBillingDomain({
     ledger: creditLedger,
+    byoUsageReader: createDrizzleByoUsageReader(db),
     stripeGateway,
     stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
     env: environment,
