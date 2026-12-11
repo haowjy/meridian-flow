@@ -102,12 +102,3 @@ export function CopyRowItem({
     />
   );
 }
-
-export function CopyRows({ parentId, depth }: { parentId: string; depth: number }) {
-  const copies = useContext(CopiesInTree);
-  return copies?.byParent
-    .get(parentId)
-    ?.map((record) => (
-      <CopyRowItem key={record.id} record={record} depth={depth} notSent={copies.notSent} />
-    ));
-}

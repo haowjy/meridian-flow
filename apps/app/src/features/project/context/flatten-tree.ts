@@ -87,6 +87,7 @@ export function flattenTree({
   rootId,
   rootPath,
   rootParent,
+  baseDepth = 0,
   isExpanded,
   notices,
   visibleIds,
@@ -99,6 +100,7 @@ export function flattenTree({
   rootId: string;
   rootPath: string;
   rootParent: DropFolder | null;
+  baseDepth?: number;
   isExpanded: (entryId: string) => boolean;
   notices: TreeRowFeedback;
   visibleIds?: ReadonlySet<string>;
@@ -183,7 +185,7 @@ export function flattenTree({
           isOpen,
           depth,
           parentIndex,
-          ariaLevel: depth + 1,
+          ariaLevel: depth - baseDepth + 1,
           ariaPosInSet: posInSet,
           ariaSetSize: setSize,
         });
@@ -205,7 +207,7 @@ export function flattenTree({
           parent,
           depth,
           parentIndex,
-          ariaLevel: depth + 1,
+          ariaLevel: depth - baseDepth + 1,
           ariaPosInSet: posInSet,
           ariaSetSize: setSize,
         });
@@ -239,7 +241,7 @@ export function flattenTree({
     }
   }
 
-  visit(rootId, rootPath, 0, rootParent, -1);
+  visit(rootId, rootPath, baseDepth, rootParent, -1);
 
   return {
     rows: flat,

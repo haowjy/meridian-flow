@@ -18,12 +18,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { type TreeFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
-import {
-  TreeChildren,
-  type TreeEnv,
-  TreeEnvProvider,
-  TreeGroup,
-} from "../../context/ContextTreeRows";
+import { type TreeEnv, TreeEnvProvider, VirtualContextTree } from "../../context/ContextTreeRows";
 import { parentContextEntryPath } from "../../context/context-entry-name";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
@@ -355,23 +350,26 @@ function AttachedSpaceRow({
             nested
             className="mt-1 mb-1"
           />
-          <TreeGroup depth={1}>
-            {isError ? (
-              <InlineErrorRow message={t`You can't open these files.`} />
-            ) : !isComplete || !env || !tree ? (
-              <ListLine iconSlot status>
-                <Trans>Loading files…</Trans>
-              </ListLine>
-            ) : empty ? (
-              <ListLine iconSlot>
-                <Trans>No files yet.</Trans>
-              </ListLine>
-            ) : (
-              <TreeEnvProvider value={env}>
-                <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
-              </TreeEnvProvider>
-            )}
-          </TreeGroup>
+          {isError ? (
+            <InlineErrorRow message={t`You can't open these files.`} />
+          ) : !isComplete || !env || !tree ? (
+            <ListLine iconSlot status>
+              <Trans>Loading files…</Trans>
+            </ListLine>
+          ) : empty ? (
+            <ListLine iconSlot>
+              <Trans>No files yet.</Trans>
+            </ListLine>
+          ) : (
+            <TreeEnvProvider value={env}>
+              <VirtualContextTree
+                parentId={tree.root.entryId}
+                parentPath=""
+                baseDepth={1}
+                label={mount.targetName}
+              />
+            </TreeEnvProvider>
+          )}
         </div>
       ) : null}
     </DropRegion>

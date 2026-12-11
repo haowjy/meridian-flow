@@ -8,7 +8,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { TreeChildren, TreeEnvProvider, TreeGroup } from "../context/ContextTreeRows";
+import { IndentGuides, TreeEnvProvider, VirtualContextTree } from "../context/ContextTreeRows";
 import type { DragEntry } from "../context/entry-drag/entry";
 import type { MoveArea } from "../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../context/entry-drag/use-entry-list";
@@ -93,14 +93,7 @@ export function MenuScratchSection({
       <h3 className={dropdownGroupLabelClass}>{scratch.source.heading}</h3>
       <EntryList list={list}>
         <div className="px-2">
-          <TreeGroup depth={1}>
-            <ChatScratchTree
-              projectId={projectId}
-              scratch={scratch}
-              depth={1}
-              onPicked={onPicked}
-            />
-          </TreeGroup>
+          <ChatScratchTree projectId={projectId} scratch={scratch} depth={1} onPicked={onPicked} />
         </div>
         <ChatScratchStatus scratch={scratch} />
       </EntryList>
@@ -156,27 +149,29 @@ function ChatScratchTree({
     <>
       {hasEarlier && earlier.tree && source.earlierRootThreadId ? (
         <div>
-          <ListRow
-            icon={earlierOpen ? FolderOpen : Folder}
-            title={t`Earlier notes`}
-            depth={depth}
-            controlProps={{ "aria-expanded": earlierOpen }}
-            onOpen={() => expansion.toggleEntry(EARLIER_NOTES_ID)}
-          />
+          <div className="relative">
+            <IndentGuides depth={depth} />
+            <ListRow
+              icon={earlierOpen ? FolderOpen : Folder}
+              title={t`Earlier notes`}
+              depth={depth}
+              controlProps={{ "aria-expanded": earlierOpen }}
+              onOpen={() => expansion.toggleEntry(EARLIER_NOTES_ID)}
+            />
+          </div>
           {earlierOpen ? (
-            <TreeGroup depth={depth + 1}>
-              <ScratchTree
-                projectId={projectId}
-                tree={earlier.tree}
-                owner={{ rootThreadId: source.earlierRootThreadId }}
-                editable={!earlier.readOnly}
-                depth={depth + 1}
-                openId={openId}
-                expansion={expansion}
-                onPicked={onPicked}
-                onRequestDelete={deleteEntries}
-              />
-            </TreeGroup>
+            <ScratchTree
+              projectId={projectId}
+              tree={earlier.tree}
+              owner={{ rootThreadId: source.earlierRootThreadId }}
+              editable={!earlier.readOnly}
+              depth={depth + 1}
+              label={t`Earlier notes`}
+              openId={openId}
+              expansion={expansion}
+              onPicked={onPicked}
+              onRequestDelete={deleteEntries}
+            />
           ) : null}
         </div>
       ) : null}
@@ -187,6 +182,7 @@ function ChatScratchTree({
           owner={source.owner}
           editable={editable}
           depth={depth}
+          label={source.heading}
           openId={openId}
           expansion={expansion}
           onPicked={onPicked}
@@ -207,6 +203,7 @@ function ScratchTree({
   owner,
   editable,
   depth,
+  label,
   openId,
   expansion,
   onPicked,
@@ -217,6 +214,7 @@ function ScratchTree({
   owner: ContextOwner;
   editable: boolean;
   depth: number;
+  label: string;
   openId: string | undefined;
   expansion: Pick<ReturnType<typeof useTreeExpansion>, "isExpanded" | "toggleEntry">;
   onPicked?: () => void;
@@ -261,7 +259,12 @@ function ScratchTree({
   );
   return (
     <TreeEnvProvider value={env}>
-      <TreeChildren parentId={tree.root.entryId} parentPath="" depth={depth} />
+      <VirtualContextTree
+        parentId={tree.root.entryId}
+        parentPath=""
+        baseDepth={depth}
+        label={label}
+      />
     </TreeEnvProvider>
   );
 }

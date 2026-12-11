@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { Folder, FolderOpen, LoaderCircle, type LucideIcon } from "lucide-react";
@@ -9,6 +9,7 @@ import {
   type KeyboardEvent,
   memo,
   type ReactNode,
+  type Ref,
   type RefObject,
   useCallback,
   useContext,
@@ -19,24 +20,23 @@ import {
   useRef,
   useState,
 } from "react";
-import { withGone } from "@/components/app/RowWord";
 import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
-import { useVirtualList, VirtualList } from "@/components/ui/virtual-list";
+import { useScrollContainer, useVirtualList, VirtualList } from "@/components/ui/virtual-list";
 import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useRevealImport } from "@/features/import/ImportProvider";
-import { type ImportedTree, type PendingRow, plainTree, rowId } from "@/features/import/tree-rows";
+import type { ImportedTree, PendingRow } from "@/features/import/tree-rows";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusWhenFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import { useShellTreeVersion } from "../tree-version";
-import { CopyRowItem, CopyRows, CopyRowsProvider, useCopyRowsByParent } from "./CopyRows";
+import { CopyRowItem, CopyRowsProvider, useCopyRowsByParent } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { EntryDestinationPicker } from "./EntryDestinationPicker";
 import { EntryNameField } from "./EntryNameField";
-import { type DragEntry, dragEntry } from "./entry-drag/entry";
+import { buildDragEntry, type DragEntry } from "./entry-drag/entry";
 import {
   type SelectionGrant,
   useOptionalEntrySelection,
@@ -51,7 +51,7 @@ import {
   type FolderRange,
   flattenTree,
 } from "./flatten-tree";
-import { DropRegion, InsertionLine } from "./tree-drop/DropRegion";
+import { InsertionLine } from "./tree-drop/DropRegion";
 import { useTreeDropOver, useTreeDropTarget } from "./tree-drop/tree-drop";
 import { useCreateEntryForm } from "./use-create-entry-form";
 import {
@@ -119,74 +119,6 @@ function useTreeEnv(): TreeEnv {
   return env;
 }
 
-export function TreeGroup({ depth, children }: { depth: number; children: ReactNode }) {
-  return (
-    <div className="relative isolate">
-      {children}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -inset-y-1 z-10 border-l border-border-subtle only:hidden"
-        style={{ left: contentInset(depth - 1) + 8 }}
-      />
-    </div>
-  );
-}
-
-export function TreeChildren({
-  parentId,
-  parentPath,
-  depth,
-  parent = null,
-}: {
-  parentId: string;
-  parentPath: string;
-  depth: number;
-  parent?: DropFolder | null;
-}) {
-  const env = useTreeEnv();
-  const rows = useMemo(() => env.rows ?? plainTree(env.tree), [env.rows, env.tree]);
-  const children = parentId ? rows.rows(parentId) : [];
-  const shown = children.filter(
-    (child) =>
-      child.origin === "import" || !env.visibleIds || env.visibleIds.has(child.node.entryId),
-  );
-  const held = withGone(shown, rowId, env.notices.deleted(parentId));
-  return (
-    <>
-      {held.map((item) => {
-        if (item.gone)
-          return (
-            <ListRow
-              key={item.key}
-              depth={depth}
-              gone
-              icon={item.row.kind === "folder" ? Folder : fileKindIcon(item.row.name)}
-              title={item.row.name}
-              notice={env.notices.word(item.key)}
-            />
-          );
-        const child = item.row;
-        return child.origin === "import" ? (
-          <PendingTreeRow key={child.id} row={child} depth={depth} />
-        ) : child.node.kind === "dir" ? (
-          <DirRow key={item.key} dir={child.node} depth={depth} parent={parent} />
-        ) : (
-          <FileRow key={item.key} file={child.node} depth={depth} parent={parent} />
-        );
-      })}
-      <CopyRows parentId={parentId} depth={depth} />
-      {env.creation?.creating?.parentPath === parentPath ? (
-        <CreateRow
-          kind={env.creation?.creating.kind}
-          parentId={parentId}
-          parent={parentPath}
-          depth={depth}
-        />
-      ) : null}
-    </>
-  );
-}
-
 export type VirtualTreeHandle = {
   focusKey(key: string, align?: "start" | "auto"): void;
   scrollToKey(key: string, align?: "start" | "auto"): void;
@@ -208,25 +140,11 @@ function isFocusableRow(row: FlatTreeRow): row is FlatDirRow | FlatFileRow {
   return row.kind === "dir" || row.kind === "file";
 }
 
-function buildDragEntry(
-  node: TreeEntry,
-  scheme: ProjectContextTreeScheme,
-  owner: ContextOwner,
-  draftId: string | undefined,
-): DragEntry {
-  const mount = parseToolAddress(node.uri)?.mount;
-  const draft = mount?.kind === "space" ? draftId : undefined;
-  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
-  return {
-    ...dragEntry(node, draft),
-    ...(mountAlias ? { copyFrom: { scheme, mountAlias, owner, path: node.path } } : {}),
-  };
-}
-
 export function VirtualContextTree({
   parentId,
   parentPath,
   parent = null,
+  baseDepth = 0,
   label,
   scrollElementRef,
   handleRef,
@@ -234,11 +152,14 @@ export function VirtualContextTree({
   parentId: string;
   parentPath: string;
   parent?: DropFolder | null;
+  baseDepth?: number;
   label: string;
-  scrollElementRef: RefObject<HTMLDivElement | null> | null;
-  handleRef?: RefObject<VirtualTreeHandle | null>;
+  scrollElementRef?: RefObject<HTMLDivElement | null> | null;
+  handleRef?: Ref<VirtualTreeHandle>;
 }) {
   const env = useTreeEnv();
+  const contextScrollRef = useScrollContainer();
+  const resolvedScrollRef = scrollElementRef ?? contextScrollRef;
   const copies = useCopyRowsByParent();
   const selection = useOptionalEntrySelection();
   const shell = useShellTreeVersion();
@@ -264,6 +185,7 @@ export function VirtualContextTree({
         rootId: parentId,
         rootPath: parentPath,
         rootParent: parent,
+        baseDepth,
         isExpanded: env.isExpanded,
         notices: env.notices,
         visibleIds: env.visibleIds,
@@ -277,6 +199,7 @@ export function VirtualContextTree({
       parentId,
       parentPath,
       parent,
+      baseDepth,
       env.isExpanded,
       env.notices,
       env.visibleIds,
@@ -285,9 +208,9 @@ export function VirtualContextTree({
     ],
   );
 
-  // Measure vertical offset below any beforeTree content inside the shared scroll container.
+  // Measure vertical offset below any preceding content or sibling trees inside the shared scroll container.
   useLayoutEffect(() => {
-    const scroller = scrollElementRef?.current;
+    const scroller = resolvedScrollRef?.current;
     const list = listRef.current;
     if (!scroller || !list) return;
     const measure = () => {
@@ -303,12 +226,18 @@ export function VirtualContextTree({
     };
     measure();
     const observer = new ResizeObserver(measure);
-    if (list.parentElement) observer.observe(list.parentElement);
-    for (const sibling of Array.from(scroller.children)) {
-      if (sibling !== list.parentElement) observer.observe(sibling);
+    let node: HTMLElement | null = list;
+    while (node && node !== scroller) {
+      const parentEl: HTMLElement | null = node.parentElement;
+      if (!parentEl) break;
+      observer.observe(parentEl);
+      for (const sibling of Array.from(parentEl.children)) {
+        if (sibling !== node) observer.observe(sibling);
+      }
+      node = parentEl;
     }
     return () => observer.disconnect();
-  }, [scrollElementRef]);
+  }, [resolvedScrollRef]);
 
   const onPinChange = useCallback((entryKey: string, pinned: boolean) => {
     setPinnedKeys((current) => {
@@ -342,7 +271,7 @@ export function VirtualContextTree({
   const estimatedSize = coarse ? COARSE_ROW_HEIGHT : ESTIMATED_ROW_HEIGHT;
   const virtualizer = useVirtualList({
     count: flattened.rows.length,
-    getScrollElement: () => scrollElementRef?.current ?? null,
+    getScrollElement: () => resolvedScrollRef?.current ?? null,
     estimateSize: () => estimatedSize,
     getItemKey: (index) => flattened.rows[index]?.key ?? index,
     overscan: TREE_OVERSCAN,
@@ -425,6 +354,9 @@ export function VirtualContextTree({
   useEffect(() => {
     if (!selection) return;
     const source: VirtualSelectionSource = {
+      element() {
+        return listRef.current;
+      },
       order() {
         const keys: string[] = [];
         for (const row of selectionDataRef.current.flattened.rows) {
@@ -569,9 +501,13 @@ export function VirtualContextTree({
           if (!currentRow.isOpen) {
             env.toggleEntry(currentRow.dir.entryId);
           } else {
-            const next = flattened.rows[currentIndex + 1];
-            if (next && next.parentIndex === currentIndex && isFocusableRow(next)) {
-              moveFocusToIndex(currentIndex + 1);
+            for (let i = currentIndex + 1; i < flattened.rows.length; i += 1) {
+              const candidate = flattened.rows[i];
+              if (!candidate || candidate.depth <= currentRow.depth) break;
+              if (isFocusableRow(candidate)) {
+                moveFocusToIndex(i);
+                break;
+              }
             }
           }
         }
@@ -674,7 +610,7 @@ function TreeDropBackdrop({
   );
 }
 
-function IndentGuides({ depth }: { depth: number }) {
+export function IndentGuides({ depth }: { depth: number }) {
   if (depth <= 0) return null;
   const guides: ReactNode[] = [];
   for (let level = 0; level < depth; level += 1) {
@@ -729,7 +665,6 @@ const FlatTreeRowView = memo(function FlatTreeRowView({
           dir={row.dir}
           depth={row.depth}
           parent={row.parent}
-          nested={false}
           treeItem={{
             level: row.ariaLevel,
             posInSet: row.ariaPosInSet,
@@ -770,16 +705,14 @@ function DirRow({
   dir,
   depth,
   parent,
-  nested = true,
   treeItem,
   onPinChange,
 }: {
   dir: TreeDirectory;
   depth: number;
   parent: DropFolder | null;
-  nested?: boolean;
-  treeItem?: TreeItemAria;
-  onPinChange?: (entryKey: string, pinned: boolean) => void;
+  treeItem: TreeItemAria;
+  onPinChange: (entryKey: string, pinned: boolean) => void;
 }) {
   const env = useTreeEnv();
   const folder: DropFolder = {
@@ -813,7 +746,6 @@ function DirRow({
   const pinned = interaction.renaming || interaction.picker.open;
   const entryKey = `folder:${dir.entryId}`;
   useEffect(() => {
-    if (!onPinChange) return;
     if (pinned) onPinChange(entryKey, true);
     return () => {
       if (pinned) onPinChange(entryKey, false);
@@ -826,7 +758,7 @@ function DirRow({
     {
       reveal: () => !env.isExpanded(dir.entryId) && env.toggleEntry(dir.entryId),
       edges: { folder: parent, siblingId: dir.entryId, band: FOLDER_EDGE_BAND, after: !isOpen },
-      subscribeState: nested,
+      subscribeState: false,
     },
   );
   const row = useEntryRow(interaction.entry, { active: false });
@@ -837,20 +769,18 @@ function DirRow({
   }
 
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
-  const controlProps = treeItem
-    ? {
-        ...selectionProps,
-        role: "treeitem" as const,
-        "aria-level": treeItem.level,
-        "aria-posinset": treeItem.posInSet,
-        "aria-setsize": treeItem.setSize,
-        "aria-expanded": isOpen,
-        "aria-selected": row.selected,
-        tabIndex: treeItem.tabIndex,
-      }
-    : { ...row.rowProps, "aria-expanded": isOpen };
+  const controlProps = {
+    ...selectionProps,
+    role: "treeitem" as const,
+    "aria-level": treeItem.level,
+    "aria-posinset": treeItem.posInSet,
+    "aria-setsize": treeItem.setSize,
+    "aria-expanded": isOpen,
+    "aria-selected": row.selected,
+    tabIndex: treeItem.tabIndex,
+  };
 
-  const content = (
+  return (
     <>
       <InsertionLine edge={drop.edge} inset={contentInset(depth)} />
       <EntryDestinationPicker {...interaction.picker}>
@@ -875,24 +805,6 @@ function DirRow({
         />
       </EntryDestinationPicker>
     </>
-  );
-
-  if (!nested) return content;
-
-  return (
-    <DropRegion state={drop.dropState} flush>
-      {content}
-      {isOpen ? (
-        <TreeGroup depth={depth + 1}>
-          <TreeChildren
-            parentId={dir.entryId}
-            parentPath={dir.path}
-            depth={depth + 1}
-            parent={folder}
-          />
-        </TreeGroup>
-      ) : null}
-    </DropRegion>
   );
 }
 
@@ -931,8 +843,8 @@ function FileRow({
   file: TreeFile;
   depth: number;
   parent: DropFolder | null;
-  treeItem?: TreeItemAria;
-  onPinChange?: (entryKey: string, pinned: boolean) => void;
+  treeItem: TreeItemAria;
+  onPinChange: (entryKey: string, pinned: boolean) => void;
 }) {
   const env = useTreeEnv();
   const drop = useTreeDropTarget(
@@ -954,7 +866,6 @@ function FileRow({
   const pinned = interaction.renaming || interaction.picker.open;
   const entryKey = `file:${file.entryId}`;
   useEffect(() => {
-    if (!onPinChange) return;
     if (pinned) onPinChange(entryKey, true);
     return () => {
       if (pinned) onPinChange(entryKey, false);
@@ -968,17 +879,15 @@ function FileRow({
   }
 
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
-  const controlProps = treeItem
-    ? {
-        ...selectionProps,
-        role: "treeitem" as const,
-        "aria-level": treeItem.level,
-        "aria-posinset": treeItem.posInSet,
-        "aria-setsize": treeItem.setSize,
-        "aria-selected": row.selected,
-        tabIndex: treeItem.tabIndex,
-      }
-    : row.rowProps;
+  const controlProps = {
+    ...selectionProps,
+    role: "treeitem" as const,
+    "aria-level": treeItem.level,
+    "aria-posinset": treeItem.posInSet,
+    "aria-setsize": treeItem.setSize,
+    "aria-selected": row.selected,
+    tabIndex: treeItem.tabIndex,
+  };
 
   return (
     <EntryDestinationPicker {...interaction.picker}>

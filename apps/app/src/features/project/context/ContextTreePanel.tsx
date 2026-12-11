@@ -14,7 +14,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
-import { useVirtualList, VirtualList } from "@/components/ui/virtual-list";
+import { useScrollContainer, useVirtualList, VirtualList } from "@/components/ui/virtual-list";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
@@ -24,7 +24,7 @@ import { rowId, rowKind } from "@/features/import/tree-rows";
 import { useImportedTree } from "@/features/import/use-imported-tree";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useOpenCreatedDocument } from "../review-launch";
-import { type SourceDrop, SourcePane, useSidebarScrollElement } from "../shell/sidebar/SourcePane";
+import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion } from "../tree-version";
 import {
   type TreeEnv,
@@ -138,21 +138,23 @@ export function useContextTree({
     null,
   );
   const revealed = useRef<string | null>(null);
-  const treeHandleRef = useRef<VirtualTreeHandle | null>(null);
-  const focusRow = useCallback((key: string) => {
-    if (treeHandleRef.current) {
-      treeHandleRef.current.focusKey(key, "start");
-      return;
+  const treeHandle = useRef<VirtualTreeHandle | null>(null);
+  const queuedFocus = useRef<string | null>(null);
+  const setTreeHandle = useCallback((handle: VirtualTreeHandle | null) => {
+    treeHandle.current = handle;
+    if (handle && queuedFocus.current) {
+      const key = queuedFocus.current;
+      queuedFocus.current = null;
+      handle.focusKey(key, "start");
     }
-    requestAnimationFrame(() => {
-      if (treeHandleRef.current) {
-        treeHandleRef.current.focusKey(key, "start");
-        return;
-      }
-      const row = document.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(key)}"]`);
-      row?.scrollIntoView({ block: "start" });
-      row?.focus({ preventScroll: true });
-    });
+  }, []);
+  const focusRow = useCallback((key: string) => {
+    if (treeHandle.current) {
+      queuedFocus.current = null;
+      treeHandle.current.focusKey(key, "start");
+    } else {
+      queuedFocus.current = key;
+    }
   }, []);
 
   const revealPath = useCallback(
@@ -187,7 +189,7 @@ export function useContextTree({
   onReveal.current = ({ folderId, openSidebar }) => {
     if (tree?.entry(folderId)?.kind !== "dir") return;
     openFolder(folderId);
-    if (openSidebar) requestAnimationFrame(() => focusRow(`folder:${folderId}`));
+    if (openSidebar) focusRow(`folder:${folderId}`);
   };
   useEffect(() => subscribeTreeReveal((event) => onReveal.current(event)), []);
 
@@ -363,7 +365,7 @@ export function useContextTree({
     pickImport,
     openFolder,
     openWhenListed,
-    treeHandleRef,
+    setTreeHandle,
     focusRow,
   };
 }
@@ -377,7 +379,6 @@ export function ContextTreeBody({
   label?: string;
   emptyLine?: ReactNode;
 }) {
-  const scrollElementRef = useSidebarScrollElement();
   const { env, rootFolder, rootPath } = tree;
   const creatingAtMissingRoot =
     rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
@@ -392,8 +393,7 @@ export function ContextTreeBody({
               }
               parentPath={rootPath}
               label={label ?? schemeLabel(tree.scheme)}
-              scrollElementRef={scrollElementRef}
-              handleRef={tree.treeHandleRef}
+              handleRef={tree.setTreeHandle}
               parent={
                 rootFolder
                   ? {
@@ -511,7 +511,7 @@ export function ContextTreePanel({
           onOpenFolder={(folderId) => {
             setSearch(null);
             tree.openFolder(folderId);
-            requestAnimationFrame(() => tree.focusRow(`folder:${folderId}`));
+            tree.focusRow(`folder:${folderId}`);
           }}
         />
       ) : (
@@ -546,7 +546,7 @@ function FoundEntries({
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
 }) {
-  const scrollElementRef = useSidebarScrollElement();
+  const scrollElementRef = useScrollContainer();
   const coarse = useCoarsePointer();
   const prefix = rootPath ? `${rootPath}/` : null;
   const entries = useMemo(() => {

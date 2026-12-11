@@ -12,7 +12,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 ## Shared nested rows
 
-The sidebar tree (`VirtualContextTree`) and its search results flatten visible rows into the shared `VirtualList` primitive (`components/ui/virtual-list.tsx`) using `SidebarScroll`'s container; `rangeExtractor` pins focused, renaming, creating, and picker-open rows so scrolling never unmounts them. `TreeDropScope` notifies targets per key and per sibling edge via an external store rather than React context state, and `TreeDropBackdrop` highlights folder drops across contiguous flattened ranges without re-rendering descendant rows. Search filters visible ids with ancestor closure, not the replay. Move and
+Every tree (Files, Attached spaces, and Scratch) and search results flatten visible rows into `VirtualContextTree` / the shared `VirtualList` primitive (`components/ui/virtual-list.tsx`) using the enclosing `ScrollContainerProvider` (`SidebarScroll` or `PickerResults`); `rangeExtractor` pins focused, renaming, creating, and picker-open rows so scrolling never unmounts them. `TreeDropScope` notifies targets per key and per sibling edge via an external store rather than React context state, and `TreeDropBackdrop` highlights folder drops across contiguous flattened ranges without re-rendering descendant rows. Search filters visible ids with ancestor closure, not the replay. Move and
 rename must see hidden siblings, and search disclosure must not overwrite
 normal expansion. Scratch needs a resolved Work or lineage; don't fall back
 to a project query. Earlier notes expands an owner tree; it isn't a mutable
@@ -70,7 +70,7 @@ not the picker's old trigger.
 Selection keys have kind and id but no location, so a move retains selection.
 Delete and Restore remove keys across lists (including descendants) because
 Trash uses the same keys. Shift selection follows visible expanded tree order
-(supplied via `registerSource` for virtualized trees, DOM order otherwise), not
+(supplied via `registerSource` for virtualized trees, ordered by DOM position when a pane mounts more than one tree, and DOM order otherwise), not
 the collapsed tree beneath it. Don't silently drop selected rows lacking a grant or
 that disappear during the gesture.
 
