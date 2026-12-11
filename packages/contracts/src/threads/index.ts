@@ -3,7 +3,7 @@ import type { McpBakedConnection, McpConnectionGrant } from "../mcp/index.js";
 import type { PromptBakeId, ThreadId } from "../runtime/ids.js";
 
 import type { ControlBody } from "./control-body.js";
-import type { RunState } from "./run-state.js";
+import type { HandBackResult, RunState } from "./run-state.js";
 import type { Thread } from "./thread.js";
 import type { Block, ModelResponse, Turn } from "./turn.js";
 import type { ThreadWorkBinding } from "./work-binding.js";
@@ -110,6 +110,7 @@ export type EnqueueThreadControlResponse = {
   id: string;
   turnId: string | null;
   runState: RunState;
+  handedBack?: HandBackResult["handedBack"];
 };
 export type WithdrawThreadControlResponse = {
   outcome: "withdrawn" | "already_started";

@@ -320,10 +320,16 @@ export function createDrizzleExecutionReportRepository(db: DrizzleDb): Execution
         .limit(1);
       return row ? map(row) : null;
     },
-    async markPublished(childThreadId, executionTurnId, publication) {
+    async markPublished(childThreadId, executionTurnId, publication, options) {
       await currentDrizzleDb(db)
         .update(table)
-        .set({ publication, publishedAt: new Date() })
+        .set({
+          publication,
+          publishedAt: new Date(),
+          ...(options?.noticeWithdrawn !== undefined
+            ? { noticeWithdrawn: options.noticeWithdrawn }
+            : {}),
+        })
         .where(
           and(
             eq(table.childThreadId, childThreadId),

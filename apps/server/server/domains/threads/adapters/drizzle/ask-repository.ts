@@ -125,6 +125,33 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
         wasLive: row.prior === "pending" || row.prior === "open",
       }));
     },
+    async cancelLiveAndOwedForThread(threadId) {
+      const owedSql = continuationOwedSql(sql`a`);
+      // Caller holds lockThreadAsRuntime's blocking FOR UPDATE locks on live & owed asks
+      const rows = await currentDrizzleDb(db).execute(sql`
+        WITH claimed AS (
+          SELECT a.id, a.status AS prior FROM asks a
+          WHERE a.thread_id = ${threadId}::uuid
+            AND (a.status IN ('pending', 'open') OR ${owedSql})
+          ORDER BY a.id
+          FOR UPDATE
+        )
+        UPDATE asks SET
+          status = CASE WHEN claimed.prior IN ('pending', 'open') THEN 'cancelled' ELSE asks.status END,
+          resolution = CASE WHEN claimed.prior IN ('pending', 'open')
+            THEN '{"kind":"cancelled"}'::jsonb ELSE asks.resolution END,
+          resolved_at = CASE WHEN claimed.prior IN ('pending', 'open')
+            THEN now() ELSE asks.resolved_at END,
+          continuation = 'cancelled'
+        FROM claimed
+        WHERE asks.id = claimed.id
+        RETURNING asks.*, claimed.prior
+      `);
+      return rows.map((row) => ({
+        ask: storedAskFromColumns(row),
+        wasLive: row.prior === "pending" || row.prior === "open",
+      }));
+    },
     async admitContinuation(input) {
       const [row] = await currentDrizzleDb(db)
         .update(asks)

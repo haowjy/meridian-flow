@@ -224,6 +224,7 @@ export interface ExecutionReportRepository {
     childThreadId: ThreadId,
     executionTurnId: TurnId,
     publication: "published",
+    options?: { noticeWithdrawn?: boolean },
   ): Promise<void>;
 }
 
@@ -309,6 +310,7 @@ export interface ThreadRepository {
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;
   setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<void>;
+  setActiveLeaf(id: ThreadId, leafTurnId: TurnId | null): Promise<void>;
   bakeInitialPrompt(
     id: ThreadId,
     input: PromptBakeContent,
@@ -476,6 +478,17 @@ export interface TurnRepository {
     options?: { createdAfter?: Date },
   ): Promise<TurnId | null>;
   updateStatus(id: TurnId, input: UpdateTurnStatusInput): Promise<Turn>;
+  resolveSubtreeLeaf(threadId: ThreadId, targetTurnId: TurnId): Promise<TurnId | null>;
+  claimQueuedCompaction(
+    turnId: TurnId,
+    input: {
+      executionId: string;
+      runnerKind?: Turn["runnerKind"];
+      writeMode?: Turn["writeMode"];
+      metadata?: Turn["metadata"];
+    },
+  ): Promise<Turn | null>;
+  listUnclaimedQueuedCompactions(threadId: ThreadId): Promise<Turn[]>;
   recomputeRollups(id: TurnId): Promise<Turn>;
 }
 
