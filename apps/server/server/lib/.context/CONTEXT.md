@@ -2,21 +2,14 @@
 
 Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [composition root](../compose.ts)
-- [thread socket](../ws-thread-handler.ts)
-- [room socket](../loro-ws-handler.ts)
-- [request authority](../auth-gate.ts)
-- [model caret](../agent-presence.ts)
-
 `lib` wires domain ports into Nitro. Domains cannot import back into it. Authorization
 policy stays in the domains; routes and WebSockets adapt it.
 
 ## Composition
 
 Use one session registry for writer and child runs. Child invocation closes over the same
-runtime, not a second event driver. The thread hub is in memory; the journal is durable.
+runtime, not a second event driver. The thread hub is in memory; the journal is
+durable.
 
 Close sockets and drain tree admissions before collab saves and frees document rooms.
 Keep PostgreSQL available until app, listener and scheduler drains finish. The Nitro
@@ -31,12 +24,12 @@ Write model-facing error copy beside the check. Shared file and context errors k
 domain facts; distinguish a failed current Work from a failed target, and don't guess
 where the model should go next.
 
-Binary reads decide media placement at the call. Static text extraction uses position
-IDs and the source Markdown, so selectors behave like document reads without observing
-an editable frontier or changing how tables and links are spelled.
+Writer Work rebind appends its Notice in the binding transaction; the hidden
+context update follows the next writer message, and rebinding back is an
+ordinary new rebind.
 
-Writer Work rebind appends the Notice in the binding transaction; the hidden context
-update follows the next writer message. Rebinding back is an ordinary new rebind.
+Binary reads decide media placement at the call. Reading extracted static text
+must not record an editable frontier.
 
 The viewer's identity read never resolves a path or consults a draft. An ID must still
 be held in the project (or the viewer's User area) and have a read grant. Copy resolves

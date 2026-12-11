@@ -11,6 +11,7 @@ export function createLocalTurn(input: {
   prevTurnId: TurnId | null;
   role: Turn["role"];
   origin: Turn["origin"];
+  runnerKind?: Turn["runnerKind"];
   status: Turn["status"];
   writeMode?: Turn["writeMode"];
   metadata?: Turn["metadata"];
@@ -25,7 +26,7 @@ export function createLocalTurn(input: {
     parentTurnId: input.prevTurnId,
     role: input.role,
     origin: input.origin,
-    runnerKind: "loop",
+    runnerKind: input.runnerKind ?? "loop",
     externalSessionRef: null,
     writeMode: input.writeMode ?? null,
     status: input.status,
@@ -113,6 +114,7 @@ export function reservationTurn(
     : {};
   return createLocalTurn({
     ...local,
+    runnerKind: decision.kind === "compact" ? "loop" : local.runnerKind,
     executionId: identity.executionId,
     reservedForUserTurnIds: identity.reservedForUserTurnIds,
     role: decision.kind === "compact" ? "compaction" : "assistant",

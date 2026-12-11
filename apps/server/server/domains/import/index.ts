@@ -44,6 +44,7 @@ export function createProductionImportOrganizer(deps: {
   eventSink: EventSink;
   documents: CollabDomain;
   reveal: ContextImportReveal;
+  attachImportedComments?(commentIds: readonly DocumentId[]): Promise<void>;
 }): ImportOrganizer {
   return createImportOrganizer({
     repository: createDrizzleImportRepository(deps.db),
@@ -54,9 +55,10 @@ export function createProductionImportOrganizer(deps: {
     documents: deps.documents,
     read: (record) => {
       if (!record.projectId) throw new Error("Import project is unavailable");
-      return createDrizzleContextImportRead(deps.db, record.projectId);
+      return createDrizzleContextImportRead(deps.db, record.projectId, deps.documents);
     },
     reveal: deps.reveal,
+    ...(deps.attachImportedComments ? { attachImportedComments: deps.attachImportedComments } : {}),
     previewFailed: (reason) =>
       emitEvent(deps.eventSink, {
         level: "warn",

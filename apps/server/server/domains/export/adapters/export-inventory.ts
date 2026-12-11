@@ -52,7 +52,6 @@ export async function loadLiveProjectExportEntries(
       fileType: vd.fileType,
       storageUrl: vd.storageUrl,
       sizeBytes: vd.sizeBytes,
-      metadata: vd.metadata,
       sourceId: vd.listId,
       folderId: vd.folderId,
       rank: vd.rank,

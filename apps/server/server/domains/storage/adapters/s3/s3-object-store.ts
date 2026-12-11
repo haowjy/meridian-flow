@@ -14,6 +14,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { isSafeKey, isSafeKeyPrefix } from "../../object-key.js";
 import { createObjectStorageUrl } from "../../object-storage-url.js";
 import type {
+  ObjectStoreCopyOptions,
   ObjectStoreCopyOutput,
   ObjectStoreErrorCode,
   ObjectStoreGetOptions,
@@ -160,7 +161,11 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
     }
   }
 
-  async copy(fromKey: string, toKey: string): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
+  async copy(
+    fromKey: string,
+    toKey: string,
+    options?: ObjectStoreCopyOptions,
+  ): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
     if (!isSafeKey(fromKey) || !isSafeKey(toKey))
       return err("invalid_key", "Object key is invalid");
 
@@ -173,6 +178,9 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
           Bucket: this.bucket,
           Key: toKey,
           CopySource: `${this.bucket}/${fromKey.split("/").map(encodeURIComponent).join("/")}`,
+          ...(options?.mimeType
+            ? { MetadataDirective: "REPLACE", ContentType: options.mimeType }
+            : {}),
         }),
       );
       const head = await this.client.send(

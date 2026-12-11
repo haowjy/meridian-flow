@@ -1,3 +1,4 @@
+import { classifyLinkTarget, isInternalLinkTarget } from "@meridian/contracts";
 import { type NestedNode, nestNodes, nestTree } from "@meridian/prosemirror-schema";
 import type { Mark, Node as PMNode } from "prosemirror-model";
 import { type FlatBlock, flattenSources, type Source, withNesting } from "../../flatten.js";
@@ -536,11 +537,71 @@ function parseInlineNodes(
       out.push(image.mark(marks));
       continue;
     }
+    if (node.name === "a") {
+      const parsed = parseHtmlLink(node, ctx, marks);
+      if (!parsed) return null;
+      out.push(...parsed);
+      continue;
+    }
     const mark = inlineMark(node, ctx);
     if (!mark) return null;
     const children = parseInlineNodes(node.children, ctx, [...marks, mark]);
     if (!children) return null;
     out.push(...children);
+  }
+  return out;
+}
+
+function parseHtmlLink(
+  element: HtmlElement,
+  ctx: ParseContext,
+  marks: readonly Mark[],
+): PMNode[] | null {
+  const allowed = new Set(["href", "title"]);
+  if ([...element.attributes.keys()].some((name) => !allowed.has(name))) return null;
+  const rawHref = element.attributes.get("href");
+  if (typeof rawHref !== "string") return null;
+  const rawTitle = element.attributes.get("title");
+  if (rawTitle === null) return null;
+  const href = decodeHtmlAttribute(rawHref);
+  const title = rawTitle ? decodeHtmlAttribute(rawTitle) : null;
+  const target = classifyLinkTarget(href);
+  if (target && isInternalLinkTarget(target)) {
+    const label = htmlPlainText(element.children);
+    if (label === null) return null;
+    if (label.length === 0) return [];
+    const isCodeLink =
+      element.children.length === 1 &&
+      element.children[0]?.type === "element" &&
+      element.children[0].name === "code" &&
+      element.children[0].attributes.size === 0;
+    let nodeMarks: readonly Mark[] = marks.filter((mark) => mark.type.name !== "link");
+    if (isCodeLink && ctx.schema.marks.code) {
+      nodeMarks = ctx.schema.marks.code.create().addToSet(nodeMarks);
+    }
+    const node = ctx.schema.node(
+      "reference",
+      { href, ref: null, title, label },
+      undefined,
+      nodeMarks,
+    );
+    return [node];
+  }
+  const mark = ctx.schema.marks.link.create({ href, title, ref: null });
+  return parseInlineNodes(element.children, ctx, [...marks, mark]);
+}
+
+function htmlPlainText(nodes: readonly HtmlNode[]): string | null {
+  let out = "";
+  for (const node of nodes) {
+    if (node.type === "text") {
+      out += decodeHtml(node.value);
+    } else if (node.name === "br") {
+    } else {
+      const inner = htmlPlainText(node.children);
+      if (inner === null) return null;
+      out += inner;
+    }
   }
   return out;
 }
@@ -558,19 +619,7 @@ function inlineMark(element: HtmlElement, ctx: ParseContext): Mark | null {
   if (element.name === "code") {
     return element.attributes.size === 0 ? ctx.schema.marks.code.create() : null;
   }
-  if (element.name !== "a") return null;
-
-  const allowed = new Set(["href", "title"]);
-  if ([...element.attributes.keys()].some((name) => !allowed.has(name))) return null;
-  const href = element.attributes.get("href");
-  if (typeof href !== "string") return null;
-  const title = element.attributes.get("title");
-  if (title === null) return null;
-  return ctx.schema.marks.link.create({
-    href: decodeHtmlAttribute(href),
-    title: title ? decodeHtmlAttribute(title) : null,
-    ref: null,
-  });
+  return null;
 }
 
 function parseImage(element: HtmlElement, ctx: ParseContext): PMNode | null {

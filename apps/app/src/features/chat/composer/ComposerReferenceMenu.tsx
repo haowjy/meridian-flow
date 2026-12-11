@@ -2,11 +2,11 @@ import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { closeHistory } from "@tiptap/pm/history";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
-import { type Ref, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   type ComposerReferenceAttrs,
   composerReferenceContent,
-  pickedReferenceAttrs,
+  pickedRowAttrs,
 } from "@/client/chat-submissions/composer-document";
 import { Button } from "@/components/ui/button";
 import {
@@ -35,7 +35,10 @@ import { FolderMenu, useFolderMenuHost } from "@/features/project/context/Folder
 export type ComposerReferenceRuntime = {
   onOpen?: (reference: DocumentReference) => void;
   catalog: ReferenceBrowserCatalog | null;
+  subscribeCatalog?: (listener: () => void) => () => void;
 };
+
+const subscribeNone = () => () => {};
 
 export function ComposerReferenceMenu({
   editor,
@@ -46,7 +49,6 @@ export function ComposerReferenceMenu({
   readRuntime: () => ComposerReferenceRuntime;
 }) {
   const reference = node.attrs.reference as ComposerReferenceAttrs;
-  const trigger = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState<"destination" | "label" | null>(null);
   const changeAfterClose = useRef<"destination" | "label" | null>(null);
   const label = reference.displayText ?? reference.label;
@@ -55,8 +57,26 @@ export function ComposerReferenceMenu({
     reference.displayText === undefined && parsed ? twinSuffix(parsed.path) : undefined;
   const spoken = suffix ? `${label}~${suffix}` : label;
   const runtime = readRuntime();
+  const unavailable = useSyncExternalStore(
+    runtime.subscribeCatalog ?? subscribeNone,
+    () => {
+      const current = readRuntime().catalog;
+      return (
+        reference.kind === "document" &&
+        !reference.upload &&
+        Boolean(
+          current?.isReferenceMissing?.({
+            kind: "file",
+            id: reference.documentId,
+            authority: reference.authority,
+          }),
+        )
+      );
+    },
+    () => false,
+  );
   const follow =
-    reference.kind === "document" && runtime.onOpen
+    reference.kind === "document" && !unavailable && runtime.onOpen
       ? () => readRuntime().onOpen?.(reference)
       : undefined;
   const folderHost = useFolderMenuHost();
@@ -67,7 +87,13 @@ export function ComposerReferenceMenu({
         : { kind: "file", id: reference.documentId },
     name: label,
   });
-  const focus = () => trigger.current?.focus();
+  // Closing the menu or popover puts the caret after the pill, as clicking the pill does, so
+  // Enter sends and typing continues.
+  const focus = () => {
+    const position = getPos();
+    if (position !== undefined && editor.isEditable)
+      editor.commands.focus(position + node.nodeSize, { scrollIntoView: false });
+  };
   const replace = (next: ComposerReferenceAttrs | null) => {
     const position = getPos();
     if (
@@ -99,7 +125,6 @@ export function ComposerReferenceMenu({
   const chipElement =
     reference.kind === "folder" ? (
       <button
-        ref={trigger as Ref<HTMLButtonElement>}
         type="button"
         data-composer-reference=""
         {...linkChipAttributes(referenceChip(reference))}
@@ -113,12 +138,12 @@ export function ComposerReferenceMenu({
     ) : (
       // biome-ignore lint/a11y/useSemanticElements: Internal document references have no browser URL.
       <span
-        ref={trigger as Ref<HTMLSpanElement>}
         data-composer-reference=""
-        {...linkChipAttributes(referenceChip(reference))}
+        {...linkChipAttributes(referenceChip(reference, !unavailable))}
         tabIndex={0}
         role="link"
         aria-disabled={!follow}
+        aria-description={unavailable ? t`No longer available` : undefined}
         aria-label={spoken}
         {...drag}
         onClick={(event) => {
@@ -139,7 +164,7 @@ export function ComposerReferenceMenu({
       </span>
     );
   return (
-    <NodeViewWrapper as="span" className="inline" contentEditable={false}>
+    <NodeViewWrapper as="span" contentEditable={false}>
       <Popover
         open={editing !== null}
         onOpenChange={(open) => {
@@ -169,7 +194,14 @@ export function ComposerReferenceMenu({
           >
             <ContextMenuLabel>{label}</ContextMenuLabel>
             <ContextMenuLabel className="max-w-80 break-all pt-0">{reference.uri}</ContextMenuLabel>
-            {follow ? <ContextMenuItem onSelect={follow}>{t`Open link`}</ContextMenuItem> : null}
+            {unavailable ? (
+              <p role="status" className="px-2 py-1.5 text-sm text-muted-foreground">
+                {t`This file is no longer available.`}
+              </p>
+            ) : null}
+            {follow && !unavailable ? (
+              <ContextMenuItem onSelect={follow}>{t`Open link`}</ContextMenuItem>
+            ) : null}
             <ContextMenuItem
               onSelect={() => {
                 changeAfterClose.current = "label";
@@ -198,7 +230,10 @@ export function ComposerReferenceMenu({
               <ReferenceReplacement
                 editor={editor}
                 catalog={runtime.catalog}
-                onSelect={(next) => replace({ ...next, displayText: reference.displayText })}
+                onSelect={(next) =>
+                  replace({ ...next, displayText: reference.displayText ?? next.displayText })
+                }
+                onClose={() => setEditing(null)}
               />
             ) : null}
           </PopoverContent>
@@ -212,27 +247,33 @@ function ReferenceReplacement({
   editor,
   catalog,
   onSelect,
+  onClose,
 }: {
   editor: NodeViewProps["editor"];
   catalog: ReferenceBrowserCatalog;
   onSelect: (reference: ComposerReferenceAttrs) => void;
+  onClose: () => void;
 }) {
   const id = useId();
   const [input, setInput] = useState<HTMLInputElement | null>(null);
   const [query, setQuery] = useState("");
+  const moveCaretToEnd = useRef(false);
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   const driver = useMemo(
     () =>
       createReferenceBrowserController({
         catalog: catalog.port,
         openContext: catalog.openContext,
         label: () => catalog.label,
-        onCompleteSegment: ({ prefix }) => setQuery(prefix),
-        onSelect: ({ row }) =>
-          selectRef.current(
-            pickedReferenceAttrs(row.action.reference, row.kind === "file" ? row.fileKind : null),
-          ),
+        onCompleteSegment: ({ prefix }) => {
+          moveCaretToEnd.current = true;
+          setQuery(prefix);
+        },
+        onSelect: ({ row }) => selectRef.current(pickedRowAttrs(row)),
+        onDismiss: () => closeRef.current(),
       }),
     [catalog],
   );
@@ -254,6 +295,8 @@ function ReferenceReplacement({
     return transport.destroy;
   }, [editor, input, driver, id]);
   useEffect(() => {
+    if (!moveCaretToEnd.current) return;
+    moveCaretToEnd.current = false;
     if (!input) return;
     input.setSelectionRange(query.length, query.length);
     input.dispatchEvent(new Event("select"));

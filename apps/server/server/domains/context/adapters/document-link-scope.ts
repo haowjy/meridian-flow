@@ -22,6 +22,7 @@ import {
 } from "@meridian/markup/links";
 import { storedLinkKeys } from "@meridian/markup/stored-links";
 import { type SQL, sql } from "drizzle-orm";
+import { readAheadMeanings } from "../../../shared/document-link-meanings.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type {
@@ -379,19 +380,8 @@ export function createDrizzleDocumentLinkScopes(deps: {
   ) {
     const unread = [...requested.keys()].filter((id) => !snapshot.meanings.has(id));
     for (const id of unread) snapshot.meanings.set(id, null);
-    const fresh = unread.filter(isUuid);
-    if (fresh.length > 0) {
-      for (const row of await currentDrizzleDb(db).execute<{
-        ahead_id: string;
-        settled: string | null;
-        drafts: Record<string, string>;
-      }>(
-        sql`SELECT ahead_id::text, settled_document_id::text AS settled, draft_bindings AS drafts
-          FROM link_ahead_refs WHERE ahead_id IN (${uuidList(fresh)})`,
-      )) {
-        snapshot.meanings.set(row.ahead_id, row);
-      }
-    }
+    for (const { aheadId, ...meaning } of await readAheadMeanings(currentDrizzleDb(db), unread))
+      snapshot.meanings.set(aheadId, meaning);
     const named = new Set<string>();
     for (const [id, target] of requested) {
       const meaning = snapshot.meanings.get(id);

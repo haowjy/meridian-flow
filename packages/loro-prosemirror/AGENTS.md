@@ -14,7 +14,7 @@ Bind ProseMirror to `@meridian/document-model`.
 - Mount from the room's normalized read using the editor schema. Between
   transactions the editor must equal that read plus its kept caret path;
   pass the kept blocks to every read and write. Only give `previous` or
-  `since` a document satisfying that invariant.
+  `since` a document satisfying that assumption.
 - Code readers don't delete extra stored blocks. Every first writer uses
   the same reserved code block and text key so it can type before seeing
   another writer. Undo the text, not the code block.

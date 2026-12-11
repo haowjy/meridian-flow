@@ -219,7 +219,6 @@ export const threadWorks = pgTable(
       foreignColumns: [works.projectId, works.id],
       name: "thread_works_project_work_same_project_fk",
     }).onDelete("restrict"),
-    index("thread_works_thread_idx").on(table.threadId),
     index("thread_works_work_idx").on(table.workId),
     uniqueIndex("thread_works_primary_unique")
       .on(table.threadId)
@@ -502,11 +501,6 @@ export const modelResponses = pgTable(
   },
   (table) => [
     uniqueIndex("model_responses_turn_sequence").on(table.turnId, table.sequence),
-    index("model_responses_provider_model_created").on(
-      table.provider,
-      table.model,
-      table.createdAt,
-    ),
     check(
       "model_responses_price_source_valid",
       sql`${table.priceSource} IN ('computed', 'unknown')`,
@@ -697,13 +691,7 @@ export const eventJournal = pgTable(
   },
   (table) => [
     uniqueIndex("event_journal_thread_seq_unique").on(table.threadId, table.seq),
-    uniqueIndex("event_journal_event_id_unique")
-      .on(sql`(${table.payload}->>'eventId')`)
-      .where(sql`${table.payload}->>'eventId' IS NOT NULL`),
-    index("event_journal_thread_seq").on(table.threadId, table.seq),
-    index("event_journal_turn_id")
-      .on(table.turnId, table.createdAt)
-      .where(sql`${table.turnId} IS NOT NULL`),
+    index("event_journal_turn_id").on(table.turnId).where(sql`${table.turnId} IS NOT NULL`),
   ],
 );
 
@@ -740,6 +728,7 @@ export const threadDocuments = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.threadId, table.documentId] }),
+    index("thread_documents_document_idx").on(table.documentId),
     check(
       "thread_documents_relationship_valid",
       sql`${table.relationship} IN ('editing', 'reading', 'created')`,

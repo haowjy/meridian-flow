@@ -17,9 +17,10 @@ import type {
   DocumentFileType,
   Filetype,
 } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Result } from "../../../shared/result.js";
 import type { BoundWrite, CopyIdentityMap } from "../../collab/index.js";
-import type { CopiedFrom, DocumentCreationMetadata, TreeView } from "../../tree/index.js";
+import type { CopiedFrom, TreeView } from "../../tree/index.js";
 import type { AdapterFault } from "./context-adapter.js";
 
 export interface CopySourceFile {
@@ -35,8 +36,11 @@ export interface CopySourceFile {
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
-  metadata?: Pick<DocumentCreationMetadata, "properties" | "aliases">;
+  imageDimensions?: ImageDimensions | null;
+  previewDimensions?: ImageDimensions | null;
   copyId?: string;
+  ownedComments?: CopySourceFile[];
+  commentOwnerId?: string;
 }
 
 export interface CopySourceFolder {
@@ -46,6 +50,7 @@ export interface CopySourceFolder {
   folderId: string;
   name: string;
   children: CopySourceEntry[];
+  implicit?: true;
   copyId?: string;
 }
 
@@ -94,6 +99,7 @@ export type PlannedCopyNode = PlannedCopyFolder | PlannedCopyFile;
 export interface CopyPlan {
   dir: readonly string[];
   roots: readonly PlannedCopyNode[];
+  comments?: readonly PlannedCopyFile[];
   /** Every identity this copy creates, old→new: complete before the first bind. */
   map: CopyIdentityMap;
   documents: readonly PlannedCopyFile[];

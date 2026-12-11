@@ -20,7 +20,7 @@ export type SuggestionMenuRow = {
 
 export type SuggestionMenuProps = {
   editor: Editor;
-  typingElement: HTMLElement;
+  typingElement: HTMLElement | null;
   id: string;
   open: boolean;
   label: string;
@@ -30,6 +30,7 @@ export type SuggestionMenuProps = {
   onActivate: (index: number) => void;
   onChoose: (index: number) => void;
   onDismiss: () => void;
+  returnFocus?: false | (() => void);
   header?: ReactNode;
   empty?: ReactNode;
   className?: string;
@@ -50,6 +51,7 @@ export function SuggestionMenu({
   onActivate,
   onChoose,
   onDismiss,
+  returnFocus,
   header,
   empty,
   className,
@@ -90,16 +92,23 @@ export function SuggestionMenu({
   const activeKey = rows[activeIndex]?.key;
 
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || !typingElement) return;
     typingElement.setAttribute("aria-expanded", "true");
     typingElement.setAttribute("aria-controls", id);
     if (activeKey) typingElement.setAttribute("aria-activedescendant", `${id}-${activeKey}`);
     return () => {
-      typingElement.removeAttribute("aria-expanded");
+      if (typingElement.getAttribute("role") === "combobox") {
+        typingElement.setAttribute("aria-expanded", "false");
+      } else {
+        typingElement.removeAttribute("aria-expanded");
+      }
       typingElement.removeAttribute("aria-controls");
       typingElement.removeAttribute("aria-activedescendant");
     };
   }, [id, shown, activeKey, typingElement]);
+
+  const resolvedReturnFocus =
+    returnFocus === undefined ? () => typingElement?.focus() : returnFocus;
 
   return (
     <EditorPopover
@@ -113,8 +122,24 @@ export function SuggestionMenu({
       align="start"
       side={side}
       focusOnOpen="prose"
-      returnFocus={() => typingElement.focus()}
-      className={cn(dropdownPanelClass, "meridian-suggestion-menu-shell min-w-64 p-0", className)}
+      returnFocus={resolvedReturnFocus}
+      onPointerDownOutside={(event) => {
+        const target = event.target;
+        if (
+          typingElement &&
+          (typingElement instanceof HTMLInputElement ||
+            typingElement instanceof HTMLTextAreaElement) &&
+          target instanceof Node &&
+          typingElement.contains(target)
+        ) {
+          event.preventDefault();
+        }
+      }}
+      className={cn(
+        dropdownPanelClass,
+        "meridian-suggestion-menu-shell min-w-64 p-0 data-[state=closed]:animate-none",
+        className,
+      )}
     >
       {header ? (
         <div className="border-border-subtle border-b px-2 py-1.5 text-muted-foreground text-xs">
@@ -149,7 +174,8 @@ export function SuggestionMenu({
                   "cursor-default [&_svg]:text-muted-foreground",
                 )}
                 onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => onActivate(index)}
+                // Pointer movement, not entry: a menu opening under a resting pointer keeps its top row.
+                onPointerMove={() => onActivate(index)}
                 onClick={() => onChoose(index)}
               >
                 {withRowNote(
@@ -162,7 +188,7 @@ export function SuggestionMenu({
           );
         })}
       </div>
-      {rows.length === 0 && empty ? <div className="p-1.5">{empty}</div> : null}
+      {shown && rows.length === 0 && empty ? <div className="p-1.5">{empty}</div> : null}
     </EditorPopover>
   );
 }

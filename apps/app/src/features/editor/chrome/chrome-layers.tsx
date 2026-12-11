@@ -128,14 +128,9 @@ export function useChromeLayer(
         return;
       }
       const topmost = chrome?.layers[chrome.layers.length - 1];
-      if (!topmost) return;
-      if (topmost.id === layerId) {
-        if (!chrome?.retreatTopLayer()) return;
-        event.preventDefault();
-        return;
-      }
+      if (!topmost || topmost.id === layerId) return;
       event.preventDefault();
-      if (!chrome?.retreatTopLayer()) chrome?.closeTopLayer();
+      chrome?.closeTopLayer();
     },
     [chrome, layerId],
   );

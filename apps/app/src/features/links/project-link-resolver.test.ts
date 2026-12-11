@@ -8,7 +8,7 @@ import {
   createLinkAnswerCache,
   type LinkKey,
   type LinkResolutionEntry,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   pictureKeyOfNode,
 } from "@/core/editor/links";
 import { linkIndexOf } from "@/test-support/link-trees";
@@ -98,7 +98,7 @@ const ROWS: Row[] = [
   {
     rule: "a malformed stored ref is gone locally and never falls back to its address",
     links: [
-      linkKeyOfMark({ ref: "doc:kael", href: "/manuscript/Kael.md" }),
+      linkKeyOfAttrs({ ref: "doc:kael", href: "/manuscript/Kael.md" }),
       pictureKeyOfNode({ ref: "doc:kael", src: "Nine.md" }) ?? { ref: null, href: "" },
       pictureKeyOfNode({ ref: "doc:kael", src: "/.meridian/uploads/seal.png" }) ?? {
         ref: null,

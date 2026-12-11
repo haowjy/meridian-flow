@@ -38,6 +38,6 @@ sequenceDiagram
 8. Subscribe before catching up so changes meanwhile can follow the replay.
 9. Cold rooms read their [snapshot](../system.md#postgres).
 10. The Join establishes the shared version.
-11. Ack and save are distinct. Only the saved version makes a browser batch safe to drop.
+11. Ack is not durability; only the saved version makes a browser batch safe to drop ([assumptions](../../assumptions.md)).
 
 State machines on this path: [editor core](../../../apps/app/src/core/editor/.context/state-machines.md), [editor](../../../apps/app/src/features/editor/.context/state-machines.md), [lib](../../../apps/server/server/lib/.context/state-machines.md).

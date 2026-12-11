@@ -12,6 +12,7 @@ export const TOOL_CATALOG = [
   ...DOCUMENT_MUTATION_TOOLS,
   "save_agents",
   "work",
+  "comment",
   "ls",
   "grep",
   "bash",

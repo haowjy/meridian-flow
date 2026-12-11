@@ -26,6 +26,8 @@ export function installEditorShell(registry: DocumentSessionRegistryPort) {
       ready: false,
       isComplete: false,
       isError: false,
+      isCurrent: () => false,
+      isSourceComplete: () => false,
       sources: [],
       tree: () => null,
       find: () => null,

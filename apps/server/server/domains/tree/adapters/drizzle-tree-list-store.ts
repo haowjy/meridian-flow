@@ -31,6 +31,7 @@ import { testHook } from "../../../shared/test-hooks.js";
 import { invalidateToolReadCacheTree } from "../../../shared/tool-read-cache.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
+import type { CommentChapterReaderDeps } from "../comment-chapters.js";
 import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
 import type {
   CommittedTreeUpdate,
@@ -39,6 +40,7 @@ import type {
   TreeListStore,
 } from "../ports/tree-list-store.js";
 import { writeKeysForLists } from "../ports/tree-list-store.js";
+import { attachOwnedComments } from "./comment-cascade.js";
 import { ensureListId, listAccess, listIdOf, readConnection } from "./tree-list-facts.js";
 import { claimNodeIds, NodeIdRefusedError, syncRows } from "./tree-list-rows.js";
 
@@ -92,6 +94,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
+  commentReader?: CommentChapterReaderDeps;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
@@ -223,9 +226,12 @@ export function createDrizzleTreeListStore(deps: {
     before: DocVersion,
     created: readonly TreeRecord[],
     claimed: readonly TreeRecord[],
+    records: readonly TreeRecord[],
   ): Promise<CommittedTreeUpdate> {
     const [refused] = await claimNodeIds(tx, listId, claimed);
     if (refused !== undefined) throw new NodeIdRefusedError(refused);
+    if (list.kind === "project" && deps.commentReader)
+      await attachOwnedComments(db, copy.writer, listId, deps.commentReader, records);
     const update = withVector(before, (from) => copy.doc.export({ mode: "update", from }));
     await writeSnapshots(tx, [{ roomKey: roomKeyOf(listId), docKey: LIST_DOC, doc: copy.doc }]);
     // Delivered at the commit, to every instance: a room on another process catches up from it.
@@ -335,7 +341,9 @@ export function createDrizzleTreeListStore(deps: {
         const live = admitted.records.filter((record) => !dropped.has(record.id));
         const failed = await claimNodeIds(tx, listId, live);
         const made = live.filter((record) => record.type !== "create" || !failed.has(record.node));
-        return { committed: await commitChange(tx, access.list, copy, listId, before, made, []) };
+        return {
+          committed: await commitChange(tx, access.list, copy, listId, before, made, [], made),
+        };
       });
     },
 
@@ -373,7 +381,16 @@ export function createDrizzleTreeListStore(deps: {
           });
           done.set(
             each,
-            await commitChange(tx, each.list, each.copy, each.listId, before, claimed, claimed),
+            await commitChange(
+              tx,
+              each.list,
+              each.copy,
+              each.listId,
+              before,
+              claimed,
+              claimed,
+              added,
+            ),
           );
         }
         return { committed: held.map((each) => done.get(each) ?? null), result };

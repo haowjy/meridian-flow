@@ -27,6 +27,7 @@ export function setBlockType(
   const retyped: number[] = [];
   tr.doc.nodesBetween(from, to, (node, pos) => {
     if (!node.isTextblock) return true;
+    if (node.type.name === "frontmatter") return false;
     const next = retypedAttrs(node, type, attrs);
     if (node.type !== type) retyped.push(pos);
     else if (!node.hasMarkup(type, next)) tr.setNodeMarkup(pos, type, next);

@@ -4,10 +4,9 @@ import type {
   Thread,
   ThreadSwapPreview,
   ThreadSwapPreviewRequest,
-  Turn,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
-import { resolveRunnerStart } from "@meridian-flow/runtime/loop";
+import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { exactCredits } from "../../../shared/credits.js";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
 import {
@@ -30,6 +29,12 @@ import {
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
 import {
+  type ResolveClaudeModelEndpoint,
+  resolveEffectiveModelRoute,
+  resolveTurnRunner,
+  sinceLastCompaction,
+} from "./runner-selection.js";
+import {
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
   resolvedEffort,
@@ -49,10 +54,15 @@ export type ThreadSwapPreviewDeps = {
     "threads" | "turns" | "blocks" | "promptBakes" | "modelResponses"
   >;
   resolveDispatchModel: (id: string | undefined) => ModelInfo | undefined;
+  defaultModel?: string;
   offeredModel: (id: string) => Pick<ModelInfo, "displayName"> | undefined;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
   coldCacheWarningMinInputTokens?: number;
+  sandboxHostConfigured?: boolean;
+  devForceRunner?: RunnerKind;
+  resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
+  hasRunnerSession?: (sessionId: string) => Promise<boolean>;
 };
 
 export async function previewThreadSwap(
@@ -77,8 +87,24 @@ export async function previewThreadSwap(
   ]);
   const candidateAgent = setup.agent;
   const model = deps.resolveDispatchModel(setup.model);
+  const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
-  const runner = candidate.runnerKind ?? LOOP_RUNNER;
+  const runner = resolveTurnRunner({
+    threadKind: thread.kind,
+    turnRole: "assistant",
+    sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
+    devForceRunner: deps.devForceRunner,
+  });
+  const targetRoute = resolveEffectiveModelRoute({
+    runner,
+    model,
+    modelId: selectedModelId,
+    resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+    userId: thread.userId,
+  });
+  const targetProvider = targetRoute?.provider;
+  const targetModel = targetRoute?.model;
+  const targetWire = targetRoute?.wire;
   const localLast = "state" in facts ? null : lastPrefixResponse(facts.history);
   const forkLast =
     "state" in facts || !facts.forkOwner ? null : lastPrefixResponse(facts.forkOwner);
@@ -100,38 +126,61 @@ export async function previewThreadSwap(
   const lastTurn = last?.turn ?? history?.turns.find(({ id }) => id === response?.turnId);
   const lastBake = lastTurn ? await bakeAt(repos, lastTurn) : null;
   const lastSetup = sentModelSetupSchema.safeParse(response?.requestParams).data;
+  const previousRunner = lastTurn?.runnerKind ?? LOOP_RUNNER;
   const previousModel = response
     ? deps.resolveDispatchModel(lastSetup?.modelId ?? response.model)
     : undefined;
+  const previousRoute = resolveEffectiveModelRoute({
+    runner: previousRunner,
+    model: previousModel,
+    modelId: lastSetup?.modelId ?? response?.model,
+    resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+    userId: thread.userId,
+  });
+  const previousSessionId = lastTurn?.externalSessionRef?.sessionId;
+  const previousSessionAvailable =
+    previousRunner !== "claude" ||
+    (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
   const previousWarm =
-    previousModel &&
-    previousModel.id === response?.model &&
-    previousModel.provider === response.provider &&
+    previousRoute &&
+    previousSessionAvailable &&
+    previousRoute.model === response?.model &&
+    previousRoute.provider === response.provider &&
     !("state" in facts) &&
     derivePrefixCacheState({
       ...facts,
       nowMs,
-      model: previousModel.id,
-      provider: previousModel.provider,
-      promptCache: previousModel.promptCache,
+      model: previousRoute.model,
+      provider: previousRoute.provider,
+      promptCache: previousRoute.promptCache,
       mediaLinkWindowSeconds: lastSetup?.mediaLinkWindowSeconds ?? undefined,
     }).state === "warm";
   const agentChanged = !!lastBake && !sameAgent(lastBake.agent, candidateAgent);
   const modelChanged =
-    !!response && (response.provider !== model?.provider || response.model !== model?.id);
+    !!response && (response.provider !== targetProvider || response.model !== targetModel);
   const effortChanged = !!lastSetup && effort !== lastSetup.resolvedEffort;
   const branch = sinceLastCompaction(activeTurns);
   const ref = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
   const superseded = !!ref && (await repos.turns.hasSessionBeyond(ref));
+  const startDecision = resolveRunnerStart(branch, runner, {
+    isSessionSuperseded: () => superseded,
+  });
+  const sessionUnavailable =
+    runner !== LOOP_RUNNER &&
+    startDecision.mode === "resume" &&
+    !(
+      startDecision.sessionId !== undefined &&
+      Boolean(await deps.hasRunnerSession?.(startDecision.sessionId))
+    );
   const runnerChanged =
-    resolveRunnerStart(branch, runner, { isSessionSuperseded: () => superseded }).mode ===
-    "project";
+    startDecision.mode === "project" && startDecision.reason === "runner_changed";
+  const runnerProjected = startDecision.mode === "project" || sessionUnavailable;
   const effortInvalidates = model?.effortInvalidatesCache !== false;
   const cold =
     !previousWarm ||
     agentChanged ||
     modelChanged ||
-    runnerChanged ||
+    runnerProjected ||
     (effortChanged && effortInvalidates);
   const candidateDiffers =
     agentChanged ||
@@ -158,9 +207,10 @@ export async function previewThreadSwap(
   const reasoningMayDrop =
     response &&
     dropsReasoning({
-      previousWire: lastSetup?.wire ?? previousModel?.wire,
+      previousWire: lastSetup?.wire ?? previousRoute?.wire,
       previousProvider: response.provider,
-      model,
+      targetWire,
+      targetProvider,
       effort,
       agentChanged,
       modelChanged,
@@ -188,7 +238,10 @@ export async function previewThreadSwap(
     )
       contextDegradation = "reasoning_dropped";
   }
-  const rate = model && deps.rateSource.findRate(model.provider, model.id);
+  const rate =
+    targetProvider && targetModel
+      ? deps.rateSource.findRate(targetProvider, targetModel)
+      : undefined;
   const minInputTokens =
     deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =
@@ -210,19 +263,11 @@ export async function previewThreadSwap(
   };
 }
 
-function sinceLastCompaction(turns: readonly Turn[]) {
-  const boundary = turns.findLastIndex(
-    (turn) => turn.role === "compaction" && turn.status === "complete" && !turn.forgottenBy,
-  );
-  return turns
-    .slice(boundary + 1)
-    .map((turn) => ({ ...turn, forgottenByTurnId: turn.forgottenBy }));
-}
-
 function dropsReasoning(input: {
   previousWire: ModelInfo["wire"] | undefined;
   previousProvider: string;
-  model: ModelInfo | undefined;
+  targetWire: ModelInfo["wire"] | undefined;
+  targetProvider: string | undefined;
   effort: string | null;
   effortChanged: boolean;
   agentChanged: boolean;
@@ -231,8 +276,8 @@ function dropsReasoning(input: {
   switch (input.previousWire) {
     case "anthropic":
       return (
-        input.model?.wire !== "anthropic" ||
-        input.model.provider !== input.previousProvider ||
+        input.targetWire !== "anthropic" ||
+        input.targetProvider !== input.previousProvider ||
         (input.effortChanged && input.effort === "none") ||
         input.agentChanged
       );

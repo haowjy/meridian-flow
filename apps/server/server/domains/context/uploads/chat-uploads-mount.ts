@@ -1,4 +1,5 @@
 import type { DocumentId, ThreadId } from "@meridian/contracts";
+import { hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
 import {
   classifyFiletype,
   documentFileTypeFor,
@@ -40,8 +41,15 @@ function document(row: ChatUploadRow): ContextDocument {
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     hasPreview: row.hasPreview,
+    imageDimensions:
+      row.imageWidth !== null && row.imageHeight !== null
+        ? { width: row.imageWidth, height: row.imageHeight }
+        : null,
+    previewDimensions:
+      row.previewWidth !== null && row.previewHeight !== null
+        ? { width: row.previewWidth, height: row.previewHeight }
+        : null,
     updatedAt: row.updatedAt.toISOString(),
-    metadata: row.metadata,
   };
 }
 
@@ -105,7 +113,9 @@ export function createChatUploadsMount(input: {
       const docs = (await rows()).map(document);
       const counts = options?.wordCounts
         ? await documentSync.readStoredWordCounts(
-            docs.filter((doc) => doc.fileType === null).map((doc) => doc.id as DocumentId),
+            docs
+              .filter((doc) => doc.fileType === null && !hiddenEntry(doc.segment))
+              .map((doc) => doc.id as DocumentId),
           )
         : new Map();
       const entries: AdapterFileEntry[] = [];
@@ -135,6 +145,7 @@ export function createChatUploadsMount(input: {
       const candidates = (await rows()).flatMap((row) =>
         classifyFiletype(row.filetype).kind === "tracked" &&
         (!query.path || query.path === row.path) &&
+        searchableProsePath(row.path) &&
         (!query.glob || query.glob(row.path))
           ? [{ id: row.documentId, path: row.path }]
           : [],
@@ -208,6 +219,7 @@ export function createChatUploadsMount(input: {
         const row = await byId(id);
         if (!row) return Err({ code: "not_found" });
         const doc = document(row);
+        const binary = doc.fileType !== null;
         return Ok({
           kind: "file",
           path: row.path,
@@ -220,7 +232,9 @@ export function createChatUploadsMount(input: {
           storageUrl: doc.storageUrl,
           mimeType: doc.mimeType,
           sizeBytes: doc.sizeBytes,
-          hasPreview: doc.hasPreview,
+          hasPreview: binary && doc.hasPreview,
+          imageDimensions: binary ? (doc.imageDimensions ?? null) : null,
+          previewDimensions: binary && doc.hasPreview ? (doc.previewDimensions ?? null) : null,
         });
       },
     },

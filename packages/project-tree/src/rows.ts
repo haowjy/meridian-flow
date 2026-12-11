@@ -1,4 +1,5 @@
-import { entryExtension } from "@meridian/contracts/protocol";
+import { classifyTreeEntry, type TreeEntryKind } from "@meridian/contracts/address";
+import { entryExtension, entrySegment } from "@meridian/contracts/protocol";
 import { ROOT, type TreeRecord } from "./record.js";
 import type { TreeNode, TreeProjection } from "./replay.js";
 
@@ -10,6 +11,7 @@ export type ProjectedRow = {
   suffix: string | null;
   extension: string;
   filetype: string | null;
+  kindInTree: TreeEntryKind;
   rank: string;
   deleted: boolean;
 };
@@ -25,13 +27,26 @@ function toRow(node: TreeNode): ProjectedRow {
     suffix: node.suffix ?? null,
     extension: entryExtension(node),
     filetype: node.filetype ?? null,
+    kindInTree: "normal",
     rank: node.rank,
     deleted: node.trashed,
   };
 }
 
 export function projectedRows(projection: TreeProjection): Map<string, ProjectedRow> {
-  return new Map([...projection.nodes.values()].map((node) => [node.id, toRow(node)]));
+  const rows = new Map([...projection.nodes.values()].map((node) => [node.id, toRow(node)]));
+  const paths = new Map<string, string>();
+  const pathOf = (row: ProjectedRow): string => {
+    const known = paths.get(row.id);
+    if (known !== undefined) return known;
+    const parent = row.parentId === null ? undefined : rows.get(row.parentId);
+    const segment = entrySegment(row.name, row.suffix);
+    const path = parent ? `${pathOf(parent)}/${segment}` : segment;
+    paths.set(row.id, path);
+    return path;
+  };
+  for (const row of rows.values()) row.kindInTree = classifyTreeEntry(pathOf(row));
+  return rows;
 }
 
 function sameFacts(a: ProjectedRow, b: ProjectedRow): boolean {
@@ -51,6 +66,7 @@ function same(a: ProjectedRow, b: ProjectedRow): boolean {
   return (
     sameFacts(a, b) &&
     a.suffix === b.suffix &&
+    a.kindInTree === b.kindInTree &&
     draft(a).existsOnlyInDraft === draft(b).existsOnlyInDraft &&
     draft(a).changed === draft(b).changed
   );

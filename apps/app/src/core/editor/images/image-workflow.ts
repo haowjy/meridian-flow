@@ -1,3 +1,4 @@
+import { classifyLinkTarget, isInternalLinkTarget } from "@meridian/contracts";
 import { parseDocumentFilename } from "@meridian/contracts/protocol";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import type { Transaction } from "@tiptap/pm/state";
@@ -43,6 +44,7 @@ export function linkExternalPastedImages(
 ): { slice: Slice; imports: PastedImageImport[] } {
   const imports: PastedImageImport[] = [];
   const linkType = schema.marks.link ?? null;
+  const referenceType = schema.nodes.reference ?? null;
 
   const mapNode = (node: PMNode): PMNode => {
     if (node.type.name === "image") {
@@ -51,6 +53,14 @@ export function linkExternalPastedImages(
       if (remotePictureSource(src)) return node;
       const alt = node.attrs.alt ? String(node.attrs.alt) : null;
       imports.push({ url: src, alt });
+      const target = classifyLinkTarget(src);
+      if (referenceType && target && isInternalLinkTarget(target)) {
+        return referenceType.create(
+          { href: src, ref: null, title: null, label: src },
+          null,
+          linkType ? node.marks.filter((mark) => mark.type !== linkType) : node.marks,
+        );
+      }
       const marks = linkType ? [...node.marks, linkType.create({ href: src })] : node.marks;
       return schema.text(src, marks);
     }
@@ -87,14 +97,24 @@ export function pastedImageLinkRange(
   url: string,
 ): AnchorRange | null {
   const linkType = doc.type.schema.marks.link;
-  if (!linkType) return null;
+  const referenceType = doc.type.schema.nodes.reference;
+  if (!linkType && !referenceType) return null;
   const from = Math.max(0, Math.min(range.from, doc.content.size));
   const to = Math.max(from, Math.min(range.to, doc.content.size));
 
   let found: AnchorRange | null = null;
   doc.nodesBetween(from, to, (node, pos) => {
     if (found) return false;
-    if (!node.isText || node.text !== url) return true;
+    if (
+      referenceType &&
+      node.type === referenceType &&
+      String(node.attrs.href ?? "") === url &&
+      String(node.attrs.label ?? "") === url
+    ) {
+      found = { from: pos, to: pos + node.nodeSize };
+      return false;
+    }
+    if (!linkType || !node.isText || node.text !== url) return true;
     const link = node.marks.find(
       (mark) => mark.type === linkType && String(mark.attrs.href ?? "") === url,
     );

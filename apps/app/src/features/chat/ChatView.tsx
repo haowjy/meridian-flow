@@ -266,13 +266,13 @@ export function ChatView({
   const pageTitle = activeThread?.title ? displayThreadTitle(activeThread.title) : t`New chat`;
   const listedChat = useTopChat(projectId, activeThread);
   const topChat = listedChat ?? { chatId: threadId, chatRef: null };
-  const referenceCatalog = useReferenceBrowserCatalog(
+  const referenceCatalog = useReferenceBrowserCatalog({
     projectId,
-    activeWork?.id,
-    t`Reference a file`,
-    chatLineageId({ thread: activeThread, work: activeWork }),
-    topChat.chatId,
-  );
+    workId: activeWork?.id,
+    label: t`Reference a file`,
+    rootThreadId: chatLineageId({ thread: activeThread, work: activeWork }),
+    chatThreadId: topChat.chatId,
+  });
   const availableSkills = useThreadAvailableSkills(threadId);
   const submissions = useChatSubmissions(
     threadId,

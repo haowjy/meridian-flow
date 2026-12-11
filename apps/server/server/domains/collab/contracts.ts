@@ -58,6 +58,8 @@ export type CollabTransport = {
   rooms: ServerDocumentRooms;
   /** The newest collab schema that wrote the document; null when there is no such document. */
   documentSchemaVersion(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
+  /** `documentSchemaVersion` after upgrading a 4.x document's stored rooms to 4.2; Join gates on it. */
+  upgradeDocumentSchema(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
   /** Documents whose rooms end for good (a purge), after the purge commits. */
   onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
   /**
@@ -185,6 +187,9 @@ export type SearchBlocksRead = {
  * against the room cut it edits.
  */
 export type MarkdownDocumentStore = LinkBinder & {
+  /** Internal structured edit. The caller admits the command and schedules Live refresh after commit. */
+  editMarkdownRoom: import("./domain/markdown-document.js").MarkdownDocumentEngine["editMarkdownRoom"];
+  readMarkdownRoom: import("./domain/markdown-document.js").MarkdownDocumentEngine["readRoom"];
   readForExport: import("./domain/markdown-document.js").MarkdownDocumentEngine["readForExport"];
   readVersionedMarkdown(
     documentId: string,
@@ -321,6 +326,9 @@ export type EffectiveDocumentReader = {
     } & EffectiveReadVersion,
   ): Promise<Map<DocumentId, string>>;
   readStoredWordCounts(documentIds: DocumentId[]): Promise<Map<DocumentId, number>>;
+  readStoredProperties: import("./domain/ports/block-text.js").BlockText["properties"];
+  readListProperties: import("./domain/ports/block-text.js").BlockText["listProperties"];
+  readCommentSummaries: import("./domain/ports/block-text.js").BlockText["commentSummaries"];
   readDraftMarkdown(input: {
     documentId: DocumentId;
     draft: DraftId;

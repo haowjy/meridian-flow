@@ -1,5 +1,5 @@
 import type { ObserveCut } from "@meridian/agent-edit/integration";
-import type { DraftId, LinkView, StoredDocumentProperties } from "@meridian/contracts";
+import type { DraftId, LinkView } from "@meridian/contracts";
 import type {
   ContextDestinationParent,
   ContextError,
@@ -10,6 +10,7 @@ import type {
   ProjectContextTreeScheme,
   TrackedSchemaType,
 } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { Result } from "../../../shared/result.js";
@@ -130,13 +131,6 @@ interface BaseFileRef {
   sizeBytes?: number;
   updatedAt?: string;
   readonly?: boolean;
-  /**
-   * Imported frontmatter stored with the document; `copy` carries it to the copy.
-   * Host-only: the model never sees properties in v1 (#778). Copy
-   * inheriting metadata is not model visibility; no tool output may render this.
-   */
-  properties?: StoredDocumentProperties;
-  aliases?: string[];
 }
 
 export interface TrackedFileRef extends BaseFileRef {
@@ -255,6 +249,8 @@ export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   mimeType: string;
   sizeBytes: number;
   hasPreview?: boolean;
+  imageDimensions?: ImageDimensions | null;
+  previewDimensions?: ImageDimensions | null;
   filename?: { name: string; extension: string };
 }
 

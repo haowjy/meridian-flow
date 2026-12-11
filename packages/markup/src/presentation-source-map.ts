@@ -60,6 +60,14 @@ export function blockSourceMap(
       const link = child.isText ? child.marks.find((mark) => mark.type.name === "link") : undefined;
       if (!link || !linkMark?.eq(link)) linkRun = undefined;
       linkMark = link;
+      if (child.type.name === "reference") {
+        const origin = origins[cursor++];
+        if (origin?.node.type.name !== "reference" || !pmNodeMarksEqual(origin.node, child)) {
+          valid = false;
+        }
+        runs.push({ kind: "link", at, source: source && origin ? origin.link : null });
+        return;
+      }
       if (!child.isText) return;
       let remaining = child.text?.length ?? 0;
       const parts: InlineOrigin[] = [];

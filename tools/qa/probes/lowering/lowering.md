@@ -9,9 +9,11 @@ pnpm test:probes lowering
 pnpm test:probes lowering -- --examples
 ```
 
-The named cases assert what the write leaves in the room: comments on adjacent
+The named cases assert what the write leaves in the room: Markdown comment links
+carry onto rewritten words unless the write supplies a link there; ordinary
+hyperlinks do not carry. They also cover legacy comment marks on adjacent
 replacements (including CJK), a merged space, a grown word, a kept word and a
-deleted word. They also check bold and italic through format additions, removals
+deleted word, and bold and italic through format additions, removals
 and text replacement. The concurrent typing case checks that a letter typed
 inside a grown word survives the rewrite.
 

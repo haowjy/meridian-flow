@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@meridian/contracts": "workspace:*",
-    "@meridian/markup": "workspace:*"
+    "@meridian/markup": "workspace:*",
+    "jsonrepair": "3.15.0"
   },
   "devDependencies": {
     "typescript": "catalog:",

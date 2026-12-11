@@ -46,6 +46,7 @@ export interface BindMarkdownInput {
   holder: BindHolder;
   markdown: string;
   view?: LinkView;
+  parse?: (codec: MarkupCodec) => { blocks: readonly PMNode[] };
 }
 
 export interface BindCopiedBlocksInput {
@@ -113,10 +114,9 @@ export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMa
       boundWrite({ holder: boundHolder, blocks, markdown, schemaType });
 
     const { markdown } = input;
-    const parsed = parseUnbound(markdown, filetype);
-    if (schemaType === "code") return finish(parsed.blocks, markdown);
+    if (schemaType === "code") return finish(parseUnbound(markdown, filetype).blocks, markdown);
 
-    const written = parsed.blocks;
+    const written = input.parse?.(deps.codec).blocks ?? parseUnbound(markdown, filetype).blocks;
     const addresses = documentId ? [] : writtenAddresses(written, holderUri);
     await deps.links.prepare({
       holders: documentId ? [{ documentId, view }] : [],

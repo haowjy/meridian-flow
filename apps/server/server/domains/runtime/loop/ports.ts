@@ -8,9 +8,11 @@ import type {
   ThreadPhase,
   ThreadStatus,
 } from "@meridian/contracts/threads";
+import type { ModelUsageOwner } from "../../../shared/usage-owner.js";
 
 export interface TurnCreditAdmission {
   canStartTurn(userId: string): Promise<boolean>;
+  debit(owner: ModelUsageOwner & { usageEventId: string }, millicredits: string): Promise<void>;
 }
 
 export type ExecutionId = string;

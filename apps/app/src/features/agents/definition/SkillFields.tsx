@@ -44,7 +44,7 @@ export function SkillFields({
     setUnaddressable: (value: boolean) => void,
   ) => {
     if (held || !editable) return;
-    const ok = write([{ path: [key], value: checked }]);
+    const ok = write([{ kind: "set", path: [key], value: checked }]);
     setUnaddressable(!ok);
   };
 

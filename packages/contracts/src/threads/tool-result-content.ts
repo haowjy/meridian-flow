@@ -1,9 +1,16 @@
+export type ImageDimensions = {
+  width: number;
+  height: number;
+};
+
 type MediaFacts = {
   type: "media";
   mediaType: string;
   sizeBytes: number;
   pageCount?: number;
   name: string;
+  dimensions?: ImageDimensions;
+  previewDimensions?: ImageDimensions;
 };
 
 export type StoredDocumentMediaPart = MediaFacts & {

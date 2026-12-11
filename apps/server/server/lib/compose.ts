@@ -1,3 +1,6 @@
+import { mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { numberedView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
@@ -10,11 +13,15 @@ import type {
   UpdateImportResponse,
 } from "@meridian/contracts/agents";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
+import {
+  createUnisolatedLocalBackend,
+  localSandboxPath,
+} from "@meridian-flow/runtime/sandbox/local";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
@@ -31,21 +38,21 @@ import {
   createLinkScopeObserver,
   type DocumentLinkScopes,
 } from "../domains/collab/index.js";
+import { type Comments, createComments } from "../domains/comments/index.js";
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
-  createAgentFilesHints,
   createAgentLevelFiles,
   createChatUploadVerifier,
   createContextUploadContentPort,
   createDocumentAddressResolver,
   createDocumentLinkResolver,
+  createDocumentReadHints,
   createDocumentRevisions,
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
-  createDrizzleDocumentPropertiesReader,
   createDrizzleFigureDocumentRepository,
   createDrizzleLineageScratchLifecycle,
   createDrizzleLinkAheadRegistry,
@@ -61,7 +68,6 @@ import {
   createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
-  type DocumentPropertiesReader,
   type FigureAssetService,
   type ProjectContextAvailabilityPort,
   type ProjectWakeHub,
@@ -144,6 +150,7 @@ import {
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
+import type { ModelTokenRate } from "../domains/runtime/costing/pricing.js";
 import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
@@ -175,6 +182,7 @@ import {
   createPrefixCacheStateService,
   createReportPublisher,
   createRunStarter,
+  createSandboxHost,
   createSpawnToolRegistrations,
   createSubagentActivityRefresher,
   createToolExecutor,
@@ -189,11 +197,14 @@ import {
   type ModelDiscovery,
   previewThreadSwap,
   type RunClaim,
+  type RunnerSelectionPolicy,
   type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
+  resolveTurnRunnerForDeps,
+  type SandboxHost,
   sweepWakes,
   type ThreadControls,
   type ToolExecutor,
@@ -205,6 +216,7 @@ import {
   type WorkContextReader,
 } from "../domains/runtime/index.js";
 import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
+import type { ResolveClaudeModelEndpoint } from "../domains/runtime/loop/runner-selection.js";
 import { modelInfo, threadModelId } from "../domains/runtime/loop/turn-context-assembly.js";
 import { createWakeIfRunnable } from "../domains/runtime/loop/wake-if-runnable.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
@@ -285,6 +297,8 @@ import {
   parseSessionKey,
   sessionKey,
 } from "./mcp-client.js";
+import { createFlowMcpServer, type FlowMcpServer } from "./mcp-server/flow-mcp-server.js";
+import { createFlowMcpTokens } from "./mcp-server/token.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
 import { createWorkerBashRunner } from "./model-tools/mini-bash-runner.js";
@@ -301,6 +315,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 export type AppServices = {
   projectExport: ProjectExport;
   outputs: Outputs;
+  comments: Comments;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -379,6 +394,7 @@ export type AppServices = {
   runClaim: Pick<RunClaim, "withExclusiveThread">;
   toolRegistry: ToolRegistry;
   toolExecutor: ToolExecutor;
+  flowMcp: FlowMcpServer;
   modelRequestDebug: ModelRequestDebugStore;
   mockModelScript: MockScriptQueue | null;
   objectStore: ObjectStorePort;
@@ -387,7 +403,6 @@ export type AppServices = {
   uploadIdentity: UploadIdentityPort;
   chatUploads: ChatUploads;
   figureAssets: FigureAssetService;
-  documentProperties: DocumentPropertiesReader;
   fileAccess: FileAccess;
   fileAccessChanges: FileAccessChanges;
   notices: NoticePort;
@@ -428,6 +443,69 @@ export async function createProductionApp(input: {
 }> {
   const environment = input.environment ?? process.env;
   const eventSink = input.eventSink;
+  const isProductionEnv =
+    environment.NODE_ENV === "production" || environment.APP_ENV === "production";
+  const useLocalSandbox = !isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local";
+  if (isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local") {
+    emitEvent(eventSink, {
+      level: "warn",
+      source: "compose",
+      name: "sandbox.local_backend_ignored_in_production",
+      payload: {
+        message:
+          "Ignoring FLOW_SANDBOX_BACKEND=local in production; hosted Claude runner is disabled",
+      },
+    });
+  }
+  const ownedLocalSandboxRoot =
+    useLocalSandbox && !environment.FLOW_SANDBOX_LOCAL_ROOT
+      ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
+      : null;
+  const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
+  if (useLocalSandbox) {
+    mkdirSync(localSandboxRoot, { recursive: true });
+  }
+  const cleanupOwnedSandboxRoot = () => {
+    if (!ownedLocalSandboxRoot) return;
+    rmSync(ownedLocalSandboxRoot, { recursive: true, force: true });
+  };
+  if (ownedLocalSandboxRoot) {
+    process.once("exit", cleanupOwnedSandboxRoot);
+  }
+  const sandboxHost: SandboxHost | undefined = useLocalSandbox
+    ? createSandboxHost({
+        backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
+        resolveExecPath: (sandbox, sandboxPath) =>
+          localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
+      })
+    : undefined;
+  const devForceRunner =
+    !isProductionEnv && environment.FLOW_CLAUDE_HARNESS_FORCE === "1"
+      ? ("claude" as const)
+      : undefined;
+  const mcpInternalBaseUrl = (
+    environment.FLOW_MCP_INTERNAL_URL || `http://127.0.0.1:${environment.PORT || "3000"}`
+  ).replace(/\/+$/, "");
+  const resolveClaudeModelEndpoint: ResolveClaudeModelEndpoint | undefined = useLocalSandbox
+    ? () => {
+        const apiKey = environment.FLOW_DEEPSEEK_API_KEY;
+        if (!apiKey) {
+          throw new Error("FLOW_DEEPSEEK_API_KEY is required for local Claude harness runs");
+        }
+        return {
+          wireModel: "deepseek-chat",
+          wire: "anthropic",
+          canonicalProvider: "deepseek",
+          canonicalModel: "deepseek-chat",
+          promptCache: { kind: "automatic", shortTtlSeconds: 3600, longTtlSeconds: 3600 },
+          env: {
+            ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
+            ANTHROPIC_API_KEY: apiKey,
+            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+          },
+        };
+      }
+    : undefined;
   const debugPaths = resolveDebugPathsEnabled({
     rawNodeEnv: environment.NODE_ENV,
     rawAppEnv: environment.APP_ENV,
@@ -502,6 +580,10 @@ export async function createProductionApp(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
+    commentReader: {
+      readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
+      summaries: (input) => documentSync.readCommentSummaries(input),
+    },
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     onDocumentLocationsChanged: (documentIds) => {
@@ -545,6 +627,7 @@ export async function createProductionApp(input: {
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
+  const mcpTokenKey = resolveMcpTokenKey(environment);
   const mcpClient = createProcessMcpClient((event) => {
     if (event.type !== "stderr")
       emitEvent(eventSink, {
@@ -573,7 +656,7 @@ export async function createProductionApp(input: {
         });
       return reason;
     },
-    cipher: createTokenCipher(resolveMcpTokenKey(environment)),
+    cipher: createTokenCipher(mcpTokenKey),
     sessionKey: (row) => sessionKey(row.accountId, row.id, row.settingsVersion),
     statusChanged: (row) =>
       projectWakeHub.publishToUser(row.accountId, (projectId) => ({
@@ -633,6 +716,12 @@ export async function createProductionApp(input: {
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
   const documentView = numberedView;
+  const documentReadHints = createDocumentReadHints({
+    db,
+    backgroundTasks,
+    wake: projectWakeHub,
+    eventSink,
+  });
   const documentSync = createCollabDomain({
     documentView,
     db,
@@ -648,7 +737,10 @@ export async function createProductionApp(input: {
     treeLists,
     removals: documentRemovals,
     onMoreDerivations: () => documentDerivationsWake.wake(),
-    liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
+    documentReadHints,
+    onDraftRemoved: (draftId) => {
+      void sandboxHost?.reclaimDestination(`draft:${draftId}`);
+    },
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({
@@ -825,7 +917,17 @@ export async function createProductionApp(input: {
     uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
-  const rateSource = registryTokenRateSource();
+  const localClaudeOverrideRates: readonly ModelTokenRate[] = useLocalSandbox
+    ? [
+        {
+          provider: "deepseek",
+          model: "deepseek-chat",
+          writer: { input: 0.3, output: 1.2, cache_read: 0.006 },
+          writerSource: "local DeepSeek Anthropic endpoint (model-data.json)",
+        },
+      ]
+    : [];
+  const rateSource = registryTokenRateSource(localClaudeOverrideRates);
   const modelCall = createModelCall({
     gateway,
     credits: billingUsage,
@@ -847,6 +949,7 @@ export async function createProductionApp(input: {
     documents: {
       roomRemoval: documentSync.roomRemoval,
       schemaVersion: documentSync.documentSchemaVersion,
+      upgradeSchema: documentSync.upgradeDocumentSchema,
       onRoomsEnded: documentSync.onRoomsEnded,
     },
     eventSink,
@@ -911,6 +1014,7 @@ export async function createProductionApp(input: {
       tree: treeLists,
       ahead: linkAheadRegistry,
     }),
+    attachImportedComments: (commentIds) => comments.attachImportedComments(commentIds),
   });
   const workContext = createWorkContextReader({
     threads: threadRepos.threads,
@@ -951,12 +1055,17 @@ export async function createProductionApp(input: {
     toolRegistry,
     commands: commandResolver,
   });
+  const runnerSelection: RunnerSelectionPolicy = {
+    sandboxHostConfigured: sandboxHost !== undefined,
+    ...(devForceRunner ? { devForceRunner } : {}),
+  };
   const delivery = createDrizzleRuntimeDelivery(db, {
     backgroundTasks,
     toolRegistry,
     recoverCommands,
     repos: threadRepos,
     eventWriter: threadEventHub,
+    resolveTurnRunner: (input) => resolveTurnRunnerForDeps({ runnerSelection }, input),
     runClaim,
     notices,
     runStarter,
@@ -980,7 +1089,25 @@ export async function createProductionApp(input: {
     identities: uploadIdentity,
     objects: objectStore,
   });
+  const outputs = createOutputs({
+    modelCall,
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    collab: documentSync,
+    objects: objectStore,
+  });
+  const comments = createComments({
+    db,
+    lists: treeLists,
+    tree,
+    collab: documentSync,
+    files: fileAccess,
+    outputs: outputs.comments,
+    hint: documentReadHints.hint,
+  });
   const coreToolDeps = {
+    comments,
     documentView,
     threads: threadRepos.threads,
     contextPorts,
@@ -1053,6 +1180,15 @@ export async function createProductionApp(input: {
     toolRegistry.register(registration);
   }
   const toolExecutor = createToolExecutor(toolRegistry, commandResolver, eventSink);
+  const flowMcp = createFlowMcpServer({
+    tokens: createFlowMcpTokens(mcpTokenKey),
+    projects: projectRepo,
+    threadRepos,
+    agentRevisions,
+    agentCatalog,
+    toolRegistry,
+    toolExecutor,
+  });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
@@ -1103,6 +1239,13 @@ export async function createProductionApp(input: {
     },
     tree: treeLists,
     works: workProjectionMutation,
+    onPurged: async ({ workId, draftIds }) => {
+      if (!sandboxHost) return;
+      await Promise.all([
+        sandboxHost.reclaimDestination(`work:${workId}:live`),
+        ...draftIds.map((draftId) => sandboxHost.reclaimDestination(`draft:${draftId}`)),
+      ]);
+    },
   });
   const orphanRepair = createOrphanReportRepair({
     toolRegistry,
@@ -1286,6 +1429,22 @@ export async function createProductionApp(input: {
     mediaResolver,
     promptHintsFor,
     compactionPolicyFor,
+    runnerSelection,
+    ...(sandboxHost && resolveClaudeModelEndpoint
+      ? {
+          claudeHarness: {
+            sandboxHost,
+            resolveModelEndpoint: resolveClaudeModelEndpoint,
+            mintMcpToken: (scope, ttlMs) => flowMcp.tokens.mint(scope, ttlMs),
+            mcpUrlFor: (projectId: ProjectId) =>
+              `${mcpInternalBaseUrl}/api/projects/${projectId}/mcp`,
+            commands: commandResolver,
+            rateSource,
+            margin: BILLING_MARGIN,
+            ...(environment.FLOW_CLAUDE_BINARY ? { binary: environment.FLOW_CLAUDE_BINARY } : {}),
+          },
+        }
+      : {}),
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1307,14 +1466,8 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
-    outputs: createOutputs({
-      modelCall,
-      db,
-      projects: projectRepo,
-      tree: treeLists,
-      collab: documentSync,
-      objects: objectStore,
-    }),
+    outputs,
+    comments,
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {
@@ -1396,10 +1549,28 @@ export async function createProductionApp(input: {
           repos: threadRepos,
           resolveCandidateSetup: agentCatalog.previewThreadAgent,
           resolveDispatchModel,
+          defaultModel,
           offeredModel: (id) => registeredModels.get(id),
           rateSource,
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
+          ...runnerSelection,
+          ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
+          ...(sandboxHost
+            ? {
+                hasRunnerSession: (sessionId: string) =>
+                  sandboxHost.hasSession({
+                    destination: {
+                      writerId: thread.userId,
+                      projectId: thread.projectId as ProjectId,
+                      workBinding: thread.workId
+                        ? { workId: thread.workId, draftId: thread.draftId }
+                        : undefined,
+                    },
+                    sessionId,
+                  }),
+              }
+            : {}),
         },
         thread,
         candidate,
@@ -1425,6 +1596,7 @@ export async function createProductionApp(input: {
     runClaim,
     toolRegistry,
     toolExecutor,
+    flowMcp,
     modelRequestDebug,
     mockModelScript: debugPaths ? (mockScript ?? null) : null,
     objectStore,
@@ -1433,7 +1605,6 @@ export async function createProductionApp(input: {
     uploadIdentity,
     chatUploads,
     figureAssets,
-    documentProperties: createDrizzleDocumentPropertiesReader(db),
     fileAccess,
     fileAccessChanges,
     notices,
@@ -1473,6 +1644,16 @@ export async function createProductionApp(input: {
           } finally {
             agentPresence.dispose();
             presence.dispose();
+            await settleCleanups([
+              () => sandboxHost?.close(),
+              () => flowMcp.close(),
+              () => {
+                if (ownedLocalSandboxRoot) {
+                  process.off("exit", cleanupOwnedSandboxRoot);
+                  cleanupOwnedSandboxRoot();
+                }
+              },
+            ]);
           }
         },
       ]);
@@ -1494,7 +1675,14 @@ function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): Ex
   return {
     async readForExport(documentId, scope) {
       const result = await documents.readForExport(documentId, scope);
-      return result.ok ? { ok: true, value: result.value.markdown } : result;
+      return result.ok
+        ? {
+            ok: true,
+            value: result.value.markdown,
+            commentQuotes: result.value.commentQuotes,
+            chapterRef: result.value.chapterRef,
+          }
+        : result;
     },
   };
 }

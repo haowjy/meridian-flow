@@ -34,4 +34,4 @@ stateDiagram-v2
   frozen --> [*]: project deleted
 ```
 
-No new edit join after freeze. Arrived writes stay in the hidden draft or Scratch and appear after restore. There is no frozen-lineage expiry before project deletion.
+No new edit join after freeze. Arrived writes stay in the hidden draft or Scratch and appear after restore. There is no frozen-lineage expiry before project deletion yet ([#1973](https://github.com/haowjy/meridian-flow/issues/1973)).

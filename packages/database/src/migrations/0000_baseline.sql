@@ -453,6 +453,7 @@ CREATE TABLE "document_block_rooms" (
 	"document_id" uuid NOT NULL,
 	"block_order" text[] NOT NULL,
 	"word_count" integer NOT NULL,
+	"properties" jsonb,
 	"document_hash" "bytea" NOT NULL,
 	"cut_content_seq" bigint NOT NULL,
 	"cut_location_version" bigint NOT NULL,
@@ -492,6 +493,7 @@ CREATE TABLE "document_links" (
 	"ahead_id" uuid,
 	"address" text,
 	"occurrences" integer NOT NULL,
+	"first" boolean DEFAULT false NOT NULL,
 	CONSTRAINT "document_links_source_document_id_link_key_pk" PRIMARY KEY("source_document_id","link_key")
 );
 --> statement-breakpoint
@@ -517,15 +519,21 @@ CREATE TABLE "documents" (
 	"mime_type" text,
 	"size_bytes" bigint,
 	"has_preview" boolean DEFAULT false NOT NULL,
+	"image_width" integer,
+	"image_height" integer,
+	"preview_width" integer,
+	"preview_height" integer,
 	"metadata" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"content_purged_at" timestamp with time zone,
 	"in_no_view_since" timestamp with time zone,
-	"schema_version" integer DEFAULT 4000000 NOT NULL,
+	"schema_version" integer DEFAULT 4002000 NOT NULL,
 	"content_seq" bigint DEFAULT 0 NOT NULL,
 	CONSTRAINT "documents_stored_mime_type" CHECK ("documents"."storage_url" IS NULL OR "documents"."mime_type" IS NOT NULL),
 	CONSTRAINT "documents_size_bytes_nonneg" CHECK ("documents"."size_bytes" IS NULL OR "documents"."size_bytes" >= 0),
+	CONSTRAINT "documents_image_dimensions" CHECK (("documents"."image_width" IS NULL AND "documents"."image_height" IS NULL) OR ("documents"."image_width" IS NOT NULL AND "documents"."image_height" IS NOT NULL AND "documents"."image_width" > 0 AND "documents"."image_height" > 0)),
+	CONSTRAINT "documents_preview_dimensions" CHECK (("documents"."preview_width" IS NULL AND "documents"."preview_height" IS NULL) OR ("documents"."preview_width" IS NOT NULL AND "documents"."preview_height" IS NOT NULL AND "documents"."preview_width" > 0 AND "documents"."preview_height" > 0)),
 	CONSTRAINT "documents_one_owner" CHECK (num_nonnulls("documents"."project_id", "documents"."user_id") = 1)
 );
 --> statement-breakpoint
@@ -1008,12 +1016,14 @@ CREATE TABLE "draft_tree_nodes" (
 	"segment" text GENERATED ALWAYS AS (name || coalesce('~' || suffix, '')) STORED,
 	"extension" text DEFAULT '' NOT NULL,
 	"file_type" text,
+	"kind_in_tree" text NOT NULL,
 	"rank" text NOT NULL,
 	"deleted" boolean NOT NULL,
 	"exists_only_in_draft" boolean NOT NULL,
 	"changed" boolean NOT NULL,
 	CONSTRAINT "draft_tree_nodes_draft_id_id_pk" PRIMARY KEY("draft_id","id"),
 	CONSTRAINT "draft_tree_nodes_kind_valid" CHECK ("draft_tree_nodes"."kind" IN ('folder', 'document', 'mount')),
+	CONSTRAINT "draft_tree_nodes_kind_in_tree_valid" CHECK ("draft_tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment')),
 	CONSTRAINT "draft_tree_nodes_file_type_of_document" CHECK (("draft_tree_nodes"."kind" = 'document') = ("draft_tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "draft_tree_nodes_rank_present" CHECK ("draft_tree_nodes"."rank" <> '')
 );
@@ -1035,6 +1045,7 @@ CREATE TABLE "tree_nodes" (
 	"extension" text DEFAULT '' NOT NULL,
 	"stem" text GENERATED ALWAYS AS (CASE WHEN extension <> '' THEN left(name, -(length(extension) + 1)) ELSE name END) STORED,
 	"file_type" text,
+	"kind_in_tree" text NOT NULL,
 	"rank" text NOT NULL,
 	"location_version" bigint DEFAULT 0 NOT NULL,
 	"trash_record" text,
@@ -1042,6 +1053,7 @@ CREATE TABLE "tree_nodes" (
 	"trashed_by" text,
 	CONSTRAINT "tree_nodes_id_list" UNIQUE("id","list_id"),
 	CONSTRAINT "tree_nodes_kind_valid" CHECK ("tree_nodes"."kind" IN ('folder', 'document', 'mount')),
+	CONSTRAINT "tree_nodes_kind_in_tree_valid" CHECK ("tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment')),
 	CONSTRAINT "tree_nodes_file_type_of_document" CHECK (("tree_nodes"."kind" = 'document') = ("tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "tree_nodes_rank_present" CHECK ("tree_nodes"."rank" <> ''),
 	CONSTRAINT "tree_nodes_trash_shape" CHECK (("tree_nodes"."trash_record" IS NULL) = ("tree_nodes"."trashed_at" IS NULL)),
@@ -1219,18 +1231,15 @@ CREATE INDEX "agent_package_saves_user_folder_seq" ON "agent_package_saves" USIN
 CREATE INDEX "agent_package_saves_project_folder_seq" ON "agent_package_saves" USING btree ("project_id","folder","seq" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "agent_package_saves_package_revision" ON "agent_package_saves" USING btree ("package_revision_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "event_journal_thread_seq_unique" ON "event_journal" USING btree ("thread_id","seq");--> statement-breakpoint
-CREATE UNIQUE INDEX "event_journal_event_id_unique" ON "event_journal" USING btree (("payload"->>'eventId')) WHERE "event_journal"."payload"->>'eventId' IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "event_journal_thread_seq" ON "event_journal" USING btree ("thread_id","seq");--> statement-breakpoint
-CREATE INDEX "event_journal_turn_id" ON "event_journal" USING btree ("turn_id","created_at") WHERE "event_journal"."turn_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "event_journal_turn_id" ON "event_journal" USING btree ("turn_id") WHERE "event_journal"."turn_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "model_responses_turn_sequence" ON "model_responses" USING btree ("turn_id","sequence");--> statement-breakpoint
-CREATE INDEX "model_responses_provider_model_created" ON "model_responses" USING btree ("provider","model","created_at");--> statement-breakpoint
 CREATE INDEX "prompt_bakes_owner_created" ON "prompt_bakes" USING btree ("owner_thread_id","created_at");--> statement-breakpoint
 CREATE INDEX "prompt_bakes_account_blob_hash" ON "prompt_bakes" USING btree ("account_id","content_blob_hash");--> statement-breakpoint
+CREATE INDEX "thread_documents_document_idx" ON "thread_documents" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "thread_execution_reports_pending" ON "thread_execution_reports" USING btree ("execution_turn_id") WHERE "thread_execution_reports"."publication" = 'pending';--> statement-breakpoint
 CREATE INDEX "thread_inbox_messages_handed_back" ON "thread_inbox_messages" USING btree ("thread_id") WHERE "thread_inbox_messages"."handed_back_by" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "thread_inbox_messages_pending" ON "thread_inbox_messages" USING btree ("thread_id","seq") WHERE "thread_inbox_messages"."delivered_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "thread_run_leases_expiry" ON "thread_run_leases" USING btree ("expires_at");--> statement-breakpoint
-CREATE INDEX "thread_works_thread_idx" ON "thread_works" USING btree ("thread_id");--> statement-breakpoint
 CREATE INDEX "thread_works_work_idx" ON "thread_works" USING btree ("work_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "thread_works_primary_unique" ON "thread_works" USING btree ("thread_id") WHERE "thread_works"."is_primary" = true;--> statement-breakpoint
 CREATE UNIQUE INDEX "threads_project_ref" ON "threads" USING btree ("project_id","ref") WHERE "threads"."ref" IS NOT NULL;--> statement-breakpoint
@@ -1259,24 +1268,27 @@ CREATE UNIQUE INDEX "credit_lots_debt_user" ON "credit_lots" USING btree ("user_
 CREATE INDEX "credit_refunds_stripe_grant" ON "credit_refunds" USING btree ("user_id","stripe_grant_id");--> statement-breakpoint
 CREATE INDEX "credit_transactions_user_created" ON "credit_transactions" USING btree ("user_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "credit_transactions_consumption_group" ON "credit_transactions" USING btree ("consumption_group_id") WHERE "credit_transactions"."consumption_group_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id");--> statement-breakpoint
+CREATE INDEX "commands_thread" ON "commands" USING btree ("thread_id") WHERE "commands"."thread_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "document_block_rooms_document" ON "document_block_rooms" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "pending_notices_thread" ON "pending_notices" USING btree ("thread_id","created_at","id");--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_project" ON "tree_lists" USING btree ("project_id") WHERE "tree_lists"."project_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_user" ON "tree_lists" USING btree ("user_id") WHERE "tree_lists"."user_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_work" ON "tree_lists" USING btree ("work_id") WHERE "tree_lists"."work_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_lineage" ON "tree_lists" USING btree ("root_thread_id") WHERE "tree_lists"."root_thread_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id");--> statement-breakpoint
-CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id");--> statement-breakpoint
+CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id") WHERE "document_links"."target_document_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id") WHERE "document_links"."ahead_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_previous_locations_path" ON "document_previous_locations" USING hash ("path");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_list" ON "document_previous_locations" USING btree ("list_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_document" ON "document_previous_locations" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "document_successions_new" ON "document_successions" USING btree ("new_document_id");--> statement-breakpoint
-CREATE INDEX "documents_project" ON "documents" USING btree ("project_id");--> statement-breakpoint
-CREATE INDEX "documents_user" ON "documents" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "documents_project" ON "documents" USING btree ("project_id") WHERE "documents"."project_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "documents_user" ON "documents" USING btree ("user_id") WHERE "documents"."user_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "documents_in_no_view" ON "documents" USING btree ("in_no_view_since") WHERE "documents"."in_no_view_since" IS NOT NULL AND "documents"."content_purged_at" IS NULL;--> statement-breakpoint
-CREATE INDEX "link_ahead_refs_owner_unsettled" ON "link_ahead_refs" USING btree ("project_id","user_id","mount","work_id","root_thread_id","chat_thread_id",md5("path")) WHERE "link_ahead_refs"."settled_document_id" IS NULL;--> statement-breakpoint
-CREATE INDEX "link_ahead_refs_settled_document" ON "link_ahead_refs" USING btree ("settled_document_id");--> statement-breakpoint
+CREATE INDEX "link_ahead_refs_owner_unsettled" ON "link_ahead_refs" USING btree ("project_id","user_id","mount","work_id","root_thread_id","chat_thread_id") WHERE "link_ahead_refs"."settled_document_id" IS NULL;--> statement-breakpoint
+CREATE INDEX "link_ahead_refs_settled_document" ON "link_ahead_refs" USING btree ("settled_document_id") WHERE "link_ahead_refs"."settled_document_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "link_ahead_refs_project_idx" ON "link_ahead_refs" USING btree ("project_id") WHERE "link_ahead_refs"."project_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "link_ahead_refs_user_idx" ON "link_ahead_refs" USING btree ("user_id") WHERE "link_ahead_refs"."user_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "link_ahead_refs_work_idx" ON "link_ahead_refs" USING btree ("work_id") WHERE "link_ahead_refs"."work_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "projects_user_personal" ON "projects" USING btree ("user_id") WHERE "projects"."is_personal" = true AND "projects"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "projects_user_last_activity_active" ON "projects" USING btree ("user_id","last_activity_at" DESC NULLS LAST) WHERE "projects"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "space_mounts_space" ON "space_mounts" USING btree ("space_id");--> statement-breakpoint
@@ -1284,21 +1296,20 @@ CREATE INDEX "space_mounts_target_space" ON "space_mounts" USING btree ("target_
 CREATE UNIQUE INDEX "upload_intakes_chat_path" ON "upload_intakes" USING btree ("project_id","owner_thread_id","final_path") WHERE "upload_intakes"."owner_thread_id" IS NOT NULL AND "upload_intakes"."state" = 'finalized';--> statement-breakpoint
 CREATE INDEX "upload_intakes_open_updated" ON "upload_intakes" USING btree ("updated_at") WHERE "upload_intakes"."state" IN ('reserved', 'object_stored');--> statement-breakpoint
 CREATE INDEX "works_project_updated_active" ON "works" USING btree ("project_id","updated_at" DESC NULLS LAST) WHERE "works"."deleted_at" IS NULL;--> statement-breakpoint
-CREATE INDEX "works_created_by_active" ON "works" USING btree ("created_by_user_id") WHERE "works"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "works_project_handle" ON "works" USING btree ("project_id","handle") WHERE "works"."handle" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "works_project_no_work_active" ON "works" USING btree ("project_id") WHERE "works"."is_no_work" = true AND "works"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "document_edit_parts_edit_ordinal" ON "document_edit_parts" USING btree ("edit_id","ordinal");--> statement-breakpoint
 CREATE INDEX "document_edits_document_idx" ON "document_edits" USING btree ("document_id");--> statement-breakpoint
-CREATE INDEX "document_edits_turn_idx" ON "document_edits" USING btree ("turn_id");--> statement-breakpoint
-CREATE INDEX "document_edits_action_idx" ON "document_edits" USING btree ("action_id");--> statement-breakpoint
-CREATE INDEX "document_edits_command_idx" ON "document_edits" USING btree ("command_id");--> statement-breakpoint
+CREATE INDEX "document_edits_thread_idx" ON "document_edits" USING btree ("thread_id") WHERE "document_edits"."thread_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_edits_turn_idx" ON "document_edits" USING btree ("turn_id") WHERE "document_edits"."turn_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_edits_command_idx" ON "document_edits" USING btree ("command_id") WHERE "document_edits"."command_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "tree_edit_receipt_nodes_node_idx" ON "tree_edit_receipt_nodes" USING btree ("thread_id","node_id","w_id");--> statement-breakpoint
 CREATE INDEX "tree_edit_receipts_thread_idx" ON "tree_edit_receipts" USING btree ("thread_id","shown_at");--> statement-breakpoint
-CREATE INDEX "tree_edit_receipts_turn_idx" ON "tree_edit_receipts" USING btree ("turn_id");--> statement-breakpoint
-CREATE INDEX "tree_edit_receipts_command_idx" ON "tree_edit_receipts" USING btree ("command_id");--> statement-breakpoint
-CREATE INDEX "tree_edit_receipts_reverses_idx" ON "tree_edit_receipts" USING btree ("reverses");--> statement-breakpoint
+CREATE INDEX "tree_edit_receipts_turn_idx" ON "tree_edit_receipts" USING btree ("turn_id") WHERE "tree_edit_receipts"."turn_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "tree_edit_receipts_command_idx" ON "tree_edit_receipts" USING btree ("command_id") WHERE "tree_edit_receipts"."command_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "tree_edit_receipts_reverses_idx" ON "tree_edit_receipts" USING btree ("reverses") WHERE "tree_edit_receipts"."reverses" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "drafts_project" ON "drafts" USING btree ("project_id");--> statement-breakpoint
-CREATE INDEX "drafts_work" ON "drafts" USING btree ("work_id");--> statement-breakpoint
+CREATE INDEX "drafts_work" ON "drafts" USING btree ("work_id") WHERE "drafts"."work_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "drafts_work_default" ON "drafts" USING btree ("work_id") WHERE "drafts"."is_default";--> statement-breakpoint
 CREATE INDEX "import_entries_import_order" ON "import_entries" USING btree ("import_id","ordinal");--> statement-breakpoint
 CREATE INDEX "import_entries_import_state" ON "import_entries" USING btree ("import_id","state");--> statement-breakpoint
@@ -1316,18 +1327,20 @@ CREATE INDEX "observation_frontiers_room_latest" ON "observation_frontiers" USIN
 CREATE INDEX "observation_frontiers_thread" ON "observation_frontiers" USING btree ("thread_id");--> statement-breakpoint
 CREATE INDEX "observation_frontiers_project" ON "observation_frontiers" USING btree ("project_id");--> statement-breakpoint
 CREATE INDEX "thread_shown_links_project" ON "thread_shown_links" USING btree ("project_id");--> statement-breakpoint
+CREATE INDEX "thread_shown_links_document_idx" ON "thread_shown_links" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "output_comments_target_created" ON "output_comments" USING btree ("output_target_id","created_at");--> statement-breakpoint
 CREATE INDEX "output_comments_snapshot_created" ON "output_comments" USING btree ("snapshot_id","created_at");--> statement-breakpoint
 CREATE INDEX "output_targets_space" ON "output_targets" USING btree ("space_id");--> statement-breakpoint
-CREATE INDEX "output_targets_published_snapshot" ON "output_targets" USING btree ("published_snapshot_id");--> statement-breakpoint
+CREATE INDEX "output_targets_published_snapshot" ON "output_targets" USING btree ("published_snapshot_id") WHERE "output_targets"."published_snapshot_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "output_targets_active_slug" ON "output_targets" USING btree ("slug") WHERE "output_targets"."slug" IS NOT NULL AND "output_targets"."revoked_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "output_tokens_target" ON "output_tokens" USING btree ("output_target_id");--> statement-breakpoint
 CREATE INDEX "play_sessions_target" ON "play_sessions" USING btree ("output_target_id");--> statement-breakpoint
 CREATE INDEX "play_sessions_snapshot" ON "play_sessions" USING btree ("snapshot_id");--> statement-breakpoint
-CREATE INDEX "play_sessions_player" ON "play_sessions" USING btree ("player_user_id");--> statement-breakpoint
+CREATE INDEX "play_sessions_player" ON "play_sessions" USING btree ("player_user_id") WHERE "play_sessions"."player_user_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "space_snapshot_items_order" ON "space_snapshot_items" USING btree ("snapshot_id","order_index");--> statement-breakpoint
 CREATE INDEX "space_snapshots_space" ON "space_snapshots" USING btree ("space_id");--> statement-breakpoint
 CREATE INDEX "user_recent_documents_user_opened_idx" ON "user_recent_documents" USING btree ("user_id","opened_at" DESC NULLS LAST);--> statement-breakpoint
+CREATE INDEX "user_recent_documents_document_idx" ON "user_recent_documents" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "project_results_project_created_idx" ON "project_results" USING btree ("project_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "project_results_root_thread_idx" ON "project_results" USING btree ("root_thread_id","created_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "project_results_deleted_by_work_idx" ON "project_results" USING btree ("deleted_by_work_id") WHERE "project_results"."deleted_by_work_id" IS NOT NULL;--> statement-breakpoint
@@ -1338,14 +1351,14 @@ CREATE INDEX "asks_thread_created" ON "asks" USING btree ("thread_id","created_a
 CREATE INDEX "asks_held_by_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open') OR "asks"."continuation" = 'pending';--> statement-breakpoint
 CREATE UNIQUE INDEX "asks_one_live_per_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open');--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_list" ON "draft_tree_nodes" USING btree ("list_id","draft_id");--> statement-breakpoint
+CREATE INDEX "draft_tree_nodes_id_list" ON "draft_tree_nodes" USING btree ("id","list_id");--> statement-breakpoint
+CREATE INDEX "draft_tree_nodes_comments" ON "draft_tree_nodes" USING btree ("draft_id","list_id","id") WHERE "draft_tree_nodes"."kind" = 'document' AND "draft_tree_nodes"."kind_in_tree" = 'comment' AND NOT "draft_tree_nodes"."deleted";--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_walk" ON "draft_tree_nodes" USING btree ("draft_id","list_id","parent_id","segment");--> statement-breakpoint
-CREATE INDEX "draft_tree_nodes_siblings" ON "draft_tree_nodes" USING btree ("draft_id","list_id","parent_id","rank" COLLATE "C","id");--> statement-breakpoint
+CREATE INDEX "tree_node_ids_list" ON "tree_node_ids" USING btree ("list_id");--> statement-breakpoint
 CREATE INDEX "tree_nodes_walk" ON "tree_nodes" USING btree ("list_id","parent_id","segment");--> statement-breakpoint
 CREATE INDEX "tree_nodes_by_name" ON "tree_nodes" USING btree ("name","list_id");--> statement-breakpoint
 CREATE INDEX "tree_nodes_by_stem" ON "tree_nodes" USING btree ("stem","list_id");--> statement-breakpoint
-CREATE INDEX "tree_nodes_siblings" ON "tree_nodes" USING btree ("list_id","parent_id","rank" COLLATE "C","id") WHERE "tree_nodes"."trash_record" IS NULL;--> statement-breakpoint
-CREATE INDEX "tree_nodes_parent" ON "tree_nodes" USING btree ("parent_id");--> statement-breakpoint
-CREATE INDEX "tree_nodes_list" ON "tree_nodes" USING btree ("list_id");--> statement-breakpoint
+CREATE INDEX "tree_nodes_comments" ON "tree_nodes" USING btree ("list_id","id") WHERE "tree_nodes"."kind" = 'document' AND "tree_nodes"."kind_in_tree" = 'comment' AND "tree_nodes"."trash_record" IS NULL;--> statement-breakpoint
 CREATE INDEX "tree_nodes_trashed" ON "tree_nodes" USING btree ("trashed_at") WHERE "tree_nodes"."trashed_at" IS NOT NULL;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION consume_credit_lots_fifo(

@@ -12,7 +12,8 @@ export type SlashCommandId =
   | "table"
   | "diagram"
   | "code"
-  | "image";
+  | "image"
+  | "property";
 
 export type SlashCommandGroupId = "text" | "insert";
 

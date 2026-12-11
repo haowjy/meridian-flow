@@ -1,3 +1,5 @@
+import type { UploadSignedPut } from "./protocol/upload-intake.js";
+
 export interface ImportSelection {
   importId: string;
   destination: { folderUri: string };
@@ -111,6 +113,39 @@ export interface ImportDetail extends ImportSummary {
   roots: ImportSelection["roots"];
   entries: ImportEntryStatus[];
 }
+export interface ImportFilesStartEntry {
+  entryId: number;
+  sizeBytes: number;
+  mimeType: string;
+}
+export interface ImportFilesStartInput {
+  entries: ImportFilesStartEntry[];
+}
+export type ImportFilesStartSlot =
+  | { entryId: number; state: "put"; objectKey: string; put: UploadSignedPut }
+  | { entryId: number; state: "oversize" }
+  | {
+      entryId: number;
+      state: "unchanged";
+      entryState: ImportEntryState;
+      reason: ImportEntryReason | null;
+    };
+export interface ImportFilesStartResult {
+  entries: ImportFilesStartSlot[];
+}
+export type ImportFilesFinishEntry =
+  | {
+      kind: "stored";
+      entryId: number;
+      objectKey: string;
+      sizeBytes: number;
+      sha256: string;
+      changedAfterPick?: boolean;
+    }
+  | { kind: "oversize"; entryId: number };
+export interface ImportFilesFinishInput {
+  entries: ImportFilesFinishEntry[];
+}
 export interface ImportFilesResult {
   entries: Pick<ImportEntryStatus, "entryId" | "state" | "reason">[];
   summary: ImportSummary;
@@ -150,7 +185,9 @@ export type ImportRefusalCode =
   | "invalid_import_file_parts"
   | "duplicate_import_entry_id"
   | "too_many_parts"
-  | "import_request_too_large"
+  | "storage_failed"
+  | "not_uploaded"
+  | "size_mismatch"
   | "open_filter_required"
   | "export_marker_root"
   | "export_marker_invalid";

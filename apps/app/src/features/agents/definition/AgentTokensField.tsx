@@ -8,13 +8,17 @@ import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
+import {
+  type ActionMenuItem,
+  ResponsiveActionMenu,
+  ResponsivePicker,
+} from "@/components/ui/responsive-menu";
+import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "../agent-file-document";
 import type { AnchoredFindings } from "./anchored-findings";
-import { type ActionMenuItem, ResponsiveActionMenu, ResponsivePicker } from "./DefinitionMenu";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
 import type { WriteField } from "./use-field-write";
 
 type PickableEntry = {
@@ -245,7 +249,7 @@ function writeSkillsChanges(
   nextLoad: string[],
   nextAvailable: string[],
   changedBuckets: readonly ("load" | "available")[],
-): FieldChange[] {
+): PropertyChange[] {
   const rawSkills = reading.frontmatter.find(([key]) => key === "skills")?.[1];
   const isMapShape =
     rawSkills !== null &&
@@ -254,10 +258,11 @@ function writeSkillsChanges(
     !Array.isArray(rawSkills);
 
   if (!isMapShape) {
-    return [{ path: ["skills"], value: { load: nextLoad, available: nextAvailable } }];
+    return [{ kind: "set", path: ["skills"], value: { load: nextLoad, available: nextAvailable } }];
   }
 
   return changedBuckets.map((bucket) => ({
+    kind: "set",
     path: ["skills", bucket],
     value: bucket === "load" ? nextLoad : nextAvailable,
   }));
@@ -497,7 +502,7 @@ export function AgentSubagentsField({
     const ok = write((latest) => {
       const current = (latest.fields as MarsAgentFields).subagents;
       if (current.includes(agentSlug)) return [];
-      return [{ path: ["subagents"], value: [...current, agentSlug] }];
+      return [{ kind: "set", path: ["subagents"], value: [...current, agentSlug] }];
     });
     setUnaddressable(!ok);
   };
@@ -507,7 +512,11 @@ export function AgentSubagentsField({
     const ok = write((latest) => {
       const current = (latest.fields as MarsAgentFields).subagents;
       const next = removeNameAtOccurrence(current, name, occurrence);
-      return [{ path: ["subagents"], value: next.length > 0 ? next : undefined }];
+      return [
+        next.length > 0
+          ? { kind: "set", path: ["subagents"], value: next }
+          : { kind: "remove", path: ["subagents"] },
+      ];
     });
     setUnaddressable(!ok);
   };

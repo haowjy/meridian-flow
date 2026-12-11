@@ -104,6 +104,17 @@ function textRuns(block: PMNode, start: number): TextRun[] {
         index += character.length;
       }
       text += child.text;
+    } else if (child.type.name === "reference") {
+      const label = String(child.attrs.label ?? "");
+      if (label) {
+        const range = { from: start + offset, to: start + offset + child.nodeSize };
+        for (const character of label) {
+          const lowered = character.toLowerCase();
+          for (let unit = 0; unit < lowered.length; unit += 1) source.push(range);
+          perCodePoint += lowered;
+        }
+        text += label;
+      }
     } else {
       endRun();
     }

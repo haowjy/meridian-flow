@@ -1,7 +1,7 @@
 import type { DraftId, ThreadId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeEnvelope, freshPeerId, readDocument, writeDocument } from "@meridian/document-model";
-import { blocksOf, nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
+import { blocksOf, nodeOf } from "@meridian/loro-prosemirror";
 import {
   buildDocumentSchema,
   COLLAB_SCHEMA_VERSION,
@@ -33,7 +33,7 @@ const h = await openHarness(scratch.url);
 const { db, raw } = h;
 const rooms = createPostgresDocumentRooms({
   db,
-  shape: shapeSchemaOf(schema),
+  schema,
   eventSink: createNoopEventSink(),
   schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
 });

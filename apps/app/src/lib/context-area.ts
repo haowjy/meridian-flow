@@ -9,7 +9,7 @@ export function schemeLabel(scheme: ProjectContextTreeScheme | null | undefined)
     case undefined:
       return null;
     case "space":
-      return t`Space files`;
+      return t`Files`;
     case "home":
       return t`Account settings`;
     case "scratch":

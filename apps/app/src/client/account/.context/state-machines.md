@@ -24,14 +24,13 @@ stateDiagram-v2
   closing --> closed: the registry's close retires every session
 ```
 
-- **Deliver before deleting.** The mounted account delivers stored copies without
-  reopening their documents in the UI. The menu and `/logout` both use
-  `clearForSignOut`: wait for the server's saved mark, abort the lifetime, then
-  delete every copy. No yield between the final synchronous check and abort.
-  The wait includes open and stored copies across tabs and allows the server's
-  maximum save debounce. Retry preserves unsent copies; a transport that can
-  never deliver doesn't block sign-out. A final refusal or purge can delete a
-  copy independently; closing alone cannot.
+- **Deliver before deleting.** Every sign-out path goes through `clearForSignOut`;
+  never delete a copy before the server marks it saved, and never yield between
+  the final synchronous check and abort. The wait covers open and stored copies
+  across tabs (allowing the server's max save debounce) without reopening
+  documents in the UI. Retry preserves unsent copies; a transport that can never
+  deliver doesn't block sign-out. A final refusal or purge can delete a copy
+  independently; closing alone cannot.
 - **Other tabs let go; the initiating tab deletes.** The shared sign-out count
   fences new copy opens; document copies hold a shared Web Lock until retirement,
   and deletion uses an exclusive lock. Tree copies have no such lock. Tabs that

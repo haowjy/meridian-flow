@@ -1,3 +1,4 @@
+import type { DocumentId, TreeListId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -11,6 +12,8 @@ import {
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
+  type CommentChapterReaderDeps,
+  createCommentChapters,
   ensureListId,
   listIdOf,
   type TreeList,
@@ -20,6 +23,7 @@ import {
 import {
   DrizzleContextDocumentStore,
   locateDocumentById,
+  locateDocumentsByIds,
 } from "./adapters/context-fs/drizzle-store.js";
 import type { ContextDocumentStore } from "./ports/context-document-store.js";
 
@@ -43,6 +47,7 @@ class ListContextDocumentStore implements ContextDocumentStore {
     private readonly findListId: () => Promise<string | null>,
     private readonly writeKeys: WriteKeys,
     private readonly visiblePath?: (path: string) => boolean,
+    private readonly projectId?: string,
   ) {}
 
   private async listStore(): Promise<DrizzleContextDocumentStore> {
@@ -105,6 +110,26 @@ class ListContextDocumentStore implements ContextDocumentStore {
 
   async readSubtree(id: string) {
     return (await this.readableListStore())?.readSubtree(id) ?? null;
+  }
+
+  async ownedComments(view: TreeView, owners: readonly string[], reader: CommentChapterReaderDeps) {
+    if (!this.projectId || !owners.length) return [];
+    const listId = await this.existingTreeListId();
+    if (!listId) return [];
+    const chapters = createCommentChapters(this.db, reader);
+    const ownership = await chapters.ownedBy(view, listId as TreeListId, owners as DocumentId[]);
+    if (!ownership.size) return [];
+    const found = await locateDocumentsByIds(this.db, view, [...ownership.keys()]);
+    const result: Array<
+      NonNullable<Awaited<ReturnType<typeof locateDocumentById>>> & { ownerId: DocumentId }
+    > = [];
+    for (const [id, ownerId] of ownership) {
+      const entry = found.get(id);
+      if (entry && (this.visiblePath?.(entry.path) ?? true)) {
+        result.push({ ...entry, ownerId });
+      }
+    }
+    return result;
   }
 
   async listTree(view: TreeView) {
@@ -174,6 +199,7 @@ export function createContextDocumentStore(
     find,
     writeKeysForLists([list]),
     visiblePath,
+    list.kind === "project" ? list.projectId : undefined,
   );
 }
 

@@ -1,6 +1,6 @@
 # Server: account
 
-The domains about the writer's account and the operator. Paying for credits: the browser starts a checkout (1), `billing` creates a Stripe session (2), Stripe reports payment, refund and subscription-end events (3), and `billing` records refund facts and reconciles credit lots in Postgres (4). The runtime reserves in-flight calls against those lots and settles reported usage. Back to the [server](server.md).
+The domains about the writer's account and the operator. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR

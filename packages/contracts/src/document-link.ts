@@ -208,6 +208,7 @@ function decodes(path: string): boolean {
 export interface SpelledHref {
   href: string;
   address: string | null;
+  unwrap?: true;
 }
 
 export function spellStoredLink(

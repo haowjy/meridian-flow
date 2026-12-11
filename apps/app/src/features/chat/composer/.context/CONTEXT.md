@@ -16,18 +16,16 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   recorded address when copying into chat, where a relative href has no holder.
 - Submission keys belong to the editor kernel below suggestion keys. Send copies a
   skill atom's `/<slug>` into the message as a skill occurrence block.
-- Choosing a registered verb deletes its trigger text and runs it, inserting no
-  message content. Sending a draft that is a registered verb (`/compact`, with any
-  trailing text as `instructions`) runs it and clears the draft; an unregistered
-  verb sends as a message. Server refusal stays on its row.
+- Unregistered verbs send as text; server refusal stays on its row.
 - A per-tab record keeps unsent text and ready reference atoms through reload;
   in-flight bytes are not draft state. A submission snapshot carries the draft's
   revision and exact selection, so an older response clears or restores only the
   draft it accepted.
-- Apply an initial draft snapshot once. A project list that has synced removes
-  restored document atoms whose documents it no longer shows; one that has not
-  synced doesn't, and folder atoms stay so a deleted folder shows on its chip's
-  menu. Confirmed uploads retain ownership; in-memory bytes don't persist.
+- Apply an initial draft snapshot once. Restored document and folder atoms stay even when
+  their source isn't loaded or their target was deleted, so a writer's draft never loses
+  chips silently; a missing target renders dashed in the composer and shows as unavailable
+  in its chip's menu for the writer to change or remove. Confirmed uploads retain ownership;
+  in-memory bytes don't persist.
 - A reference atom follows the project's list (`useLiveReferences`): a rename or move
   anywhere respells its name and address at once, outside Undo, so the chip shows the
   current name and admission, which drops a reference whose address is stale, admits it.
@@ -39,9 +37,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   unseen in the chat's uploads (the uploads `.context` limit).
 - Send records the exact structured fingerprint before clearing unchanged words.
   If local recording fails, the live draft stays and Send again is the retry.
-- One button: Stop while the box is empty and a reply runs, Send once the
-  writer types (a send during a reply queues a steer). Stopping and sending at
-  once lives in the queue, not the composer.
+- Stop-and-send lives in the queue, not the composer.
 - Failures are `FailureCard`s from the chat's `chatCards`, drawn in one card
   stack above attached strips, never between a strip and the box.
 - A host's `takeover` (an open ask, expanded or minimized) replaces the composer

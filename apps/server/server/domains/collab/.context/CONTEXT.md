@@ -2,15 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [domain wiring](../composition.ts)
-- [room writes](../adapters/drizzle-agent-room.ts)
-- [draft ownership](../adapters/drizzle-work-drafts.ts)
-- [edit history](../adapters/drizzle-document-edits.ts)
-- [room durability](../rooms/postgres-document-rooms.ts)
-
-Collab supplies rooms and persistence for the `@meridian/agent-edit` mutation core.
 [Document authority and schema](document-authority-and-schema.md) covers the Markdown door.
 [Model edits](model-edits.md), [press](press.md) and [reversal](reversal.md) cover commands.
 [WebSocket concurrency](websocket-concurrency.md) covers typing and durability.
@@ -57,25 +48,41 @@ text a fork still owns: a late edit can depend on it. A tab update below the cut
 the room; a model write with an unusable frontier plans from what it was shown, not an
 unrelated later read.
 
-Use one `cutRevision` on the rendered cut and its link scope. The room version covers
-text and structure; the holder and link facts cover tree-only changes. Unverified recovery
-returns no revision.
+A rendered cut and its link scope must share one `cutRevision`: the room version
+covers text and structure, and the holder and link facts cover tree-only
+changes. Unverified recovery returns no revision.
 
 Capture content and location stamps **before** reading Live; certify under the owner's key
 only if both still match. Every committed Live save bumps `content_seq`, even if the room
-was read while that save was pending. Compaction does not. Stored block positions live
-in the room's order array, so shifting a paragraph need not rewrite following blocks.
+was read while that save was pending. Compaction does not.
 A formatting-only change still affects the hash; a new extractor or a move alone does
-not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when block row
-contents change. A sweep must skip newer extractors during deploy overlap, because
+not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when certified
+outputs change, including when a new output needs existing rooms to be swept. A sweep
+must skip newer extractors during deploy overlap, because
 certification cannot replace them.
 
 Binaries have no text room and must not be derived: certifying an empty room would
 zero their size. The storage check is on the document, not Live placement, because
-a draft-only document has no Live row. Only `BlockText` authorizes use of derived text:
-grep requires a fresh cut and no fork in the selected draft, otherwise it reads the room;
-word counts omit stale rooms. Derivation and room-copy grep share the block projection so
-their matches agree. Code text uses the same single-block binding as the editor and model.
+a draft-only document has no Live row.
+
+Only `BlockText` authorizes use of derived data, under one freshness rule:
+**content-fresh** (a cut exists, `cut_content_seq` matches `content_seq`, and
+`extractor_version` is current), plus no `document_forks` row in the selected Draft.
+Nothing `BlockText` serves (`grepTexts`, `wordCounts`, `properties`, `listProperties`, `commentSummaries`) depends on where
+the document sits, so folder moves do not invalidate it. `staleForSweep` still checks
+`cut_location_version`, so the sweep refreshes the link addresses stored in
+`document_links`. Derived rows are a certified Live copy, never authority: callers still
+enforce view visibility and `FileAccess`.
+
+A stored `doc:` or `ahead:` ref keeps its `document_links` row even when its href no longer
+resolves from the document's current place; only the row's address goes null. That keeps a
+comment on its chapter after a move, and while it is trashed in Live but kept in a Draft.
+Ahead registration still needs an address and a source outside Trash.
+
+Derivation and the grep that reads a room directly (when `BlockText` leaves a document out)
+share the block projection, so their matches agree. Front matter stays searchable as raw YAML
+but does not count as prose. Code text uses the same single-block binding as the editor and
+model.
 
 ## Links
 
@@ -84,7 +91,9 @@ hashing. Moves do not edit stored links. Bind writes in the selected tree and re
 their ahead refs on the write connection; the derivation sweep can repair a missing
 registration. A path to a draft-only file uses an ahead ref so Discard can leave it waiting.
 `document_links` reflects a certified Live cut, not authority; do not surface backlinks
-from it without a view check. See [ContextFS binding](../../context/.context/CONTEXT.md#links-arrivals-and-addresses).
+from it without a view check. A backlinks view must classify the resolved
+source path: include notes under `.context/` and exclude comments under
+`.comments/` without dropping their stored links. See [ContextFS binding](../../context/.context/CONTEXT.md#links-arrivals-and-addresses).
 
 ## Shutdown
 

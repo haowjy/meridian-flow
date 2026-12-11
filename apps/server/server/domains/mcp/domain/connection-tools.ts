@@ -17,6 +17,7 @@ import {
   type PinnedTool,
   toContent,
 } from "@meridian-flow/runtime/mcp";
+import { measureImageDimensions } from "../../file-intake/index.js";
 import type { CallStore, RecordedCall } from "../ports/call-store.js";
 import type { ConnectionStore, PinRecord, StoredConnection } from "../ports/connection-store.js";
 import { answeredStatus, callLine, capLines, cut, textOf } from "./call-list.js";
@@ -347,6 +348,9 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
         lost++;
         continue;
       }
+      const dimensions = part.mediaType.startsWith("image/")
+        ? await measureImageDimensions(bytes)
+        : null;
       media.push({
         type: "media",
         ref: { documentId: recordId, uri: `mcp-call://${recordId}/${index}` },
@@ -354,6 +358,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
         sizeBytes: bytes.byteLength,
         name: `reply-${index + 1}`,
         chatCopy: { key },
+        ...(dimensions ? { dimensions } : {}),
       });
     }
     const shown = cut

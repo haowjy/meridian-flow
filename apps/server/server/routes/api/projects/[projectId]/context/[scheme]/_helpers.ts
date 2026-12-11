@@ -1,4 +1,5 @@
 import type { ProjectId } from "@meridian/contracts";
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { isProjectContextTreeScheme, type SourceOwnerHandle } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
@@ -149,7 +150,11 @@ export async function contextDocumentAddress(
     chatThreadId: typeof query.chatId === "string" ? query.chatId : null,
     path: parseContextMutationPath(query.path, "path"),
   });
-  if (resolved.kind === "unavailable") return resolved;
+  if (
+    resolved.kind === "unavailable" ||
+    isReservedCommentPath(resolved.document.entry.path.join("/"))
+  )
+    return { kind: "unavailable" } as const;
   const grant = await app.fileAccess.authorize(
     { accountId: userId as UserId },
     { kind: "document", documentId: resolved.document.documentId },

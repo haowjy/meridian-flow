@@ -1,14 +1,13 @@
-import type { DocumentProperties } from "@meridian/contracts";
+import type { SpaceProperties } from "@meridian/contracts";
 
 import { getJson } from "./http-client";
 
-export function fetchDocumentProperties(
+export function fetchSpaceProperties(
   projectId: string,
-  documentId: string,
   signal?: AbortSignal,
-): Promise<DocumentProperties> {
-  return getJson<DocumentProperties>(
-    `/api/projects/${encodeURIComponent(projectId)}/documents/${encodeURIComponent(documentId)}/properties`,
+): Promise<SpaceProperties> {
+  return getJson<SpaceProperties>(
+    `/api/projects/${encodeURIComponent(projectId)}/properties`,
     signal ? { signal } : undefined,
   );
 }

@@ -43,13 +43,7 @@ export function createDrizzleContextImportReveal(deps: {
                   ? { ...base, kind: "folder" }
                   : node.kind === "file"
                     ? { ...base, kind: "file", blob: node.blob }
-                    : {
-                        ...base,
-                        kind: "document",
-                        filetype: node.filetype,
-                        ...(node.aliases.length > 0 ? { aliases: node.aliases } : {}),
-                        ...(node.properties ? { hasProperties: true as const } : {}),
-                      },
+                    : { ...base, kind: "document", filetype: node.filetype },
               );
               if (node.kind === "folder") place(inside.get(node.id) ?? [], node.id);
             }
@@ -75,33 +69,36 @@ export function createDrizzleContextImportReveal(deps: {
       });
 
       const tx = currentDrizzleDb(deps.db);
-      const facts = nodes.flatMap((node) => {
-        if (node.kind === "file")
-          return node.hasPreview ? [{ id: node.id, metadata: {}, hasPreview: true }] : [];
-        if (node.kind !== "document" || (!node.properties && node.aliases.length === 0)) return [];
-        return [
-          {
-            id: node.id,
-            metadata: {
-              ...(node.properties ? { properties: node.properties } : {}),
-              ...(node.aliases.length > 0 ? { aliases: node.aliases } : {}),
-            },
-            hasPreview: false,
-          },
-        ];
-      });
-      for (let offset = 0; offset < facts.length; offset += BATCH) {
-        const rows = facts
+      const filePatches = nodes.flatMap((node) =>
+        node.kind === "file" &&
+        (node.hasPreview || node.imageDimensions || (node.hasPreview && node.previewDimensions))
+          ? [
+              {
+                id: node.id,
+                hasPreview: node.hasPreview,
+                imageWidth: node.imageDimensions?.width ?? null,
+                imageHeight: node.imageDimensions?.height ?? null,
+                previewWidth: node.hasPreview ? (node.previewDimensions?.width ?? null) : null,
+                previewHeight: node.hasPreview ? (node.previewDimensions?.height ?? null) : null,
+              },
+            ]
+          : [],
+      );
+      for (let offset = 0; offset < filePatches.length; offset += BATCH) {
+        const rows = filePatches
           .slice(offset, offset + BATCH)
           .map(
-            (fact) =>
-              sql`(${fact.id}::uuid, ${JSON.stringify(fact.metadata)}::jsonb, ${fact.hasPreview}::boolean)`,
+            (row) =>
+              sql`(${row.id}::uuid, ${row.hasPreview}::boolean, ${row.imageWidth}::integer, ${row.imageHeight}::integer, ${row.previewWidth}::integer, ${row.previewHeight}::integer)`,
           );
         await tx.execute(sql`
-          UPDATE documents d SET
-            metadata = CASE WHEN v.metadata = '{}'::jsonb THEN d.metadata ELSE v.metadata END,
-            has_preview = d.has_preview OR v.has_preview
-          FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, metadata, has_preview)
+          UPDATE documents AS d
+          SET has_preview = v.has_preview,
+              image_width = v.image_width,
+              image_height = v.image_height,
+              preview_width = v.preview_width,
+              preview_height = v.preview_height
+          FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, has_preview, image_width, image_height, preview_width, preview_height)
           WHERE d.id = v.id`);
       }
 

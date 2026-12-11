@@ -17,6 +17,7 @@ import type { TurnQueueControls } from "./TurnList";
 import { TURN_ACTION_TOOLTIP_SIDE } from "./turn-action-tooltip";
 
 export type UserTurnProps = {
+  threadId: string;
   turn: Turn;
   writer: WriterText;
   queued?: boolean;
@@ -28,6 +29,7 @@ export type UserTurnProps = {
 };
 
 function UserTurnComponent({
+  threadId,
   turn,
   writer: projected,
   submissionRecovery = null,
@@ -44,15 +46,18 @@ function UserTurnComponent({
     useMemo(
       () => [
         ...new Set(
-          projected.references.map((reference) =>
+          projected.references.flatMap((reference) =>
             reference.kind === "document"
-              ? referenceKey("document", reference.documentId)
-              : referenceKey("folder", reference.folderId),
+              ? reference.unavailable
+                ? []
+                : [referenceKey("document", reference.documentId)]
+              : [referenceKey("folder", reference.folderId)],
           ),
         ),
       ],
       [projected.references],
     ),
+    threadId,
   );
 
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
@@ -62,7 +67,7 @@ function UserTurnComponent({
       references={projected.references}
       skills={projected.skills}
       referenceResolutions={resolutions}
-      onOpenReference={(documentId) => void openDocument(documentId)}
+      onOpenReference={(documentId, options) => void openDocument(documentId, options)}
     >
       {projected.text}
     </Markdown>

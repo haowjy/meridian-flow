@@ -111,8 +111,8 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           {
             kind: "text",
             block: idAt(top, 1),
-            splices: [],
-            formats: [{ from: 0, to: lengthAt(top, 1), mark: "link", value: null }],
+            splices: [whole(top, 1, "T")],
+            formats: [],
           },
         ],
       ) => {

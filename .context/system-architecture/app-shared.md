@@ -1,6 +1,6 @@
 # App: shared
 
-Small shared parts. Chat messages, the text viewer and the model-request inspector render their text through `rich-content` (1), which turns it into a document with the markup codec (2) and draws it with `components` (3). `lib` holds common helpers and `hooks` the small React hooks. Back to the [app](app.md).
+Small shared parts. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
   conversation["conversation<br/><small>chat</small>"]:::context
   core["core<br/><small>the editor core</small>"]:::context
   conversation -->|"1. renders a message with"| rich-content
-  rich-content -->|"2. uses the document codec bridge in"| core
+  rich-content -->|"2. takes link, image and diagram rules from"| core
   rich-content -->|"3. draws with the primitives in"| components
   hooks -->|"uses helpers from"| lib
 ```
@@ -24,7 +24,7 @@ Shared UI: primitives, link chips and notices.
 - Kind: module
 - Paths: `apps/app/src/components`, `apps/app/src/styles`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
-- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `features/project` and `features/chat`, `core/editor` imports `components` and `client`, and `rich-content` imports `features/project`.
+- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `features/chat` and `features/agents`, `core/editor` imports `components` and `client`, and `rich-content` imports `features/project`.
 
 ## hooks
 

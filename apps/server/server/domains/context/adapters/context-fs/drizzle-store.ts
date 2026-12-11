@@ -4,7 +4,6 @@ import {
   type DocumentFileType,
   type Filetype,
 } from "@meridian/contracts/protocol";
-import type { JsonObject } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import {
@@ -41,8 +40,11 @@ type DocumentRow = Pick<
   | "mimeType"
   | "sizeBytes"
   | "hasPreview"
+  | "imageWidth"
+  | "imageHeight"
+  | "previewWidth"
+  | "previewHeight"
   | "updatedAt"
-  | "metadata"
   | "rank"
 >;
 
@@ -72,8 +74,15 @@ export function mapDocument(row: DocumentRow): ContextDocument {
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes === null ? null : Number(row.sizeBytes),
     hasPreview: row.hasPreview,
+    imageDimensions:
+      row.imageWidth !== null && row.imageHeight !== null
+        ? { width: row.imageWidth, height: row.imageHeight }
+        : null,
+    previewDimensions:
+      row.previewWidth !== null && row.previewHeight !== null
+        ? { width: row.previewWidth, height: row.previewHeight }
+        : null,
     updatedAt: row.updatedAt.toISOString(),
-    metadata: row.metadata,
     rank: row.rank,
   };
 }
@@ -90,6 +99,24 @@ export async function locateDocumentById(
     document: mapDocument(found.document),
     path: found.document.path,
   };
+}
+
+export async function locateDocumentsByIds(
+  db: Database,
+  view: TreeView,
+  documentIds: readonly DocumentId[],
+): Promise<Map<DocumentId, LocatedContextDocument>> {
+  const found = await createTreeReader(db).findByIds(view, documentIds);
+  return new Map(
+    [...found].map(([id, doc]) => [
+      id,
+      {
+        listId: doc.listId,
+        document: mapDocument(doc),
+        path: doc.path,
+      },
+    ]),
+  );
 }
 
 export interface DrizzleContextDocumentStoreDeps {
@@ -174,7 +201,10 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       mime_type: string | null;
       size_bytes: string | null;
       has_preview: boolean | null;
-      metadata: JsonObject | null;
+      image_width: number | null;
+      image_height: number | null;
+      preview_width: number | null;
+      preview_height: number | null;
       updated_at: string | Date | null;
     }>(sql`
       WITH RECURSIVE sub AS (
@@ -188,7 +218,7 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       )
       SELECT sub.id::text AS id, sub.kind, sub.parent_id::text AS parent_id, sub.name, sub.segment, sub.extension,
         sub.file_type, sub.rank, d.storage_url, d.mime_type, d.size_bytes::text AS size_bytes,
-        d.has_preview, d.metadata, d.updated_at
+        d.has_preview, d.image_width, d.image_height, d.preview_width, d.preview_height, d.updated_at
       FROM sub LEFT JOIN documents d ON d.id = sub.id`);
     const folders: ContextFolder[] = [];
     const documents: ContextDocument[] = [];
@@ -215,8 +245,11 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
           mimeType: row.mime_type,
           sizeBytes: row.size_bytes === null ? null : Number(row.size_bytes),
           hasPreview: row.has_preview ?? false,
+          imageWidth: row.image_width,
+          imageHeight: row.image_height,
+          previewWidth: row.preview_width,
+          previewHeight: row.preview_height,
           updatedAt: new Date(row.updated_at ?? 0),
-          metadata: row.metadata ?? {},
           rank: row.rank,
         }),
       );

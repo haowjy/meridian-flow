@@ -1,10 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import {
+  type ChatUploadsResult,
   type ContextOwner,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   createElement,
@@ -18,8 +20,12 @@ import {
 } from "react";
 import { useAccountId, useProjectStandings } from "@/client/account/account-context";
 import { setDocumentView } from "@/client/project-shell/document-views";
-import { openDocumentFromFile } from "@/client/project-shell/open-document-from-file";
+import {
+  openDocumentFromFile,
+  treeFileFromChatUpload,
+} from "@/client/project-shell/open-document-from-file";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import {
   isEditorScheme,
@@ -49,6 +55,8 @@ export type OpenProjectDocumentRequest = {
   focus?: true;
   fromSidebar?: true;
   replace?: true;
+  background?: true;
+  opener?: string;
   placeBeside?: () => boolean;
   fallsBack?: true;
   signal?: AbortSignal;
@@ -110,20 +118,25 @@ export class ProjectDocumentNavigationAdapter {
       focus,
       fromSidebar,
       replace,
+      background,
+      opener,
       placeBeside,
       signal,
     }: OpenProjectDocumentRequest,
   ): Promise<OpenDocumentOutcome> {
-    const navigationIsCurrent = this.dependencies.captureNavigation?.();
-    const token = ++this.attempt;
+    const navigationIsCurrent = background ? undefined : this.dependencies.captureNavigation?.();
+    const token = background ? this.attempt : ++this.attempt;
     const controller = new AbortController();
     this.pending.add(controller);
-    this.current?.abort();
-    this.current = controller;
+    if (!background) {
+      this.current?.abort();
+      this.current = controller;
+    }
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) controller.abort();
-    const canCommit = () => !controller.signal.aborted && token === this.attempt;
+    const canCommit = () =>
+      !controller.signal.aborted && (background ? true : token === this.attempt);
     const isCurrent = () => canCommit() && navigationIsCurrent?.() !== false;
 
     try {
@@ -160,6 +173,8 @@ export class ProjectDocumentNavigationAdapter {
         focus,
         fromSidebar,
         replace,
+        background,
+        opener,
         isCurrent,
         canCommit,
       });
@@ -272,6 +287,8 @@ export class ProjectDocumentNavigationAdapter {
     focus?: true;
     fromSidebar?: true;
     replace?: true;
+    background?: true;
+    opener?: string;
     isCurrent: () => boolean;
     canCommit: () => boolean;
   }): Promise<CommitResult> {
@@ -304,6 +321,8 @@ export class ProjectDocumentNavigationAdapter {
           : {}),
         ...(input.focus ? { focus: true as const } : {}),
         ...(input.replace ? { replace: true } : {}),
+        ...(input.background ? { background: true as const } : {}),
+        ...(input.opener ? { opener: input.opener } : {}),
         isCurrent: input.isCurrent,
         canCommit: input.canCommit,
       },
@@ -333,6 +352,7 @@ export function ProjectDocumentNavigationProvider({
   captureNavigation?: () => () => boolean;
 }) {
   const accountId = useAccountId();
+  const queryClient = useQueryClient();
   const { open: openTrash } = useTrashNavigation();
   const standings = useProjectStandings();
   const trees = useProjectTrees(projectId);
@@ -340,7 +360,7 @@ export function ProjectDocumentNavigationProvider({
   treesRef.current = trees;
   const locatable = useRef(new Set<() => void>());
   useEffect(() => {
-    if (!trees.ready) return;
+    if (!trees.ready || !trees.isCurrent()) return;
     const waiting = [...locatable.current];
     locatable.current.clear();
     for (const resolve of waiting) resolve();
@@ -357,12 +377,27 @@ export function ProjectDocumentNavigationProvider({
         openTrash,
         locate: (documentId) => {
           const place = treesRef.current.find(documentId);
-          if (!place || !isProjectContextTreeScheme(place.source.scheme)) return null;
-          return { scheme: place.source.scheme, file: place.file, ...ownerOfSource(place.source) };
+          if (place && isProjectContextTreeScheme(place.source.scheme))
+            return {
+              scheme: place.source.scheme,
+              file: place.file,
+              ...ownerOfSource(place.source),
+            };
+          for (const [queryKey, data] of queryClient.getQueriesData<ChatUploadsResult>({
+            queryKey: projectQueryKeys.chatUploads(projectId),
+          })) {
+            const chatThreadId = typeof queryKey[3] === "string" ? queryKey[3] : undefined;
+            if (!chatThreadId) continue;
+            const row = data?.uploads.find((upload) => upload.documentId === documentId);
+            if (!row) continue;
+            const file = treeFileFromChatUpload(row, chatThreadId);
+            if (file) return { scheme: "uploads", file, chatThreadId };
+          }
+          return null;
         },
         whenLocatable: (signal) =>
           new Promise<void>((resolve, reject) => {
-            if (treesRef.current.ready) return resolve();
+            if (treesRef.current.ready && treesRef.current.isCurrent()) return resolve();
             const abort = () => {
               locatable.current.delete(located);
               reject(signal.reason);
@@ -388,7 +423,7 @@ export function ProjectDocumentNavigationProvider({
           }),
       }),
     }),
-    [accountId, openContextRoute, openTrash, standings, projectId, captureNavigation],
+    [accountId, queryClient, openContextRoute, openTrash, standings, projectId, captureNavigation],
   );
   useEffect(() => () => owner.adapter.dispose(), [owner]);
 

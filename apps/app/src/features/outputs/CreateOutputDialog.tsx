@@ -18,7 +18,6 @@ import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { buildOutputConfig, OutputSettingsFields } from "./OutputSettingsFields";
 import {
-  defaultAccessForKind,
   OUTPUT_KINDS,
   OUTPUT_SLUG_PATTERN,
   outputKindDescription,
@@ -38,8 +37,7 @@ export function CreateOutputDialog({
   const createOutput = useCreateOutput(projectId);
   const [kind, setKind] = useState<OutputKind>("review");
   const [title, setTitle] = useState("");
-  const [access, setAccess] = useState<OutputAccess>(() => defaultAccessForKind("review"));
-  const [accessTouched, setAccessTouched] = useState(false);
+  const [access, setAccess] = useState<OutputAccess>("unlisted");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [allowComments, setAllowComments] = useState(true);
@@ -49,9 +47,6 @@ export function CreateOutputDialog({
 
   const handleKindChange = (nextKind: OutputKind) => {
     setKind(nextKind);
-    if (!accessTouched) {
-      setAccess(defaultAccessForKind(nextKind));
-    }
     if (nextKind === "review") {
       setAllowComments(true);
     }
@@ -151,10 +146,7 @@ export function CreateOutputDialog({
               title={title}
               onTitleChange={handleTitleChange}
               access={access}
-              onAccessChange={(next) => {
-                setAccess(next);
-                setAccessTouched(true);
-              }}
+              onAccessChange={setAccess}
               slug={slug}
               onSlugChange={(next) => {
                 setSlug(next);

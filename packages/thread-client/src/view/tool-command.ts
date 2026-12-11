@@ -5,9 +5,15 @@ import {
 } from "@meridian/contracts/agents";
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
-import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
+import {
+  isDoneWriteStatus,
+  isToolNotRunResult,
+  isToolStoppedResult,
+  type JsonValue,
+} from "@meridian/contracts/protocol";
 import type { BashResult, WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
+import { jsonrepair } from "jsonrepair";
 import type { ToolView } from "./group-delivery-segments";
 
 export type ToolCommand =
@@ -279,7 +285,14 @@ function writeCommand(tool: ToolView): ToolCommand {
 }
 
 function settledWriteCommand(tool: ToolView): ToolCommand {
-  if (tool.status !== "complete" || documentToolFailed(tool)) return "create";
+  if (
+    tool.status !== "complete" ||
+    documentToolFailed(tool) ||
+    isToolNotRunResult(tool.result) ||
+    isToolStoppedResult(tool.result)
+  ) {
+    return "create";
+  }
   return isCreatedWriteResult(tool.result) ? "create" : "edit";
 }
 
@@ -390,20 +403,27 @@ export function submittedDocumentContent(input: Record<string, JsonValue>): stri
 
 export function toolInputObject(tool: ToolView): Record<string, JsonValue> {
   const raw = tool.input;
-  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
-    return raw as Record<string, JsonValue>;
-  }
-  if (typeof raw === "string") {
-    try {
-      const parsed = JSON.parse(raw) as JsonValue;
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        return parsed as Record<string, JsonValue>;
-      }
-    } catch {
-      return {};
-    }
+  const parsed = typeof raw === "string" ? parseToolInput(raw) : raw;
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    return parsed as Record<string, JsonValue>;
   }
   return {};
+}
+
+function parseToolInput(raw: string): JsonValue | undefined {
+  try {
+    return JSON.parse(raw) as JsonValue;
+  } catch {
+    // A stopped or still-streaming call holds truncated JSON. Repair it, then drop the last field: it may
+    // be cut short, and a half-sent path would name the wrong document.
+    try {
+      const repaired = JSON.parse(jsonrepair(raw)) as JsonValue;
+      if (!repaired || typeof repaired !== "object" || Array.isArray(repaired)) return undefined;
+      return Object.fromEntries(Object.entries(repaired).slice(0, -1));
+    } catch {
+      return undefined;
+    }
+  }
 }
 
 export function stringInput(input: Record<string, JsonValue>, field: string): string | undefined {

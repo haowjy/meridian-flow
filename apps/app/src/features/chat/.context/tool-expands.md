@@ -27,18 +27,12 @@ A grep hit and a listing entry are both `{uri, …}`, so a payload can't be aske
 is: guessing from the first recognizable entry discards every later row that disagrees.
 The caller knows the tool, so it calls that tool's normalizer.
 
-## Three channels
+## Intent vs. outcome
 
-| Channel | Question | Surface | Source of truth |
-|---|---|---|---|
-| Process | What did the agent do? | Tool rows in the fold | Turn blocks |
-| Intent | What did it look at, or mean to write? | Row expands | Tool input and the typed read result |
-| Outcome | What changed in my manuscript? | Turn edits receipt | Lineage and inverse receipts |
-
-A write expand reads the submitted text (`tool.input.content`, or `edits[].newText` for `edit`), never the result content: the content is what the model
-saw, the typed result is a receipt, and a write can succeed as a tool call and still be
-superseded downstream. Rendering its output as a change would assert something that may
-not have landed.
+Expands show intent; only the turn edits receipt claims a change landed. A write
+expand reads the submitted text (`tool.input.content`, or `edits[].newText` for
+`edit`), never the result content: a write can succeed as a tool call and still
+be superseded downstream.
 
 The diff palette doesn't appear here, because those tokens mean a real, persisted change.
 Intent and outcome are told apart by material, not a label.
@@ -68,11 +62,8 @@ uses the ID, so the model format can change without changing navigation.
 
 ## Bounds
 
-[`ClippedExpand.tsx`](../ClippedExpand.tsx) owns both ways an expand is cut.
-
 - Continuous prose clamps by height and fades its bottom edge, with no count.
-- Discrete lists cap by item count and state the rest as a fact. Listings and outlines
-  cap at 8; search hits cap at 4, because each is three lines.
+- Discrete lists cap by item count and state the rest as a fact.
 
 A stream tail is bottom-pinned with a top fade, because for a running command the newest
 output wins. A preview is the opposite. Reusing a tail here shows the end of the chapter.
@@ -80,7 +71,7 @@ output wins. A preview is the opposite. Reusing a tail here shows the end of the
 Clipped prose gets a second door at the fade, `Open ‹Document›`. "Show more" would promise
 more of a finite payload, and the document is a larger and different thing.
 
-Every clamp is `overflow: hidden`, because the transcript is the single scroll owner.
+Every clamp is `overflow: hidden` so expands never add a nested scroller.
 
 Previews render through `text-tier-quoted`, which demotes headings and drops the editor's
 block margins, so a chapter title inside a preview can't outrank the assistant's own

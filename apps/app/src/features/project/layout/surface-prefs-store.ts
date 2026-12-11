@@ -47,7 +47,6 @@ export function normalizePanelPrefs(panels?: Partial<PanelPrefs> | null): PanelP
 type PersistedSurfacePrefsBlob = {
   widths?: Partial<SlotWidths> | null;
   panels?: Partial<PanelPrefs> | null;
-  documentPrefs?: Partial<DocumentPrefs> | null;
 };
 
 type Saved = Record<string, unknown>;
@@ -56,9 +55,6 @@ const record = (value: unknown): Saved =>
 
 function migrateSurfacePrefs(persisted: unknown, version: number): PersistedSurfacePrefsBlob {
   const blob = record(persisted);
-  const kept = {
-    documentPrefs: record(blob.documentPrefs),
-  };
   const widths = (rail: unknown, side: unknown) => ({
     "rail-l": rail as number,
     side: side as number,
@@ -68,7 +64,6 @@ function migrateSurfacePrefs(persisted: unknown, version: number): PersistedSurf
     const dock = record(record(blob.slotPrefs).dock);
     const open = (collapsed: unknown) => (typeof collapsed === "boolean" ? !collapsed : undefined);
     return {
-      ...kept,
       widths: widths(threads.width, dock.width),
       panels: { sidebarOpen: open(threads.collapsed), sideOpen: open(dock.collapsed) },
     };
@@ -82,14 +77,12 @@ function migrateSurfacePrefs(persisted: unknown, version: number): PersistedSurf
       return values.size === 1 && typeof only === "boolean" ? only : undefined;
     };
     return {
-      ...kept,
       widths: widths(saved["rail-l"], saved.dock),
       panels: { sidebarOpen: agreed("railOpen"), sideOpen: agreed("dockOpen") },
     };
   }
   if (version === 6) {
     return {
-      ...kept,
       widths: widths(saved["rail-l"], saved.dock),
       panels: record(blob.panels),
     };
@@ -97,28 +90,14 @@ function migrateSurfacePrefs(persisted: unknown, version: number): PersistedSurf
   return {};
 }
 
-export type DocumentPrefs = { propertiesOpen: boolean };
-export const DEFAULT_DOCUMENT_PREFS: DocumentPrefs = { propertiesOpen: false };
-
-export function normalizeDocumentPrefs(prefs?: Partial<DocumentPrefs> | null): DocumentPrefs {
-  return {
-    propertiesOpen:
-      typeof prefs?.propertiesOpen === "boolean"
-        ? prefs.propertiesOpen
-        : DEFAULT_DOCUMENT_PREFS.propertiesOpen,
-  };
-}
-
 export type SurfacePrefsState = {
   widths: SlotWidths;
   panels: PanelPrefs;
-  documentPrefs: DocumentPrefs;
 };
 
 export type SurfacePrefsActions = {
   setSlotWidth: (slot: PanelSlotId, widthPx: number) => void;
   setSlotOpen: (slot: PanelSlotId, open: boolean) => void;
-  setPropertiesOpen: (open: boolean) => void;
   setHydrated: () => void;
 };
 
@@ -145,15 +124,12 @@ export const useProjectSurfacePrefsStore: SurfacePrefsStore = create<SurfacePref
       (set) => ({
         widths: DEFAULT_SLOT_WIDTHS,
         panels: DEFAULT_PANEL_PREFS,
-        documentPrefs: DEFAULT_DOCUMENT_PREFS,
         _hydrated: false,
 
         setSlotWidth: (slot, width) =>
           set((state) => ({ widths: { ...state.widths, [slot]: savedWidth(slot, width) } })),
         setSlotOpen: (slot, open) =>
           set((state) => ({ panels: { ...state.panels, [openKey(slot)]: open } })),
-        setPropertiesOpen: (propertiesOpen) =>
-          set((state) => ({ documentPrefs: { ...state.documentPrefs, propertiesOpen } })),
         setHydrated: () => set({ _hydrated: true }),
       }),
       {
@@ -189,13 +165,11 @@ export const useProjectSurfacePrefsStore: SurfacePrefsStore = create<SurfacePref
             ...current,
             widths: normalizeSlotWidths(blob.widths),
             panels: normalizePanelPrefs(blob.panels),
-            documentPrefs: normalizeDocumentPrefs(blob.documentPrefs),
           };
         },
         partialize: (state) => ({
           widths: state.widths,
           panels: state.panels,
-          documentPrefs: state.documentPrefs,
         }),
         skipHydration: true,
       },
@@ -209,7 +183,6 @@ export function useProjectSurfacePrefsActions(): SurfacePrefsActions {
     useShallow((state) => ({
       setSlotWidth: state.setSlotWidth,
       setSlotOpen: state.setSlotOpen,
-      setPropertiesOpen: state.setPropertiesOpen,
       setHydrated: state.setHydrated,
     })),
   );

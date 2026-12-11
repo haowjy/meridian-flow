@@ -8,30 +8,18 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 - [merge rules](../src/content-merge/rules.ts)
 - [placement merge](../src/content-merge/merge-order.ts)
 
-The three-way block merge has two production callers: Agent code-file Save and
-the model's transcript fallback when it cannot open the original read. Do not
-add a merge rule, repair or rescue without the owner's decision. Its name in
-[`rules.ts`](../src/content-merge/rules.ts) makes the choice inspectable; its count must carry no writer text.
+[`rules.ts`](../src/content-merge/rules.ts) is the full rule list for the three-way block merge. Do not add a merge rule, repair or rescue without the owner's decision; its name in [`rules.ts`](../src/content-merge/rules.ts) makes the choice inspectable, and its count must carry no writer text.
 
 ## The rule
 
 A change only one side made applies, and the same change on both sides applies
 once. Where the merge cannot tell what either side meant, the draft wins as a
-counted clash. The fixtures and word oracle check losses and duplicates.
+counted clash rather than combining blocks, doubling them or silently dropping
+words ([Blocks and the Content Merge](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/blocks-and-merge.md#the-content-merge)).
+The fixtures and word oracle check losses and duplicates.
 
-## Merge rules
-
-- Merge disjoint text and formatting changes. For two versions of the same
-  change, keep the draft. For independent insertions at the same point, keep
-  both, Live first. Shared punctuation alone is not a shared word.
-- A moved block keeps the other side's changes by ID. Where both sides' orders
-  cannot hold, use the draft's. Identical blocks independently added at the
-  same place keep Live's ID; merely similar blocks both stay.
-- For tables, merge compatible rows and cells only while the result remains
-  rectangular; incompatible shapes clash as whole blocks.
-- A block type that cannot hold a mark drops it. Preserve inline text that
-  cannot stay in place by wrapping it in a paragraph. No blocks and one empty
-  paragraph mean the same empty document: the editor cannot show zero blocks.
+Treat no blocks and one empty paragraph as the same empty document, because
+the editor cannot show zero blocks.
 
 ### Block attributes: `block-attributes-merged`
 

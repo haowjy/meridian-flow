@@ -13,7 +13,7 @@ allowBuilds:
 
 catalog:
   '@meridian-flow/mars-schema': 0.46.0
-  '@meridian-flow/runtime': ^0.11.5
+  '@meridian-flow/runtime': ^0.12.0
   '@types/node': ^26.6.11
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0

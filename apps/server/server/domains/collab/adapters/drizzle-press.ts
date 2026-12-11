@@ -8,7 +8,7 @@ import type {
   TurnId,
   UserId,
 } from "@meridian/contracts";
-import { parseDraftItemKey } from "@meridian/contracts";
+import { isReservedCommentPath, parseDraftItemKey } from "@meridian/contracts";
 import {
   type PressAction,
   type PressResult,
@@ -22,6 +22,8 @@ import { commands, documentForks, treeLists, treeNodeIds, turns } from "@meridia
 import {
   applyBlocks,
   type ChangeSelection,
+  COMMENT_STYLE_PREFIX,
+  changedBlocks,
   type DocChange,
   decodeEnvelope,
   discardBlocks,
@@ -29,13 +31,20 @@ import {
   encodeChanges,
   type RoomDocs,
   type RoomVersion,
+  readDocument,
+  type ShapeBlock,
+  selectChanges,
 } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
+import { nodeOf } from "@meridian/loro-prosemirror";
+import { walkLinkOccurrences } from "@meridian/markup/links";
 import {
   type DeleteRecord,
   discardedBy,
   LIVE,
   listRecords,
+  pathOf,
+  pendingRecords,
   restoreDiscard,
   takeBackAll,
   undoApply,
@@ -43,7 +52,9 @@ import {
 } from "@meridian/project-tree";
 import { and, eq, inArray } from "drizzle-orm";
 import type { LoroDoc } from "loro-crdt";
+import type { Schema } from "prosemirror-model";
 import type { CommandEnvelope } from "../../../shared/commands/command-record.js";
+import { documentLinkTargets } from "../../../shared/document-link-meanings.js";
 import {
   assertOutsideTransaction,
   currentDrizzleDb,
@@ -112,6 +123,7 @@ export function createDrizzlePress(
     workProjection: Pick<WorkProjectionMutation, "mutate"> &
       Partial<Pick<WorkProjectionMutation, "liveChangedUnder">>;
     rooms: DocumentRooms<DrizzleDb>;
+    schema: Schema;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     onCommitted(documentId: DocumentId): Promise<void>;
     notice?: import("../domain/reversal-notices.js").TurnInverseNoticePort;
@@ -125,11 +137,7 @@ export function createDrizzlePress(
     onCommitted: deps.onCommitted,
   });
 
-  async function textDocuments(
-    draft: DraftId,
-    listId: string,
-    document: DocumentId | undefined,
-  ): Promise<DocumentId[]> {
+  async function textDocuments(draft: DraftId, listId: string): Promise<DocumentId[]> {
     const rows = await tx()
       .select({ documentId: documentForks.documentId })
       .from(documentForks)
@@ -138,10 +146,86 @@ export function createDrizzlePress(
         and(
           eq(documentForks.draftId, draft),
           eq(treeNodeIds.listId, listId),
-          document ? eq(documentForks.documentId, document) : eq(documentForks.pending, true),
+          eq(documentForks.pending, true),
         ),
       );
     return rows.map((row) => row.documentId as DocumentId).sort();
+  }
+
+  async function includeLinkedCreates(
+    list: DraftTreeList,
+    draftId: DraftId,
+    chosen: Map<DocumentId, ChangeSelection>,
+    pendingText: ReadonlySet<DocumentId>,
+    treeSelection: Set<DocumentId>,
+  ) {
+    const { created, commentDocs } = await deps.treeLists.read({
+      lists: [list],
+      view: ([{ writer }]) => {
+        const draft = writer.view({ draft: draftId });
+        const live = writer.view(LIVE);
+        const created = new Set(
+          pendingRecords(writer.doc, draftId).flatMap((record) =>
+            record.type === "create" &&
+            record.kind === "document" &&
+            draft.nodes.get(record.node)?.trashed === false &&
+            !live.nodes.has(record.node)
+              ? [record.node as DocumentId]
+              : [],
+          ),
+        );
+        const commentDocs = new Set<DocumentId>();
+        for (const [nodeId, node] of draft.nodes) {
+          if (node.kind === "document" && isReservedCommentPath(pathOf(draft, node))) {
+            commentDocs.add(nodeId as DocumentId);
+          }
+        }
+        return { created, commentDocs };
+      },
+    });
+    if (!created.size) return;
+    const commentMarkIds = (blocks: readonly ShapeBlock[]): DocumentId[] =>
+      blocks.flatMap((block) =>
+        block.kind === "container"
+          ? commentMarkIds(block.children)
+          : block.inline.flatMap((item) =>
+              Object.entries(item.marks).flatMap(([key, value]) =>
+                key.startsWith(COMMENT_STYLE_PREFIX) && value
+                  ? [key.slice(COMMENT_STYLE_PREFIX.length) as DocumentId]
+                  : [],
+              ),
+            ),
+      );
+    // A selected change in a newly created file needs that file's placement too.
+    for (const [id, selection] of chosen) {
+      if (created.has(id)) treeSelection.add(id);
+      if (commentDocs.has(id)) continue;
+      const room = await deps.rooms.read({ kind: "fork", draftId, documentId: id });
+      try {
+        const selected = new Set(
+          selectChanges(changedBlocks(room), selection).flatMap(({ blocks }) => blocks),
+        );
+        const visit = (blocks: readonly ShapeBlock[]): ShapeBlock[] =>
+          blocks.flatMap((block) =>
+            selected.has(block.id)
+              ? [block]
+              : block.kind === "container"
+                ? visit(block.children)
+                : [],
+          );
+        const selectedBlocks = visit(readDocument(room));
+        const blocks = selectedBlocks.map((block) => nodeOf(deps.schema, block));
+        const refs = walkLinkOccurrences(blocks).map(({ attrs }) => attrs.ref);
+        const targets = await documentLinkTargets(tx(), { kind: "draft", draftId }, refs);
+        for (const target of new Set([...targets.values(), ...commentMarkIds(selectedBlocks)])) {
+          if (!created.has(target)) continue;
+          treeSelection.add(target);
+          if (pendingText.has(target) && !chosen.has(target)) chosen.set(target, "all");
+        }
+      } finally {
+        room.free();
+      }
+    }
   }
 
   async function commitCopy(
@@ -426,18 +510,10 @@ export function createDrizzlePress(
     const projects = [...access]
       .filter(([, rights]) => rights[permission])
       .map(([project]) => project);
-    const item =
-      action.scope.kind === "document" || action.scope.kind === "change"
-        ? parseDraftItemKey(action.scope.item)
-        : null;
     if (!projects.length || !draftIds.length) return;
     const forks = [...deps.rooms.loaded()].flatMap((name) => {
       const room = parseLoroRoomName(name);
-      return room?.kind === "fork" &&
-        draftIds.includes(room.draftId) &&
-        (!item || item.documentId === room.documentId)
-        ? [room]
-        : [];
+      return room?.kind === "fork" && draftIds.includes(room.draftId) ? [room] : [];
     });
     if (!forks.length) return;
     const nodes = await tx()
@@ -554,7 +630,14 @@ export function createDrizzlePress(
           for (const draftId of plan.drafts) {
             for (const { list, id } of plan.targets) {
               if (list.kind !== "project") continue;
-              const texts = await textDocuments(draftId, id, item?.documentId);
+              const texts = await textDocuments(draftId, id);
+              const chosen = new Map<DocumentId, ChangeSelection>(
+                item
+                  ? texts.includes(item.documentId)
+                    ? [[item.documentId, selection]]
+                    : []
+                  : texts.map((id) => [id, "all"]),
+              );
               const treeInput = {
                 list,
                 draftId,
@@ -562,11 +645,16 @@ export function createDrizzlePress(
                 commandId: treeCommand(envelope.commandId, draftId),
               };
               const sentToTrash = new Set<DocumentId>();
-              if (verdict === "discard" && scope.kind !== "change") {
+              const pickedTree = item ? new Set<DocumentId>() : undefined;
+              if (item && scope.kind === "document") pickedTree?.add(item.documentId);
+              if (verdict === "apply" && pickedTree)
+                await includeLinkedCreates(list, draftId, chosen, new Set(texts), pickedTree);
+              const treeSelection = pickedTree && [...pickedTree];
+              if (verdict === "discard" && (treeSelection === undefined || treeSelection.length)) {
                 const discarded = await discardTreeRecords(deps, {
                   ...treeInput,
                   trash: true,
-                  ...(item ? { documents: [item.documentId] } : {}),
+                  documents: treeSelection,
                 });
                 for (const node of discarded.had) tree.add(node);
                 for (const record of discarded.trashed) trashed.add(record);
@@ -576,19 +664,18 @@ export function createDrizzlePress(
                     documents.add(documentId);
                 }
               }
-              for (const documentId of texts)
-                if (
-                  !sentToTrash.has(documentId) &&
-                  (await pressText(envelope, verdict, draftId, documentId, selection))
-                )
-                  documents.add(documentId);
-              if (verdict === "apply" && scope.kind !== "change") {
-                const applied = await treeHalf.apply({
-                  ...treeInput,
-                  document: item?.documentId,
-                });
+              const applied =
+                verdict === "apply" && (treeSelection === undefined || treeSelection.length)
+                  ? await treeHalf.apply({ ...treeInput, documents: treeSelection })
+                  : null;
+              if (applied) {
                 for (const node of applied.landed) tree.add(node);
                 for (const node of applied.trashed) trashed.add(node);
+              }
+              for (const [documentId, take] of chosen) {
+                if (sentToTrash.has(documentId)) continue;
+                if (await pressText(envelope, verdict, draftId, documentId, take))
+                  documents.add(documentId);
               }
             }
           }

@@ -2,21 +2,11 @@
 
 Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [composition root](../compose.ts)
-- [thread socket](../ws-thread-handler.ts)
-- [room socket](../loro-ws-handler.ts)
-- [request authority](../auth-gate.ts)
-- [model caret](../agent-presence.ts)
-
 Two connection-local machines and one process-local agent caret per chat.
 
 ## Thread subscription, server half
 
-One thread subscription on one WebSocket peer (`ThreadSubscriptionLease.phase` in
-[`ws-thread-handler.ts`](../ws-thread-handler.ts)). The client half is the
-[subscription in thread-client](../../../../../packages/thread-client/.context/state-machines.md).
+Client half: [subscription in thread-client](../../../../../packages/thread-client/.context/state-machines.md).
 
 ```mermaid
 stateDiagram-v2
@@ -37,11 +27,8 @@ stateDiagram-v2
 
 ## A joined `/ws/loro` room
 
-One room a socket has joined on `/ws/loro` ([`loro-ws-handler.ts`](../loro-ws-handler.ts); its state is the socket's
-`Joined` entry): a document's `live:<doc>` or `fork:<draft>:<doc>`, or a tree list's
-`tree:project:<id>`, `tree:account:<id>`, `tree:work-scratch:<id>` or
-`tree:lineage-scratch:<id>` (`loroRoomName` in contracts). One socket holds many rooms, and
-a refusal or an end is a frame for that room, never a socket close.
+One socket holds many rooms, and a refusal or an end is a frame for that room,
+never a socket close.
 
 ```mermaid
 stateDiagram-v2
@@ -62,9 +49,8 @@ stateDiagram-v2
   and registration is not missed. Admission of an existing but denied owner is terminal;
   a missing placement or owner can still arrive. A changed list ID means a client must
   discard its old copy and join from scratch.
-- An Ack is not a document save. A Join that asks for saved versions gets separate
-  [saved frames](../../domains/collab/.context/websocket-concurrency.md), fragmentable like
-  batches, not data appended to the Join response.
+- Saved versions arrive as separate [saved frames](../../domains/collab/.context/websocket-concurrency.md),
+  fragmentable like batches, never appended to the Join response.
 
 ## An agent's caret
 

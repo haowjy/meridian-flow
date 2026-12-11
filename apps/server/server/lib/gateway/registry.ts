@@ -122,9 +122,11 @@ export function extractPinnedRates(registry: ModelRegistry): ModelTokenRate[] {
   );
 }
 
-export function registryTokenRateSource(): ModelTokenRateSource {
+export function registryTokenRateSource(
+  extraOverrideRates: readonly ModelTokenRate[] = [],
+): ModelTokenRateSource {
   return createLayeredTokenRateSource({
     pinnedRates: extractPinnedRates(MODEL_REGISTRY),
-    overrideRates: MOCK_FIXTURE_TOKEN_RATES,
+    overrideRates: [...MOCK_FIXTURE_TOKEN_RATES, ...extraOverrideRates],
   });
 }

@@ -36,8 +36,9 @@ Only the newest seed can carry a failure or Retry; a busy chat queues Retry
 without a second press. Waiting or ambiguous answers keep the same ID; a refusal
 drops the stand-in. Stop targets a seed the server has, then restores focus to Retry.
 
-Freeze the source title for display, not navigation. A trashed source is named
-but not an active door.
+Freeze the source title for display so later renames can't rewrite the
+derivation's seed, never for navigation. A trashed source is named but not an
+active door because a deleted chat cannot open.
 
 ## The inherited view
 

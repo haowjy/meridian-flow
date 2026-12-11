@@ -32,6 +32,10 @@ export function createChatMedia(deps: {
         mediaType: mediaType as string,
         sizeBytes: identity.sizeBytes,
         name: identity.name,
+        ...(identity.imageDimensions ? { dimensions: identity.imageDimensions } : {}),
+        ...(identity.hasPreview && identity.previewDimensions
+          ? { previewDimensions: identity.previewDimensions }
+          : {}),
       };
       if (previewCopied.ok) return { ...facts, chatCopy: { key } };
       if (previewCopied.error.code === "not_found") return facts;

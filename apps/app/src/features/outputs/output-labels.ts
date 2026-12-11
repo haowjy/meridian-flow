@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { OutputAccess, OutputCommentStatus, OutputKind } from "@meridian/contracts/outputs";
+import type { OutputAccess, OutputKind } from "@meridian/contracts/outputs";
 
 export const OUTPUT_KINDS: readonly OutputKind[] = [
   "review",
@@ -9,19 +9,6 @@ export const OUTPUT_KINDS: readonly OutputKind[] = [
   "roleplay",
   "video-export",
 ];
-
-export function defaultAccessForKind(kind: OutputKind): OutputAccess {
-  switch (kind) {
-    case "review":
-    case "video-export":
-      return "unlisted";
-    case "serial":
-    case "blog":
-    case "web-game":
-    case "roleplay":
-      return "public";
-  }
-}
 
 export function supportsComments(kind: OutputKind): boolean {
   return kind === "review" || kind === "serial" || kind === "blog";
@@ -90,15 +77,6 @@ export function outputAccessLabel(access: OutputAccess): string {
       return t`Unlisted`;
     case "invite-only":
       return t`Invite-only`;
-  }
-}
-
-export function outputCommentStatusLabel(status: OutputCommentStatus): string {
-  switch (status) {
-    case "open":
-      return t`Open`;
-    case "resolved":
-      return t`Resolved`;
   }
 }
 

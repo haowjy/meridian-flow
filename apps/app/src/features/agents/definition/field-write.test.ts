@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import * as mars from "@meridian-flow/mars-schema";
 import { describe, expect, it } from "vitest";
+import type { PropertyChange } from "@/core/properties/yaml-write";
 import type { DefinitionPath } from "./definition-reading";
-import { applyTextSplice, type FieldChange, fieldWrite } from "./field-write";
+import { applyTextSplice, fieldWrite } from "./field-write";
 
 const agent = "agents/demo.md";
 const archive = new URL(
@@ -24,7 +25,7 @@ function pack(path: DefinitionPath) {
   });
 }
 
-function write(path: DefinitionPath, text: string, ...changes: FieldChange[]) {
+function write(path: DefinitionPath, text: string, ...changes: PropertyChange[]) {
   const replacements = fieldWrite(path, text, changes, mars);
   expect(replacements).not.toBeNull();
   if (!replacements) throw new Error("Could not apply field write");
@@ -39,7 +40,11 @@ function write(path: DefinitionPath, text: string, ...changes: FieldChange[]) {
 describe("fieldWrite", () => {
   it("edits Mars's BOM fixture and preserves CRLF, fences and body", () => {
     const text = fixture("agent-bom").replaceAll("\n", "\r\n");
-    const { next, replacements } = write(agent, text, { path: ["name"], value: "coders" });
+    const { next, replacements } = write(agent, text, {
+      kind: "set",
+      path: ["name"],
+      value: "coders",
+    });
     expect(next).toBe(text.replace("coder", "coders"));
     expect(replacements).toEqual([
       { from: text.indexOf("coder") + 5, to: text.indexOf("coder") + 5, insert: "s" },
@@ -49,7 +54,11 @@ describe("fieldWrite", () => {
   it("substitutes the whole emoji when a common high or low surrogate matches", () => {
     const text = fixture("agent-description").replace("writes", '"Hi 🙂!"');
     for (const emoji of ["🙃", "🚂"]) {
-      const { replacements } = write(agent, text, { path: ["description"], value: `Hi ${emoji}!` });
+      const { replacements } = write(agent, text, {
+        kind: "set",
+        path: ["description"],
+        value: `Hi ${emoji}!`,
+      });
       const at = text.indexOf("🙂");
       expect(replacements).toEqual([{ from: at, to: at + 2, insert: emoji }]);
     }
@@ -63,8 +72,8 @@ describe("fieldWrite", () => {
     const { next, replacements } = write(
       agent,
       text,
-      { path: ["model"], value: undefined },
-      { path: ["models"], value: ["sonnet"] },
+      { kind: "remove", path: ["model"] },
+      { kind: "set", path: ["models"], value: ["sonnet"] },
     );
     expect(replacements).toHaveLength(2);
     expect(next).toBe(
@@ -75,31 +84,33 @@ describe("fieldWrite", () => {
   });
 
   it("can append into an empty block without rewriting either fence", () => {
-    expect(write(agent, "---\n---", { path: ["name"], value: "demo" }).next).toBe(
+    expect(write(agent, "---\n---", { kind: "set", path: ["name"], value: "demo" }).next).toBe(
       "---\nname: demo\n---",
     );
   });
 
   it("does not normalize an unchanged value's spelling", () => {
     const text = fixture("agent-description").replace("writes", "'writes'");
-    expect(fieldWrite(agent, text, [{ path: ["description"], value: "writes" }], mars)).toEqual([]);
+    expect(
+      fieldWrite(agent, text, [{ kind: "set", path: ["description"], value: "writes" }], mars),
+    ).toEqual([]);
   });
 
   it("retries at the top-level key if the narrow result can't round-trip", () => {
     const text = "---\ntools:\n  read: allow\n---\nBody";
-    const { next } = write(agent, text, { path: ["tools", "read"], value: undefined });
+    const { next } = write(agent, text, { kind: "remove", path: ["tools", "read"] });
     expect(Object.fromEntries(mars.read(agent, next).frontmatter)).toEqual({ tools: {} });
   });
 
   it("creates a nested map for an empty key, keeping its comment", () => {
     const text = "---\ntools: # policy\n# next\nname: demo\n---\nBody";
-    expect(write(agent, text, { path: ["tools", "read"], value: "deny" }).next).toBe(
+    expect(write(agent, text, { kind: "set", path: ["tools", "read"], value: "deny" }).next).toBe(
       text.replace("# policy", "# policy\n  read: deny"),
     );
   });
 
   it("refuses invalid YAML and values that don't round-trip, even at the top-level key", () => {
-    const change = [{ path: ["name"], value: "demo" }] as const;
+    const change: readonly PropertyChange[] = [{ kind: "set", path: ["name"], value: "demo" }];
     for (const text of [
       fixture("agent-anchor"),
       fixture("agent-no-frontmatter-body-only"),
@@ -111,7 +122,7 @@ describe("fieldWrite", () => {
       fieldWrite(
         agent,
         fixture("agent-description"),
-        [{ path: ["metadata"], value: { ["__proto__"]: 1 } }],
+        [{ kind: "set", path: ["metadata"], value: { ["__proto__"]: 1 } }],
         mars,
       ),
     ).toBeNull();
@@ -120,7 +131,7 @@ describe("fieldWrite", () => {
   it("removes mode cleanly when set to undefined", () => {
     const path = "agents/muse.md";
     const text = pack(path);
-    const { next, fields } = write(path, text, { path: ["mode"], value: undefined });
+    const { next, fields } = write(path, text, { kind: "remove", path: ["mode"] });
     expect(next).toBe(text.replace("mode: primary\n", ""));
     expect("mode" in fields).toBe(false);
     expect(mars.read(path, next).fields?.mode).toBeNull();
@@ -137,8 +148,8 @@ describe("fieldWrite", () => {
     const { next, replacements, fields } = write(
       path,
       text,
-      { path: ["mode"], value: "subagent" },
-      { path: ["skills", "load"], value: [...reading.fields.skills.load, "012"] },
+      { kind: "set", path: ["mode"], value: "subagent" },
+      { kind: "set", path: ["skills", "load"], value: [...reading.fields.skills.load, "012"] },
     );
     expect(next).toBe(
       text
@@ -155,8 +166,8 @@ describe("fieldWrite", () => {
     const { next } = write(
       path,
       text,
-      { path: ["tools", "bash(git clean:*)"], value: "allow" },
-      { path: ["tools", "web"], value: "deny" },
+      { kind: "set", path: ["tools", "bash(git clean:*)"], value: "allow" },
+      { kind: "set", path: ["tools", "web"], value: "deny" },
     );
     expect(next).toBe(
       text.replace("'bash(git clean:*)': deny\n", "'bash(git clean:*)': allow\n  web: deny\n"),
@@ -169,8 +180,8 @@ describe("fieldWrite", () => {
     const { next, fields } = write(
       path,
       text,
-      { path: ["description"], value: "Review a draft.\nSecond line" },
-      { path: ["model-invocable"], value: false },
+      { kind: "set", path: ["description"], value: "Review a draft.\nSecond line" },
+      { kind: "set", path: ["model-invocable"], value: false },
     );
     expect(fields.description).toBe("Review a draft.\nSecond line");
     expect(next).toContain(

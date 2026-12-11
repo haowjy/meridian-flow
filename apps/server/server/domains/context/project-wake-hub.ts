@@ -28,7 +28,7 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
   return {
     async publish(hint, privateTo) {
       if (subscribers.size === 0) return;
-      if (hint.type === "draft-hint") {
+      if ("draft" in hint && hint.draft) {
         const [draft] = await currentDrizzleDb(db)
           .select({
             workId: drafts.workId,

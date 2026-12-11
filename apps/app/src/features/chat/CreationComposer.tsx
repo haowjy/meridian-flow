@@ -119,13 +119,12 @@ export function CreationComposer({
     }),
     [creation.draft.chatId],
   );
-  const references = useReferenceBrowserCatalog(
+  const references = useReferenceBrowserCatalog({
     projectId,
-    work?.id,
-    t`Reference a file`,
-    null,
-    uploadedDraftChatId === creation.draft.chatId ? creation.draft.chatId : null,
-  );
+    workId: work?.id,
+    label: t`Reference a file`,
+    chatThreadId: uploadedDraftChatId === creation.draft.chatId ? creation.draft.chatId : null,
+  });
   const openDocument = useOpenPlacedDocument(projectId);
   const folders = useMemo<FolderMenuHost>(
     () => ({

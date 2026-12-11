@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useOptionalSignOutCleanup } from "@/client/account/account-context";
 import { SIGN_OUT_FAILURE, SignOutIncomplete } from "@/client/account/account-lifetime";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -48,17 +49,7 @@ export function AccountMenu({ variant = "avatar" }: { variant?: "avatar" | "row"
   const label = email ?? t`Signed in`;
   const initials = initialsFromName(user?.firstName, user?.lastName, email);
 
-  const avatar = (
-    <span
-      className={cn(
-        "grid shrink-0 place-items-center rounded-full border border-border-subtle bg-paper font-medium text-foreground",
-        variant === "row" ? "size-5 text-[11px]" : "size-6 text-xs",
-      )}
-      aria-hidden
-    >
-      {initials}
-    </span>
-  );
+  const avatar = <Avatar size={variant === "row" ? "sm" : "md"}>{initials}</Avatar>;
 
   return (
     <DropdownMenu>

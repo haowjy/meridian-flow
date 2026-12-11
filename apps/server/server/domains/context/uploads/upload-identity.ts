@@ -1,4 +1,5 @@
 import { type Filetype, readSegment, splitExtension } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { inArray } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
@@ -21,6 +22,8 @@ export interface UploadIdentity {
   sizeBytes: number | null;
   storageUrl: string | null;
   hasPreview: boolean;
+  imageDimensions: ImageDimensions | null;
+  previewDimensions: ImageDimensions | null;
   updatedAt: string;
   uri: string;
   ownerChatId: string | null;
@@ -30,6 +33,10 @@ export interface UploadIdentityPort {
   lookupUpload(documentId: string): Promise<UploadIdentity | null>;
   lookupDocument(documentId: string): Promise<UploadIdentity | null>;
   lookupDocuments(documentIds: readonly string[]): Promise<UploadIdentity[]>;
+}
+
+function dimensionsOf(width: number | null, height: number | null): ImageDimensions | null {
+  return width !== null && height !== null ? { width, height } : null;
 }
 
 export function createDrizzleUploadIdentityPort(db: Database): UploadIdentityPort {
@@ -46,6 +53,8 @@ export function createDrizzleUploadIdentityPort(db: Database): UploadIdentityPor
         sizeBytes: row.sizeBytes,
         storageUrl: row.storageUrl,
         hasPreview: row.hasPreview,
+        imageDimensions: dimensionsOf(row.imageWidth, row.imageHeight),
+        previewDimensions: dimensionsOf(row.previewWidth, row.previewHeight),
         updatedAt: row.updatedAt.toISOString(),
         uri: chatUploadUri(row.chatRef, row.path),
         ownerChatId: row.chatId,
@@ -73,6 +82,8 @@ export function createDrizzleUploadIdentityPort(db: Database): UploadIdentityPor
           sizeBytes: document.sizeBytes,
           storageUrl: document.storageUrl,
           hasPreview: document.hasPreview,
+          imageDimensions: dimensionsOf(document.imageWidth, document.imageHeight),
+          previewDimensions: dimensionsOf(document.previewWidth, document.previewHeight),
           updatedAt: document.updatedAt.toISOString(),
           uri: "",
           ownerChatId: null,

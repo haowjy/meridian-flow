@@ -1,13 +1,13 @@
-import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import { useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
   type LinkHint as LinkHintTarget,
+  type LinkRange,
   linkTargetHref,
-  linkTargetLabel,
 } from "@/core/editor/links";
+import { linkAtElement } from "@/core/editor/links/editor";
 import {
   type AnchorRect,
   manuscriptOverlay,
@@ -18,60 +18,108 @@ import {
   useFadeHold,
 } from "@/features/editor/chrome";
 
-import { documentLocationLabel } from "./link-location";
+import { LinkPreviewCard } from "./LinkPreviewCard";
 import { useLinkResolution } from "./useLinkResolution";
+import { useLinkSurface } from "./useLinkSurface";
 
 const HINT_GAP_PX = 6;
 const HINT_MARGIN_PX = 8;
+const HOVER_CLOSE_DELAY_MS = 150;
 
 export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarget | null }) {
+  const surface = useLinkSurface(editor);
   const suppressed = useChromeSuppressed(editor);
-  const shown = useFadeHold(hint);
+  const [heldHint, setHeldHint] = useState<LinkHintTarget | null>(hint);
+  const pointerInCardRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const latestHintRef = useRef(hint);
+  latestHintRef.current = hint;
+
+  const cancelClose = useCallback(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleClose = useCallback(() => {
+    cancelClose();
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      if (!pointerInCardRef.current && !latestHintRef.current) {
+        setHeldHint(null);
+      }
+    }, HOVER_CLOSE_DELAY_MS);
+  }, [cancelClose]);
+
+  useEffect(() => {
+    if (suppressed) {
+      cancelClose();
+      pointerInCardRef.current = false;
+      setHeldHint(null);
+      return;
+    }
+    if (hint) {
+      cancelClose();
+      setHeldHint(hint);
+      return;
+    }
+    if (!pointerInCardRef.current) {
+      scheduleClose();
+    }
+  }, [hint, suppressed, cancelClose, scheduleClose]);
+
+  useEffect(() => cancelClose, [cancelClose]);
+
+  const activeHint = suppressed ? null : heldHint;
+  const shown = useFadeHold(activeHint);
   const [element, setElement] = useState<HTMLDivElement | null>(null);
   const rect = useAnchorRect(editor, shown?.element ?? null);
   const overlay = manuscriptOverlay(editor);
   const position = useHintPosition(element, rect, overlay);
-  const visible = Boolean(hint) && !suppressed;
+  const visible = Boolean(activeHint) && !suppressed;
   const href = shown ? linkTargetHref(shown.target) : null;
   const resolution = useLinkResolution(editor, href ? { ref: shown?.ref ?? null, href } : null);
 
+  const range = useMemo<LinkRange | null>(() => {
+    if (!shown || editor.isDestroyed) return null;
+    try {
+      const found = linkAtElement(editor.view, shown.element);
+      return found ? { from: found.from, to: found.to } : null;
+    } catch {
+      return null;
+    }
+  }, [editor, shown]);
+
+  const handleClose = useCallback(() => {
+    cancelClose();
+    pointerInCardRef.current = false;
+    setHeldHint(null);
+    surface?.showHint(null);
+  }, [cancelClose, surface]);
+
   if (!shown || !href || !rect || !overlay || typeof document === "undefined") return null;
 
-  const isExternal = shown.target.kind === "external";
-  const title =
-    resolution?.state === "document"
-      ? resolution.document.title
-      : resolution?.state === "folder"
-        ? resolution.folder.title
-        : linkTargetLabel(shown.target);
-  const location =
-    resolution?.state === "document" ? documentLocationLabel(resolution.document) : null;
-
   return createPortal(
-    <div
-      ref={setElement}
-      data-link-hint
-      data-state={visible ? "open" : "closed"}
-      className="meridian-link-hint"
+    <LinkPreviewCard
+      cardRef={setElement}
+      editor={editor}
+      target={shown.target}
+      refValue={shown.ref}
+      resolution={resolution}
+      range={range}
+      visible={visible}
       style={position ?? { left: rect.left, top: rect.bottom + HINT_GAP_PX }}
-    >
-      {location ? <span className="meridian-link-hint__eyebrow">{location}</span> : null}
-      <span
-        className={
-          isExternal
-            ? "meridian-link-hint__destination meridian-link-hint__destination--external"
-            : "meridian-link-hint__destination"
-        }
-      >
-        {title}
-      </span>
-      {resolution?.state === "missing" ? (
-        <span className="meridian-link-hint__note">{t`Doesn't exist yet`}</span>
-      ) : null}
-      {resolution?.state === "gone" ? (
-        <span className="meridian-link-hint__note">{t`No longer available`}</span>
-      ) : null}
-    </div>,
+      onPointerEnter={() => {
+        pointerInCardRef.current = true;
+        cancelClose();
+      }}
+      onPointerLeave={() => {
+        pointerInCardRef.current = false;
+        if (!latestHintRef.current) scheduleClose();
+      }}
+      onClose={handleClose}
+    />,
     overlay,
   );
 }
@@ -88,18 +136,25 @@ function useHintPosition(
       setPosition(null);
       return;
     }
-    const box = hint.getBoundingClientRect();
-    const seen: OverlayBox = overlayViewport(overlay);
-    const left = Math.max(
-      seen.left + HINT_MARGIN_PX,
-      Math.min(rect.left, seen.right - box.width - HINT_MARGIN_PX),
-    );
-    const below = rect.bottom + HINT_GAP_PX;
-    const fitsBelow = below + box.height + HINT_MARGIN_PX <= seen.bottom;
-    const top = fitsBelow ? below : rect.top - box.height - HINT_GAP_PX;
-    setPosition((previous) =>
-      previous && previous.left === left && previous.top === top ? previous : { left, top },
-    );
+    const compute = () => {
+      const box = hint.getBoundingClientRect();
+      const seen: OverlayBox = overlayViewport(overlay);
+      const left = Math.max(
+        seen.left + HINT_MARGIN_PX,
+        Math.min(rect.left, seen.right - box.width - HINT_MARGIN_PX),
+      );
+      const below = rect.bottom + HINT_GAP_PX;
+      const fitsBelow = below + box.height + HINT_MARGIN_PX <= seen.bottom;
+      const above = rect.top - box.height - HINT_GAP_PX;
+      const top = fitsBelow ? below : Math.max(seen.top + HINT_MARGIN_PX, above);
+      setPosition((previous) =>
+        previous && previous.left === left && previous.top === top ? previous : { left, top },
+      );
+    };
+    compute();
+    const observer = new ResizeObserver(compute);
+    observer.observe(hint);
+    return () => observer.disconnect();
   }, [hint, rect, overlay]);
 
   return position;

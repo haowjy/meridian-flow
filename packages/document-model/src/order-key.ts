@@ -1,3 +1,5 @@
+import type { PeerId } from "./peer.js";
+
 const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 export type Random = () => number;
@@ -16,6 +18,26 @@ export function keyBetween(lower: string | null, upper: string | null, random: R
     prefix += ALPHABET[lo];
     if (lo < hi) high = null;
   }
+}
+
+export function insertKeysBetween(
+  lower: string | null,
+  upper: string | null,
+  count: number,
+  peer: PeerId,
+  random: Random,
+): string[] {
+  if (count === 0) return [];
+  const seed = keyBetween(lower, upper, random);
+  if (count === 1) return [seed];
+
+  // Distinct 64-bit peers occupy disjoint prefixes in the gap, even when their jitter ties.
+  const prefix = seed + BigInt(peer).toString(36).padStart(13, "0");
+  const width = (count - 1).toString(36).length;
+  return Array.from(
+    { length: count },
+    (_, index) => `${prefix}${index.toString(36).padStart(width, "0")}V`,
+  );
 }
 
 export function compareOrder(keyA: string, idA: string, keyB: string, idB: string): number {

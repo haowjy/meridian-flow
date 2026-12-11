@@ -1,3 +1,4 @@
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import sharp from "sharp";
 import {
   type ObjectStorePort,
@@ -7,6 +8,8 @@ import {
 } from "../storage/index.js";
 import { sniffMime } from "./mime.js";
 import { createProcessPool, WorkerPoolError } from "./process-pool.js";
+
+export type { ImageDimensions };
 
 export const PREVIEW_MIME_TYPE = "image/webp";
 
@@ -29,17 +32,29 @@ const RESIZABLE = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export const PREVIEW_SOURCE_MAX_BYTES = 50 * 1024 * 1024;
 
-/** Whether the file needs a preview, judged from its head so a small image is not read back whole. */
-export async function needsPreviewConversion(head: Uint8Array): Promise<boolean> {
-  const mime = await sniffMime(head);
-  if (mime === null) return false;
-  if (CONVERTIBLE.has(mime)) return true;
-  if (!RESIZABLE.has(mime)) return false;
-  const { width, height } = await sharp(head)
+export async function measureImageDimensions(bytes: Uint8Array): Promise<ImageDimensions | null> {
+  const { width, height, orientation } = await sharp(bytes)
     .metadata()
-    .catch(() => ({ width: undefined, height: undefined }));
+    .catch(() => ({ width: undefined, height: undefined, orientation: undefined }));
+  if (!width || !height || width <= 0 || height <= 0) return null;
+  return orientation !== undefined && orientation >= 5
+    ? { width: height, height: width }
+    : { width, height };
+}
+
+/** Measures an image's head and decides whether it needs a preview so small images are not read back whole. */
+export async function inspectImageHead(
+  head: Uint8Array,
+): Promise<{ dimensions: ImageDimensions | null; needsPreview: boolean }> {
+  const mime = await sniffMime(head);
+  if (mime === null || !mime.startsWith("image/")) return { dimensions: null, needsPreview: false };
+  if (CONVERTIBLE.has(mime)) return { dimensions: null, needsPreview: true };
+  const dimensions = await measureImageDimensions(head);
   // A head that doesn't show the size is converted, so the whole file is read and `saveImagePreview` decides.
-  return !width || !height || Math.max(width, height) > PREVIEW_MAX_DIMENSION;
+  const needsPreview =
+    RESIZABLE.has(mime) &&
+    (!dimensions || Math.max(dimensions.width, dimensions.height) > PREVIEW_MAX_DIMENSION);
+  return { dimensions, needsPreview };
 }
 
 export type ImagePreviewFailureReason =
@@ -63,7 +78,11 @@ export type PreviewJob = {
   onlyIfLarger?: true;
 };
 export type PreviewReply =
-  | { preview: Uint8Array | null }
+  | {
+      preview: Uint8Array | null;
+      dimensions?: ImageDimensions;
+      previewDimensions?: ImageDimensions;
+    }
   | { reason: "decode_failed" | "too_large" };
 
 const pool = createProcessPool<PreviewJob, PreviewReply>({
@@ -76,7 +95,13 @@ const pool = createProcessPool<PreviewJob, PreviewReply>({
       (reply.reason === "decode_failed" && job.mime.startsWith("image/hei"))),
 });
 
-async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
+export type ImagePreviewOutput = {
+  preview: Uint8Array | null;
+  dimensions: ImageDimensions | null;
+  previewDimensions: ImageDimensions | null;
+};
+
+async function convertInWorker(job: PreviewJob): Promise<ImagePreviewOutput> {
   let reply: PreviewReply;
   try {
     reply = await pool.run(job, JOB_TIMEOUT_MS);
@@ -93,40 +118,80 @@ async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
     );
   }
   if ("reason" in reply) throw new ImagePreviewError(reply.reason);
-  return reply.preview && new Uint8Array(reply.preview);
+  return {
+    preview: reply.preview && new Uint8Array(reply.preview),
+    dimensions: reply.dimensions ?? null,
+    previewDimensions: reply.previewDimensions ?? null,
+  };
 }
 
 export async function makeImagePreview(bytes: Uint8Array): Promise<Uint8Array | null> {
   const mime = await sniffMime(bytes);
   if (!mime) return null;
   if (CONVERTIBLE.has(mime))
-    return convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION });
+    return (await convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION })).preview;
   return RESIZABLE.has(mime)
-    ? convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION, onlyIfLarger: true })
+    ? (
+        await convertInWorker({
+          mime,
+          bytes,
+          maxDimension: PREVIEW_MAX_DIMENSION,
+          onlyIfLarger: true,
+        })
+      ).preview
     : null;
 }
+
+export type SavedImagePreview = {
+  hasPreview: boolean;
+  dimensions: ImageDimensions | null;
+  previewDimensions: ImageDimensions | null;
+};
 
 export async function saveImagePreview(input: {
   objectStore: Pick<ObjectStorePort, "put" | "readHead" | "delete">;
   storageUrl: string;
   bytes: Uint8Array;
   onFailure?: (reason: ImagePreviewFailureReason) => void;
-}): Promise<boolean> {
+}): Promise<SavedImagePreview> {
+  let dimensions: ImageDimensions | null = null;
   try {
     const key = objectStoreKeyFromStorageUrl(input.storageUrl);
-    if (!key) return false;
-    const preview = await makeImagePreview(input.bytes);
-    if (!preview) return false;
+    if (!key) return { hasPreview: false, dimensions: null, previewDimensions: null };
+    const mime = await sniffMime(input.bytes);
+    if (!mime?.startsWith("image/"))
+      return { hasPreview: false, dimensions: null, previewDimensions: null };
+    if (!CONVERTIBLE.has(mime) && !RESIZABLE.has(mime)) {
+      return {
+        hasPreview: false,
+        dimensions: await measureImageDimensions(input.bytes),
+        previewDimensions: null,
+      };
+    }
+    const output = await convertInWorker({
+      mime,
+      bytes: input.bytes,
+      maxDimension: PREVIEW_MAX_DIMENSION,
+      ...(RESIZABLE.has(mime) ? { onlyIfLarger: true as const } : {}),
+    });
+    dimensions = output.dimensions;
+    if (!output.preview) {
+      return { hasPreview: false, dimensions, previewDimensions: null };
+    }
     const stored = await putDerivedObject(input.objectStore, {
       originalKey: key,
       key: previewObjectKey(key),
-      bytes: preview,
+      bytes: output.preview,
       mimeType: PREVIEW_MIME_TYPE,
     });
     if (!stored) throw new Error("The preview was not stored");
-    return true;
+    return {
+      hasPreview: true,
+      dimensions,
+      previewDimensions: output.previewDimensions,
+    };
   } catch (error) {
     input.onFailure?.(error instanceof ImagePreviewError ? error.reason : "decode_failed");
-    return false;
+    return { hasPreview: false, dimensions, previewDimensions: null };
   }
 }

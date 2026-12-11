@@ -1,6 +1,7 @@
 import type { Filetype, TrackedSchemaType } from "@meridian/contracts/protocol";
 import type { DocChange, RoomDocs } from "@meridian/document-model";
 import { readProseMirror } from "@meridian/loro-prosemirror";
+import { documentNodes } from "@meridian/prosemirror-schema";
 import { type EditorOptions, type Extensions, Node } from "@tiptap/core";
 import Placeholder from "@tiptap/extension-placeholder";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
@@ -15,7 +16,7 @@ import { AtReferenceExtension, type AtReferenceExtensionOptions } from "./extens
 import { AutoPairExtension } from "./extensions/auto-pair";
 import { BlockIdExtension } from "./extensions/block-id";
 import { CommentMark } from "./extensions/CommentMark";
-import { type FrontmatterFold, FrontmatterFoldExtension } from "./extensions/frontmatter-fold";
+import { Frontmatter, FrontmatterEntry } from "./extensions/Frontmatter";
 import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
 import { MarkdownAutoformatExtension } from "./extensions/MarkdownAutoformatExtension";
@@ -31,6 +32,7 @@ import {
   MeridianJsxLeaf,
   MeridianLink,
   MeridianParagraph,
+  MeridianReference,
   MeridianStrong,
   MeridianTable,
   MeridianTableCell,
@@ -42,7 +44,9 @@ import { PassageHighlightExtension } from "./extensions/PassageHighlightExtensio
 import { PeerCarets } from "./extensions/peer-carets";
 import { type ReferenceDropOptions, referenceDropDoor } from "./extensions/reference-drop";
 import { ReviewChangesExtension } from "./extensions/review-changes/ReviewChangesExtension";
+import { SelectionHighlightExtension } from "./extensions/selection-highlight";
 import { SlashCommandExtension, type SlashCommandExtensionOptions } from "./extensions/slash";
+import { type SourcePrefixFold, SourcePrefixFoldExtension } from "./extensions/source-prefix-fold";
 import { TabKeymapExtension } from "./extensions/TabKeymapExtension";
 import { UndoRedoKeymapExtension } from "./extensions/UndoRedoKeymapExtension";
 import { FileDropExtension, fileDropDoor } from "./file-drop";
@@ -79,7 +83,7 @@ export type CreateEditorExtensionsOptions = {
   history: DocumentHistory;
   schemaType?: TrackedSchemaType;
   filetype?: Filetype;
-  fold?: () => FrontmatterFold | null;
+  fold?: () => SourcePrefixFold | null;
   /**
    * This client's presence, held by whatever decides when it is on the wire —
    * normally the `DocumentSession`'s (`local-presence.ts`).
@@ -158,6 +162,7 @@ const DOCUMENT_STARTER_KIT_OPTIONS = {
   bulletList: false,
   code: false,
   codeBlock: false,
+  document: false,
   hardBreak: false,
   heading: false,
   horizontalRule: false,
@@ -167,10 +172,11 @@ const DOCUMENT_STARTER_KIT_OPTIONS = {
   paragraph: false,
 } as const;
 
-const CODE_STARTER_KIT_OPTIONS = {
-  ...DOCUMENT_STARTER_KIT_OPTIONS,
-  document: false,
-} as const;
+const ProseDocument = Node.create({
+  name: "doc",
+  topNode: true,
+  content: documentNodes.doc.content,
+});
 
 const CodeDocument = Node.create({
   name: "doc",
@@ -258,7 +264,7 @@ export function createEditorExtensions({
       referenceDrop,
       wikilinkPaste,
     }),
-    ...(schemaType === "code" && fold ? [FrontmatterFoldExtension.configure({ fold })] : []),
+    ...(schemaType === "code" && fold ? [SourcePrefixFoldExtension.configure({ fold })] : []),
     ...collaboration,
     UndoRedoKeymapExtension.configure({ history }),
     KeptExtension,
@@ -287,7 +293,7 @@ export function createStandaloneEditorExtensions({
   if (schemaType === "code") {
     const codeLowlight = lowlightAs(filetype);
     return [
-      StarterKit.configure(CODE_STARTER_KIT_OPTIONS),
+      StarterKit.configure(DOCUMENT_STARTER_KIT_OPTIONS),
       CodeDocument,
       BlockIdExtension,
       MeridianCodeBlockLowlight.configure({
@@ -301,10 +307,14 @@ export function createStandaloneEditorExtensions({
   }
   return [
     StarterKit.configure(DOCUMENT_STARTER_KIT_OPTIONS),
+    ProseDocument,
+    Frontmatter.configure({ projectId: assetRenderContext?.projectId }),
+    FrontmatterEntry,
     MeridianStrong,
     MeridianEm,
     MeridianCode,
     MeridianLink,
+    MeridianReference,
     BlockIdExtension,
     NestingExtension,
     CommentMark,
@@ -347,6 +357,7 @@ export function createStandaloneEditorExtensions({
     MarkdownAutoformatExtension,
     AutoPairExtension,
     PassageHighlightExtension,
+    SelectionHighlightExtension,
     ReviewChangesExtension,
     // The one door a picture comes in through — picker, drop, pasted file,
     // pasted address — and the owner of the clipboard's asset translation,

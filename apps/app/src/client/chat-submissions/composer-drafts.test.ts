@@ -15,7 +15,7 @@ it("keeps a hand-back pending when its returned document cannot survive reload",
   };
   const draft = new ComposerSessionDraft("account-hand-back", { kind: "chat", id: "t" });
   const original = serializeComposerDraft(plainComposerDoc("Typed since"));
-  draft.updateDraft({ text: original.text, snapshot: original.draft });
+  draft.updateDraft({ hasContent: true, snapshot: original.draft });
   draft.flush();
   expect(draft.recordHandBack(command)).toBe(true);
 

@@ -9,6 +9,7 @@
 import type { DocumentId, DraftId } from "@meridian/contracts";
 import type { ContextSiblingPosition, Filetype } from "@meridian/contracts/protocol";
 import { childAtSegment, loroRoomName, readSegment } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { documents } from "@meridian/database/schema";
 import {
@@ -156,6 +157,8 @@ export type NewNode =
       filename: string;
       blob: BlobRef;
       hasPreview?: boolean;
+      imageDimensions?: ImageDimensions | null;
+      previewDimensions?: ImageDimensions | null;
       metadata?: DocumentCreationMetadata;
     };
 
@@ -174,6 +177,8 @@ export interface SourceTree {
       position?: ContextSiblingPosition;
       metadata?: DocumentCreationMetadata;
       hasPreview?: boolean;
+      imageDimensions?: ImageDimensions | null;
+      previewDimensions?: ImageDimensions | null;
     },
   ): Promise<Result<CreatedNode, AdapterFault>>;
   find(
@@ -235,17 +240,37 @@ export function createSourceTree(deps: {
     }
   }
 
+  const filePatch = (input: {
+    metadata?: DocumentCreationMetadata;
+    hasPreview?: boolean;
+    imageDimensions?: ImageDimensions | null;
+    previewDimensions?: ImageDimensions | null;
+  }) => ({
+    ...(input.metadata ? { metadata: input.metadata } : {}),
+    ...(input.hasPreview ? { hasPreview: true } : {}),
+    ...(input.imageDimensions
+      ? { imageWidth: input.imageDimensions.width, imageHeight: input.imageDimensions.height }
+      : {}),
+    ...(input.previewDimensions
+      ? {
+          previewWidth: input.previewDimensions.width,
+          previewHeight: input.previewDimensions.height,
+        }
+      : {}),
+  });
+
   const annotateTree = async (nodes: readonly NewNode[]): Promise<void> => {
     for (const node of nodes) {
       if (node.kind === "folder") await annotateTree(node.children);
-      else if (node.metadata || (node.kind === "file" && node.hasPreview))
-        await currentDrizzleDb(deps.db)
-          .update(documents)
-          .set({
-            ...(node.metadata ? { metadata: node.metadata } : {}),
-            ...(node.kind === "file" && node.hasPreview ? { hasPreview: true } : {}),
-          })
-          .where(eq(documents.id, node.id as DocumentId));
+      else {
+        const patch =
+          node.kind === "file" ? filePatch(node) : node.metadata ? { metadata: node.metadata } : {};
+        if (Object.keys(patch).length > 0)
+          await currentDrizzleDb(deps.db)
+            .update(documents)
+            .set(patch)
+            .where(eq(documents.id, node.id as DocumentId));
+      }
     }
   };
 
@@ -280,14 +305,14 @@ export function createSourceTree(deps: {
           path: pathOf(shown, created.node),
         });
       });
-      if (result.ok && (input.metadata || input.hasPreview))
-        await currentDrizzleDb(deps.db)
-          .update(documents)
-          .set({
-            ...(input.metadata ? { metadata: input.metadata } : {}),
-            ...(input.hasPreview ? { hasPreview: true } : {}),
-          })
-          .where(eq(documents.id, result.value.id as DocumentId));
+      if (result.ok) {
+        const patch = filePatch(input);
+        if (Object.keys(patch).length > 0)
+          await currentDrizzleDb(deps.db)
+            .update(documents)
+            .set(patch)
+            .where(eq(documents.id, result.value.id as DocumentId));
+      }
       return result;
     },
 

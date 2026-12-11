@@ -16,7 +16,6 @@ it("follows a reviewed identity through a rename or cross-source move", () => {
     sourceId: "source",
     parentId: "folder",
     name: "Withern",
-    aliases: [],
     provisionalName: false,
     extension: "",
     editable: true,

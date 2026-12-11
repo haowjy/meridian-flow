@@ -140,7 +140,7 @@ function lowerTextblock(walk: Walk, before: Block, after: Block, path: readonly 
   const text = lowerText(
     before,
     after,
-    walk.markup.serializableMarks,
+    walk,
     walk.windows?.get(path.join("/")),
     walk.editors?.(path),
   );
@@ -174,10 +174,14 @@ function unitStrings(before: Block, after: Block) {
     }
     return found;
   };
+  const atomKey = (child: Block) =>
+    child.type.name === "reference"
+      ? `reference\0${String(child.attrs.ref ?? child.attrs.href ?? "")}`
+      : child.type.name;
   const units = (block: Block) => {
     let value = "";
     block.forEach((child) => {
-      value += child.isText ? child.text : code(child.type.name);
+      value += child.isText ? child.text : code(atomKey(child));
     });
     return value;
   };
@@ -190,7 +194,7 @@ function unitStrings(before: Block, after: Block) {
 function lowerText(
   before: Block,
   after: Block,
-  serializableMarks: ReadonlySet<string>,
+  walk: Walk,
   placed: [TextWindow[], TextWindow[]] | undefined,
   editorOf: EditorOf | undefined,
 ): LoweredText {
@@ -226,7 +230,7 @@ function lowerText(
 
   hunks = hunks.filter((hunk) => hunk.from < hunk.to || hunk.at < hunk.end);
   slideAtomInserts(hunks, a, b, isAtom);
-  return textOps(before, after, hunks, changes, a, b, serializableMarks);
+  return textOps(before, after, hunks, changes, a, b, isAtom, walk);
 }
 
 function textOps(
@@ -236,11 +240,21 @@ function textOps(
   changes: readonly Hunk[],
   a: string,
   b: string,
-  serializableMarks: ReadonlySet<string>,
+  isAtom: (units: string, at: number) => boolean,
+  { markup: { serializableMarks } }: Walk,
 ): LoweredText {
   const marksA = unitMarks(before);
-  const marksB = unitMarks(after);
-  const carried = carriedMarks(a, b, marksA, changes, serializableMarks);
+  const carried = carriedMarks(
+    a,
+    b,
+    marksA,
+    changes,
+    (mark) => !serializableMarks.has(mark.type.name),
+  );
+  const marksB = unitMarks(after).map((written, unit) => {
+    if (written === null) return null;
+    return carried[unit].reduce((set, mark) => mark.addToSet(set), written);
+  });
   const names = new Set<string>();
   for (const marks of [...marksA, ...marksB])
     for (const mark of marks ?? [])
@@ -258,8 +272,7 @@ function textOps(
   const last = { from: marksA.length, to: marksA.length, at: 0, end: 0 };
   for (const hunk of [...hunks, last]) {
     for (let unit = base; unit < hunk.from; unit += 1)
-      if (marksA[unit] === null)
-        kept.push({ unit, modelUnit: model + unit - base, ordinal: ordinal++ });
+      if (isAtom(a, unit)) kept.push({ unit, modelUnit: model + unit - base, ordinal: ordinal++ });
     for (const name of names) {
       let open: FormatRange | undefined;
       let want: string | null = null;
@@ -289,26 +302,27 @@ function textOps(
       }
     }
     if (hunk === last) break;
-    splices.push({ from: hunk.from, to: hunk.to, content: newText(after, hunk, carried) });
-    for (let unit = hunk.from; unit < hunk.to; unit += 1) if (marksA[unit] === null) ordinal += 1;
+    splices.push({ from: hunk.from, to: hunk.to, content: newText(after, hunk, marksB) });
+    for (let unit = hunk.from; unit < hunk.to; unit += 1) if (isAtom(a, unit)) ordinal += 1;
     base = hunk.to;
     model = hunk.end;
   }
   return { splices, formats, kept };
 }
 
-function newText(after: Block, { at, end }: Hunk, carried: ReadonlyArray<readonly Mark[]>) {
+function newText(after: Block, { at, end }: Hunk, desired: Marks) {
   const nodes: Block[] = [];
   let unit = at;
   after.content.cut(at, end).forEach((node) => {
     const size = node.isText ? (node.text?.length ?? 0) : 1;
-    if (!node.isText) nodes.push(node);
-    else
+    if (!node.isText) {
+      const marks = desired[unit];
+      nodes.push(marks ? node.mark(marks) : node);
+    } else
       for (let from = 0, to = 1; to <= size; to += 1) {
-        const marks = carried[unit + from];
-        if (to < size && Mark.sameSet(carried[unit + to], marks)) continue;
-        const own = marks.reduce((set, mark) => mark.addToSet(set), node.marks);
-        nodes.push(node.cut(from, to).mark(own));
+        const marks = desired[unit + from] ?? Mark.none;
+        if (to < size && Mark.sameSet(desired[unit + to] ?? Mark.none, marks)) continue;
+        nodes.push(node.cut(from, to).mark(marks));
         from = to;
       }
     unit += size;
@@ -395,11 +409,19 @@ function carriedMarks(
   b: string,
   marks: Marks,
   changes: readonly Hunk[],
-  serializableMarks: ReadonlySet<string>,
+  carry: (mark: Mark) => boolean,
 ): Array<readonly Mark[]> {
   const none: readonly Mark[] = [];
-  const hidden = (unit: number) =>
-    marks[unit]?.filter((mark) => !serializableMarks.has(mark.type.name)) ?? none;
+  const byRun = new Map<readonly Mark[], readonly Mark[]>();
+  const carried = (unit: number) => {
+    const run = marks[unit];
+    if (!run?.length) return none;
+    const cached = byRun.get(run);
+    if (cached) return cached;
+    const selected = run.filter(carry);
+    byRun.set(run, selected);
+    return selected;
+  };
   const out: Array<readonly Mark[]> = new Array(b.length);
   const both = (x: readonly Mark[], y: readonly Mark[]) => x.filter((mark) => mark.isInSet(y));
   let base = 0;
@@ -408,7 +430,7 @@ function carriedMarks(
     ...changes,
     { from: a.length, to: a.length, at: b.length, end: b.length },
   ]) {
-    while (model < change.at) out[model++] = hidden(base++);
+    while (model < change.at) out[model++] = carried(base++);
     const olds = wordsIn(a, change.from, change.to);
     const news = wordsIn(b, change.at, change.end);
     const sources: number[][] = news.map(() => []);
@@ -423,7 +445,7 @@ function carriedMarks(
       let set = none;
       for (const i of sources[j])
         for (let unit = olds[i].from; unit < olds[i].to; unit += 1)
-          for (const mark of hidden(unit)) set = mark.addToSet(set);
+          for (const mark of carried(unit)) set = mark.addToSet(set);
       for (let unit = word.from; unit < word.to; unit += 1) out[unit] = set;
     }
     for (let j = 0; j <= news.length; j += 1) {
@@ -431,14 +453,14 @@ function carriedMarks(
       const gapTo = j < news.length ? news[j].from : change.end;
       if (gapFrom === gapTo) continue;
       const left = gapFrom > 0 ? out[gapFrom - 1] : none;
-      const right = j < news.length ? out[gapTo] : change.to < a.length ? hidden(change.to) : none;
+      const right = j < news.length ? out[gapTo] : change.to < a.length ? carried(change.to) : none;
       let set = both(left, right);
       const l = j > 0 ? sources[j - 1].at(-1) : -1;
       const r = j < news.length ? sources[j][0] : olds.length;
       if (l === undefined || r === undefined || l < r) {
         const oldFrom = l === undefined || l < 0 ? change.from : olds[l].to;
         const oldTo = r === undefined || r >= olds.length ? change.to : olds[r].from;
-        for (let unit = oldFrom; unit < oldTo; unit += 1) set = both(set, hidden(unit));
+        for (let unit = oldFrom; unit < oldTo; unit += 1) set = both(set, carried(unit));
       }
       for (let unit = gapFrom; unit < gapTo; unit += 1) out[unit] = set;
     }
@@ -531,12 +553,16 @@ function retainShared(
 
 type Marks = Array<readonly Mark[] | null>;
 
+function isMarkableAtom(node: Block): boolean {
+  return node.type.name === "reference";
+}
+
 function unitMarks(block: Block): Marks {
   const marks: Marks = [];
   block.forEach((child) => {
     if (child.isText)
       for (let n = 0; n < (child.text?.length ?? 0); n += 1) marks.push(child.marks);
-    else marks.push(null);
+    else marks.push(isMarkableAtom(child) ? child.marks : null);
   });
   return marks;
 }
@@ -596,7 +622,11 @@ function unitWindow(textblock: TextblockText, window: TextWindow): TextWindow {
   let unit = 0;
   textblock.node.forEach((child) => {
     if (child.isText) for (let n = 0; n < (child.text?.length ?? 0); n += 1) unitOf.push(unit++);
-    else unit += 1;
+    else {
+      const leafLength = child.textContent.length;
+      for (let n = 0; n < leafLength; n += 1) unitOf.push(unit);
+      unit += 1;
+    }
   });
   const from = window.from - textblock.start;
   const to = window.to - textblock.start;

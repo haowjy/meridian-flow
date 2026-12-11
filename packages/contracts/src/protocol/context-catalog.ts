@@ -40,11 +40,9 @@ type CatalogFileEntryBase = {
   sourceId: TreeListId;
   parentId: TreeListId | FolderId;
   name: string;
-  aliases: readonly string[];
   path: readonly string[];
   uri: string;
   provisionalName: boolean;
-  hasProperties?: boolean;
   rank?: string | null;
   joinedFrom?: readonly DocumentId[];
   upload?: { attachedAt: string; used: boolean; intakeId: string; locationRevision: string };
@@ -96,11 +94,14 @@ export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
 
 export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: ProjectId };
 
+export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?: DraftId };
+
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
   | ChatUploadsHint
   | AgentFilesHint
-  | McpConnectionsHint;
+  | McpConnectionsHint
+  | CommentsHint;
 
 export type ChatUploadsHint = { type: "chat-uploads-hint"; projectId: string };

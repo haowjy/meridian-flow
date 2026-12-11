@@ -1,13 +1,17 @@
-import type {
-  ImportDetail,
-  ImportFilesResult,
-  ImportPickedInput,
-  ImportSkipsInput,
-  ImportSummary,
+import {
+  IMPORT_ADMISSION,
+  type ImportDetail,
+  type ImportFilesResult,
+  type ImportFilesStartInput,
+  type ImportFilesStartResult,
+  type ImportFilesStartSlot,
+  type ImportPickedInput,
+  type ImportSkipsInput,
+  type ImportSummary,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
-import type { ImagePreviewFailureReason } from "../../file-intake/index.js";
+import { type ImagePreviewFailureReason, normalizeMime } from "../../file-intake/index.js";
 import type { ObjectStorePort } from "../../storage/index.js";
 import type { ImportEntry, ImportRecord, ImportRepository } from "../ports/import-repository.js";
 import type { ImportDestination } from "../ports/import-tree-writer.js";
@@ -17,6 +21,7 @@ import { pickedPatches } from "./picked.js";
 import { type ImportPart, prepareReceipts, receiptPatches } from "./receipt.js";
 import { type ImportAdmission, inReceiveScope } from "./receive-admission.js";
 import { selectionRows } from "./selection.js";
+import { stagingKey } from "./staging-key.js";
 export function createImportUploadService(deps: {
   repository: ImportRepository;
   objects: ObjectStorePort;
@@ -114,6 +119,52 @@ export function createImportUploadService(deps: {
         { projectId, label: "import.create", userId },
       );
       return after(selection.importId, projectId);
+    },
+    async startFiles(
+      id: string,
+      projectId: string,
+      input: ImportFilesStartInput,
+    ): Promise<ImportFilesStartResult> {
+      if (input.entries.length > IMPORT_ADMISSION.partsPerRequest)
+        throw new ImportError(413, "too_many_parts", { limit: IMPORT_ADMISSION.partsPerRequest });
+      if (new Set(input.entries.map((entry) => entry.entryId)).size !== input.entries.length)
+        throw new ImportError(400, "duplicate_import_entry_id");
+      const record = await requireRecord(id, projectId);
+      const entries = new Map(
+        (
+          await repo.fileEntries(
+            id,
+            input.entries.map((entry) => entry.entryId),
+          )
+        ).map((entry) => [entry.entryId, entry]),
+      );
+      for (const item of input.entries)
+        if (!entries.has(item.entryId)) throw new ImportError(404, "entry_not_found");
+      const slots = await Promise.all(
+        input.entries.map(async (item): Promise<ImportFilesStartSlot> => {
+          const entry = entries.get(item.entryId);
+          if (!entry) throw new ImportError(404, "entry_not_found");
+          if (entry.receipt || entry.state !== "awaiting")
+            return {
+              entryId: item.entryId,
+              state: "unchanged",
+              entryState: entry.state,
+              reason: entry.reason,
+            };
+          if (record.state !== "uploading") throw new ImportError(409, "import_not_uploading");
+          if (item.sizeBytes > IMPORT_ADMISSION.fileBytes)
+            return { entryId: item.entryId, state: "oversize" };
+          const key = stagingKey(id, item.entryId);
+          const mimeType = normalizeMime(item.mimeType);
+          const signed = await deps.objects.signPut(key, {
+            sizeBytes: item.sizeBytes,
+            mimeType,
+          });
+          if (!signed.ok) throw new ImportError(502, "storage_failed");
+          return { entryId: item.entryId, state: "put", objectKey: key, put: signed.value };
+        }),
+      );
+      return { entries: slots };
     },
     async receive(
       id: string,

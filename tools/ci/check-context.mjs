@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { posix as path, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -49,6 +50,35 @@ const markdown = (text) => prose(text).replace(/<!--[\s\S]*?-->/g, blank);
 function linkMatches(text) {
   const body = text.replace(codeSpan, blank);
   return [...body.matchAll(definition), ...body.replace(definition, blank).matchAll(link)];
+}
+
+const docsRepoUrl =
+  /^https?:\/\/github\.com\/haowjy\/meridian-flow-docs\/(?:blob|tree)\/([^/]+)\/(.+)$/;
+
+function docsTarget(href) {
+  const match = docsRepoUrl.exec(href);
+  if (!match) return;
+  const [, ref, rest] = match;
+  const [name, fragment] = rest.split("#", 2);
+  const file = path
+    .normalize(decodeURIComponent(name.split("?")[0]).replace(/^\/+/, ""))
+    .replace(/\/+$/, "");
+  return { ref, file, fragment: fragment && decodeURIComponent(fragment) };
+}
+
+const isEphemeralDocs = (file) =>
+  file === "work" || file.startsWith("work/") || file === "archive" || file.startsWith("archive/");
+
+const isKbDocs = (file) => file === "kb" || file.startsWith("kb/");
+
+function localDocsDir() {
+  const dir =
+    process.env.MERIDIAN_DOCS_DIR !== undefined
+      ? process.env.MERIDIAN_DOCS_DIR
+      : resolve(homedir(), ".meridian/git/haowjy-meridian-flow-docs");
+  if (!dir) return;
+  const full = resolve(dir);
+  return existsSync(full) && statSync(full).isDirectory() ? full : undefined;
 }
 
 function localTarget(file, href) {
@@ -121,7 +151,12 @@ function* references(file, text, guide) {
     const value = match[1] ?? match[2];
     try {
       const target = localTarget(file, value);
-      if (target) yield { index: match.index, value, kind: "link", target };
+      if (target) {
+        yield { index: match.index, value, kind: "link", target };
+        continue;
+      }
+      const docs = docsTarget(value);
+      if (docs) yield { index: match.index, value, kind: "docs", target: docs };
     } catch (error) {
       if (!(error instanceof URIError)) throw error;
       yield { index: match.index, value, kind: "invalid link" };
@@ -169,7 +204,9 @@ function run(staged) {
     (file) => file.endsWith(".md") && !isFixture(file) && (!staged || isGuide(file)),
   );
   const contents = staged ? objects(pages.map((file) => `:${file}`)) : pages.map(read);
+  const docsDir = staged ? undefined : localDocsDir();
   const anchors = new Map();
+  const docsAnchors = new Map();
   const symbols = new Map();
 
   for (let page = 0; page < pages.length; page++) {
@@ -205,6 +242,21 @@ function run(staged) {
           const name = value.replace(/\(\)$/, "");
           if (!symbols.has(name)) symbols.set(name, []);
           symbols.get(name).push({ report, index, value });
+        }
+      } else if (kind === "docs") {
+        if (staged) continue;
+        if (isEphemeralDocs(target.file)) {
+          report(index, `docs link to work/archive: ${value}`);
+        } else if (docsDir && target.ref === "main" && isKbDocs(target.file)) {
+          const full = resolve(docsDir, target.file);
+          if (!existsSync(full)) {
+            report(index, `broken docs link: ${value}`);
+          } else if (target.fragment && target.file.endsWith(".md") && statSync(full).isFile()) {
+            if (!docsAnchors.has(target.file))
+              docsAnchors.set(target.file, anchorIds(markdown(readFileSync(full, "utf8"))));
+            if (!docsAnchors.get(target.file).has(target.fragment))
+              report(index, `missing docs heading: ${value}`);
+          }
         }
       } else if (staged) {
         if (target && changed.has(target.file) && isSource(target.file)) covered.add(target.file);

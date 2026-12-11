@@ -78,7 +78,13 @@ async function fixture(
   const effective = scopeEffectiveReader(
     createEffectiveDocumentReader({
       view: numberedView,
-      blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
+      blockText: {
+        grepTexts: async () => new Map(),
+        wordCounts: async () => new Map(),
+        properties: async () => new Map(),
+        listProperties: async () => [],
+        commentSummaries: async () => ({ fresh: [], staleIds: [] }),
+      },
       documents: f.runtime.markdownDocuments,
       codec: f.runtime.codec,
       links,

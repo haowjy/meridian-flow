@@ -7,6 +7,7 @@ import {
   ListTodo,
   type LucideIcon,
   Minus,
+  SlidersHorizontal,
   Table,
   TextQuote,
   Workflow,
@@ -27,4 +28,5 @@ export const SLASH_MENU_ICONS: Record<SlashCommandId, LucideIcon> = {
   diagram: Workflow,
   code: Code,
   image: Image,
+  property: SlidersHorizontal,
 };

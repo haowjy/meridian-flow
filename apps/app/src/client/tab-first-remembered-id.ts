@@ -1,12 +1,6 @@
 import { browserRecord } from "./storage/browser-record";
 
-type RememberedKind =
-  | "chat"
-  | "work"
-  | "document"
-  | "tree-version"
-  | "work-draft"
-  | "sidebar-section";
+type RememberedKind = "chat" | "work" | "tree-version" | "work-draft" | "sidebar-section";
 
 export function rememberedIdKey(
   kind: RememberedKind,

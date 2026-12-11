@@ -12,8 +12,10 @@ the formatting toolbar's place rather than stacking another bar above the
 manuscript; formatting shortcuts still work. Page notices float without
 moving prose.
 
-Rename and move homed files in lists, not from the identity chip. Naming
-an Unfiled document isn't homing it. Placement uses a destination folder
+Rename and move homed files in lists, not from the identity chip: a path browses,
+while list rows avoid duplicate controls and give a failed rename a place to
+retry ([The File Tree](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/file-tree.md#the-path-navigates-lists-rename-and-move)).
+Naming an Unfiled document isn't homing it. Placement uses a destination folder
 identity and the writer's final name, even if the replay produces a twin;
 a same-name explicit save can clear provisional presentation. A cross-list
 move isn't one placement, because a list is the unit of history.

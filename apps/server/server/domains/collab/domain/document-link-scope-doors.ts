@@ -13,6 +13,7 @@ export function scopeMarkdownEngine(
   return {
     readRoom: engine.readRoom,
     readRooms: engine.readRooms,
+    editMarkdownRoom: engine.editMarkdownRoom,
     readSourceText: engine.readSourceText,
     serializeVersionedDocument: (documentId, doc, view) =>
       scopes.within(by(documentId), () => engine.serializeVersionedDocument(documentId, doc, view)),
@@ -94,6 +95,9 @@ export function scopeEffectiveReader(
       scopes.within(by(command), () => access.readEffectiveRevision(command)),
     readStoredGrepTexts: access.readStoredGrepTexts,
     readStoredWordCounts: access.readStoredWordCounts,
+    readStoredProperties: access.readStoredProperties,
+    readListProperties: access.readListProperties,
+    readCommentSummaries: access.readCommentSummaries,
     readDraftMarkdown: (command) =>
       scopes.within(by(command), () => access.readDraftMarkdown(command)),
     readEffectiveMarkdown: (command) =>

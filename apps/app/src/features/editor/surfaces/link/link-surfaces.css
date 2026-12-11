@@ -1,53 +1,62 @@
 .meridian-link-hint {
   position: absolute;
-  z-index: 30;
+  z-index: 40;
   display: flex;
   flex-direction: column;
-  gap: 0.0625rem;
-  padding: 0.375rem 0.625rem;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
   background: var(--color-card);
   box-shadow: var(--shadow-float);
   color: var(--color-muted-foreground);
   font-size: var(--text-xs);
   line-height: 1.4;
   max-width: calc(100% - 1rem);
-  pointer-events: none;
+  pointer-events: auto;
   transition: opacity var(--default-transition-duration) ease-out;
 }
 
-.meridian-link-hint__eyebrow {
-  overflow: hidden;
-  color: var(--color-muted-foreground);
-  font-size: 0.6875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.meridian-link-hint--rich {
+  width: 19rem;
 }
 
-.meridian-link-hint__destination {
-  overflow: hidden;
-  color: var(--color-foreground);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.meridian-link-hint__destination--external {
-  color: var(--color-muted-foreground);
-  font-family: var(--font-mono);
-  font-weight: 400;
-}
-
-.meridian-link-hint__note {
-  color: var(--color-muted-foreground);
-  white-space: nowrap;
+.meridian-link-hint--compact {
+  min-width: 13rem;
+  max-width: min(22rem, calc(100% - 1rem));
 }
 
 .meridian-link-hint[data-state="closed"] {
   opacity: 0;
+  pointer-events: none;
 }
 
 .meridian-link-hint[data-state="open"] {
   opacity: 1;
+}
+
+.meridian-link-preview__frame {
+  position: relative;
+  overflow: hidden;
+  max-height: 7.25rem;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-paper);
+  padding: 0.5rem 0.625rem;
+}
+
+.meridian-link-preview__frame::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1.5rem;
+  background: linear-gradient(to bottom, transparent, var(--color-paper));
+  pointer-events: none;
+}
+
+.meridian-link-preview__doc {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }

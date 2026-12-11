@@ -1,4 +1,5 @@
 import type { ObserveCut } from "@meridian/agent-edit/integration";
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import {
   type DocumentMatch,
   type GrepBlock,
@@ -58,11 +59,12 @@ export async function scanDocuments<Shown, Fault>(input: {
   let totalFiles = 0;
   let exact = true;
   let stopped = false;
+  const documents = input.documents.filter((document) => !isReservedCommentPath(document.path));
   const sliceSize = Math.max(STORED_SLICE, Math.min(input.headLimit, 200));
   try {
-    for (let start = 0; start < input.documents.length; start += sliceSize) {
+    for (let start = 0; start < documents.length; start += sliceSize) {
       if (input.signal.aborted) throw new GrepStopped();
-      const slice = input.documents.slice(start, start + sliceSize);
+      const slice = documents.slice(start, start + sliceSize);
       const stored = await input.stored(slice.map(({ id }) => id));
       const sliceItems: Array<
         | { kind: "ready"; hit: ScanHit<Shown> }

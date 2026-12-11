@@ -5,7 +5,7 @@ import { isMap, isScalar, parseDocument } from "yaml";
 import { useAccountId } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { endUndoStep } from "@/core/editor/editor-history";
-import { FIELD_WRITE_META } from "@/core/editor/extensions/frontmatter-fold";
+import { FIELD_WRITE_META } from "@/core/editor/extensions/source-prefix-fold";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentToolbarPortal } from "@/features/editor/document-state-slot";
 import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";

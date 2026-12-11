@@ -15,8 +15,9 @@ Classifies, follows, renders and assigns standard Markdown links
 - `classifyLinkTarget` is the one answer for rooted address, relative href and external
   URL. A new spelling goes there and nowhere else. It is also the security fence: an
   href outside both families is `null`, meaning no hint, follow, Open verb or rendered
-  destination. `MeridianLink` asks on parse, command and render, because the Markdown
-  parser is a third door into the document.
+  destination. Internal links are the `reference` inline atom node (`MeridianReference`);
+  external links stay the `link` mark (`MeridianLink`). Both ask the classifier on parse
+  and render, because the Markdown parser is a third door into the document.
 - Don't navigate from a browser event or let TipTap's link extension do so. The
   editor click seam prevents native navigation and places the caret when follow isn't
   chosen.

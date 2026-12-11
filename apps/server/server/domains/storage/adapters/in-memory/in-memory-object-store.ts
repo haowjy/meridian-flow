@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { isSafeKeyPrefix } from "../../object-key.js";
 import { createObjectStorageUrl } from "../../object-storage-url.js";
 import type {
+  ObjectStoreCopyOptions,
   ObjectStoreCopyOutput,
   ObjectStoreGetOptions,
   ObjectStoreHead,
@@ -58,13 +59,18 @@ export class InMemoryObjectStoreAdapter implements ObjectStorePort {
     });
   }
 
-  async copy(fromKey: string, toKey: string): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
+  async copy(
+    fromKey: string,
+    toKey: string,
+    options?: ObjectStoreCopyOptions,
+  ): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
     const stored = this.objects.get(fromKey);
     if (!stored) return notFound();
-    this.objects.set(toKey, stored);
+    const mimeType = options?.mimeType ?? stored.mimeType;
+    this.objects.set(toKey, { ...stored, mimeType });
     return ok({
       storageUrl: createObjectStorageUrl(toKey),
-      mimeType: stored.mimeType,
+      mimeType,
       sizeBytes: stored.bytes.byteLength,
     });
   }

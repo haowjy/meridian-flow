@@ -284,11 +284,12 @@ function storePlaceholders(tr: Transaction, newBlockId: () => BlockId): void {
     const after = tr.mapping.slice(i);
     const from = Math.max(0, after.map(range.from, -1) - 1);
     const to = Math.min(tr.doc.content.size, after.map(range.to, 1) + 1);
-    tr.doc.nodesBetween(from, to, (node, pos, parent) => {
+    tr.doc.nodesBetween(from, to, (node, pos, parent, index) => {
       const id = node.attrs.id;
       if (typeof id === "string" && emptyParagraphOf(id) !== undefined && parent) {
         const under = parent === tr.doc ? null : (parent.attrs.id as BlockId);
-        if (parent.childCount !== 1 || !isDerivedEmpty(blockOf(node), under)) stale.set(pos, id);
+        if (!isDerivedEmpty(blockOf(node), under) || parent.canReplace(index, index + 1))
+          stale.set(pos, id);
       }
       return !node.isTextblock;
     });

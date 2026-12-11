@@ -10,14 +10,9 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 ## Live document binding
 
-One host's hold on an open document (`LiveDocumentBindingState` in
-[`use-live-document-binding.ts`](../use-live-document-binding.ts)). A host is a pane that shows a document. It asks the opener
-(`ProjectDocumentLiveOpener`) to admit the document's room, then binds the admission: the
-room's session plus a `release()`. The room is the document's Live room, or on a draft page the
-draft's fork room (`draftId`), whose session the registry builds over the Live one. A draft-only
-page opens that fork over empty Live. Admission checks the requested draft's replay if Live
-doesn't hold the document; it doesn't wait for the review list. Apply keeps the binding
-`opened` in Draft. A switch to Live or a return from Live to a draft opens the new room.
+One host's hold on an open document's room (`LiveDocumentBindingState`).
+Admission checks the requested draft's replay if Live doesn't hold the document,
+without waiting for the review list.
 
 ```mermaid
 stateDiagram-v2

@@ -241,7 +241,6 @@ async function loadPlacedRows(tx: Database, view: TreeView, ids: readonly string
             id: documentsTable.id,
             storageUrl: documentsTable.storageUrl,
             mimeType: documentsTable.mimeType,
-            metadata: documentsTable.metadata,
           })
           .from(documentsTable)
           .where(inArray(documentsTable.id, documentIds as never))
@@ -293,7 +292,6 @@ async function loadPlacedRows(tx: Database, view: TreeView, ids: readonly string
         fileType: row.fileType,
         storageUrl: content.storageUrl,
         mimeType: content.mimeType,
-        metadata: content.metadata,
         rank: row.rank,
         locationVersion: BigInt(row.locationVersion),
         deleted: row.deleted,
@@ -354,7 +352,6 @@ async function readPlacedNodes(
               fileType: row.filetype,
               storageUrl: row.storageUrl,
               mimeType: row.mimeType,
-              metadata: row.metadata,
               rank: null,
             },
             scheme: "uploads",

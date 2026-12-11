@@ -1,10 +1,10 @@
-import type { Range } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import type {
   ReferenceBrowserOpenContext,
   ReferenceCatalogPort,
   ReferenceMenuRow,
   ReferenceTerminalRow,
+  StableReferenceAuthority,
   SuggestionMenu,
 } from "@/core/completion";
 import { createReferenceBrowserController } from "@/core/completion";
@@ -14,6 +14,7 @@ import { allowsAtTrigger } from "./at-trigger";
 import {
   documentReferenceNode,
   folderReferenceNode,
+  insertDocumentLink,
   insertLinkAhead,
 } from "./document-link-insertion";
 
@@ -23,6 +24,11 @@ export type ReferenceBrowserCatalog = {
     kind: "file" | "folder";
     id: string;
   }) => ReferenceTerminalRow | null;
+  isReferenceMissing?: (reference: {
+    kind: "file";
+    id: string;
+    authority: StableReferenceAuthority;
+  }) => boolean;
   openContext: () => ReferenceBrowserOpenContext | null;
   label: string;
   linkAhead?: (name: string) => { uri: string } | null;
@@ -43,16 +49,14 @@ export function editorReferenceNode(schema: Schema, row: ReferenceTerminalRow): 
         title: null,
       }) ?? null
     );
-  return documentReferenceNode(schema, reference);
+  return documentReferenceNode(schema, { ...reference, label: row.alias ?? reference.label });
 }
 export type AtReferenceMenu = SuggestionMenu<
   ReferenceMenuRow,
   import("@/core/completion").ReferenceBrowserMeta
 >;
 
-function insertReference(editor: import("@tiptap/core").Editor, range: Range, node: PMNode) {
-  return editor.chain().focus().insertContentAt(range, node).unsetMark("link").run();
-}
+const NO_ALIASES: ReadonlyMap<string, readonly string[]> = new Map();
 
 const lane = createSuggestionLane<
   AtReferenceCatalog,
@@ -75,6 +79,9 @@ const lane = createSuggestionLane<
         subscribe: (listener) => catalog()?.port.subscribe(listener) ?? (() => {}),
         status: (scope) => catalog()?.port.status(scope) ?? "loading",
         read: (scope) => catalog()?.port.read(scope) ?? null,
+        aliases: () => catalog()?.port.aliases() ?? NO_ALIASES,
+        refreshAliases: () => catalog()?.port.refreshAliases(),
+        recent: () => catalog()?.port.recent() ?? [],
       },
       openContext: () => catalog()?.openContext() ?? null,
       label: () => catalog()?.label ?? "References",
@@ -84,13 +91,17 @@ const lane = createSuggestionLane<
         insertLinkAhead(editor, triggerRange, { label: row.label, uri: row.uri });
       },
       onCompleteSegment: ({ prefix, triggerRange }) => {
-        editor.chain().focus().insertContentAt(triggerRange, prefix).run();
+        editor
+          .chain()
+          .focus()
+          .insertContentAt(triggerRange, { type: "text", text: `@${prefix}` })
+          .run();
       },
       onSelect: ({ row, triggerRange }) => {
         endUndoStep(editor.state);
         const current = catalog();
         const node = current?.referenceNode(editor.schema, row);
-        if (node) insertReference(editor, triggerRange, node);
+        if (node) insertDocumentLink(editor, triggerRange, node);
       },
     }),
   keyBindings: (menu) => ({
