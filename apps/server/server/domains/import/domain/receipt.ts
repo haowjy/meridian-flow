@@ -159,6 +159,15 @@ export async function prepareReceipts(
       ({ facts, keptAsFile } = await classify(filename, sample));
     }
 
+    // A signed PUT records the browser's type, but readers of a retained file need the sniffed type.
+    if (
+      (facts.kind === "binary" || facts.kind === "docx") &&
+      copied.value.mimeType !== facts.mimeType
+    ) {
+      const typed = await objects.copy(finalKey, finalKey, { mimeType: facts.mimeType });
+      if (!typed.ok) throw new ImportError(502, "storage_failed");
+    }
+
     const storageUrl = createObjectStorageUrl(finalKey);
     const inspected = facts.kind === "binary" ? await inspectImageHead(head) : null;
     const candidate: Extract<ReceiptCandidate, { kind: "receipt" }> = {

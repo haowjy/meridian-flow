@@ -22,6 +22,7 @@ import { pipeline } from "node:stream/promises";
 import { isSafeKey, isSafeKeyPrefix } from "../../object-key.js";
 import { createObjectStorageUrl } from "../../object-storage-url.js";
 import type {
+  ObjectStoreCopyOptions,
   ObjectStoreCopyOutput,
   ObjectStoreErrorCode,
   ObjectStoreGetOptions,
@@ -226,7 +227,11 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
     }
   }
 
-  async copy(fromKey: string, toKey: string): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
+  async copy(
+    fromKey: string,
+    toKey: string,
+    options?: ObjectStoreCopyOptions,
+  ): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
     const source = this.objectPath(fromKey);
     if (!source.ok) return source;
     const target = this.objectPath(toKey);
@@ -234,12 +239,14 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
 
     try {
       const { metadata, dataBytes } = await readObjectFooter(source.value);
+      const mimeType = options?.mimeType ?? metadata.mimeType;
       const tempData = await this.tempPath();
       try {
         await copyFile(source.value, tempData);
         await truncate(tempData, dataBytes);
         await this.commit(tempData, target.value, {
           ...metadata,
+          mimeType,
           key: toKey,
           updatedAt: this.now().toISOString(),
         });
@@ -249,7 +256,7 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
       }
       return ok({
         storageUrl: createObjectStorageUrl(toKey),
-        mimeType: metadata.mimeType,
+        mimeType,
         sizeBytes: metadata.sizeBytes,
       });
     } catch (error) {
