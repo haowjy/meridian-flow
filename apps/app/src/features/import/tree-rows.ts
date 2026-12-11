@@ -11,7 +11,13 @@ export type PendingRow = {
   importId: string;
 };
 
-export type TreeRow = TreeNodeRow | PendingRow;
+export type NotesRow = {
+  origin: "notes";
+  dir: TreeDirectory;
+  count: number;
+};
+
+export type TreeRow = TreeNodeRow | PendingRow | NotesRow;
 
 export type ImportedTree = {
   root: TreeDirectory;
@@ -19,10 +25,10 @@ export type ImportedTree = {
 };
 
 export const rowId = (row: TreeRow): string =>
-  row.origin === "import" ? row.id : row.node.entryId;
+  row.origin === "import" ? row.id : row.origin === "notes" ? row.dir.entryId : row.node.entryId;
 
 export const rowKind = (row: TreeRow): "dir" | "file" =>
-  row.origin === "import" ? row.kind : row.node.kind;
+  row.origin === "import" ? row.kind : row.origin === "notes" ? "dir" : row.node.kind;
 
 export function plainTree(tree: TreeView): ImportedTree {
   const cache = new Map<string, readonly TreeRow[]>();

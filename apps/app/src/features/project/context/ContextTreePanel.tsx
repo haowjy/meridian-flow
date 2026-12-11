@@ -1,14 +1,20 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { hiddenEntry, searchableProsePath, UNFILED_ROOT } from "@meridian/contracts/address";
+import {
+  classifyDocumentKind,
+  hiddenEntry,
+  searchableProsePath,
+  UNFILED_ROOT,
+} from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
   type ProjectContextTreeScheme,
   sourceAddress,
 } from "@meridian/contracts/protocol";
-import { FilePlus, Folder, FolderPlus } from "lucide-react";
+import { FilePlus, Folder, FolderPlus, StickyNote } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
@@ -35,6 +41,7 @@ import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/fi
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
+import { withNotesRows } from "./tree-notes-rows";
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "./tree-reveal";
 import { useDeleteContextEntries } from "./use-delete-context-entries";
 import type { EntryCapabilities } from "./use-entry-interaction";
@@ -64,7 +71,44 @@ type ContextTreeInput = {
   editCopy?: TreeEnv["editCopy"];
   expandDelete?: (entries: readonly DragEntry[]) => readonly DragEntry[];
   onExtractToSpace?: TreeEnv["onExtractToSpace"];
+  fullTree?: TreeView | null;
+  showNotes?: boolean;
 };
+
+function readShowNotes(key: string): boolean {
+  try {
+    return typeof window !== "undefined" && window.localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeShowNotes(key: string, value: boolean): void {
+  try {
+    if (typeof window === "undefined") return;
+    if (value) window.localStorage.setItem(key, "1");
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage quota or private-mode failures.
+  }
+}
+
+function useShowNotes(enabled: boolean): readonly [boolean, () => void] {
+  const accountId = useAccountId();
+  const key = `meridian:files-show-notes:${accountId}`;
+  const [stored, setStored] = useState(() => (enabled ? readShowNotes(key) : false));
+  useEffect(() => {
+    setStored(enabled ? readShowNotes(key) : false);
+  }, [enabled, key]);
+  const toggle = useCallback(() => {
+    setStored((current) => {
+      const next = !current;
+      writeShowNotes(key, next);
+      return next;
+    });
+  }, [key]);
+  return [enabled && stored, toggle] as const;
+}
 
 export type ContextTree = ReturnType<typeof useContextTree>;
 
@@ -85,6 +129,8 @@ export function useContextTree({
   editCopy,
   expandDelete,
   onExtractToSpace,
+  fullTree = null,
+  showNotes = false,
 }: ContextTreeInput) {
   const controller = useOptionalTreeCreation();
   if (!controller) throw new Error("ContextTreePanel requires a TreeCreationProvider");
@@ -102,15 +148,20 @@ export function useContextTree({
   const { tree, isComplete, isError } = treeState;
   const imports = useOptionalImports();
   const importedTree = useImportedTree(tree, scheme, projectId);
+  const treeRows = useMemo(
+    () =>
+      importedTree && showNotes && fullTree ? withNotesRows(importedTree, fullTree) : importedTree,
+    [importedTree, showNotes, fullTree],
+  );
   const folderIds = useMemo(() => {
-    if (!importedTree || !isComplete) return null;
+    if (!treeRows || !isComplete) return null;
     return treeFolderIds((parentId) =>
-      importedTree
-        .rows(parentId ?? importedTree.root.entryId)
+      treeRows
+        .rows(parentId ?? treeRows.root.entryId)
         .filter((row) => rowKind(row) === "dir")
         .map(rowId),
     );
-  }, [importedTree, isComplete]);
+  }, [treeRows, isComplete]);
   const { isExpanded, toggleEntry, setExpandedEntryIds } = useTreeExpansion(
     projectId,
     mountAlias
@@ -231,7 +282,7 @@ export function useContextTree({
   );
   const env = useMemo<TreeEnv | null>(
     () =>
-      tree && importedTree
+      tree && treeRows
         ? ({
             projectId,
             owner,
@@ -273,7 +324,7 @@ export function useContextTree({
                 }
               : undefined,
             tree,
-            rows: importedTree,
+            rows: treeRows,
             isExpanded,
             toggleEntry,
           } satisfies TreeEnv)
@@ -303,7 +354,7 @@ export function useContextTree({
       isExpanded,
       toggleEntry,
       tree,
-      importedTree,
+      treeRows,
       importable,
       pickImport,
     ],
@@ -319,8 +370,8 @@ export function useContextTree({
   const empty = Boolean(
     env &&
       isComplete &&
-      importedTree &&
-      (!rootFolder || importedTree.rows(rootFolder.entryId).length === 0),
+      treeRows &&
+      (!rootFolder || treeRows.rows(rootFolder.entryId).length === 0),
   );
   return {
     scheme,
@@ -328,7 +379,7 @@ export function useContextTree({
     tree,
     isComplete,
     isError,
-    loaded: Boolean(isComplete && importedTree),
+    loaded: Boolean(isComplete && treeRows),
     rootFolder: rootFolder && rootPath !== "" ? rootFolder : null,
     rootPath,
     creates,
@@ -424,14 +475,28 @@ export function ContextTreePanel({
   }, [full, input.rootPath, paneScheme, showAgentFolders]);
   const paneLabel =
     label ?? (input.rootPath === `/${UNFILED_ROOT}` ? t`Unfiled` : schemeLabel(input.scheme));
+  const supportsNotes = paneScheme === "space" && !input.rootPath;
+  const [showNotes, toggleShowNotes] = useShowNotes(supportsNotes);
   const canExtract =
     input.writable && input.scheme === "space" && !input.rootPath && !input.mountAlias;
   const tree = useContextTree({
     ...input,
     treeState: { ...input.treeState, tree: treeForPane },
     onExtractToSpace: canExtract ? setExtractingFolder : undefined,
+    fullTree: full,
+    showNotes,
   });
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
+  const showNotesToggle = supportsNotes ? (
+    <IconButton
+      label={showNotes ? t`Hide notes` : t`Show notes`}
+      aria-pressed={showNotes}
+      className={showNotes ? "text-foreground" : undefined}
+      onClick={toggleShowNotes}
+    >
+      <StickyNote aria-hidden />
+    </IconButton>
+  ) : null;
   const creationActions = tree.creates ? (
     <>
       <IconButton label={t`New file`} onClick={() => requestCreate("file", here)}>
@@ -462,6 +527,7 @@ export function ContextTreePanel({
       actions={
         <>
           {extraActions}
+          {showNotesToggle}
           {creationActions}
         </>
       }
@@ -476,6 +542,7 @@ export function ContextTreePanel({
           scheme={scheme}
           rootPath={input.rootPath}
           search={search}
+          showNotes={showNotes}
           activeDocumentId={input.activeDocumentId}
           onOpen={(file) => input.onSelectFile(scheme, file, { focus: true })}
           onOpenFolder={(folderId) => {
@@ -504,6 +571,7 @@ function FoundEntries({
   scheme,
   rootPath,
   search,
+  showNotes,
   activeDocumentId,
   onOpen,
   onOpenFolder,
@@ -512,6 +580,7 @@ function FoundEntries({
   scheme: ProjectContextTreeScheme;
   rootPath?: string;
   search: string;
+  showNotes: boolean;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
@@ -521,7 +590,11 @@ function FoundEntries({
     treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
       if (prefix ? !path.startsWith(prefix) : path === "/") return false;
       const relativePath = prefix ? path.slice(prefix.length) : path;
-      return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
+      return kind === "file"
+        ? showNotes
+          ? searchableProsePath(relativePath)
+          : !hiddenEntry(relativePath)
+        : !hiddenEntry(relativePath);
     }),
     search,
   );
@@ -549,13 +622,19 @@ function FoundEntries({
               onOpen={() => onOpenFolder(entry.entryId)}
             />
           );
+        const isNote = classifyDocumentKind(entry.path) === "note";
+        const parentLabel =
+          isNote && match.parents.at(-1) === ".context"
+            ? (match.parents.at(-2) ?? t`Notes`)
+            : match.parents.at(-1);
         return (
           <ListRow
             key={entry.documentId}
-            icon={fileKindIcon(entry)}
+            icon={isNote ? StickyNote : fileKindIcon(entry)}
             title={entry.name}
             suffix={entry.suffix}
-            meta={match.parents.at(-1)}
+            meta={parentLabel}
+            muted={isNote}
             current={entry.documentId === activeDocumentId}
             onOpen={() => onOpen(entry)}
           />
