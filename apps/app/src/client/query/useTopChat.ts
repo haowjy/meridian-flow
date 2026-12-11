@@ -27,3 +27,17 @@ export function useTopChat(
   const listed = thread ? threads?.find((candidate) => candidate.id === thread.id) : undefined;
   return topChatOf(listed ?? thread, threads);
 }
+
+export function useTopChatId(
+  projectId: string | null,
+  threadId: string | null | undefined,
+  enabled = true,
+): string | null {
+  const { threads } = useProjectThreads(projectId ?? "", {
+    enabled: Boolean(enabled && projectId && threadId),
+  });
+  const thread = threadId
+    ? (threads?.find((candidate) => candidate.id === threadId) ?? null)
+    : null;
+  return topChatOf(thread, threads)?.chatId ?? (thread ? null : (threadId ?? null));
+}

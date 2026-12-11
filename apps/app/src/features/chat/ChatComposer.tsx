@@ -34,7 +34,6 @@ type ChatComposerProps = {
   onWriteModeChange: (mode: AiWriteMode) => void;
   composerStrip?: ReactNode;
   swapBanner?: ReactNode;
-  fileDropActive: boolean;
   availableSkills: ReturnType<typeof useThreadAvailableSkills>["skills"];
   referenceCatalog: ReturnType<typeof useReferenceBrowserCatalog>;
   chatCommands: readonly ComposerChatCommand[];
@@ -59,7 +58,6 @@ function ChatComposerComponent({
   onWriteModeChange,
   composerStrip,
   swapBanner,
-  fileDropActive,
   availableSkills,
   referenceCatalog,
   chatCommands,
@@ -84,7 +82,7 @@ function ChatComposerComponent({
   const dock = useDraftDock({ threadId, generating, active });
   const openReferenceDocument = useOpenInEditor(projectId);
   const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
-    void openReferenceDocument({ documentId: reference.documentId });
+    void openReferenceDocument({ documentId: reference.documentId, uri: reference.uri });
   });
 
   return (
@@ -101,7 +99,6 @@ function ChatComposerComponent({
         takeover={ask.takeover}
         askOpen={ask.open}
         onComposerMutate={ask.takeover ? ask.holdOff : undefined}
-        fileDropActive={fileDropActive}
         attached={
           <>
             {ask.askStrip || composerStrip ? (

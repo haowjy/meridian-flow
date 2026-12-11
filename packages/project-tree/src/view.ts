@@ -39,25 +39,24 @@ export function viewValues(
   settled: ReadonlyMap<string, Settlement> = settlementsOf(doc),
 ): unknown[] {
   const seen = new Set<string>();
-  const all: unknown[] = [];
+  const live: unknown[] = [];
+  const drafted: unknown[] = [];
   for (const value of listOf(doc).records()) {
     const read = readStored(value);
-    if (!read.ok) all.push(value);
-    else if (!seen.has(read.record.id)) {
-      seen.add(read.record.id);
-      all.push(read.record);
+    if (!read.ok) {
+      live.push(value);
+      continue;
+    }
+    const { record } = read;
+    if (seen.has(record.id)) continue;
+    seen.add(record.id);
+    if (record.draft === null) {
+      if (settled.get(record.id) !== "dropped") live.push(record);
+    } else if (view.draft !== null && record.draft === view.draft && !settled.has(record.id)) {
+      drafted.push(record);
     }
   }
-  const live = all.filter(
-    (value) => !isRecord(value) || (value.draft === null && settled.get(value.id) !== "dropped"),
-  );
-  if (view.draft === null) return live;
-  return [
-    ...live,
-    ...all.filter(
-      (value) => isRecord(value) && value.draft === view.draft && !settled.has(value.id),
-    ),
-  ];
+  return view.draft === null ? live : [...live, ...drafted];
 }
 
 export function viewRecords(

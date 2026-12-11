@@ -13,12 +13,7 @@
  */
 
 import { t } from "@lingui/core/macro";
-import {
-  ASSETS_FOLDER,
-  MAX_UPLOAD_BYTES,
-  type ProjectContextTreeScheme,
-  sourceAddress,
-} from "@meridian/contracts/protocol";
+import { MAX_UPLOAD_BYTES } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { UploadRefusedError } from "@/client/api/direct-upload";
@@ -44,24 +39,57 @@ function isUnread(file: FileLike): boolean {
   return file.name === "" && (file.type === "" || file.type === "application/x-moz-file");
 }
 
+function refuse(editor: Editor, message: string): void {
+  const status = imageIngressStorage(editor)?.status;
+  if (status) status.refuse(message);
+  else fileDropHost(editor)?.onRefuse?.(message);
+}
+
+function readDroppedFiles(transfer: DataTransfer | null): {
+  files: File[];
+  hasFolder: boolean;
+} {
+  if (!transfer) return { files: [], hasFolder: false };
+  const files: File[] = [];
+  let hasFolder = false;
+  for (const item of Array.from(transfer.items ?? [])) {
+    if (item.kind !== "file") continue;
+    const entry = item.webkitGetAsEntry?.();
+    if (entry?.isDirectory) {
+      hasFolder = true;
+    } else {
+      const file = item.getAsFile();
+      if (file) files.push(file);
+    }
+  }
+  if (files.length === 0 && !hasFolder && transfer.files.length > 0) {
+    files.push(...Array.from(transfer.files));
+  }
+  return { files, hasFolder };
+}
+
 export const fileDropDoor: DropDoor = {
   lit(editor, on) {
     imageIngressStorage(editor)?.status.setDropActive(on);
   },
 
   plan(editor, landing, event, phase) {
+    const host = fileDropHost(editor);
+    const allowInlineImages = host?.inlineImages ?? true;
     const transfer = event.dataTransfer;
-    const dropped = phase === "drop" ? Array.from(transfer?.files ?? []) : null;
-    if (dropped?.length === 0) return null;
+    const dropped = phase === "drop" ? readDroppedFiles(transfer) : null;
+    if (dropped && dropped.files.length === 0 && !dropped.hasFolder) return null;
     const listed: FileLike[] =
-      dropped ??
+      dropped?.files ??
       Array.from(transfer?.items ?? [])
         .filter((item) => item.kind === "file")
         .map((item) => ({ type: item.type, name: "" }));
     if (landing.kind === "source") return { kind: "refuse", hint: t`Can’t put a file inside code` };
 
     const picturesOnly =
-      listed.length > 0 && listed.every((file) => !isUnread(file) && isImageFile(file));
+      allowInlineImages &&
+      listed.length > 0 &&
+      listed.every((file) => !isUnread(file) && isImageFile(file));
     const at: Exclude<Landing, { kind: "source" }> =
       landing.kind === "inline"
         ? { kind: "inline", pos: snapOutOfUnits(editor.state.doc, landing.pos) }
@@ -72,17 +100,28 @@ export const fileDropDoor: DropDoor = {
       return {
         kind: "accept",
         pos: at.pos,
-        commit: () => void dropFiles(editor, dropped ?? [], at),
+        commit: () => {
+          if (dropped?.hasFolder) refuse(editor, t`Folders can’t be attached`);
+          if (dropped && dropped.files.length > 0) void dropFiles(editor, dropped.files, at);
+        },
       };
     }
 
-    const probe = chipFor(editor, "file", crypto.randomUUID(), "space");
+    const probeUri = host?.uriFor("file") ?? ".meridian/uploads/file";
+    const probe = documentReferenceNode(editor.state.schema, {
+      label: "file",
+      documentId: crypto.randomUUID(),
+      uri: probeUri,
+    });
     const placed = probe && placeNodes(editor.view, at, [probe]);
     if (!placed) return { kind: "refuse", hint: t`Can’t drop here` };
     return {
       kind: "accept",
       pos: placed.pos,
-      commit: () => void dropFiles(editor, dropped ?? [], at),
+      commit: () => {
+        if (dropped?.hasFolder) refuse(editor, t`Folders can’t be attached`);
+        if (dropped && dropped.files.length > 0) void dropFiles(editor, dropped.files, at);
+      },
     };
   },
 };
@@ -91,14 +130,10 @@ function chipFor(
   editor: Editor,
   name: string,
   documentId: string,
-  scheme: ProjectContextTreeScheme,
+  host: FileDropHost,
 ): PMNode | null {
-  let uri: string;
-  try {
-    uri = sourceAddress(scheme, `${ASSETS_FOLDER}/${name}`).normalized;
-  } catch {
-    return null;
-  }
+  const uri = host.uriFor(name);
+  if (!uri) return null;
   return documentReferenceNode(editor.state.schema, { label: name, documentId, uri });
 }
 
@@ -111,17 +146,22 @@ function sendRun(host: FileDropHost, documentId: string, file: File): UploadRun 
 }
 
 /**
- * Each file in the order the drop lists them: pictures through their lane, the rest as chips.
+ * Each file in the order the drop lists them: pictures through their lane (when `inlineImages`
+ * is enabled on the host), the rest as reference chips.
  *
  * A chip is inserted only after the server holds its upload (`host.reserve`): a second tab that
  * learns of the chip through the document must find the file already reserved, or it would be
- * told the file does not exist. The reserve also names the chip: the name the file takes now. The drop point is carried through whatever the writer types
- * meanwhile.
+ * told the file does not exist. The reserve also names the chip: the name the file takes now.
+ * The drop point is carried through whatever the writer types meanwhile.
  */
-async function dropFiles(editor: Editor, files: readonly File[], landing: Landing): Promise<void> {
-  const status = imageIngressStorage(editor)?.status;
+export async function dropFiles(
+  editor: Editor,
+  files: readonly File[],
+  landing: Landing,
+): Promise<void> {
   const host = fileDropHost(editor);
   if (!editor.isEditable || landing.kind === "source") return;
+  const allowInlineImages = host?.inlineImages ?? true;
 
   // The drop point is pinned in the shared document, which survives a peer's update; ProseMirror's
   // own mapping moves a point inside the range the update replaces to that range's edge.
@@ -150,14 +190,15 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
       if (!entry) return;
       if (!outcome.ok) {
         console.warn("[file-drop] upload refused", outcome.reason);
-        status?.refuse(
+        refuse(
+          editor,
           outcome.reason instanceof UploadRefusedError
             ? outcome.reason.message
             : t`Couldn't upload`,
         );
         return;
       }
-      const node = chipFor(editor, outcome.name, entry.documentId, host.scheme);
+      const node = chipFor(editor, outcome.name, entry.documentId, host);
       if (node) ready.push({ node, documentId: entry.documentId, file: entry.file });
     });
     if (ready.length === 0) return;
@@ -170,22 +211,25 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
         ready.map(({ node }) => node),
       );
     if (!placed) {
-      status?.refuse(t`Can’t drop here`);
+      refuse(editor, t`Can’t drop here`);
     } else {
-      for (const { documentId, file } of ready)
+      for (const { documentId, file } of ready) {
+        host.onBegin?.(documentId, file);
         uploads.begin(documentId, host.hostDocumentId, sendRun(host, documentId, file));
+      }
+      host.onCommit?.();
       placed.commit(editor.view);
     }
     pinAt(editor.state.selection.from);
   };
 
   for (const file of files) {
-    if (isImageFile(file)) {
+    if (allowInlineImages && isImageFile(file)) {
       await flush();
       if (editor.isDestroyed) return;
       const at = here();
       if (!at) {
-        status?.refuse(t`Can’t drop here`);
+        refuse(editor, t`Can’t drop here`);
         continue;
       }
       insertImageFile(editor, file, at);
@@ -193,11 +237,11 @@ async function dropFiles(editor: Editor, files: readonly File[], landing: Landin
       continue;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      status?.refuse(fileTooLargeMessage());
+      refuse(editor, fileTooLargeMessage());
       continue;
     }
     if (!host) {
-      status?.refuse(t`Can’t drop here`);
+      refuse(editor, t`Can’t drop here`);
       continue;
     }
     const documentId = crypto.randomUUID();

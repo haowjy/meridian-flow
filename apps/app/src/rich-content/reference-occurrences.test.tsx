@@ -29,7 +29,12 @@ const reference = (from: number, to: number): MarkdownReferenceOccurrence => ({
 const navigation: TranscriptLinkNavigation = {
   follow: () => {},
   canFollow: () => true,
-  resolution: null,
+  resolution: {
+    baseUri: null,
+    read: ({ ref }: { ref?: string | null }) =>
+      ref === "doc:chapter-id" ? { state: "gone", document: null } : null,
+    subscribe: () => () => {},
+  } as unknown as TranscriptLinkNavigation["resolution"],
   watch: () => () => {},
 };
 const render = (
@@ -40,16 +45,7 @@ const render = (
   renderToStaticMarkup(
     <TooltipProvider>
       <TranscriptLinkNavigationContext.Provider value={navigation}>
-        <Markdown
-          breaks
-          references={references}
-          skills={skills}
-          referenceResolutions={
-            new Map([
-              ["document:chapter-id", { kind: "document", id: "chapter-id", available: false }],
-            ])
-          }
-        >
+        <Markdown breaks references={references} skills={skills}>
           {source}
         </Markdown>
       </TranscriptLinkNavigationContext.Provider>

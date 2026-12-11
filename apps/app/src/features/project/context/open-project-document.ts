@@ -10,9 +10,12 @@ import type { EventRecord } from "@meridian/contracts/observability";
 import {
   type ChatUploadsResult,
   type ContextOwner,
+  classifyFiletype,
+  filetypeForPath,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
   type ProjectMountsResponse,
+  readSegment,
 } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -101,6 +104,8 @@ export type DocumentPlacementPort = (
 
 export type OpenInEditorRequest = {
   documentId: string;
+  uri?: string;
+  chatId?: string;
   known?: KnownDocumentIdentity;
   mount?: MountedDocumentRef;
   draftId?: string | null;
@@ -197,6 +202,8 @@ export class ProjectDocumentNavigationAdapter {
   private async run(projectId: string, request: OpenInEditorRequest): Promise<OpenDocumentOutcome> {
     const {
       documentId,
+      uri,
+      chatId,
       known,
       mount,
       draftId,
@@ -308,6 +315,8 @@ export class ProjectDocumentNavigationAdapter {
 
       const identified = await this.identify(projectId, {
         documentId,
+        uri,
+        chatId,
         known,
         signal: controller.signal,
         isCurrent,
@@ -624,10 +633,12 @@ export class ProjectDocumentNavigationAdapter {
     projectId: string,
     {
       documentId,
+      uri,
+      chatId,
       known,
       signal,
       isCurrent,
-    }: Pick<OpenInEditorRequest, "documentId" | "known"> & {
+    }: Pick<OpenInEditorRequest, "documentId" | "uri" | "chatId" | "known"> & {
       signal: AbortSignal;
       isCurrent: () => boolean;
     },
@@ -641,7 +652,8 @@ export class ProjectDocumentNavigationAdapter {
     // The list's own answer first: a row the caller carries, or the views' last render, can
     // predate a delete.
     if (standings.standing(projectId, documentId).kind === "in-trash") return { kind: "trashed" };
-    const placed = known ?? this.dependencies.locate(documentId);
+    const placed =
+      known ?? uploadIdentity(documentId, uri, chatId) ?? this.dependencies.locate(documentId);
     if (placed) return { kind: "identified", identity: placed };
     if (standings.standing(projectId, documentId).kind === "waiting") {
       try {
@@ -1004,4 +1016,32 @@ export function useDescribeProjectDocument(
 
 export function useProjectDocumentNavigationProjectId(): string | null {
   return useContext(ProjectDocumentNavigationContext)?.projectId ?? null;
+}
+
+function uploadIdentity(
+  documentId: string,
+  uri?: string,
+  chatId?: string,
+): KnownDocumentIdentity | null {
+  if (!uri || !chatId) return null;
+  const parsed = parseToolAddress(uri);
+  if (parsed?.mount.kind !== "uploads") return null;
+  const segment = parsed.path.split("/").at(-1) ?? "";
+  const name = readSegment(segment).name || documentId;
+  const fileType = filetypeForPath(parsed.path || name);
+  const classified = classifyFiletype(fileType);
+  const file = treeFileFromChatUpload(
+    {
+      documentId,
+      uri,
+      name,
+      fileType,
+      editable: classified.kind === "tracked",
+      attachedAt: "",
+      chatRef: parsed.mount.chatRef ?? null,
+    },
+    chatId,
+  );
+  if (!file) return null;
+  return { scheme: "uploads", file, chatThreadId: chatId };
 }

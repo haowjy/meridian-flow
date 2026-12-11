@@ -33,8 +33,10 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   broad edit access. Runtime also caps tools through the delegation chain.
 - Only Save publishes. Preserve the last good file on an error, including
   its skill support directory. A rejected manifest uses the last good one
-  (or the default for a level root); an import without a usable manifest
-  can't publish yet. Warn about names against the whole resulting saved
+  (or the default for a level root); an import with Agents or skills and no
+  usable manifest can't publish yet, while a never-saved import with no
+  `mars.toml`, Agents or skills is treated as plain text (no manifest error
+  or unsaved changes). Warn about names against the whole resulting saved
   catalog, after the packages settle. Files queries compare raw edits with
   that Save, not with what a new Save would publish.
 - Save takes a coherent tree/text cut. Undo merges toward the previous
@@ -70,9 +72,16 @@ Import, dependency, baseline and Update behavior lives in
 [Importing Agents and Skills][imports]. Edit traps:
 
 - Share the destination and file map between review and import; scope to one
-  package/plugin before inspecting the whole tree. Don't save unchecked skills'
-  support files as loose text, and keep Flow's import record independent of Mars
-  validation.
+  package/plugin before inspecting the whole tree. Whenever Mars discovers
+  Agent or skill items, store only `mars.toml`, `import.toml`, root licence
+  files (`LICENSE*`, `COPYING*`, `NOTICE*`), and selected items' folders (each
+  skill folder whole), dropping non-item repository files and unchecked items'
+  subtrees; when Mars finds no items, land the tree as text. Keep Flow's import
+  record independent of Mars validation.
+- The import record's `translator` names the Mars version and Flow's file rule
+  (`IMPORT_TRANSLATOR`): bump it when the import file map changes, so Update
+  re-translates a pinned import at the same commit. Folders left empty by an
+  Update's deletions go with them.
 - Prepare new rooms before taking the level key, then recheck placement and
   dependency facts (graph edits replan; typing doesn't). Undo a complete update
   group or none, recording what Update actually changed so Undo merges the

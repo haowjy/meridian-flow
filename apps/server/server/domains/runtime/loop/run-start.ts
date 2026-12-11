@@ -1,5 +1,5 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ProjectId, TurnId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../observability/index.js";
 import {
@@ -30,9 +30,47 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import { resolveTurnRunnerForDeps } from "./runner-selection.js";
-import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
+import {
+  adoptTurnPayer,
+  deriveTurnPayerForModel,
+  flowCreditsPayer,
+  readTurnPayer,
+  resolveTurnRunnerForDeps,
+  type TurnPayer,
+  withTurnPayer,
+} from "./runner-selection.js";
+import {
+  applyPersistedBake,
+  persistPreparedPromptBake,
+  threadModelId,
+} from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
+
+async function readParentTurnPayer(
+  deps: Pick<OrchestratorDeps, "repos">,
+  input: {
+    parentTurnId?: TurnId | null;
+    parentThreadId?: ThreadId | null;
+    parentExecutionId?: string | null;
+  },
+): Promise<TurnPayer | null> {
+  if (input.parentTurnId) {
+    const parentTurn = await deps.repos.turns.findById(input.parentTurnId);
+    const payer = readTurnPayer(parentTurn);
+    if (payer) return payer;
+  }
+  if (input.parentThreadId && input.parentExecutionId) {
+    const executionTurns = await deps.repos.turns.listByExecution(
+      input.parentThreadId,
+      input.parentExecutionId,
+    );
+    for (let index = executionTurns.length - 1; index >= 0; index -= 1) {
+      const payer = readTurnPayer(executionTurns[index]);
+      if (payer) return payer;
+    }
+  }
+  return null;
+}
 
 export async function prepareLoop(
   deps: OrchestratorDeps,
@@ -44,7 +82,55 @@ export async function prepareLoop(
     throw new Error(`Thread not found: ${input.threadId}`);
   }
 
-  if (!(await deps.billingUsage.canStartTurn(thread.userId))) {
+  const admissionModelId = await threadModelId({
+    thread,
+    agentRevisions: deps.agentRevisions,
+    agentCatalog: deps.agentCatalog,
+    gateway: deps.gateway,
+  });
+  let inheritedPayer: TurnPayer | null = null;
+  if (!isDrainRun(input) && input.child) {
+    inheritedPayer = await readParentTurnPayer(deps, {
+      parentTurnId:
+        input.executionReport?.correlation.callerTurnId ?? (thread.originTurnId as TurnId | null),
+      parentThreadId: input.child.parentThreadId,
+      parentExecutionId: input.child.parentExecutionId,
+    });
+  } else if (isDrainRun(input) && !input.retryOf) {
+    const pending = await deps.delivery.readPendingProjection(input.threadId);
+    const askControl = pending.messages.find(
+      (message) => message.intent === "control" && message.body.kind === "ask_resolved",
+    );
+    if (askControl?.body.kind === "ask_resolved") {
+      const ask = await deps.repos.asks.findById(askControl.body.askId);
+      if (ask) {
+        const askTurn = await deps.repos.turns.findById(ask.askingTurnId);
+        inheritedPayer = readTurnPayer(askTurn);
+      }
+    } else if (thread.kind === "subagent") {
+      const latestMessage = [...pending.messages]
+        .reverse()
+        .find((message) => message.intent === "message");
+      if (latestMessage?.provenance.kind === "agent") {
+        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
+          thread.originTurnId) as TurnId | null;
+        inheritedPayer = await readParentTurnPayer(deps, { parentTurnId });
+      }
+    }
+  }
+  const adoptedPayer =
+    inheritedPayer !== null
+      ? deriveTurnPayerForModel(inheritedPayer, admissionModelId, deps.runnerSelection?.modelMaker)
+      : !isDrainRun(input) && input.child
+        ? flowCreditsPayer()
+        : await adoptTurnPayer(deps, {
+            userId: thread.userId,
+            modelId: admissionModelId,
+          });
+  if (
+    adoptedPayer.route.billing === "flow_credits" &&
+    !(await deps.billingUsage.canStartTurn(thread.userId))
+  ) {
     if (isDrainRun(input)) await deps.delivery.blockForUsage(input.lease);
     throw meridianErrorFromSystem(
       "credits_exhausted",
@@ -53,7 +139,7 @@ export async function prepareLoop(
   }
 
   if (isDrainRun(input)) {
-    return runDrainTurn(deps, input);
+    return runDrainTurn(deps, input, crypto.randomUUID(), adoptedPayer);
   }
   const userTurnId = crypto.randomUUID() as TurnId;
   const userMetadata = input.userTurnMetadata;
@@ -110,7 +196,7 @@ export async function prepareLoop(
   });
   try {
     if (!reservedTurnId) throw new Error("Direct writer turn did not allocate its reservation ID");
-    return await runDrainTurn(deps, { ...input, drain: true }, reservedTurnId);
+    return await runDrainTurn(deps, { ...input, drain: true }, reservedTurnId, adoptedPayer);
   } catch (error) {
     if (input.signal?.aborted) {
       await deps.delivery.withThreadLock(input.threadId, (producer) =>
@@ -124,7 +210,8 @@ export async function prepareLoop(
 async function runDrainTurn(
   deps: OrchestratorDeps,
   input: DrainRunLoopInput,
-  reservedTurnId: TurnId = crypto.randomUUID(),
+  reservedTurnId: TurnId,
+  adoptedPayer: TurnPayer,
 ): Promise<PreparedLoop> {
   const setup = await deps.delivery.advanceBoundary({
     currentTurn: null,
@@ -276,9 +363,24 @@ async function runDrainTurn(
         preflight?.compaction.kind === "compact" ||
         (preparationError !== null && control?.body.kind === "compact");
       const turnRole = isCompactionTurn ? "compaction" : "assistant";
+      const preparedModelId =
+        preflight?.assembled.resolvedModel?.id ??
+        preflight?.assembled.generateRequest.model ??
+        (await threadModelId({
+          thread: setupThread,
+          agentRevisions: deps.agentRevisions,
+          agentCatalog: deps.agentCatalog,
+          gateway: deps.gateway,
+        }));
+      const preparedPayer = deriveTurnPayerForModel(
+        adoptedPayer,
+        preparedModelId,
+        deps.runnerSelection?.modelMaker,
+      );
       const runnerKind = resolveTurnRunnerForDeps(deps, {
         thread: setupThread,
         turnRole,
+        route: preparedPayer.route,
       });
       const reservedTurn = reservationTurn(
         {
@@ -318,6 +420,7 @@ async function runDrainTurn(
             : {}),
         };
       }
+      reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, preparedPayer);
       const pendingBake = preflight?.assembled.pendingBake;
       const rebake = pendingBake?.kind === "swap" ? pendingBake : undefined;
       const epochBoundary = rebake
@@ -338,6 +441,7 @@ async function runDrainTurn(
         skillBody,
         referenceUserTurnId,
         preflight,
+        preparedPayer,
         messageTurns: plan.turns,
         localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,
@@ -372,15 +476,12 @@ async function runDrainTurn(
             deps.repos.threads.findById(input.threadId),
             deps.agentRevisions.readThreadBinding(input.threadId),
           ]);
-          if (
+          return !(
             current?.overrides.model !== setupThread.overrides.model ||
             current?.overrides.effort !== setupThread.overrides.effort ||
             binding?.revision?.id !== selectedBinding?.revision?.id ||
             binding?.configuration.catalogSlug !== selectedBinding?.configuration.catalogSlug
-          ) {
-            return false;
-          }
-          return true;
+          );
         },
         persistPromptBake: preflight
           ? async () => {
@@ -454,6 +555,7 @@ async function runDrainTurn(
     skillBody,
     referenceUserTurnId,
     preflight,
+    preparedPayer,
     messageTurns,
     localTurns,
     inheritedTurns,
@@ -472,6 +574,7 @@ async function runDrainTurn(
       let nextTurn = reservedTurn;
       let nextThread = preflight?.assembled.thread ?? setup.thread;
       let nextContext = preflight?.assembled;
+      let nextPayer = preparedPayer;
       let nextTurns = [
         ...inheritedTurns,
         ...localTurns,
@@ -509,6 +612,7 @@ async function runDrainTurn(
           initialTurns: nextTurns,
           inheritedBlocks,
           initialContext: nextContext,
+          initialPayer: nextPayer,
           initialCompaction: nextCompaction,
           initialExecutionAdmitted: nextExecutionAdmitted,
           carriedReservedFor: nextCarriedReservedFor,
@@ -517,6 +621,7 @@ async function runDrainTurn(
         nextTurn = result.turn;
         nextThread = result.thread;
         nextContext = result.context;
+        nextPayer = result.payer;
         nextTurns = result.turns;
         nextInboxAckIds = result.inboxAckIds;
         nextCompaction = { kind: "generate" };

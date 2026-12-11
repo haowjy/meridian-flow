@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  composerReferenceContent,
   plainComposerDoc,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
@@ -32,13 +33,24 @@ function change(text: string) {
 afterEach(() => vi.useRealTimers());
 
 describe("session composer drafts", () => {
-  it("restores an existing v1 draft without Edit receipts", () => {
+  it("restores an existing v2 draft without Edit receipts and drops v1 drafts", () => {
     const tab = storage();
-    const key = `meridian:composer-draft:v1:${JSON.stringify([account, scope.kind, scope.id])}`;
+    const key = `meridian:composer-draft:v2:${JSON.stringify([account, scope.kind, scope.id])}`;
     tab.setItem(
       key,
       JSON.stringify({
         version: 1,
+        accountId: account,
+        scope: JSON.stringify([scope.kind, scope.id]),
+        payload: change("Stale v1 draft").snapshot,
+      }),
+    );
+    expect(new ComposerSessionDraft(account, scope, () => tab).initialDraft).toBeNull();
+
+    tab.setItem(
+      key,
+      JSON.stringify({
+        version: 2,
         accountId: account,
         scope: JSON.stringify([scope.kind, scope.id]),
         payload: change("Unsent words before deploy").snapshot,
@@ -56,27 +68,14 @@ describe("session composer drafts", () => {
     const write = vi.spyOn(tab, "setItem");
     owner.updateDraft(change("old"));
     const doc = plainComposerDoc("Compare ");
-    doc.content?.[0]?.content?.push({
-      type: "composerReference",
-      attrs: {
-        reference: {
-          kind: "document",
-          documentId: "01900000-0000-7000-8000-000000000001",
-          uri: "manuscript/chapter.md",
-          authority: { kind: "project", projectId: account },
-          fileType: "markdown",
-          label: "chapter.md",
-          imageCapable: false,
-          upload: null,
-        },
-      },
-    });
-    doc.content?.[0]?.content?.push({
-      type: "composerUpload",
-      attrs: {
-        upload: { intakeId: "pending", name: "pending.png" },
-      },
-    });
+    doc.content?.[0]?.content?.push(
+      composerReferenceContent({
+        kind: "document",
+        documentId: "01900000-0000-7000-8000-000000000001",
+        uri: "manuscript/chapter.md",
+        label: "chapter.md",
+      }),
+    );
     const submitted = serializeComposerDraft(doc, 7);
     owner.updateDraft({ hasContent: true, snapshot: submitted.draft });
     expect(write).not.toHaveBeenCalled();

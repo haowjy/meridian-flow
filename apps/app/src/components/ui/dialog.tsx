@@ -51,6 +51,8 @@ function DialogContent({
   onOpenAutoFocus,
   onCloseAutoFocus,
   onEscapeKeyDown,
+  onPointerDownOutside,
+  onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean;
@@ -70,6 +72,20 @@ function DialogContent({
           ignoreFieldEscape(event);
           onEscapeKeyDown?.(event);
         }}
+        onPointerDownOutside={(event) => {
+          if (isSonnerToastTarget(event.target)) {
+            event.preventDefault();
+            return;
+          }
+          onPointerDownOutside?.(event);
+        }}
+        onInteractOutside={(event) => {
+          if (isSonnerToastTarget(event.target)) {
+            event.preventDefault();
+            return;
+          }
+          onInteractOutside?.(event);
+        }}
         {...props}
       >
         {children}
@@ -83,6 +99,10 @@ function DialogContent({
       </DialogPrimitive.Content>
     </DialogPortal>
   );
+}
+
+function isSonnerToastTarget(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("[data-sonner-toaster]") !== null;
 }
 
 type AutoFocusHandler = (event: Event) => void;

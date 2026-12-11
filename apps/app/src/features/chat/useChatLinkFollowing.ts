@@ -38,8 +38,8 @@
  * and a transcript link cancel each other, and a hidden chat or a switched thread
  * cancels both.
  *
- * Exact `@` references in writer messages read the replay by identity
- * (`useReferenceAvailability`), so a deleted document turns its references
+ * Exact `@` references in writer messages share this same resolution cache and
+ * requester by `doc:`/`folder:` ref, so a deleted document turns its references
  * dashed at once.
  */
 

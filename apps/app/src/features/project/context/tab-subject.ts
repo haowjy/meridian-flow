@@ -11,6 +11,7 @@ export function tabSubject(
   return {
     ref: { kind: "file", id: tab.documentId },
     name: tab.name,
+    kind: "document",
     ...(review.view ? { view: review.view } : {}),
   };
 }

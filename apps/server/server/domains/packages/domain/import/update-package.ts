@@ -16,10 +16,11 @@ import type { PackageFetcher } from "../../ports/package-fetcher.js";
 import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { PACKAGES_DIR } from "../level-packages.js";
-import { MANIFEST_PATH, MARS_VERSION } from "../mars.js";
+import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import { fetchForImport } from "./fetch-import.js";
 import { baselineReader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import { IMPORT_TRANSLATOR } from "./import-files.js";
 import {
   IMPORT_RECORD_PATH,
   type ImportPrevious,
@@ -139,7 +140,7 @@ export function createPackageUpdater({
               commit,
               subpath: row.subpath ?? undefined,
               content: resolvedContent(row),
-              translator: MARS_VERSION,
+              translator: IMPORT_TRANSLATOR,
               unresolved: resolved.unresolved,
             };
           } else {
@@ -168,7 +169,7 @@ export function createPackageUpdater({
               commit: fetched.tree.commit,
               subpath: translated.subpath,
               content: translated.plugin?.content,
-              translator: MARS_VERSION,
+              translator: IMPORT_TRANSLATOR,
               unresolved: resolved.unresolved,
             };
           }
@@ -238,7 +239,7 @@ export function createPackageUpdater({
                     commit,
                     subpath: row.subpath ?? undefined,
                     content: resolvedContent(row),
-                    translator: MARS_VERSION,
+                    translator: IMPORT_TRANSLATOR,
                     unresolved: here.held.get(name)?.record?.taken.unresolved,
                   },
                   files,

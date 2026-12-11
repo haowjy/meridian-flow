@@ -8,21 +8,22 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [chat composer shell](Composer.tsx)
 - [durable message shape](../../../client/chat-submissions/composer-document.ts)
 - [composer copy](placeholders.ts)
-- [file ingress](use-file-drop.ts)
+- [pane drop](../use-chat-pane-drop.ts)
 
 Authored text, reference and skill atoms, and pending or failed uploads. This
 is the authoring boundary; admission and server authority live outside it. The
 model itself is [`client/chat-submissions/composer-document.ts`](../../../client/chat-submissions/composer-document.ts), beside the
 submission journal that persists it.
 
-- `useComposerEditor` is shared with comment boxes, which store Markdown: it holds no chat
+- `useComposerEditor` is a profile of `core/editor`'s shared prose core (`createComposerEditorExtensions`)
+  and is shared with comment boxes, which store Markdown: it holds no chat
   policy. Uploads, skills and commands stay in the chat shell.
 - A reference is a standard Markdown link to a canonical URI. Rich HTML on the
   clipboard keeps identity but is untrusted: admission, not clipboard metadata,
   authorizes access.
-- One `composerReference` atom whose `reference` is a union on `kind`: a
-  document (with authority and an optional owned upload) or a folder (identity
-  and URI only). Narrow on `kind`; only documents own uploads or follow.
+- A composer pill is the shared `MeridianReference` node with no composer-only attributes,
+  and `serializeMessageDoc` is the only mapping from pill to message. Server admission
+  derives image parts for picture files and re-addresses references by ID.
 - Only registered command atoms execute; typed `/slug` prose never activates a
   skill. `compact`, `handoff` and `clear` are reserved slugs.
 - Usage waiting comes from the chat's `RunState`, never a client balance guess.

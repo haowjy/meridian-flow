@@ -43,6 +43,7 @@ import {
   LIVE_TREE,
   loadChatUploadRows,
   loadDocumentAddresses,
+  mountAliasFor,
   ownedByRequest,
   type PathQuery,
   presentListId,
@@ -886,14 +887,12 @@ function snapshotCatalog(
     if (!targetSpaceId || (!fromHome && holderProjectId === targetSpaceId)) return null;
     const title = snapshot.spaceNames.get(targetSpaceId);
     if (title === undefined) return null;
-    const mount =
-      !fromHome && holderProjectId && visibleMountedPath(path)
-        ? snapshot.spaceMounts
-            .get(holderProjectId)
-            ?.find(({ targetSpaceId: target }) => target === targetSpaceId)
+    const alias =
+      !fromHome && holderProjectId
+        ? mountAliasFor(snapshot.spaceMounts.get(holderProjectId), targetSpaceId, path)
         : null;
-    return mount
-      ? { uri: makeAddress({ kind: "mount", alias: mount.alias }, path).normalized }
+    return alias
+      ? { uri: makeAddress({ kind: "mount", alias }, path).normalized }
       : { uri: `unmounted:${title}/${path}`, unmounted: { id: targetSpaceId, title, path } };
   };
   const reachedAt = (uri: string): CatalogDocument | null | undefined => {

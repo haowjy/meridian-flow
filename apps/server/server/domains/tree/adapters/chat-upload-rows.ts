@@ -1,5 +1,6 @@
-import type { DocumentId } from "@meridian/contracts";
+import type { DocumentId, UserId } from "@meridian/contracts";
 import { type Filetype, sourceAddress } from "@meridian/contracts/protocol";
+import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { documents, projects, threads, uploadIntakes } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
@@ -18,8 +19,8 @@ export async function loadChatUploadRows(
       projectId: uploadIntakes.projectId,
       chatId: sql<string>`${uploadIntakes.ownerThreadId}`,
       chatRef: threads.ref,
-      visibility: threads.visibility,
-      createdByUserId: threads.createdByUserId,
+      visibility: sql<ThreadVisibility>`coalesce(${threads.visibility}, 'private')`,
+      createdByUserId: sql<UserId>`coalesce(${threads.createdByUserId}, ${uploadIntakes.actorUserId})`,
       hidden: sql<boolean>`${threads.deletedAt} IS NOT NULL`,
       path: sql<string>`${uploadIntakes.finalPath}`,
       filetype: sql<Filetype>`${uploadIntakes.fileType}`,
@@ -45,7 +46,7 @@ export async function loadChatUploadRows(
       ),
     )
     .innerJoin(projects, eq(projects.id, uploadIntakes.projectId))
-    .innerJoin(
+    .leftJoin(
       threads,
       and(
         eq(threads.id, uploadIntakes.ownerThreadId),

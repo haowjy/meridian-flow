@@ -65,7 +65,12 @@ export function DraftFileRow({
   const copyView = draftCopyView(file, draftId);
   const drag = useReferenceDrag(
     !comment && copyView
-      ? { ref: { kind: "file", id: file.documentId }, name, view: copyView }
+      ? {
+          ref: { kind: "file", id: file.documentId },
+          name,
+          kind: file.item.binary ? "asset" : "document",
+          view: copyView,
+        }
       : null,
   );
   const reviewable = opensAsDocument(file.item);

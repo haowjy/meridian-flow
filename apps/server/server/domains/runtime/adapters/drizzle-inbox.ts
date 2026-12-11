@@ -262,6 +262,31 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         .limit(limit);
       return rows.map((row) => row.threadId as ThreadId);
     },
+
+    async pendingCreditBlockedThreadsForUser(userId, limit = 50) {
+      const rows = await db_()
+        .select({ threadId: schema.threadInboxMessages.threadId })
+        .from(schema.threadInboxMessages)
+        .innerJoin(schema.threads, eq(schema.threads.id, schema.threadInboxMessages.threadId))
+        .where(
+          and(
+            eq(schema.threads.createdByUserId, userId),
+            eq(schema.threads.inboxBlockedReason, "credits_exhausted"),
+            inArray(schema.threadInboxMessages.intent, ["message", "control"]),
+            sql`${schema.threadInboxMessages.body}->>'kind' is distinct from 'write_mode'`,
+            sql`NOT EXISTS (
+              SELECT 1 FROM ${schema.asks}
+              WHERE ${schema.asks.threadId} = ${schema.threadInboxMessages.threadId}
+                AND ${schema.asks.status} = 'open'
+            )`,
+            isNull(schema.threadInboxMessages.deliveredAt),
+          ),
+        )
+        .groupBy(schema.threadInboxMessages.threadId)
+        .orderBy(asc(schema.threadInboxMessages.threadId))
+        .limit(limit);
+      return rows.map((row) => row.threadId as ThreadId);
+    },
   };
 }
 

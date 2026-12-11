@@ -775,7 +775,7 @@ function EditorCanvas({
       }
       commentMargin={commentMargin}
       scrollRef={scrollRef}
-      scrollClassName="meridian-editor main-pane"
+      scrollClassName="meridian-editor-pane meridian-editor main-pane"
       onScroll={onScroll}
     >
       {referencesPanel}
