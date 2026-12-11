@@ -251,23 +251,6 @@ function encodeCursor(cursor: TranscriptCursor): string {
   ).toString("base64url");
 }
 
-export function encodeHistoryBeforeCursor(input: {
-  threadId: string;
-  anchorPosition: number;
-  beforePosition: number;
-  range: TranscriptRange;
-}): string {
-  return encodeCursor({
-    v: 1,
-    t: input.threadId,
-    o: "newest_first",
-    u: "turn",
-    r: input.range,
-    a: { position: input.anchorPosition, sequence: -1 },
-    k: { position: input.beforePosition, sequence: -1 },
-  });
-}
-
 export function cursorAfter(cursor: string, key: TranscriptKey): string {
   const decoded = decodeCursor(cursor);
   if (!isTranscriptKey(key)) throw new InvalidTranscriptCursorError();
