@@ -111,10 +111,13 @@ async function runUndo(
   }
 }
 
+const settled = (state: PackageUpdateState) =>
+  state.kind !== "updating" && state.kind !== "undoing";
+
 export function usePackageUpdates(projectId: string) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
-  const seen = useSyncExternalStore(
+  useSyncExternalStore(
     subscribe,
     () => revision,
     () => revision,
@@ -124,7 +127,7 @@ export function usePackageUpdates(projectId: string) {
       if (listeners.size > 0) return;
       let changed = false;
       for (const [key, state] of states) {
-        if (state.kind !== "updating" && state.kind !== "undoing") {
+        if (settled(state)) {
           states.delete(key);
           changed = true;
         }
@@ -133,13 +136,12 @@ export function usePackageUpdates(projectId: string) {
     };
   }, [projectId]);
   return {
-    revision: seen,
     stateOf: (ref: PackageRef): PackageUpdateState | null =>
       states.get(keyOf(projectId, ref)) ?? null,
     dismiss: (ref: PackageRef) => {
       const key = keyOf(projectId, ref);
       const current = states.get(key);
-      if (!current || current.kind === "updating" || current.kind === "undoing") return;
+      if (!current || !settled(current)) return;
       states.delete(key);
       publish();
     },

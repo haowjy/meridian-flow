@@ -19,12 +19,13 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
+import { openAgentImport } from "./agent-import-store";
 import { scopeLabelOf } from "./agents-flat-list";
-import { SentenceList } from "./FindingsChip";
-import { findingSentence, groupedFindings } from "./findings";
+import { groupedFindings } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { type PackageRef, packageImportOf, packageTitleOf } from "./package-save";
 import { usePackageUpdates } from "./package-update";
+import { ErrorGroups, NoteGroups } from "./ResultLists";
 import { SavedDiffDialog } from "./SavedDiffDialog";
 import { useTakeUpstreamFile } from "./take-upstream-file";
 import { UndoUpdate, UpdateResult } from "./UpdateResult";
@@ -84,11 +85,19 @@ export function PackageDetailsDialog({
   const { errors, missingDependencies, warnings } = groupedFindings(status?.findings ?? []);
   const errorCount = [...errors.values()].reduce((count, own) => count + own.length, 0);
   const warningCount = warnings.size + missingDependencies.length;
-  const openPackageFile = (file: string) => {
-    if (!pkg) return;
-    onClose();
-    openFile(pkg.level, `${pkg.folder}${file}`);
-  };
+  const openPackageFile = pkg
+    ? (file: string) => {
+        onClose();
+        openFile(pkg.level, `${pkg.folder}${file}`);
+      }
+    : undefined;
+  const importDependency =
+    pkg && writable
+      ? (url: string) => {
+          onClose();
+          openAgentImport(projectId, pkg.level, url);
+        }
+      : undefined;
 
   const locationPath = (() => {
     if (!shown) return null;
@@ -303,31 +312,7 @@ export function PackageDetailsDialog({
                 <p className="font-medium">
                   {plural(errorCount, { one: "# error", other: "# errors" })}
                 </p>
-                <ul className="space-y-1.5">
-                  {[...errors].map(([file, own]) => {
-                    const missing = own.some((item) => item.code === "flow.manifest-missing");
-                    return (
-                      <li key={file} className="break-words">
-                        {file ? (
-                          pkg && !missing ? (
-                            <button
-                              type="button"
-                              className="focus-ring max-w-full break-all rounded-sm text-left font-mono font-medium text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                              onClick={() => openPackageFile(file)}
-                            >
-                              {file}
-                            </button>
-                          ) : (
-                            <span className="break-all font-mono font-medium text-foreground">
-                              {file}
-                            </span>
-                          )
-                        ) : null}
-                        <SentenceList items={own.map(findingSentence)} className="px-0 pr-0 pl-4" />
-                      </li>
-                    );
-                  })}
-                </ul>
+                <ErrorGroups errors={errors} label={(file) => file} open={openPackageFile} />
               </div>
             ) : null}
 
@@ -336,64 +321,13 @@ export function PackageDetailsDialog({
                 <p className="font-medium">
                   {plural(warningCount, { one: "# note", other: "# notes" })}
                 </p>
-                <ul className="space-y-1.5 text-foreground">
-                  {missingDependencies.map((finding, index) => (
-                    <li key={`${finding.code}-${index}`} className="break-words">
-                      {findingSentence(finding)}
-                    </li>
-                  ))}
-                  {[...warnings].map(([sentence, fileSet]) => {
-                    const files = [...fileSet].filter(Boolean);
-                    return (
-                      <li key={sentence} className="break-words">
-                        {files.length === 0 ? (
-                          sentence
-                        ) : files.length === 1 ? (
-                          <div className="flex flex-col gap-0.5">
-                            {pkg ? (
-                              <button
-                                type="button"
-                                className="focus-ring w-fit max-w-full break-all rounded-sm text-left font-mono font-medium text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                                onClick={() => openPackageFile(files[0])}
-                              >
-                                {files[0]}
-                              </button>
-                            ) : (
-                              <span className="break-all font-mono font-medium">{files[0]}</span>
-                            )}
-                            <span>{sentence}</span>
-                          </div>
-                        ) : (
-                          <details>
-                            <summary className="focus-ring cursor-pointer break-words rounded-sm">
-                              {sentence}{" "}
-                              <span className="text-muted-foreground">
-                                {plural(files.length, { one: "In # file", other: "In # files" })}
-                              </span>
-                            </summary>
-                            <ul className="space-y-0.5 py-1 pl-4">
-                              {files.map((file) => (
-                                <li key={file} className="break-all font-mono">
-                                  {pkg ? (
-                                    <button
-                                      type="button"
-                                      className="focus-ring max-w-full break-all rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                                      onClick={() => openPackageFile(file)}
-                                    >
-                                      {file}
-                                    </button>
-                                  ) : (
-                                    file
-                                  )}
-                                </li>
-                              ))}
-                            </ul>
-                          </details>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+                <NoteGroups
+                  missingDependencies={missingDependencies}
+                  warnings={warnings}
+                  label={(file) => file}
+                  open={openPackageFile}
+                  importDependency={importDependency}
+                />
               </div>
             ) : null}
           </DialogBody>

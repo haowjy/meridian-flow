@@ -69,40 +69,20 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   };
 
   const files = new Map<string, string>();
-  const occupied = new Set([IMPORT_RECORD_PATH]);
   const directories = new Set<string>();
   const put = (path: string, text: string) => {
     files.set(path, text);
-    occupied.add(path);
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
       directories.add(path.slice(0, end));
     }
   };
-  const blockedAt = (path: string) => {
+  const isFile = (path: string) => path === IMPORT_RECORD_PATH || files.has(path);
+  const blocked = (path: string) => {
     for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {
-      if (occupied.has(path.slice(0, end))) return end;
+      if (isFile(path.slice(0, end))) return true;
     }
-    return occupied.has(path) || directories.has(path) ? path.length : -1;
+    return isFile(path) || directories.has(path);
   };
-  const renamedDirectories = new Map<string, string>();
-  const putNumbered = (path: string, text: string, source: string) => {
-    const end = blockedAt(path);
-    const blocked = path.slice(0, end);
-    const isDirectory = end < path.length;
-    const dot = blocked.lastIndexOf(".");
-    const split = !isDirectory && dot > blocked.lastIndexOf("/") + 1 ? dot : end;
-    let renamed = isDirectory ? renamedDirectories.get(blocked) : undefined;
-    if (renamed === undefined) {
-      let n = 2;
-      do {
-        renamed = `${blocked.slice(0, split)}-${n++}${blocked.slice(split)}`;
-      } while (blockedAt(renamed) !== -1);
-      if (isDirectory) renamedDirectories.set(blocked, renamed);
-    }
-    const destination = renamed + path.slice(end);
-    if (usablePath(destination, source)) put(destination, text);
-  };
-
   const replaced = new Set<string>();
   const relocated = new Map<string, string>();
   const manifest = normalized?.manifest;
@@ -129,11 +109,10 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     }
   }
 
-  const moved: { path: string; text: string; source: string }[] = [];
-  const raw: typeof moved = [];
   for (const source of Object.keys(tree).sort()) {
     const owner = ownerOf(source);
-    if (replaced.has(source)) continue;
+    // Flow writes its own import record; an upstream copy is never stored.
+    if (replaced.has(source) || source === IMPORT_RECORD_PATH) continue;
     if (
       owner !== undefined
         ? !selected(owner)
@@ -144,20 +123,13 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     if (text === undefined) continue;
     const root = owner === undefined ? undefined : items.get(owner)?.skill_root;
     const destination = owner === undefined ? undefined : relocated.get(owner);
-    if (root !== undefined && destination !== undefined && root !== destination) {
-      const path = `${destination}/${root ? source.slice(root.length + 1) : source}`;
-      if (usablePath(path, source)) moved.push({ path, text, source });
-    } else if (usablePath(source, source)) {
-      raw.push({ path: source, text, source });
-    }
+    const path =
+      root !== undefined && destination !== undefined && root !== destination
+        ? `${destination}/${root ? source.slice(root.length + 1) : source}`
+        : source;
+    if (blocked(path)) dropped.push({ path: source, reason: "unstable-path" });
+    else if (usablePath(path, source)) put(path, text);
   }
-
-  const displaced: typeof raw = [];
-  for (const entry of [...moved, ...raw]) {
-    if (blockedAt(entry.path) === -1) put(entry.path, entry.text);
-    else displaced.push(entry);
-  }
-  for (const { path, text, source } of displaced) putNumbered(path, text, source);
 
   return {
     files: Object.fromEntries(files),

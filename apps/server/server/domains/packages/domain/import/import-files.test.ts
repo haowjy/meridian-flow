@@ -37,7 +37,10 @@ function expectReviewAndWrite(
 
 it("keeps an untranslated Cursor rule and README as text when Mars finds no items", () => {
   const original = { ".cursor/rules/example.mdc": "A rule\r\n", "README.md": "\uFEFFRead me\r\n" };
-  expectReviewAndWrite(original, { ...original, "mars.toml": manifest });
+  expectReviewAndWrite(
+    { ...original, "import.toml": "upstream's record" },
+    { ...original, "mars.toml": manifest },
+  );
 });
 
 it("drops non-item repository files in Mars and foreign-plugin packages, keeping root licences", () => {

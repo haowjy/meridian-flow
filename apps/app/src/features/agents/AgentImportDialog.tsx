@@ -53,6 +53,7 @@ import {
 import { SentenceList } from "./FindingsChip";
 import { findingSentence, groupedFindings } from "./findings";
 import { packageLabel } from "./package-save";
+import { FileLink, FileList } from "./ResultLists";
 import { SaveResult, saveResultHeading } from "./SaveResult";
 
 export function AgentImportDialogHost({ projectId }: { projectId: string }) {
@@ -614,50 +615,36 @@ function TextOnlyImportResult({
   const files = outcome.findings
     .filter((item) => item.code === "flow.manifest-required" && item.file !== "import.toml")
     .map((item) => item.file);
-  const nonErrorOutcome: SaveOutcome = {
-    ...outcome,
-    findings: outcome.findings.filter((item) => item.severity !== "error"),
-  };
-  const list = (
-    <ul className="px-2 py-1 text-xs text-foreground">
-      {files.map((file) => {
-        const path = `${outcome.folder}${file}`;
-        return (
-          <li key={file} className="wrap-anywhere">
-            {projectId ? (
-              <button
-                type="button"
-                className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                onClick={() => onOpenFile(outcome.level, path)}
-              >
-                {path}
-              </button>
-            ) : (
-              path
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
   return (
     <div className="flex flex-col gap-1">
       <p className="px-2 py-1 text-xs text-muted-foreground">
         <Trans>No Agents or skills to save yet. These files are in the folder as text.</Trans>
       </p>
-      {files.length > 8 ? (
-        <details className="px-2 py-1 text-xs text-foreground">
-          <summary className="focus-ring cursor-pointer rounded-sm">
-            {plural(files.length, { one: "# file imported", other: "# files imported" })}
-          </summary>
-          {list}
-        </details>
-      ) : files.length > 0 ? (
-        list
-      ) : null}
-      {nonErrorOutcome.findings.length > 0 || nonErrorOutcome.renamed.length > 0 ? (
-        <SaveResult outcome={nonErrorOutcome} projectId={projectId || null} onOpen={onClose} />
-      ) : null}
+      <FileList
+        className="px-2 py-1"
+        summary={plural(files.length, { one: "# file imported", other: "# files imported" })}
+      >
+        {files.map((file) => {
+          const path = `${outcome.folder}${file}`;
+          return (
+            <li key={file} className="wrap-anywhere">
+              <FileLink
+                label={path}
+                onOpen={projectId ? () => onOpenFile(outcome.level, path) : undefined}
+                className="block break-words"
+              />
+            </li>
+          );
+        })}
+      </FileList>
+      <SaveResult
+        outcome={{
+          ...outcome,
+          findings: outcome.findings.filter((item) => item.severity !== "error"),
+        }}
+        projectId={projectId || null}
+        onOpen={onClose}
+      />
     </div>
   );
 }

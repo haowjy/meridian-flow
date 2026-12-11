@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { importName, type PackageRef, packageLabel } from "./package-save";
 import type { PackageUpdateEntry, PackageUpdateState } from "./package-update";
+import { FileLink, FileList } from "./ResultLists";
 
 export function UndoUpdate({
   pkg,
@@ -68,23 +69,14 @@ function appliedSummary(entry: PackageUpdateEntry): string {
 }
 
 function AppliedFiles({ entry }: { entry: PackageUpdateEntry }) {
-  const changes = appliedChangesOf(entry);
-  if (changes.length === 0) return null;
-  const list = (
-    <ul className="space-y-0.5 text-xs text-foreground">
-      {changes.map((change) => (
+  return (
+    <FileList summary={appliedSummary(entry)}>
+      {appliedChangesOf(entry).map((change) => (
         <li key={`${change.kind}:${change.path}`} className="wrap-anywhere font-mono">
           {appliedLine(change)}
         </li>
       ))}
-    </ul>
-  );
-  if (changes.length <= 8) return list;
-  return (
-    <details className="text-xs text-foreground">
-      <summary className="focus-ring cursor-pointer rounded-sm">{appliedSummary(entry)}</summary>
-      <div className="max-h-48 overflow-y-auto pt-1 pl-2">{list}</div>
-    </details>
+    </FileList>
   );
 }
 
@@ -184,13 +176,11 @@ export function UpdateResult({
                     const levelPath = `${entry.folder}${file}`;
                     return (
                       <li key={file} className="flex items-center justify-between gap-2">
-                        <button
-                          type="button"
-                          className="focus-ring min-w-0 truncate rounded-sm text-left font-mono text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                          onClick={() => onOpenFile(levelPath)}
-                        >
-                          {file}
-                        </button>
+                        <FileLink
+                          label={file}
+                          onOpen={() => onOpenFile(levelPath)}
+                          className="min-w-0 truncate font-mono"
+                        />
                         <Button
                           type="button"
                           variant="quiet"
@@ -220,13 +210,11 @@ export function UpdateResult({
                     const levelPath = `${entry.folder}${file}`;
                     return (
                       <li key={file}>
-                        <button
-                          type="button"
-                          className="focus-ring max-w-full truncate rounded-sm text-left font-mono text-foreground underline underline-offset-2 hover:bg-ink-fill"
-                          onClick={() => onOpenFile(levelPath)}
-                        >
-                          {file}
-                        </button>
+                        <FileLink
+                          label={file}
+                          onOpen={() => onOpenFile(levelPath)}
+                          className="truncate font-mono"
+                        />
                       </li>
                     );
                   })}
