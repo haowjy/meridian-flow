@@ -98,7 +98,8 @@ function parseClipboardReference(raw: string | null): ComposerReferenceAttrs | n
   if (value.kind === "folder") {
     const folderId = parseRequestId(value.folderId);
     const uri = parseToolAddress(value.uri);
-    if (!folderId || !uri || !sourcePathOf(uri)?.path || uri.normalized !== value.uri) return null;
+    if (!folderId || !uri || uri.normalized !== value.uri) return null;
+    if (!sourcePathOf(uri)?.path && !(uri.mount.kind === "mount" && uri.path)) return null;
     return { kind: "folder", folderId, uri: uri.normalized, ...shared };
   }
   if (

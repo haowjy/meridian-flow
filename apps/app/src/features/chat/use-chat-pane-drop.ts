@@ -9,14 +9,19 @@ import {
 } from "react";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { entryDragOf } from "@/features/project/context/entry-drag/drag-session";
-import { skillDragOf } from "@/features/project/context/entry-drag/skill-drag";
+import type { DragEntry } from "@/features/project/context/entry-drag/entry";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
-import type { ComposerHandle, DroppedEntry, DroppedEntrySummary } from "./composer";
+import type { ComposerHandle, DroppedEntry } from "./composer";
+
+export type DroppedEntrySummary = {
+  kind: "document" | "folder" | "asset" | "mixed";
+  count: number;
+};
 
 export type ChatPaneDropIntent =
   | { kind: "files" }
   | { kind: "entries"; summary: DroppedEntrySummary }
-  | { kind: "skill"; slug: string };
+  | { kind: "skill" };
 
 export type ChatPaneDropProps = {
   onDragEnter: (event: DragEvent) => void;
@@ -30,11 +35,21 @@ export type ChatPaneDropState = {
   dropProps: ChatPaneDropProps;
 };
 
+function summarizeEntries(entries: readonly DragEntry[]): DroppedEntrySummary | null {
+  if (entries.length === 0) return null;
+  let kind: DroppedEntrySummary["kind"] | null = null;
+  for (const entry of entries) {
+    const next: DroppedEntrySummary["kind"] =
+      entry.kind ?? (entry.ref.kind === "folder" ? "folder" : "document");
+    kind = kind === null ? next : kind === next ? kind : "mixed";
+  }
+  return kind ? { kind, count: entries.length } : null;
+}
+
 function sameIntent(a: ChatPaneDropIntent | null, b: ChatPaneDropIntent | null): boolean {
   if (a === b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
-  if (a.kind === "files" && b.kind === "files") return true;
-  if (a.kind === "skill" && b.kind === "skill") return a.slug === b.slug;
+  if (a.kind === "files" || a.kind === "skill") return true;
   return (
     a.kind === "entries" &&
     b.kind === "entries" &&
@@ -107,27 +122,18 @@ export function useChatPaneDrop({
 
   const resolveIntent = useCallback((event: DragEvent): ChatPaneDropIntent | null => {
     if (!latest.current.active || event.defaultPrevented) return null;
-    const skill = skillDragOf(event);
-    if (skill) {
-      return latest.current.composerRef.current?.canInsertSkill(skill.slug)
-        ? { kind: "skill", slug: skill.slug }
-        : null;
-    }
     const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
     if (payloadKind === "files") return { kind: "files" };
-    if (payloadKind === "entries") {
-      // Let the composer editor's LandingExtension handle precise inline drop placement
-      // when the pointer is directly over the editor, and ignore drags started inside it.
-      if (insideComposerEditor(event)) return null;
-      const composer = latest.current.composerRef.current;
-      if (!composer || composer.isDraggingOwnContent()) return null;
-      const drag = entryDragOf(event);
-      if (!drag) return null;
-      const summary = composer.describeEntries(drag.entries);
-      if (!summary) return null;
-      return { kind: "entries", summary };
-    }
-    return null;
+    if (payloadKind !== "entries" && payloadKind !== "skill") return null;
+    // Let the composer editor's LandingExtension handle precise inline drop placement
+    // when the pointer is directly over the editor.
+    if (insideComposerEditor(event)) return null;
+    const composer = latest.current.composerRef.current;
+    if (!composer || !composer.dropAtCaret(event.nativeEvent, "drag")) return null;
+    if (payloadKind === "skill") return { kind: "skill" };
+    const drag = entryDragOf(event);
+    const summary = drag ? summarizeEntries(drag.entries) : null;
+    return summary ? { kind: "entries", summary } : null;
   }, []);
 
   const hover = useCallback(
@@ -165,14 +171,7 @@ export function useChatPaneDrop({
           if (entries.length > 0) latest.current.composerRef.current?.attachFiles(entries);
           return;
         }
-        if (next.kind === "skill") {
-          latest.current.composerRef.current?.insertSkill(next.slug);
-          return;
-        }
-        const drag = entryDragOf(event);
-        if (drag && drag.entries.length > 0) {
-          latest.current.composerRef.current?.insertEntries(drag.entries);
-        }
+        latest.current.composerRef.current?.dropAtCaret(event.nativeEvent, "drop");
       },
     }),
     [end, hover, resolveIntent],

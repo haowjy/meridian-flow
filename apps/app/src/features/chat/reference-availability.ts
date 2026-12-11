@@ -12,8 +12,8 @@ export function useReferenceAvailability(
   threadId?: string | null,
 ): ReadonlyMap<string, TranscriptReferenceResolution> {
   const projectId = useProjectDocumentNavigationProjectId();
-  const trees = useProjectTrees(projectId ?? "");
   const key = keys.join("\u0000");
+  const trees = useProjectTrees(projectId ?? "", { includeMounts: Boolean(key) });
   const chatId = useTopChatId(projectId, threadId, Boolean(key));
   const {
     uploads,

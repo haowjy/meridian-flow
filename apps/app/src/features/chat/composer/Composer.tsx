@@ -34,11 +34,14 @@ import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
-import { placeNodes, type ReferenceDropEntry } from "@/core/editor/extensions/reference-drop";
+import { placeNodes } from "@/core/editor/extensions/reference-drop";
+import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
+import type { DropDoor } from "@/core/editor/landing/drop-plan";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
 import { joinMain } from "@/features/editor/focus-on-open";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
+import { skillDragOf } from "@/features/project/context/entry-drag/drag-session";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
@@ -61,18 +64,9 @@ import {
   matchComposerChatCommand,
 } from "./command";
 import { useComposerPlaceholder } from "./placeholders";
-import {
-  ComposerExpandButton,
-  composerReferenceNode,
-  useComposerEditor,
-} from "./useComposerEditor";
+import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
 
 export type DroppedEntry = { kind: "file"; file: File } | { kind: "folder"; name: string };
-
-export type DroppedEntrySummary = {
-  kind: "document" | "folder" | "asset" | "mixed";
-  count: number;
-};
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -143,11 +137,7 @@ export type ComposerProps = {
 export type ComposerHandle = {
   focus: () => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
-  describeEntries: (entries: readonly ReferenceDropEntry[]) => DroppedEntrySummary | null;
-  insertEntries: (entries: readonly ReferenceDropEntry[]) => boolean;
-  canInsertSkill: (slug: string) => boolean;
-  insertSkill: (slug: string) => boolean;
-  isDraggingOwnContent: () => boolean;
+  dropAtCaret: (event: globalThis.DragEvent, phase: "drag" | "drop") => boolean;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
   getDraft: () => string;
   hasContent: () => boolean;
@@ -179,8 +169,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     askOpen = false,
     onComposerMutate,
   } = props;
-  const referenceCatalogRef = useRef(referenceCatalog);
-  referenceCatalogRef.current = referenceCatalog;
   const onComposerMutateRef = useRef(onComposerMutate);
   onComposerMutateRef.current = onComposerMutate;
   const rotatingPlaceholder = useComposerPlaceholder(running);
@@ -252,8 +240,41 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     [],
   );
 
+  const skillDoor = useMemo<DropDoor>(
+    () => ({
+      plan: ({ view }, landing, event) => {
+        const dragged = skillDragOf(event);
+        const skill = dragged
+          ? availableSkillsRef.current?.find((candidate) => candidate.slug === dragged.slug)
+          : null;
+        if (!skill) return { kind: "refuse" };
+        if (landing.kind === "source") {
+          return { kind: "refuse", hint: t`This part of the message can’t hold skills` };
+        }
+        const node = view.state.schema.nodeFromJSON(
+          composerSkillContent({
+            slug: skill.slug,
+            name: skill.name,
+            description: skill.description,
+          }),
+        );
+        const placed = placeNodes(view, landing, [node]);
+        if (!placed) return { kind: "refuse" };
+        return {
+          kind: "accept",
+          pos: placed.pos,
+          hint: t`Add skill`,
+          effect: "copy",
+          commit: placed.commit,
+        };
+      },
+    }),
+    [],
+  );
+
   const {
     editor,
+    dropDoors,
     editorEmpty,
     hasContent,
     readHasContent,
@@ -277,6 +298,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
     autoFocus: autoFocus ? undefined : false,
     extraExtensions: chatExtensions,
+    skillDoor,
   });
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
@@ -331,70 +353,25 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           });
         }
       },
-      describeEntries: (entries) => {
-        const catalog = referenceCatalogRef.current;
-        if (!editor || editor.isDestroyed || !catalog || entries.length === 0) return null;
-        if (editor.view.dragging) return null;
-        let kind: DroppedEntrySummary["kind"] | null = null;
-        for (const entry of entries) {
-          const row = catalog.resolveReference(entry.ref);
-          if (!row) return null;
-          const next: DroppedEntrySummary["kind"] =
-            row.kind === "folder-mention"
-              ? "folder"
-              : row.fileKind === "document"
-                ? "document"
-                : "asset";
-          kind = kind === null ? next : kind === next ? kind : "mixed";
+      dropAtCaret: (event, phase) => {
+        if (!editor || editor.isDestroyed || editor.view.dragging) return false;
+        const kind = dragPayloadKind(Array.from(event.dataTransfer?.types ?? []));
+        const door =
+          kind === "entries" ? dropDoors.entries : kind === "skill" ? dropDoors.skill : undefined;
+        if (!door) return false;
+        const plan = door.plan(
+          editor,
+          { kind: "inline", pos: editor.state.selection.from },
+          event,
+          phase,
+        );
+        if (plan?.kind !== "accept") return false;
+        if (phase === "drop") {
+          onComposerMutateRef.current?.();
+          plan.commit?.(editor.view);
         }
-        return kind ? { kind, count: entries.length } : null;
-      },
-      insertEntries: (entries) => {
-        const catalog = referenceCatalogRef.current;
-        if (!editor || editor.isDestroyed || !catalog || entries.length === 0) return false;
-        const nodes = entries.map((entry) => {
-          const row = catalog.resolveReference(entry.ref);
-          return row ? composerReferenceNode(editor.state.schema, row) : null;
-        });
-        if (nodes.some((node) => node === null)) return false;
-        const placed = placeNodes(
-          editor.view,
-          { kind: "inline", pos: editor.state.selection.from },
-          nodes.filter((node) => node !== null),
-        );
-        if (!placed) return false;
-        onComposerMutateRef.current?.();
-        placed.commit(editor.view);
         return true;
       },
-      canInsertSkill: (slug) =>
-        Boolean(
-          editor &&
-            !editor.isDestroyed &&
-            availableSkillsRef.current?.some((skill) => skill.slug === slug),
-        ),
-      insertSkill: (slug) => {
-        if (!editor || editor.isDestroyed) return false;
-        const skill = availableSkillsRef.current?.find((candidate) => candidate.slug === slug);
-        if (!skill) return false;
-        const node = editor.state.schema.nodeFromJSON(
-          composerSkillContent({
-            slug: skill.slug,
-            name: skill.name,
-            description: skill.description,
-          }),
-        );
-        const placed = placeNodes(
-          editor.view,
-          { kind: "inline", pos: editor.state.selection.from },
-          [node],
-        );
-        if (!placed) return false;
-        onComposerMutateRef.current?.();
-        placed.commit(editor.view);
-        return true;
-      },
-      isDraggingOwnContent: () => Boolean(editor && !editor.isDestroyed && editor.view.dragging),
       attachFiles: (entries) => attachFilesRef.current(entries),
       getDraft: () =>
         editor && !editor.isDestroyed ? serializeComposerText(editor.getJSON()) : "",
@@ -409,7 +386,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         else editor.commands.setContent({ type: "doc", content: [paragraph] });
       },
     }),
-    [editor, readHasContent, snapshot],
+    [dropDoors.entries, dropDoors.skill, editor, readHasContent, snapshot],
   );
   const [uploadsHeld, setUploadsHeld] = useState<"sending" | "failed" | null>(null);
   useEffect(() => {

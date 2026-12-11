@@ -21,6 +21,7 @@ export type CopyPlace = {
 export type DragEntry = {
   ref: EntryRef;
   name: string;
+  kind?: "document" | "folder" | "asset";
   view: CopyContextEntryView;
   copyFrom?: CopyPlace;
 };
@@ -46,6 +47,7 @@ export function dragEntry(node: TreeEntry, draft?: string): DragEntry {
         ? { kind: "file", id: node.documentId }
         : { kind: "folder", id: node.entryId },
     name: node.name,
+    kind: node.kind === "dir" ? "folder" : node.editable ? "document" : "asset",
     view: draft === undefined ? LIVE_VIEW : { kind: "draft", draft },
   };
 }

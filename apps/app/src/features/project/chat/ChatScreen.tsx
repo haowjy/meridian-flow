@@ -68,6 +68,7 @@ export function ChatScreen({
     return (
       <NewChatScreen
         projectId={projectId}
+        canEditSpace={canEditSpace}
         visible={visible}
         newChatFocusRequestId={newChatFocusRequestId}
         onNewChatFocusHandled={consumeNewChatFocusRequest}
@@ -95,17 +96,19 @@ export function ChatScreen({
 
 function NewChatScreen({
   projectId,
+  canEditSpace,
   visible,
   newChatFocusRequestId,
   onNewChatFocusHandled,
 }: {
   projectId: string;
+  canEditSpace: boolean;
   visible: boolean;
   newChatFocusRequestId: number | null;
   onNewChatFocusHandled: (id: number) => void;
 }) {
   const composerRef = useRef<ComposerHandle>(null);
-  const paneDrop = useChatPaneDrop({ enabled: visible, composerRef });
+  const paneDrop = useChatPaneDrop({ enabled: visible && canEditSpace, composerRef });
   return (
     <ChatFrame
       title={t`New chat`}

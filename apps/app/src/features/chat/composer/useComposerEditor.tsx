@@ -36,6 +36,7 @@ import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-refere
 import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
+import type { DropDoor } from "@/core/editor/landing/drop-plan";
 import { loneInlinePill } from "@/core/editor/landing/inline-snap";
 import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
@@ -63,6 +64,7 @@ type UseComposerEditorOptions = {
   autoFocus?: boolean | "start" | "end" | "all";
   editable?: boolean;
   extraExtensions?: readonly AnyExtension[];
+  skillDoor?: DropDoor;
   handleDOMEvents?: EditorProps["handleDOMEvents"];
   onFocus?: () => void;
   onBlur?: () => void;
@@ -78,6 +80,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     autoFocus,
     editable = true,
     extraExtensions,
+    skillDoor,
     handleDOMEvents,
   } = options;
   const [initialDraft] = useState(options.initialDraft);
@@ -108,6 +111,24 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   onSubmitRef.current = options.onSubmit;
   const [expanded, setExpanded] = useState(false);
   const [multiline, setMultiline] = useState(false);
+
+  const entriesDoor = useMemo(
+    () =>
+      referenceDropDoor(
+        referenceDropOptions({
+          catalog: () => {
+            const catalog = referenceCatalogRef.current;
+            return catalog && { ...catalog, referenceNode: composerReferenceNode };
+          },
+          labels: {
+            accept: t`Mention`,
+            unavailable: t`Can’t mention that here`,
+            code: t`This part of the message can’t hold mentions`,
+          },
+        }),
+      ),
+    [],
+  );
 
   const extensions = useMemo(() => {
     const subscribeCatalog = (listener: () => void) => {
@@ -179,23 +200,12 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         suggestionHost: (current) => editorSuggestionHost(current, "prose"),
       }),
       LandingExtension.configure({
-        entries: referenceDropDoor(
-          referenceDropOptions({
-            catalog: () => {
-              const catalog = referenceCatalogRef.current;
-              return catalog && { ...catalog, referenceNode: composerReferenceNode };
-            },
-            labels: {
-              accept: t`Mention`,
-              unavailable: t`Can’t mention that here`,
-              code: t`This part of the message can’t hold mentions`,
-            },
-          }),
-        ),
+        entries: entriesDoor,
+        skill: skillDoor,
       }),
       ...(extraExtensions ?? []),
     ];
-  }, [extraExtensions]);
+  }, [entriesDoor, extraExtensions, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({
@@ -376,6 +386,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
 
   return {
     editor,
+    dropDoors: { entries: entriesDoor, skill: skillDoor },
     editorEmpty,
     hasContent,
     readHasContent,
