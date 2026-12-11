@@ -8,7 +8,7 @@ export type PromptInventoryListing = { slug: string; name: string; description: 
 export type NamedSubagentListing = PromptInventoryListing & { modelOptions?: string[] };
 
 export const WORKSPACE_SYSTEM_INSTRUCTION = [
-  "# Workspace",
+  "# What we're working on",
   "",
   "- **Auto-apply**: edits land straight in the live documents.",
   "- **Draft mode**: edits (including `~/spaces/me/` and editable attached Spaces) wait in this chat's draft until the user applies or discards them. `~/.mars/`, `~/.meridian/`, and the scratch pad (`.meridian/scratch/`) always stay live. Only chats on the same draft see its pending changes (with no Work, forks and subagents share the draft and a handoff starts a new one).",
