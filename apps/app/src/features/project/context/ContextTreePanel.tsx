@@ -516,7 +516,7 @@ export function ContextTreePanel({
         />
       ) : (
         <>
-          {beforeTree}
+          {beforeTree ? <div className="shrink-0">{beforeTree}</div> : null}
           <ContextTreeBody tree={tree} label={paneLabel} />
         </>
       )}
