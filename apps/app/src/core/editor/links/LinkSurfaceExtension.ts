@@ -1,4 +1,4 @@
-import { parseLinkRef } from "@meridian/contracts";
+import { classifyLinkTarget, parseLinkRef } from "@meridian/contracts";
 import { type Editor, Extension } from "@tiptap/core";
 import {
   type EditorState,
@@ -43,7 +43,6 @@ import {
   type LinkSurfaceStorage,
 } from "./link-storage";
 import { createLinkSurface, type LinkMenuTarget, type LinkPoint } from "./link-surface";
-import { classifyLinkTarget } from "./link-target";
 
 const linkSurfacePluginKey = new PluginKey(LINK_SURFACE_NAME);
 

@@ -1,4 +1,4 @@
-import type { LinkTarget } from "./link-target";
+import type { LinkTarget } from "@meridian/contracts";
 
 export type InternalLinkNavigator = (request: {
   target: LinkTarget;

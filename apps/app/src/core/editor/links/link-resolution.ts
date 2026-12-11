@@ -1,5 +1,9 @@
 import {
+  classifyLinkTarget,
   classifyWrittenSource,
+  isInternalLinkTarget,
+  type LinkTarget,
+  linkTargetHref,
   parseLinkRef,
   storedHref,
   storedLinkRef,
@@ -9,12 +13,6 @@ import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
 import { uploads } from "@/core/uploads/upload-store";
 
 import type { LinkAssignmentIndex, LinkAssignmentScope } from "./link-assignment";
-import {
-  classifyLinkTarget,
-  isInternalLinkTarget,
-  type LinkTarget,
-  linkTargetHref,
-} from "./link-target";
 
 export type LinkKey = { ref: string | null; href: string };
 

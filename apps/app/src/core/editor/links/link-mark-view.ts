@@ -1,12 +1,11 @@
 import { t } from "@lingui/core/macro";
-import { parseLinkRef } from "@meridian/contracts";
+import { linkTargetHref, parseLinkRef } from "@meridian/contracts";
 
 import { uploads } from "@/core/uploads/upload-store";
 
 import { chipLinkTarget, linkChip, linkChipAttributes, linkChipDetail } from "./link-chip";
 import { goneLinkDocumentId, type LinkKey, linkKeyOfMark } from "./link-resolution";
 import type { MountedLinks } from "./link-storage";
-import { linkTargetHref } from "./link-target";
 
 export function drawLinkAnswer(
   element: HTMLElement,

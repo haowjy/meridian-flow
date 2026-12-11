@@ -1,4 +1,4 @@
-import type { DocumentRef, FolderRef } from "@meridian/contracts";
+import { type DocumentRef, type FolderRef, normalizeLinkHref } from "@meridian/contracts";
 import { type Editor, getMarkRange } from "@tiptap/core";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, TextSelection } from "@tiptap/pm/state";
@@ -14,7 +14,6 @@ import { endUndoStep } from "../editor-history";
 import { assignWrittenHref } from "./link-assignment";
 import { linkKeyOfMark } from "./link-resolution";
 import { getLinkAnswerCache } from "./link-storage";
-import { normalizeLinkHref } from "./link-target";
 
 export function linkText(
   doc: ProseMirrorNode,

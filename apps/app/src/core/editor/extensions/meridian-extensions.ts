@@ -1,4 +1,11 @@
 import {
+  classifyLinkTarget,
+  internalClipboardTarget,
+  isInternalLinkTarget,
+  linkTargetHref,
+  normalizeLinkHref,
+} from "@meridian/contracts";
+import {
   documentMarks,
   HEADING_LEVELS,
   type HeadingLevel,
@@ -51,13 +58,6 @@ import { tablePressPlugin } from "../landing/table-press";
 import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboard";
 import { drawLinkAnswer } from "../links/link-mark-view";
 import { mountedLinks } from "../links/link-storage";
-import {
-  classifyLinkTarget,
-  internalClipboardTarget,
-  isInternalLinkTarget,
-  linkTargetHref,
-  normalizeLinkHref,
-} from "../links/link-target";
 import { exitFence, objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
@@ -680,6 +680,45 @@ export const MeridianLink = Link.extend({
   defaultProtocol: "https",
 
   HTMLAttributes: { target: null, rel: "noopener noreferrer" },
+});
+
+export const MeridianReference = Node.create({
+  name: "reference",
+  inline: true,
+  group: "inline",
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      href: { default: "" },
+      ref: { default: null },
+      title: { default: null },
+      label: { default: "" },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: "a[data-reference]" }];
+  },
+
+  renderHTML({ node, HTMLAttributes }) {
+    return [
+      "a",
+      mergeAttributes(HTMLAttributes, { "data-reference": "" }),
+      String(node.attrs.label ?? ""),
+    ];
+  },
+
+  renderText({ node }) {
+    return String(node.attrs.label ?? "");
+  },
+
+  extendNodeSchema() {
+    return {
+      leafText: (node: ProseMirrorNode) => String(node.attrs.label ?? ""),
+    };
+  },
 });
 
 export const MeridianImage = Image.extend<ImageOptions & { projectId?: string; owner?: string }>({

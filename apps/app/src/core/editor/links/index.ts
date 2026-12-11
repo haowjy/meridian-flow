@@ -1,3 +1,14 @@
+export {
+  classifyInlineCodeTarget,
+  classifyLinkTarget,
+  internalClipboardTarget,
+  isInternalLinkTarget,
+  type LinkTarget,
+  linkInputStepsAsideFromReferences,
+  linkTargetHref,
+  linkTargetLabel,
+  normalizeLinkHref,
+} from "@meridian/contracts";
 export { followLinkFrom, LinkSurfaceExtension, openLinkForm } from "./LinkSurfaceExtension";
 export {
   type CreatableLinkScheme,
@@ -84,17 +95,6 @@ export {
   type LinkSurfaceState,
   linkMenuRange,
 } from "./link-surface";
-export {
-  classifyInlineCodeTarget,
-  classifyLinkTarget,
-  internalClipboardTarget,
-  isInternalLinkTarget,
-  type LinkTarget,
-  linkInputStepsAsideFromReferences,
-  linkTargetHref,
-  linkTargetLabel,
-  normalizeLinkHref,
-} from "./link-target";
 export {
   WikilinkPasteExtension,
   type WikilinkPasteOptions,
