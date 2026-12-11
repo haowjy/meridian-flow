@@ -52,7 +52,11 @@ export function isForgottenOnLineageSql(turnAlias: string, liveLineageCteName: s
  * seeding with each fork segment's leaf (`origin_turn_id` for ancestors, `active_leaf_turn_id`
  * locally) walks the entire active lineage in one PK-indexed recursive scan.
  */
-export function activeLineageCteBodySql(seedWhereSql: SQL, cteName = "active_lineage"): SQL {
+export function activeLineageCteBodySql(
+  seedWhereSql: SQL,
+  cteName = "active_lineage",
+  continueWhereSql?: SQL,
+): SQL {
   const cte = sql.raw(cteName);
   return sql`${cte} AS (
     SELECT tr.id, tr.thread_id, tr.parent_turn_id, tr.position, tr.role, tr.origin,
@@ -66,6 +70,7 @@ export function activeLineageCteBodySql(seedWhereSql: SQL, cteName = "active_lin
     FROM ${cte}
     JOIN turns parent ON parent.id = ${cte}.parent_turn_id AND parent.thread_id = ${cte}.thread_id
     WHERE ${cte}.depth < ${MAX_ACTIVE_LINEAGE_DEPTH}
+      ${continueWhereSql ? sql`AND ${continueWhereSql}` : sql``}
   )`;
 }
 

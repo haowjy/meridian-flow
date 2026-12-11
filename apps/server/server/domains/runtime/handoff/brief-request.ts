@@ -81,7 +81,7 @@ export async function generateHandoffBrief(
     changedDocuments,
     requestInHand,
     knownTooLarge: previousAttemptRejectedAsTooLarge(
-      await loadLocalActivePath(deps.repos.turns, destination.id, seed.id),
+      await loadLocalActivePath(deps.repos.turns, seed.id),
       seed.id,
       "handoff_seed",
     ),

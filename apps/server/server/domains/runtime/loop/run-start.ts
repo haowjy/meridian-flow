@@ -35,7 +35,7 @@ import {
 } from "./run-turn-port.js";
 import { resolveTurnRunnerForDeps } from "./runner-selection.js";
 import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
-import { type RenderedWorkContext } from "./work-context.js";
+import type { RenderedWorkContext } from "./work-context.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
 export async function prepareLoop(
@@ -673,7 +673,7 @@ async function loadRunStartContext(
       },
     });
     const [priorTurns, handedBack] = await Promise.all([
-      loadLocalActivePath(repos.turns, thread.id, thread.activeLeafTurnId ?? null),
+      loadLocalActivePath(repos.turns, thread.activeLeafTurnId ?? null),
       repos.turns.listHandedBackIds(thread.id),
     ]);
     const local = buildLocalActiveLineage(priorTurns, handedBack);

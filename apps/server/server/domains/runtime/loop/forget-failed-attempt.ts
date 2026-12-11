@@ -116,7 +116,7 @@ export interface ForgettingDeps {
 
 export async function loadForgettingFacts(
   deps: ForgettingDeps,
-  threadId: ThreadId,
+  _threadId: ThreadId,
   leaf: TurnId | null,
 ): Promise<ForgettingFacts> {
   const { latest, walkedOver } = await latestRowAt(deps.turns, leaf);
@@ -129,7 +129,7 @@ export async function loadForgettingFacts(
   };
   if (!latest || !isFailedAttemptTurn(latest)) return none;
 
-  const graph = await loadLocalActivePath(deps.turns, threadId, leaf);
+  const graph = await loadLocalActivePath(deps.turns, leaf);
   const byId = new Map(graph.map((turn) => [turn.id as string, turn]));
   const nextByPrev = new Map<string, Turn>();
   for (const turn of graph)

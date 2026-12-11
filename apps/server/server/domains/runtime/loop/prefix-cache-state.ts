@@ -287,9 +287,7 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
       }
     } else {
       const targetLeaf = input.throughTurnId ?? thread.activeLeafTurnId ?? null;
-      turns = targetLeaf
-        ? await loadLocalActivePath(deps.repos.turns, input.threadId, targetLeaf)
-        : [];
+      turns = targetLeaf ? await loadLocalActivePath(deps.repos.turns, targetLeaf) : [];
       if (input.throughTurnId && !turns.some((turn) => turn.id === input.throughTurnId)) {
         return cold("fork_cutoff");
       }
@@ -320,7 +318,7 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
       const owner = await deps.repos.threads.findByIdIncludingDeleted(ownerThreadId);
       if (!owner) return cold("facts_unavailable");
       const ownerTurns = owner.activeLeafTurnId
-        ? await loadLocalActivePath(deps.repos.turns, ownerThreadId, owner.activeLeafTurnId)
+        ? await loadLocalActivePath(deps.repos.turns, owner.activeLeafTurnId)
         : [];
       const ownerResponse =
         ownerTurns.length === 0

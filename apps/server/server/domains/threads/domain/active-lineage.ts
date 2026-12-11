@@ -100,10 +100,9 @@ export function forgottenIdsOnPath(livePath: readonly Turn[]): ReadonlySet<strin
   return forgotten;
 }
 
-/** Load local ancestors of `leafTurnId` within `threadId` in chronological order (root -> leaf). */
+/** Load local ancestors of `leafTurnId` in chronological order (root -> leaf). */
 export async function loadLocalActivePath(
   turns: Pick<TurnRepository, typeof TURN_GRAPH>,
-  _threadId: ThreadId,
   leafTurnId: TurnId | null | undefined,
 ): Promise<Turn[]> {
   if (!leafTurnId) return [];
@@ -128,7 +127,7 @@ async function loadRawSegmentChain(
   nextVisiting.add(threadId);
 
   const [localRaw, localHandedBack] = await Promise.all([
-    loadLocalActivePath(deps.turns, threadId, leafTurnId),
+    loadLocalActivePath(deps.turns, leafTurnId),
     deps.turns.listHandedBackIds(threadId),
   ]);
   const handedBack = new Set(localHandedBack);
@@ -260,13 +259,10 @@ export async function isOnActiveLineage(
   turnId: TurnId,
 ): Promise<boolean> {
   if (thread.activeLeafTurnId === turnId) return true;
-  const local = await loadLocalActivePath(
-    deps.turns,
-    thread.id as ThreadId,
-    thread.activeLeafTurnId ?? null,
-  );
-  if (local.some((turn) => turn.id === turnId)) return true;
-  if (thread.originType !== "fork") return false;
+  if (thread.originType !== "fork") {
+    const local = await loadLocalActivePath(deps.turns, thread.activeLeafTurnId ?? null);
+    return local.some((turn) => turn.id === turnId);
+  }
   try {
     const lineage = await loadActiveLineage(deps, thread);
     return lineage.rawPath.some((turn) => turn.id === turnId);

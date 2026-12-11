@@ -56,9 +56,7 @@ export async function bakeAt(
 ): Promise<PromptBake | null> {
   const owner = await deps.threads.findByIdIncludingDeleted(turn.threadId as ThreadId);
   if (!owner) throw new Error(`Prompt bake owner thread not found: ${turn.threadId}`);
-  const localTurns =
-    knownLocalTurns ??
-    (await loadLocalActivePath(deps.turns, owner.id as ThreadId, turn.id as TurnId));
+  const localTurns = knownLocalTurns ?? (await loadLocalActivePath(deps.turns, turn.id as TurnId));
   const bakeId = bakeIdAt(localTurns, turn.id, owner.initialPromptBakeId ?? null);
   return bakeById(deps, bakeId);
 }
@@ -86,8 +84,7 @@ export async function bakeInEffect(
   knownLocalTurns?: readonly Turn[],
 ): Promise<PromptBake | null> {
   const localTurns =
-    knownLocalTurns ??
-    (await loadLocalActivePath(deps.turns, thread.id as ThreadId, thread.activeLeafTurnId ?? null));
+    knownLocalTurns ?? (await loadLocalActivePath(deps.turns, thread.activeLeafTurnId ?? null));
   return bakeById(deps, bakeIdInEffect(thread, localTurns));
 }
 

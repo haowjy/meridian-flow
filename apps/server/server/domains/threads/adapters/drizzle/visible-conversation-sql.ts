@@ -31,7 +31,11 @@ type ActionRequiredColumns = { activeLeafTurnId: SQLWrapper };
 
 export function threadActionRequiredSql(columns: ActionRequiredColumns): SQL<boolean> {
   return sql<boolean>`COALESCE((
-    WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${columns.activeLeafTurnId}`)}
+    WITH RECURSIVE ${activeLineageCteBodySql(
+      sql`tr.id = ${columns.activeLeafTurnId}`,
+      "active_lineage",
+      sql`active_lineage.role <> 'assistant'`,
+    )}
     SELECT nearest.status = 'awaiting_answer'
     FROM active_lineage nearest
     WHERE nearest.role = 'assistant'

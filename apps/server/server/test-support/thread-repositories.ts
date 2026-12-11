@@ -48,7 +48,7 @@ export async function listLocalConversationTurns(
   const thread = await repos.threads.findByIdIncludingDeleted(threadId);
   if (!thread) return [];
   const [raw, handedBack] = await Promise.all([
-    loadLocalActivePath(repos.turns, threadId, thread.activeLeafTurnId ?? null),
+    loadLocalActivePath(repos.turns, thread.activeLeafTurnId ?? null),
     repos.turns.listHandedBackIds(threadId),
   ]);
   return buildLocalActiveLineage(raw, handedBack).conversation;

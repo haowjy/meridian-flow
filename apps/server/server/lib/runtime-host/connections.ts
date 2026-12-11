@@ -1,6 +1,5 @@
 import type { UserId } from "@meridian/contracts";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
-import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import type { McpClient } from "@meridian-flow/runtime/mcp";
 import type { ScriptRunner } from "@meridian-flow/runtime/script";
@@ -174,11 +173,7 @@ export function createConnections(deps: {
         }),
         threadOf(caller.threadId),
       ]);
-      const turns = await loadLocalActivePath(
-        deps.repos.turns,
-        caller.threadId as ThreadId,
-        thread.activeLeafTurnId ?? null,
-      );
+      const turns = await loadLocalActivePath(deps.repos.turns, thread.activeLeafTurnId ?? null);
       const bakeId = bakeIdInEffect(thread, turns);
       if (bakeId && bakeId !== thread.initialPromptBakeId)
         emitEvent(deps.eventSink, {
