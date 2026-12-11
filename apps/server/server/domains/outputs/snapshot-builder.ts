@@ -20,7 +20,11 @@ import {
 } from "../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../collab/index.js";
 import { requireSpaceRole } from "../projects/index.js";
-import { type ObjectStorePort, objectStoreKeyFromStorageUrl } from "../storage/index.js";
+import {
+  drawObjectKey,
+  type ObjectStorePort,
+  objectStoreKeyFromStorageUrl,
+} from "../storage/index.js";
 import {
   captureSnapshotInventory,
   type OutputSource,
@@ -49,14 +53,19 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
   const documentVersions: Record<string, string> = {};
   try {
     for (const file of captured.files) {
-      const { storageUrl, path, ...identity } = file;
+      const { storageUrl, mimeType, hasPreview, path, ...identity } = file;
       const item = { ...identity, snapshotId: id, orderIndex: items.length };
       if (storageUrl) {
         const from = objectStoreKeyFromStorageUrl(storageUrl);
         if (!from) throw new Error("Invalid storage URL for snapshot asset");
+        // A video bundle is a download of the originals; every other kind is drawn in a browser.
+        const bytes =
+          output.kind === "video-export"
+            ? from
+            : (drawObjectKey({ key: from, mimeType, hasPreview }) ?? from);
         const storageKey = `outputs/${id}/${item.itemKey}`;
         keys.push(storageKey);
-        const copy = await deps.objects.copy(from, storageKey);
+        const copy = await deps.objects.copy(bytes, storageKey);
         if (!copy.ok)
           throw createError({ statusCode: 502, message: "Could not copy an included asset" });
         items.push({
