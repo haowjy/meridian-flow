@@ -288,13 +288,16 @@ export function createDrizzleDocumentDerivationStore(
           const settled = await Promise.allSettled(
             rows.map(async (row) => {
               const documentId = row.id as DocumentId;
-              const [address, doc] = await Promise.all([
+              // Settle both so a doc that loads after the address lookup fails is still freed.
+              const [addressResult, docResult] = await Promise.allSettled([
                 lastAddress(documentId),
-                readLive(documentId).then((loaded) => {
-                  loadedDocs.push(loaded);
-                  return loaded;
-                }),
+                readLive(documentId),
               ]);
+              if (docResult.status === "fulfilled") loadedDocs.push(docResult.value);
+              if (addressResult.status === "rejected") throw addressResult.reason;
+              if (docResult.status === "rejected") throw docResult.reason;
+              const address = addressResult.value;
+              const doc = docResult.value;
               if (row.inLive && !address) {
                 throw new Error(`Missing canonical URI for live document ${documentId}`);
               }

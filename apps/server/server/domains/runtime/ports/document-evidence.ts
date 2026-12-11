@@ -21,7 +21,7 @@ export type RecordedFrontier = {
 
 export interface FrontierLookups {
   recording: FrontierLookup;
-  recordingMany?(documentIds: readonly string[]): Promise<ReadonlyMap<string, DocumentObservation>>;
+  recordingMany(documentIds: readonly string[]): Promise<ReadonlyMap<string, DocumentObservation>>;
   planning: FrontierLookup;
   planningShown(documentId: string): Promise<readonly ShownBlock[]>;
   reply: ReplyMutations;

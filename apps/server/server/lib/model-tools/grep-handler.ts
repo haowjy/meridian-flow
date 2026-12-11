@@ -1,5 +1,5 @@
 import type { DocumentView } from "@meridian/agent-edit";
-import { documentObservation, observedDocument } from "@meridian/agent-edit/integration";
+import { documentObservation } from "@meridian/agent-edit/integration";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
@@ -93,16 +93,12 @@ export function createGrepHandler(deps: ToolWiringDeps) {
           observe && matches.length > 0 ? [documentId] : [],
         )
       : [];
-    const batchedObservations =
-      ctx.frontiers?.recordingMany && observeIds.length > 0
-        ? await ctx.frontiers.recordingMany(observeIds)
-        : null;
+    const recorded =
+      ctx.frontiers && observeIds.length > 0 ? await ctx.frontiers.recordingMany(observeIds) : null;
     const observations = await Promise.all(
       files.map(async ({ documentId, matches, observe }) => {
         if (!observe || !matches.length || !ctx.frontiers) return null;
-        const { label } = batchedObservations
-          ? (batchedObservations.get(documentId) ?? documentObservation([]))
-          : await observedDocument(ctx.frontiers.recording, documentId);
+        const { label } = recorded?.get(documentId) ?? documentObservation([]);
         const numbering = label && deps.documentView.numbering.labels(label.blockIds);
         const shown = new Set(
           matches.flatMap((passage) => {

@@ -7,6 +7,7 @@ import { createNoopEventSink } from "../../domains/observability/index.js";
 import {
   CreditedBlocks,
   frontierLookup,
+  frontierLookupMany,
   recordStoredResult,
   shownNamesLookup,
 } from "../../domains/runtime/loop/frontier-recording.js";
@@ -128,6 +129,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             shownNames: shownNamesLookup(deps, () => credited.ids(), THREAD),
             frontiers: {
               recording: frontierLookup(deps, () => credited.ids(), THREAD),
+              recordingMany: frontierLookupMany(deps, () => credited.ids(), THREAD),
               planning: frontierLookup(deps, () => credited.ids(), THREAD),
               planningShown: async () => [],
               reply,

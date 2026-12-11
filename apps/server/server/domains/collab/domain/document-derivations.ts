@@ -113,10 +113,7 @@ export function createDocumentDerivationService(input: {
         const entry = prepared[i] as (typeof prepared)[number];
         if (certified[i]) {
           scheduled.cancel(entry.cut.documentId);
-          if (
-            entry.cut.holderUri !== null &&
-            entry.outputs.links.some((row) => row.aheadId && row.address)
-          )
+          if (hasAheads(entry.cut, entry.outputs))
             await input.store.registerAheads(entry.cut.documentId);
         } else {
           try {
@@ -149,6 +146,10 @@ export function createDocumentDerivationService(input: {
   };
 }
 
+function hasAheads(cut: DocumentDerivationCut, outputs: DocumentDerivationOutputs): boolean {
+  return cut.holderUri !== null && outputs.links.some((row) => row.aheadId && row.address);
+}
+
 async function deriveDocument(
   input: { store: DocumentDerivationStore; readCut: ReadCut },
   documentId: DocumentId,
@@ -161,8 +162,7 @@ async function deriveDocument(
       const version = encodeRoomVersion(cut.doc.docs.version());
       const outputs = await deriveDocumentOutputs(cut, input.readCut);
       if (await input.store.certify(cut, outputs, at)) {
-        if (cut.holderUri !== null && outputs.links.some((row) => row.aheadId && row.address))
-          await input.store.registerAheads(documentId);
+        if (hasAheads(cut, outputs)) await input.store.registerAheads(documentId);
         return { status: "derived", version };
       }
     } finally {
