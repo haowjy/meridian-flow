@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { scratchListOf } from "@/client/query/useProjectTree";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
@@ -172,11 +173,16 @@ export function ContextDocumentHost({
       </>
     );
   };
+  const scratchList =
+    document.kind === "tracked" && document.scheme === "scratch"
+      ? (scratchListOf(document) ?? undefined)
+      : undefined;
   return (
     <OpenDocumentSessionBoundary
       projectId={sessionProjectId}
       documentId={document.documentId}
       draftId={shownDraftId ?? undefined}
+      list={scratchList}
       bindingOwner={presentation.bindingOwner}
     >
       {renderEditor}

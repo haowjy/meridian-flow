@@ -18,6 +18,8 @@ type Watched = {
 
 const WAITING: DocumentStanding = { kind: "waiting" };
 
+export type KnownStanding = Exclude<DocumentStanding, { kind: "waiting" }>;
+
 export class ProjectStandings {
   private readonly projects = new Map<string, Watched>();
 
@@ -80,9 +82,38 @@ export class ProjectStandings {
         if (ready) resolve();
         else reject(signal?.reason);
       };
-      const check = () => settle(listIsReadable(this.status(projectId)));
+      const check = () => {
+        const watched = this.projects.get(projectId);
+        const projectStatus = watched?.handle.session?.getSnapshot().status ?? "waiting";
+        const accountStatus = watched?.account.session?.getSnapshot().status ?? "waiting";
+        settle(listIsReadable(projectStatus) && listIsReadable(accountStatus));
+      };
       stop = this.watch(projectId, check);
       signal?.addEventListener("abort", () => settle(false), { once: true });
+      check();
+    });
+  }
+
+  whenKnown(
+    projectId: string,
+    documentId: string,
+    { draftId, signal }: { draftId?: string; signal?: AbortSignal } = {},
+  ): Promise<KnownStanding> {
+    return new Promise((resolve, reject) => {
+      let stop = () => {};
+      const check = () => {
+        if (signal?.aborted) {
+          stop();
+          reject(signal.reason);
+          return;
+        }
+        const answer = this.standing(projectId, documentId, draftId);
+        if (answer.kind === "waiting") return;
+        stop();
+        resolve(answer);
+      };
+      stop = this.watch(projectId, check);
+      signal?.addEventListener("abort", check, { once: true });
       check();
     });
   }
@@ -102,15 +133,20 @@ export class ProjectStandings {
       });
       answer = standingAcross(list(projectSession), list(accountSession), documentId, draftId);
       if (answer.kind === "not-in-list") {
+        let waiting = false;
         for (const session of this.lists.scratchSessions()) {
-          const placed = standingIn(
-            { snapshot: session.getSnapshot(), projection: session.replay() },
-            documentId,
-          );
-          if (placed.kind === "not-in-list" || placed.kind === "waiting") continue;
+          const snapshot = session.getSnapshot();
+          if (snapshot.status === "denied") continue;
+          const placed = standingIn({ snapshot, projection: session.replay() }, documentId);
+          if (placed.kind === "waiting") {
+            waiting = true;
+            continue;
+          }
+          if (placed.kind === "not-in-list") continue;
           answer = placed;
           break;
         }
+        if (answer.kind === "not-in-list" && waiting) return WAITING;
       }
       if (!draftId) watched.answers.set(documentId, answer);
     }
