@@ -125,6 +125,7 @@ function setup(
     owner: { userId: "writer", rootThreadId: "root", threadId: "thread", turnId: "summary" },
     source: { threadId: "thread" },
     instruction: "compaction",
+    funding: "writer_credits",
     requestInHand: {
       model: threadModel.id,
       promptCacheRetention: "short",

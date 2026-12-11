@@ -26,7 +26,7 @@ export interface ConversationSummarizer {
     requestInHand: GenerateRequest;
     knownTooLarge?: boolean;
     forceCheapModel?: boolean;
-    funding?: "writer_credits" | "flow_sponsored";
+    funding: "writer_credits" | "flow_sponsored";
     retainedMessages?: readonly Message[];
     projection: ProjectedActiveHistory;
     signal: AbortSignal;

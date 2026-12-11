@@ -5,6 +5,7 @@ import type { Thread, Turn } from "@meridian/contracts/threads";
 import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import type { ActiveProviderRoute } from "../../providers/index.js";
+import type { ModelCallFunding } from "../model-call.js";
 import { LOOP_RUNNER } from "./thread-setup.js";
 
 export type TurnRouteDecision =
@@ -21,6 +22,11 @@ export type TurnRouteDecision =
       credentialId: ProviderCredentialId;
       credentialVersion: number;
     };
+
+export function fundingForRoute(route: TurnRouteDecision): ModelCallFunding {
+  if (route.kind === "byo_loop") return "byo";
+  return route.billing === "flow_sponsored" ? "flow_sponsored" : "writer_credits";
+}
 
 export function sameTurnRoute(a: TurnRouteDecision, b: TurnRouteDecision): boolean {
   if (a.kind !== b.kind || a.runner !== b.runner || a.billing !== b.billing) return false;
@@ -161,7 +167,9 @@ export function resolveTurnRunner(input: {
   turnRole: Turn["role"];
   sandboxHostConfigured: boolean;
   devForceRunner?: RunnerKind;
+  route?: TurnRouteDecision;
 }): RunnerKind {
+  if (input.route?.kind === "byo_loop") return LOOP_RUNNER;
   if (input.turnRole !== "assistant" || input.threadKind === "subagent") return LOOP_RUNNER;
   if (!input.sandboxHostConfigured) return LOOP_RUNNER;
   return input.devForceRunner ?? LOOP_RUNNER;
@@ -174,6 +182,7 @@ export function resolveTurnRunnerForDeps(
   input: {
     thread: Pick<Thread, "kind">;
     turnRole: Turn["role"];
+    route?: TurnRouteDecision;
   },
 ): RunnerKind {
   return resolveTurnRunner({
@@ -181,6 +190,7 @@ export function resolveTurnRunnerForDeps(
     turnRole: input.turnRole,
     sandboxHostConfigured: deps.runnerSelection?.sandboxHostConfigured ?? false,
     devForceRunner: deps.runnerSelection?.devForceRunner,
+    route: input.route,
   });
 }
 

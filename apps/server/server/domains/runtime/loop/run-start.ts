@@ -308,6 +308,7 @@ async function runDrainTurn(
       const runnerKind = resolveTurnRunnerForDeps(deps, {
         thread: setupThread,
         turnRole,
+        route: preparedRoute,
       });
       const reservedTurn = reservationTurn(
         {
@@ -367,6 +368,7 @@ async function runDrainTurn(
         skillBody,
         referenceUserTurnId,
         preflight,
+        preparedRoute,
         messageTurns: plan.turns,
         localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,
@@ -488,6 +490,7 @@ async function runDrainTurn(
     skillBody,
     referenceUserTurnId,
     preflight,
+    preparedRoute,
     messageTurns,
     localTurns,
     inheritedTurns,
@@ -506,6 +509,7 @@ async function runDrainTurn(
       let nextTurn = reservedTurn;
       let nextThread = preflight?.assembled.thread ?? setup.thread;
       let nextContext = preflight?.assembled;
+      let nextRoute = preparedRoute;
       let nextTurns = [
         ...inheritedTurns,
         ...localTurns,
@@ -543,6 +547,7 @@ async function runDrainTurn(
           initialTurns: nextTurns,
           inheritedBlocks,
           initialContext: nextContext,
+          initialRoute: nextRoute,
           initialCompaction: nextCompaction,
           initialExecutionAdmitted: nextExecutionAdmitted,
           carriedReservedFor: nextCarriedReservedFor,
@@ -551,6 +556,7 @@ async function runDrainTurn(
         nextTurn = result.turn;
         nextThread = result.thread;
         nextContext = result.context;
+        nextRoute = result.route;
         nextTurns = result.turns;
         nextInboxAckIds = result.inboxAckIds;
         nextCompaction = { kind: "generate" };

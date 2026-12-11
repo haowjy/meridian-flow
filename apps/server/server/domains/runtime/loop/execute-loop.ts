@@ -60,7 +60,11 @@ import {
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
-import { resolveTurnRouteForDeps, type TurnRouteDecision } from "./runner-selection.js";
+import {
+  fundingForRoute,
+  resolveTurnRouteForDeps,
+  type TurnRouteDecision,
+} from "./runner-selection.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
 import {
@@ -115,6 +119,7 @@ export type ExecuteLoopResult =
       turn: Turn;
       thread: Thread;
       context: AssembledNextTurnContext;
+      route: TurnRouteDecision;
       turns: Turn[];
       blocks: Block[];
       inboxAckIds: string[];
@@ -128,6 +133,7 @@ export async function executeLoop({
   initialTurns,
   inheritedBlocks,
   initialContext,
+  initialRoute,
   initialCompaction,
   initialExecutionAdmitted,
   carriedReservedFor: initialCarriedReservedFor,
@@ -139,6 +145,7 @@ export async function executeLoop({
   initialTurns: Turn[];
   inheritedBlocks: Block[];
   initialContext: AssembledNextTurnContext | undefined;
+  initialRoute: TurnRouteDecision;
   initialCompaction: CompactionDecision;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
@@ -158,6 +165,7 @@ export async function executeLoop({
   };
 
   let currentTurn: Turn = reservedTurn;
+  let currentTurnRoute: TurnRouteDecision = initialRoute;
   let carriedReservedFor = initialCarriedReservedFor;
   const requestedReplyTurnId = "replyTurnId" in input ? input.replyTurnId : undefined;
   let preferredSuccessorTurnId =
@@ -270,6 +278,7 @@ export async function executeLoop({
             blocks: [],
             requiresSplit: false,
             context: preparedContext,
+            route: currentTurnRoute,
           };
         }
         const latestUserTurn =
@@ -296,6 +305,11 @@ export async function executeLoop({
           ...(overflow ? { compactionOverflow: true } : {}),
           outstanding: selection.outstanding,
         });
+        const nextRoute = await resolveTurnRouteForDeps(deps, {
+          thread: prepared.assembled.thread,
+          turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
+          modelId: prepared.assembled.resolvedModel?.id ?? prepared.assembled.generateRequest.model,
+        });
         return {
           events: prepared.events,
           turns: prepared.turns,
@@ -303,6 +317,7 @@ export async function executeLoop({
           requiresSplit: prepared.events.length > 0,
           compaction: prepared.compaction,
           context: prepared.assembled,
+          route: nextRoute,
         };
       },
     };
@@ -358,6 +373,7 @@ export async function executeLoop({
       const next = result.next;
       allTurns.push(next);
       currentTurn = next;
+      if (result.route) currentTurnRoute = result.route;
       if (next.role === "assistant") {
         carriedReservedFor = [];
         continuingTask = false;
@@ -385,6 +401,7 @@ export async function executeLoop({
         turn: currentTurn,
         thread,
         context: preparedContext,
+        route: currentTurnRoute,
         turns: allTurns,
         blocks: allBlocks,
         inboxAckIds: result.drain.ackIds,
@@ -402,6 +419,7 @@ export async function executeLoop({
       input,
       thread,
       currentTurn: currentTurn,
+      route: currentTurnRoute,
       allTurns,
       allBlocks,
       boundary: boundaryInput(),
@@ -578,11 +596,7 @@ export async function executeLoop({
       const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
         ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
         : undefined;
-      const stepRoute = await resolveTurnRouteForDeps(deps, {
-        thread,
-        turnRole: "assistant",
-        modelId: built.resolvedModel?.id ?? request.model,
-      });
+      const stepRoute = currentTurnRoute;
       const cachePartition =
         stepRoute.kind === "byo_loop"
           ? byoCachePartition(stepRoute.credentialId, stepRoute.credentialVersion)
@@ -703,12 +717,7 @@ export async function executeLoop({
           },
           request: dispatchRequest,
           responseId: gatewayCallId,
-          funding:
-            route.kind === "byo_loop"
-              ? "byo"
-              : route.billing === "flow_sponsored"
-                ? "flow_sponsored"
-                : "writer_credits",
+          funding: fundingForRoute(route),
           ...(route.kind === "byo_loop" ? { byoAuthMode: route.authMode } : {}),
           async beforeDispatch() {
             if (await cancellationRequested()) throw new CompactionCancelledError();
@@ -802,6 +811,16 @@ export async function executeLoop({
       if (call.kind === "credits_exhausted") {
         if (await cancellationRequested()) await cancelExit();
         else await closeRun(errorTerminal(creditsExhaustedError()));
+        return stop;
+      }
+      if (call.kind === "byo_unavailable") {
+        if (await cancellationRequested()) await cancelExit();
+        else
+          await closeRun({
+            kind: "failed",
+            reason: "byo_unavailable",
+            error: meridianErrorFromSystem("byo_unavailable", call.message),
+          });
         return stop;
       }
       const { result, error: event } = call;

@@ -97,12 +97,6 @@ export async function previewThreadSwap(
   const model = deps.resolveDispatchModel(setup.model);
   const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
-  const runner = resolveTurnRunner({
-    threadKind: thread.kind,
-    turnRole: "assistant",
-    sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
-    devForceRunner: deps.devForceRunner,
-  });
   const targetTurnRoute = await resolveTurnRoute({
     userId: thread.userId,
     threadKind: thread.kind,
@@ -110,6 +104,13 @@ export async function previewThreadSwap(
     modelId: selectedModelId,
     readActiveRoute: deps.readActiveRoute,
     modelMaker: deps.modelMaker,
+  });
+  const runner = resolveTurnRunner({
+    threadKind: thread.kind,
+    turnRole: "assistant",
+    sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
+    devForceRunner: deps.devForceRunner,
+    route: targetTurnRoute,
   });
   const targetRoute = resolveEffectiveModelRoute({
     runner,

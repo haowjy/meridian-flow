@@ -8,6 +8,7 @@ import {
   type ModelInfo,
   type StreamEvent,
 } from "@meridian-flow/runtime/gateway";
+import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import type { ModelUsageOwner } from "../../shared/usage-owner.js";
 import {
   type ByoAuthMode,
@@ -58,13 +59,12 @@ export function createModelCall(deps: ModelCallDeps) {
     owner: ModelUsageOwner;
     request: GenerateRequest;
     responseId: string;
-    funding?: ModelCallFunding;
+    funding: ModelCallFunding;
     byoAuthMode?: ByoAuthMode;
     beforeDispatch?: () => Promise<void>;
     observe?: (event: StreamEvent) => Promise<void>;
   }) => {
-    const { request } = input;
-    const funding: ModelCallFunding = input.funding ?? "writer_credits";
+    const { request, funding } = input;
     const route = deps.resolveModel(request.model);
     if (!route) {
       const error: Extract<StreamEvent, { type: "error" }> = {
@@ -78,16 +78,14 @@ export function createModelCall(deps: ModelCallDeps) {
     }
     const { model, writer } = route;
 
-    // Refuse dispatching Flow-funded calls to a provider registered without Flow credentials (BYO-only).
-    if (
-      funding !== "byo" &&
-      deps.flowBackedProviders &&
-      !deps.flowBackedProviders.has(model.provider)
+    async function refuseBeforeDispatch(
+      code: Extract<StreamEvent, { type: "error" }>["code"],
+      message: string,
     ) {
       const error: Extract<StreamEvent, { type: "error" }> = {
         type: "error",
-        code: "invalid_request",
-        message: `The model ${model.id} isn't available without your own API key.`,
+        code,
+        message,
         retryable: false,
       };
       await input.observe?.(error);
@@ -103,28 +101,38 @@ export function createModelCall(deps: ModelCallDeps) {
       } as const;
     }
 
+    // Refuse dispatching Flow-funded calls to a provider registered without Flow credentials (BYO-only).
+    if (
+      funding !== "byo" &&
+      deps.flowBackedProviders &&
+      !isModelUsableForWriter(model, deps.flowBackedProviders)
+    ) {
+      return refuseBeforeDispatch(
+        "invalid_request",
+        `The model ${model.id} isn't available without your own API key.`,
+      );
+    }
+
+    // Flow-sponsored maintenance (compaction, handoff) on a BYO turn must never dispatch to Anthropic on Flow's key.
+    if (funding === "flow_sponsored" && model.provider === "anthropic") {
+      return refuseBeforeDispatch(
+        "invalid_request",
+        "Flow-sponsored maintenance cannot dispatch to Anthropic.",
+      );
+    }
+
     // Guard against @meridian-flow/runtime/gateway's clientForRequest falling back to Flow's
     // own provider client when request.auth[provider] is missing or has an empty apiKey.
     if (
       funding === "byo" &&
       (model.provider !== "anthropic" || !hasNonEmptyByoCredential(request, model.provider))
     ) {
-      const error: Extract<StreamEvent, { type: "error" }> = {
-        type: "error",
-        code: "auth_error",
-        message: "Your Anthropic API key isn't available for this model.",
-        retryable: false,
-      };
-      await input.observe?.(error);
       return {
-        kind: "dispatched",
+        kind: "byo_unavailable",
         responseId: input.responseId,
-        error,
-        result: undefined,
         provider: model.provider,
         model: model.id,
-        usage: { inputTokens: 0, outputTokens: 0 },
-        cost: undefined,
+        message: "Your Anthropic API key isn't available for this model.",
       } as const;
     }
 

@@ -10,6 +10,8 @@ import { projectActiveHistory } from "../loop/compaction/index.js";
 import { changedDocumentUris } from "../loop/compaction-revisions.js";
 import type { OrchestratorDeps } from "../loop/orchestrator.js";
 import { prepareRequestContext } from "../loop/request-preparation.js";
+import { resolveTurnRouteForDeps } from "../loop/runner-selection.js";
+import { threadModelId } from "../loop/turn-context-assembly.js";
 import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 import { previousAttemptRejectedAsTooLarge } from "../summary/summary-path.js";
 
@@ -18,11 +20,58 @@ export type HandoffBriefOutcome =
   | { kind: "failed"; error: unknown; modelResponses: SummaryOutcome["modelResponses"] }
   | { kind: "cancelled"; modelResponses: SummaryOutcome["modelResponses"] };
 
+export type HandoffBriefFunding = "writer_credits" | "flow_sponsored";
+
+export async function resolveHandoffBriefFunding(
+  deps: OrchestratorDeps,
+  destination: Thread,
+  seed: Turn,
+): Promise<HandoffBriefFunding> {
+  const metadata = HandoffSeedMetadataCodec.safeParse(seed.metadata);
+  const source = metadata.success
+    ? await deps.repos.threads.findByIdIncludingDeleted(metadata.data.sourceThreadId)
+    : null;
+  const [sourceModelId, destModelId] = await Promise.all([
+    source
+      ? threadModelId({
+          thread: source,
+          agentRevisions: deps.agentRevisions,
+          agentCatalog: deps.agentCatalog,
+          gateway: deps.gateway,
+        })
+      : Promise.resolve(undefined),
+    threadModelId({
+      thread: destination,
+      agentRevisions: deps.agentRevisions,
+      agentCatalog: deps.agentCatalog,
+      gateway: deps.gateway,
+    }),
+  ]);
+  const [sourceRoute, destRoute] = await Promise.all([
+    source
+      ? resolveTurnRouteForDeps(deps, {
+          thread: source,
+          turnRole: "compaction",
+          modelId: sourceModelId,
+        })
+      : Promise.resolve(null),
+    resolveTurnRouteForDeps(deps, {
+      thread: destination,
+      turnRole: "compaction",
+      modelId: destModelId,
+    }),
+  ]);
+  return sourceRoute?.billing === "flow_sponsored" || destRoute.billing === "flow_sponsored"
+    ? "flow_sponsored"
+    : "writer_credits";
+}
+
 export async function generateHandoffBrief(
   deps: OrchestratorDeps,
   destination: Thread,
   seed: Turn,
   signal: AbortSignal,
+  funding: HandoffBriefFunding,
 ): Promise<{ outcome: HandoffBriefOutcome; failure?: HandoffFailureOutcome }> {
   const metadata = HandoffSeedMetadataCodec.parse(seed.metadata);
   const source = await deps.repos.threads.findByIdIncludingDeleted(metadata.sourceThreadId);
@@ -79,6 +128,8 @@ export async function generateHandoffBrief(
     incomingAgentName: destination.agentName ?? "the selected Agent",
     changedDocuments,
     requestInHand,
+    funding,
+    ...(funding === "flow_sponsored" ? { forceCheapModel: true } : {}),
     knownTooLarge: previousAttemptRejectedAsTooLarge(
       await deps.repos.turns.listByThread(destination.id),
       seed.id,

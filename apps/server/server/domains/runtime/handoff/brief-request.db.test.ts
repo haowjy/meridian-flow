@@ -231,6 +231,7 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
     destination,
     seed,
     new AbortController().signal,
+    "writer_credits",
   );
   return { result, calls: summarizer.calls, beforeTurns, beforeBlocks, rig, source };
 }

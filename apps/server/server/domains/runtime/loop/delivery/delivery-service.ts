@@ -72,6 +72,7 @@ export function createRuntimeDelivery(
     resolveTurnRunner: (input: {
       thread: Pick<Thread, "kind">;
       turnRole: Turn["role"];
+      route?: import("../runner-selection.js").TurnRouteDecision;
     }) => RunnerKind;
   },
 ) {
@@ -446,6 +447,7 @@ export function createRuntimeDelivery(
         runnerKind = deps.resolveTurnRunner({
           thread: prepared.context.thread,
           turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
+          route: prepared.route,
         });
       }
       preparationFailure = prepared.successorFailure;
@@ -704,6 +706,9 @@ export function createRuntimeDelivery(
       drain,
       preparedCurrent: adoption.preparedCurrent,
       ...(!terminal && preparationFailure === undefined ? { context: prepared.context } : {}),
+      ...(!terminal && preparationFailure === undefined && prepared.route
+        ? { route: prepared.route }
+        : {}),
       next,
       split,
       terminal,

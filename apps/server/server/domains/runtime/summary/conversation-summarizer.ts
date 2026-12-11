@@ -31,6 +31,7 @@ export interface ConversationSummarizerDeps {
   modelRequestDebug: ModelRequestDebugStore;
   toolRegistry: ToolRegistry;
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
+  flowBackedProviders?: ReadonlySet<string>;
   config: { model: string };
 }
 
@@ -145,11 +146,13 @@ export function createConversationSummarizer(
       const outcome = { modelResponses, summarizer };
       try {
         input.signal.throwIfAborted();
-        const cheapModel = gateway.listModels().find((model) => model.id === config.model);
+        const listedModels = gateway.listModels();
+        const cheapModel = listedModels.find((model) => model.id === config.model);
         const threadModel = modelInfo(gateway, input.requestInHand.model);
         if (!threadModel) throw new Error("Summary thread model is unavailable");
+        const forceCheap = Boolean(input.forceCheapModel || input.funding === "flow_sponsored");
         const prediction: PrefixCacheState =
-          input.knownTooLarge || input.forceCheapModel
+          input.knownTooLarge || forceCheap
             ? { state: "cold", reason: "summary_transcript" }
             : await deps.prefixCacheStateFor({
                 threadId: input.source.threadId,
@@ -226,6 +229,9 @@ export function createConversationSummarizer(
           if (call.kind === "credits_exhausted") {
             throw new SummaryRejection("credits_exhausted", "Your credits are used up");
           }
+          if (call.kind === "byo_unavailable") {
+            throw new SummaryRejection("provider_error", call.message);
+          }
           const { result, error } = call;
           if (call.cost) {
             const { usage } = call;
@@ -274,7 +280,7 @@ export function createConversationSummarizer(
           });
 
         const branchRequest = input.requestInHand;
-        if (!input.forceCheapModel && prediction.state === "warm") {
+        if (!forceCheap && prediction.state === "warm") {
           summarizer.path = "branch";
           summarizer.segments = 1;
           const cutoffTurn = input.source.throughTurnId
@@ -346,13 +352,32 @@ export function createConversationSummarizer(
         summarizer.path = "rolling";
         summarizer.segments = 0;
         const prompt = promptFor();
-        if (input.forceCheapModel && !cheapModel) {
+        let selectedCheap = cheapModel;
+        if (input.funding === "flow_sponsored") {
+          const isUsableNonAnthropic = (
+            candidate: typeof cheapModel,
+          ): candidate is NonNullable<typeof cheapModel> =>
+            Boolean(
+              candidate &&
+                candidate.provider !== "anthropic" &&
+                (!deps.flowBackedProviders || deps.flowBackedProviders.has(candidate.provider)),
+            );
+          selectedCheap = isUsableNonAnthropic(cheapModel)
+            ? cheapModel
+            : listedModels.find((candidate) => isUsableNonAnthropic(candidate));
+          if (!selectedCheap) {
+            throw new SummaryRejection(
+              "provider_error",
+              "No non-Anthropic summarizer model is available",
+            );
+          }
+        } else if (forceCheap && !selectedCheap) {
           throw new SummaryRejection(
             "provider_error",
             "Compaction summarizer model is unavailable",
           );
         }
-        const model = cheapModel ?? threadModel;
+        const model = selectedCheap ?? threadModel;
         const policy = deps.compactionPolicyFor(model.id);
         const { hardFitLimitTokens: fitLimit, outputReserveTokens: outputReserve } =
           resolveCompactionTrigger({ ...model, policy });

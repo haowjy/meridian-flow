@@ -157,7 +157,10 @@ import {
 } from "../domains/recent-documents/index.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
 import type { ModelTokenRate } from "../domains/runtime/costing/pricing.js";
-import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
+import {
+  generateHandoffBrief,
+  resolveHandoffBriefFunding,
+} from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
   type HandoffBriefs,
@@ -1350,6 +1353,7 @@ export async function createProductionApp(input: {
       modelRequestDebug,
       toolRegistry,
       compactionPolicyFor,
+      flowBackedProviders,
       config: { model: summarizerModel },
     }),
     headSeq: (id: ThreadId) => threadEventHub.headSeq(id),
@@ -1436,9 +1440,11 @@ export async function createProductionApp(input: {
     shutdown,
     wakeIfRunnable,
     billingUsage,
+    resolveFunding: ({ destination, seed }) =>
+      resolveHandoffBriefFunding(orchestratorDeps, destination, seed),
     toolRegistry,
-    generate: ({ destination, seed, signal }) =>
-      generateHandoffBrief(orchestratorDeps, destination, seed, signal),
+    generate: ({ destination, seed, signal, funding }) =>
+      generateHandoffBrief(orchestratorDeps, destination, seed, signal, funding),
     publishStatus: publishThreadStatus,
     schedulePostCommit: runAfterDrizzleCommit,
   });

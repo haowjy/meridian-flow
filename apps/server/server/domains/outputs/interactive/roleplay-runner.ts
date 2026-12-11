@@ -141,6 +141,7 @@ export function createRoleplayRunner(db: Database, sessions: PlaySessions, model
         const call = await modelCall({
           owner,
           responseId: randomUUID(),
+          funding: "writer_credits",
           request: {
             messages,
             tools: allowTools ? snapshotTools : undefined,
@@ -150,6 +151,8 @@ export function createRoleplayRunner(db: Database, sessions: PlaySessions, model
         });
         if (call.kind === "credits_exhausted")
           throw createError({ statusCode: 402, message: "Your credits are used up" });
+        if (call.kind === "byo_unavailable")
+          throw createError({ statusCode: 502, message: call.message });
         if (
           call.error ||
           !call.result ||

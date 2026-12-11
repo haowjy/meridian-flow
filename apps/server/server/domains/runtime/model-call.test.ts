@@ -113,10 +113,8 @@ describe("createModelCall BYO funding guard", () => {
       },
     });
 
-    expect(outcome.kind).toBe("dispatched");
-    if (outcome.kind !== "dispatched") throw new Error("unreachable");
-    expect(outcome.error?.code).toBe("auth_error");
-    expect(observed.at(-1)).toMatchObject({ type: "error", code: "auth_error" });
+    expect(outcome.kind).toBe("byo_unavailable");
+    expect(observed).toHaveLength(0);
     expect(h.wasGatewayDispatched()).toBe(false);
     expect(h.wasCreditReserved()).toBe(false);
   });
@@ -136,9 +134,7 @@ describe("createModelCall BYO funding guard", () => {
       },
     });
 
-    expect(outcome.kind).toBe("dispatched");
-    if (outcome.kind !== "dispatched") throw new Error("unreachable");
-    expect(outcome.error?.code).toBe("auth_error");
+    expect(outcome.kind).toBe("byo_unavailable");
     expect(h.wasGatewayDispatched()).toBe(false);
     expect(h.wasCreditReserved()).toBe(false);
   });
@@ -192,5 +188,25 @@ describe("createModelCall BYO funding guard", () => {
     expect(h.wasCreditReserved()).toBe(false);
     expect(outcome.cost?.millicredits).toBe("0");
     expect(outcome.cost?.pricingSnapshot).toMatchObject({ billing: "flow_sponsored" });
+  });
+
+  it("refuses flow_sponsored dispatch to Anthropic before gateway or credit reservation", async () => {
+    const h = makeHarness(ANTHROPIC_MODEL);
+    const outcome = await h.modelCall({
+      owner: OWNER,
+      responseId: "resp-5",
+      funding: "flow_sponsored",
+      request: {
+        model: ANTHROPIC_MODEL.id,
+        promptCacheRetention: "none",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+      },
+    });
+
+    expect(outcome.kind).toBe("dispatched");
+    if (outcome.kind !== "dispatched") throw new Error("unreachable");
+    expect(outcome.error?.code).toBe("invalid_request");
+    expect(h.wasGatewayDispatched()).toBe(false);
+    expect(h.wasCreditReserved()).toBe(false);
   });
 });

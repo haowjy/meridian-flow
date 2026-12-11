@@ -23,7 +23,11 @@ import type { OrchestratorDeps } from "./orchestrator.js";
 import type { PersistenceDeps } from "./persistence.js";
 import { prepareRequestContext } from "./request-preparation.js";
 import type { RunLoopInput } from "./run-turn-port.js";
-import { resolveTurnRouteForDeps } from "./runner-selection.js";
+import {
+  fundingForRoute,
+  resolveTurnRouteForDeps,
+  type TurnRouteDecision,
+} from "./runner-selection.js";
 import { applyPersistedBake } from "./turn-context-assembly.js";
 
 export async function executeCompaction({
@@ -31,6 +35,7 @@ export async function executeCompaction({
   input,
   thread,
   currentTurn,
+  route,
   allTurns,
   allBlocks,
   boundary,
@@ -42,6 +47,7 @@ export async function executeCompaction({
   input: RunLoopInput;
   thread: Thread;
   currentTurn: Turn;
+  route: TurnRouteDecision;
   allTurns: Turn[];
   allBlocks: Block[];
   boundary: DeliveryBoundary;
@@ -62,12 +68,8 @@ export async function executeCompaction({
   let summary: SummaryOutcome;
   try {
     input.signal?.throwIfAborted();
-    const compactionRoute = await resolveTurnRouteForDeps(deps, {
-      thread,
-      turnRole: "compaction",
-      modelId: decision.requestInHand.model,
-    });
-    const flowSponsoredCompaction = compactionRoute.billing === "flow_sponsored";
+    const summaryFunding =
+      fundingForRoute(route) === "flow_sponsored" ? "flow_sponsored" : "writer_credits";
     summary =
       decision.plan.outcome !== "planned" || decision.refusal
         ? {
@@ -92,9 +94,8 @@ export async function executeCompaction({
             writerInstructions: decision.instructions,
             changedDocuments: changed,
             requestInHand: decision.requestInHand,
-            ...(flowSponsoredCompaction
-              ? { forceCheapModel: true, funding: "flow_sponsored" as const }
-              : {}),
+            funding: summaryFunding,
+            ...(summaryFunding === "flow_sponsored" ? { forceCheapModel: true } : {}),
             knownTooLarge:
               decision.knownTooLarge ??
               previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id, "compaction"),
@@ -164,7 +165,13 @@ export async function executeCompaction({
       if (prepared?.kind === "failed" && decision.trigger === "auto")
         throw new CompactionFailureError(prepared.failure);
       if (prepared?.kind === "usable") {
-        return prepareCompactionContext(drain, prepared, selection);
+        const next = await prepareCompactionContext(drain, prepared, selection);
+        const successorRoute = await resolveTurnRouteForDeps(deps, {
+          thread: next.context.thread,
+          turnRole: "assistant",
+          modelId: next.context.resolvedModel?.id ?? next.context.generateRequest.model,
+        });
+        return { ...next, route: successorRoute };
       }
       const completed = { ...currentTurn, status: "error" as const };
       const next = await prepareRequestContext({
@@ -184,12 +191,18 @@ export async function executeCompaction({
         pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
         signal: input.signal,
       });
+      const successorRoute = await resolveTurnRouteForDeps(deps, {
+        thread: next.assembled.thread,
+        turnRole: next.compaction?.kind === "compact" ? "compaction" : "assistant",
+        modelId: next.assembled.resolvedModel?.id ?? next.assembled.generateRequest.model,
+      });
       return {
         events: next.events,
         turns: next.turns,
         blocks: next.blocks,
         requiresSplit: true,
         context: next.assembled,
+        route: successorRoute,
         compaction: next.compaction,
       };
     },
