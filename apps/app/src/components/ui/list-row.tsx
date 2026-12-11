@@ -51,6 +51,7 @@ type ListRowProps = {
   disabled?: boolean;
   gone?: boolean;
   crossedOut?: boolean;
+  muted?: boolean;
   depth?: number;
   ref?: Ref<HTMLButtonElement>;
   icon?: LucideIcon;
@@ -84,6 +85,7 @@ export function ListRow({
   disabled: disabledProp,
   gone = false,
   crossedOut = false,
+  muted = false,
   depth = 0,
   ref,
   icon: Icon,
@@ -118,7 +120,11 @@ export function ListRow({
       <span className="flex min-w-0 flex-1 flex-col justify-center">
         <span className="flex min-w-0 items-baseline justify-between gap-2">
           <span
-            className={cn("truncate", (gone || crossedOut) && "text-muted-foreground line-through")}
+            className={cn(
+              "truncate",
+              (gone || crossedOut) && "text-muted-foreground line-through",
+              muted && !current && "text-muted-foreground",
+            )}
           >
             <EntryName name={title} suffix={suffix} truncate />
             {/* A link can't be pressed or selected; its name says it joined the selection. */}

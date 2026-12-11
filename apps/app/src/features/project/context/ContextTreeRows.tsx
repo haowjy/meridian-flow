@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { classifyDocumentKind, visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { Folder, FolderOpen, LoaderCircle, type LucideIcon } from "lucide-react";
+import { Folder, FolderOpen, LoaderCircle, type LucideIcon, StickyNote } from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -17,8 +17,15 @@ import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useRevealImport } from "@/features/import/ImportProvider";
-import { type ImportedTree, type PendingRow, plainTree, rowId } from "@/features/import/tree-rows";
+import {
+  type ImportedTree,
+  type NotesRow,
+  type PendingRow,
+  plainTree,
+  rowId,
+} from "@/features/import/tree-rows";
 import { focusWhenFree } from "@/lib/focus-follow";
+import { i18n } from "@/lib/i18n";
 import { CopyRows, CopyRowsProvider } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
@@ -123,7 +130,10 @@ export function TreeChildren({
   const children = parentId ? rows.rows(parentId) : [];
   const shown = children.filter(
     (child) =>
-      child.origin === "import" || !env.visibleIds || env.visibleIds.has(child.node.entryId),
+      child.origin === "import" ||
+      child.origin === "notes" ||
+      !env.visibleIds ||
+      env.visibleIds.has(child.node.entryId),
   );
   const held = withGone(shown, rowId, env.notices.deleted(parentId));
   return (
@@ -143,6 +153,8 @@ export function TreeChildren({
         const child = item.row;
         return child.origin === "import" ? (
           <PendingTreeRow key={child.id} row={child} depth={depth} />
+        ) : child.origin === "notes" ? (
+          <NotesGroupRow key={item.key} row={child} depth={depth} />
         ) : child.node.kind === "dir" ? (
           <DirRow key={item.key} dir={child.node} depth={depth} parent={parent} />
         ) : (
@@ -167,6 +179,42 @@ type DropFolder = NonNullable<TreeDropTarget["folder"]>;
 const FILE_EDGE_BAND = 1 / 3;
 const FOLDER_EDGE_BAND = 1 / 4;
 
+function noteCapabilities(capabilities: EntryCapabilities): EntryCapabilities {
+  return capabilities.filter((cap) => cap === "rename" || cap === "delete");
+}
+
+function NotesGroupRow({ row, depth }: { row: NotesRow; depth: number }) {
+  const env = useTreeEnv();
+  const isOpen = env.isExpanded(row.dir.entryId);
+  const count = new Intl.NumberFormat(i18n.locale).format(row.count);
+  return (
+    <>
+      <ListRow
+        depth={depth}
+        icon={StickyNote}
+        title={t`Notes`}
+        meta={count}
+        muted
+        onOpen={() => {
+          if (env.creation?.creating) env.creation.done();
+          env.toggleEntry(row.dir.entryId);
+        }}
+        controlProps={{ "aria-expanded": isOpen }}
+      />
+      {isOpen ? (
+        <TreeGroup depth={depth + 1}>
+          <TreeChildren
+            parentId={row.dir.entryId}
+            parentPath={row.dir.path}
+            depth={depth + 1}
+            parent={null}
+          />
+        </TreeGroup>
+      ) : null}
+    </>
+  );
+}
+
 function DirRow({
   dir,
   depth,
@@ -177,6 +225,7 @@ function DirRow({
   parent: DropFolder | null;
 }) {
   const env = useTreeEnv();
+  const isNoteDir = classifyDocumentKind(dir.path) === "note";
   const folder: DropFolder = {
     entryId: dir.entryId,
     path: dir.path,
@@ -188,22 +237,23 @@ function DirRow({
     node: dir,
     owner: env.owner,
     scheme: env.scheme,
-    capabilities: env.capabilities,
-    create: env.creation?.request,
+    capabilities: isNoteDir ? noteCapabilities(env.capabilities) : env.capabilities,
+    create: isNoteDir ? undefined : env.creation?.request,
     onRequestDelete: env.onRequestDelete,
-    onEditCopy: env.editCopy?.(dir) ?? undefined,
+    onEditCopy: isNoteDir ? undefined : (env.editCopy?.(dir) ?? undefined),
     onExtractToSpace:
-      env.onExtractToSpace && visibleMountedPath(dir.path.replace(/^\/+/, ""))
+      !isNoteDir && env.onExtractToSpace && visibleMountedPath(dir.path.replace(/^\/+/, ""))
         ? env.onExtractToSpace
         : undefined,
     arriving: env.creation?.createdFolder === dir.entryId,
     onArrived: () => env.creation?.setCreatedFolder(null),
-    importHere: env.importHere
-      ? {
-          folders: env.importHere.folders,
-          start: (kind) => env.importHere?.start(folder, kind),
-        }
-      : undefined,
+    importHere:
+      !isNoteDir && env.importHere
+        ? {
+            folders: env.importHere.folders,
+            start: (kind) => env.importHere?.start(folder, kind),
+          }
+        : undefined,
   });
   const isOpen = env.isExpanded(dir.entryId);
   const drop = useTreeDropTarget(
@@ -221,8 +271,8 @@ function DirRow({
   }
 
   return (
-    <DropRegion state={drop.dropState} flush>
-      <InsertionLine edge={drop.edge} inset={contentInset(depth)} />
+    <DropRegion state={isNoteDir ? "idle" : drop.dropState} flush>
+      {isNoteDir ? null : <InsertionLine edge={drop.edge} inset={contentInset(depth)} />}
       <EntryDestinationPicker {...interaction.picker}>
         <ListRow
           ref={interaction.controlRef}
@@ -230,14 +280,20 @@ function DirRow({
           icon={isOpen ? FolderOpen : Folder}
           title={dir.name}
           suffix={dir.suffix}
+          muted={isNoteDir}
           onOpen={() => {
             if (env.creation?.creating) env.creation.done();
-            env.creation?.placeAt(isOpen ? parentContextEntryPath(dir.path) : dir.path);
+            if (!isNoteDir)
+              env.creation?.placeAt(isOpen ? parentContextEntryPath(dir.path) : dir.path);
             env.toggleEntry(dir.entryId);
           }}
           selected={row.selected}
-          controlProps={{ ...row.rowProps, "aria-expanded": isOpen }}
-          frameProps={drop.dropProps}
+          controlProps={{
+            ...row.rowProps,
+            ...(isNoteDir ? { draggable: false } : {}),
+            "aria-expanded": isOpen,
+          }}
+          frameProps={isNoteDir ? undefined : drop.dropProps}
           menu={interaction.menu}
           revealActions
           notice={env.notices.word(dir.entryId) ?? env.folderEnd?.(dir, isOpen)}
@@ -250,7 +306,7 @@ function DirRow({
             parentId={dir.entryId}
             parentPath={dir.path}
             depth={depth + 1}
-            parent={folder}
+            parent={isNoteDir ? null : folder}
           />
         </TreeGroup>
       ) : null}
@@ -293,6 +349,8 @@ function FileRow({
   parent: DropFolder | null;
 }) {
   const env = useTreeEnv();
+  const isNote = classifyDocumentKind(file.path) === "note";
+  const icon = isNote ? StickyNote : fileKindIcon(file);
   const drop = useTreeDropTarget(
     { scheme: env.scheme, treeRootId: env.tree.root.entryId, folder: parent },
     { edges: { folder: parent, siblingId: file.entryId, band: FILE_EDGE_BAND, after: true } },
@@ -302,32 +360,33 @@ function FileRow({
     node: file,
     owner: env.owner,
     scheme: env.scheme,
-    capabilities: env.capabilities,
+    capabilities: isNote ? noteCapabilities(env.capabilities) : env.capabilities,
     onRequestDelete: env.onRequestDelete,
-    onEditCopy: env.editCopy?.(file) ?? undefined,
+    onEditCopy: isNote ? undefined : (env.editCopy?.(file) ?? undefined),
   });
   const active = file.documentId === env.activeDocumentId;
   const row = useEntryRow(interaction.entry, { active });
   if (interaction.renaming) {
-    return <RenameRow options={interaction.rename} depth={depth} icon={fileKindIcon(file)} />;
+    return <RenameRow options={interaction.rename} depth={depth} icon={icon} />;
   }
 
   return (
     <EntryDestinationPicker {...interaction.picker}>
-      <InsertionLine edge={drop.edge} inset={contentInset(depth)} />
+      {isNote ? null : <InsertionLine edge={drop.edge} inset={contentInset(depth)} />}
       <ListRow
         ref={interaction.controlRef}
         depth={depth}
-        icon={fileKindIcon(file)}
+        icon={icon}
         title={file.name}
         suffix={file.suffix}
         meta={env.meta?.(file)}
         crossedOut={env.crossedOut?.(file)}
+        muted={isNote}
         onOpen={() => env.onSelectFile(env.scheme, file)}
         current={active && "page"}
         selected={row.selected}
-        controlProps={row.rowProps}
-        frameProps={drop.dropProps}
+        controlProps={{ ...row.rowProps, ...(isNote ? { draggable: false } : {}) }}
+        frameProps={isNote ? undefined : drop.dropProps}
         menu={interaction.menu}
         revealActions
         notice={env.notices.word(file.entryId)}
