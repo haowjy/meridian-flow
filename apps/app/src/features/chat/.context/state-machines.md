@@ -115,6 +115,14 @@ retiring the journal entry on the server and calling `recoverEdit` (loading into
 when the target is still on the active branch, or prepending to the normal draft and closing
 `editSession` when the target left).
 
+**Optimistic projection (`projectVisibleTurns`):** An in-flight edit (`status !== "error"`)
+truncates the visible transcript at `editOfTurnId` and replaces the target with the optimistic
+edit. Once an edit is rejected (`status === "error"`), it stops truncating and appends below
+the authoritative `serverTurns`: because the server refused the edit, the active branch never
+changed, so existing turns and any later messages sent in this tab or another stay visible
+(including after reload) while the send-failed card remains on the edit. Clicking **Retry**
+returns the entry to `pending` and re-applies truncation.
+
 ## Branch switch
 
 One `<` / `>` version switch on a branched turn (a `branch` variant of `createHandBackOperation`

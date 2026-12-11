@@ -9,6 +9,7 @@ import {
   appendLocalUserTurn,
   applyRead,
   EMPTY_SYNCED_THREAD,
+  patchOptimisticTurnStatus,
   removeLocalUserTurn,
   removeTurns,
   type SyncedThread,
@@ -239,6 +240,55 @@ describe("optimistic edit projection", () => {
     expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["turn_local_opt2"]);
 
     synced = removeLocalUserTurn(synced, "turn_local_opt2");
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+  });
+
+  it("stops truncating once an optimistic edit is rejected so later turns stay visible", () => {
+    const u1 = serverTurn("u1", "user", null);
+    const a1 = serverTurn("a1", "assistant", "u1");
+    const u2 = serverTurn("u2", "user", "a1");
+    const a2 = serverTurn("a2", "assistant", "u2");
+    const u3 = serverTurn("u3", "user", "a2");
+    const a3 = serverTurn("a3", "assistant", "u3");
+    const opt = { ...localRow, id: "turn_local_opt1", siblingIds: [] } as never as Turn;
+
+    let synced = applyRead(EMPTY_SYNCED_THREAD, {
+      turns: [u1, a1, u2, a2],
+      asks: [],
+      nextSeq: "10",
+      runningTurnId: null,
+      runState: IDLE,
+    }) as SyncedThread;
+    synced = appendLocalEditTurn(synced, "u2", opt);
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+
+    synced = patchOptimisticTurnStatus(synced, "turn_local_opt1", "error");
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+      "a2",
+      "turn_local_opt1",
+    ]);
+
+    synced = applyRead(synced, {
+      turns: [u1, a1, u2, a2, u3, a3],
+      asks: [],
+      nextSeq: "20",
+      runningTurnId: null,
+      runState: IDLE,
+    }) as SyncedThread;
+    expect(visibleTurns(synced).map((turn) => turn.id)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+      "a2",
+      "u3",
+      "a3",
+      "turn_local_opt1",
+    ]);
+
+    synced = patchOptimisticTurnStatus(synced, "turn_local_opt1", "pending");
     expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
   });
 });

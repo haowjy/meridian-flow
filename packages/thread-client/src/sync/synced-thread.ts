@@ -86,7 +86,10 @@ export function projectVisibleTurns(
   if (optimisticTurns.length === 0) return serverTurns;
   let visible = [...serverTurns];
   for (const { turn, editOfTurnId } of optimisticTurns) {
-    if (editOfTurnId) {
+    // Only in-flight edits truncate the active branch; a rejected ("error") edit
+    // leaves the authoritative branch intact so later messages and server turns
+    // are never hidden while its send-failed card remains visible.
+    if (editOfTurnId && turn.status !== "error") {
       const targetIndex = visible.findIndex((candidate) => candidate.id === editOfTurnId);
       if (targetIndex >= 0) {
         visible = [...visible.slice(0, targetIndex), editOverlay(visible, targetIndex, turn)];
@@ -261,11 +264,6 @@ export function acknowledgeAdmission(
   const entry = raised.optimisticTurns[entryIndex];
   if (entry?.turn.role !== "user") return raised;
 
-  const projectedTurn =
-    projectVisibleTurns(raised.serverTurns, raised.optimisticTurns.slice(0, entryIndex + 1)).find(
-      (candidate) => candidate.id === optimisticTurnId,
-    ) ?? entry.turn;
-
   const nextOptimistic = raised.optimisticTurns
     .filter((_, index) => index !== entryIndex)
     .map((candidate) =>
@@ -278,19 +276,19 @@ export function acknowledgeAdmission(
   const hasServerTurn = handedBack || raised.serverTurns.some((turn) => turn.id === serverTurnId);
   let nextServerTurns = raised.serverTurns;
   if (!hasServerTurn) {
-    const promoted: Turn = {
-      ...projectedTurn,
-      id: serverTurnId,
-      status: "complete",
-      completedAt: projectedTurn.completedAt ?? completedAt,
-      blocks: projectedTurn.blocks.map((block) => ({ ...block, turnId: serverTurnId })),
-      siblingIds: projectedTurn.siblingIds.map((id) =>
-        id === optimisticTurnId ? serverTurnId : id,
-      ),
-    };
     const targetIndex = entry.editOfTurnId
       ? nextServerTurns.findIndex((turn) => turn.id === entry.editOfTurnId)
       : -1;
+    const baseTurn =
+      targetIndex >= 0 ? editOverlay(nextServerTurns, targetIndex, entry.turn) : entry.turn;
+    const promoted: Turn = {
+      ...baseTurn,
+      id: serverTurnId,
+      status: "complete",
+      completedAt: baseTurn.completedAt ?? completedAt,
+      blocks: baseTurn.blocks.map((block) => ({ ...block, turnId: serverTurnId })),
+      siblingIds: baseTurn.siblingIds.map((id) => (id === optimisticTurnId ? serverTurnId : id)),
+    };
     nextServerTurns =
       targetIndex >= 0
         ? [...nextServerTurns.slice(0, targetIndex), promoted]
