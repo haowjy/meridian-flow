@@ -4,7 +4,6 @@ export {
   type ApiKeyCheckResult,
   checkAnthropicApiKey,
   createProviderCredentialsService,
-  effectiveProviderRoute,
   formatKeyHint,
   ProviderCredentialError,
   type ProviderCredentialsService,

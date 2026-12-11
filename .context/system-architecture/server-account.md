@@ -26,6 +26,7 @@ flowchart LR
   browser -->|"saves, checks, routes and removes AI provider keys"| providers
   providers -->|"keeps encrypted keys and routing per account"| postgres
   conversation -->|"reads active route and decrypts key at exec time"| providers
+  providers -.->|"asks whether the writer has an active subscription"| billing
   conversation -->|"emits events"| observability
   note1["Every group sends events here, not only conversation. observability sanitizes them before any log or sink, so writer text stays out of logs."]:::note
   note1 -.- observability

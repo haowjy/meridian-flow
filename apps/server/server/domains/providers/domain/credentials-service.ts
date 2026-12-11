@@ -56,10 +56,7 @@ export interface ProviderCredentialsServiceDeps {
   onApiKeyActivated?: (userId: UserId, provider: AiProviderId) => void;
 }
 
-export function effectiveProviderRoute(
-  storedRoute: ProviderRoute,
-  isSubscribed: boolean,
-): ProviderRoute {
+function effectiveProviderRoute(storedRoute: ProviderRoute, isSubscribed: boolean): ProviderRoute {
   return storedRoute === "api_key" && isSubscribed ? "api_key" : "flow";
 }
 
@@ -261,20 +258,18 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       provider: AiProviderId,
       route: ProviderRoute,
     ): Promise<ProviderAccountView> {
-      const [result, isSubscribed] = await Promise.all([
-        deps.store.setRoutingAtomic(userId, provider, route),
-        deps.isSubscribed(userId),
-      ]);
+      const result = await deps.store.setRoutingAtomic(userId, provider, route);
       if (!result.ok) {
         throw new ProviderCredentialError(
           "route_target_missing",
           "Save an Anthropic API key before switching Claude models to it.",
         );
       }
-      if (effectiveProviderRoute(route, isSubscribed) === "api_key") {
+      const view = await readProviderView(userId, provider);
+      if (view.route === "api_key") {
         deps.onApiKeyActivated?.(userId, provider);
       }
-      return readProviderView(userId, provider);
+      return view;
     },
 
     async readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute> {
