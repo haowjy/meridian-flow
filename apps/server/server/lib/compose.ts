@@ -740,10 +740,7 @@ export async function createProductionApp(input: {
     copy: { documentSync, objectStore, release: objectRelease },
   });
   const uploadIntake = createUploadIntake({
-    repository: createDrizzleUploadIntakeRepository(db, projectHints, {
-      endRooms: documentSync.endDocumentRooms,
-      evidence: documentSync.modelEvidence(),
-    }),
+    repository: createDrizzleUploadIntakeRepository(db, projectHints),
     content: createContextUploadContentPort(db, documentSync),
     objectStore,
     release: objectRelease,
