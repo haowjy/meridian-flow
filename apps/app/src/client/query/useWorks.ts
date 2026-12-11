@@ -3,6 +3,7 @@ import type { Work } from "@meridian/contracts/works";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { repeatedNameHandles, workNameWith } from "@/lib/work-name";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 import { projectWorkCommands } from "./work-command-projection";
@@ -21,12 +22,7 @@ export function useWorksSnapshot(projectId: string, requested = true) {
   const list = useQuery({
     queryKey: projectQueryKeys.works(projectId),
     queryFn: () => acquireWorksSnapshot(client, projectId),
-    // Freshness comes from useProjectWake (project-works-hint and reconnect recheckTabs),
-    // route-entry loaders, and work command settlement rather than a timer.
-    staleTime: Number.POSITIVE_INFINITY,
-    // A read that failed while offline leaves its error beside data that is still fresh, so
-    // reconnecting would not refetch on staleness alone.
-    refetchOnReconnect: "always",
+    ...HINT_BACKED_QUERY,
     enabled: projectReadEnabled(requested),
   });
   return { list, enabled };

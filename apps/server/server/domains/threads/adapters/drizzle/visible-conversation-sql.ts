@@ -17,11 +17,18 @@ export type ProjectChatSqlRow = {
 
 const MAX_ACTIVE_LINEAGE_DEPTH = 10_000;
 
+export function mapChatWork(
+  workId: string | null,
+  workTitle: string | null,
+): { id: string; title: string } | null {
+  return workId && workTitle ? { id: workId, title: workTitle } : null;
+}
+
 export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState): ProjectChatItem {
   return {
     id: row.thread_id,
     title: row.title,
-    work: row.work_id && row.work_title ? { id: row.work_id, title: row.work_title } : null,
+    work: mapChatWork(row.work_id, row.work_title),
     agentName: row.agent_name,
     lastMessagePreview: row.last_message_preview,
     lastActivityAt: row.last_activity_at_exact,

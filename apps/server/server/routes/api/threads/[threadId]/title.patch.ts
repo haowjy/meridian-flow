@@ -1,6 +1,5 @@
 import type { CommandId, ProjectId } from "@meridian/contracts";
 import { renameThreadRequestSchema, serializeTransport } from "@meridian/contracts/protocol";
-import type { ThreadId } from "@meridian/contracts/runtime";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import { requireThreadOwner } from "../../../../domains/threads/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
@@ -50,7 +49,6 @@ export default defineEventHandler(async (event) => {
     },
     () => undefined,
   );
-  if (!thread.deletedAt) await app.publishChatRow(thread.id as ThreadId);
   const { status: _status, ...renamed } = result;
   return serializeTransport(renamed);
 });

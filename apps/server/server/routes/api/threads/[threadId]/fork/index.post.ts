@@ -1,4 +1,3 @@
-import type { ThreadId } from "@meridian/contracts";
 import { forkThreadRequestSchema, serializeTransport } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import { forkThreadAgent, type ThreadAgentSwapDeps } from "../../../../../domains/threads/index.js";
@@ -41,9 +40,6 @@ export default defineEventHandler(async (event) => {
         agentSelection: body.agentSelection,
       },
     );
-    if (result.created) {
-      await app.publishChatRow(result.thread.id as ThreadId);
-    }
     event.res.status = result.created ? 201 : 200;
     return serializeTransport(result.thread);
   } catch (error) {

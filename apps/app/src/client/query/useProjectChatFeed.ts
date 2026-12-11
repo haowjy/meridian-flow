@@ -1,127 +1,65 @@
-import {
-  infiniteQueryOptions,
-  queryOptions,
-  useInfiniteQuery,
-  useQuery,
-} from "@tanstack/react-query";
+import type { ChatWorkFilter } from "@meridian/contracts/protocol";
+import { infiniteQueryOptions, useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { getProjectChatFeed, getProjectChatSummary } from "@/client/api/projects-api";
+import { getProjectChatFeed } from "@/client/api/projects-api";
 import { useCommands } from "@/client/commands/driver-context";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectChats } from "./chat-commands";
 import { flattenChatFeed } from "./chat-projections";
 import { type ProjectChatFeedFilter, projectQueryKeys } from "./project-query-keys";
 
 export type ProjectChatFeedOptions = {
-  excludeWorkId?: string | null;
-  noWork?: boolean;
+  workFilter?: ChatWorkFilter;
+  search?: string | null;
   pinnedFirst?: boolean;
   enabled?: boolean;
 };
 
-export type ProjectChatSummaryOptions = {
-  excludeWorkId?: string | null;
-  noWork?: boolean;
-  enabled?: boolean;
-};
-
-function sameChatFeedScope(a: ProjectChatFeedFilter, b: ProjectChatFeedFilter): boolean {
-  return (
-    (a.favorite ?? false) === (b.favorite ?? false) &&
-    (a.workId ?? null) === (b.workId ?? null) &&
-    (a.excludeWorkId ?? null) === (b.excludeWorkId ?? null) &&
-    (a.noWork ?? false) === (b.noWork ?? false) &&
-    (a.pinnedFirst ?? false) === (b.pinnedFirst ?? false)
-  );
-}
-
-export function projectChatFeedQueryOptions(
-  projectId: string,
-  favorite = false,
-  search: string | null = null,
-  workId: string | null = null,
-  options?: ProjectChatFeedOptions,
-) {
-  const excludeWorkId = options?.excludeWorkId ?? null;
-  const noWork = options?.noWork ?? false;
+export function projectChatFeedQueryOptions(projectId: string, options?: ProjectChatFeedOptions) {
+  const workFilter = options?.workFilter ?? { kind: "all" };
+  const search = options?.search ?? null;
   const pinnedFirst = options?.pinnedFirst ?? false;
   const filter: ProjectChatFeedFilter = {
-    favorite,
+    workFilter,
     search,
-    workId,
-    ...(excludeWorkId ? { excludeWorkId } : {}),
-    ...(noWork ? { noWork } : {}),
     ...(pinnedFirst ? { pinnedFirst } : {}),
   };
   return infiniteQueryOptions({
     queryKey: projectQueryKeys.chatFeedFilter(projectId, filter),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) =>
-      getProjectChatFeed(projectId, pageParam, signal, favorite, search, workId, {
-        excludeWorkId,
-        noWork,
+      getProjectChatFeed(projectId, {
+        cursor: pageParam,
+        search,
+        workFilter,
         pinnedFirst,
+        signal,
       }),
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    // Keep a fresh closure per call so QueryObserver does not reuse a memoized placeholder across scope changes.
+    ...HINT_BACKED_QUERY,
+    // Keep prior search results dimmed while the next search query loads.
     placeholderData:
-      options?.enabled === false
+      options?.enabled === false || !search
         ? undefined
-        : (previousData, previousQuery) => {
-            if (!previousData || !previousQuery) return undefined;
-            const prevKey = previousQuery.queryKey;
-            if (prevKey[1] !== projectId) return undefined;
-            const prevFilter = prevKey[3];
-            if (!sameChatFeedScope(prevFilter, filter)) return undefined;
-            if ((prevFilter.search ?? null) === (filter.search ?? null)) return undefined;
-            if (!previousData.pages.some((page) => page.items.length > 0)) return undefined;
-            return previousData;
-          },
+        : (previousData, previousQuery) =>
+            previousQuery?.queryKey[1] === projectId &&
+            previousData?.pages.some((page) => page.items.length > 0)
+              ? previousData
+              : undefined,
     retry: false,
   });
 }
 
-export function projectChatSummaryQueryOptions(
-  projectId: string,
-  options?: ProjectChatSummaryOptions,
-) {
-  const excludeWorkId = options?.excludeWorkId ?? null;
-  const noWork = options?.noWork ?? false;
-  return queryOptions({
-    queryKey: projectQueryKeys.chatSummaryFilter(projectId, {
-      ...(excludeWorkId ? { excludeWorkId } : {}),
-      ...(noWork ? { noWork } : {}),
-    }),
-    queryFn: ({ signal }) => getProjectChatSummary(projectId, { excludeWorkId, noWork }, signal),
-    retry: false,
-  });
-}
-
-export function useProjectChatFeed(
-  projectId: string,
-  favorite = false,
-  search: string | null = null,
-  workId: string | null = null,
-  options?: ProjectChatFeedOptions,
-) {
+export function useProjectChatFeed(projectId: string, options?: ProjectChatFeedOptions) {
   const query = useInfiniteQuery({
-    ...projectChatFeedQueryOptions(projectId, favorite, search, workId, options),
+    ...projectChatFeedQueryOptions(projectId, options),
     enabled: (options?.enabled ?? true) && Boolean(projectId),
   });
   const records = useCommands();
   const items = useMemo(
-    () =>
-      projectChats(records, flattenChatFeed(query.data)).filter(
-        (item) => !favorite || item.isFavorite,
-      ),
-    [records, query.data, favorite],
+    () => projectChats(records, flattenChatFeed(query.data)),
+    [records, query.data],
   );
   return { ...query, items };
-}
-
-export function useProjectChatSummary(projectId: string, options?: ProjectChatSummaryOptions) {
-  return useQuery({
-    ...projectChatSummaryQueryOptions(projectId, options),
-    enabled: (options?.enabled ?? true) && Boolean(projectId),
-  });
 }

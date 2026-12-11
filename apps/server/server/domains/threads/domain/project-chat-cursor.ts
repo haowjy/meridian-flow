@@ -20,14 +20,9 @@ function isExactTimestamp(value: string): boolean {
 }
 
 export function encodeProjectChatCursor(key: ProjectChatCursorKey): string {
-  if (key.isFavorite !== undefined) {
-    return Buffer.from(
-      JSON.stringify({ v: 2, f: key.isFavorite, a: key.sortAt, i: key.threadId }),
-    ).toString("base64url");
-  }
-  return Buffer.from(JSON.stringify({ v: 1, a: key.sortAt, i: key.threadId })).toString(
-    "base64url",
-  );
+  return Buffer.from(
+    JSON.stringify({ v: 1, f: key.isFavorite, a: key.sortAt, i: key.threadId }),
+  ).toString("base64url");
 }
 
 export function decodeProjectChatCursor(cursor: string): ProjectChatCursorKey {
@@ -36,21 +31,10 @@ export function decodeProjectChatCursor(cursor: string): ProjectChatCursorKey {
     const value: unknown = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
     const record = value as Record<string, unknown>;
-    const keys = Object.keys(record).sort().join(",");
     if (
-      keys === "a,i,v" &&
+      Object.keys(record).sort().join(",") === "a,f,i,v" &&
       record.v === 1 &&
-      typeof record.a === "string" &&
-      isExactTimestamp(record.a) &&
-      typeof record.i === "string" &&
-      isUuid(record.i)
-    ) {
-      return { sortAt: record.a, threadId: record.i.toLowerCase() };
-    }
-    if (
-      keys === "a,f,i,v" &&
-      record.v === 2 &&
-      typeof record.f === "boolean" &&
+      (record.f === null || typeof record.f === "boolean") &&
       typeof record.a === "string" &&
       isExactTimestamp(record.a) &&
       typeof record.i === "string" &&

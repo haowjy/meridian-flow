@@ -46,9 +46,5 @@ export default defineEventHandler(async (event) => {
     }),
     () => undefined,
   );
-  await app.projectWakeHub.publish(
-    { type: "project-chats-hint", projectId: thread.projectId },
-    user.userId,
-  );
   return serializeTransport({ threadId: result.threadId, isFavorite: result.isFavorite });
 });

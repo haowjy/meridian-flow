@@ -182,22 +182,20 @@ else
       await rebind(ids.targetWorkId);
       const oldWorkFeed = await repos.chatFeed.queryPage({
         projectId: ids.projectId,
-        workId: ids.workId,
+        workFilter: { kind: "work", workId: ids.workId },
         userId: ids.userId,
         after: null,
         limit: 2,
-        favorite: false,
         search: null,
       });
       expect(oldWorkFeed).toHaveLength(0);
 
       const newWorkFeed = await repos.chatFeed.queryPage({
         projectId: ids.projectId,
-        workId: ids.targetWorkId,
+        workFilter: { kind: "work", workId: ids.targetWorkId },
         userId: ids.userId,
         after: null,
         limit: 2,
-        favorite: false,
         search: null,
       });
       expect(newWorkFeed).toHaveLength(1);

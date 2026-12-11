@@ -4,6 +4,11 @@ import { type ReactNode, useState } from "react";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 
+export const HINT_BACKED_QUERY = {
+  staleTime: Number.POSITIVE_INFINITY,
+  refetchOnReconnect: "always" as const,
+};
+
 export type AppQueryProviderProps = {
   initialProjects: ProjectListItem[] | null;
   children: ReactNode;

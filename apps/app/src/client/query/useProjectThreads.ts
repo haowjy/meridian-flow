@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { listProjectThreads } from "@/client/api/projects-api";
 import { useCommands } from "@/client/commands/driver-context";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectChats } from "./chat-commands";
 import { projectChatDrafts } from "./draft-commands";
 import { unwrapListQuery } from "./list-query";
@@ -13,11 +14,7 @@ export function projectThreadsQueryOptions(projectId: string) {
   return {
     queryKey: projectQueryKeys.threads(projectId),
     queryFn: ({ signal }: { signal: AbortSignal }) => listProjectThreads(projectId, { signal }),
-    // Freshness comes from useProjectWake (threadPatch, structural invalidations, and reconnect
-    // recheckTabs), route-entry loaders, and local mutations — not a timer, so mounting per-turn
-    // observers does not re-download the full chat list.
-    staleTime: Number.POSITIVE_INFINITY,
-    refetchOnReconnect: "always" as const,
+    ...HINT_BACKED_QUERY,
   };
 }
 

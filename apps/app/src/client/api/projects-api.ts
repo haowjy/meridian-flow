@@ -2,17 +2,16 @@ import type { CommandBody } from "@meridian/contracts/commands";
 import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
 import type {
   ChatUploadsResult,
+  ChatWorkFilter,
   DocumentTrashEntry,
   EmptyTrashRequest,
   EmptyTrashResponse,
   ListTrashResponse,
   ProjectChatFeedPage,
-  ProjectChatSummary,
 } from "@meridian/contracts/protocol";
 import {
   API_PROJECTS_PATH,
   apiProjectChatFeedPath,
-  apiProjectChatSummaryPath,
   apiProjectContextLineagePath,
   apiProjectDocumentReadPath,
   apiProjectPath,
@@ -54,38 +53,22 @@ function urlFor(path: string, init?: RequestInitOptions): string {
 
 export function getProjectChatFeed(
   projectId: string,
-  cursor?: string | null,
-  signal?: AbortSignal,
-  favorite = false,
-  search: string | null = null,
-  workId: string | null = null,
-  options?: { excludeWorkId?: string | null; noWork?: boolean; pinnedFirst?: boolean },
+  options?: {
+    cursor?: string | null;
+    search?: string | null;
+    workFilter?: ChatWorkFilter;
+    pinnedFirst?: boolean;
+    signal?: AbortSignal;
+  },
 ): Promise<ProjectChatFeedPage> {
   return getJson<ProjectChatFeedPage>(
     apiProjectChatFeedPath(projectId, {
-      cursor,
-      favorite,
-      search,
-      workId,
-      excludeWorkId: options?.excludeWorkId,
-      noWork: options?.noWork,
+      cursor: options?.cursor,
+      search: options?.search,
+      workFilter: options?.workFilter,
       pinnedFirst: options?.pinnedFirst,
     }),
-    { signal },
-  );
-}
-
-export function getProjectChatSummary(
-  projectId: string,
-  options?: { excludeWorkId?: string | null; noWork?: boolean },
-  signal?: AbortSignal,
-): Promise<ProjectChatSummary> {
-  return getJson<ProjectChatSummary>(
-    apiProjectChatSummaryPath(projectId, {
-      excludeWorkId: options?.excludeWorkId,
-      noWork: options?.noWork,
-    }),
-    { signal },
+    { signal: options?.signal },
   );
 }
 
