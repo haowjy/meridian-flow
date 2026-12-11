@@ -1,6 +1,7 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { Usage } from "@meridian/contracts/runtime";
 import {
+  estimateOutputTokens,
   estimateRequestTokens,
   type Gateway,
   type GenerateRequest,
@@ -15,6 +16,7 @@ import {
   estimateModelMillicredits,
   type ModelTokenRateSource,
   type PriceSchedule,
+  type UsageMeteringStatus,
 } from "./costing/pricing.js";
 
 export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
@@ -62,14 +64,15 @@ export function createModelCall(deps: ModelCallDeps) {
       return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
-    const inputTokens =
-      Math.min(
-        estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
-        model.contextWindow,
-      ) + 1024;
+    const estimatedInputTokens = estimateRequestTokens({
+      request,
+      baseline: null,
+      tokenizer: model.tokenizer,
+    });
+    const holdInputTokens = Math.min(estimatedInputTokens, model.contextWindow) + 1024;
     const estimate = estimateModelMillicredits(
       writer,
-      inputTokens,
+      holdInputTokens,
       model.maxOutputTokens,
       deps.margin,
     );
@@ -102,12 +105,36 @@ export function createModelCall(deps: ModelCallDeps) {
     } finally {
       try {
         if (result) ({ provider, model: modelId } = result);
-        if (result && !result.meteringStatus) usage = result.usage;
+        let meteringStatus: UsageMeteringStatus | undefined;
+        if (result) {
+          if (result.meteringStatus === "missing_usage") {
+            const estimatedUsage: Usage = {
+              inputTokens: estimatedInputTokens,
+              outputTokens: estimateOutputTokens(result.content, model.tokenizer),
+            };
+            usage = estimatedUsage;
+            result = { ...result, usage: estimatedUsage };
+            meteringStatus = "estimated";
+          } else if (result.outputUsageIncomplete) {
+            const estimatedOutput = Math.max(
+              result.usage.outputTokens,
+              estimateOutputTokens(result.content, model.tokenizer),
+            );
+            const estimatedUsage: Usage = { ...result.usage, outputTokens: estimatedOutput };
+            usage = estimatedUsage;
+            result = { ...result, usage: estimatedUsage };
+            meteringStatus = "estimated_output";
+          } else {
+            usage = result.usage;
+          }
+        } else if (!usage) {
+          meteringStatus = "missing_usage";
+        }
         cost = computeModelCost({
           provider,
           model: modelId,
           usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-          meteringStatus: usage ? undefined : "missing_usage",
+          meteringStatus,
           rateSource: deps.rateSource,
           margin: deps.margin,
         });

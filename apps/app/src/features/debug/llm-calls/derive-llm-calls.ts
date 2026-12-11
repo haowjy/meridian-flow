@@ -59,14 +59,11 @@ export function pairLlmCallResponses(
   }
 
   for (const [turnId, turnCalls] of byTurn) {
-    const orderedCalls = turnCalls
-      .filter((call) => call.outcome === "ok" || call.outcome === "cancelled")
-      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-    const available = [...(turns[turnId]?.responses ?? [])].sort((a, b) => a.sequence - b.sequence);
-    for (const call of orderedCalls) {
-      const responseIndex = available.findIndex((response) => response.model === call.model);
-      if (responseIndex < 0) continue;
-      const [response] = available.splice(responseIndex, 1);
+    const byId = new Map(
+      (turns[turnId]?.responses ?? []).map((response) => [response.id, response]),
+    );
+    for (const call of turnCalls) {
+      const response = byId.get(call.gatewayCallId);
       if (!response) continue;
       const hitPercent =
         response.cacheReadTokens == null

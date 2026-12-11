@@ -65,6 +65,7 @@ const providerData = z.strictObject({
   apiKeyEnv: z.string(),
   baseUrl: z.string().url().optional(),
   imageLinks: fact(z.literal(true)).optional(),
+  continuousUsageStats: fact(z.literal(true)).optional(),
   modelsDev: z.string().optional(),
   models: z.record(z.string(), modelFacts),
 });

@@ -895,7 +895,7 @@ else
       expect(JSON.stringify(held.summarizer.calls.at(-1))).not.toContain("M1 pinned words");
     });
 
-    it("a stop before the provider output leaves a response row with no finish reason and missing usage", async () => {
+    it("a stop before the provider output leaves an estimated response row with no finish reason", async () => {
       const arrived = gate();
       const model: ModelInfo = {
         id: "gpt-5.6-luna",
@@ -949,11 +949,12 @@ else
       expect(rest).toEqual([]);
       expect(row).toMatchObject({
         finishReason: null,
-        inputTokens: 0,
         outputTokens: 0,
-        priceSource: "unknown",
-        pricingSnapshot: { usageMeteringStatus: "missing_usage" },
+        priceSource: "estimated",
+        pricingSnapshot: { usageMeteringStatus: "estimated" },
       });
+      expect(row?.inputTokens).toBeGreaterThan(0);
+      expect(BigInt(row?.millicredits ?? "0")).toBeGreaterThan(0n);
     });
 
     it("remote Stop on an expired lease before dispatch cancels without calling the gateway (p2315)", async () => {

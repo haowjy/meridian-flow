@@ -221,11 +221,13 @@ export function findModelTokenRate(
   return rate;
 }
 
+export type UsageMeteringStatus = "missing_usage" | "estimated" | "estimated_output";
+
 export function computeModelCost(input: {
   provider: string;
   model: string;
   usage: Usage;
-  meteringStatus?: "missing_usage";
+  meteringStatus?: UsageMeteringStatus;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
 }): ComputedModelCost {
@@ -235,6 +237,8 @@ export function computeModelCost(input: {
     return computeMissingUsageCost({ provider: input.provider, model: input.model });
   }
 
+  const estimated =
+    input.meteringStatus === "estimated" || input.meteringStatus === "estimated_output";
   const rate = findModelTokenRate(input.provider, input.model, input.rateSource);
   const cacheReadTokens = input.usage.cacheReadTokens ?? 0;
   const cacheWriteTokens = input.usage.cacheWriteTokens ?? 0;
@@ -253,7 +257,7 @@ export function computeModelCost(input: {
   return {
     costUsd: formatUsdFromMicros(writerMicros),
     millicredits: meteredMillicredits(writerMicros, input.margin).toString(),
-    priceSource: "computed",
+    priceSource: estimated ? "estimated" : "computed",
     pricingSnapshot: {
       provider: rate.provider,
       model: rate.model,
@@ -270,6 +274,7 @@ export function computeModelCost(input: {
       source: pricingSnapshotSource(rate),
       sourceLayer: rate.sourceLayer,
       sourceDetail: rate.writerSource,
+      ...(estimated ? { usageMeteringStatus: input.meteringStatus } : {}),
       unit: "usd_per_1m_tokens",
     },
   };

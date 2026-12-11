@@ -43,7 +43,7 @@ pnpm test   # non-DB tests; use pnpm test:db from the repo root for DB coverage
 | `input_tokens` / `output_tokens` | Headline totals (queryable) |
 | `usage_breakdown` | Nullable JSONB with DB default `'{}'`; omit only when usage is unknown |
 | `response_metadata` | Audit metadata from the provider |
-| `price_source` | `computed` or `unknown` (usage missing); default `computed` |
+| `price_source` | `computed`, `estimated` (estimated from request/streamed tokens when provider usage was missing or incomplete), or `unknown`; default `computed` |
 | `pricing_snapshot` | JSONB copy of the pricing data used at billing time |
 
 `output_tokens` is total billable output (includes reasoning when known). See `@meridian/contracts` (`UsageBreakdown`).

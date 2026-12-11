@@ -479,7 +479,7 @@ export const modelResponses = pgTable(
     uniqueIndex("model_responses_turn_sequence").on(table.turnId, table.sequence),
     check(
       "model_responses_price_source_valid",
-      sql`${table.priceSource} IN ('computed', 'unknown')`,
+      sql`${table.priceSource} IN ('computed', 'estimated', 'unknown')`,
     ),
     check(
       "model_responses_predicted_cache_state_valid",

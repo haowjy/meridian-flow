@@ -56,7 +56,6 @@ import {
   persistModelResponse,
   persistToolOutcome,
   publishLeasePhase,
-  settleCancelledResponse,
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
@@ -763,24 +762,42 @@ export async function executeLoop({
         return stop;
       }
       const { result, error: event } = call;
+      const settlePartial = async (
+        partial: GenerateResult,
+        responseId: string,
+        computedCost: NonNullable<typeof call.cost>,
+      ): Promise<Turn> => {
+        const persisted = await persistModelResponse({
+          deps,
+          runInput: input,
+          currentTurn,
+          blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
+            .length,
+          result: partial,
+          responseId,
+          computedCost,
+          requestMessageCount: request.messages.length,
+          requestParams,
+          predictedCacheState,
+          inboxAckIds: [],
+        });
+        allBlocks.push(...persisted.createdBlocks);
+        return persisted.updatedTurn;
+      };
       if (result) await ctx.emit({ type: "response.completed", response: result });
       if (event && !isCancelled()) {
         if (event.code === "context_overflow") {
-          if (result) {
-            const paid = await persistModelResponse({
-              deps,
-              runInput: input,
-              currentTurn,
-              responseId: call.responseId,
-              computedCost: call.cost,
-              result: { ...result, content: [], toolCalls: [], finishReason: "error" },
-              requestMessageCount: request.messages.length,
-              requestParams,
-              predictedCacheState,
-              blockSeq: 0,
-              inboxAckIds: [],
-            });
-            currentTurn = paid.updatedTurn;
+          if (result && call.cost) {
+            currentTurn = await settlePartial(
+              {
+                ...result,
+                content: [],
+                toolCalls: [],
+                finishReason: "error",
+              },
+              call.responseId,
+              call.cost,
+            );
           }
           if (retriedContextOverflow) {
             await closeRun({
@@ -794,6 +811,8 @@ export async function executeLoop({
           compactionOverflow = true;
           return { kind: "retry" };
         }
+        if (result && call.cost)
+          currentTurn = await settlePartial(result, call.responseId, call.cost);
         await closeRun({
           kind: "failed",
           reason: event.code,
@@ -804,22 +823,8 @@ export async function executeLoop({
       }
 
       if (isCancelled()) {
-        if (result) {
-          currentTurn = await settleCancelledResponse({
-            deps,
-            runInput: input,
-            currentTurn,
-            blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
-              .length,
-            allBlocks,
-            result,
-            responseId: call.responseId,
-            computedCost: call.cost,
-            requestMessageCount: request.messages.length,
-            requestParams,
-            predictedCacheState,
-          });
-        }
+        if (result && call.cost)
+          currentTurn = await settlePartial(result, call.responseId, call.cost);
         await closeRun(abortTerminal());
         return stop;
       }
