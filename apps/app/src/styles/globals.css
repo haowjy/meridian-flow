@@ -111,6 +111,13 @@
     background-color: var(--color-selection);
     padding-block: 0.0625rem;
   }
+  /* Forced colours drop the painted highlight, so the browser's selection comes back there. */
+  @media (forced-colors: active) {
+    [data-paints-selection] ::selection {
+      background-color: Highlight;
+      color: HighlightText;
+    }
+  }
   * {
     @apply border-border outline-focus;
     scrollbar-width: thin;
