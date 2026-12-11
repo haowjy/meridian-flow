@@ -992,6 +992,9 @@ importers:
       '@meridian/markup':
         specifier: workspace:*
         version: link:../markup
+      jsonrepair:
+        specifier: 3.15.0
+        version: 3.15.0
     devDependencies:
       typescript:
         specifier: 'catalog:'
