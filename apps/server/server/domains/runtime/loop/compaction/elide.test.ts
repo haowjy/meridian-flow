@@ -5,7 +5,6 @@ import { createCoreToolRegistrations } from "../../tools/core-tools.js";
 import { collectRecordedDocuments, planModelElisions } from "./elide.js";
 
 const registrations = createCoreToolRegistrations(numberedView, {
-  standing: async () => "",
   read: async () => null,
   write: async () => null,
   work: async () => null,

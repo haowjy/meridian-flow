@@ -59,7 +59,7 @@ const DEFAULT_CLAUDE_TIMEOUT_SECONDS = 600;
 const FLOW_MCP_PREFIX = "mcp__flow__";
 const FLOW_MCP_TOOL_RESULT_META_KEY = "meridian.flow/toolResult";
 const FLOW_SPACE_TOOLS_NOTE =
-  "Space documents are accessed through the flow MCP tools (standing, read, edit, write, move, delete, undo, ls, grep, work).\n" +
+  "Space documents are accessed through the flow MCP tools (read, edit, write, move, delete, undo, ls, grep, work).\n" +
   "Use those tools rather than local filesystem commands to inspect or modify Space documents.";
 
 export interface ClaudeHarnessDeps {

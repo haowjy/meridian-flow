@@ -252,10 +252,7 @@ const BashToolInputSchema = z.strictObject({
     .describe("Wall-clock limit; default 15000."),
 });
 
-const StandingToolInputSchema = z.object({}).strict();
-
 export const CORE_TOOL_NAMES = [
-  "standing",
   "read",
   ...DOCUMENT_MUTATION_TOOLS,
   "work",
@@ -349,27 +346,6 @@ export function createCoreToolRegistrations(
   }
 
   return [
-    {
-      source: "core",
-      definition: {
-        type: "function",
-        name: "standing",
-        description:
-          "Show your current workspace: Work (name, handle, goal, status), write mode and where writes land, scratch and upload paths, attached Spaces, and available connections.",
-        inputSchema: modelToolSchema(StandingToolInputSchema),
-      },
-      input: StandingToolInputSchema,
-      execution: { type: "server", handler: handlers.standing },
-      historyKind: "routine",
-      timeoutMs: 30_000,
-      renderResult: renderAsText((result) =>
-        typeof result === "string"
-          ? result
-          : isInvalidArgumentsResult(result)
-            ? renderInvalidArguments("standing", result.issues)
-            : JSON.stringify(result),
-      ),
-    },
     {
       source: "core",
       definition: {

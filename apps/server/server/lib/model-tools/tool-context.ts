@@ -65,12 +65,6 @@ export interface ToolWiringDeps {
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: WorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
-  workContext: WorkContextReader;
-  listSpaceMounts: (scope: {
-    spaceId: string;
-    userId: string;
-  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
-  connections?: ConnectionsPort;
   controls: Pick<ThreadControls, "enqueueControl">;
   transaction: ThreadRepositories["transaction"];
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation

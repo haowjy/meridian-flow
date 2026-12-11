@@ -10,7 +10,6 @@ export type NamedSubagentListing = PromptInventoryListing & { modelOptions?: str
 export const WORKSPACE_SYSTEM_INSTRUCTION = [
   "# Workspace",
   "",
-  "A system update in the conversation gives your current Work, goal, status, write mode, scratch pad, attached Spaces, and connections, and repeats whenever they change.",
   "- **Auto-apply**: edits land straight in the live documents.",
   "- **Draft mode**: edits (including `~/spaces/me/` and editable attached Spaces) wait in this chat's draft until the user applies or discards them. `~/.mars/`, `~/.meridian/`, and the scratch pad (`.meridian/scratch/`) always stay live. Only chats on the same draft see its pending changes (with no Work, forks and subagents share the draft and a handoff starts a new one).",
   "- **Archived Work**: its drafts and scratch pad are frozen. Account files (`~/.mars/`, `~/.meridian/`) stay live; in auto-apply, writes outside the Work's scratch pad land live. Use `work unarchive` to edit an archived Work's drafts or scratch pad.",
