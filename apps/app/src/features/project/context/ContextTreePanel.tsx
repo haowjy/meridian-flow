@@ -34,7 +34,6 @@ import { schemeLabel } from "./context-schemes";
 import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import type { DragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
-import type { TreeSection } from "./flatten-tree";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
@@ -378,35 +377,30 @@ export function ContextTreeBody({
   const { env, rootFolder, rootPath } = tree;
   const creatingAtMissingRoot =
     rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
-  const sections = useMemo<TreeSection[]>(() => {
-    if (!env || !tree.tree || !(rootPath === "" || rootFolder || creatingAtMissingRoot)) {
-      return [];
-    }
-    return [
-      {
-        id: tree.scheme,
-        tree: {
-          env,
-          rootId: rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId),
-          rootPath,
-          rootParent: rootFolder
-            ? {
-                entryId: rootFolder.entryId,
-                path: rootFolder.path,
-                uri: rootFolder.uri,
-                name: rootFolder.name,
-              }
-            : null,
-        },
-      },
-    ];
-  }, [env, tree.tree, tree.scheme, rootPath, rootFolder, creatingAtMissingRoot]);
+  const showTree = Boolean(
+    env && tree.tree && (rootPath === "" || rootFolder || creatingAtMissingRoot),
+  );
+  const rootParent = useMemo(
+    () =>
+      rootFolder
+        ? {
+            entryId: rootFolder.entryId,
+            path: rootFolder.path,
+            uri: rootFolder.uri,
+            name: rootFolder.name,
+          }
+        : null,
+    [rootFolder],
+  );
   return (
     <>
-      {sections.length > 0 ? (
+      {showTree && env && tree.tree ? (
         <div className="px-2">
           <VirtualContextTree
-            sections={sections}
+            env={env}
+            rootId={rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId)}
+            rootPath={rootPath}
+            rootParent={rootParent}
             label={label ?? schemeLabel(tree.scheme)}
             handleRef={tree.setTreeHandle}
           />
@@ -500,6 +494,7 @@ export function ContextTreePanel({
         </>
       }
       drop={drop}
+      beforeList={!search && beforeTree ? beforeTree : undefined}
       search={
         <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
       }
@@ -519,10 +514,7 @@ export function ContextTreePanel({
           }}
         />
       ) : (
-        <>
-          {beforeTree ? <div className="shrink-0">{beforeTree}</div> : null}
-          <ContextTreeBody tree={tree} label={paneLabel} />
-        </>
+        <ContextTreeBody tree={tree} label={paneLabel} />
       )}
       <ExtractToSpaceDialog
         projectId={input.projectId}

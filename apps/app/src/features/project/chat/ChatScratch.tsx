@@ -8,10 +8,9 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { type TreeEnv, VirtualContextTree } from "../context/ContextTreeRows";
+import { PlainContextTree, PlainTreeRoot, type TreeEnv } from "../context/ContextTreeRows";
 import type { MoveArea } from "../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../context/entry-drag/use-entry-list";
-import type { TreeSection } from "../context/flatten-tree";
 import { treeFolderIds } from "../context/tree-expansion-state";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { EntryCapabilities } from "../context/use-entry-interaction";
@@ -226,68 +225,53 @@ function ChatScratchTree({
     ],
   );
   const earlierOpen = isExpanded(EARLIER_NOTES_ID);
-  const sections = useMemo<TreeSection[]>(() => {
-    const result: TreeSection[] = [];
-    if (hasEarlier && earlier.tree && earlierEnv) {
-      result.push({
-        id: "earlier",
-        header: {
-          depth,
-          isOpen: earlierOpen,
-          onToggle: () => toggleEntry(EARLIER_NOTES_ID),
-          render: ({ treeItem, focusKey }) => (
-            <ListRow
-              icon={earlierOpen ? FolderOpen : Folder}
-              title={t`Earlier notes`}
-              depth={depth}
-              controlProps={{
-                role: "treeitem",
-                "aria-level": treeItem.level,
-                "aria-posinset": treeItem.posInSet,
-                "aria-setsize": treeItem.setSize,
-                "aria-expanded": earlierOpen,
-                tabIndex: treeItem.tabIndex,
-                "data-tree-focus-key": focusKey,
-              }}
-              onOpen={() => toggleEntry(EARLIER_NOTES_ID)}
-            />
-          ),
-        },
-        tree: {
-          env: earlierEnv,
-          rootId: earlier.tree.root.entryId,
-          rootPath: "",
-          baseDepth: depth + 1,
-        },
-      });
-    }
-    if (primary.tree && primaryEnv) {
-      result.push({
-        id: "primary",
-        tree: {
-          env: primaryEnv,
-          rootId: primary.tree.root.entryId,
-          rootPath: "",
-          baseDepth: depth,
-        },
-      });
-    }
-    return result;
-  }, [
-    hasEarlier,
-    earlier.tree,
-    earlierEnv,
-    earlierOpen,
-    depth,
-    toggleEntry,
-    primary.tree,
-    primaryEnv,
-  ]);
+  const showEarlier = Boolean(hasEarlier && earlier.tree && earlierEnv);
+  const showPrimary = Boolean(primary.tree && primaryEnv);
 
   // Wait for both trees: Earlier notes arriving above current Scratch would push the open note
   // out of view after the tree already revealed it.
-  if (!source || !(ready || isError) || sections.length === 0) return null;
-  return <VirtualContextTree sections={sections} label={source.heading} />;
+  if (!source || !(ready || isError) || (!showEarlier && !showPrimary)) return null;
+
+  return (
+    <PlainTreeRoot label={source.heading}>
+      {showEarlier && earlier.tree && earlierEnv ? (
+        <div>
+          <ListRow
+            icon={earlierOpen ? FolderOpen : Folder}
+            title={t`Earlier notes`}
+            depth={depth}
+            controlProps={{
+              role: "treeitem",
+              "aria-level": 1,
+              "aria-expanded": earlierOpen,
+            }}
+            onOpen={() => toggleEntry(EARLIER_NOTES_ID)}
+          />
+          {earlierOpen ? (
+            // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA group inside role="tree", not a form fieldset.
+            <div role="group">
+              <PlainContextTree
+                env={earlierEnv}
+                rootId={earlier.tree.root.entryId}
+                rootPath=""
+                baseDepth={depth + 1}
+                ariaLevelBase={2}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {showPrimary && primary.tree && primaryEnv ? (
+        <PlainContextTree
+          env={primaryEnv}
+          rootId={primary.tree.root.entryId}
+          rootPath=""
+          baseDepth={depth}
+          ariaLevelBase={1}
+        />
+      ) : null}
+    </PlainTreeRoot>
+  );
 }
 
 const EARLIER_NOTES_ID = "earlier:scratch";

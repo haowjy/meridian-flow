@@ -68,44 +68,6 @@ export function useVirtualList({
   return virtualizer;
 }
 
-/**
- * Scrolls a virtualized item into view safely even when non-virtualized trailing siblings
- * (such as Uploads below Scratch in a shared PickerResults scroller) follow the list.
- * TanStack Virtual's scrollToIndex(..., { align: "end" }) on the last item jumps to the
- * scrollport's max scroll offset, scrolling past the list into trailing content.
- */
-export function scrollVirtualItemIntoView(
-  virtualizer: Virtualizer<HTMLDivElement, Element>,
-  index: number,
-  align: "start" | "auto" = "auto",
-): void {
-  const scroller = virtualizer.options.getScrollElement();
-  const item = virtualizer.measurementsCache[index];
-  if (!scroller) return;
-  if (!item) {
-    virtualizer.scrollToIndex(index, { align });
-    return;
-  }
-
-  const { scrollTop, clientHeight, scrollHeight } = scroller;
-  let resolvedAlign: "start" | "end";
-  if (align === "auto") {
-    if (item.start >= scrollTop && item.end <= scrollTop + clientHeight) return;
-    resolvedAlign = item.start < scrollTop ? "start" : "end";
-  } else {
-    resolvedAlign = align;
-  }
-
-  const hasTrailingContent =
-    scrollHeight > virtualizer.options.scrollMargin + virtualizer.getTotalSize() + 1;
-  if (resolvedAlign === "end" && index === virtualizer.options.count - 1 && hasTrailingContent) {
-    virtualizer.scrollToOffset(Math.max(0, item.end - clientHeight), { align: "start" });
-    return;
-  }
-
-  virtualizer.scrollToIndex(index, { align: resolvedAlign });
-}
-
 export type VirtualListProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
   ref?: Ref<HTMLDivElement>;
   virtualizer: Virtualizer<HTMLDivElement, Element>;
@@ -126,7 +88,6 @@ export function VirtualList({
   style,
   ...rest
 }: VirtualListProps) {
-  const scrollMargin = virtualizer.options.scrollMargin;
   const items = virtualizer.getVirtualItems();
   return (
     <div
@@ -142,7 +103,7 @@ export function VirtualList({
           data-index={item.index}
           ref={measure ? virtualizer.measureElement : undefined}
           className="absolute inset-x-0 top-0"
-          style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
+          style={{ transform: `translateY(${item.start}px)` }}
         >
           {renderItem(item)}
         </div>
