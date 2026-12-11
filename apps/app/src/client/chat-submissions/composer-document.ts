@@ -380,6 +380,7 @@ export const ComposerUploadNode = Node.create({
     const upload = props.node.attrs.upload as ComposerPendingUploadAttrs;
     const frame = document.createElement("span");
     frame.contentEditable = "false";
+    frame.setAttribute("data-link-chip-slot", "");
     let chip: HTMLElement | null = null;
     const draw = () => {
       const state = chipState(upload);

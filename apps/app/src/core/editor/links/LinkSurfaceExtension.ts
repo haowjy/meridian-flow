@@ -18,10 +18,8 @@ import { linkClipboardPlugin } from "./link-clipboard";
 import {
   anchorLinkRange,
   type LinkSelection,
-  linkAt,
   linkAtElement,
   linkAtSelection,
-  linkText,
   relocateLink,
 } from "./link-commands";
 import {
@@ -239,7 +237,7 @@ export const LinkSurfaceExtension = Extension.create({
            */
           const announceDrag = (event: DragEvent) => {
             if (!view.dragging || !surface.dragSource) return;
-            const dragged = draggedLinkEntry(view, event);
+            const dragged = draggedLinkEntry(view);
             if (dragged) surface.dragSource({ ...dragged, event });
           };
           view.dom.addEventListener("dragstart", announceDrag);
@@ -314,21 +312,9 @@ function linkEntryOf(
 
 function draggedLinkEntry(
   view: EditorView,
-  event: DragEvent,
 ): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
   const dragged = singleReferenceInSlice(view.dragging?.slice);
-  if (dragged) return linkEntryOf(dragged.attrs, String(dragged.attrs.label ?? ""));
-
-  const { from, to, empty } = view.state.selection;
-  if (empty) return null;
-  const at = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos;
-  if (at === undefined || at < from || at > to) return null;
-  const link =
-    (to === from + 1 ? linkAt(view.state, from) : null) ??
-    linkAt(view.state, from + 1) ??
-    linkAt(view.state, from);
-  if (!link || link.from > from || link.to < to) return null;
-  return linkEntryOf(link.attributes, linkText(view.state.doc, link.from, link.to).text);
+  return dragged ? linkEntryOf(dragged.attrs, String(dragged.attrs.label ?? "")) : null;
 }
 
 function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {

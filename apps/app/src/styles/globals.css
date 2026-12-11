@@ -123,7 +123,7 @@
     ::highlight(meridian-selection) {
       background-color: transparent;
     }
-    [data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
+    .ProseMirror-focused [data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
       forced-color-adjust: none;
       background-color: Highlight;
     }

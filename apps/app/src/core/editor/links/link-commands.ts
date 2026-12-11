@@ -246,12 +246,7 @@ function sharedInlineMarks(state: EditorState, from: number, to: number): readon
   return marks ?? state.storedMarks ?? state.doc.resolve(from).marks();
 }
 
-export function addExternalLinkMark(
-  tr: Transaction,
-  from: number,
-  to: number,
-  linkMark: Mark,
-): void {
+function addExternalLinkMark(tr: Transaction, from: number, to: number, linkMark: Mark): void {
   tr.doc.nodesBetween(from, to, (node, pos) => {
     if (node.type.name === "reference") return false;
     if (!node.isText) return;
@@ -384,6 +379,8 @@ export function commitLinkDraft(
       if (!linkType) return false;
       const tr = state.tr;
       addExternalLinkMark(tr, range.from, range.to, linkType.create(attrs));
+      // Only pills were selected: nothing to link, and a paste falls through to the editor.
+      if (!tr.docChanged) return false;
       tr.setSelection(TextSelection.create(tr.doc, range.from, range.to));
       editor.view.dispatch(tr);
       editor.commands.focus();

@@ -207,6 +207,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       ComposerSkillNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(ComposerSkillAtom, {
+            attrs: { "data-link-chip-slot": "" },
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
           }),
       }),

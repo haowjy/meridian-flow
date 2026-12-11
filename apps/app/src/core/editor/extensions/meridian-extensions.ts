@@ -51,13 +51,7 @@ import {
 import { JsxContainerNodeView, JsxLeafNodeView } from "../JsxNodeViews";
 import { tablePressPlugin } from "../landing/table-press";
 import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboard";
-import {
-  addExternalLinkMark,
-  commitLinkDraft,
-  isReferenceNode,
-  linkAtSelection,
-  resolveLinkDraft,
-} from "../links/link-commands";
+import { commitLinkDraft, resolveLinkDraft } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
 import { exitFence, objectSelectedInDecorations } from "../objects";
@@ -604,7 +598,6 @@ function referenceElementAttributes(
     "data-meridian-link": href,
     role: folder ? "button" : "link",
     "aria-haspopup": folder ? "menu" : undefined,
-    tabindex: "0",
   };
 }
 
@@ -631,31 +624,8 @@ export const MeridianLink = Link.extend({
     };
   },
 
-  addCommands() {
-    const parent = this.parent?.();
-    return {
-      ...parent,
-      setLink:
-        (attributes) =>
-        ({ state, tr, dispatch }) => {
-          const target = classifyLinkTarget(String(attributes.href ?? ""));
-          if (target?.kind !== "external") return false;
-          tr.setMeta("preventAutolink", true);
-          addExternalLinkMark(
-            tr,
-            state.selection.from,
-            state.selection.to,
-            this.type.create({ ...attributes, href: target.url }),
-          );
-          if (dispatch && tr.docChanged) dispatch(tr);
-          return tr.docChanged;
-        },
-    };
-  },
-
   addProseMirrorPlugins() {
     const parent = this.parent?.() ?? [];
-    const linkType = this.type;
     const editor = this.editor;
     return [
       ...parent,
@@ -663,9 +633,7 @@ export const MeridianLink = Link.extend({
         key: new PluginKey("meridianLinkPaste"),
         props: {
           handlePaste: (view, _event, slice) => {
-            const { state } = view;
-            const { selection } = state;
-            if (selection.empty) return false;
+            if (view.state.selection.empty) return false;
             let textContent = "";
             slice.content.forEach((node) => {
               textContent += node.textContent;
@@ -676,24 +644,11 @@ export const MeridianLink = Link.extend({
               : textContent;
             const target = classifyLinkTarget(candidate);
             if (target?.kind !== "external") return false;
-            // A pill selected on its own takes the address the way Cmd+K gives it one.
-            const pill = linkAtSelection(editor);
-            if (pill && isReferenceNode(pill.identity)) {
-              const draft = resolveLinkDraft(editor);
-              return (
-                commitLinkDraft(editor, draft, { text: draft.text, href: target.url }) === "applied"
-              );
-            }
-            const tr = state.tr.setMeta("preventAutolink", true);
-            addExternalLinkMark(
-              tr,
-              selection.from,
-              selection.to,
-              linkType.create({ href: target.url }),
+            // A pasted address links the selection the way Cmd+K does.
+            const draft = resolveLinkDraft(editor);
+            return (
+              commitLinkDraft(editor, draft, { text: draft.text, href: target.url }) === "applied"
             );
-            if (!tr.docChanged) return false;
-            view.dispatch(tr);
-            return true;
           },
         },
       }),
@@ -787,8 +742,6 @@ export const MeridianReference = Node.create({
     return ({ node }) => {
       const dom = document.createElement("span");
       dom.setAttribute("data-link-chip-slot", "");
-      dom.contentEditable = "false";
-      dom.draggable = true;
       const chip = dom.appendChild(document.createElement("a"));
 
       const links = mountedLinks(editor);
