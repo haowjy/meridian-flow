@@ -174,10 +174,14 @@ function unitStrings(before: Block, after: Block) {
     }
     return found;
   };
+  const atomKey = (child: Block) =>
+    child.type.name === "reference"
+      ? `reference\0${String(child.attrs.ref ?? child.attrs.href ?? "")}`
+      : child.type.name;
   const units = (block: Block) => {
     let value = "";
     block.forEach((child) => {
-      value += child.isText ? child.text : code(child.type.name);
+      value += child.isText ? child.text : code(atomKey(child));
     });
     return value;
   };
@@ -226,7 +230,7 @@ function lowerText(
 
   hunks = hunks.filter((hunk) => hunk.from < hunk.to || hunk.at < hunk.end);
   slideAtomInserts(hunks, a, b, isAtom);
-  return textOps(before, after, hunks, changes, a, b, walk);
+  return textOps(before, after, hunks, changes, a, b, isAtom, walk);
 }
 
 function textOps(
@@ -236,6 +240,7 @@ function textOps(
   changes: readonly Hunk[],
   a: string,
   b: string,
+  isAtom: (units: string, at: number) => boolean,
   { markup: { serializableMarks } }: Walk,
 ): LoweredText {
   const marksA = unitMarks(before);
@@ -267,8 +272,7 @@ function textOps(
   const last = { from: marksA.length, to: marksA.length, at: 0, end: 0 };
   for (const hunk of [...hunks, last]) {
     for (let unit = base; unit < hunk.from; unit += 1)
-      if (marksA[unit] === null)
-        kept.push({ unit, modelUnit: model + unit - base, ordinal: ordinal++ });
+      if (isAtom(a, unit)) kept.push({ unit, modelUnit: model + unit - base, ordinal: ordinal++ });
     for (const name of names) {
       let open: FormatRange | undefined;
       let want: string | null = null;
@@ -299,7 +303,7 @@ function textOps(
     }
     if (hunk === last) break;
     splices.push({ from: hunk.from, to: hunk.to, content: newText(after, hunk, marksB) });
-    for (let unit = hunk.from; unit < hunk.to; unit += 1) if (marksA[unit] === null) ordinal += 1;
+    for (let unit = hunk.from; unit < hunk.to; unit += 1) if (isAtom(a, unit)) ordinal += 1;
     base = hunk.to;
     model = hunk.end;
   }
@@ -311,8 +315,10 @@ function newText(after: Block, { at, end }: Hunk, desired: Marks) {
   let unit = at;
   after.content.cut(at, end).forEach((node) => {
     const size = node.isText ? (node.text?.length ?? 0) : 1;
-    if (!node.isText) nodes.push(node);
-    else
+    if (!node.isText) {
+      const marks = desired[unit];
+      nodes.push(marks ? node.mark(marks) : node);
+    } else
       for (let from = 0, to = 1; to <= size; to += 1) {
         const marks = desired[unit + from] ?? Mark.none;
         if (to < size && Mark.sameSet(desired[unit + to] ?? Mark.none, marks)) continue;
@@ -547,12 +553,16 @@ function retainShared(
 
 type Marks = Array<readonly Mark[] | null>;
 
+function isMarkableAtom(node: Block): boolean {
+  return node.type.name === "reference";
+}
+
 function unitMarks(block: Block): Marks {
   const marks: Marks = [];
   block.forEach((child) => {
     if (child.isText)
       for (let n = 0; n < (child.text?.length ?? 0); n += 1) marks.push(child.marks);
-    else marks.push(null);
+    else marks.push(isMarkableAtom(child) ? child.marks : null);
   });
   return marks;
 }
@@ -612,7 +622,11 @@ function unitWindow(textblock: TextblockText, window: TextWindow): TextWindow {
   let unit = 0;
   textblock.node.forEach((child) => {
     if (child.isText) for (let n = 0; n < (child.text?.length ?? 0); n += 1) unitOf.push(unit++);
-    else unit += 1;
+    else {
+      const leafLength = child.textContent.length;
+      for (let n = 0; n < leafLength; n += 1) unitOf.push(unit);
+      unit += 1;
+    }
   });
   const from = window.from - textblock.start;
   const to = window.to - textblock.start;

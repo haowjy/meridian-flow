@@ -9,6 +9,7 @@ import type {
   MdastInline,
   MdastJsxFlow,
   MdastJsxText,
+  MdastLink,
   MdastList,
   MdastParagraph,
   MdastRoot,
@@ -25,6 +26,7 @@ import {
 import { type FlatBlock, flattenSources, type Source, withNesting } from "./flatten.js";
 import { HARD_BREAK_TAG } from "./markdown/blocks/hard-break.js";
 import { imageHtmlTag, imageWireAttributes } from "./markdown/blocks/image-html.js";
+import { referenceToMdast } from "./markdown/blocks/reference.js";
 import { sourceRange, textSourceRange } from "./presentation-source-map.js";
 import { getRuntime } from "./runtime.js";
 import type { MarkCodec, ParseContext, SerializeContext, SourceRange } from "./types.js";
@@ -39,6 +41,7 @@ export type {
   MdastInline,
   MdastJsxFlow,
   MdastJsxText,
+  MdastLink,
   MdastList,
   MdastListItem,
   MdastParagraph,
@@ -224,6 +227,17 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
         });
         break;
       }
+      case "reference": {
+        ensureBlockCodecRegistered("reference", ctx);
+        const hasCode = child.marks.some((mark) => mark.type.name === "code");
+        const mdast = referenceToMdast(child, ctx, { inlineCode: hasCode });
+        const marks =
+          mdast.type === "link" && hasCode
+            ? child.marks.filter((mark) => mark.type.name !== "code")
+            : child.marks;
+        tokens.push({ ...mdast, marks } as InlineToken);
+        break;
+      }
       default:
         throw new Error(`pm->mdast: unsupported inline node "${child.type.name}"`);
     }
@@ -274,7 +288,18 @@ export function parseInlineChildren(
         // MDX as a parsed JSX element, and the break and image codecs read both.
         const atom = parseInlineAtom(child, ctx);
         if (atom) {
-          out.push(atom);
+          const markedAtom =
+            atom.type.name === "reference" && activeMarks.length > 0
+              ? atom.mark(activeMarks.filter((mark) => mark.type.name !== "link"))
+              : atom;
+          out.push(markedAtom);
+          if (markedAtom.type.name === "reference") {
+            getRuntime(ctx).inlineOrigins?.push({
+              node: markedAtom,
+              source: null,
+              link: sourceRange(child),
+            });
+          }
           break;
         }
         const marked = addRegisteredMark(activeMarks, child, ctx);
@@ -528,6 +553,7 @@ type InlineToken =
   | (MdastText & { marks: readonly Mark[] })
   | (MdastBreak & { marks: readonly Mark[] })
   | (MdastImage & { marks: readonly Mark[] })
+  | (MdastLink & { marks: readonly Mark[] })
   | { type: "html"; value: string; marks: readonly Mark[] };
 
 function inlineTokensToMdast(tokens: readonly InlineToken[], ctx: SerializeContext): MdastInline[] {
@@ -606,7 +632,7 @@ function addRegisteredMark(
   return null;
 }
 
-const INLINE_ATOM_CODECS = ["hard_break", "image"] as const;
+const INLINE_ATOM_CODECS = ["hard_break", "image", "reference"] as const;
 
 function parseInlineAtom(ast: unknown, ctx: ParseContext): PMNode | null {
   const blockMap = getRuntime(ctx).blockMap;
