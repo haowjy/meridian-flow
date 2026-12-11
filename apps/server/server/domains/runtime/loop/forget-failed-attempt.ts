@@ -4,7 +4,7 @@ import { isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/thre
 import { deliveriesUnder, replyDrawsNothing } from "@meridian/thread-client/view";
 import { type BlockRepository, toClientSafeBlock } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
-import { latestRowAt } from "./latest-row.js";
+import { type LatestRowTurns, latestRowAt } from "./latest-row.js";
 
 export interface AppendedTurns {
   closes: boolean;
@@ -196,7 +196,7 @@ export function decideForgetting(
 }
 
 export interface ForgettingDeps {
-  turns: Parameters<typeof turnGraph>[0];
+  turns: LatestRowTurns;
   blocks: Pick<BlockRepository, "listByTurnIds">;
 }
 

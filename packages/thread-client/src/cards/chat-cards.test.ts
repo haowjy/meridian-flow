@@ -232,6 +232,7 @@ it("stacks usage before commands, keeps a writer's unsent words, and anchors a q
           status: "ambiguous",
           count: 1,
           targetExecutionId: null,
+          targetTurnId: null,
           occurrence: { requestId: "h", attempt: 3 },
         },
       ],

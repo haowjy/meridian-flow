@@ -90,6 +90,7 @@ export type UnresolvedHandBack = {
   status: UnresolvedStatus;
   count: number;
   targetExecutionId: string | null;
+  targetTurnId: string | null;
   occurrence: Occurrence;
 };
 
@@ -414,6 +415,7 @@ export function createHandBackOperation(options: {
         status: e.status,
         count: e.count,
         targetExecutionId: e.command.kind === "stop" ? e.command.body.seenExecutionId : null,
+        targetTurnId: e.command.kind === "failed" ? e.command.turnId : null,
         occurrence: e.command.occurrence,
       }));
     },

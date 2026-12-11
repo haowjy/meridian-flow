@@ -217,6 +217,7 @@ describe("loadForgettingFacts", () => {
         findById: async (id: string) => linked.find((held) => held.id === id) ?? null,
         latest: async () => linked.at(-1) ?? null,
       },
+      listHandedBackIds: async () => new Set<string>(),
       linked,
     };
   }

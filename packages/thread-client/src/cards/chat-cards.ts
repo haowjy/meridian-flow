@@ -100,6 +100,17 @@ export function chatCards(input: ChatCardsInput): ChatCards {
       }),
     );
   cards.push(...handBackCards(input.handBack, input.runState));
+  const pendingFailedTurnHandBacks = new Set<string>();
+  for (const entry of input.handBack) {
+    if (
+      entry.kind !== "send-now" &&
+      entry.commandKind === "failed" &&
+      entry.status !== "refused" &&
+      entry.targetTurnId
+    ) {
+      pendingFailedTurnHandBacks.add(entry.targetTurnId);
+    }
+  }
 
   const eligible = new Set(turns.slice(latest?.index ?? 0));
   const current = (turn: Turn) => eligible.has(turn);
@@ -145,7 +156,11 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           key: turn.id,
           failure: replyFailure(turn),
           copy: declined ? "reply-declined" : "reply-failed",
-          action: canEditMessage ? "edit_message" : "retry",
+          action: canEditMessage
+            ? pendingFailedTurnHandBacks.has(turn.id)
+              ? null
+              : "edit_message"
+            : "retry",
           anchor: onTurn(turn.id),
           text: providerMessage,
         }),

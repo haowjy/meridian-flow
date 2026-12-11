@@ -267,6 +267,7 @@ describe("hand-back operation", () => {
       commandKind: "queue" as const,
       count: 2,
       targetExecutionId: null,
+      targetTurnId: null,
       occurrence: { requestId: REQ, attempt: 1 },
     };
     expect(handBackCards([{ ...base, status: "ambiguous" }], rowsGone)).toMatchObject([

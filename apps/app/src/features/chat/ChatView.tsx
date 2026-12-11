@@ -475,7 +475,11 @@ export function ChatView({
   });
   const retryBriefStopCard = useCommittedEvent((turnId: string) => stopBrief(turnId));
   const retryHandBackCard = useCommittedEvent((requestId: string) => {
-    void handBackOperation.retry(requestId);
+    void handBackOperation.retry(requestId).then((outcome) => {
+      if (outcome?.kind !== "confirmed" || outcome.result.handedBack.length === 0) return;
+      announce(t`Moved to the message box`);
+      requestAnimationFrame(() => composerRef.current?.focus());
+    });
   });
   const dismissHandBackCard = useCommittedEvent((requestId: string) =>
     handBackOperation.dismiss(requestId),
