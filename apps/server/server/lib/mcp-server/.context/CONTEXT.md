@@ -25,9 +25,13 @@ Each request checks Space membership, chat access, and that the turn still exist
 with a non-terminal status, because access or the turn itself can end before the token expires.
 The project in the URL must match the token's.
 
-All MCP edits in a turn share one response id, `flowMcpResponseId(turnId)`. A host that
-records the turn's model response should store it under that id, so "undo this reply"
-covers the MCP edits too.
+All MCP edits in a turn share one response id, `flowMcpResponseId(turnId)`. Undo, review
+chips, and live lineage query `document_edits` and `tree_edit_receipts` by `(threadId, turnId)`,
+so each model call in a hosted turn still uses its own `model_responses.id`, while
+`command-recovery.ts` resolves unanswered non-loop `documentCommand` calls under
+`flowMcpResponseId(turnId)`. When `_meta["claudecode/toolUseId"]` is present on `tools/call`,
+the server uses it as the tool call id and returns `{ result, metadata, blockId }` under
+`_meta["meridian.flow/toolResult"]`.
 
 The signing key is derived from `MCP_TOKEN_KEY`, which also encrypts stored connection
 tokens; the derivation keeps one key from serving two purposes. Rotating `MCP_TOKEN_KEY`
