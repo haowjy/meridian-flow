@@ -97,8 +97,11 @@ while left-sidebar clicks, Cmd/Ctrl-click background tabs, "Open in editor",
 and draft review targets use the panes (see
 [pane state machine](../../project/.context/pane-state-machine.md)). Every page's
 status pill has a notes half (`NotesPill`), set apart by a divider: it names the
-last note opened from that page (or "Notes" while the popout holds others) and
-brings the popout forward on it, minimized, behind or detached alike. With no
+last note opened from that page (or "Notes" while the page links to notes or
+the popout holds others) and brings the popout forward on it, minimized, behind
+or detached alike. Its hover lists the page's linked notes from References, so it
+shows on a fresh load. It sits above margin panels: the References panel is a
+full-height layer whose empty space would otherwise swallow clicks on it. With no
 pill on screen, the popout host shows one of its own: minimizing must never make
 notes disappear. Only the popout itself drops the word count
 (`DocumentPresentation.wordCount`), so a note never shows a pill inside it.
