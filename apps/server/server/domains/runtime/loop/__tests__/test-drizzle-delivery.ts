@@ -10,7 +10,6 @@ import { createDrizzleRuntimeDelivery } from "../../adapters/drizzle/runtime-del
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
 import { createOrphanReportRepair } from "../../spawn/orphan-report-repair.js";
 import { LOOP_RUNNER } from "../thread-setup.js";
-import { writeModeSwitchNotice } from "../write-mode-switch.js";
 import { createTestNoticePort } from "./runtime-fixtures.js";
 export function createTestDrizzleDelivery(
   db: Database,
@@ -19,7 +18,10 @@ export function createTestDrizzleDelivery(
   return createDrizzleRuntimeDelivery(db, {
     backgroundTasks: processDetachedWork,
     workContext: {
-      async renderForThread() {
+      async readBinding() {
+        throw new Error("No Work context configured");
+      },
+      async renderStanding() {
         throw new Error("No Work context configured");
       },
     },
@@ -32,9 +34,6 @@ export function createTestDrizzleDelivery(
     recoverCommands: async () => {},
     async publishFinalizedReports() {},
     writeModeSwitch: {
-      async renderNotice(_threadId, mode) {
-        return writeModeSwitchNotice({ archivedAt: null, isNoWork: false }, mode, false);
-      },
       async setWorkDefault(workId, mode) {
         await currentDrizzleDb(db)
           .update(schema.works)

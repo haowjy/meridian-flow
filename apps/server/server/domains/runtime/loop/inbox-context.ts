@@ -20,7 +20,7 @@ import {
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
 } from "./reference-context.js";
-import type { RenderedWorkContext } from "./work-context.js";
+import { type CurrentWorkBinding, WORKSPACE_CHANGED_NOTICE } from "./work-context.js";
 
 export interface AdoptedTurnPreparation {
   blocks: Block[];
@@ -40,7 +40,7 @@ export interface InboxDrain {
 export async function drainInbox(input: {
   persistence: PersistenceDeps;
   batch: InboxMessage[];
-  workContext?: RenderedWorkContext;
+  workContext?: CurrentWorkBinding;
   notices: readonly Notice[];
   threadId: ThreadId;
   knownTurnIds: ReadonlySet<TurnId>;
@@ -165,7 +165,7 @@ export async function drainInbox(input: {
 export function planMessageTurns(input: {
   threadId: ThreadId;
   batch: readonly InboxMessage[];
-  workContext?: RenderedWorkContext;
+  workContext?: CurrentWorkBinding;
   notices?: readonly Notice[];
   prevTurnId: TurnId | null;
   prevTurnPosition: number | null;
@@ -199,13 +199,12 @@ export function planMessageTurns(input: {
     blocks.push(block);
     events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
     if (message.body.kind === "work_context_refresh" && input.workContext) {
-      const { current } = input.workContext;
-      const { scope } = current.execution;
+      const { scope } = input.workContext.execution;
       events.push({
         type: "work_context.changed",
         turnId: turn.id,
         threadId: message.threadId,
-        projectId: current.projectId,
+        projectId: input.workContext.projectId,
         scope: { workId: scope.workId, workHandle: scope.workHandle },
       });
     }
@@ -239,9 +238,9 @@ export function planMessageTurns(input: {
   return { turns, blocks, events, leafTurnId, noticesTurnId };
 }
 
-function workBindingOf(workContext: RenderedWorkContext | undefined) {
-  if (!workContext) throw new Error("A Work refresh requires its rendered context");
-  const { draftId, scope } = workContext.current.execution;
+function workBindingOf(workContext: CurrentWorkBinding | undefined) {
+  if (!workContext) throw new Error("A Work refresh requires its current binding");
+  const { draftId, scope } = workContext.execution;
   return { workId: scope.workId, draftId };
 }
 
@@ -249,7 +248,7 @@ export function messageTurnFor(
   message: InboxMessage,
   prevTurnId: TurnId | null,
   position: number,
-  workContext?: RenderedWorkContext,
+  workContext?: CurrentWorkBinding,
 ): { turn: Turn; block: BlockUpsertedRow } {
   const isChildNotification = message.provenance.kind === "child";
   const turn = createLocalTurn({
@@ -285,8 +284,8 @@ export function messageTurnFor(
               ),
   });
   const text =
-    message.body.kind === "work_context_refresh" && workContext
-      ? workContext.text
+    message.body.kind === "work_context_refresh"
+      ? WORKSPACE_CHANGED_NOTICE
       : inboxMessageText(message);
   const block = contentForBlockInput({
     id: message.id,

@@ -163,8 +163,14 @@ else
       const [update] = await updates();
       if (!update) throw new Error("Missing update");
       const blocks = await repos.blocks.listByTurn(update.id);
-      expect(blocks[0]?.textContent).toContain('current: w3 "Rebound target"');
-      expect(blocks[0]?.textContent).not.toContain("latest");
+      expect(blocks[0]?.textContent).toBe(
+        "Your workspace changed: run standing for current details.",
+      );
+      expect(update.metadata).toMatchObject({
+        kind: "system_update",
+        section: "work_context",
+        binding: { workId: ids.targetWorkId },
+      });
       expect(await notices.selectPending(ids.threadId)).toEqual([]);
       expect((await currentBake())?.staticSystemPrompt).toBe("frozen prompt");
       await notices.sweepWorkNotices();
@@ -378,9 +384,10 @@ else
         runClaim,
         eventWriter,
         workContext: {
-          async renderForThread(id) {
+          ...workContext,
+          async readBinding(id) {
             render();
-            return workContext.renderForThread(id);
+            return workContext.readBinding(id);
           },
         },
       });
@@ -405,10 +412,11 @@ else
         repos,
         runClaim,
         workContext: {
-          async renderForThread(id) {
+          ...workContext,
+          async readBinding(id) {
             entered();
             await gate;
-            return workContext.renderForThread(id);
+            return workContext.readBinding(id);
           },
         },
       });

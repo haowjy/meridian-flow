@@ -423,7 +423,6 @@ export const promptBakes = pgTable(
     agent: jsonb("agent").$type<PromptBakeAgent>(),
     workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
     staticSystemPrompt: text("static_system_prompt").notNull(),
-    dynamicSystemPrompt: text("dynamic_system_prompt"),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
     bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),

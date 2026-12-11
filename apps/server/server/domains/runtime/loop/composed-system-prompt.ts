@@ -7,30 +7,27 @@ export type PromptInventoryListing = { slug: string; name: string; description: 
 
 export type NamedSubagentListing = PromptInventoryListing & { modelOptions?: string[] };
 
+export const STANDING_SYSTEM_INSTRUCTION =
+  "Run `standing` to see your current workspace (Work, goal, status, write mode, scratch paths, attached Spaces, and connections) before writing files or doing work that depends on the Work's goal or workspace.";
+
 export interface AssembleComposedSystemPromptInput {
   basePrompt?: string | null;
   appendPrompt?: string | null;
-  workContext?: string;
   availableSkills?: readonly PromptInventoryListing[];
   preloadedSkills?: readonly ActivatedSkillBody[];
   namedSubagents?: readonly NamedSubagentListing[];
-  connectionCatalogue?: string | null;
   deferredTools?: readonly Tool[];
   subagentGuidance?: string | null;
   permissionGuidance?: string | null;
 }
 
-export interface ComposedSystemPrompt {
-  staticSystemPrompt: string;
-  dynamicSystemPrompt: string | null;
-}
-
-export function assembleComposedSystemPrompt(
-  input: AssembleComposedSystemPromptInput,
-): ComposedSystemPrompt {
-  const staticSystemPrompt = [
+export function assembleComposedSystemPrompt(input: AssembleComposedSystemPromptInput): string {
+  return [
     input.basePrompt,
+    input.appendPrompt,
     input.permissionGuidance,
+    input.subagentGuidance,
+    STANDING_SYSTEM_INSTRUCTION,
     inventorySection("Available skills\nLoad a skill with skill.", input.availableSkills),
     input.preloadedSkills?.length ? formatInvokedSkills(input.preloadedSkills) : undefined,
     inventorySection("Named subagents", input.namedSubagents),
@@ -41,20 +38,6 @@ export function assembleComposedSystemPrompt(
   ]
     .filter(Boolean)
     .join("\n\n");
-
-  const dynamic = [
-    input.workContext,
-    input.connectionCatalogue,
-    input.appendPrompt,
-    input.subagentGuidance,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
-
-  return {
-    staticSystemPrompt,
-    dynamicSystemPrompt: dynamic || null,
-  };
 }
 
 function deferredToolsSection(tools?: readonly Tool[]): string | undefined {

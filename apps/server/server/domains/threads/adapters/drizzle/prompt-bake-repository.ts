@@ -17,7 +17,6 @@ export async function insertPromptBake(
       agent: input.agent ?? null,
       workBinding: input.workBinding ?? null,
       staticSystemPrompt: input.staticSystemPrompt,
-      dynamicSystemPrompt: input.dynamicSystemPrompt ?? null,
       bakedSkillSlugs: input.bakedSkillSlugs,
       bakedTools: input.bakedTools,
       bakedToolAccess: input.bakedToolAccess ?? null,

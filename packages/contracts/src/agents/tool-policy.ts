@@ -8,6 +8,7 @@ export const isDocumentEditCapability = (name: string): boolean =>
   name === DOCUMENT_EDIT_CAPABILITY || documentTools.has(name);
 
 export const TOOL_CATALOG = [
+  "standing",
   "read",
   ...DOCUMENT_MUTATION_TOOLS,
   "save_agents",

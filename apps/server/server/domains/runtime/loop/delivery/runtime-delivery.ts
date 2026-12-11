@@ -9,7 +9,7 @@ import type { InboxWorkSelection } from "../next-inbox-work.js";
 import type { InboxMessage, Lease, MessageDraft } from "../ports.js";
 import type { ReferenceEvidence } from "../reference-context.js";
 import type { AssembledNextTurnContext } from "../turn-context-assembly.js";
-import type { RenderedWorkContext } from "../work-context.js";
+import type { CurrentWorkBinding } from "../work-context.js";
 import type { createRuntimeDelivery } from "./delivery-service.js";
 
 export class HandBackConflictError extends Error {
@@ -123,7 +123,7 @@ export type DeliverySelectionFields = {
   deferred: InboxMessage[];
   continueTask?: boolean;
   outstanding: InboxMessage[];
-  workContext?: RenderedWorkContext;
+  workContext?: CurrentWorkBinding;
   notices: Notice[];
   activeLeafTurnId: TurnId | null;
   thread: Thread;

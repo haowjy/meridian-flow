@@ -109,6 +109,7 @@ __mergedSuite("tool-policy.test.ts", () => {
     "save_agents",
     "skill",
     "spawn",
+    "standing",
     "thread_history",
     "thread_ls",
     "thread_message",

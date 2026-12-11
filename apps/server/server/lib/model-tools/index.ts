@@ -9,6 +9,7 @@ import { createGrepHandler } from "./grep-handler.js";
 import { createLsHandler } from "./listing-tools.js";
 import { createBashHandler } from "./mini-bash.js";
 import { createSaveAgentsRegistration } from "./save-agents.js";
+import { createStandingHandler } from "./standing-tool.js";
 import type { ToolWiringDeps } from "./tool-context.js";
 import { createWorkHandler } from "./work-tool.js";
 
@@ -18,6 +19,7 @@ export type { ToolWiringDeps } from "./tool-context.js";
 export function createModelToolRegistrations(deps: ToolWiringDeps): ToolRegistration[] {
   return [
     ...createCoreToolRegistrations(deps.documentView, {
+      standing: createStandingHandler(deps),
       read: createReadHandler(deps),
       write: createWriteHandler(deps),
       work: createWorkHandler(deps),

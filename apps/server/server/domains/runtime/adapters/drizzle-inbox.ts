@@ -1,7 +1,7 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { MessageIntent, MessageProvenance } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
@@ -133,6 +133,20 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         .from(schema.threadWorks)
         .where(and(eq(schema.threadWorks.workId, workId), eq(schema.threadWorks.isPrimary, true)))
         .orderBy(asc(schema.threadWorks.threadId));
+      return rows.map(({ threadId }) => threadId as ThreadId);
+    },
+    async spaceNoticeTargets(spaceId) {
+      const rows = await db_()
+        .select({ threadId: schema.threads.id })
+        .from(schema.threads)
+        .where(
+          and(
+            eq(schema.threads.projectId, spaceId),
+            isNull(schema.threads.deletedAt),
+            isNotNull(schema.threads.initialPromptBakeId),
+          ),
+        )
+        .orderBy(asc(schema.threads.id));
       return rows.map(({ threadId }) => threadId as ThreadId);
     },
     async canMaterializeWork(threadId) {

@@ -167,10 +167,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(result.exitCode).toBe(0);
       expect(result.stdout).toBe("a\nb\n");
       expect(result.files).toEqual([
-        { change: "created", path: "kb/notes", edit: expect.stringMatching(/^e\d+$/) },
-        { change: "edited", path: CHAPTER, edit: expect.stringMatching(/^e\d+$/) },
+        {
+          change: "created",
+          path: "kb/notes",
+          edit: expect.stringMatching(/^e\d+$/),
+          destination: "live",
+        },
+        {
+          change: "edited",
+          path: CHAPTER,
+          edit: expect.stringMatching(/^e\d+$/),
+          destination: "live",
+        },
       ]);
-      expect(result.text).toMatch(/Edited 1 file: manuscript\/Chapter 1 \(e\d+\)\./);
+      expect(result.text).toMatch(/Edited 1 file: manuscript\/Chapter 1 \(e\d+, live\)\./);
       expect(await text(CHAPTER)).toMatch(/Ash drew\.[\s\S]*Ash fled\./);
       expect(await text("kb/notes")).toMatch(/a[\s\S]*b/);
 

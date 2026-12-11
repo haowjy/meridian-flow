@@ -129,8 +129,12 @@ export type { ThreadControls } from "./loop/thread-controls.js";
 export { ThreadControlError } from "./loop/thread-controls.js";
 export type { ThreadLock } from "./loop/thread-lock.js";
 export {
+  type CurrentWorkBinding,
   createWorkContextReader,
-  renderWorkContext,
+  type RenderedWorkContext,
+  type RenderStandingInput,
+  renderStandingText,
+  WORKSPACE_CHANGED_NOTICE,
   type WorkContextReader,
 } from "./loop/work-context.js";
 export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";
