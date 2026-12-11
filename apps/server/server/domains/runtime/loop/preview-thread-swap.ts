@@ -4,7 +4,6 @@ import type {
   Thread,
   ThreadSwapPreview,
   ThreadSwapPreviewRequest,
-  Turn,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
@@ -31,6 +30,7 @@ import {
 } from "./prefix-cache-state.js";
 import {
   type ResolveClaudeModelEndpoint,
+  resolveEffectiveModelRoute,
   resolveTurnRunner,
   sinceLastCompaction,
 } from "./runner-selection.js";
@@ -63,6 +63,7 @@ export type ThreadSwapPreviewDeps = {
   isPaidUser?: (userId: string) => Promise<boolean>;
   devForceRunner?: RunnerKind;
   resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
+  hasRunnerSession?: (sessionId: string) => Promise<boolean>;
 };
 
 export async function previewThreadSwap(
@@ -97,13 +98,17 @@ export async function previewThreadSwap(
     isPaidUser: () => deps.isPaidUser?.(thread.userId) ?? Promise.resolve(false),
     devForceRunner: deps.devForceRunner,
   });
-  const effectiveEndpoint =
-    runner === "claude" && model
-      ? deps.resolveClaudeModelEndpoint?.({ modelId: model.id, userId: thread.userId })
-      : undefined;
-  const targetProvider = effectiveEndpoint?.canonicalProvider ?? model?.provider;
-  const targetModel = effectiveEndpoint?.canonicalModel ?? model?.id;
-  const targetWire = effectiveEndpoint?.wire ?? model?.wire;
+  const targetRoute = model
+    ? resolveEffectiveModelRoute({
+        runner,
+        model,
+        resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+        userId: thread.userId,
+      })
+    : undefined;
+  const targetProvider = targetRoute?.provider;
+  const targetModel = targetRoute?.model;
+  const targetWire = targetRoute?.wire;
   const localLast = "state" in facts ? null : lastPrefixResponse(facts.history);
   const forkLast =
     "state" in facts || !facts.forkOwner ? null : lastPrefixResponse(facts.forkOwner);
@@ -125,20 +130,34 @@ export async function previewThreadSwap(
   const lastTurn = last?.turn ?? history?.turns.find(({ id }) => id === response?.turnId);
   const lastBake = lastTurn ? await bakeAt(repos, lastTurn) : null;
   const lastSetup = sentModelSetupSchema.safeParse(response?.requestParams).data;
+  const previousRunner = lastTurn?.runnerKind ?? LOOP_RUNNER;
   const previousModel = response
     ? deps.resolveDispatchModel(lastSetup?.modelId ?? response.model)
     : undefined;
+  const previousRoute = previousModel
+    ? resolveEffectiveModelRoute({
+        runner: previousRunner,
+        model: previousModel,
+        resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+        userId: thread.userId,
+      })
+    : undefined;
+  const previousSessionId = lastTurn?.externalSessionRef?.sessionId;
+  const previousSessionAvailable =
+    previousRunner !== "claude" ||
+    (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
   const previousWarm =
-    previousModel &&
-    previousModel.id === response?.model &&
-    previousModel.provider === response.provider &&
+    previousRoute &&
+    previousSessionAvailable &&
+    previousRoute.model === response?.model &&
+    previousRoute.provider === response.provider &&
     !("state" in facts) &&
     derivePrefixCacheState({
       ...facts,
       nowMs,
-      model: previousModel.id,
-      provider: previousModel.provider,
-      promptCache: previousModel.promptCache,
+      model: previousRoute.model,
+      provider: previousRoute.provider,
+      promptCache: previousRoute.promptCache,
       mediaLinkWindowSeconds: lastSetup?.mediaLinkWindowSeconds ?? undefined,
     }).state === "warm";
   const agentChanged = !!lastBake && !sameAgent(lastBake.agent, candidateAgent);
@@ -148,9 +167,17 @@ export async function previewThreadSwap(
   const branch = sinceLastCompaction(activeTurns);
   const ref = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
   const superseded = !!ref && (await repos.turns.hasSessionBeyond(ref));
-  const runnerChanged =
-    resolveRunnerStart(branch, runner, { isSessionSuperseded: () => superseded }).mode ===
-    "project";
+  const startDecision = resolveRunnerStart(branch, runner, {
+    isSessionSuperseded: () => superseded,
+  });
+  const sessionUnavailable =
+    runner !== LOOP_RUNNER &&
+    startDecision.mode === "resume" &&
+    !(
+      startDecision.sessionId !== undefined &&
+      Boolean(await deps.hasRunnerSession?.(startDecision.sessionId))
+    );
+  const runnerChanged = startDecision.mode === "project" || sessionUnavailable;
   const effortInvalidates = model?.effortInvalidatesCache !== false;
   const cold =
     !previousWarm ||
@@ -183,7 +210,7 @@ export async function previewThreadSwap(
   const reasoningMayDrop =
     response &&
     dropsReasoning({
-      previousWire: lastSetup?.wire ?? previousModel?.wire,
+      previousWire: lastSetup?.wire ?? previousRoute?.wire,
       previousProvider: response.provider,
       targetWire,
       targetProvider,
@@ -214,7 +241,10 @@ export async function previewThreadSwap(
     )
       contextDegradation = "reasoning_dropped";
   }
-  const rate = model && deps.rateSource.findRate(model.provider, model.id);
+  const rate =
+    targetProvider && targetModel
+      ? deps.rateSource.findRate(targetProvider, targetModel)
+      : undefined;
   const minInputTokens =
     deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =

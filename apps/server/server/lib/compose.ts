@@ -457,6 +457,7 @@ export async function createProductionApp(input: {
           wire: "anthropic",
           canonicalProvider: "deepseek",
           canonicalModel: "deepseek-chat",
+          promptCache: { kind: "automatic", shortTtlSeconds: 3600, longTtlSeconds: 3600 },
           bare: true,
           env: {
             ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
@@ -1465,6 +1466,21 @@ export async function createProductionApp(input: {
           isPaidUser: (userId) => billingUsage.isPaidUser(userId),
           ...(devForceRunner ? { devForceRunner } : {}),
           ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
+          ...(sandboxHost
+            ? {
+                hasRunnerSession: (sessionId: string) =>
+                  sandboxHost.hasSession({
+                    destination: {
+                      writerId: thread.userId,
+                      projectId: thread.projectId as ProjectId,
+                      workBinding: thread.workId
+                        ? { workId: thread.workId, draftId: thread.draftId }
+                        : undefined,
+                    },
+                    sessionId,
+                  }),
+              }
+            : {}),
         },
         thread,
         candidate,

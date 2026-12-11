@@ -1,7 +1,7 @@
 import type { UserId } from "@meridian/contracts";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { Thread, Turn } from "@meridian/contracts/threads";
-import type { ModelInfo } from "@meridian-flow/runtime/gateway";
+import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import type { TurnCreditAdmission } from "./ports.js";
 import { LOOP_RUNNER } from "./thread-setup.js";
@@ -11,8 +11,17 @@ export interface ClaudeModelEndpoint {
   wire: ModelInfo["wire"];
   canonicalProvider: string;
   canonicalModel: string;
+  promptCache?: PromptCacheDescriptor;
   bare: boolean;
   env: Record<string, string>;
+}
+
+export interface EffectiveModelRoute {
+  provider: string;
+  model: string;
+  wire: ModelInfo["wire"];
+  promptCache: PromptCacheDescriptor;
+  endpoint?: ClaudeModelEndpoint;
 }
 
 export type ResolveClaudeModelEndpoint = (input: {
@@ -20,6 +29,35 @@ export type ResolveClaudeModelEndpoint = (input: {
   turnId?: TurnId;
   userId?: UserId;
 }) => ClaudeModelEndpoint;
+
+export function resolveEffectiveModelRoute(input: {
+  runner: RunnerKind;
+  model: Pick<ModelInfo, "id" | "provider" | "wire" | "promptCache">;
+  resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
+  userId?: UserId;
+  turnId?: TurnId;
+}): EffectiveModelRoute {
+  if (input.runner === "claude" && input.resolveClaudeModelEndpoint) {
+    const endpoint = input.resolveClaudeModelEndpoint({
+      modelId: input.model.id,
+      userId: input.userId,
+      turnId: input.turnId,
+    });
+    return {
+      provider: endpoint.canonicalProvider,
+      model: endpoint.canonicalModel,
+      wire: endpoint.wire,
+      promptCache: endpoint.promptCache ?? input.model.promptCache,
+      endpoint,
+    };
+  }
+  return {
+    provider: input.model.provider,
+    model: input.model.id,
+    wire: input.model.wire,
+    promptCache: input.model.promptCache,
+  };
+}
 
 export interface RunnerSelectionPolicy {
   defaultRunnerForModel: (modelId: string) => RunnerKind | undefined;

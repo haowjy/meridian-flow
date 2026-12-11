@@ -416,6 +416,7 @@ export async function executeClaudeHarness({
                           ...preparedContext.resolvedModel,
                           id: endpoint.canonicalModel,
                           provider: endpoint.canonicalProvider,
+                          ...(endpoint.promptCache ? { promptCache: endpoint.promptCache } : {}),
                         }
                       : null,
                     now: Date.now(),
@@ -434,7 +435,7 @@ export async function executeClaudeHarness({
               }
 
               const requestParams: JsonObject = {
-                modelId: endpoint.canonicalModel,
+                modelId,
                 wire: endpoint.wire,
                 effort: preparedContext.gatewayParams.reasoning ?? null,
                 resolvedEffort: resolvedEffort(

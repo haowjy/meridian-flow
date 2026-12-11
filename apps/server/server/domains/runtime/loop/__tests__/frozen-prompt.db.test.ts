@@ -805,6 +805,7 @@ describe("in-place Agent swaps", () => {
           resolveDispatchModel: () => model,
           offeredModel: () => model,
           margin: BILLING_MARGIN,
+          hasRunnerSession: async (sessionId) => sessionId === "s1",
           ...(runnerPolicy?.claude
             ? {
                 defaultRunnerForModel: () => "claude" as const,

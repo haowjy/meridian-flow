@@ -68,6 +68,8 @@ export interface SandboxHost {
     resumeSessionId?: string;
     signal?: AbortSignal;
   }): Promise<SandboxLease>;
+  /** True iff a live sandbox for this destination currently holds `sessionId`. */
+  hasSession(input: { destination: SandboxDestination; sessionId: string }): Promise<boolean>;
   /** Best-effort reclaim when a Work or Draft is soft-deleted/disposed. */
   reclaimDestination(destinationKey: string): Promise<void>;
   /** Stops idle timers, wakes waiters with shutdown error, destroys all live sandboxes. */
@@ -400,6 +402,15 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
         releaseSlot(entry);
         throw error;
       }
+    },
+
+    async hasSession({ destination, sessionId }) {
+      if (closed) return false;
+      const destinationKey = sandboxDestinationKey(destination);
+      const key = `${destination.writerId}:${destinationKey}`;
+      const entry = entries.get(key);
+      if (!entry?.sandbox || !entry.knownSessions.has(sessionId)) return false;
+      return (await entry.sandbox.exitCode()) === null;
     },
 
     async reclaimDestination(destinationKey: string) {
