@@ -252,7 +252,6 @@ export function VirtualContextTree({
     env.activeDocumentId && flattened.indexByDocumentId.has(env.activeDocumentId)
       ? env.activeDocumentId
       : null;
-  useFlattenedSelectionSource(flattened, activeDocId);
   const tabStopIndex =
     (focusedKey ? flattened.indexByFocusKey.get(focusedKey) : undefined) ??
     (activeDocId ? flattened.indexByDocumentId.get(activeDocId) : undefined) ??
