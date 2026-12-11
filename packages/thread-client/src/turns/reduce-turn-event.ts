@@ -1014,7 +1014,9 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_FINISHED: {
-        const turn = turnById(store, threadId, event.runId) ?? activeAssistantTurn(store, threadId);
+        const turn = event.runId
+          ? turnById(store, threadId, event.runId)
+          : activeAssistantTurn(store, threadId);
         if (!turn) return;
         completePartialBlocks(store, threadId, turn);
         const stopReason =
@@ -1040,7 +1042,16 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_ERROR: {
-        const turn = activeAssistantTurn(store, threadId);
+        const rawTurnId =
+          event.rawEvent &&
+          typeof event.rawEvent === "object" &&
+          "turnId" in event.rawEvent &&
+          typeof event.rawEvent.turnId === "string"
+            ? event.rawEvent.turnId
+            : null;
+        const turn = rawTurnId
+          ? turnById(store, threadId, rawTurnId)
+          : activeAssistantTurn(store, threadId);
         if (!turn) return;
         store.patchTurnStatus(threadId, turn.id, "error", {
           completedAt: now(),

@@ -1,11 +1,11 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import { type ChatState, NEUTRAL_CHAT_STATE, type ThreadKind } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { eq, inArray, type SQLWrapper, sql } from "drizzle-orm";
+import { inArray, type SQLWrapper, sql } from "drizzle-orm";
 import { chatDraftId } from "../../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import { deriveChatState } from "../../domain/chat-state.js";
-import type { ChatStateReader, ChatStateSnapshotInput } from "../../ports/repositories.js";
+import type { ChatStateReader } from "../../ports/repositories.js";
 import { threadActionRequiredSql } from "./visible-conversation-sql.js";
 
 export type ColdAtResolver = (
@@ -170,34 +170,6 @@ export function createDrizzleChatStateReader(
     async read(threadId: ThreadId): Promise<ChatState> {
       const states = await readMany([threadId]);
       return states.get(threadId) ?? NEUTRAL_CHAT_STATE;
-    },
-    async readForSnapshot(input: ChatStateSnapshotInput): Promise<ChatState> {
-      const [row] = await db_()
-        .select({
-          blockedReason: schema.threads.inboxBlockedReason,
-          toReview: pendingReviewCountSql,
-        })
-        .from(schema.threads)
-        .where(eq(schema.threads.id, input.threadId))
-        .limit(1);
-      if (!row) return NEUTRAL_CHAT_STATE;
-      const coldAt = input.latestResponse
-        ? coldAtForModel(
-            input.latestResponse.model,
-            input.latestResponse.provider,
-            input.kind,
-            input.latestResponse.startedAtMs,
-          )
-        : null;
-      return deriveChatState({
-        hasLease: input.hasLease,
-        hasQueuedWork: input.hasQueuedWork,
-        hasRunningSubagent: input.hasRunningSubagent,
-        hasOpenAsk: input.hasOpenAsk,
-        blockedReason: row.blockedReason,
-        coldAt,
-        toReview: row.toReview,
-      });
     },
   };
 }

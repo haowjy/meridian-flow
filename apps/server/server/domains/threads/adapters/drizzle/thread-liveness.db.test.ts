@@ -103,24 +103,26 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const snapshot = await buildThreadSnapshot(
         {
           ...repos,
-          blocks: {
-            ...repos.blocks,
-            async listByThread(threadId) {
-              const blocks = await repos.blocks.listByThread(threadId);
-              await runOutsideDrizzleTransaction(() =>
-                runInDrizzleTransaction(db, async () => {
-                  const updated = await repos.blocks.replaceExisting({
-                    ...original,
-                    content: { version: 2 },
-                  });
-                  if (!updated) throw new Error("missing fixture block");
-                  await writer.appendEvent(THREAD_ID, {
-                    type: "block.updated",
-                    block: { ...updated, status: "complete" },
-                  });
-                }),
-              );
-              return blocks;
+          turns: {
+            ...repos.turns,
+            async readTranscriptItems(input) {
+              const items = await repos.turns.readTranscriptItems(input);
+              if (items.length > 0 && input.unit === "turn") {
+                await runOutsideDrizzleTransaction(() =>
+                  runInDrizzleTransaction(db, async () => {
+                    const updated = await repos.blocks.replaceExisting({
+                      ...original,
+                      content: { version: 2 },
+                    });
+                    if (!updated) throw new Error("missing fixture block");
+                    await writer.appendEvent(THREAD_ID, {
+                      type: "block.updated",
+                      block: { ...updated, status: "complete" },
+                    });
+                  }),
+                );
+              }
+              return items;
             },
           },
         },

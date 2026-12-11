@@ -1,7 +1,8 @@
 import type { Thread, Turn } from "@meridian/contracts/protocol";
 import { inConversation } from "@meridian/contracts/threads";
 import type { InheritedTranscript } from "@meridian/thread-client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EMPTY_OLDER_TURNS } from "@meridian/thread-client/sync";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { readThreadTranscript } from "@/client/api/threads-api";
 import { useThreadActions, useThreadStore } from "@/client/stores";
 
@@ -17,6 +18,23 @@ export type InheritedView = {
 };
 
 const OLDER_PAGE_LIMIT = 50;
+const EMPTY_TURNS: Turn[] = [];
+
+export function useLocalTurns(threadId: string): Turn[] {
+  const liveTurns = useThreadStore((state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS);
+  const pagedPrefix = useThreadStore((state) => state.syncedByThread[threadId]?.pagedPrefix);
+  return useMemo(() => {
+    if (!pagedPrefix || pagedPrefix.length === 0) return liveTurns;
+    const liveIds = new Set(liveTurns.map((turn) => turn.id));
+    const olderLocal: Turn[] = [];
+    for (const entry of pagedPrefix) {
+      if (entry.ownerThreadId === threadId && !liveIds.has(entry.turn.id)) {
+        olderLocal.push(entry.turn);
+      }
+    }
+    return olderLocal.length > 0 ? [...olderLocal, ...liveTurns] : liveTurns;
+  }, [liveTurns, pagedPrefix, threadId]);
+}
 
 export function useInheritedView(
   thread: Pick<Thread, "id" | "originType"> | null,
@@ -24,28 +42,32 @@ export function useInheritedView(
 ): InheritedView | null {
   const isFork = thread?.originType === "fork";
   const threadId = thread?.id ?? "";
-  const inheritedTurns = useThreadStore((state) =>
-    isFork ? state.syncedByThread[threadId]?.inheritedTurns : undefined,
+  const pagedPrefix = useThreadStore((state) =>
+    isFork ? state.syncedByThread[threadId]?.pagedPrefix : undefined,
   );
-  const inheritedOwnerByTurnId = useThreadStore((state) =>
-    isFork ? state.syncedByThread[threadId]?.inheritedOwnerByTurnId : undefined,
-  );
-  const inheritedOwners = useThreadStore((state) =>
-    isFork ? state.syncedByThread[threadId]?.inheritedOwners : undefined,
+  const pagedOwners = useThreadStore((state) =>
+    isFork ? state.syncedByThread[threadId]?.pagedOwners : undefined,
   );
 
   return useMemo<InheritedView | null>(() => {
     if (!isFork) return null;
-    if (inheritedTurns && inheritedOwnerByTurnId && inheritedOwners) {
-      if (inheritedTurns.length > 0 || inheritedOwners.size > 0) {
+    if (pagedPrefix && pagedOwners) {
+      const turns: Turn[] = [];
+      const ownerByTurnId = new Map<string, string>();
+      for (const entry of pagedPrefix) {
+        if (entry.ownerThreadId === threadId) continue;
+        turns.push(entry.turn);
+        ownerByTurnId.set(entry.turn.id, entry.ownerThreadId);
+      }
+      if (turns.length > 0 || pagedOwners.size > 0) {
         return {
-          transcript: { turns: inheritedTurns, ownerByTurnId: inheritedOwnerByTurnId },
-          owners: inheritedOwners,
+          transcript: { turns, ownerByTurnId },
+          owners: pagedOwners,
         };
       }
     }
     return optimistic;
-  }, [isFork, inheritedTurns, inheritedOwnerByTurnId, inheritedOwners, optimistic]);
+  }, [isFork, pagedOwners, pagedPrefix, optimistic, threadId]);
 }
 
 export type OlderTurnsLoader = {
@@ -57,87 +79,71 @@ export type OlderTurnsLoader = {
 
 export function useOlderTurns(threadId: string): OlderTurnsLoader {
   const actions = useThreadActions();
-  const hasOlderTurns = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.hasOlderTurns ?? false,
+  const older = useThreadStore(
+    (state) => state.syncedByThread[threadId]?.older ?? EMPTY_OLDER_TURNS,
   );
-  const olderCursor = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.olderCursor ?? null,
-  );
-  const snapshotFailed = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.olderTurnsFailed ?? false,
-  );
-  const [loading, setLoading] = useState(false);
-  const [pageFailed, setPageFailed] = useState(false);
   const inFlightRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     inFlightRef.current?.abort();
     inFlightRef.current = null;
-    setLoading(false);
-    setPageFailed(false);
     return () => {
-      inFlightRef.current?.abort();
-      inFlightRef.current = null;
+      if (inFlightRef.current) {
+        inFlightRef.current.abort();
+        inFlightRef.current = null;
+        actions.setOlderStatus(threadId, "more");
+      }
     };
-  }, [threadId]);
+  }, [actions, threadId]);
 
   const loadMore = useCallback(() => {
-    if (!hasOlderTurns || inFlightRef.current) return;
-    if (!olderCursor && !snapshotFailed) return;
+    if (older.status === "exhausted" || older.status === "loading" || !older.cursor) return;
+    if (inFlightRef.current) return;
     const controller = new AbortController();
     inFlightRef.current = controller;
-    setLoading(true);
-    setPageFailed(false);
+    actions.setOlderStatus(threadId, "loading");
     void readThreadTranscript(
       threadId,
       {
-        range: olderCursor ? "effective" : "inherited",
+        range: "effective",
         order: "newest_first",
         unit: "turn",
         limit: OLDER_PAGE_LIMIT,
-        ...(olderCursor ? { cursor: olderCursor } : {}),
+        cursor: older.cursor,
         crossSegments: true,
       },
       controller.signal,
     )
       .then((page) => {
         if (controller.signal.aborted) return;
-        const localTurns: Turn[] = [];
-        const inheritedTurns: Turn[] = [];
-        const inheritedOwnerByTurnId = new Map<string, string>();
-        for (const entry of page.entries) {
-          const turn: Turn = { ...entry.turn, blocks: entry.blocks };
-          if (entry.ownerThreadId === threadId) {
-            localTurns.push(turn);
-          } else {
-            inheritedTurns.push(turn);
-            inheritedOwnerByTurnId.set(entry.turn.id, entry.ownerThreadId);
-          }
-        }
         actions.prependOlderTurns(threadId, {
-          localTurns,
-          inheritedTurns,
-          inheritedOwnerByTurnId,
+          entries: page.entries.map((entry) => ({
+            turn: { ...entry.turn, blocks: entry.blocks },
+            ownerThreadId: entry.ownerThreadId,
+          })),
           owners: page.owners,
-          hasOlderTurns: page.hasMore,
-          olderCursor: page.hasMore ? (page.nextCursor ?? null) : null,
+          hasMore: page.hasMore,
+          nextCursor: page.hasMore ? (page.nextCursor ?? null) : null,
         });
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setPageFailed(true);
+        actions.setOlderStatus(threadId, "failed");
       })
       .finally(() => {
         if (inFlightRef.current === controller) {
           inFlightRef.current = null;
-          setLoading(false);
         }
       });
-  }, [actions, hasOlderTurns, olderCursor, snapshotFailed, threadId]);
+  }, [actions, older.cursor, older.status, threadId]);
 
-  const failed = pageFailed || (snapshotFailed && !loading);
-  return { hasOlderTurns, loading, failed, loadMore };
+  return {
+    hasOlderTurns: older.status !== "exhausted",
+    loading: older.status === "loading",
+    failed: older.status === "failed",
+    loadMore,
+  };
 }
 
 export function optimisticForkPrefix(input: {

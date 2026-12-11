@@ -12,7 +12,7 @@ import type {
 import type { GenerateResult } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import { isCacheReset } from "../../threads/index.js";
+import { isCacheReset, sumThreadUsage } from "../../threads/index.js";
 import type { ComputedModelCost } from "../costing/pricing.js";
 import { jsonContent } from "../tools/tool-content.js";
 import type { ToolCallInput } from "../tools/types.js";
@@ -116,9 +116,10 @@ export async function persistModelResponse(input: {
     () =>
       persistAndAppendEvents(deps, runInput.threadId, async () => {
         const costUsd = computedCost.costUsd;
-        const cacheResetContext = await deps.repos.modelResponses.cacheResetContext(
-          runInput.threadId,
-        );
+        const [cacheResetContext, existingResponses] = await Promise.all([
+          deps.repos.modelResponses.cacheResetContext(runInput.threadId),
+          deps.repos.modelResponses.listByThread(runInput.threadId),
+        ]);
         const response: ModelResponseReceivedRow = {
           id: responseId,
           turnId: currentTurn.id,
@@ -166,6 +167,7 @@ export async function persistModelResponse(input: {
           }
         }
 
+        const threadUsage = sumThreadUsage([...existingResponses, response]);
         events.push({
           type: "usage",
           responseId: response.id,
@@ -179,6 +181,7 @@ export async function persistModelResponse(input: {
           turnCostUsd: updatedTurn.totalCostUsd,
           model: result.model,
           provider: result.provider,
+          threadUsage,
         });
 
         return {

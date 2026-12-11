@@ -1,9 +1,8 @@
 import type { FailureOccurrence } from "@meridian/contracts/failures";
 import type { Block } from "@meridian/contracts/protocol";
 import { compareSeq, parseSeq, type Turn, type TurnStatus } from "@meridian/contracts/protocol";
-import type { RunState, ThreadAsk } from "@meridian/contracts/threads";
+import type { RunState, ThreadAsk, ThreadUsage } from "@meridian/contracts/threads";
 import { type ChatAsks, EMPTY_CHAT_ASKS, receiveAsks } from "../asks/asks";
-import { unheldWriterMessages } from "../run-state/fold-messages";
 import {
   INITIAL_RUN_STATE_SLICE,
   type RunStateAction,
@@ -29,26 +28,6 @@ import {
 } from "../turns/turn-ops";
 import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 
-export type LiveUsageDelta = {
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheReportedInputTokens: number;
-  cacheReportedCalls: number;
-  cacheWriteTokens: number;
-  outputTokens: number;
-  cacheResets: number;
-};
-
-export const EMPTY_LIVE_USAGE_DELTA: LiveUsageDelta = {
-  inputTokens: 0,
-  cacheReadTokens: 0,
-  cacheReportedInputTokens: 0,
-  cacheReportedCalls: 0,
-  cacheWriteTokens: 0,
-  outputTokens: 0,
-  cacheResets: 0,
-};
-
 export type InheritedOwnerInfo = {
   threadId: string;
   ref: string;
@@ -56,13 +35,28 @@ export type InheritedOwnerInfo = {
   trashed: boolean;
 };
 
+export type OlderTurnsStatus = "exhausted" | "more" | "loading" | "failed";
+
+export type OlderTurnsState = {
+  status: OlderTurnsStatus;
+  cursor: string | null;
+};
+
+export const EMPTY_OLDER_TURNS: OlderTurnsState = {
+  status: "exhausted",
+  cursor: null,
+};
+
+export type PagedTurnEntry = {
+  turn: Turn;
+  ownerThreadId: string;
+};
+
 export type OlderHistoryPage = {
-  localTurns: readonly Turn[];
-  inheritedTurns: readonly Turn[];
-  inheritedOwnerByTurnId: ReadonlyMap<string, string>;
+  entries: readonly PagedTurnEntry[];
   owners: readonly InheritedOwnerInfo[];
-  hasOlderTurns: boolean;
-  olderCursor: string | null;
+  hasMore: boolean;
+  nextCursor: string | null;
 };
 
 export type SyncedThread = {
@@ -78,17 +72,12 @@ export type SyncedThread = {
   eventsApplied: number;
   runState: RunStateSlice;
   asks: ChatAsks;
-  liveUsageDelta: LiveUsageDelta;
-  hasOlderTurns: boolean;
-  olderCursor: string | null;
-  olderTurnsFailed: boolean;
-  olderPagesLoaded: number;
-  inheritedTurns: Turn[];
-  inheritedOwnerByTurnId: ReadonlyMap<string, string>;
-  inheritedOwners: ReadonlyMap<string, InheritedOwnerInfo>;
+  threadUsage: ThreadUsage | null;
+  older: OlderTurnsState;
+  pagedPrefix: readonly PagedTurnEntry[];
+  pagedOwners: ReadonlyMap<string, InheritedOwnerInfo>;
 };
 
-const EMPTY_OWNER_BY_TURN: ReadonlyMap<string, string> = new Map();
 const EMPTY_OWNERS: ReadonlyMap<string, InheritedOwnerInfo> = new Map();
 
 export const EMPTY_SYNCED_THREAD: SyncedThread = {
@@ -104,14 +93,10 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   eventsApplied: 0,
   runState: INITIAL_RUN_STATE_SLICE,
   asks: EMPTY_CHAT_ASKS,
-  liveUsageDelta: EMPTY_LIVE_USAGE_DELTA,
-  hasOlderTurns: false,
-  olderCursor: null,
-  olderTurnsFailed: false,
-  olderPagesLoaded: 0,
-  inheritedTurns: [],
-  inheritedOwnerByTurnId: EMPTY_OWNER_BY_TURN,
-  inheritedOwners: EMPTY_OWNERS,
+  threadUsage: null,
+  older: EMPTY_OLDER_TURNS,
+  pagedPrefix: [],
+  pagedOwners: EMPTY_OWNERS,
 };
 
 export type ReadFacts = {
@@ -120,9 +105,9 @@ export type ReadFacts = {
   nextSeq: string;
   runningTurnId: string | null;
   runState: RunState;
+  threadUsage?: ThreadUsage;
   hasOlderTurns?: boolean;
   olderCursor?: string | null;
-  olderTurnsFailed?: boolean;
   inherited?: {
     turns: readonly Turn[];
     ownerByTurnId: Record<string, string>;
@@ -148,22 +133,9 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
   const { nextSeq } = read;
   if (!acceptsSnapshot(synced, nextSeq)) return null;
   const applied = applySnapshotTo(synced, read.turns, nextSeq);
-  const reconciledWindow = reconcileSnapshotTurns(synced.turns, applied.turns, {
+  const turns = reconcileSnapshotTurns(synced.turns, applied.turns, {
     runningTurnId: read.runningTurnId,
   });
-  // If this read is a windowed snapshot and the user already paged older local turns,
-  // preserve those older local turns ahead of the reconciled window.
-  let turns = reconciledWindow;
-  if (read.hasOlderTurns && synced.olderPagesLoaded > 0 && applied.turns.length > 0) {
-    const windowIds = new Set(reconciledWindow.map((t) => t.id));
-    const oldestWindowPos = applied.turns[0]?.position ?? Number.POSITIVE_INFINITY;
-    const preservedOlder = synced.turns.filter(
-      (t) => !windowIds.has(t.id) && t.position > 0 && t.position < oldestWindowPos,
-    );
-    if (preservedOlder.length > 0) {
-      turns = [...preservedOlder, ...reconciledWindow];
-    }
-  }
   const awaitingAdmission = synced.turns.some((turn) => isOptimisticTurnId(turn.id));
   const coveredSeq = (BigInt(nextSeq) - 1n).toString();
   const durableCursor =
@@ -172,27 +144,55 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
       ? coveredSeq
       : synced.durableCursor;
 
-  // Initialize pagination and fork inherited window from snapshot when no older pages have been paged yet.
-  const keepPagedHistory = synced.olderPagesLoaded > 0;
-  const hasOlderTurns = keepPagedHistory ? synced.hasOlderTurns : (read.hasOlderTurns ?? false);
-  const olderCursor = keepPagedHistory ? synced.olderCursor : (read.olderCursor ?? null);
-  const olderTurnsFailed = keepPagedHistory
-    ? synced.olderTurnsFailed
-    : (read.olderTurnsFailed ?? false);
+  const prefixLocked = synced.pagedPrefix.length > 0;
+  const older: OlderTurnsState =
+    prefixLocked || synced.older.status === "loading"
+      ? synced.older
+      : read.hasOlderTurns && read.olderCursor
+        ? { status: "more", cursor: read.olderCursor }
+        : EMPTY_OLDER_TURNS;
 
-  let inheritedTurns = synced.inheritedTurns;
-  let inheritedOwnerByTurnId = synced.inheritedOwnerByTurnId;
-  let inheritedOwners = synced.inheritedOwners;
-  if (!keepPagedHistory && read.inherited) {
-    inheritedTurns = [...read.inherited.turns];
-    inheritedOwnerByTurnId = new Map(Object.entries(read.inherited.ownerByTurnId));
+  let pagedPrefix = synced.pagedPrefix;
+  let pagedOwners = synced.pagedOwners;
+  if (!prefixLocked && read.inherited) {
+    pagedPrefix = read.inherited.turns.map((turn) => ({
+      turn,
+      ownerThreadId: read.inherited?.ownerByTurnId[turn.id] ?? turn.threadId,
+    }));
     const owners = new Map<string, InheritedOwnerInfo>();
     for (const owner of read.inherited.owners) owners.set(owner.threadId, owner);
-    inheritedOwners = owners;
-  } else if (read.inherited?.owners.length && synced.inheritedOwners.size === 0) {
+    pagedOwners = owners;
+  } else if (prefixLocked && read.turns.length > 0) {
+    // Preserve settled live turns that aged out of a newer windowed snapshot so no hole opens
+    // between the locked pagedPrefix and the new live window.
+    const oldestSnapshotPosition = read.turns.reduce(
+      (min, turn) => (turn.position > 0 && turn.position < min ? turn.position : min),
+      Number.POSITIVE_INFINITY,
+    );
+    if (Number.isFinite(oldestSnapshotPosition)) {
+      const nextTurnIds = new Set(turns.map((turn) => turn.id));
+      const existingPrefixIds = new Set(synced.pagedPrefix.map((entry) => entry.turn.id));
+      const agedOut = synced.turns
+        .filter(
+          (turn) =>
+            turn.position > 0 &&
+            turn.position < oldestSnapshotPosition &&
+            !nextTurnIds.has(turn.id) &&
+            !existingPrefixIds.has(turn.id) &&
+            !isOptimisticTurnId(turn.id) &&
+            !synced.tombstones.has(turn.id) &&
+            !turn.forgottenBy,
+        )
+        .map((turn) => ({ turn, ownerThreadId: turn.threadId }));
+      if (agedOut.length > 0) {
+        pagedPrefix = [...synced.pagedPrefix, ...agedOut];
+      }
+    }
+  }
+  if (read.inherited?.owners.length && pagedOwners.size === 0) {
     const owners = new Map<string, InheritedOwnerInfo>();
     for (const owner of read.inherited.owners) owners.set(owner.threadId, owner);
-    inheritedOwners = owners;
+    pagedOwners = owners;
   }
 
   return {
@@ -205,42 +205,29 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
     asks: receiveAsks(synced.asks, read.asks),
-    liveUsageDelta: EMPTY_LIVE_USAGE_DELTA,
-    hasOlderTurns,
-    olderCursor,
-    olderTurnsFailed,
-    inheritedTurns,
-    inheritedOwnerByTurnId,
-    inheritedOwners,
+    threadUsage: read.threadUsage ?? synced.threadUsage,
+    older,
+    pagedPrefix,
+    pagedOwners,
   };
 }
 
+export function setOlderStatus(synced: SyncedThread, status: OlderTurnsStatus): SyncedThread {
+  if (synced.older.status === status) return synced;
+  return { ...synced, older: { ...synced.older, status } };
+}
+
 export function prependOlderTurns(synced: SyncedThread, page: OlderHistoryPage): SyncedThread {
-  let turns = synced.turns;
-  if (page.localTurns.length > 0) {
-    const existingIds = new Set(synced.turns.map((t) => t.id));
-    const added = page.localTurns.filter((t) => !existingIds.has(t.id));
-    if (added.length > 0) turns = [...added, ...synced.turns];
+  let pagedPrefix = synced.pagedPrefix;
+  if (page.entries.length > 0) {
+    const existingIds = new Set(synced.pagedPrefix.map((entry) => entry.turn.id));
+    const added = page.entries.filter((entry) => !existingIds.has(entry.turn.id));
+    if (added.length > 0) pagedPrefix = [...added, ...synced.pagedPrefix];
   }
 
-  let inheritedTurns = synced.inheritedTurns;
-  let inheritedOwnerByTurnId = synced.inheritedOwnerByTurnId;
-  if (page.inheritedTurns.length > 0) {
-    const existingInherited = new Set(synced.inheritedTurns.map((t) => t.id));
-    const addedInherited = page.inheritedTurns.filter((t) => !existingInherited.has(t.id));
-    if (addedInherited.length > 0) {
-      inheritedTurns = [...addedInherited, ...synced.inheritedTurns];
-      const nextOwnersByTurn = new Map(synced.inheritedOwnerByTurnId);
-      for (const [turnId, ownerId] of page.inheritedOwnerByTurnId) {
-        nextOwnersByTurn.set(turnId, ownerId);
-      }
-      inheritedOwnerByTurnId = nextOwnersByTurn;
-    }
-  }
-
-  let inheritedOwners = synced.inheritedOwners;
+  let pagedOwners = synced.pagedOwners;
   if (page.owners.length > 0) {
-    const nextOwners = new Map(synced.inheritedOwners);
+    const nextOwners = new Map(synced.pagedOwners);
     let changed = false;
     for (const owner of page.owners) {
       if (!nextOwners.has(owner.threadId)) {
@@ -248,74 +235,24 @@ export function prependOlderTurns(synced: SyncedThread, page: OlderHistoryPage):
         changed = true;
       }
     }
-    if (changed) inheritedOwners = nextOwners;
+    if (changed) pagedOwners = nextOwners;
   }
 
-  return {
-    ...synced,
-    turns,
-    inheritedTurns,
-    inheritedOwnerByTurnId,
-    inheritedOwners,
-    hasOlderTurns: page.hasOlderTurns,
-    olderCursor: page.olderCursor,
-    olderTurnsFailed: false,
-    olderPagesLoaded: synced.olderPagesLoaded + 1,
-  };
-}
+  const older: OlderTurnsState =
+    page.hasMore && page.nextCursor
+      ? { status: "more", cursor: page.nextCursor }
+      : EMPTY_OLDER_TURNS;
 
-export function addLiveUsage(
-  synced: SyncedThread,
-  usage: {
-    inputTokens?: number | null;
-    outputTokens?: number | null;
-    cacheReadTokens?: number | null;
-    cacheWriteTokens?: number | null;
-  },
-): SyncedThread {
-  const inputTokens = usage.inputTokens ?? 0;
-  const outputTokens = usage.outputTokens ?? 0;
-  const cacheReadTokens = usage.cacheReadTokens;
-  const cacheWriteTokens = usage.cacheWriteTokens ?? 0;
-  const prev = synced.liveUsageDelta;
   return {
     ...synced,
-    liveUsageDelta: {
-      inputTokens: prev.inputTokens + inputTokens,
-      outputTokens: prev.outputTokens + outputTokens,
-      cacheReadTokens: prev.cacheReadTokens + (cacheReadTokens ?? 0),
-      cacheReportedInputTokens:
-        prev.cacheReportedInputTokens +
-        (cacheReadTokens !== null && cacheReadTokens !== undefined ? inputTokens : 0),
-      cacheReportedCalls:
-        prev.cacheReportedCalls +
-        (cacheReadTokens !== null && cacheReadTokens !== undefined ? 1 : 0),
-      cacheWriteTokens: prev.cacheWriteTokens + cacheWriteTokens,
-      cacheResets: prev.cacheResets,
-    },
+    pagedPrefix,
+    pagedOwners,
+    older,
   };
 }
 
 export function missing(synced: SyncedThread): boolean {
-  if (dividersAwaitingAnchorIn(synced).length > 0) return true;
-  const { record } = synced.runState.view;
-  if (!record) return false;
-  const held = new Set(synced.turns.map((turn) => turn.id));
-  if (unheldWriterMessages(record, (id) => held.has(id)).length > 0) return true;
-  // A cancelled autocompaction or settled handoff brief emits no RUN_FINISHED, so when
-  // execution is idle while a non-optimistic turn is still pending/streaming, refresh to settle it.
-  if (
-    record.execution === null &&
-    synced.turns.some(
-      (turn) =>
-        !isOptimisticTurnId(turn.id) &&
-        turn.role !== "user" &&
-        (turn.status === "pending" || turn.status === "streaming"),
-    )
-  ) {
-    return true;
-  }
-  return false;
+  return dividersAwaitingAnchorIn(synced).length > 0;
 }
 
 export function acceptDurableBlockSeq(synced: SyncedThread, seq: string): SyncedThread | null {
@@ -346,7 +283,7 @@ export function appendLocalUserTurn(synced: SyncedThread, turn: Turn): SyncedThr
   return { ...synced, turns: [...synced.turns, turn] };
 }
 
-export function receiveUserTurn(synced: SyncedThread, turn: Turn): SyncedThread {
+export function receiveTurn(synced: SyncedThread, turn: Turn): SyncedThread {
   if (synced.tombstones.has(turn.id)) return synced;
   const index = synced.turns.findIndex((existing) => existing.id === turn.id);
   if (index < 0) return { ...synced, turns: [...synced.turns, turn] };

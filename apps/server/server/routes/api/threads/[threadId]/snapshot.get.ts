@@ -27,7 +27,6 @@ export default defineEventHandler(async (event) => {
       });
       return buildThreadSnapshot(threadRepos, threadEventHub, threadRuntime, thread.id, thread, {
         ...(limit !== undefined ? { limit } : {}),
-        eventSink: app.eventSink,
       });
     }),
   );

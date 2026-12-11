@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
-import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
+import type { Thread, ThreadLiveState, Work } from "@meridian/contracts/protocol";
 import {
   answeredControlIds,
   isHandoffSeed,
@@ -95,7 +95,12 @@ import {
   useDerivationStatus,
 } from "./derivation/derive-conversation";
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
-import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
+import {
+  optimisticForkPrefix,
+  useInheritedView,
+  useLocalTurns,
+  useOlderTurns,
+} from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
@@ -123,7 +128,6 @@ import { useThreadActivity } from "./useThreadActivity";
 import { useThreadNavigationAnnounce } from "./useThreadNavigationAnnounce";
 import { useThreadWorkProjections } from "./useThreadWorkProjections";
 
-const EMPTY_TURNS: Turn[] = [];
 const NO_ITEMS: PendingInboxItem[] = [];
 
 export type ChatViewProps = {
@@ -134,15 +138,6 @@ export type ChatViewProps = {
   activeWork?: Work | null;
   snapshotLiveState?: ThreadLiveState | null;
   snapshotNextSeq?: string | null;
-  snapshotThreadUsage?: {
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheReportedInputTokens: number;
-    cacheReportedCalls: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-    cacheResets: number;
-  } | null;
   historySettled: boolean;
   composerStrip?: ReactNode;
   active?: boolean;
@@ -155,7 +150,6 @@ export function ChatView({
   snapshotWriteMode,
   activeWork = null,
   snapshotLiveState = null,
-  snapshotThreadUsage = null,
   historySettled,
   composerStrip,
   active = true,
@@ -188,33 +182,10 @@ export function ChatView({
   const derivation = useDerivationStatus(threadId);
   const inheritedView = useInheritedView(activeThread, derivation?.inherited ?? null);
   const olderTurns = useOlderTurns(threadId);
-  const storedTurns = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS,
+  const storedTurns = useLocalTurns(threadId);
+  const threadUsage = useThreadStore(
+    (state) => state.syncedByThread[threadId]?.threadUsage ?? null,
   );
-  const liveUsageDelta = useThreadStore((state) => state.syncedByThread[threadId]?.liveUsageDelta);
-  const effectiveThreadUsage = useMemo(() => {
-    if (!snapshotThreadUsage) return null;
-    if (
-      !liveUsageDelta ||
-      (liveUsageDelta.inputTokens === 0 &&
-        liveUsageDelta.outputTokens === 0 &&
-        liveUsageDelta.cacheReadTokens === 0 &&
-        liveUsageDelta.cacheWriteTokens === 0)
-    ) {
-      return snapshotThreadUsage;
-    }
-    return {
-      inputTokens: snapshotThreadUsage.inputTokens + liveUsageDelta.inputTokens,
-      cacheReadTokens: snapshotThreadUsage.cacheReadTokens + liveUsageDelta.cacheReadTokens,
-      cacheReportedInputTokens:
-        snapshotThreadUsage.cacheReportedInputTokens + liveUsageDelta.cacheReportedInputTokens,
-      cacheReportedCalls:
-        snapshotThreadUsage.cacheReportedCalls + liveUsageDelta.cacheReportedCalls,
-      cacheWriteTokens: snapshotThreadUsage.cacheWriteTokens + liveUsageDelta.cacheWriteTokens,
-      outputTokens: snapshotThreadUsage.outputTokens + liveUsageDelta.outputTokens,
-      cacheResets: snapshotThreadUsage.cacheResets + liveUsageDelta.cacheResets,
-    };
-  }, [snapshotThreadUsage, liveUsageDelta]);
   const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);
@@ -881,7 +852,7 @@ export function ChatView({
                           loadingOlderTurns={olderTurns.loading}
                           olderTurnsFailed={olderTurns.failed}
                           onLoadOlderTurns={olderTurns.loadMore}
-                          threadUsage={effectiveThreadUsage}
+                          threadUsage={threadUsage}
                         />
                       </div>
                     </SubagentStopScope>
