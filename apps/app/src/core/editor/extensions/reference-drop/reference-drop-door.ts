@@ -4,7 +4,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { endUndoStep } from "../../editor-history";
 
 import type { DropDoor, DropPlan } from "../../landing/drop-plan";
-import { pillLanding, pillNeedsSpaceAfter, pillNeedsSpaceBefore } from "../../landing/inline-snap";
+import { wordLanding, wordNeedsSpaceAfter, wordNeedsSpaceBefore } from "../../landing/inline-snap";
 import type { Landing } from "../../landing/point-landing";
 
 export type ReferenceDropEntry = Readonly<{
@@ -62,7 +62,7 @@ export function placeNodes(
     };
   }
   const { doc } = view.state;
-  const pos = pillLanding(doc, landing.pos);
+  const pos = wordLanding(doc, landing.pos);
   const content = spaced(view, pos, nodes);
   if (!content) return null;
   return { pos, commit: (target) => insert(target, pos, content, (end) => end) };
@@ -81,8 +81,8 @@ function spaced(view: EditorView, pos: number, nodes: readonly PMNode[]): Fragme
   if (nodes.some((node) => !parent.type.allowsMarks(node.marks))) return null;
 
   const content = separated(view, nodes);
-  if (pillNeedsSpaceBefore($pos)) content.unshift(schema.text(" "));
-  if (pillNeedsSpaceAfter($pos)) content.push(schema.text(" "));
+  if (wordNeedsSpaceBefore($pos)) content.unshift(schema.text(" "));
+  if (wordNeedsSpaceAfter($pos)) content.push(schema.text(" "));
   const fragment = Fragment.fromArray(content);
   return parent.canReplace($pos.index(), $pos.index(), fragment) ? fragment : null;
 }

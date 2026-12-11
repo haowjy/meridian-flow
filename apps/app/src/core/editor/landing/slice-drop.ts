@@ -16,10 +16,10 @@ import { landSlice } from "../extensions/nesting";
 import type { DropDoor, DropPlan } from "./drop-plan";
 import {
   inlineLanding,
-  loneReference,
-  pillLanding,
-  pillNeedsSpaceAfter,
-  pillNeedsSpaceBefore,
+  wordLanding,
+  wordNeedsSpaceAfter,
+  wordNeedsSpaceBefore,
+  wordUnit,
 } from "./inline-snap";
 import { isTable, isTableCell, type Landing } from "./point-landing";
 import { crossesTextblocks, removeRange } from "./range-removal";
@@ -90,9 +90,9 @@ function slicePlan(
 ): DropPlan {
   const { state } = view;
   if (!dropped) return { kind: "accept", pos: landing.pos };
-  const pill = loneReference(dropped);
+  const words = wordUnit(dropped, source.selection);
   const slice = sliceForDestination(
-    pill ? new Slice(Fragment.from(pill), 0, 0) : dropped,
+    words ? new Slice(words, 0, 0) : dropped,
     state.doc.resolve(landing.pos),
   );
   if (source.moved && landsInMovedRange(state, landing, source)) return { kind: "refuse" };
@@ -125,13 +125,13 @@ function slicePlan(
   const inline =
     landing.kind !== "inline"
       ? null
-      : pill
-        ? { pos: pillLanding(state.doc, landing.pos), slice }
+      : words
+        ? { pos: wordLanding(state.doc, landing.pos), slice }
         : inlineLanding(state.doc, landing.pos, slice);
   const pos = inline
     ? (dropPoint(state.doc, inline.pos, inline.slice) ?? landing.pos)
     : landing.pos;
-  const built = sliceDropTransaction(state, pos, inline?.slice ?? slice, source, pill !== null);
+  const built = sliceDropTransaction(state, pos, inline?.slice ?? slice, source, words !== null);
   if (!built) return { kind: "refuse" };
   const broken = tableRefusal(state, pos, built);
   if (broken) return { kind: "refuse", hint: broken };
@@ -165,7 +165,7 @@ function sliceDropTransaction(
   pos: number,
   slice: Slice,
   source: SliceSource,
-  pill: boolean,
+  words: boolean,
 ): BuiltDrop | null {
   if (invisibleBoundaryRange(source.selection)) return null;
   const transaction = state.tr;
@@ -174,7 +174,7 @@ function sliceDropTransaction(
       ? slice.content.firstChild
       : null;
   deleteSource(transaction, source);
-  if (pill && source.moved && source.selection) {
+  if (words && source.moved && source.selection) {
     closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
   }
   const mapped = transaction.mapping.map(pos);
@@ -211,11 +211,11 @@ function sliceDropTransaction(
   }
   from = transaction.mapping.slice(insertAt + 1).map(from, 1);
   end = transaction.mapping.slice(insertAt + 1).map(end, -1);
-  if (pill) {
-    if (pillNeedsSpaceAfter(transaction.doc.resolve(end))) {
+  if (words) {
+    if (wordNeedsSpaceAfter(transaction.doc.resolve(end))) {
       transaction.insert(end, state.schema.text(" "));
     }
-    if (pillNeedsSpaceBefore(transaction.doc.resolve(from))) {
+    if (wordNeedsSpaceBefore(transaction.doc.resolve(from))) {
       transaction.insert(from, state.schema.text(" "));
       from++;
       end++;
@@ -230,16 +230,16 @@ function sliceDropTransaction(
   return { transaction, from, to: end };
 }
 
-// Where a moved pill left, keep only the spaces a pill there would get: no
-// doubled space, none at a block's ends, before punctuation or inside brackets.
+// Where moved words or a pill left, keep only the spaces they would get there:
+// no doubled space, none at a block's ends, before punctuation or inside brackets.
 function closeGap(transaction: Transaction, gap: number): void {
   const $gap = transaction.doc.resolve(gap);
   if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
   const before = $gap.nodeBefore?.isText ? ($gap.nodeBefore.text ?? "").slice(-1) : "";
   const after = $gap.nodeAfter?.isText ? ($gap.nodeAfter.text ?? "").slice(0, 1) : "";
-  if (before === " " && (after === " " || !pillNeedsSpaceAfter($gap))) {
+  if (before === " " && (after === " " || !wordNeedsSpaceAfter($gap))) {
     transaction.delete(gap - 1, gap);
-  } else if (after === " " && !pillNeedsSpaceBefore($gap)) {
+  } else if (after === " " && !wordNeedsSpaceBefore($gap)) {
     transaction.delete(gap, gap + 1);
   }
 }

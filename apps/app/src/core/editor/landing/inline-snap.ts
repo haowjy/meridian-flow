@@ -1,4 +1,11 @@
-import type { Fragment, Mark, Node as PMNode, ResolvedPos, Slice } from "@tiptap/pm/model";
+import {
+  Fragment,
+  type Mark,
+  type Node as PMNode,
+  type ResolvedPos,
+  type Slice,
+} from "@tiptap/pm/model";
+import { type Selection, TextSelection } from "@tiptap/pm/state";
 
 import type { Geometry, Point } from "./point-landing";
 
@@ -130,10 +137,30 @@ function snapToWordEdge(doc: PMNode, pos: number): number {
 }
 
 /**
- * The one pill dragged, whether pressed (a bare node) or swept as text (a
- * textblock opened around it). A closed block holding only a pill is a
- * paragraph move, not a pill.
+ * What a drag carries as whole words, to be placed with word spacing: one pill,
+ * however it was selected, or a selection inside one paragraph that splits no
+ * word, without its outer spaces. Anything else lands exactly as dropped.
  */
+export function wordUnit(slice: Slice, selection: Selection | null): Fragment | null {
+  const pill = loneReference(slice);
+  if (pill) return Fragment.from(pill);
+  if (!(selection instanceof TextSelection) || selection.empty) return null;
+  const { $from, $to } = selection;
+  if (!$from.sameParent($to) || !$from.parent.isTextblock || $from.parent.type.spec.code) {
+    return null;
+  }
+  const { doc } = $from;
+  if (snapToWordEdge(doc, $from.pos) !== $from.pos || snapToWordEdge(doc, $to.pos) !== $to.pos) {
+    return null;
+  }
+  let from = $from.pos;
+  let to = $to.pos;
+  const space = (pos: number) => /\s/u.test(doc.textBetween(pos, pos + 1, "\0", "\0"));
+  while (from < to && space(from)) from++;
+  while (to > from && space(to - 1)) to--;
+  return to > from ? doc.slice(from, to).content : null;
+}
+
 export function loneReference(slice: Slice | null | undefined): PMNode | null {
   if (slice?.content.childCount !== 1) return null;
   const first = slice.content.firstChild;
@@ -150,8 +177,8 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
   return null;
 }
 
-// A pill sits in prose the way Word's and the Mac's smart cut and paste place
-// a word: a space against a word, another pill, or the punctuation that ends a phrase, and
+// Whole words and pills sit in prose the way Word's and the Mac's smart cut
+// and paste place a word: a space against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
 // A straight quote closes after a word or end punctuation and opens before a word.
 // Chinese and Japanese, quoted or not, get no space. The text is read across marks, and
@@ -173,16 +200,16 @@ function textAround($pos: ResolvedPos, side: "before" | "after"): string {
   );
 }
 
-export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
+export function wordNeedsSpaceBefore($pos: ResolvedPos): boolean {
   const text = textAround($pos, "before");
   return SPACE_BEFORE.test(text) && !UNSPACED_BEFORE.test(text);
 }
 
-export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
+export function wordNeedsSpaceAfter($pos: ResolvedPos): boolean {
   const text = textAround($pos, "after");
   return SPACE_AFTER.test(text) && !UNSPACED_AFTER.test(text);
 }
 
-export function pillLanding(doc: PMNode, pos: number): number {
+export function wordLanding(doc: PMNode, pos: number): number {
   return snapToWordEdge(doc, snapOutOfUnits(doc, pos));
 }
