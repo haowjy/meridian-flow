@@ -14,6 +14,7 @@ import {
   plainComposerDoc,
 } from "@/client/chat-submissions/composer-document";
 import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
+import { useThreadStore } from "@/client/stores";
 import type { ComposerHandle } from "@/features/chat/composer";
 import { useCommittedEvent } from "./useCommittedEvent";
 
@@ -24,6 +25,7 @@ export type EditTarget =
 export type MessageEditSession = {
   target: EditTarget | null;
   startEditMessage: (turnId: string, preloadTurnIds?: readonly string[]) => void;
+  resumeEditMessage: (turnId: string) => void;
   startEditCompaction: (turnId: string) => void;
   cancelEdit: () => void;
   finishEdit: (minRevision?: number) => void;
@@ -48,6 +50,7 @@ export function useMessageEdit(input: {
     () => composerSessionDraft(accountId, { kind: "chat", id: threadId }),
     [accountId, threadId],
   );
+  const readTurns = useThreadStore((state) => state.turns);
   const [active, setActive] = useState<{ threadId: string; target: EditTarget } | null>(null);
   const stashedRef = useRef<{ threadId: string; draft: ComposerDraftSnapshot | null } | null>(null);
 
@@ -96,6 +99,15 @@ export function useMessageEdit(input: {
       requestAnimationFrame(() => composer.current?.focus());
     },
   );
+
+  const resumeEditMessage = useCommittedEvent((turnId: string) => {
+    const currentTurns = readTurns(threadId) ?? turns;
+    const turn = currentTurns.find((candidate) => candidate.id === turnId);
+    if (turn?.role !== "user") return;
+    stashedRef.current = null;
+    const preview = oneLinePreview(projectWriterText(turn).text);
+    setActive({ threadId, target: { kind: "message", turnId: turn.id, preview } });
+  });
 
   const startEditCompaction = useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);
@@ -157,6 +169,7 @@ export function useMessageEdit(input: {
   return {
     target,
     startEditMessage,
+    resumeEditMessage,
     startEditCompaction,
     cancelEdit,
     finishEdit,

@@ -33,6 +33,7 @@ import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 export type SyncedThread = {
   unavailable: FailureOccurrence | null;
   turns: Turn[];
+  trimmedEditTails: ReadonlyMap<string, Turn[]>;
   tombstones: Tombstones;
   dividers: HeldDividers;
   forgotten: ForgottenStamps;
@@ -47,6 +48,7 @@ export type SyncedThread = {
 export const EMPTY_SYNCED_THREAD: SyncedThread = {
   unavailable: null,
   turns: [],
+  trimmedEditTails: new Map(),
   tombstones: new Map(),
   dividers: new Map(),
   forgotten: new Map(),
@@ -91,9 +93,15 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     (synced.durableCursor === null || compareSeq(coveredSeq, synced.durableCursor) > 0)
       ? coveredSeq
       : synced.durableCursor;
+  const survivingTurnIds = new Set(turns.map((turn) => turn.id));
+  const trimmedEditTails =
+    synced.trimmedEditTails.size === 0
+      ? synced.trimmedEditTails
+      : new Map([...synced.trimmedEditTails].filter(([id]) => survivingTurnIds.has(id)));
   return {
     ...synced,
     turns,
+    trimmedEditTails,
     tombstones: awaitingAdmission ? synced.tombstones : applied.tombstones,
     dividers: applied.dividers,
     forgotten: applied.forgotten,
@@ -158,9 +166,12 @@ export function appendLocalEditTurn(
   const baseSiblings = target.siblingIds.length > 0 ? target.siblingIds : [target.id];
   const siblingIds = baseSiblings.includes(turn.id) ? baseSiblings : [...baseSiblings, turn.id];
   const editedTurn: Turn = { ...turn, prevTurnId, siblingIds };
+  const trimmedEditTails = new Map(synced.trimmedEditTails);
+  trimmedEditTails.set(turn.id, synced.turns.slice(targetIndex));
   return {
     ...synced,
     turns: [...synced.turns.slice(0, targetIndex), editedTurn],
+    trimmedEditTails,
     dividers: new Map(),
     forgotten: new Map(),
   };
@@ -176,12 +187,18 @@ export function applyBranchTrim(
     return synced;
   }
   const turns = trimTurnsAfterParent(synced.turns, branchParentTurnId);
-  if (turns === synced.turns && synced.dividers.size === 0 && synced.forgotten.size === 0) {
+  if (
+    turns === synced.turns &&
+    synced.dividers.size === 0 &&
+    synced.forgotten.size === 0 &&
+    synced.trimmedEditTails.size === 0
+  ) {
     return synced;
   }
   return {
     ...synced,
     turns,
+    trimmedEditTails: synced.trimmedEditTails.size === 0 ? synced.trimmedEditTails : new Map(),
     dividers: synced.dividers.size === 0 ? synced.dividers : new Map(),
     forgotten: synced.forgotten.size === 0 ? synced.forgotten : new Map(),
   };
@@ -221,12 +238,24 @@ export function acknowledgeAdmission(
       if (turn.prevTurnId === optimisticTurnId) return { ...turn, prevTurnId: serverTurnId };
       return turn;
     });
-  return { ...raised, turns: nextTurns };
+  const trimmedEditTails = raised.trimmedEditTails.has(optimisticTurnId)
+    ? new Map([...raised.trimmedEditTails].filter(([id]) => id !== optimisticTurnId))
+    : raised.trimmedEditTails;
+  return { ...raised, turns: nextTurns, trimmedEditTails };
 }
 
 export function removeLocalUserTurn(synced: SyncedThread, turnId: string): SyncedThread {
-  const turns = synced.turns.filter((turn) => turn.id !== turnId);
-  return turns.length === synced.turns.length ? synced : { ...synced, turns };
+  const index = synced.turns.findIndex((turn) => turn.id === turnId);
+  const savedTail = synced.trimmedEditTails.get(turnId);
+  if (index < 0 && !savedTail) return synced;
+  const trimmedEditTails = savedTail
+    ? new Map([...synced.trimmedEditTails].filter(([id]) => id !== turnId))
+    : synced.trimmedEditTails;
+  if (index < 0) return { ...synced, trimmedEditTails };
+  const before = synced.turns.slice(0, index);
+  const after = synced.turns.slice(index + 1);
+  const turns = savedTail ? [...before, ...savedTail, ...after] : [...before, ...after];
+  return { ...synced, turns, trimmedEditTails };
 }
 
 export function patchTurnStatus(

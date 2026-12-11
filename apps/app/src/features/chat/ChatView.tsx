@@ -312,6 +312,13 @@ export function ChatView({
       );
     },
   );
+  const messageEdit = useMessageEdit({
+    threadId,
+    accountId,
+    turns,
+    scope: stopScope,
+    composer: composerRef,
+  });
   const submissions = useChatSubmissions(
     threadId,
     projectId,
@@ -333,6 +340,7 @@ export function ChatView({
       },
     },
     receiveEditHandBack,
+    messageEdit.resumeEditMessage,
   );
   const answeredControls = useMemo(() => answeredControlIds(turns), [turns]);
   const switches = useSwitchView({
@@ -359,13 +367,6 @@ export function ChatView({
   const { enqueue: enqueueControl } = controls;
 
   const handBack = useHandBack({ threadId, accountId, scope: stopScope });
-  const messageEdit = useMessageEdit({
-    threadId,
-    accountId,
-    turns,
-    scope: stopScope,
-    composer: composerRef,
-  });
   const runCompactCommand = useCommittedEvent((instructions: string | null) => {
     requestTailFollow();
     const editingCompactionId =
@@ -375,7 +376,7 @@ export function ChatView({
       ...(editingCompactionId ? { editOfTurnId: editingCompactionId } : {}),
       ...(instructions ? { instructions } : {}),
     });
-    if (editingCompactionId) messageEdit.finishEdit();
+    if (messageEdit.target) messageEdit.finishEdit();
   });
   const chatCommands = useMemo<readonly ComposerChatCommand[]>(
     () => [

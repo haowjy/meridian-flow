@@ -175,6 +175,7 @@ type OwnerOptions = {
   focusComposer(): void;
   dissolveChat(): void;
   onHandedBack?(requestId: string, handedBack: HandBackResult["handedBack"]): void;
+  onRestoreEdit?(editOfTurnId: string): void;
 };
 
 export class ChatSubmissionOwner {
@@ -395,10 +396,12 @@ export class ChatSubmissionOwner {
         if (entry.creation) {
           removeChatRow(queryClient, projectId, threadId);
           options.dissolveChat();
-        } else
+        } else {
+          if (entry.editOfTurnId) options.onRestoreEdit?.(entry.editOfTurnId);
           requestAnimationFrame(() => {
             if (current()) options.focusComposer();
           });
+        }
       },
     });
   }
