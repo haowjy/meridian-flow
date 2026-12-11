@@ -1,4 +1,4 @@
-import type { Fragment, Mark, Node as PMNode, Slice } from "@tiptap/pm/model";
+import type { Fragment, Mark, Node as PMNode, ResolvedPos, Slice } from "@tiptap/pm/model";
 
 import type { Geometry, Point } from "./point-landing";
 
@@ -94,11 +94,16 @@ export function snapOutOfAtom(
   return pos;
 }
 
+// Chinese and Japanese write without spaces between words, so each of their
+// characters is a word of its own and nothing snaps across them.
 function isWordCharacter(character: string): boolean {
-  return /[\p{L}\p{M}\p{N}_]/u.test(character);
+  return (
+    /[\p{L}\p{M}\p{N}_]/u.test(character) &&
+    !/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u.test(character)
+  );
 }
 
-export function snapToWordEdge(doc: PMNode, pos: number): number {
+function snapToWordEdge(doc: PMNode, pos: number): number {
   const run = runAround(
     doc,
     pos,
@@ -121,4 +126,62 @@ export function snapToWordEdge(doc: PMNode, pos: number): number {
   while (before > start && inWord(before - 1)) before -= 1;
   while (after < end && inWord(after)) after += 1;
   return pos - before <= after - pos ? before : after;
+}
+
+/**
+ * The one pill dragged, whether pressed (a bare node) or swept as text (a
+ * textblock opened around it). A closed block holding only a pill is a
+ * paragraph move, not a pill.
+ */
+export function loneReference(slice: Slice | null | undefined): PMNode | null {
+  if (slice?.content.childCount !== 1) return null;
+  const first = slice.content.firstChild;
+  if (first?.type.name === "reference") return slice.openStart === 0 ? first : null;
+  if (
+    slice.openStart > 0 &&
+    slice.openEnd > 0 &&
+    first?.isTextblock &&
+    first.childCount === 1 &&
+    first.firstChild?.type.name === "reference"
+  ) {
+    return first.firstChild;
+  }
+  return null;
+}
+
+// A pill sits in prose the way Google Docs places a dragged word: a space
+// against a word, another pill, or the punctuation that ends a phrase, and
+// none inside brackets or quotes or before the punctuation that follows it.
+// A straight quote closes after a word or end punctuation and opens before a word. Chinese and
+// Japanese, quoted or not, get no space. The text is read across marks, and
+// another pill reads as U+FFFC, so it counts as a word.
+const SPACE_BEFORE = /[\p{L}\p{M}\p{N}_\uFFFC.,;:!?)\]}”’]["']?$/u;
+const SPACE_AFTER = /^(?:[\p{L}\p{M}\p{N}_\uFFFC([{“‘]|["'][\p{L}\p{N}_\uFFFC])/u;
+const UNSPACED_BEFORE = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]\p{M}*["'”’]?$/u;
+const UNSPACED_AFTER = /^["'“‘]?[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u;
+const REACH = 4;
+
+function textAround($pos: ResolvedPos, side: "before" | "after"): string {
+  const { parent, parentOffset } = $pos;
+  const [from, to] =
+    side === "before"
+      ? [Math.max(0, parentOffset - REACH), parentOffset]
+      : [parentOffset, Math.min(parent.content.size, parentOffset + REACH)];
+  return parent.textBetween(from, to, undefined, (leaf) =>
+    leaf.type.spec.linebreakReplacement ? "\n" : "\uFFFC",
+  );
+}
+
+export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
+  const text = textAround($pos, "before");
+  return SPACE_BEFORE.test(text) && !UNSPACED_BEFORE.test(text);
+}
+
+export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
+  const text = textAround($pos, "after");
+  return SPACE_AFTER.test(text) && !UNSPACED_AFTER.test(text);
+}
+
+export function pillLanding(doc: PMNode, pos: number): number {
+  return snapToWordEdge(doc, snapOutOfUnits(doc, pos));
 }

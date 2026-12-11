@@ -4,7 +4,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { endUndoStep } from "../../editor-history";
 
 import type { DropDoor, DropPlan } from "../../landing/drop-plan";
-import { snapOutOfUnits, snapToWordEdge } from "../../landing/inline-snap";
+import { pillLanding, pillNeedsSpaceAfter, pillNeedsSpaceBefore } from "../../landing/inline-snap";
 import type { Landing } from "../../landing/point-landing";
 
 export type ReferenceDropEntry = Readonly<{
@@ -62,7 +62,7 @@ export function placeNodes(
     };
   }
   const { doc } = view.state;
-  const pos = snapToWordEdge(doc, snapOutOfUnits(doc, landing.pos));
+  const pos = pillLanding(doc, landing.pos);
   const content = spaced(view, pos, nodes);
   if (!content) return null;
   return { pos, commit: (target) => insert(target, pos, content, (end) => end) };
@@ -80,11 +80,9 @@ function spaced(view: EditorView, pos: number, nodes: readonly PMNode[]): Fragme
   if (!parent.isTextblock || parent.type.spec.code) return null;
   if (nodes.some((node) => !parent.type.allowsMarks(node.marks))) return null;
 
-  const before = pos > $pos.start() ? doc.textBetween(pos - 1, pos, "\0", "\0") : "";
-  const after = pos < $pos.end() ? doc.textBetween(pos, pos + 1, "\0", "\0") : "";
   const content = separated(view, nodes);
-  if (before && !/\s/u.test(before)) content.unshift(schema.text(" "));
-  if (after && !/\s/u.test(after)) content.push(schema.text(" "));
+  if (pillNeedsSpaceBefore($pos)) content.unshift(schema.text(" "));
+  if (pillNeedsSpaceAfter($pos)) content.push(schema.text(" "));
   const fragment = Fragment.fromArray(content);
   return parent.canReplace($pos.index(), $pos.index(), fragment) ? fragment : null;
 }

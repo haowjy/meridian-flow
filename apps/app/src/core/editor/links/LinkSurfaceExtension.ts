@@ -1,6 +1,5 @@
 import { classifyLinkTarget, parseLinkRef } from "@meridian/contracts";
 import { type Editor, Extension } from "@tiptap/core";
-import type { Node as PMNode, Slice } from "@tiptap/pm/model";
 import {
   type EditorState,
   Plugin,
@@ -14,6 +13,7 @@ import { uploads } from "@/core/uploads/upload-store";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
 import { getEditorChrome, hoverOwner, pastSlop } from "../chrome";
+import { loneReference } from "../landing/inline-snap";
 import { linkClipboardPlugin } from "./link-clipboard";
 import {
   anchorLinkRange,
@@ -289,17 +289,6 @@ export const LinkSurfaceExtension = Extension.create({
   },
 });
 
-function singleReferenceInSlice(slice: Slice | undefined): PMNode | null {
-  if (slice?.content.childCount !== 1) return null;
-  const first = slice.content.firstChild;
-  if (!first) return null;
-  if (first.type.name === "reference") return first;
-  if (first.isTextblock && first.childCount === 1 && first.firstChild?.type.name === "reference") {
-    return first.firstChild;
-  }
-  return null;
-}
-
 function linkEntryOf(
   attrs: Record<string, unknown>,
   name: string,
@@ -313,7 +302,7 @@ function linkEntryOf(
 function draggedLinkEntry(
   view: EditorView,
 ): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
-  const dragged = singleReferenceInSlice(view.dragging?.slice);
+  const dragged = loneReference(view.dragging?.slice);
   return dragged ? linkEntryOf(dragged.attrs, String(dragged.attrs.label ?? "")) : null;
 }
 

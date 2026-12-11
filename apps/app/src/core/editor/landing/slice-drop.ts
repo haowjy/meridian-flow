@@ -14,7 +14,13 @@ import type { EditorView } from "@tiptap/pm/view";
 import { sliceForDestination } from "../extensions/meridian-extensions";
 import { landSlice } from "../extensions/nesting";
 import type { DropDoor, DropPlan } from "./drop-plan";
-import { inlineLanding } from "./inline-snap";
+import {
+  inlineLanding,
+  loneReference,
+  pillLanding,
+  pillNeedsSpaceAfter,
+  pillNeedsSpaceBefore,
+} from "./inline-snap";
 import { isTable, isTableCell, type Landing } from "./point-landing";
 import { crossesTextblocks, removeRange } from "./range-removal";
 
@@ -84,7 +90,11 @@ function slicePlan(
 ): DropPlan {
   const { state } = view;
   if (!dropped) return { kind: "accept", pos: landing.pos };
-  const slice = sliceForDestination(dropped, state.doc.resolve(landing.pos));
+  const pill = loneReference(dropped);
+  const slice = sliceForDestination(
+    pill ? new Slice(Fragment.from(pill), 0, 0) : dropped,
+    state.doc.resolve(landing.pos),
+  );
   if (source.moved && landsInMovedRange(state, landing, source)) return { kind: "refuse" };
 
   if (landing.kind === "source") {
@@ -112,7 +122,12 @@ function slicePlan(
     };
   }
 
-  const inline = landing.kind === "inline" ? inlineLanding(state.doc, landing.pos, slice) : null;
+  const inline =
+    landing.kind !== "inline"
+      ? null
+      : pill
+        ? { pos: pillLanding(state.doc, landing.pos), slice }
+        : inlineLanding(state.doc, landing.pos, slice);
   const pos = inline
     ? (dropPoint(state.doc, inline.pos, inline.slice) ?? landing.pos)
     : landing.pos;
@@ -153,12 +168,16 @@ function sliceDropTransaction(
 ): BuiltDrop | null {
   if (invisibleBoundaryRange(source.selection)) return null;
   const transaction = state.tr;
-  deleteSource(transaction, source);
-  const mapped = transaction.mapping.map(pos);
   const single =
     slice.openStart === 0 && slice.openEnd === 0 && slice.content.childCount === 1
       ? slice.content.firstChild
       : null;
+  const pill = single?.type.name === "reference";
+  deleteSource(transaction, source);
+  if (pill && source.moved && source.selection) {
+    closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
+  }
+  const mapped = transaction.mapping.map(pos);
   const beforeInsert = transaction.doc;
   const $mapped = transaction.doc.resolve(mapped);
   const blocks = single ? null : blocksAtLanding($mapped.parent, slice, source.selection);
@@ -192,6 +211,16 @@ function sliceDropTransaction(
   }
   from = transaction.mapping.slice(insertAt + 1).map(from, 1);
   end = transaction.mapping.slice(insertAt + 1).map(end, -1);
+  if (pill) {
+    if (pillNeedsSpaceAfter(transaction.doc.resolve(end))) {
+      transaction.insert(end, state.schema.text(" "));
+    }
+    if (pillNeedsSpaceBefore(transaction.doc.resolve(from))) {
+      transaction.insert(from, state.schema.text(" "));
+      from++;
+      end++;
+    }
+  }
   const $landing = transaction.doc.resolve(from);
   if (single && NodeSelection.isSelectable(single) && $landing.nodeAfter?.sameMarkup(single)) {
     transaction.setSelection(new NodeSelection($landing));
@@ -199,6 +228,20 @@ function sliceDropTransaction(
     transaction.setSelection(TextSelection.between($landing, transaction.doc.resolve(end)));
   }
   return { transaction, from, to: end };
+}
+
+// Where a moved pill left, keep only the spaces a pill there would get: no
+// doubled space, none at a block's ends, before punctuation or inside brackets.
+function closeGap(transaction: Transaction, gap: number): void {
+  const $gap = transaction.doc.resolve(gap);
+  if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
+  const before = $gap.nodeBefore?.isText ? ($gap.nodeBefore.text ?? "").slice(-1) : "";
+  const after = $gap.nodeAfter?.isText ? ($gap.nodeAfter.text ?? "").slice(0, 1) : "";
+  if (before === " " && (after === " " || !pillNeedsSpaceAfter($gap))) {
+    transaction.delete(gap - 1, gap);
+  } else if (after === " " && !pillNeedsSpaceBefore($gap)) {
+    transaction.delete(gap, gap + 1);
+  }
 }
 
 function invisibleBoundaryRange(selection: Selection | null): boolean {
