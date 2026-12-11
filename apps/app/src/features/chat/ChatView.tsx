@@ -791,6 +791,15 @@ export function ChatView({
       return recorded;
     },
   );
+  const editingTurnIds = useMemo(() => {
+    const target = readOnlyChat ? null : messageEdit.target;
+    if (!target) return null;
+    if (target.kind === "message" && target.batchTurnIds?.length) {
+      return new Set(target.batchTurnIds);
+    }
+    return new Set([target.turnId]);
+  }, [messageEdit.target, readOnlyChat]);
+
   const jumpToEditedTurn = useCommittedEvent(() => {
     if (messageEdit.target) scrollToTurnRef.current?.(messageEdit.target.turnId);
   });
@@ -905,7 +914,7 @@ export function ChatView({
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
                           brief={readOnlyChat ? undefined : brief}
-                          editingTurnId={readOnlyChat ? null : (messageEdit.target?.turnId ?? null)}
+                          editingTurnIds={editingTurnIds}
                           onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
                           onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
                           onSwitchBranch={readOnlyChat ? null : handBack.switchTo}

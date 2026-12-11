@@ -71,8 +71,14 @@ export function useMessageEdit(input: {
       const preview = oneLinePreview(
         turnsToLoad.map((item) => projectWriterText(item).text).join(" "),
       );
+      const batchTurnIds = turnsToLoad.length > 1 ? turnsToLoad.map((item) => item.id) : undefined;
       draft.startEdit(
-        { kind: "message", turnId: turn.id, preview },
+        {
+          kind: "message",
+          turnId: turn.id,
+          preview,
+          ...(batchTurnIds ? { batchTurnIds } : {}),
+        },
         {
           revision: 0,
           selection: { anchor: end, head: end },
@@ -80,7 +86,7 @@ export function useMessageEdit(input: {
           doc,
         },
       );
-      requestAnimationFrame(() => composer.current?.focus());
+      requestAnimationFrame(() => composer.current?.focus("end"));
     },
   );
 
@@ -101,7 +107,7 @@ export function useMessageEdit(input: {
         doc,
       },
     );
-    requestAnimationFrame(() => composer.current?.focus());
+    requestAnimationFrame(() => composer.current?.focus("end"));
   });
 
   const cancelEdit = useCommittedEvent(() => {

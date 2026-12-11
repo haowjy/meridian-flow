@@ -151,7 +151,7 @@ export type ComposerProps = {
   onComposerMutate?: () => void;
 };
 export type ComposerHandle = {
-  focus: () => void;
+  focus: (position?: "start" | "end") => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
   getDraft: () => string;
@@ -301,9 +301,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => {
+      focus: (position?: "start" | "end") => {
         if (!editor || editor.isDestroyed) return;
-        editor.commands.focus(undefined, { scrollIntoView: false });
+        editor.commands.focus(position, { scrollIntoView: false });
       },
       insertReference: (reference, fileKind) => {
         if (!editor || editor.isDestroyed) return;

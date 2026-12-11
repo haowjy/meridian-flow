@@ -64,7 +64,7 @@ export type TurnListProps = {
   chatStop?: ChatStop | null;
   queue?: TurnQueueControls | null;
   brief?: HandoffBrief | null;
-  editingTurnId?: string | null;
+  editingTurnIds?: ReadonlySet<string> | null;
   onEditMessage?: ((turnId: string) => void) | null;
   onEditCompaction?: ((turnId: string) => void) | null;
   onSwitchBranch?: ((targetTurnId: string) => void) | null;
@@ -109,7 +109,7 @@ export function TurnList({
   chatStop = null,
   queue = null,
   brief = null,
-  editingTurnId = null,
+  editingTurnIds = null,
   onEditMessage = null,
   onEditCompaction = null,
   onSwitchBranch = null,
@@ -310,7 +310,7 @@ export function TurnList({
           queue={queuedWriter ? queue : null}
           lastQueued={queuedWriter && row.turn.id === lastQueuedTurnId}
           onEdit={settledLocalWriter ? onEditMessage : editableCompaction ? onEditCompaction : null}
-          editing={row.turn.id === editingTurnId}
+          editing={editingTurnIds?.has(row.turn.id) ?? false}
           branchControls={branchControls}
           switchingBranch={switchingBranch}
           onSwitchBranch={branchControls ? onSwitchBranch : null}
@@ -339,7 +339,7 @@ export function TurnList({
       busy,
       chatStop,
       controls,
-      editingTurnId,
+      editingTurnIds,
       inherited?.owners,
       isStandIn,
       lastAssistantIdx,

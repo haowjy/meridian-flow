@@ -10,7 +10,7 @@ import {
 export type ComposerDraftScope = { kind: "chat" | "new-chat" | "side-new-chat"; id: string };
 
 export type EditTarget =
-  | { kind: "message"; turnId: string; preview: string }
+  | { kind: "message"; turnId: string; preview: string; batchTurnIds?: readonly string[] }
   | { kind: "compaction"; turnId: string; preview: string };
 
 export type StoredEditSession = {
@@ -21,6 +21,8 @@ export type StoredEditSession = {
 
 export function oneLinePreview(text: string): string {
   return text
+    .replace(/(?<=[^\s([{"'])\[([^\]]+)\]\([^)]+\)/g, " [$1]()")
+    .replace(/\[([^\]]+)\]\([^)]+\)(?=[^\s.,!?;:)\]}"'])/g, "$1 ")
     .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
@@ -68,7 +70,19 @@ function parseStoredEditSession(value: unknown): StoredEditSession | null {
     typeof value.loadedRevision === "number" && Number.isSafeInteger(value.loadedRevision)
       ? value.loadedRevision
       : draft.revision;
-  return { target: { kind, turnId, preview }, draft, loadedRevision };
+  const rawBatch = value.target.batchTurnIds;
+  const batchTurnIds =
+    kind === "message" &&
+    Array.isArray(rawBatch) &&
+    rawBatch.length > 0 &&
+    rawBatch.every((id): id is string => typeof id === "string")
+      ? rawBatch
+      : undefined;
+  const target: EditTarget =
+    kind === "message"
+      ? { kind, turnId, preview, ...(batchTurnIds ? { batchTurnIds } : {}) }
+      : { kind, turnId, preview };
+  return { target, draft, loadedRevision };
 }
 
 export const handBackReceipt = (requestId: string) => `handBack:${requestId}`;
