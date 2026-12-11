@@ -1,7 +1,7 @@
 import { assertOutsideTransaction } from "../../../shared/drizzle-transaction.js";
 import type { ModelUsageOwner, ThreadUsageOwner } from "../../../shared/usage-owner.js";
 import { WEB_SEARCH_MILLICREDITS } from "./billing-config.js";
-import { type CreditLedger, hasPaidCredits } from "./credit-ledger.js";
+import type { CreditLedger } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
 
 export interface BillingUsagePolicy {
@@ -60,8 +60,7 @@ export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePoli
       return (await balanceAfterEntitlement(ledger, userId)) > 0n;
     },
     async isPaidUser(userId) {
-      const breakdown = await ledger.getBalanceBreakdown({ userId });
-      return hasPaidCredits(breakdown.lots);
+      return ledger.hasUnexpiredLot({ userId, source: "subscription" });
     },
     async debit(owner, millicredits) {
       assertOutsideTransaction("model call debit");

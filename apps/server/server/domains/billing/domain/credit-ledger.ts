@@ -136,16 +136,6 @@ export function isUnexpiredLot(lot: CreditLotView, now = new Date()): boolean {
   return lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now.getTime();
 }
 
-export function hasPaidCredits(lots: readonly CreditLotView[], now = new Date()): boolean {
-  const { lots: spendable } = spendableAfterDebt(lots);
-  return spendable.some(
-    (lot) =>
-      isUnexpiredLot(lot, now) &&
-      (lot.source === "subscription" ||
-        (lot.source === "purchase" && BigInt(lot.balanceMillicredits) > 0n)),
-  );
-}
-
 export function capExpiry(expiry: Date | null, endedAt: Date | undefined): Date | null {
   return endedAt && (!expiry || expiry > endedAt) ? endedAt : expiry;
 }
