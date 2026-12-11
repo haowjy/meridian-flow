@@ -197,14 +197,7 @@ export interface RunnerSelectionPolicy {
   modelMaker?: (modelId: string | undefined) => string | undefined;
 }
 
-async function readAccountAnthropicByo(
-  readActiveRoute:
-    | ((userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>)
-    | undefined,
-  userId: UserId,
-): Promise<PinnedAnthropicByo | null> {
-  if (!readActiveRoute) return null;
-  const active = await readActiveRoute(userId, "anthropic");
+function pinnedAnthropicByo(active: ActiveProviderRoute): PinnedAnthropicByo | null {
   if (active.route !== "api_key") return null;
   // Own Anthropic API keys always run on Flow's loop runner (for both primary chats and subagents)
   // and never silently fall back to Flow credits, even if the credential row disappeared mid-race.
@@ -212,6 +205,16 @@ async function readAccountAnthropicByo(
     authMode: "api_key",
     credentialId: active.credential?.id ?? ("" as ProviderCredentialId),
   };
+}
+
+async function readAccountAnthropicByo(
+  readActiveRoute:
+    | ((userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>)
+    | undefined,
+  userId: UserId,
+): Promise<PinnedAnthropicByo | null> {
+  if (!readActiveRoute) return null;
+  return pinnedAnthropicByo(await readActiveRoute(userId, "anthropic"));
 }
 
 /**
@@ -277,20 +280,20 @@ export async function previewSwapTurnRoute(input: {
     return { route: FLOW_CREDITS_ROUTE, cachePartition: FLOW_CACHE_PARTITION };
   }
   const active = await input.readActiveRoute(input.userId, "anthropic");
-  if (active.route !== "api_key") {
-    return { route: FLOW_CREDITS_ROUTE, cachePartition: FLOW_CACHE_PARTITION };
-  }
-  const credentialId = active.credential?.id ?? ("" as ProviderCredentialId);
-  const credentialVersion = active.credential?.version ?? 0;
+  const { route } = deriveTurnPayerForModel(
+    { route: FLOW_CREDITS_ROUTE, anthropicByo: pinnedAnthropicByo(active) },
+    input.modelId,
+    input.modelMaker,
+  );
   return {
-    route: {
-      kind: "byo_loop",
-      runner: LOOP_RUNNER,
-      billing: "writer",
-      authMode: "api_key",
-      credentialId,
-    },
-    cachePartition: byoCachePartition(credentialId, credentialVersion),
+    route,
+    cachePartition:
+      route.kind === "byo_loop"
+        ? byoCachePartition(
+            route.credentialId,
+            active.route === "api_key" ? (active.credential?.version ?? 0) : 0,
+          )
+        : FLOW_CACHE_PARTITION,
   };
 }
 
