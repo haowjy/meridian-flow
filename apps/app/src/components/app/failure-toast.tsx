@@ -11,6 +11,37 @@ const BRIEF_MS = 5000;
 // Each toast needs its own Sonner id; reusing one races its exit
 const shown = new Map<string, string | number>();
 
+export function notifyNotice({
+  key,
+  title,
+  action,
+  durationMs = BRIEF_MS,
+}: {
+  key: string;
+  title: ReactNode;
+  action?: { label: string; run: () => void | Promise<void> };
+  durationMs?: number;
+}) {
+  dismissFailure(key);
+  const owns = () => shown.get(key) === id;
+  const id = toast(title, {
+    duration: durationMs,
+    onDismiss: () => {
+      if (owns()) shown.delete(key);
+    },
+    action: action
+      ? {
+          label: action.label,
+          onClick: () => {
+            if (owns()) shown.delete(key);
+            void action.run();
+          },
+        }
+      : undefined,
+  });
+  shown.set(key, id);
+}
+
 export function notifyFailure({
   key,
   title,

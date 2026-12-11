@@ -12,7 +12,6 @@ import {
   type DependencyEntry,
   type LockedDependency,
   MANIFEST_PATH,
-  MARS_VERSION,
   type Need,
   type ResolvedDependency,
   readPackage,
@@ -20,6 +19,7 @@ import {
   selectItems,
   skillSlugOf,
 } from "../mars.js";
+import { IMPORT_TRANSLATOR } from "./import-files.js";
 import type { ImportRecord, ImportTaken } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { dependenciesOf, type LevelImport, reachableDependencies } from "./level-imports.js";
@@ -276,7 +276,7 @@ export async function resolveLevel({
         if (current && unchanged && !isFocus && !requested.has(name))
           return { name, files: (await baseline(current)) ?? prior.files };
         const chosen = isFocus ? record : current;
-        if (isFocus && chosen?.url && unchanged && chosen.taken.translator === MARS_VERSION) {
+        if (isFocus && chosen?.url && unchanged && chosen.taken.translator === IMPORT_TRANSLATOR) {
           const files = await baseline(chosen);
           if (files) return { name, files, row: lock, commit: row.commit };
         }

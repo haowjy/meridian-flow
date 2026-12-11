@@ -1,7 +1,12 @@
 import "fake-indexeddb/auto";
 
 import { randomUUID } from "node:crypto";
-import { type AccountId, LORO_SAVED_CRDT, loroRoomName } from "@meridian/contracts/protocol";
+import {
+  type AccountId,
+  encodeLoroControl,
+  LORO_CONTROL_CRDT,
+  loroRoomName,
+} from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import {
   batchEnd,
@@ -99,7 +104,16 @@ function setup() {
       roomId: loroRoomName(room),
       crdt: CrdtType.Loro,
       permission: "write",
-      version: encodeRoomVersion(new Map([[STRUCTURE_KEY, new Map()]])),
+      version: new Uint8Array(),
+    });
+    socket.receive({
+      type: MessageType.DocUpdate,
+      roomId: loroRoomName(room),
+      crdt: LORO_CONTROL_CRDT,
+      batchId: "0x0000000000000000",
+      updates: [
+        encodeLoroControl("version", encodeRoomVersion(new Map([[STRUCTURE_KEY, new Map()]]))),
+      ],
     });
     return socket;
   };
@@ -115,9 +129,9 @@ function setup() {
     socket.receive({
       type: MessageType.DocUpdate,
       roomId: loroRoomName(room),
-      crdt: LORO_SAVED_CRDT,
+      crdt: LORO_CONTROL_CRDT,
       batchId: "0x0000000000000001",
-      updates: [encodeRoomVersion(version)],
+      updates: [encodeLoroControl("saved", encodeRoomVersion(version))],
     });
   const close = async () => {
     await Promise.all(sessions.map((session) => session.destroy()));
