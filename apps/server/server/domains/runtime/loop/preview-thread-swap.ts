@@ -54,6 +54,7 @@ export type ThreadSwapPreviewDeps = {
     "threads" | "turns" | "blocks" | "promptBakes" | "modelResponses"
   >;
   resolveDispatchModel: (id: string | undefined) => ModelInfo | undefined;
+  defaultModel?: string;
   offeredModel: (id: string) => Pick<ModelInfo, "displayName"> | undefined;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
@@ -88,11 +89,12 @@ export async function previewThreadSwap(
   ]);
   const candidateAgent = setup.agent;
   const model = deps.resolveDispatchModel(setup.model);
+  const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
   const runner = await resolveTurnRunner({
     threadKind: thread.kind,
     turnRole: "assistant",
-    modelId: model?.id ?? setup.model,
+    modelId: selectedModelId,
     defaultRunnerForModel: deps.defaultRunnerForModel ?? (() => undefined),
     sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
     isPaidUser: () => deps.isPaidUser?.(thread.userId) ?? Promise.resolve(false),
@@ -101,7 +103,7 @@ export async function previewThreadSwap(
   const targetRoute = resolveEffectiveModelRoute({
     runner,
     model,
-    modelId: setup.model,
+    modelId: selectedModelId,
     resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
     userId: thread.userId,
   });

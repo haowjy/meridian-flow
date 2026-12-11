@@ -39,7 +39,7 @@ export function resolveEffectiveModelRoute(input: {
   turnId?: TurnId;
 }): EffectiveModelRoute | undefined {
   if (input.runner === "claude" && input.resolveClaudeModelEndpoint) {
-    const modelId = input.model?.id ?? input.modelId;
+    const modelId = input.modelId ?? input.model?.id;
     if (!modelId) return undefined;
     const endpoint = input.resolveClaudeModelEndpoint({
       modelId,

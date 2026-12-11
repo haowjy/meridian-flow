@@ -1468,14 +1468,13 @@ export async function createProductionApp(input: {
           repos: threadRepos,
           resolveCandidateSetup: agentCatalog.previewThreadAgent,
           resolveDispatchModel,
+          defaultModel,
           offeredModel: (id) => registeredModels.get(id),
           rateSource,
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
-          defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
-          sandboxHostConfigured: sandboxHost !== undefined,
+          ...runnerSelection,
           isPaidUser: (userId) => billingUsage.isPaidUser(userId),
-          ...(devForceRunner ? { devForceRunner } : {}),
           ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
           ...(sandboxHost
             ? {
