@@ -119,6 +119,9 @@
   .meridian-selection {
     background-color: var(--color-selection);
   }
+  [data-paints-selection]:not(.ProseMirror-focused) .meridian-selection {
+    background-color: transparent;
+  }
   /* React node views (an inline image) are inline-blocks, where padding would move them. */
   .meridian-selection:not(.react-renderer) {
     padding-block: var(--highlight-pad-block);
