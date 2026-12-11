@@ -11,7 +11,7 @@ A Live, fork or list room uses the same transport. See [session status](../../ed
 ```mermaid
 stateDiagram-v2
   [*] --> connecting: created (attempt 1)
-  connecting --> connected: JoinResponseOk, after sending what the server's version lacks
+  connecting --> connected: the "version" control frame after JoinResponseOk, after sending what the server's version lacks
   connecting --> disconnected: the socket closes
   connected --> disconnected: the socket closes, a rejoin, a suspect-offline hint, or 45 s without a frame
   disconnected --> connecting: the retry timer, or a retry-now hint
@@ -20,7 +20,7 @@ stateDiagram-v2
   connecting --> unauthorized: JoinError permission-denied
   connecting --> signed_out: close 4401
   connected --> signed_out: close 4401
-  signed_out --> connected: JoinResponseOk, once the writer has signed in again
+  signed_out --> connected: the "version" control frame after JoinResponseOk, once the writer has signed in again
   signed_out --> unauthorized: JoinError permission-denied
   signed_out --> terminal: JoinError bad-auth or account-changed
   signed_out --> reset: JoinError document-deleted or a schema code

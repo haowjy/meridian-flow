@@ -49,8 +49,10 @@ stateDiagram-v2
   and registration is not missed. Admission of an existing but denied owner is terminal;
   a missing placement or owner can still arrive. A changed list ID means a client must
   discard its old copy and join from scratch.
-- Saved versions arrive as separate [saved frames](../../domains/collab/.context/websocket-concurrency.md),
-  fragmentable like batches, never appended to the Join response.
+- Flow's control payloads (room versions and saved versions) travel under one unused CRDT tag
+  (`LORO_CONTROL_CRDT`) with a 1-byte kind prefix as separate
+  [update frames](../../domains/collab/.context/websocket-concurrency.md), fragmentable like
+  batches, leaving `JoinRequest.version` and `JoinResponseOk.version` empty.
 
 ## An agent's caret
 
