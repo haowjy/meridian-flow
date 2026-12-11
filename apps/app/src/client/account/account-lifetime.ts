@@ -62,10 +62,13 @@ export class AccountLifetime {
     this.registry = new DocumentSessionRegistry(
       accountId as AccountId,
       this.epochSignal,
-      {
-        onAccountChanged: this.accountChanged,
-        connectivityHints,
-      },
+      (runtime) => (options) =>
+        runtime.createLoroRoomTransport({
+          ...options,
+          account: accountId as AccountId,
+          onAccountChanged: this.accountChanged,
+          connectivityHints,
+        }),
       this.signedIn,
     );
     this.treeLists = new TreeListRegistry(

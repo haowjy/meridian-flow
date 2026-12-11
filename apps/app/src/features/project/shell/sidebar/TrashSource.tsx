@@ -68,9 +68,11 @@ export function TrashSource({
         // A local Restore must land before the server decides which entries to purge.
         const signal = AbortSignal.any([epoch, AbortSignal.timeout(10_000)]);
         const saved = await Promise.all([
-          project.session.whenSaved(signal),
-          ...(personal ? [personal.session.whenSaved(signal)] : []),
-          account.session.whenSaved(signal),
+          project.ready.then((session) => session?.whenSaved(signal) ?? false),
+          ...(personal
+            ? [personal.ready.then((session) => session?.whenSaved(signal) ?? false)]
+            : []),
+          account.ready.then((session) => session?.whenSaved(signal) ?? false),
         ]);
         if (saved.some((done) => !done)) throw new Error("The tree lists didn't sync");
         return await emptyTrash(

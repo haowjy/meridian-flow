@@ -44,8 +44,17 @@ export function installTreeListDebugHook(
   };
   const read = (kind: TreeListRef["kind"], id: string) => {
     const { session } = handleOf(kind, id);
+    if (!session)
+      return {
+        status: "waiting",
+        readOnly: undefined,
+        peer: "",
+        records: 0,
+        dropped: [],
+        rows: [],
+      };
     const { doc, status, readOnly } = session.getSnapshot();
-    const live = doc ? replayView(doc, LIVE) : session.replay(LIVE);
+    const live = replayView(doc, LIVE);
     const rows = [...projectedRows(live).values()].map((row) => ({
       id: row.id,
       name: row.name,
@@ -55,8 +64,8 @@ export function installTreeListDebugHook(
     return {
       status,
       readOnly,
-      peer: doc?.peerIdStr ?? "",
-      records: doc ? listRecords(doc).length : 0,
+      peer: doc.peerIdStr,
+      records: listRecords(doc).length,
       dropped: live.dropped.map(({ record, reason }) => ({
         type: record.type,
         node: record.node,
@@ -68,14 +77,15 @@ export function installTreeListDebugHook(
   };
   const api: Api = {
     async open(kind, id) {
-      await handleOf(kind, id).session.loaded;
+      const session = await handleOf(kind, id).ready;
+      if (session) await session.loaded;
       return read(kind, id);
     },
     read,
     append(kind, id, sourceId, name) {
-      const { doc } = handleOf(kind, id).session.getSnapshot();
-      if (!doc) throw new Error("Tree list is still loading.");
-      return new TreeWriter(doc).create(LIVE, userActor(accountId), {
+      const session = handleOf(kind, id).session;
+      if (!session) throw new Error("Tree list is still loading.");
+      return new TreeWriter(session.getSnapshot().doc).create(LIVE, userActor(accountId), {
         kind: "document",
         name,
         parent: ROOT,
@@ -83,10 +93,14 @@ export function installTreeListDebugHook(
       }).id;
     },
     appendForged(kind, id) {
-      const { doc } = handleOf(kind, id).session.getSnapshot();
-      if (!doc) throw new Error("Tree list is still loading.");
+      const session = handleOf(kind, id).session;
+      if (!session) throw new Error("Tree list is still loading.");
       const node = crypto.randomUUID();
-      new TreeWriter(doc).purge(userActor(accountId), { id: crypto.randomUUID(), node }, [node]);
+      new TreeWriter(session.getSnapshot().doc).purge(
+        userActor(accountId),
+        { id: crypto.randomUUID(), node },
+        [node],
+      );
     },
     close() {
       for (const handle of handles.values()) handle.release();

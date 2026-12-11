@@ -45,7 +45,7 @@ export class ProjectDocumentLiveOpener {
       registry: Pick<
         DocumentSessionRegistryPort,
         "admit" | "retain" | "get" | "release" | "restartUnavailableRoom" | "observeReplacement"
-      > & { ensureReady?: DocumentSessionRegistryPort["ensureReady"] };
+      >;
       standings: Pick<ProjectStandings, "standing" | "whenReadable"> & {
         watch?: ProjectStandings["watch"];
       };
@@ -109,11 +109,10 @@ export class ProjectDocumentLiveOpener {
       projectId: lease.projectId,
       documentId: lease.documentId,
       async bind(ownerId: string): Promise<LiveDocumentBinding> {
-        await registry.ensureReady?.();
         registry.retain(ownerId, [lease]);
         try {
-          let session = registry.get(lease);
-          if (await registry.restartUnavailableRoom(lease)) session = registry.get(lease);
+          let session = await registry.get(lease);
+          if (await registry.restartUnavailableRoom(lease)) session = await registry.get(lease);
           let released = false;
           const listeners = new Set<(session: DocumentSession) => void>();
           const stopObserving = registry.observeReplacement(

@@ -25,11 +25,10 @@ export type RoomAcknowledgement = Readonly<{ room: DocumentRoom; version: RoomVe
 
 export interface DocumentSessionRegistryPort {
   admit(projectId: ProjectId, documentId: DocumentId, draftId?: DraftId): DocumentSessionLease;
-  ensureReady(): Promise<void>;
   clearLocalCopy(documentId: DocumentId): Promise<void>;
   settleUnsentEdits(timeoutMs: number, options?: { storedCopies?: boolean }): Promise<boolean>;
   observeLocalCopies(observer: (documents: ReadonlySet<DocumentId>) => void): () => void;
-  get(lease: DocumentSessionLease): DocumentSession;
+  get(lease: DocumentSessionLease): Promise<DocumentSession>;
   unacknowledgedRooms(
     projectId: ProjectId,
     includes: RoomAcknowledgementScope["includesRoom"],

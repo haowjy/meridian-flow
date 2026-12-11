@@ -38,6 +38,7 @@
     "check:specs": "node tools/ci/check-specs.mjs",
     "spec:approve": "node tools/ci/spec-approve.mjs",
     "check:graph": "node tools/ci/check-graph.mjs",
+    "check:app-entry": "node tools/ci/check-app-entry.mjs",
     "check:domains": "node tools/ci/check-domain-imports.mjs",
     "check:pr-body": "node tools/ci/check-pr-body.mjs",
     "check:db": "node --import tsx tools/dev/check-db-gate.ts",
