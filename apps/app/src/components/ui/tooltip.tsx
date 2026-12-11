@@ -75,9 +75,8 @@ function TooltipContent({
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Content>) {
   const hoverable = useContext(HoverableContext);
-  const portalContainer = usePortalContainer();
   return (
-    <TooltipPrimitive.Portal container={portalContainer}>
+    <TooltipPrimitive.Portal container={usePortalContainer()}>
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}

@@ -23,14 +23,12 @@ function DropdownMenu({ ...props }: React.ComponentProps<typeof DropdownMenuPrim
 }
 
 function DropdownMenuPortal({
-  container,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
-  const portalContainer = usePortalContainer();
   return (
     <DropdownMenuPrimitive.Portal
+      container={usePortalContainer()}
       data-slot="dropdown-menu-portal"
-      container={container ?? portalContainer}
       {...props}
     />
   );
@@ -48,9 +46,8 @@ function DropdownMenuContent({
   onPointerUpCapture,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
-  const portalContainer = usePortalContainer();
   return (
-    <DropdownMenuPrimitive.Portal container={portalContainer}>
+    <DropdownMenuPrimitive.Portal container={usePortalContainer()}>
       <DropdownMenuPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}

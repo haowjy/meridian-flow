@@ -8,6 +8,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
+import { usePortalContainer } from "./portal-container";
 
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -18,7 +19,9 @@ function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+  return (
+    <DialogPrimitive.Portal container={usePortalContainer()} data-slot="dialog-portal" {...props} />
+  );
 }
 
 function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.Close>) {

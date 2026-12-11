@@ -48,9 +48,8 @@ export function ContextMenuContent({
   onPointerUpCapture,
   ...props
 }: ComponentProps<typeof Primitive.Content>) {
-  const portalContainer = usePortalContainer();
   return (
-    <Primitive.Portal container={portalContainer}>
+    <Primitive.Portal container={usePortalContainer()}>
       <Primitive.Content
         {...props}
         onPointerUpCapture={(event) => {
@@ -115,9 +114,8 @@ export function ContextMenuSubTrigger({
 }
 
 export function ContextMenuSubContent(props: ComponentProps<typeof Primitive.SubContent>) {
-  const portalContainer = usePortalContainer();
   return (
-    <Primitive.Portal container={portalContainer}>
+    <Primitive.Portal container={usePortalContainer()}>
       <Primitive.SubContent
         {...props}
         className={cn(

@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { ArrowUpRight, Loader2, StickyNote, X } from "lucide-react";
+import { AppWindow, ArrowUpRight, Loader2, Minimize2, StickyNote, X } from "lucide-react";
 import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
@@ -16,6 +16,7 @@ import { placeTab } from "@/client/project-shell/open-document-from-file";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import type { OpenDocument } from "@/client/stores";
 import { IconButton } from "@/components/ui/icon-button";
+import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
 import { DocumentHost } from "../context/DocumentHost";
@@ -35,6 +36,7 @@ import {
   saveStoredGeometry,
   useOptionalNotePopout,
 } from "./note-popout-context";
+import { useNoteWindow } from "./note-window";
 
 type ResizeEdge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
@@ -104,6 +106,7 @@ export function NotePopoutHost({
   const latestGeometryRef = useRef<NotePopoutGeometry | null>(null);
 
   const open = Boolean(popout && popout.notes.length > 0 && popout.activeId);
+  const [windowed, setWindowed] = useState(false);
 
   useLayoutEffect(() => {
     const node = containerRef.current;
@@ -183,7 +186,8 @@ export function NotePopoutHost({
     (documentId: string) => {
       if (!popout) return;
       const closingLast = popout.notes.length === 1 && popout.notes[0]?.documentId === documentId;
-      const hadFocus = Boolean(panelRef.current?.contains(document.activeElement));
+      const panel = panelRef.current;
+      const hadFocus = Boolean(panel?.contains(panel.ownerDocument.activeElement));
       popout.closeNote(documentId);
       if (closingLast && hadFocus) {
         const hostId = popout.hostDocumentId;
@@ -195,8 +199,10 @@ export function NotePopoutHost({
 
   const handleCloseAll = useCallback(() => {
     if (!popout) return;
-    const hadFocus = Boolean(panelRef.current?.contains(document.activeElement));
+    const panel = panelRef.current;
+    const hadFocus = Boolean(panel?.contains(panel.ownerDocument.activeElement));
     const hostId = popout.hostDocumentId;
+    setWindowed(false);
     popout.closeAll();
     if (hadFocus) {
       requestAnimationFrame(() => focusHostChapter(hostId));
@@ -215,11 +221,13 @@ export function NotePopoutHost({
 
   const handleKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLElement>) => {
-      if (event.key !== "Escape" || !popout) return;
+      if (event.key !== "Escape" || !popout || windowed) return;
       const target = event.target instanceof Element ? event.target : null;
       const inProse = Boolean(target?.closest(".ProseMirror"));
       const popupOpen = Boolean(
-        document.querySelector('[role="menu"], [role="listbox"], [role="dialog"]'),
+        event.currentTarget.ownerDocument.querySelector(
+          '[role="menu"], [role="listbox"], [role="dialog"]',
+        ),
       );
       if (popupOpen) return;
       if (event.defaultPrevented && !inProse) return;
@@ -227,7 +235,7 @@ export function NotePopoutHost({
       event.stopPropagation();
       focusHostChapter(popout.hostDocumentId);
     },
-    [popout],
+    [popout, windowed],
   );
 
   const beginMove = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
@@ -355,13 +363,134 @@ export function NotePopoutHost({
     [accountId],
   );
 
+  const activeTitle = activeId ? resolveNoteTitle(activeId) : t`Notes`;
+  const windowMount = useNoteWindow(
+    windowed && open && projectId ? `flow-notes-${projectId}` : null,
+    activeTitle,
+    () => setWindowed(false),
+  );
+
+  const tabs = popout ? (
+    <div
+      role="tablist"
+      aria-label={t`Open notes`}
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {popout.notes.map((note) => {
+        const isActive = note.documentId === activeId;
+        const title = resolveNoteTitle(note.documentId, note.title);
+        return (
+          <div
+            key={note.documentId}
+            data-note-popout-tab={note.documentId}
+            data-active={isActive ? "true" : undefined}
+            className={cn(
+              "group flex h-6 max-w-44 shrink-0 items-center rounded-md border transition-colors",
+              isActive
+                ? "border-border-subtle bg-card text-foreground shadow-raise"
+                : "border-transparent text-muted-foreground hover:bg-ink-fill hover:text-foreground",
+            )}
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => popout.selectNote(note.documentId)}
+              className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-l-md pl-2 pr-1 text-left focus-visible:outline-2 focus-visible:outline-focus"
+            >
+              <StickyNote className="size-3 shrink-0 opacity-75" aria-hidden />
+              <span className="truncate text-xs leading-none font-medium">{title}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={t`Close ${title}`}
+              onClick={() => handleCloseNote(note.documentId)}
+              className={cn(
+                "mr-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus",
+                !isActive && "opacity-70 group-hover:opacity-100",
+              )}
+            >
+              <X className="size-3" aria-hidden />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  ) : null;
+
+  const actions = (
+    <div className="flex shrink-0 items-center gap-0.5 pl-1">
+      {windowed ? (
+        <IconButton size="xs" label={t`Back into the app`} onClick={() => setWindowed(false)}>
+          <Minimize2 className="size-3.5" aria-hidden />
+        </IconButton>
+      ) : (
+        <IconButton size="xs" label={t`Open in window`} onClick={() => setWindowed(true)}>
+          <AppWindow className="size-3.5" aria-hidden />
+        </IconButton>
+      )}
+      <IconButton size="xs" label={t`Open in tab`} onClick={handleOpenInTab}>
+        <ArrowUpRight className="size-3.5" aria-hidden />
+      </IconButton>
+      <IconButton size="xs" label={t`Close notes`} onClick={handleCloseAll}>
+        <X className="size-3.5" aria-hidden />
+      </IconButton>
+    </div>
+  );
+
+  const body = (
+    <div className="relative flex min-h-0 flex-1 flex-col bg-card">
+      {activeDocument ? (
+        <DocumentHost
+          key={activeDocument.documentId}
+          projectId={projectId}
+          document={activeDocument}
+          place="side"
+          popout
+          visible
+          presentation="desktop"
+          editorWorkId={editorWorkId}
+        />
+      ) : activeFailed ? (
+        <div className="grid h-full place-items-center px-4 text-center text-xs text-muted-foreground">
+          {t`Couldn't open this note.`}
+        </div>
+      ) : (
+        <div className="grid h-full place-items-center text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" aria-hidden />
+        </div>
+      )}
+    </div>
+  );
+
+  const windowPortal =
+    windowed && open && windowMount
+      ? createPortal(
+          <PortalContainerProvider value={windowMount}>
+            <section
+              ref={panelRef}
+              data-note-window
+              aria-label={t`Notes`}
+              className="flex h-full flex-col bg-card text-foreground"
+            >
+              <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border-subtle bg-muted/35 px-1.5">
+                {tabs}
+                {actions}
+              </div>
+              {body}
+            </section>
+          </PortalContainerProvider>,
+          windowMount,
+        )
+      : null;
+
   // On the body so the writer can park it over either sidebar; a hidden kept-alive chapter hides its popout.
-  return createPortal(
+  const overlayPortal = createPortal(
     <div
       ref={containerRef}
       className={cn("pointer-events-none fixed inset-0 z-40", !visible && "hidden")}
     >
-      {open && popout && effectiveGeometry ? (
+      {open && !windowed && effectiveGeometry ? (
         <section
           ref={panelRef}
           data-note-popout
@@ -378,7 +507,6 @@ export function NotePopoutHost({
             dragging ? "shadow-modal" : "shadow-float",
           )}
         >
-          {/* Compact draggable header */}
           <div
             data-note-popout-header
             onPointerDown={beginMove}
@@ -387,87 +515,10 @@ export function NotePopoutHost({
             onPointerCancel={endDrag}
             className="flex h-9 shrink-0 cursor-grab items-center gap-1 border-b border-border-subtle bg-muted/35 px-1.5 select-none active:cursor-grabbing"
           >
-            <div
-              role="tablist"
-              aria-label={t`Open notes`}
-              className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              {popout.notes.map((note) => {
-                const isActive = note.documentId === activeId;
-                const title = resolveNoteTitle(note.documentId, note.title);
-                return (
-                  <div
-                    key={note.documentId}
-                    data-note-popout-tab={note.documentId}
-                    data-active={isActive ? "true" : undefined}
-                    className={cn(
-                      "group flex h-6 max-w-44 shrink-0 items-center rounded-md border transition-colors",
-                      isActive
-                        ? "border-border-subtle bg-card text-foreground shadow-raise"
-                        : "border-transparent text-muted-foreground hover:bg-ink-fill hover:text-foreground",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => popout.selectNote(note.documentId)}
-                      className="flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-l-md pl-2 pr-1 text-left focus-visible:outline-2 focus-visible:outline-focus"
-                    >
-                      <StickyNote className="size-3 shrink-0 opacity-75" aria-hidden />
-                      <span className="truncate text-xs leading-none font-medium">{title}</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t`Close ${title}`}
-                      onClick={() => handleCloseNote(note.documentId)}
-                      className={cn(
-                        "mr-0.5 flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground focus-visible:outline-2 focus-visible:outline-focus",
-                        !isActive && "opacity-70 group-hover:opacity-100",
-                      )}
-                    >
-                      <X className="size-3" aria-hidden />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex shrink-0 items-center gap-0.5 pl-1">
-              <IconButton size="xs" label={t`Open in tab`} onClick={handleOpenInTab}>
-                <ArrowUpRight className="size-3.5" aria-hidden />
-              </IconButton>
-              <IconButton size="xs" label={t`Close notes`} onClick={handleCloseAll}>
-                <X className="size-3.5" aria-hidden />
-              </IconButton>
-            </div>
+            {tabs}
+            {actions}
           </div>
-
-          {/* Note editor body */}
-          <div className="relative flex min-h-0 flex-1 flex-col bg-card">
-            {activeDocument ? (
-              <DocumentHost
-                key={activeDocument.documentId}
-                projectId={projectId}
-                document={activeDocument}
-                place="side"
-                popout
-                visible
-                presentation="desktop"
-                editorWorkId={editorWorkId}
-              />
-            ) : activeFailed ? (
-              <div className="grid h-full place-items-center px-4 text-center text-xs text-muted-foreground">
-                {t`Couldn't open this note.`}
-              </div>
-            ) : (
-              <div className="grid h-full place-items-center text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-              </div>
-            )}
-          </div>
-
-          {/* Edge and corner resize handles */}
+          {body}
           {RESIZE_HANDLES.map(({ edge, className }) => (
             <div
               key={edge}
@@ -483,5 +534,12 @@ export function NotePopoutHost({
       ) : null}
     </div>,
     document.body,
+  );
+
+  return (
+    <>
+      {windowPortal}
+      {overlayPortal}
+    </>
   );
 }
