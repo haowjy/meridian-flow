@@ -34,7 +34,7 @@ const FORBIDDEN_PACKAGES = [
 const FORBIDDEN_FILES = new Map([
   [path.join(APP_SRC, "core/editor/lowlight-common.ts"), "lowlight-common"],
   [path.join(APP_SRC, "core/editor/links/editor.ts"), "core/editor/links/editor"],
-  [path.join(APP_SRC, "core/collab/collab-runtime.ts"), "core/collab/collab-runtime"],
+  [path.join(APP_SRC, "core/transport/collab-runtime.ts"), "core/transport/collab-runtime"],
   [path.join(APP_SRC, "features/editor/EditorView.tsx"), "features/editor/EditorView"],
 ]);
 

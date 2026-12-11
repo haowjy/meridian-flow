@@ -1,9 +1,9 @@
 import { decodeLoroJoinExtra, loroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
 import { LIVE, replayView, type TreeProjection, type View } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
-import type { CollabRuntime } from "../collab/collab-runtime";
 import { treeListCopyPrefix } from "../local-copy/copy-names";
 import { type CopiedDocs, LocalRoomCopy } from "../local-copy/local-room-copy";
+import type { CollabRuntime } from "../transport/collab-runtime";
 import type { LoroRoomTransport, RoomConnectionState } from "../transport/loro-room-transport";
 import { type RoomSyncStatus, syncStatusOf } from "../transport/sync-status";
 

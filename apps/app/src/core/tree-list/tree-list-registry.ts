@@ -1,8 +1,8 @@
 import { loroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
 import { userActor } from "@meridian/project-tree";
-import type { CollabRuntime } from "../collab/collab-runtime";
-import { cachedCollabRuntime, loadCollabRuntime } from "../collab/load-collab-runtime";
 import { watchBounces } from "../project-tree/tree-bounces";
+import type { CollabRuntime } from "../transport/collab-runtime";
+import { cachedCollabRuntime, loadCollabRuntime } from "../transport/load-collab-runtime";
 import { TreeListSession } from "./tree-list-session";
 
 export type TreeListHandle = {
