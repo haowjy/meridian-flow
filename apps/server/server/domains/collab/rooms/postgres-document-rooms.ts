@@ -1121,22 +1121,26 @@ export function createPostgresDocumentRooms(input: {
       }
       return copy;
     }
-    const [docRow] = await tx
-      .select({
-        schemaVersion: documents.schemaVersion,
-        purgedAt: documents.contentPurgedAt,
-        projectId: documents.projectId,
-        userId: documents.userId,
-      })
-      .from(documents)
-      .where(eq(documents.id, room.documentId));
-    if (docRow && !docRow.purgedAt && needsInternalLinkUpgrade(docRow.schemaVersion)) {
-      const held = currentWriteKeys();
-      const canWrite =
-        held !== undefined && namesOfWriteKeys(keysForOwner(docRow)).every((key) => held.has(key));
-      if (canWrite) await upgradeDocumentInTx(tx, room.documentId);
+    if (room.kind === "live") {
+      // Upgrading Live upgrades its forks too, and a fork copy reads its rows only after this.
+      const [docRow] = await tx
+        .select({
+          schemaVersion: documents.schemaVersion,
+          purgedAt: documents.contentPurgedAt,
+          projectId: documents.projectId,
+          userId: documents.userId,
+        })
+        .from(documents)
+        .where(eq(documents.id, room.documentId));
+      if (docRow && !docRow.purgedAt && needsInternalLinkUpgrade(docRow.schemaVersion)) {
+        const held = currentWriteKeys();
+        const canWrite =
+          held !== undefined &&
+          namesOfWriteKeys(keysForOwner(docRow)).every((key) => held.has(key));
+        if (canWrite) await upgradeDocumentInTx(tx, room.documentId);
+      }
+      return build(tx, room, null, peer);
     }
-    if (room.kind === "live") return build(tx, room, null, peer);
     const live = await copyInTransaction(tx, liveRoomOf(room), freshServerPeerId());
     try {
       const docs = await build(tx, room, live, peer);
