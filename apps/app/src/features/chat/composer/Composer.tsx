@@ -376,9 +376,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }),
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
-  const uploadKind = uploadScope?.kind;
-  const uploadProjectId = uploadScope?.projectId;
-  const uploadChatId = uploadScope?.chatId;
   useEffect(() => {
     if (!draftSlots) return;
     const watch = uploads.watch(holder, draftSlots.hiddenDocumentIds);
@@ -389,24 +386,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     };
   }, [draftSlots, holder]);
   useEffect(() => {
-    if (!editor || !resolvedUploadPort || !uploadKind || !uploadProjectId || !uploadChatId) return;
-    const scope: ComposerUploadScope = {
-      kind: uploadKind,
-      projectId: uploadProjectId,
-      chatId: uploadChatId,
-    };
-    const unregister = registerFileDropHost(editor, {
+    if (!editor || !resolvedUploadPort) return;
+    return registerFileDropHost(editor, {
       hostDocumentId: holder,
       inlineImages: false,
       uriFor: (name) => `.meridian/uploads/${name}`,
       onCommit: () => onComposerMutateRef.current?.(),
       onRefuse: (message) => notifyFailure({ key: "composer-upload", title: message, brief: true }),
       onBegin: (documentId, file) => registerLocalUploadPreview(documentId, file),
-      reserve: async ({ documentId, file }) =>
-        resolvedUploadPort.reserve
+      reserve: async ({ documentId, file }) => {
+        const scope = scopeRef.current;
+        if (!scope) throw new Error(t`Couldn't upload.`);
+        return resolvedUploadPort.reserve
           ? resolvedUploadPort.reserve({ file, intakeId: documentId, scope })
-          : file.name,
+          : file.name;
+      },
       send: async ({ documentId, file, signal, onProgress }) => {
+        const scope = scopeRef.current;
+        if (!scope) throw new Error(t`Couldn't upload.`);
         const ready = await resolvedUploadPort.intake({
           file,
           intakeId: documentId,
@@ -420,8 +417,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         return ready;
       },
     });
-    return unregister;
-  }, [editor, holder, queryClient, resolvedUploadPort, uploadKind, uploadProjectId, uploadChatId]);
+  }, [editor, holder, queryClient, resolvedUploadPort]);
   useEffect(() => () => uploads.discardHeld(holder), [holder]);
   useEffect(() => {
     mountedRef.current = true;
