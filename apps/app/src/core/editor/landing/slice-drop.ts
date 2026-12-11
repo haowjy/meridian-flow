@@ -131,7 +131,7 @@ function slicePlan(
   const pos = inline
     ? (dropPoint(state.doc, inline.pos, inline.slice) ?? landing.pos)
     : landing.pos;
-  const built = sliceDropTransaction(state, pos, inline?.slice ?? slice, source);
+  const built = sliceDropTransaction(state, pos, inline?.slice ?? slice, source, pill !== null);
   if (!built) return { kind: "refuse" };
   const broken = tableRefusal(state, pos, built);
   if (broken) return { kind: "refuse", hint: broken };
@@ -165,6 +165,7 @@ function sliceDropTransaction(
   pos: number,
   slice: Slice,
   source: SliceSource,
+  pill: boolean,
 ): BuiltDrop | null {
   if (invisibleBoundaryRange(source.selection)) return null;
   const transaction = state.tr;
@@ -172,7 +173,6 @@ function sliceDropTransaction(
     slice.openStart === 0 && slice.openEnd === 0 && slice.content.childCount === 1
       ? slice.content.firstChild
       : null;
-  const pill = single?.type.name === "reference";
   deleteSource(transaction, source);
   if (pill && source.moved && source.selection) {
     closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
