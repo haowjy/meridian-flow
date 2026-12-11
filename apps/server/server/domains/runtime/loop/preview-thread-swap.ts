@@ -175,13 +175,15 @@ export async function previewThreadSwap(
       startDecision.sessionId !== undefined &&
       Boolean(await deps.hasRunnerSession?.(startDecision.sessionId))
     );
-  const runnerChanged = startDecision.mode === "project" || sessionUnavailable;
+  const runnerChanged =
+    startDecision.mode === "project" && startDecision.reason === "runner_changed";
+  const runnerProjected = startDecision.mode === "project" || sessionUnavailable;
   const effortInvalidates = model?.effortInvalidatesCache !== false;
   const cold =
     !previousWarm ||
     agentChanged ||
     modelChanged ||
-    runnerChanged ||
+    runnerProjected ||
     (effortChanged && effortInvalidates);
   const candidateDiffers =
     agentChanged ||

@@ -880,7 +880,8 @@ describe("in-place Agent swaps", () => {
       externalSessionRef: { harness: "claude", sessionId: "s1", throughTurnId: advanced },
     });
     expect(await preview({}, now, fork.id, { claude: true })).toMatchObject({
-      contextDegradation: "history_converted",
+      cacheState: "cold",
+      contextDegradation: "none",
     });
     await db.delete(turns).where(eq(turns.id, advanced));
     expect(await preview()).toMatchObject({
@@ -890,7 +891,8 @@ describe("in-place Agent swaps", () => {
     });
     await ranOn("claude", crypto.randomUUID());
     expect(await preview({}, now, thread.id, { claude: true })).toMatchObject({
-      contextDegradation: "history_converted",
+      cacheState: "cold",
+      contextDegradation: "none",
     });
     await ranOn("loop");
     expect(await preview({}, now + 3_600_000)).toMatchObject({
