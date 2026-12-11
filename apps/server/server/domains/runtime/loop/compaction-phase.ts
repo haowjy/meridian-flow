@@ -23,6 +23,7 @@ import type { OrchestratorDeps } from "./orchestrator.js";
 import type { PersistenceDeps } from "./persistence.js";
 import { prepareRequestContext } from "./request-preparation.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import { resolveTurnRunnerForDeps } from "./runner-selection.js";
 import { applyPersistedBake } from "./turn-context-assembly.js";
 
 export async function executeCompaction({
@@ -153,7 +154,15 @@ export async function executeCompaction({
     ) => {
       if (prepared?.kind === "failed" && decision.trigger === "auto")
         throw new CompactionFailureError(prepared.failure);
-      if (prepared?.kind === "usable") return prepareCompactionContext(drain, prepared, selection);
+      if (prepared?.kind === "usable") {
+        const next = await prepareCompactionContext(drain, prepared, selection);
+        const runnerKind = await resolveTurnRunnerForDeps(deps, {
+          thread,
+          turnRole: "assistant",
+          modelId: next.context.resolvedModel?.id,
+        });
+        return { ...next, runnerKind };
+      }
       const completed = { ...currentTurn, status: "error" as const };
       const next = await prepareRequestContext({
         deps,
@@ -172,6 +181,12 @@ export async function executeCompaction({
         pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
         signal: input.signal,
       });
+      const turnRole = next.compaction.kind === "compact" ? "compaction" : "assistant";
+      const runnerKind = await resolveTurnRunnerForDeps(deps, {
+        thread,
+        turnRole,
+        modelId: next.assembled.resolvedModel?.id,
+      });
       return {
         events: next.events,
         turns: next.turns,
@@ -179,6 +194,7 @@ export async function executeCompaction({
         requiresSplit: true,
         context: next.assembled,
         compaction: next.compaction,
+        runnerKind,
       };
     },
   };

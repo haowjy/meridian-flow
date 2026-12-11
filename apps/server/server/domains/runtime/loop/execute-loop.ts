@@ -60,7 +60,7 @@ import {
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
-import { resolveTurnRunner } from "./runner-selection.js";
+import { resolveTurnRunnerForDeps } from "./runner-selection.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
 import { LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
@@ -259,7 +259,12 @@ export async function executeLoop({
         }),
       prepareNextContext: async (drain, _current, selection) => {
         if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
-          return { events: [], turns: [], blocks: [], requiresSplit: false };
+          const runnerKind = await resolveTurnRunnerForDeps(deps, {
+            thread,
+            turnRole: "assistant",
+            modelId: preparedContext.resolvedModel?.id,
+          });
+          return { events: [], turns: [], blocks: [], requiresSplit: false, runnerKind };
         }
         const latestUserTurn =
           [...drain.turns].reverse().find((turn) => turn.role === "user") ??
@@ -286,14 +291,10 @@ export async function executeLoop({
           outstanding: selection.outstanding,
         });
         const turnRole = prepared.compaction.kind === "compact" ? "compaction" : "assistant";
-        const runnerKind = await resolveTurnRunner({
-          threadKind: thread.kind,
+        const runnerKind = await resolveTurnRunnerForDeps(deps, {
+          thread,
           turnRole,
           modelId: prepared.assembled.resolvedModel?.id,
-          defaultRunnerForModel: deps.runnerSelection?.defaultRunnerForModel ?? (() => undefined),
-          sandboxHostConfigured: deps.runnerSelection?.sandboxHostConfigured ?? false,
-          isPaidUser: () => deps.billingUsage.isPaidUser(thread.userId),
-          devForceRunner: deps.runnerSelection?.devForceRunner,
         });
         return {
           events: prepared.events,

@@ -29,7 +29,11 @@ import {
   lastPrefixResponse,
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
-import { type ResolveClaudeModelEndpoint, resolveTurnRunner } from "./runner-selection.js";
+import {
+  type ResolveClaudeModelEndpoint,
+  resolveTurnRunner,
+  sinceLastCompaction,
+} from "./runner-selection.js";
 import {
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
@@ -230,15 +234,6 @@ export async function previewThreadSwap(
     previousWarmSetup,
     contextDegradation,
   };
-}
-
-function sinceLastCompaction(turns: readonly Turn[]) {
-  const boundary = turns.findLastIndex(
-    (turn) => turn.role === "compaction" && turn.status === "complete" && !turn.forgottenBy,
-  );
-  return turns
-    .slice(boundary + 1)
-    .map((turn) => ({ ...turn, forgottenByTurnId: turn.forgottenBy }));
 }
 
 function dropsReasoning(input: {

@@ -30,7 +30,7 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import { resolveTurnRunner } from "./runner-selection.js";
+import { resolveTurnRunnerForDeps } from "./runner-selection.js";
 import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
@@ -278,14 +278,10 @@ async function runDrainTurn(
       const resolvedModelId = preflight?.assembled.resolvedModel?.id;
       const turnRole = isCompactionTurn ? "compaction" : "assistant";
       const resolveRunner = () =>
-        resolveTurnRunner({
-          threadKind: setupThread.kind,
+        resolveTurnRunnerForDeps(deps, {
+          thread: setupThread,
           turnRole,
           modelId: resolvedModelId,
-          defaultRunnerForModel: deps.runnerSelection?.defaultRunnerForModel ?? (() => undefined),
-          sandboxHostConfigured: deps.runnerSelection?.sandboxHostConfigured ?? false,
-          isPaidUser: () => deps.billingUsage.isPaidUser(setupThread.userId),
-          devForceRunner: deps.runnerSelection?.devForceRunner,
         });
       const runnerKind = await resolveRunner();
       const reservedTurn = reservationTurn(
