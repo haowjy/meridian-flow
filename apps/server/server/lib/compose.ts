@@ -91,13 +91,11 @@ import {
   type PgFileAccessChanges,
 } from "../domains/file-policy/index.js";
 import {
-  createOrganizeWakeHub,
   createProductionImportOrganizer,
   createProductionImportService,
   type ImportOrganizer,
   type ImportService,
   listOpenImports,
-  type OrganizeWakeHub,
 } from "../domains/import/index.js";
 import {
   createDrizzleCallStore,
@@ -319,9 +317,7 @@ export type AppServices = {
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
-  organizeWake: OrganizeWakeHub;
-  workNoticesWake: { bind(wake: () => void): void };
-  documentDerivationsWake: { bind(wake: () => void): void };
+  laneWake: LaneWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
   promptHintsFor: typeof registryPromptHintsFor;
@@ -412,14 +408,21 @@ function stripeReady(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 }
 
-function createLaneWakeHub(): { bind(wake: () => void): void; wake(): void } {
-  let listener: (() => void) | undefined;
+export type RecoveryLaneName = "import-organize" | "work-notices" | "document-derivations";
+
+export type LaneWakeHub = {
+  bind(wake: (lane: RecoveryLaneName) => void): void;
+  wake(lane: RecoveryLaneName): void;
+};
+
+function createLaneWakeHub(): LaneWakeHub {
+  let listener: ((lane: RecoveryLaneName) => void) | undefined;
   return {
     bind(wake) {
       listener = wake;
     },
-    wake() {
-      listener?.();
+    wake(lane) {
+      listener?.(lane);
     },
   };
 }
@@ -555,9 +558,8 @@ export async function createProductionApp(input: {
   const db = input.db;
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
-  const workNoticesWake = createLaneWakeHub();
-  const documentDerivationsWake = createLaneWakeHub();
-  const onWorkNoticeEnqueued = () => runAfterDrizzleCommit(() => workNoticesWake.wake());
+  const laneWake = createLaneWakeHub();
+  const onWorkNoticeEnqueued = () => runAfterDrizzleCommit(() => laneWake.wake("work-notices"));
   const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(
     db,
     onWorkNoticeEnqueued,
@@ -575,7 +577,6 @@ export async function createProductionApp(input: {
   });
   const statusReader = createDrizzleHandoffStatusReader(db, rawRunClaim);
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
-  const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
   const treeLists = createDrizzleTreeListStore({
     db,
@@ -736,7 +737,7 @@ export async function createProductionApp(input: {
     threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
-    onMoreDerivations: () => documentDerivationsWake.wake(),
+    onMoreDerivations: () => laneWake.wake("document-derivations"),
     documentReadHints,
     onDraftRemoved: (draftId) => {
       void sandboxHost?.reclaimDestination(`draft:${draftId}`);
@@ -1226,24 +1227,8 @@ export async function createProductionApp(input: {
       },
       threadId,
     );
-  const threadParentMeta = new Map<
-    ThreadId,
-    { id: string; kind: string; parentThreadId: string | null }
-  >();
   const refreshSubagentActivity = createSubagentActivityRefresher({
-    findThread: async (id) => {
-      const cached = threadParentMeta.get(id);
-      if (cached) return cached;
-      const thread = await threadRepos.threads.findById(id);
-      if (!thread) return null;
-      const meta = { id: thread.id, kind: thread.kind, parentThreadId: thread.parentThreadId };
-      if (threadParentMeta.size >= 2_000) {
-        const oldest = threadParentMeta.keys().next().value;
-        if (oldest !== undefined) threadParentMeta.delete(oldest);
-      }
-      threadParentMeta.set(id, meta);
-      return meta;
-    },
+    findThread: (id) => threadRepos.threads.findById(id),
     eventWriter: threadEventHub,
     readActivity,
     eventSink,
@@ -1529,16 +1514,14 @@ export async function createProductionApp(input: {
     contextPorts,
     openImports: (userId) => listOpenImports(db, userId),
     importOrganizer,
-    organizeWake,
-    workNoticesWake,
-    documentDerivationsWake,
+    laneWake,
     imports: (projectId, _userId) =>
       createProductionImportService(
         {
           db,
           objects: objectStore,
           eventSink,
-          wake: organizeWake,
+          wake: { wake: () => laneWake.wake("import-organize") },
         },
         projectId,
       ),

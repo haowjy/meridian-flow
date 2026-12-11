@@ -11,12 +11,7 @@ import {
   type ScriptRunner,
 } from "@meridian-flow/runtime/script";
 import { answeredStatus, callLine, capLines, cut, textOf } from "./call-list.js";
-import {
-  CALLS_RAN,
-  type ConnectionCall,
-  type ConnectionTools,
-  createConnectionCallCache,
-} from "./connection-tools.js";
+import { CALLS_RAN, type ConnectionCall, type ConnectionTools } from "./connection-tools.js";
 import { createLimiter, type Limiter } from "./limiter.js";
 import { FUNCTIONS, prepareScript } from "./script-code.js";
 
@@ -101,7 +96,6 @@ export function createScriptRuns(deps: {
     const calls = new Map<number, McpScriptCall>();
     const pending = new Set<Promise<unknown>>();
     const schemas = new Map<string, string>();
-    const cache = createConnectionCallCache();
     let sequence = 0;
     let replyBytes = 0;
 
@@ -134,7 +128,6 @@ export function createScriptRuns(deps: {
           signal,
           origin: { ...request.origin, sequence: mine },
           opened: () => request.emit({ sequence: mine, id, arguments: sent }),
-          cache,
         });
         return conclude(call, mine, id, sent);
       }, signal);
