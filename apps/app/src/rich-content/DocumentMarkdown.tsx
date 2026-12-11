@@ -123,6 +123,9 @@ function children(
             data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
             data-uri={reference.uri}
             data-authored-label="true"
+            data-unavailable={
+              reference.kind === "document" && reference.unavailable ? "true" : undefined
+            }
           >
             {label}
           </TranscriptReference>

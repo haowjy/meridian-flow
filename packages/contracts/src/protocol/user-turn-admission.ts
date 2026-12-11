@@ -36,9 +36,54 @@ export type UserMessageBlock =
   | { type: "image"; documentId: DocumentId; uri: string };
 
 export type AdmittedMessageBlock =
-  | Exclude<UserMessageBlock, { type: "image" }>
+  | Exclude<
+      UserMessageBlock,
+      { type: "image" } | Extract<ReferenceOccurrence, { kind: "document" }>
+    >
+  | (Extract<ReferenceOccurrence, { kind: "document" }> & { unavailable?: true })
   | (Extract<UserMessageBlock, { type: "image" }> &
       Pick<StoredMediaPart, "mediaType" | "sizeBytes" | "name" | "chatCopy">);
+
+function isSingleLinkDestination(dest: string): boolean {
+  if (!dest) return false;
+  if (dest.startsWith("<") && dest.endsWith(">")) {
+    for (let i = 1; i < dest.length - 1; i++) {
+      if (dest[i] === "\\") {
+        i += 1;
+        continue;
+      }
+      if (dest[i] === "<" || dest[i] === ">" || dest[i] === "\r" || dest[i] === "\n") return false;
+    }
+    return true;
+  }
+  let depth = 0;
+  for (const ch of dest) {
+    if (/\s/.test(ch)) return false;
+    if (ch === "(") depth += 1;
+    else if (ch === ")") {
+      depth -= 1;
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0;
+}
+
+export function referenceLabelText(text: string): string {
+  if (!text.startsWith("[") || !text.endsWith(")")) return text;
+  for (let i = 1; i < text.length - 1; i++) {
+    if (text[i] === "\\") {
+      i += 1;
+      continue;
+    }
+    if (text[i] === "]") {
+      if (text[i + 1] !== "(") return text;
+      const label = text.slice(1, i);
+      const dest = text.slice(i + 2, -1);
+      return label.length > 0 && isSingleLinkDestination(dest) ? label : text;
+    }
+  }
+  return text;
+}
 
 export function userMessageTurnBlock(block: AdmittedMessageBlock): {
   blockType: "text" | "media";
@@ -86,6 +131,8 @@ export function userMessageBlocksFromTurn(
     const reference = referenceOccurrenceContent(block);
     if (reference) {
       if (reference.kind === "folder") return [reference];
+      if (reference.unavailable)
+        return [{ type: "text", text: referenceLabelText(reference.text) }];
       const { read: _read, ...document } = reference;
       return [document];
     }
@@ -169,6 +216,7 @@ export type UserTurnAdmissionResult = Exclude<AdmissionLookup, { kind: "not-seen
 
 export type ReadReferenceOccurrence =
   | (Extract<ReferenceOccurrence, { kind: "document" }> & {
+      unavailable?: true;
       read?: {
         result: JsonValue;
         revision: string | null;
@@ -192,7 +240,7 @@ export function referenceOccurrenceContent(block: {
   }
   const content = block.content as Record<string, unknown>;
   const keys = Object.keys(content)
-    .filter((key) => key !== "read")
+    .filter((key) => key !== "read" && key !== "unavailable")
     .sort();
   const identityKey = content.kind === "folder" ? "folderId" : "documentId";
   if (
@@ -209,6 +257,11 @@ export function referenceOccurrenceContent(block: {
     typeof content.uri !== "string"
   ) {
     return null;
+  }
+  if ("unavailable" in content) {
+    if (content.kind !== "document" || content.unavailable !== true || "read" in content) {
+      return null;
+    }
   }
   if ("read" in content) {
     if (content.kind !== "document") return null;
