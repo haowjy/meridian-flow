@@ -1,4 +1,5 @@
 import type {
+  DocumentObservation,
   FrontierLookup,
   FrontierRooms,
   ReplyMutations,
@@ -11,10 +12,16 @@ export interface DocumentEvidence {
   frontiersIn(rooms: FrontierRooms, blockIds: readonly string[]): Promise<RecordedFrontier[]>;
 }
 
-export type RecordedFrontier = { blockId: string; recordedSeq: number; snapshot: Uint8Array };
+export type RecordedFrontier = {
+  blockId: string;
+  recordedSeq: number;
+  snapshot: Uint8Array;
+  roomKey: string;
+};
 
 export interface FrontierLookups {
   recording: FrontierLookup;
+  recordingMany(documentIds: readonly string[]): Promise<ReadonlyMap<string, DocumentObservation>>;
   planning: FrontierLookup;
   planningShown(documentId: string): Promise<readonly ShownBlock[]>;
   reply: ReplyMutations;

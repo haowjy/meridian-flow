@@ -8,6 +8,7 @@ import type { LinkView } from "@meridian/contracts";
 import {
   classifyFiletype,
   type DocumentRoom,
+  loroRoomName,
   type TrackedSchemaType,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
@@ -81,6 +82,10 @@ export type MarkdownDocumentEngine = {
    * `read` settles, so nothing may keep it.
    */
   readRoom<T>(room: DocumentRoom, read: (doc: LoroDocument) => Promise<T>): Promise<T>;
+  readRooms<T>(
+    items: readonly { room: DocumentRoom; filetype?: string | null }[],
+    read: (docs: ReadonlyMap<string, LoroDocument>) => Promise<T>,
+  ): Promise<T>;
   editMarkdownRoom<T>(input: RoomEditInput, edit: (doc: LoroDocument) => Promise<T>): Promise<T>;
   serializeVersionedDocument(
     documentId: DocumentId,
@@ -217,6 +222,49 @@ export function createMarkdownDocumentEngine<Tx>(
     }
   }
 
+  async function readRooms<T>(
+    items: readonly { room: DocumentRoom; filetype?: string | null }[],
+    read: (docs: ReadonlyMap<string, LoroDocument>) => Promise<T>,
+  ): Promise<T> {
+    if (items.length === 0) return read(new Map());
+    const formats = await Promise.all(
+      items.map(async (item) => {
+        if (item.filetype !== undefined) {
+          const classification = classifyFiletype(item.filetype);
+          if (classification.kind === "tracked")
+            return {
+              room: item.room,
+              code: classification.schemaType === "code" ? item.filetype : null,
+            };
+          if (classification.kind === "unknown") return { room: item.room, code: null };
+          throwSyncError({
+            code: "corrupt_state",
+            documentId: item.room.documentId,
+            message: `Tracked document has registered ${classification.kind} filetype: ${item.filetype}`,
+          });
+        }
+        const format = await documentFormat(item.room.documentId);
+        if (!format.ok) throwSyncError(format.error);
+        return {
+          room: item.room,
+          code: format.value.schemaType === "code" ? format.value.filetype : null,
+        };
+      }),
+    );
+    const loaded = await deps.rooms.readMany(formats.map(({ room }) => room));
+    try {
+      const wrapped = new Map<string, LoroDocument>();
+      for (const { room, code } of formats) {
+        const name = loroRoomName(room);
+        const roomDocs = loaded.get(name);
+        if (roomDocs) wrapped.set(name, new LoroDocument(roomDocs, deps.schema, {}, code));
+      }
+      return await read(wrapped);
+    } finally {
+      for (const roomDocs of loaded.values()) roomDocs.free();
+    }
+  }
+
   async function versionedRead(documentId: DocumentId, doc: LoroDocument, view: LinkView) {
     const blocks = blocksOf(doc);
     const links = await spelling(documentId, blocks, view);
@@ -349,6 +397,7 @@ export function createMarkdownDocumentEngine<Tx>(
 
   return {
     readRoom,
+    readRooms,
 
     async editMarkdownRoom(input, edit) {
       const format = await documentFormat(input.documentId);

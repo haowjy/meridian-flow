@@ -3,7 +3,7 @@ import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
@@ -107,11 +107,23 @@ export function CreationComposer({
       )
     : null;
   const work = selected && (selected.isNoWork || !isWorkArchived(selected)) ? selected : null;
+  const [uploadedDraftChatId, setUploadedDraftChatId] = useState<string | null>(null);
+  const draftUploadPort = useMemo(
+    () => ({
+      ...chatUploadPort,
+      intake: async (...args: Parameters<typeof chatUploadPort.intake>) => {
+        const result = await chatUploadPort.intake(...args);
+        setUploadedDraftChatId(creation.draft.chatId);
+        return result;
+      },
+    }),
+    [creation.draft.chatId],
+  );
   const references = useReferenceBrowserCatalog({
     projectId,
     workId: work?.id,
     label: t`Reference a file`,
-    chatThreadId: creation.draft.chatId,
+    chatThreadId: uploadedDraftChatId === creation.draft.chatId ? creation.draft.chatId : null,
   });
   const openDocument = useOpenPlacedDocument(projectId);
   const folders = useMemo<FolderMenuHost>(
@@ -189,7 +201,7 @@ export function CreationComposer({
         onOpenReference={(reference) => {
           void openDocument(reference.documentId);
         }}
-        uploadPort={chatUploadPort}
+        uploadPort={draftUploadPort}
         uploadScope={{ kind: "chat", projectId, chatId: creation.draft.chatId }}
         submitDisabled={!choicesReady}
         submitDisabledReason={

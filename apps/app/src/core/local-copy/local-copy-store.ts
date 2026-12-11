@@ -1,10 +1,9 @@
-import {
-  type DocKey,
-  decodeRoomVersion,
-  encodeRoomVersion,
-  mergeVersion,
-  type RoomVersion,
-} from "@meridian/document-model";
+import type { DocKey, RoomVersion } from "@meridian/document-model";
+
+type VersionCodec = Pick<
+  typeof import("@meridian/document-model"),
+  "decodeRoomVersion" | "encodeRoomVersion" | "mergeVersion"
+>;
 
 const VERSION = 1;
 const SNAPSHOTS = "snapshots";
@@ -84,11 +83,15 @@ async function isOtherOwner(meta: IDBObjectStore, owner: CopyOwner): Promise<boo
 }
 
 /** Merged into the stored mark, never over it: each tab writes its own view of the server. */
-async function mergeMark(meta: IDBObjectStore, version: RoomVersion): Promise<void> {
+async function mergeMark(
+  meta: IDBObjectStore,
+  version: RoomVersion,
+  codec: VersionCodec,
+): Promise<void> {
   const stored = await request(meta.get(SAVED_META));
-  const merged = stored instanceof Uint8Array ? decodeRoomVersion(stored) : new Map();
-  mergeVersion(merged, version);
-  meta.put(encodeRoomVersion(merged), SAVED_META);
+  const merged = stored instanceof Uint8Array ? codec.decodeRoomVersion(stored) : new Map();
+  codec.mergeVersion(merged, version);
+  meta.put(codec.encodeRoomVersion(merged), SAVED_META);
 }
 
 export class LocalCopyStore {
@@ -193,8 +196,9 @@ export class LocalCopyStore {
 
   markSaved(version: RoomVersion): Promise<void> {
     return this.queue(async () => {
+      const codec = await import("@meridian/document-model");
       const transaction = this.db.transaction(META, "readwrite");
-      await mergeMark(transaction.objectStore(META), version);
+      await mergeMark(transaction.objectStore(META), version, codec);
       await done(transaction);
     });
   }

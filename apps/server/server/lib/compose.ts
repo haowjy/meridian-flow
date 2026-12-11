@@ -91,13 +91,11 @@ import {
   type PgFileAccessChanges,
 } from "../domains/file-policy/index.js";
 import {
-  createOrganizeWakeHub,
   createProductionImportOrganizer,
   createProductionImportService,
   type ImportOrganizer,
   type ImportService,
   listOpenImports,
-  type OrganizeWakeHub,
 } from "../domains/import/index.js";
 import {
   createDrizzleCallStore,
@@ -172,7 +170,6 @@ import {
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
   createDrizzleThreadLock,
-  createDrizzleWorkContextRefreshPublisher,
   createInspectionToolRegistrations,
   createLineageCancellation,
   createMcpToolRegistrations,
@@ -212,7 +209,6 @@ import {
   type TurnRunner,
   threadHasLiveWork,
   type UserTurnAdmission,
-  type WorkContextNotices,
   type WorkContextReader,
 } from "../domains/runtime/index.js";
 import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
@@ -230,6 +226,7 @@ import {
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
 import { createDrizzleEventJournalWriter } from "../domains/threads/adapters/drizzle/event-writer.js";
 import {
+  createDrizzleChatHintPublisher,
   createDrizzleChatStateReader,
   createDrizzleRepositories,
 } from "../domains/threads/adapters/drizzle/index.js";
@@ -319,7 +316,7 @@ export type AppServices = {
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
-  organizeWake: OrganizeWakeHub;
+  laneWake: LaneWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
   promptHintsFor: typeof registryPromptHintsFor;
@@ -350,7 +347,6 @@ export type AppServices = {
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContext: WorkContextReader;
-  workContextNotices: WorkContextNotices;
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
@@ -408,6 +404,25 @@ export type AppServices = {
 
 function stripeReady(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
+}
+
+export type RecoveryLaneName = "import-organize" | "work-notices" | "document-derivations";
+
+export type LaneWakeHub = {
+  bind(wake: (lane: RecoveryLaneName) => void): void;
+  wake(lane: RecoveryLaneName): void;
+};
+
+function createLaneWakeHub(): LaneWakeHub {
+  let listener: ((lane: RecoveryLaneName) => void) | undefined;
+  return {
+    bind(wake) {
+      listener = wake;
+    },
+    wake(lane) {
+      listener?.(lane);
+    },
+  };
 }
 
 const WAKE_SWEEP_LIMIT = 100;
@@ -541,7 +556,7 @@ export async function createProductionApp(input: {
   const db = input.db;
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
-  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
+  const laneWake = createLaneWakeHub();
   const projectWakeHub = createProjectWakeHub(db);
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
@@ -555,7 +570,6 @@ export async function createProductionApp(input: {
   });
   const statusReader = createDrizzleHandoffStatusReader(db, rawRunClaim);
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
-  const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
   const treeLists = createDrizzleTreeListStore({
     db,
@@ -566,6 +580,9 @@ export async function createProductionApp(input: {
     },
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
+    onDocumentLocationsChanged: (documentIds) => {
+      for (const id of documentIds) documentSync.documentDerivations.schedule(id);
+    },
     fileAccessChanges,
   });
   const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
@@ -584,12 +601,25 @@ export async function createProductionApp(input: {
       return coldMs === null ? null : new Date(coldMs).toISOString();
     },
   );
+  const chatHints = createDrizzleChatHintPublisher({
+    db,
+    chatStates: chatStateReader,
+    wake: projectWakeHub,
+    onError: (threadId, error) =>
+      emitEvent(eventSink, {
+        level: "warn",
+        source: "threads.chat_hints",
+        name: "project_chats_hint.failed",
+        correlation: { threadId },
+        payload: unknownToEventPayload(error),
+      }),
+  });
   const threadRepos = createDrizzleRepositories(
     db,
     workProjectionMutation,
     lineageScratch,
-    threadWorkContextChanged,
     chatStateReader,
+    chatHints,
   );
   const journalReader = createDrizzleEventJournalReader(db);
   const journalWriter = createDrizzleEventJournalWriter(db);
@@ -710,9 +740,9 @@ export async function createProductionApp(input: {
     eventSink,
     notices,
     workProjectionMutation,
-    threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
+    onMoreDerivations: () => laneWake.wake("document-derivations"),
     documentReadHints,
     onDraftRemoved: (draftId) => {
       void sandboxHost?.reclaimDestination(`draft:${draftId}`);
@@ -854,6 +884,7 @@ export async function createProductionApp(input: {
     projectionMutation: workProjectionMutation,
     fileAccessChanges,
     lineageScratch,
+    hints: projectHints,
     arrivals: linkAheadRegistry,
   });
   const creditLedger = createDrizzleCreditLedger(db);
@@ -952,31 +983,9 @@ export async function createProductionApp(input: {
     journalWriter,
     eventSink,
     scheduleAfterCommit: runAfterDrizzleCommit,
-    onLifecycleCommitted: (threadId) =>
-      backgroundTasks.track(
-        threadRepos.threads
-          .findById(threadId)
-          .then((thread) => {
-            if (thread)
-              return projectWakeHub.publish(
-                {
-                  type: "project-chats-hint",
-                  projectId: thread.projectId,
-                },
-                thread.visibility === "space" ? undefined : thread.userId,
-              );
-          })
-          .catch((error) =>
-            emitEvent(eventSink, {
-              level: "warn",
-              source: "threads.event_hub",
-              name: "project_chats_hint.failed",
-              correlation: { threadId },
-              payload: unknownToEventPayload(error),
-            }),
-          ),
-        "project chats hint",
-      ),
+    onLifecycleCommitted: (threadId) => {
+      chatHints.publishChatRow(threadId);
+    },
   });
   const importOrganizer = createProductionImportOrganizer({
     db,
@@ -994,7 +1003,7 @@ export async function createProductionApp(input: {
     threads: threadRepos.threads,
     works: workRepo,
     topPrimaryChats: contextPorts.topPrimaryChats,
-    readChainPermission: readPermission,
+    listSpaceMounts: spaceMounts.list,
   });
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
@@ -1047,8 +1056,6 @@ export async function createProductionApp(input: {
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
       works: workRepo,
-      threadWorks: threadRepos.threadWorks,
-      readChainPermission: readPermission,
     }),
     async publishFinalizedReports(reports) {
       if (!publishReport) throw new Error("Report publisher is not initialized");
@@ -1057,7 +1064,6 @@ export async function createProductionApp(input: {
     },
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
-  const workContextNotices = delivery;
   const chatMedia = createChatMedia({
     identities: uploadIdentity,
     objects: objectStore,
@@ -1089,8 +1095,6 @@ export async function createProductionApp(input: {
     works: workRepo,
     workAuthorityResolver,
     drafts: documentSync,
-    workContextNotices,
-    notices,
     controls: delivery,
     transaction: threadRepos.transaction,
     stopThreads,
@@ -1372,7 +1376,6 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     workContext,
-    listSpaceMounts: spaceMounts.list,
     connections,
     childRunCoordinator,
     billingUsage,
@@ -1458,14 +1461,14 @@ export async function createProductionApp(input: {
     contextPorts,
     openImports: (userId) => listOpenImports(db, userId),
     importOrganizer,
-    organizeWake,
+    laneWake,
     imports: (projectId, _userId) =>
       createProductionImportService(
         {
           db,
           objects: objectStore,
           eventSink,
-          wake: organizeWake,
+          wake: { wake: () => laneWake.wake("import-organize") },
         },
         projectId,
       ),
@@ -1490,7 +1493,6 @@ export async function createProductionApp(input: {
     workRepo,
     workAuthorityResolver,
     workContext,
-    workContextNotices,
     billing,
     agentRevisions,
     agentCatalog,

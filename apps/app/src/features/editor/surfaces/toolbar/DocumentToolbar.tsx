@@ -34,7 +34,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { openLinkForm } from "@/core/editor/links";
+import { openLinkForm } from "@/core/editor/links/editor";
 import {
   EditorMenu,
   EditorMenuItem,

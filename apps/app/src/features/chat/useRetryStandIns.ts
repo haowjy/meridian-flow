@@ -211,7 +211,6 @@ export function useRetryStandIns(input: {
             answerVersion: answer.runState?.version ?? entry.answerVersion,
             request: "sent",
           }));
-          refresh();
         },
         (error: unknown) => {
           const pending = retryPendingCode(error);

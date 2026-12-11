@@ -69,7 +69,9 @@ client contracts, stores and server-owned runtime behavior.
   ("Can't put that inside code"), so the writer can pick another.
 - A route that fails to load shows [`LoadFailure`](src/components/app/LoadFailure.tsx) ("Couldn’t open this page", Retry, Reload page),
   the router's `defaultErrorComponent`; a route sets its own `errorComponent` only to name what
-  failed in the title. A pane inside the project says "Couldn’t open this." with Retry.
+  failed in the title. A lazy surface (Settings body, document pane) uses `SurfaceLoadFailure` inside
+  `SurfaceErrorBoundary` with the same Retry and Reload page actions so a chunk failure or render crash
+  stays on the surface the writer opened.
 - A list row is one line until it has something to say
   ([copy and feedback][copy-and-feedback]).
 

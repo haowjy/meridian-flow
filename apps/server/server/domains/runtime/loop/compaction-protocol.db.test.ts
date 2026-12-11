@@ -382,12 +382,15 @@ else
       const thread = (await rig.repos.threads.findById(rig.threadId))!;
       const turns = await rig.repos.turns.listByThread(rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
+      const b = turns.at(-1)!;
       const rebuilt = await assembleNextTurnContext({
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
-        turns: turns.filter((t) => t.position <= c.position),
-        blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c.position),
+        turns: turns.filter((t) => t.position < b.position),
+        blocks: blocks.filter(
+          (blk) => turns.find((t) => t.id === blk.turnId)!.position < b.position,
+        ),
         agentRevisions: rig.deps.agentRevisions,
         agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         threads: rig.repos.threads,
@@ -463,14 +466,14 @@ else
         tools: [],
         userText: "Continue.",
       });
-      const render = rig.deps.workContext.renderForThread;
+      const read = rig.deps.workContext.readBinding;
       let attempts = 0;
-      rig.deps.workContext.renderForThread = async (...args) => {
+      rig.deps.workContext.readBinding = async (...args) => {
         if (++attempts === 1) {
           revision = "new";
           await rig.send(rig.threadId, "moved leaf");
         }
-        return render(...args);
+        return read(...args);
       };
       expect((await run.execute()).status).toBe("complete");
       expect(seen).toEqual(["old", "old", "new"]);
@@ -824,7 +827,9 @@ else
       expect(inputs[0].projection.blocks.some((block) => block.textContent === "Continue.")).toBe(
         false,
       );
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = (await rig.repos.turns.listByThread(rig.threadId)).filter(
+        (turn) => turn.role !== "system",
+      );
       const [a, c, b] = turns.slice(-3);
       expect([a.role, c.role, b.role]).toEqual(["assistant", "compaction", "assistant"]);
       expect(a.status).toBe("complete");
@@ -971,7 +976,12 @@ else
         const result = await run.execute();
         expect(result.status).toBe("complete");
         const turns = await rig.repos.turns.listByThread(rig.threadId);
-        expect(turns.slice(-3).map((turn) => [turn.role, turn.status])).toEqual([
+        expect(
+          turns
+            .filter((turn) => turn.role !== "system")
+            .slice(-3)
+            .map((turn) => [turn.role, turn.status]),
+        ).toEqual([
           ["user", "complete"],
           ["compaction", "complete"],
           ["assistant", "complete"],
@@ -1171,7 +1181,7 @@ else
     it("lands a failed rebake as a failed C and generic reply", async () => {
       let rig: Awaited<ReturnType<typeof fixture>>;
       const summarizer = scriptedSummarizer(async () => {
-        rig.deps.workContext.renderForThread = async () => {
+        rig.deps.workContext.readBinding = async () => {
           throw new Error("Work context database unavailable");
         };
         return {
@@ -1252,11 +1262,14 @@ else
       for (const input of summarizer.calls)
         for (const copy of [failedCompaction?.error, failedReply.error])
           if (copy) expect(JSON.stringify(input)).not.toContain(copy);
+      const workspaceAfterRetry = turns.find(
+        (turn) => turn.role === "system" && turn.prevTurnId === compactions[1]?.id,
+      );
       expect(retriedReply).toMatchObject({
         id: replyTurnId,
         role: "assistant",
         status: "complete",
-        prevTurnId: compactions[1]?.id,
+        prevTurnId: workspaceAfterRetry?.id ?? compactions[1]?.id,
       });
       await expect(
         rig.orchestrator.retryReply({
@@ -1343,7 +1356,9 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("error");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-5);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId))
+        .filter((turn) => turn.role !== "system")
+        .slice(-5);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["compaction", "complete"],
         ["user", "complete"],
@@ -1387,7 +1402,9 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("complete");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId))
+        .filter((turn) => turn.role !== "system")
+        .slice(-4);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["assistant", "complete"],
         ["user", "complete"],
@@ -1459,20 +1476,22 @@ else
         tools: [],
         userText: "Continue.",
       });
-      const render = rig.deps.workContext.renderForThread;
+      const read = rig.deps.workContext.readBinding;
       let attempts = 0;
       const locked: boolean[] = [];
-      rig.deps.workContext.renderForThread = async (...args) => {
+      rig.deps.workContext.readBinding = async (...args) => {
         attempts++;
         locked.push(currentDrizzleDb(db) !== db);
         if (attempts < 3) await rig.send(rig.threadId, `moved leaf ${attempts}`);
-        return render(...args);
+        return read(...args);
       };
       expect((await run.execute()).status).toBe("complete");
       expect(attempts).toBe(3);
       expect(locked).toEqual([false, false, true]);
       expect(rig.summarizer.calls).toHaveLength(1);
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId))
+        .filter((turn) => turn.role !== "system")
+        .slice(-4);
       expect(tail.map((turn) => turn.role)).toEqual(["compaction", "user", "user", "assistant"]);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       expect(
@@ -1544,7 +1563,9 @@ else
         await expect
           .poll(async () => (await rig.repos.turns.listByThread(rig.threadId)).at(-1)?.status)
           .toBe("complete");
-        const turns = await rig.repos.turns.listByThread(rig.threadId);
+        const turns = (await rig.repos.turns.listByThread(rig.threadId)).filter(
+          (turn) => turn.role !== "system",
+        );
         expect(turns.slice(-3).map((turn) => turn.id)).toEqual([
           run.executionTurnId,
           lateId,
@@ -1637,14 +1658,14 @@ else
       });
       expect((await run.execute()).status).toBe("complete");
       const turns = await rig.repos.turns.listByThread(rig.threadId);
-      const tail = turns.slice(-3);
+      const tail = turns.filter((turn) => turn.role !== "system").slice(-3);
       expect(tail.map((turn) => turn.role)).toEqual(["assistant", "compaction", "assistant"]);
       expect(tail[1].metadata).toMatchObject({
         compactedThrough: { turnId: tail[0].id, blockSequence: 2 },
       });
       expect((await rig.repos.blocks.listByTurn(tail[1].id))[0].content).toMatchObject({
         props: {
-          excludedTurnCount: 3,
+          excludedTurnCount: 4,
           summary:
             'The earlier scene is complete.\n\n## Documents to keep open\n- {"path":"kb/notes"}',
         },
@@ -2254,7 +2275,13 @@ else
       ]);
       expect(rig.summarizer.calls).toHaveLength(1);
       expect(rig.gateway.requests).toHaveLength(3);
-      const turnsAfterRun2 = await rig.repos.turns.listByThread(rig.threadId);
+      const turnsAfterRun2 = (await rig.repos.turns.listByThread(rig.threadId)).filter(
+        (turn) =>
+          !(
+            turn.role === "system" &&
+            (turn.metadata as { section?: string } | null)?.section === "work_context"
+          ),
+      );
       expect(turnsAfterRun2.slice(-3).map((turn) => [turn.role, turn.status])).toEqual([
         ["system", "complete"],
         ["assistant", "complete"],
@@ -2371,7 +2398,15 @@ else
         "Continue any task in progress directly without recapping the summary or pausing to confirm.",
       );
       expect(postCompactionRequest).not.toContain("nearing its context limit");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await rig.repos.turns.listByThread(rig.threadId))
+        .filter(
+          (turn) =>
+            !(
+              turn.role === "system" &&
+              (turn.metadata as { section?: string } | null)?.section === "work_context"
+            ),
+        )
+        .slice(-4);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["system", "complete"],
         ["assistant", "complete"],

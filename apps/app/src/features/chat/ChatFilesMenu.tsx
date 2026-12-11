@@ -254,13 +254,13 @@ function ContinuesFrom({ source }: { source: ContinuedSource }) {
 }
 
 function useContinuesFrom(chat: Thread | null): ContinuedSource | null {
-  const inherited = useInheritedView(chat, null);
+  const inheritedView = useInheritedView(chat, null);
   const turns = useThreadStore((state) =>
     chat ? state.syncedByThread[chat.id]?.turns : undefined,
   );
   if (!chat?.originType) return null;
   if (chat.originType === "fork") {
-    const view = inherited.view;
+    const view = inheritedView;
     const ownerId = chat.originTurnId
       ? view?.transcript.ownerByTurnId.get(chat.originTurnId)
       : null;

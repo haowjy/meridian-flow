@@ -55,6 +55,7 @@ export interface TranscriptPageInput {
   limit: number;
   cursor?: string;
   range?: TranscriptRange;
+  crossSegments?: boolean;
 }
 
 export interface TranscriptSpanResolution {
@@ -494,15 +495,16 @@ export async function readTranscriptPageForProjection(
       : anchor
         ? segmentFor(anchor.position, boundaries)
         : 0;
-    const sameSegment = selected.filter(
-      (row) => segmentFor(row.turn.position, boundaries) === pageSegmentIndex,
-    );
+    const sameSegment = input.crossSegments
+      ? selected
+      : selected.filter((row) => segmentFor(row.turn.position, boundaries) === pageSegmentIndex);
     const overflowFirst = pageUnits[remaining]?.[0];
-    const segmentBoundary =
-      sameSegment.length < selected.length ||
-      Boolean(
-        overflowFirst && segmentFor(overflowFirst.turn.position, boundaries) !== pageSegmentIndex,
-      );
+    const segmentBoundary = input.crossSegments
+      ? false
+      : sameSegment.length < selected.length ||
+        Boolean(
+          overflowFirst && segmentFor(overflowFirst.turn.position, boundaries) !== pageSegmentIndex,
+        );
     const headerPosition = sameSegment[0]?.turn.position ?? anchor?.position ?? null;
     const segment = segmentHeader(headerPosition, boundaries, firstBakeId);
     const entries = groupRows(sameSegment);

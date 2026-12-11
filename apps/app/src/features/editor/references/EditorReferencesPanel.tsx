@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import { followLinkFrom } from "@/core/editor/links";
+import { followLinkFrom } from "@/core/editor/links/editor";
 import { measureRightColumn, type RightColumnGeometry } from "@/features/editor/editor-column";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import {

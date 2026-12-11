@@ -32,7 +32,7 @@ export {
   createOrchestratorEventProjector,
   projectOrchestratorEvents,
 } from "./domain/orchestrator-event-projector.js";
-export { hashPromptBakeContent } from "./domain/prompt-bake-hash.js";
+export { hashPromptBakeContent, hashWorkspaceState } from "./domain/prompt-bake-hash.js";
 export {
   bakeAt,
   bakedToolSurface,
@@ -55,7 +55,6 @@ export {
   RebindThreadWorkError,
   type RebindThreadWorkInput,
   rebindThreadWork,
-  switchThreadWork,
 } from "./domain/rebind-thread-work.js";
 export {
   projectThreadActivity,
@@ -188,4 +187,9 @@ export {
   type SequencedEventInternal,
   type ThreadEventHub,
 } from "./thread-event-hub.js";
-export { buildThreadSnapshot, toClientSafeBlock } from "./thread-snapshot.js";
+export {
+  buildThreadSnapshot,
+  sumThreadUsage,
+  toClientSafeBlock,
+  toClientSafeBlocks,
+} from "./thread-snapshot.js";

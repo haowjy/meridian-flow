@@ -1,15 +1,23 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { matchesChatWorkFilter, type ThreadSnapshotResponse } from "@meridian/contracts/protocol";
+import { type Query, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useOptionalThreadTransport } from "@/client/providers/TransportProvider";
 import { singleFlight } from "@/lib/single-flight";
+import {
+  patchChatRow,
+  patchDraftToReview,
+  patchRunningHelper,
+  readWorkFilter,
+} from "./chat-projections";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
-import { threadSetupQueryKeys } from "./thread-query-keys";
+import { threadQueryKeys, threadSetupQueryKeys } from "./thread-query-keys";
 import { invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { invalidateAfterWrite } from "./when-read";
+import { patchWorkLastActivity, refreshWorksSnapshotSince } from "./works-projection-acquisition";
 
 export function useProjectWake(projectId: string): void {
   const queryClient = useQueryClient();
@@ -20,6 +28,32 @@ export function useProjectWake(projectId: string): void {
     // A read someone else started may predate the hint's commit, so each refresh cancels and
     // restarts it.
     let active = true;
+    const pendingChatReads = new Set<Query>();
+    let chatWakeTimer: ReturnType<typeof setTimeout> | undefined;
+    const refreshChatQueries = singleFlight<readonly Query[]>(async (batches) => {
+      if (!active) return;
+      await Promise.all(
+        [...new Set(batches.flat())].map((query) =>
+          invalidateAfterWrite(queryClient, { queryKey: query.queryKey, exact: true }),
+        ),
+      );
+    });
+    const scheduleChatRefresh = (query: Query) => {
+      void queryClient.invalidateQueries({
+        queryKey: query.queryKey,
+        exact: true,
+        refetchType: "none",
+      });
+      if (!query.isActive()) return;
+      pendingChatReads.add(query);
+      chatWakeTimer ??= setTimeout(() => {
+        chatWakeTimer = undefined;
+        const reads = [...pendingChatReads];
+        pendingChatReads.clear();
+        refreshChatQueries(reads);
+      }, 150);
+    };
+
     const refreshChats = singleFlight(async () => {
       if (!active) return;
       await Promise.all([
@@ -29,6 +63,9 @@ export function useProjectWake(projectId: string): void {
         }),
         queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) }),
       ]);
+    });
+    const refreshWorks = singleFlight(async () => {
+      if (active) await refreshWorksSnapshotSince(queryClient, projectId, Date.now());
     });
     const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
       if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
@@ -46,6 +83,83 @@ export function useProjectWake(projectId: string): void {
     });
     const unsubscribe = transport.subscribeCatalog(projectId, (hint) => {
       if (hint.type === "project-chats-hint") {
+        if (
+          hint.threadPatch &&
+          !hint.recheckTabs &&
+          !hint.threadSetupChanged &&
+          !hint.removedChatIds?.length
+        ) {
+          const patch = hint.threadPatch;
+          if (patch.workId) {
+            patchWorkLastActivity(queryClient, projectId, patch.workId, patch.lastActivityAt);
+          }
+          if (patch.workId !== undefined) {
+            queryClient.setQueryData<ThreadSnapshotResponse>(
+              threadQueryKeys.snapshot(patch.threadId),
+              (current) =>
+                current && current.thread.workId !== patch.workId
+                  ? { ...current, thread: { ...current.thread, workId: patch.workId ?? null } }
+                  : current,
+            );
+          }
+          if (patch.kind === "subagent" && patch.parentThreadId) {
+            patchRunningHelper(
+              queryClient,
+              projectId,
+              patch.parentThreadId,
+              patch.threadId,
+              patch.spawnStatus === "running"
+                ? {
+                    id: patch.threadId,
+                    title: patch.title ?? "",
+                    lastActivityAt: patch.lastActivityAt,
+                    chatState: patch.chatState,
+                    ...(patch.visibility !== undefined ? { visibility: patch.visibility } : {}),
+                    ...(patch.userId !== undefined ? { userId: patch.userId } : {}),
+                  }
+                : null,
+            );
+            return;
+          }
+          const { matchedFeedHashes, threadsMatched } = patchChatRow(
+            queryClient,
+            projectId,
+            patch.threadId,
+            {
+              workId: patch.workId,
+              threadListItem: (item) => ({
+                ...item,
+                title: patch.title,
+                lastActivityAt: patch.lastActivityAt,
+                updatedAt: patch.updatedAt,
+                chatState: patch.chatState,
+                ...(patch.workId !== undefined ? { workId: patch.workId } : {}),
+                ...(patch.work !== undefined ? { work: patch.work } : {}),
+              }),
+              projectChatItem: (item) => ({
+                ...item,
+                title: patch.title ?? item.title,
+                lastActivityAt: patch.lastActivityAt,
+                chatState: patch.chatState,
+                ...(patch.work !== undefined ? { work: patch.work } : {}),
+              }),
+            },
+          );
+          for (const query of queryClient
+            .getQueryCache()
+            .findAll({ queryKey: projectQueryKeys.chatFeed(projectId) })) {
+            if (matchedFeedHashes.has(query.queryHash)) continue;
+            if (!matchesChatWorkFilter(readWorkFilter(query.queryKey), patch.workId)) continue;
+            scheduleChatRefresh(query);
+          }
+          if (!threadsMatched) {
+            void queryClient.invalidateQueries({
+              queryKey: projectQueryKeys.threads(projectId),
+              exact: true,
+            });
+          }
+          return;
+        }
         refreshChats();
         if (hint.threadSetupChanged) {
           const [snapshot, binding, preview] = threadSetupQueryKeys(hint.threadSetupChanged);
@@ -55,13 +169,21 @@ export function useProjectWake(projectId: string): void {
           void invalidateAfterWrite(queryClient, { queryKey: preview });
         }
         if (hint.recheckTabs) {
+          refreshWorks();
           refreshDrafts(undefined);
           refreshSources();
           refreshComments();
           refreshAgents();
           void invalidateMcpConnections(queryClient, accountId);
         }
+      } else if (hint.type === "project-works-hint") {
+        refreshWorks();
+        // Chat rows embed their Work's title, and deleting or restoring a Work moves its chats.
+        refreshChats();
       } else if (hint.type === "draft-hint") {
+        if (hint.toReview !== undefined) {
+          patchDraftToReview(queryClient, projectId, hint.draft, hint.toReview);
+        }
         refreshDrafts(hint.draft);
       } else if (hint.type === "chat-uploads-hint") {
         refreshSources();
@@ -75,7 +197,14 @@ export function useProjectWake(projectId: string): void {
     });
     return () => {
       active = false;
+      clearTimeout(chatWakeTimer);
+      pendingChatReads.clear();
       unsubscribe();
+      // Hint-backed reads never go stale on their own; without hints they must refetch on return.
+      void queryClient.invalidateQueries({
+        queryKey: projectQueryKeys.project(projectId),
+        refetchType: "none",
+      });
     };
   }, [projectId, queryClient, transport, accountId]);
 }

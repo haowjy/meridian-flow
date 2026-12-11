@@ -65,10 +65,9 @@ import { linkWindowAt } from "./media-link-window.js";
 import { renderPromptHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
-import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
 import { reasoningBeforeAgentSwap } from "./thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "./tool-updates.js";
-import type { WorkContextReader } from "./work-context.js";
+import type { CurrentWorkBinding, WorkContextReader } from "./work-context.js";
 
 export interface AssembleNextTurnContextInput {
   thread: Thread;
@@ -103,10 +102,6 @@ export interface AssembleNextTurnContextInput {
     input: PromptBakeContent,
   ) => Promise<{ thread: Thread; bake: PromptBake }>;
   workContext: WorkContextReader;
-  listSpaceMounts?: (scope: {
-    spaceId: string;
-    userId: string;
-  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
   connections?: ConnectionsPort;
   eventSink?: EventSink;
 }
@@ -116,7 +111,6 @@ export interface AssembledNextTurnContext {
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   systemPrompt: string;
-  livePaths?: string;
   declaredTools: Tool[];
   agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
@@ -125,16 +119,21 @@ export interface AssembledNextTurnContext {
   baked: boolean;
   held: HeldToolSurface;
   pendingToolUpdate?: PendingToolUpdate;
+  pendingWorkspaceUpdate?: { binding: ThreadWorkBinding };
   compactionTrigger: CompactionTrigger | null;
   pendingBake?: {
     kind: "initial" | "swap";
     content: PromptBakeContent;
-    refreshedWorkBinding?: ThreadWorkBinding;
   };
   generateRequest: Pick<
     GenerateRequest,
     "messages" | "tools" | "model" | "reasoning" | "promptCacheKey" | "promptCacheRetention"
   >;
+  rebuildRequest: (next: {
+    thread: Thread;
+    systemPrompt: string;
+    tools: Tool[];
+  }) => AssembledNextTurnContext["generateRequest"];
   activeHistory: ProjectedActiveHistory;
   creditedBlockIds: ReadonlySet<string>;
   preparationUpdates: { turns: Turn[]; blocks: Block[] };
@@ -160,9 +159,7 @@ export async function composeLivePromptBake(
     thread,
     agentRevisions: input.agentRevisions,
   });
-  const { text: workContext, current } = await input.workContext.renderForThread(
-    thread.id as ThreadId,
-  );
+  const current = await input.workContext.readBinding(thread.id as ThreadId);
   const { connectionGrant } = agentContext;
   const connections: ConnectionBake =
     (connectionGrant.call || connectionGrant.describe) && input.connections
@@ -171,23 +168,21 @@ export async function composeLivePromptBake(
   const tools = connections.bakedConnections.length
     ? agentContext.tools
     : agentContext.tools.filter((tool) => tool.name !== "mcp_run");
-  const composedSystemPrompt = assembleComposedSystemPrompt({
+  const staticSystemPrompt = assembleComposedSystemPrompt({
     basePrompt: agentContext.agentBody,
     appendPrompt: agentContext.appendPrompt,
-    workContext,
     permissionGuidance: agentContext.permissionGuidance,
     availableSkills,
     preloadedSkills,
     namedSubagents,
-    connectionCatalogue: connections.catalogue,
     deferredTools: agentContext.deferredTools,
     subagentGuidance: agentContext.subagentGuidance,
   });
 
   const content = {
     agent: agentContext.agent,
-    workBinding: { workId: current.execution.scope.workId, draftId: current.execution.draftId },
-    composedSystemPrompt,
+    workBinding: bindingFromCurrent(current),
+    staticSystemPrompt,
     bakedSkillSlugs: availableSkills.map((skill) => skill.slug),
     bakedTools: tools as unknown as PromptBake["bakedTools"],
     bakedConnections: connections.bakedConnections,
@@ -200,7 +195,7 @@ export async function composeLivePromptBake(
     ...content,
     contentHash: hashPromptBakeContent(content),
   };
-  return { bakeContent, tools, availableSkills, namedSubagents, workContext, agentContext };
+  return { bakeContent, tools, availableSkills, namedSubagents, agentContext };
 }
 
 async function recordedConnectionCalls(
@@ -225,7 +220,8 @@ async function recordedConnectionCalls(
   return recorded;
 }
 
-interface PreparedNextTurnContext extends Omit<AssembledNextTurnContext, "generateRequest"> {
+interface PreparedNextTurnContext
+  extends Omit<AssembledNextTurnContext, "generateRequest" | "rebuildRequest"> {
   tools: Tool[];
   recordedCalls: ReadonlyMap<string, readonly string[]>;
   promptCacheKey: ThreadId;
@@ -279,11 +275,12 @@ export async function prepareNextTurnContext(
     }));
 
   let tools = agentContext.tools;
-  let systemPrompt: string;
+  let staticSystemPrompt: string;
   let bakedWorkBinding: ThreadWorkBinding | null | undefined;
   let pendingBake: AssembledNextTurnContext["pendingBake"];
   let held: HeldToolSurface;
   let pendingToolUpdate: PendingToolUpdate | undefined;
+  let liveWorkBinding: ThreadWorkBinding | undefined;
   const baked = thread.initialPromptBakeId != null;
 
   if (isThreadPromptFrozen(thread)) {
@@ -301,20 +298,24 @@ export async function prepareNextTurnContext(
       const { bakeContent, tools: liveTools } = await composeLivePromptBake(input, agentContext);
       tools = liveTools;
       pendingBake = { kind: "swap", content: bakeContent };
-      systemPrompt = bakeContent.composedSystemPrompt;
+      staticSystemPrompt = bakeContent.staticSystemPrompt;
       bakedWorkBinding = bakeContent.workBinding;
+      liveWorkBinding = bakeContent.workBinding ?? undefined;
       held = bakedToolSurface(bakeContent);
     } else {
-      systemPrompt = bake.composedSystemPrompt;
+      staticSystemPrompt = bake.staticSystemPrompt;
       bakedWorkBinding = bake.workBinding;
       tools = declaredTools(bake);
       held = heldSurfaceAt(bake, input.turns);
       if (input.allowPromptRebake) {
         const { connectionGrant } = agentContext;
-        const connections =
+        const [connections, currentWork] = await Promise.all([
           (connectionGrant.call || connectionGrant.describe) && input.connections
-            ? await input.connections.current(thread)
-            : [];
+            ? input.connections.current(thread)
+            : Promise.resolve([]),
+          input.workContext.readBinding(thread.id as ThreadId),
+        ]);
+        liveWorkBinding = bindingFromCurrent(currentWork);
         pendingToolUpdate = compareToolSurface({
           bakeId: bake.id,
           declared: tools,
@@ -336,14 +337,16 @@ export async function prepareNextTurnContext(
       thread = result.thread;
       if (!isThreadPromptFrozen(thread))
         throw new Error("Thread prompt freeze returned an unfrozen thread");
-      systemPrompt = result.bake.composedSystemPrompt;
+      staticSystemPrompt = result.bake.staticSystemPrompt;
       bakedWorkBinding = result.bake.workBinding;
+      liveWorkBinding = result.bake.workBinding ?? undefined;
       held = bakedToolSurface(result.bake);
       tools = declaredTools(result.bake);
     } else {
       pendingBake = { kind: "initial", content: bakeContent };
-      systemPrompt = bakeContent.composedSystemPrompt;
+      staticSystemPrompt = bakeContent.staticSystemPrompt;
       bakedWorkBinding = bakeContent.workBinding;
+      liveWorkBinding = bakeContent.workBinding ?? undefined;
       held = bakedToolSurface(bakeContent);
     }
   }
@@ -351,10 +354,7 @@ export async function prepareNextTurnContext(
   const gatewayParams = agentContext.gatewayParams;
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
-  const livePaths = attachedSpacesInstruction(
-    (await input.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [],
-  );
-  const rendered = renderPromptHints(withLivePaths(systemPrompt, livePaths), tools, promptHints);
+  const rendered = renderPromptHints(staticSystemPrompt, tools, promptHints);
   const activeHistory = projectActiveHistory(input.turns, input.blocks, thread, {
     startsNewEpoch: pendingBake !== undefined,
   });
@@ -408,6 +408,13 @@ export async function prepareNextTurnContext(
   };
   const localTurns = input.turns.filter((turn) => turn.threadId === thread.id);
   const refreshedWorkBinding = latestShownWorkBinding(localTurns, modelHistory.blocks);
+  const effectiveLiveWorkBinding =
+    liveWorkBinding ?? (!refreshedWorkBinding ? (bakedWorkBinding ?? undefined) : undefined);
+  const pendingWorkspaceUpdate =
+    effectiveLiveWorkBinding &&
+    (!refreshedWorkBinding || workspaceChanged(refreshedWorkBinding, effectiveLiveWorkBinding))
+      ? { binding: effectiveLiveWorkBinding }
+      : undefined;
   const cacheKeyOwner = await findCutoffOwnerThreadId(
     thread,
     async (turnId) => input.turns.find((turn) => turn.id === turnId) ?? null,
@@ -425,7 +432,6 @@ export async function prepareNextTurnContext(
     agentSlug: agentContext.agentSlug,
     ...rendered,
     declaredTools: tools,
-    ...(livePaths ? { livePaths } : {}),
     workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, held, modelHistory),
     promptCacheKey: cacheKeyOwner,
@@ -437,16 +443,32 @@ export async function prepareNextTurnContext(
     baked,
     held,
     pendingToolUpdate,
+    pendingWorkspaceUpdate,
     compactionTrigger,
-    ...(pendingBake ? { pendingBake: { ...pendingBake, refreshedWorkBinding } } : {}),
+    ...(pendingBake ? { pendingBake } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
 }
 
-function withLivePaths(prompt: string, paths?: string): string {
-  return paths ? `${prompt}\n\n${paths}` : prompt;
+function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {
+  return {
+    workId: current.execution.scope.workId,
+    draftId: current.execution.draftId,
+    ...(current.workspaceFingerprint ? { workspaceFingerprint: current.workspaceFingerprint } : {}),
+  };
+}
+
+function workspaceChanged(
+  lastSeen: ThreadWorkBinding | null | undefined,
+  current: ThreadWorkBinding,
+): boolean {
+  if (!lastSeen) return false;
+  if (lastSeen.workspaceFingerprint && current.workspaceFingerprint) {
+    return lastSeen.workspaceFingerprint !== current.workspaceFingerprint;
+  }
+  return lastSeen.workId !== current.workId || lastSeen.draftId !== current.draftId;
 }
 
 function workBindingForRequest(
@@ -463,16 +485,19 @@ function workBindingForRequest(
 
 function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]) {
   const shownTurnIds = new Set(blocks.map((block) => block.turnId));
-  const bakePosition = turns.reduce(
+  const compactionPosition = turns.reduce(
     (latest, turn) =>
-      turn.promptBakeId && turn.status === "complete" ? Math.max(latest, turn.position) : latest,
+      turn.role === "compaction" && turn.status === "complete"
+        ? Math.max(latest, turn.position)
+        : latest,
     -1,
   );
   let latest: { position: number; binding: ThreadWorkBinding } | undefined;
   for (const turn of turns) {
-    if (turn.position <= (latest?.position ?? bakePosition) || !shownTurnIds.has(turn.id)) continue;
-    const parsed = WorkUpdateMetadataCodec.safeParse(turn.metadata);
-    if (parsed.success) latest = { position: turn.position, binding: parsed.data.binding };
+    if (turn.position <= (latest?.position ?? compactionPosition) || !shownTurnIds.has(turn.id))
+      continue;
+    const workUpdate = WorkUpdateMetadataCodec.safeParse(turn.metadata);
+    if (workUpdate.success) latest = { position: turn.position, binding: workUpdate.data.binding };
   }
   return latest?.binding;
 }
@@ -481,23 +506,31 @@ export function renderPreparedTurnContext(
   prepared: PreparedNextTurnContext,
 ): AssembledNextTurnContext {
   const { recordedCalls, promptCacheKey, eventSink, tools, ...context } = prepared;
-  const built = buildContext({
-    thread: context.thread,
-    ...context.activeHistory,
-    systemPrompt: context.systemPrompt,
-    tools,
-    recordedCalls,
-    eventSink,
-  });
-  return {
-    ...context,
-    generateRequest: {
+  const rebuildRequest: AssembledNextTurnContext["rebuildRequest"] = (next) => {
+    const built = buildContext({
+      thread: next.thread,
+      ...context.activeHistory,
+      systemPrompt: next.systemPrompt,
+      tools: next.tools,
+      recordedCalls,
+      eventSink,
+    });
+    return {
       messages: built.messages,
       tools: built.tools,
       promptCacheKey,
-      promptCacheRetention: promptCacheRetentionFor(context.thread.kind),
+      promptCacheRetention: promptCacheRetentionFor(next.thread.kind),
       ...context.gatewayParams,
-    },
+    };
+  };
+  return {
+    ...context,
+    rebuildRequest,
+    generateRequest: rebuildRequest({
+      thread: context.thread,
+      systemPrompt: context.systemPrompt,
+      tools,
+    }),
   };
 }
 
@@ -512,40 +545,23 @@ export async function persistPreparedPromptBake(
   assembled.thread = result.thread;
   assembled.baked = true;
   assembled.pendingBake = undefined;
-  applyPersistedBake(assembled, result.bake, pendingBake.refreshedWorkBinding);
+  applyPersistedBake(assembled, result.bake);
 }
 
-export function applyPersistedBake(
-  assembled: AssembledNextTurnContext,
-  bake: PromptBake,
-  refreshedWorkBinding?: ThreadWorkBinding,
-): void {
+export function applyPersistedBake(assembled: AssembledNextTurnContext, bake: PromptBake): void {
   assembled.declaredTools = declaredTools(bake);
   const { systemPrompt, tools } = renderPromptHints(
-    withLivePaths(bake.composedSystemPrompt, assembled.livePaths),
+    bake.staticSystemPrompt,
     assembled.declaredTools,
     assembled.promptHints,
   );
   assembled.systemPrompt = systemPrompt;
-  assembled.workBinding = workBindingForRequest(
-    assembled.thread,
-    bake.workBinding,
-    refreshedWorkBinding,
-  );
   assembled.held = bakedToolSurface(bake);
-  assembled.generateRequest.tools = tools.length ? tools : undefined;
-
-  const systemIndex = assembled.generateRequest.messages.findIndex(
-    (message) => message.role === "system",
-  );
-  const systemMessage = assembled.generateRequest.messages[systemIndex];
-  if (systemMessage?.role !== "system") throw new Error("Prepared request has no system prompt");
-  assembled.generateRequest.messages[systemIndex] = {
-    ...systemMessage,
-    content: systemMessage.content.map((part) =>
-      part.type === "text" ? { ...part, text: assembled.systemPrompt } : part,
-    ),
-  };
+  assembled.generateRequest = assembled.rebuildRequest({
+    thread: assembled.thread,
+    systemPrompt,
+    tools,
+  });
 }
 
 async function resolveNamedSubagentListings(input: {

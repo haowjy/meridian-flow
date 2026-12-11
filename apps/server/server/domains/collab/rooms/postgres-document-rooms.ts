@@ -8,6 +8,8 @@ import {
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import {
+  documentEditParts,
+  documentEdits,
   documentForks,
   documentSnapshots,
   documents,
@@ -27,12 +29,14 @@ import {
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
+  holdsEdit,
   type Imported,
   isServerPeer,
   type PeerId,
   RoomDocs,
   type RoomVersion,
   STRUCTURE_KEY,
+  type StoredEdit,
 } from "@meridian/document-model";
 import {
   advanceSaved,
@@ -48,7 +52,7 @@ import {
   packCollabSchemaVersion,
   unpackCollabSchemaVersion,
 } from "@meridian/prosemirror-schema";
-import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
 import { processDetachedWork } from "../../../shared/detached-work.js";
@@ -258,10 +262,36 @@ export function createPostgresDocumentRooms(input: {
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
 
+  async function readRowsMany(
+    tx: DrizzleDb,
+    names: readonly string[],
+  ): Promise<Map<string, Row[]>> {
+    const byRoom = new Map<string, Row[]>();
+    if (names.length === 0) return byRoom;
+    const rows = await tx
+      .select({
+        roomKey: documentSnapshots.roomKey,
+        docKey: documentSnapshots.docKey,
+        snapshot: documentSnapshots.snapshot,
+        frontiers: documentSnapshots.frontiers,
+      })
+      .from(documentSnapshots)
+      .where(inArray(documentSnapshots.roomKey, [...names]));
+    for (const row of rows) {
+      const list = byRoom.get(row.roomKey);
+      const item: Row = {
+        docKey: row.docKey as DocKey,
+        snapshot: row.snapshot,
+        frontiers: row.frontiers,
+      };
+      if (list) list.push(item);
+      else byRoom.set(row.roomKey, [item]);
+    }
+    return byRoom;
+  }
+
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
-    const where = keys
-      ? and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys]))
-      : eq(documentSnapshots.roomKey, name);
+    if (!keys) return (await readRowsMany(tx, [name])).get(name) ?? [];
     const rows = await tx
       .select({
         docKey: documentSnapshots.docKey,
@@ -269,7 +299,9 @@ export function createPostgresDocumentRooms(input: {
         frontiers: documentSnapshots.frontiers,
       })
       .from(documentSnapshots)
-      .where(where);
+      .where(
+        and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys])),
+      );
     return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
   }
 
@@ -281,16 +313,19 @@ export function createPostgresDocumentRooms(input: {
     return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
   }
 
+  function buildFromRows(rows: readonly Row[], live: RoomDocs | null, peer: PeerID): RoomDocs {
+    const docs = RoomDocs.load(shape, peer, snapshotsOf(rows), live);
+    docs.forward();
+    return docs;
+  }
+
   async function build(
     tx: DrizzleDb,
     room: DocumentRoom,
     live: RoomDocs | null,
     peer: PeerID,
   ): Promise<RoomDocs> {
-    const rows = await readRows(tx, loroRoomName(room));
-    const docs = RoomDocs.load(shape, peer, snapshotsOf(rows), live);
-    docs.forward();
-    return docs;
+    return buildFromRows(await readRows(tx, loroRoomName(room)), live, peer);
   }
 
   const subscribed = (name: string) => (listeners.get(name)?.size ?? 0) > 0;
@@ -992,6 +1027,7 @@ export function createPostgresDocumentRooms(input: {
         let after = before;
         let cut = 0;
         let forksCut = 0;
+        let prunedEdits = 0;
         try {
           const forks = await tx
             .select({ draftId: documentForks.draftId })
@@ -1034,7 +1070,10 @@ export function createPostgresDocumentRooms(input: {
         } finally {
           liveDocs.free();
         }
-        return { before, after, docs: cut, forkDocs: forksCut };
+        if (cut > 0) {
+          prunedEdits = await pruneCompactedLiveEditParts(tx, live);
+        }
+        return { before, after, docs: cut, forkDocs: forksCut, prunedEdits };
       }),
     );
     if (!result || result.docs + result.forkDocs === 0) return;
@@ -1048,8 +1087,44 @@ export function createPostgresDocumentRooms(input: {
         bytesAfter: result.after,
         docs: result.docs,
         forkDocs: result.forkDocs,
+        prunedEdits: result.prunedEdits,
       },
     });
+  }
+
+  async function pruneCompactedLiveEditParts(
+    tx: DrizzleDb,
+    live: DocumentRoom & { kind: "live" },
+  ): Promise<number> {
+    const candidates = await tx
+      .select({
+        id: documentEditParts.id,
+        edit: documentEditParts.edit,
+      })
+      .from(documentEditParts)
+      .innerJoin(documentEdits, eq(documentEdits.id, documentEditParts.editId))
+      .where(
+        and(
+          eq(documentEdits.documentId, live.documentId),
+          sql`${documentEditParts.origin}->>'kind' = 'live'`,
+          isNotNull(documentEditParts.edit),
+        ),
+      );
+    if (candidates.length === 0) return 0;
+    const compactedDocs = await build(tx, live, null, freshServerPeerId());
+    try {
+      const prunableIds = candidates
+        .filter((part) => !holdsEdit(compactedDocs, part.edit as StoredEdit))
+        .map((part) => part.id);
+      if (prunableIds.length === 0) return 0;
+      await tx
+        .update(documentEditParts)
+        .set({ delta: null, edit: null })
+        .where(inArray(documentEditParts.id, prunableIds));
+      return prunableIds.length;
+    } finally {
+      compactedDocs.free();
+    }
   }
 
   /**
@@ -1166,6 +1241,67 @@ export function createPostgresDocumentRooms(input: {
       const peer = options?.peer ?? freshServerPeerId();
       if (isInDrizzleTransaction()) return copyInTransaction(currentDrizzleDb(db), room, peer);
       return withLoaded(room, (loaded) => loaded.docs.fork(peer));
+    },
+
+    async readMany(requested) {
+      const result = new Map<string, RoomDocs>();
+      if (requested.length === 0) return result;
+      const inTx = isInDrizzleTransaction();
+      const loadedDoc = (name: string) => {
+        if (inTx) return undefined;
+        const existing = rooms.get(name);
+        return existing && !existing.unloading ? existing.docs : undefined;
+      };
+      const unique = new Map<string, DocumentRoom>();
+      for (const room of requested) unique.set(loroRoomName(room), room);
+      const coldKeys = new Set<string>();
+      const coldRooms: { name: string; room: DocumentRoom }[] = [];
+      for (const [name, room] of unique) {
+        const held = loadedDoc(name);
+        if (held) {
+          result.set(name, held.fork(freshServerPeerId()));
+          continue;
+        }
+        coldRooms.push({ name, room });
+        coldKeys.add(name);
+        if (room.kind === "fork") {
+          const liveName = loroRoomName(liveRoomOf(room));
+          if (!loadedDoc(liveName)) coldKeys.add(liveName);
+        }
+      }
+      if (coldRooms.length === 0) return result;
+      const byRoom = inTx
+        ? await readRowsMany(currentDrizzleDb(db), [...coldKeys])
+        : await runOutsideDrizzleTransaction(() => readRowsMany(db, [...coldKeys]));
+      try {
+        for (const { name, room } of coldRooms) {
+          const peer = freshServerPeerId();
+          if (room.kind !== "fork") {
+            result.set(name, buildFromRows(byRoom.get(name) ?? [], null, peer));
+            continue;
+          }
+          const liveName = loroRoomName(liveRoomOf(room));
+          const heldLive = loadedDoc(liveName);
+          const liveDocs = heldLive
+            ? heldLive.fork(freshServerPeerId())
+            : buildFromRows(byRoom.get(liveName) ?? [], null, freshServerPeerId());
+          try {
+            const docs = buildFromRows(byRoom.get(name) ?? [], liveDocs, peer);
+            try {
+              // A copy owns the Live copy it reads through; `fork` makes one that does.
+              result.set(name, docs.fork(peer));
+            } finally {
+              docs.free();
+            }
+          } finally {
+            liveDocs.free();
+          }
+        }
+      } catch (cause) {
+        for (const docs of result.values()) docs.free();
+        throw cause;
+      }
+      return result;
     },
 
     async sync(room, version) {

@@ -72,7 +72,7 @@ function compactHeader(view: ResultView, result: AgentEditResultV1): string {
   if (write?.editCount !== undefined)
     details.push(`${write.editCount} edit${write.editCount === 1 ? "" : "s"}`);
   if (write?.id) details.push(write.id);
-  if (draft.startsWith("draft")) details.push(draft);
+  if (draft && !result.unchanged && (!read || draft.startsWith("draft"))) details.push(draft);
   const sent = leadingSentence(result);
   const action =
     command === "edit" && !result.unchanged ? `Edited ${target}` : sent.replace(/\.$/, "");

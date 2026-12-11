@@ -124,6 +124,7 @@ function sameTool(left: ToolView, right: ToolView): boolean {
     streamedOutput: "value",
     connectionCalls: "json",
     metadata: "json",
+    resultBlockId: "value",
     keyBlock: "reference",
   } satisfies Record<keyof ToolView, "value" | "json" | "reference">;
   return (Object.keys(fields) as (keyof ToolView)[]).every((field) =>

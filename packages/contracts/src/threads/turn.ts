@@ -145,3 +145,14 @@ export const turnSchema = z.object({
   responses: z.array(modelResponseSchema),
 });
 export type Turn = z.infer<typeof turnSchema>;
+
+export const threadUsageSchema = z.object({
+  inputTokens: z.number(),
+  cacheReadTokens: z.number(),
+  cacheReportedInputTokens: z.number(),
+  cacheReportedCalls: z.number(),
+  cacheWriteTokens: z.number(),
+  outputTokens: z.number(),
+  cacheResets: z.number(),
+});
+export type ThreadUsage = z.infer<typeof threadUsageSchema>;

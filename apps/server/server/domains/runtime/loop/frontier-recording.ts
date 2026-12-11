@@ -6,9 +6,10 @@ import {
   type ShownBlock,
 } from "@meridian/agent-edit/integration";
 import type { ProjectId, TurnBlockId } from "@meridian/contracts";
-import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
+import { type DocumentRevisionEvidence, parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { Block, JsonValue } from "@meridian/contracts/threads";
 import {
+  type DocumentObservation,
   evidenceFrontiers,
   type ResultEvidence,
   TREE_NAMES_ROOM,
@@ -106,11 +107,36 @@ export function frontierLookup(
   blockIds: () => readonly TurnBlockId[] | Promise<readonly TurnBlockId[]>,
   correlation: { threadId: string; turnId: string },
 ): FrontierLookup {
-  return async (documentId) => {
+  const many = frontierLookupMany(deps, blockIds, correlation);
+  return async (documentId) => (await many([documentId])).get(documentId) ?? null;
+}
+
+export function frontierLookupMany(
+  deps: FrontierRecordingDeps,
+  blockIds: () => readonly TurnBlockId[] | Promise<readonly TurnBlockId[]>,
+  correlation: { threadId: string; turnId: string },
+): (documentIds: readonly string[]) => Promise<ReadonlyMap<string, DocumentObservation>> {
+  return async (documentIds) => {
+    const out = new Map<string, DocumentObservation>();
+    const unique = [...new Set(documentIds)];
+    if (unique.length === 0) return out;
     try {
-      return documentObservation(
-        await deps.documentEvidence.frontiersIn({ documentId }, await blockIds()),
+      const rows = await deps.documentEvidence.frontiersIn(
+        { documentIds: unique },
+        await blockIds(),
       );
+      const byDocument = new Map<string, RecordedFrontier[]>();
+      for (const row of rows) {
+        const room = parseLoroRoomName(row.roomKey);
+        if (!room || room.kind === "tree") continue;
+        const docId = room.documentId;
+        const list = byDocument.get(docId);
+        if (list) list.push(row);
+        else byDocument.set(docId, [row]);
+      }
+      for (const docId of unique) {
+        out.set(docId, documentObservation(byDocument.get(docId) ?? []));
+      }
     } catch (error) {
       emitEvent(deps.eventSink, {
         level: "warn",
@@ -119,8 +145,8 @@ export function frontierLookup(
         correlation,
         payload: unknownToEventPayload(error),
       });
-      return null;
     }
+    return out;
   };
 }
 

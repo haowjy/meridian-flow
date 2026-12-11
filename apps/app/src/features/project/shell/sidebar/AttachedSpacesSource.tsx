@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   useDetachSpaceMount,
   useSpaceMounts,
@@ -18,17 +18,12 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
 import { type TreeFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
-import {
-  TreeChildren,
-  type TreeEnv,
-  TreeEnvProvider,
-  TreeGroup,
-} from "../../context/ContextTreeRows";
-import { parentContextEntryPath } from "../../context/context-entry-name";
+import { PlainContextTree, PlainTreeRoot, type TreeEnv } from "../../context/ContextTreeRows";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
-import { useTreeDropTarget } from "../../context/tree-drop/tree-drop";
+import { type TreeDropTarget, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { treeFolderIds } from "../../context/tree-expansion-state";
+import { useTreeReveal } from "../../context/tree-reveal";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
@@ -65,6 +60,8 @@ export function AttachedSpacesSource({
 }) {
   const { mounts, isLoading, isError } = useSpaceMounts(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
+  const updateMount = useUpdateSpaceMount(projectId);
+  const detachMount = useDetachSpaceMount(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
   const openAttach = () => setAttachOpen(true);
 
@@ -113,19 +110,25 @@ export function AttachedSpacesSource({
               ) : null}
             </div>
           ) : (
-            mounts.map((mount) => (
-              <AttachedSpaceRow
-                key={mount.nodeId}
-                projectId={projectId}
-                mount={mount}
-                changes={changes}
-                listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
-                activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
-                onSelectFile={onSelectFile}
-                onPicked={onPicked}
-                onMountedArea={onMountedArea}
-              />
-            ))
+            <PlainTreeRoot label={t`Attached spaces`}>
+              {mounts.map((mount, index) => (
+                <AttachedSpaceMount
+                  key={mount.nodeId}
+                  projectId={projectId}
+                  mount={mount}
+                  posInSet={index + 1}
+                  setSize={mounts.length}
+                  changes={changes}
+                  listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
+                  activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
+                  onSelectFile={onSelectFile}
+                  onPicked={onPicked}
+                  onMountedArea={onMountedArea}
+                  updateMount={updateMount}
+                  detachMount={detachMount}
+                />
+              ))}
+            </PlainTreeRoot>
           )}
         </div>
       </SourcePane>
@@ -141,18 +144,24 @@ export function AttachedSpacesSource({
   );
 }
 
-function AttachedSpaceRow({
+function AttachedSpaceMount({
   projectId,
   mount,
+  posInSet,
+  setSize,
   changes,
   listScope,
   activeDocumentId,
   onSelectFile,
   onPicked,
   onMountedArea,
+  updateMount,
+  detachMount,
 }: {
   projectId: string;
   mount: SpaceMountSummary;
+  posInSet: number;
+  setSize: number;
   changes: ChangesScope;
   listScope: DraftListScope | null;
   activeDocumentId: string | null;
@@ -163,6 +172,8 @@ function AttachedSpaceRow({
   ) => void;
   onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
+  updateMount: ReturnType<typeof useUpdateSpaceMount>;
+  detachMount: ReturnType<typeof useDetachSpaceMount>;
 }) {
   const {
     editable: effectiveEditable,
@@ -171,6 +182,9 @@ function AttachedSpaceRow({
   } = useMountEditable(projectId, mount);
   const pendingCount = listScope ? listPendingCount(listScope) : 0;
   const [open, setOpen] = useState(pendingCount > 0);
+  const toggleOpen = useCallback(() => setOpen((was) => !was), []);
+  const revealOpen = useCallback(() => setOpen(true), []);
+
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: mount.nodeId,
@@ -182,8 +196,6 @@ function AttachedSpaceRow({
   });
   const { tree: full, isComplete, isError } = mounted.treeState;
   const tree = useMemo(() => (full ? withoutHiddenEntries(full) : null), [full]);
-  const updateMount = useUpdateSpaceMount(projectId);
-  const detachMount = useDetachSpaceMount(projectId);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -201,33 +213,15 @@ function AttachedSpaceRow({
     folderIds,
   );
 
-  const activeLocationPath = activeDocumentId
-    ? (tree?.findDocument(activeDocumentId)?.path ?? null)
-    : null;
-  const revealed = useRef<string | null>(null);
-  useEffect(() => {
-    if (!activeLocationPath || !tree) {
-      revealed.current = null;
-      return;
-    }
-    if (revealed.current === activeLocationPath) return;
-    revealed.current = activeLocationPath;
-    setOpen(true);
-    const parentPath = parentContextEntryPath(activeLocationPath);
-    const segments = parentPath.split("/").filter(Boolean);
-    if (segments.length === 0) return;
-    setExpandedEntryIds((current) => {
-      const next = { ...current };
-      for (let at = 1; at <= segments.length; at += 1) {
-        const folder = tree.findFolder(segments.slice(0, at).join("/"));
-        if (folder) next[folder.entryId] = true;
-      }
-      return next;
-    });
-  }, [activeLocationPath, tree, setExpandedEntryIds]);
+  useTreeReveal({
+    tree,
+    activeDocumentId,
+    setExpandedEntryIds,
+    onActiveRevealed: revealOpen,
+    onFolderRevealed: revealOpen,
+  });
 
   const notices = useTreeFeedback(tree);
-
   const env = useMemo<TreeEnv | null>(
     () =>
       tree
@@ -251,17 +245,15 @@ function AttachedSpaceRow({
     [projectId, tree, activeDocumentId, onSelectFile, notices, isExpanded, toggleEntry],
   );
 
-  const dropTarget = useMemo(
+  const dropTarget = useMemo<TreeDropTarget>(
     () => ({
-      scheme: "space" as const,
+      scheme: "space",
       treeRootId: tree?.root.entryId ?? `mount:${mount.nodeId}`,
       folder: null,
     }),
     [tree?.root.entryId, mount.nodeId],
   );
-  const drop = useTreeDropTarget(dropTarget, {
-    reveal: () => setOpen(true),
-  });
+  const drop = useTreeDropTarget(dropTarget, { reveal: revealOpen });
 
   const canToggleMode = mount.mode === "edit" || canEditTarget;
   const menu: RowMenu | undefined = canEditSpace
@@ -314,9 +306,10 @@ function AttachedSpaceRow({
     : undefined;
 
   const empty = Boolean(tree && isComplete && tree.children(tree.root.entryId).length === 0);
+  const hasChangesBlock = listScope !== null || changes.drafts.length > 0;
 
   return (
-    <DropRegion state={drop.dropState} flush>
+    <DropRegion state={drop.dropState}>
       <ListRow
         icon={Link2}
         title={mount.targetName}
@@ -336,42 +329,61 @@ function AttachedSpaceRow({
             <span>{effectiveEditable ? t`Editable` : t`Read-only`}</span>
           </span>
         }
-        onOpen={() => setOpen((was) => !was)}
-        controlProps={{ "aria-expanded": open }}
+        onOpen={toggleOpen}
+        controlProps={{
+          role: "treeitem",
+          "aria-level": 1,
+          "aria-posinset": posInSet,
+          "aria-setsize": setSize,
+          "aria-expanded": open,
+        }}
         frameProps={drop.dropProps}
         menu={menu}
         revealActions
       />
       {open ? (
-        <div className="pl-2">
-          <MountedSpaceChanges
-            projectId={projectId}
-            changes={changes}
-            listScope={listScope}
-            mounted={mounted}
-            canApply={effectiveEditable}
-            activeDocumentId={activeDocumentId}
-            onPicked={onPicked}
-            nested
-            className="mt-1 mb-1"
-          />
-          <TreeGroup depth={1}>
-            {isError ? (
+        // biome-ignore lint/a11y/useSemanticElements: WAI-ARIA group inside role="tree", not a form fieldset.
+        <div role="group">
+          {hasChangesBlock ? (
+            <div className="pl-2">
+              <MountedSpaceChanges
+                projectId={projectId}
+                changes={changes}
+                listScope={listScope}
+                mounted={mounted}
+                canApply={effectiveEditable}
+                activeDocumentId={activeDocumentId}
+                onPicked={onPicked}
+                nested
+                className="mt-1 mb-1"
+              />
+            </div>
+          ) : null}
+          {isError ? (
+            <div className="pl-2">
               <InlineErrorRow message={t`You can't open these files.`} />
-            ) : !isComplete || !env || !tree ? (
+            </div>
+          ) : !isComplete || !env || !tree ? (
+            <div className="pl-2">
               <ListLine iconSlot status>
                 <Trans>Loading files…</Trans>
               </ListLine>
-            ) : empty ? (
+            </div>
+          ) : empty ? (
+            <div className="pl-2">
               <ListLine iconSlot>
                 <Trans>No files yet.</Trans>
               </ListLine>
-            ) : (
-              <TreeEnvProvider value={env}>
-                <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
-              </TreeEnvProvider>
-            )}
-          </TreeGroup>
+            </div>
+          ) : (
+            <PlainContextTree
+              env={env}
+              rootId={tree.root.entryId}
+              rootPath=""
+              baseDepth={1}
+              ariaLevelBase={2}
+            />
+          )}
         </div>
       ) : null}
     </DropRegion>

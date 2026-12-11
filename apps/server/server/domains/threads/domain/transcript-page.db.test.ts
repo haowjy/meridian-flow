@@ -49,7 +49,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const thread = await repos.threads.create({ aiWriteMode: "direct", projectId, userId });
       const threadId = thread.id as ThreadId;
       const initial = await repos.threads.bakeInitialPrompt(threadId, {
-        composedSystemPrompt: "initial prompt",
+        staticSystemPrompt: "initial prompt",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -89,7 +89,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const bake = await repos.promptBakes.create({
         ownerThreadId: threadId,
-        composedSystemPrompt: "manual compaction prompt",
+        staticSystemPrompt: "manual compaction prompt",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],

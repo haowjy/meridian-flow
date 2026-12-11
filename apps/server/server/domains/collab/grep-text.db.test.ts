@@ -50,12 +50,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           documentIds: [documentId as never],
           destination: "live",
         });
-        const read = await collab.readEffectiveSearchBlocks({
-          documentId: documentId as never,
-          threadId: THREAD_ID as never,
-          destination: "live",
-        });
-        if (!read.ok) throw new Error(JSON.stringify(read.error));
+        const read = (
+          await collab.readEffectiveSearchBlocksMany([
+            { documentId: documentId as never, threadId: THREAD_ID as never, destination: "live" },
+          ])
+        ).get(documentId as never);
+        if (!read?.ok) throw new Error(JSON.stringify(read?.error));
         expect(stored.get(documentId as never), shape.name).toBe(
           read.value.blocks.map((block) => block.text).join("\n"),
         );

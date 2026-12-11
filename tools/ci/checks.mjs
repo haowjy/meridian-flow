@@ -12,6 +12,7 @@ export const CHECKS = [
   { script: "typecheck", group: "typecheck" },
   { script: "test", group: "test", changedArgs: ["--changed", "origin/main"] },
   { script: "check:graph", group: "static" },
+  { script: "check:app-entry", group: "static" },
   { script: "check:domains", group: "static" },
   { script: "check:atlas", group: "static" },
   { script: "check:context", group: "static" },

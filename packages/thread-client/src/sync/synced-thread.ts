@@ -1,9 +1,14 @@
 import type { FailureOccurrence } from "@meridian/contracts/failures";
 import type { Block } from "@meridian/contracts/protocol";
-import { compareSeq, parseSeq, type Turn, type TurnStatus } from "@meridian/contracts/protocol";
-import type { RunState, ThreadAsk } from "@meridian/contracts/threads";
+import {
+  compareSeq,
+  parseSeq,
+  type Turn,
+  type TurnStatus,
+  type UsageEventValue,
+} from "@meridian/contracts/protocol";
+import type { RunState, ThreadAsk, ThreadUsage } from "@meridian/contracts/threads";
 import { type ChatAsks, EMPTY_CHAT_ASKS, receiveAsks } from "../asks/asks";
-import { unheldWriterMessages } from "../run-state/fold-messages";
 import {
   INITIAL_RUN_STATE_SLICE,
   type RunStateAction,
@@ -29,6 +34,37 @@ import {
 } from "../turns/turn-ops";
 import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 
+export type InheritedOwnerInfo = {
+  threadId: string;
+  ref: string;
+  title: string | null;
+  trashed: boolean;
+};
+
+export type OlderTurnsStatus = "exhausted" | "more" | "loading" | "failed";
+
+export type OlderTurnsState = {
+  status: OlderTurnsStatus;
+  cursor: string | null;
+};
+
+export const EMPTY_OLDER_TURNS: OlderTurnsState = {
+  status: "exhausted",
+  cursor: null,
+};
+
+export type PagedTurnEntry = {
+  turn: Turn;
+  ownerThreadId: string;
+};
+
+export type OlderHistoryPage = {
+  entries: readonly PagedTurnEntry[];
+  owners: readonly InheritedOwnerInfo[];
+  hasMore: boolean;
+  nextCursor: string | null;
+};
+
 export type SyncedThread = {
   unavailable: FailureOccurrence | null;
   turns: Turn[];
@@ -38,10 +74,17 @@ export type SyncedThread = {
   floor: string | null;
   durableCursor: string | null;
   deliveryCursor: string | null;
+  replayGapThrough: string | null;
   eventsApplied: number;
   runState: RunStateSlice;
   asks: ChatAsks;
+  threadUsage: ThreadUsage | null;
+  older: OlderTurnsState;
+  pagedPrefix: readonly PagedTurnEntry[];
+  pagedOwners: ReadonlyMap<string, InheritedOwnerInfo>;
 };
+
+const EMPTY_OWNERS: ReadonlyMap<string, InheritedOwnerInfo> = new Map();
 
 export const EMPTY_SYNCED_THREAD: SyncedThread = {
   unavailable: null,
@@ -52,9 +95,14 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   floor: null,
   durableCursor: null,
   deliveryCursor: null,
+  replayGapThrough: null,
   eventsApplied: 0,
   runState: INITIAL_RUN_STATE_SLICE,
   asks: EMPTY_CHAT_ASKS,
+  threadUsage: null,
+  older: EMPTY_OLDER_TURNS,
+  pagedPrefix: [],
+  pagedOwners: EMPTY_OWNERS,
 };
 
 export type ReadFacts = {
@@ -63,11 +111,22 @@ export type ReadFacts = {
   nextSeq: string;
   runningTurnId: string | null;
   runState: RunState;
+  threadUsage?: ThreadUsage;
+  hasOlderTurns?: boolean;
+  olderCursor?: string | null;
+  inherited?: {
+    turns: readonly Turn[];
+    ownerByTurnId: Record<string, string>;
+    owners: readonly InheritedOwnerInfo[];
+  };
 };
 
 export function acceptsSnapshot(synced: SyncedThread, nextSeq: string): boolean {
   if (parseSeq(nextSeq) === null) return false;
-  return synced.floor === null || compareSeq(nextSeq, synced.floor) >= 0;
+  return (
+    (synced.floor === null || compareSeq(nextSeq, synced.floor) >= 0) &&
+    (synced.replayGapThrough === null || compareSeq(nextSeq, synced.replayGapThrough) > 0)
+  );
 }
 
 export function raiseDeliveryCursor(synced: SyncedThread, seq: string): SyncedThread {
@@ -90,24 +149,116 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     (synced.durableCursor === null || compareSeq(coveredSeq, synced.durableCursor) > 0)
       ? coveredSeq
       : synced.durableCursor;
+
+  const prefixLocked = synced.pagedPrefix.length > 0;
+  const older: OlderTurnsState =
+    prefixLocked || synced.older.status === "loading"
+      ? synced.older
+      : read.hasOlderTurns && read.olderCursor
+        ? { status: "more", cursor: read.olderCursor }
+        : EMPTY_OLDER_TURNS;
+
+  let pagedPrefix = synced.pagedPrefix;
+  let pagedOwners = synced.pagedOwners;
+  if (!prefixLocked && read.inherited) {
+    pagedPrefix = read.inherited.turns.map((turn) => ({
+      turn,
+      ownerThreadId: read.inherited?.ownerByTurnId[turn.id] ?? turn.threadId,
+    }));
+    const owners = new Map<string, InheritedOwnerInfo>();
+    for (const owner of read.inherited.owners) owners.set(owner.threadId, owner);
+    pagedOwners = owners;
+  } else if (prefixLocked && read.turns.length > 0) {
+    // Preserve settled live turns that aged out of a newer windowed snapshot so no hole opens
+    // between the locked pagedPrefix and the new live window.
+    const oldestSnapshotPosition = read.turns.reduce(
+      (min, turn) => (turn.position > 0 && turn.position < min ? turn.position : min),
+      Number.POSITIVE_INFINITY,
+    );
+    if (Number.isFinite(oldestSnapshotPosition)) {
+      const nextTurnIds = new Set(turns.map((turn) => turn.id));
+      const existingPrefixIds = new Set(synced.pagedPrefix.map((entry) => entry.turn.id));
+      const agedOut = synced.turns
+        .filter(
+          (turn) =>
+            turn.position > 0 &&
+            turn.position < oldestSnapshotPosition &&
+            !nextTurnIds.has(turn.id) &&
+            !existingPrefixIds.has(turn.id) &&
+            !isOptimisticTurnId(turn.id) &&
+            !synced.tombstones.has(turn.id) &&
+            !turn.forgottenBy,
+        )
+        .map((turn) => ({ turn, ownerThreadId: turn.threadId }));
+      if (agedOut.length > 0) {
+        pagedPrefix = [...synced.pagedPrefix, ...agedOut];
+      }
+    }
+  }
+  if (read.inherited?.owners.length && pagedOwners.size === 0) {
+    const owners = new Map<string, InheritedOwnerInfo>();
+    for (const owner of read.inherited.owners) owners.set(owner.threadId, owner);
+    pagedOwners = owners;
+  }
+
   return {
     ...synced,
     turns,
     tombstones: awaitingAdmission ? synced.tombstones : applied.tombstones,
     dividers: applied.dividers,
     floor: nextSeq,
+    replayGapThrough: null,
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
     asks: receiveAsks(synced.asks, read.asks),
+    threadUsage: read.threadUsage ?? synced.threadUsage,
+    older,
+    pagedPrefix,
+    pagedOwners,
+  };
+}
+
+export function setOlderStatus(synced: SyncedThread, status: OlderTurnsStatus): SyncedThread {
+  if (synced.older.status === status) return synced;
+  return { ...synced, older: { ...synced.older, status } };
+}
+
+export function prependOlderTurns(synced: SyncedThread, page: OlderHistoryPage): SyncedThread {
+  let pagedPrefix = synced.pagedPrefix;
+  if (page.entries.length > 0) {
+    const existingIds = new Set(synced.pagedPrefix.map((entry) => entry.turn.id));
+    const added = page.entries.filter((entry) => !existingIds.has(entry.turn.id));
+    if (added.length > 0) pagedPrefix = [...added, ...synced.pagedPrefix];
+  }
+
+  let pagedOwners = synced.pagedOwners;
+  if (page.owners.length > 0) {
+    const nextOwners = new Map(synced.pagedOwners);
+    let changed = false;
+    for (const owner of page.owners) {
+      if (!nextOwners.has(owner.threadId)) {
+        nextOwners.set(owner.threadId, owner);
+        changed = true;
+      }
+    }
+    if (changed) pagedOwners = nextOwners;
+  }
+
+  const older: OlderTurnsState =
+    page.hasMore && page.nextCursor
+      ? { status: "more", cursor: page.nextCursor }
+      : EMPTY_OLDER_TURNS;
+
+  return {
+    ...synced,
+    pagedPrefix,
+    pagedOwners,
+    older,
   };
 }
 
 export function missing(synced: SyncedThread): boolean {
-  if (dividersAwaitingAnchorIn(synced).length > 0) return true;
-  const { record } = synced.runState.view;
-  if (!record) return false;
-  const held = new Set(synced.turns.map((turn) => turn.id));
-  return unheldWriterMessages(record, (id) => held.has(id)).length > 0;
+  return dividersAwaitingAnchorIn(synced).length > 0;
 }
 
 export function acceptDurableBlockSeq(synced: SyncedThread, seq: string): SyncedThread | null {
@@ -136,6 +287,36 @@ export function receiveRunState(synced: SyncedThread, action: RunStateAction): S
 
 export function appendLocalUserTurn(synced: SyncedThread, turn: Turn): SyncedThread {
   return { ...synced, turns: [...synced.turns, turn] };
+}
+
+export function receiveTurn(synced: SyncedThread, turn: Turn): SyncedThread {
+  if (synced.tombstones.has(turn.id)) return synced;
+  const index = synced.turns.findIndex((existing) => existing.id === turn.id);
+  if (index < 0) return { ...synced, turns: [...synced.turns, turn] };
+  const turns = synced.turns.slice();
+  turns[index] = turn;
+  return { ...synced, turns };
+}
+
+export function receiveUsage(synced: SyncedThread, usage: UsageEventValue): SyncedThread {
+  const { response, threadUsage } = usage;
+  if (!response) return { ...synced, threadUsage };
+  const index = synced.turns.findIndex((turn) => turn.id === response.turnId);
+  if (index < 0) return { ...synced, threadUsage };
+  const turn = synced.turns[index];
+  const existing = turn.responses.findIndex((entry) => entry.id === response.id);
+  const responses =
+    existing >= 0
+      ? turn.responses.map((entry, at) => (at === existing ? response : entry))
+      : [...turn.responses, response].sort((a, b) => a.sequence - b.sequence);
+  const turns = synced.turns.slice();
+  turns[index] = {
+    ...turn,
+    responses,
+    responseCount: responses.length,
+    model: response.model,
+  };
+  return { ...synced, turns, threadUsage };
 }
 
 export function acknowledgeAdmission(

@@ -66,6 +66,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const fileAccessChanges = createLocalFileAccessChanges();
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges,
       projectionMutation,
@@ -137,7 +138,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         commands,
         works,
         projects,
-        workContextNotices: { async workChanged() {} },
       };
       const patch = async (commandId: string, name: string) => {
         const answered = await updateWorkMetadataForWriter(deps, {
@@ -277,12 +277,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await works.update(work.id, { name: "B" }, PROJECT_ID);
       }, PROJECT_ID);
       await updateHasLock;
-      const commandUpdate = updateWorkTransition(
-        { works, workContextNotices: { async workChanged() {} } },
-        work.id,
-        { name: "C" },
-        PROJECT_ID,
-      );
+      const commandUpdate = updateWorkTransition({ works }, work.id, { name: "C" }, PROJECT_ID);
       await waitForWrite(db, { projects: [PROJECT_ID] });
       releaseUpdate();
       await concurrentUpdate;
@@ -318,71 +313,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await expect(commandDelete).resolves.toMatchObject({ changed: false });
     });
 
-    it("serializes Work restore and enqueues only the transition that restores", async () => {
-      await db.insert(schema.threads).values({
-        rootThreadId: THREAD_ID,
-        id: THREAD_ID,
-        projectId: PROJECT_ID,
-        createdByUserId: USER_ID,
-        title: "Work restore observer",
-      });
+    it("serializes Work restore so only the first call restores", async () => {
       const work = await works.create({ projectId: PROJECT_ID, name: "Restorable" });
-      await threadRepos.threadWorks.addMembership(THREAD_ID, work.id, true, PROJECT_ID);
       await works.softDelete(work.id, PROJECT_ID);
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      let firstEnqueues = 0;
-      let secondEnqueues = 0;
-      let entered!: () => void;
-      const firstEntered = new Promise<void>((resolve) => {
-        entered = resolve;
-      });
-
-      const first = restoreWork(
-        {
-          works,
-          workContextNotices: {
-            async workChanged(workId) {
-              firstEnqueues += 1;
-              await createTestDrizzleDelivery(db).workChanged(workId);
-              entered();
-              await gate;
-            },
-          },
-        },
-        work.id,
-        PROJECT_ID,
-      );
-      await firstEntered;
-      const second = restoreWork(
-        {
-          works,
-          workContextNotices: {
-            async workChanged(workId) {
-              secondEnqueues += 1;
-              await createTestDrizzleDelivery(db).workChanged(workId);
-            },
-          },
-        },
-        work.id,
-        PROJECT_ID,
-      );
-      const secondState = await Promise.race([
-        second.then(() => "completed"),
-        delay(30, "blocked"),
+      const [first, second] = await Promise.all([
+        restoreWork({ works }, work.id, PROJECT_ID),
+        restoreWork({ works }, work.id, PROJECT_ID),
       ]);
-      expect(secondState).toBe("blocked");
-      release();
-      await expect(Promise.all([first, second])).resolves.toHaveLength(2);
-      expect(firstEnqueues).toBe(1);
-      expect(secondEnqueues).toBe(0);
-      await expect(
-        createTestDrizzleDelivery(db)
-          .selectPending(THREAD_ID)
-          .then((rows) => rows.length > 0),
-      ).resolves.toBe(true);
+      expect([first.changed, second.changed].filter(Boolean)).toHaveLength(1);
     });
 
     it("makes identical locked updates storage no-ops and applies real changes once", async () => {
@@ -391,7 +329,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Semantic state",
         goal: "Finish it",
       });
-      const deps = { works, workContextNotices: { async workChanged() {} } };
+      const deps = { works };
       await control.unsafe(`
         CREATE SEQUENCE test_work_update_count;
         CREATE FUNCTION test_count_work_update() RETURNS trigger
@@ -694,8 +632,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID as never,
         after: null,
         limit: 20,
-        favorite: false,
-        workId: null,
+        workFilter: { kind: "all" as const },
         search: null,
       };
       await expect(threadRepos.threads.findById(THREAD_ID as never)).resolves.toMatchObject({
@@ -764,9 +701,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           async findForMember() {
             return { id: PROJECT_ID, userId: USER_ID, role: "owner", deletedAt: null } as never;
           },
-        },
-        workContextNotices: {
-          async threadChanged() {},
         },
         workAuthorityResolver: authorities,
         works,
@@ -899,9 +833,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               async findForMember() {
                 return { id: PROJECT_ID, userId: USER_ID, role: "owner", deletedAt: null } as never;
               },
-            },
-            workContextNotices: {
-              async threadChanged() {},
             },
             workAuthorityResolver: authorities,
             works,
@@ -1110,7 +1041,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db.insert(schema.promptBakes).values({
         id: bakeId,
         ownerThreadId: THREAD_ID,
-        composedSystemPrompt: "Frozen purge probe",
+        staticSystemPrompt: "Frozen purge probe",
         bakedSkillSlugs: [],
         bakedTools: [],
         contentHash: "purge-probe",

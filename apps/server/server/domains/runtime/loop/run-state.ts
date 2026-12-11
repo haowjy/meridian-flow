@@ -51,9 +51,9 @@ export function projectRunState(rows: RunStateRows): RunStateBody {
     ? { turnId: rows.lease.turnId, messageIds: rows.lease.adoptedMessageIds }
     : null;
   return {
-    items: rows.messages
-      .filter((message) => message.body.kind !== "work_context_refresh")
-      .map((message) => pendingInboxItem(message, classifyDelivery(message.id, run))),
+    items: rows.messages.map((message) =>
+      pendingInboxItem(message, classifyDelivery(message.id, run)),
+    ),
     sentThrough: rows.sentThrough,
     execution:
       rows.lease && rows.executionOpen

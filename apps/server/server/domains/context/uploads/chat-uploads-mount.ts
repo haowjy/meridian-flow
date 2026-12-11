@@ -11,15 +11,21 @@ import { Err, Ok } from "../../../shared/result.js";
 import { type ChatUploadRow, chatUploadUri, loadChatUploadRows } from "../../tree/index.js";
 import type { ContextFSDeps } from "../adapters/context-fs/context-fs.js";
 import { fileRefOf } from "../adapters/context-fs/file-ref.js";
-import { scanDocuments } from "../adapters/context-fs/grep-scan.js";
+import {
+  type GrepRead,
+  type ScanOutcome,
+  scanDocuments,
+} from "../adapters/context-fs/grep-scan.js";
 import { syncFault } from "../context/collab-document-sync.js";
 import {
+  type AdapterFault,
   type AdapterFileEntry,
   type AdapterGrepFile,
   type ContextSchemeAdapter,
   schemeCapabilities,
 } from "../ports/context-adapter.js";
 import type { ContextDocument } from "../ports/context-document-store.js";
+import type { GrepShowing } from "../ports/context-port.js";
 
 function document(row: ChatUploadRow): ContextDocument {
   const { name, extension } = splitExtension(readSegment(row.path).name);
@@ -172,25 +178,37 @@ export function createChatUploadsMount(input: {
             mode: query.mode,
             headLimit: query.headLimit,
             signal: query.signal,
-            read: async (id) => {
-              const read = await documentSync.readEffectiveSearchBlocks({
-                ...readVersion,
-                documentId: id as DocumentId,
-              });
-              if (!read.ok) return Err(syncFault(read.error));
-              const { blocks, holder, locate, revision, observe } = read.value;
-              return Ok({
-                blocks,
-                revision,
-                locate,
-                ...(observe ? { observe } : {}),
-                shownOf: ({ blocks: indices }) => {
-                  const passages = indices.map((index) => blocks[index]?.links ?? []);
-                  return holder.uri && passages.some((links) => links.length > 0)
-                    ? { holderUri: holder.uri, view: holder.view, passages }
-                    : undefined;
-                },
-              });
+            read: async (ids) => {
+              const batch = await documentSync.readEffectiveSearchBlocksMany(
+                ids.map((id) => ({
+                  ...readVersion,
+                  documentId: id as DocumentId,
+                })),
+              );
+              const mapped = new Map<string, ScanOutcome<GrepRead<GrepShowing>, AdapterFault>>();
+              for (const [id, read] of batch) {
+                if (!read.ok) {
+                  mapped.set(id, Err(syncFault(read.error)));
+                  continue;
+                }
+                const { blocks, holder, locate, revision, observe } = read.value;
+                mapped.set(
+                  id,
+                  Ok({
+                    blocks,
+                    revision,
+                    locate,
+                    ...(observe ? { observe } : {}),
+                    shownOf: ({ blocks: indices }: { blocks: readonly number[] }) => {
+                      const passages = indices.map((index) => blocks[index]?.links ?? []);
+                      return holder.uri && passages.some((links) => links.length > 0)
+                        ? { holderUri: holder.uri, view: holder.view, passages }
+                        : undefined;
+                    },
+                  }),
+                );
+              }
+              return mapped;
             },
           });
           if (!scanned.ok) return scanned;

@@ -1,3 +1,4 @@
+import type { ChatWorkFilter } from "../threads/project-chat-feed.js";
 import type { ContextOwner } from "./context-owner.js";
 import type { ProjectContextTreeScheme } from "./http-types.js";
 
@@ -53,9 +54,9 @@ export function apiProjectThreadByRefPath(projectId: string, ref: string): strin
 
 export type ProjectChatFeedRequestOptions = {
   cursor?: string | null;
-  favorite?: boolean;
   search?: string | null;
-  workId?: string | null;
+  workFilter?: ChatWorkFilter;
+  pinnedFirst?: boolean;
 };
 
 export function apiProjectChatFeedPath(
@@ -64,9 +65,23 @@ export function apiProjectChatFeedPath(
 ): string {
   const query = new URLSearchParams();
   if (opts?.cursor) query.set("cursor", opts.cursor);
-  if (opts?.favorite) query.set("favorite", "true");
   if (opts?.search) query.set("q", opts.search);
-  if (opts?.workId) query.set("workId", opts.workId);
+  const filter = opts?.workFilter;
+  if (filter) {
+    switch (filter.kind) {
+      case "work":
+        query.set("workId", filter.workId);
+        if (filter.includeUnassigned) query.set("noWork", "true");
+        break;
+      case "excludeWork":
+        query.set("excludeWorkId", filter.workId);
+        if (filter.excludeUnassigned) query.set("noWork", "true");
+        break;
+      case "all":
+        break;
+    }
+  }
+  if (opts?.pinnedFirst) query.set("pinnedFirst", "true");
   const queryString = query.toString();
   return `${apiProjectPath(projectId)}/chat-feed${queryString ? `?${queryString}` : ""}`;
 }
@@ -217,7 +232,7 @@ export function apiThreadTurnContextPreviewDebugPath(threadId: string): string {
 
 export function apiThreadSnapshotPath(
   threadId: string,
-  opts?: { after?: string; epoch?: string },
+  opts?: { after?: string; epoch?: string; limit?: number },
 ): string {
   const search = new URLSearchParams();
   if (opts?.after) {
@@ -226,8 +241,15 @@ export function apiThreadSnapshotPath(
   if (opts?.epoch) {
     search.set("epoch", opts.epoch);
   }
+  if (opts?.limit !== undefined) {
+    search.set("limit", String(opts.limit));
+  }
   const query = search.toString();
   return `${API_THREADS_PATH}/${threadId}/snapshot${query ? `?${query}` : ""}`;
+}
+
+export function apiThreadBlockPath(threadId: string, blockId: string): string {
+  return `${API_THREADS_PATH}/${threadId}/blocks/${blockId}`;
 }
 
 export function apiThreadForkPath(threadId: string): string {
@@ -248,6 +270,7 @@ export type TranscriptPagePathOptions = {
   limit?: number;
   cursor?: string;
   range?: "effective" | "inherited";
+  crossSegments?: boolean;
 };
 
 export function apiThreadTranscriptPath(
@@ -260,6 +283,7 @@ export function apiThreadTranscriptPath(
   if (opts?.limit !== undefined) query.set("limit", String(opts.limit));
   if (opts?.cursor) query.set("cursor", opts.cursor);
   if (opts?.range) query.set("range", opts.range);
+  if (opts?.crossSegments) query.set("crossSegments", "true");
   const search = query.toString();
   return `${API_THREADS_PATH}/${threadId}/transcript${search ? `?${search}` : ""}`;
 }

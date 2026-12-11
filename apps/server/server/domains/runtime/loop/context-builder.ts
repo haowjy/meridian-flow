@@ -19,7 +19,7 @@ import type {
 } from "@meridian-flow/runtime/gateway";
 import { assistant, system, text, toolResult } from "@meridian-flow/runtime/gateway";
 import { projectHistoryForRunner } from "@meridian-flow/runtime/history";
-import { formatWorkSwitchedNotice, type Notice } from "../../notices/index.js";
+import type { Notice } from "../../notices/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   ChildCompletionMetadataCodec,
@@ -423,9 +423,6 @@ export function formatNotices(notices: readonly Notice[]): string {
 }
 
 function formatNotice(notice: Notice): string {
-  if (notice.kind === "work_switched") {
-    return formatWorkSwitchedNotice(notice.data) ?? notice.message;
-  }
   return notice.message;
 }
 

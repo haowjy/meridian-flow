@@ -1,4 +1,4 @@
-import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { HandBackResponse, RunState } from "@meridian/contracts/threads";
 import type { InboxMessage, InboxReader, Lease, MessageDraft } from "../ports.js";
 import type { HandBackScopeFacts, StopFacts } from "../stop-rule.js";
@@ -9,9 +9,6 @@ export interface DeliveryStore extends InboxReader {
   publishRunState(threadId: ThreadId): Promise<string | null>;
   answerRunState(threadId: ThreadId): Promise<RunState>;
   findMessage(id: string): Promise<InboxMessage | null>;
-  workNoticeTargets(workId: WorkId): Promise<ThreadId[]>;
-  canMaterializeWork(threadId: ThreadId): Promise<boolean>;
-  pendingWorkThreads(limit: number, afterThreadId?: ThreadId): Promise<ThreadId[]>;
   enqueue(draft: MessageDraft): Promise<InboxMessage>;
   ack(
     threadId: ThreadId,

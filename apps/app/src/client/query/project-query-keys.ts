@@ -1,17 +1,24 @@
+import type { ChatWorkFilter } from "@meridian/contracts/protocol";
+
+export type ProjectChatFeedFilter = {
+  workFilter?: ChatWorkFilter;
+  search?: string | null;
+  pinnedFirst?: boolean;
+};
+
 export const projectQueryKeys = {
   all: ["projects"] as const,
   list: ["projects", "list"] as const,
   detail: (projectId: string) => ["projects", "detail", projectId] as const,
+  project: (projectId: string) => ["projects", projectId] as const,
   trash: (projectId: string) => ["projects", projectId, "trash"] as const,
   trashedDocument: (projectId: string, documentId: string) =>
     [...projectQueryKeys.trash(projectId), documentId] as const,
   threads: (projectId: string) => ["projects", projectId, "threads"] as const,
   works: (projectId: string) => ["projects", projectId, "works"] as const,
   chatFeed: (projectId: string) => ["projects", projectId, "chat-feed"] as const,
-  chatFeedFilter: (
-    projectId: string,
-    filter: { favorite?: boolean; search?: string | null; workId?: string | null },
-  ) => [...projectQueryKeys.chatFeed(projectId), filter] as const,
+  chatFeedFilter: (projectId: string, filter: ProjectChatFeedFilter) =>
+    [...projectQueryKeys.chatFeed(projectId), filter] as const,
   workCommands: (projectId: string) => ["projects", projectId, "work-commands"] as const,
   drafts: (projectId: string, draft: string) => ["projects", projectId, "drafts", draft] as const,
   draftsOf: (projectId: string) => ["projects", projectId, "drafts"] as const,

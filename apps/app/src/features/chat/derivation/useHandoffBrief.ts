@@ -27,7 +27,10 @@ export function useHandoffBrief(input: {
   const standIns = useRetryStandIns({
     threadId,
     storedTurns,
-    post: async (id) => ({ turn: await retryHandoffBrief(threadId, { id }), executionId: null }),
+    post: async (id) => {
+      const turn = await retryHandoffBrief(threadId, { id });
+      return { turn, executionId: null };
+    },
   });
 
   const { retry: retryStandIn, requestOf } = standIns;

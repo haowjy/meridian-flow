@@ -4,6 +4,8 @@ export type BashFileChange = {
   from?: string;
   /** The edit handle `undo` takes, e.g. `e14`. */
   edit?: string;
+  /** Where the write landed (`draft` or `live`). */
+  destination?: "draft" | "live";
   /** Why this change did not land; the others still did. */
   failed?: string;
 };

@@ -31,7 +31,7 @@ type EffectiveReadInput = {
 
 export function createEffectiveDocumentReader(input: {
   blockText: BlockText;
-  documents: Pick<MarkdownDocumentEngine, "readRoom" | "serializeVersionedDocument">;
+  documents: Pick<MarkdownDocumentEngine, "readRoom" | "readRooms" | "serializeVersionedDocument">;
   codec: AgentEditCodecFactory;
   view: DocumentView;
   links: DocumentLinkScopes;
@@ -124,24 +124,57 @@ export function createEffectiveDocumentReader(input: {
         command.destination === "draft" ? command.draft : null,
       );
     },
-    readEffectiveSearchBlocks(command) {
-      return readEffective(command, async (doc, view, room): Promise<SearchBlocksRead> => {
-        const scope = await spelling(command, doc);
-        return {
-          ...inView(
-            readSearchBlocks(
-              input.view,
-              doc,
-              versionOf(doc),
-              scope,
-              input.codec,
-              doc.codeFiletype !== null,
-            ),
-            view,
-          ),
-          observe: observeCut(doc, loroRoomName(room)),
-        };
-      });
-    },
+    readEffectiveSearchBlocksMany,
   };
+
+  async function readEffectiveSearchBlocksMany(
+    commands: Parameters<EffectiveDocumentReader["readEffectiveSearchBlocksMany"]>[0],
+  ): ReturnType<EffectiveDocumentReader["readEffectiveSearchBlocksMany"]> {
+    const out = new Map<DocumentId, Result<SearchBlocksRead, SyncError>>();
+    if (commands.length === 0) return out;
+    const entries = commands.map((command) => {
+      const draft = command.destination === "draft" ? command.draft : null;
+      const room: DocumentRoom = draft
+        ? { kind: "fork", draftId: draft, documentId: command.documentId }
+        : { kind: "live", documentId: command.documentId };
+      return { command, draft, room, roomKey: loroRoomName(room) };
+    });
+    await input.links.prepare({
+      holders: entries.map(({ command }) => ({
+        documentId: command.documentId,
+        view: viewOf(command),
+      })),
+    });
+    await input.documents.readRooms(
+      entries.map(({ room, command }) => ({
+        room,
+        ...(command.filetype !== undefined ? { filetype: command.filetype } : {}),
+      })),
+      async (docs) => {
+        for (const { command, draft, roomKey } of entries) {
+          const doc = docs.get(roomKey);
+          if (!doc) continue;
+          const scope = await spelling(command, doc);
+          out.set(
+            command.documentId,
+            Ok({
+              ...inView(
+                readSearchBlocks(
+                  input.view,
+                  doc,
+                  versionOf(doc),
+                  scope,
+                  input.codec,
+                  doc.codeFiletype !== null,
+                ),
+                draft,
+              ),
+              observe: observeCut(doc, roomKey),
+            }),
+          );
+        }
+      },
+    );
+    return out;
+  }
 }

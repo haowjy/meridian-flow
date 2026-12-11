@@ -56,10 +56,16 @@ export function normalizeGrepResult(output: JsonValue | undefined): GrepResultRo
     typeof output.totalFiles === "number" ? output.totalFiles : files.total,
     files.total,
   );
+  const matches =
+    typeof output.totalMatches === "number"
+      ? output.totalMatches
+      : total > files.total
+        ? 0
+        : totalMatches(output.files);
   return {
     ...files,
     total,
-    matches: total > files.total ? 0 : totalMatches(output.files),
+    matches,
     exact: output.exact !== false,
   };
 }
@@ -75,7 +81,12 @@ function totalMatches(files: JsonValue | undefined): number {
 }
 
 export function normalizeListing(output: JsonValue | undefined): ToolResultRows {
-  return normalizeEntries(isRecord(output) ? output.entries : undefined, LISTING);
+  const listed = normalizeEntries(isRecord(output) ? output.entries : undefined, LISTING);
+  const totalEntries =
+    isRecord(output) && typeof output.totalEntries === "number"
+      ? Math.max(output.totalEntries, listed.total)
+      : listed.total;
+  return { ...listed, total: totalEntries };
 }
 
 function normalizeEntries<T>(output: JsonValue | undefined, spec: RowSpec<T>): CappedList<T> {

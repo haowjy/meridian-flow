@@ -1,38 +1,25 @@
 import { decodeLoroJoinExtra, loroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
-import {
-  decodeEnvelope,
-  docCovers,
-  docVersion,
-  encodeEnvelope,
-  freshPeerId,
-  STRUCTURE_KEY,
-  withVector,
-} from "@meridian/document-model";
 import { LIVE, replayView, type TreeProjection, type View } from "@meridian/project-tree";
-import { LoroDoc } from "loro-crdt";
+import type { LoroDoc } from "loro-crdt";
 import { treeListCopyPrefix } from "../local-copy/copy-names";
 import { type CopiedDocs, LocalRoomCopy } from "../local-copy/local-room-copy";
-import {
-  createLoroRoomTransport,
-  type LoroRoomTransport,
-  type RoomConnectionState,
-} from "../transport/loro-room-transport";
+import type { CollabRuntime } from "../transport/collab-runtime";
+import type { LoroRoomTransport, RoomConnectionState } from "../transport/loro-room-transport";
 import { type RoomSyncStatus, syncStatusOf } from "../transport/sync-status";
 
 export type TreeListSnapshot = {
-  /** The copy. A copy of another list is replaced by a new document: read it from the snapshot each time. */
+  /** A copy of another list is replaced by a new document: read it from the snapshot each time. */
   readonly doc: LoroDoc;
   readonly version: number;
   readonly status: RoomSyncStatus;
   readonly readOnly?: boolean;
 };
 
-const LIST = STRUCTURE_KEY;
 const LIST_META = "list";
 
-function freshDoc(): LoroDoc {
-  const doc = new LoroDoc();
-  doc.setPeerId(BigInt(freshPeerId()));
+function freshDoc(rt: CollabRuntime): LoroDoc {
+  const doc = new rt.LoroDoc();
+  doc.setPeerId(BigInt(rt.freshPeerId()));
   return doc;
 }
 
@@ -55,13 +42,14 @@ export class TreeListSession {
   readonly loaded: Promise<void>;
 
   constructor(
+    private readonly runtime: CollabRuntime,
     readonly accountId: string,
     readonly list: TreeListRef,
     signedIn: () => boolean,
     private readonly accountChanged: () => void,
     private readonly onLocalWrite: () => void,
   ) {
-    const doc = freshDoc();
+    const doc = freshDoc(runtime);
     this.current = { doc, version: 0, status: "waiting" };
     this.watch(doc);
     this.copy = new LocalRoomCopy({
@@ -77,28 +65,33 @@ export class TreeListSession {
 
   private listDocs(): CopiedDocs {
     const session = this;
+    const rt = this.runtime;
     return {
       get isFreed() {
         return session.isClosed;
       },
-      version: () => new Map([[LIST, docVersion(this.current.doc)]]),
+      version: () => new Map([[rt.STRUCTURE_KEY, rt.docVersion(this.current.doc)]]),
       exportSince: (since) => {
         const doc = this.current.doc;
-        const from = since.get(LIST) ?? new Map();
-        if (docCovers(from, docVersion(doc))) return new Map();
-        const update = withVector(from, (vector) => doc.export({ mode: "update", from: vector }));
-        return new Map([[LIST, update]]);
+        const from = since.get(rt.STRUCTURE_KEY) ?? new Map();
+        if (rt.docCovers(from, rt.docVersion(doc))) return new Map();
+        const update = rt.withVector(from, (vector) =>
+          doc.export({ mode: "update", from: vector }),
+        );
+        return new Map([[rt.STRUCTURE_KEY, update]]);
       },
-      snapshots: () => new Map([[LIST, this.current.doc.export({ mode: "snapshot" })]]),
+      snapshots: () => new Map([[rt.STRUCTURE_KEY, this.current.doc.export({ mode: "snapshot" })]]),
     };
   }
 
   private async load(): Promise<void> {
+    const rt = this.runtime;
+    const listKey = rt.STRUCTURE_KEY;
     await this.copy.load((loaded) => {
-      const snapshot = loaded.snapshots.get(LIST);
+      const snapshot = loaded.snapshots.get(listKey);
       const batches = [
         snapshot,
-        ...loaded.updates.map((batch) => decodeEnvelope(batch).get(LIST)),
+        ...loaded.updates.map((batch) => rt.decodeEnvelope(batch).get(listKey)),
       ].filter((bytes): bytes is Uint8Array => bytes !== undefined);
       if (batches.length > 0) this.current.doc.importBatch(batches);
       const listId = loaded.meta.get(LIST_META);
@@ -110,9 +103,10 @@ export class TreeListSession {
   }
 
   private watch(doc: LoroDoc) {
+    const rt = this.runtime;
     this.stopLocal?.();
     this.stopLocal = doc.subscribeLocalUpdates((bytes) => {
-      const batch = encodeEnvelope(new Map([[LIST, bytes]]));
+      const batch = rt.encodeEnvelope(new Map([[rt.STRUCTURE_KEY, bytes]]));
       this.copy.append(batch);
       this.copy.postToTabs(batch);
       this.transport?.send(batch);
@@ -133,7 +127,8 @@ export class TreeListSession {
   }
 
   private importBatch(batch: Uint8Array, store: boolean) {
-    const bytes = decodeEnvelope(batch).get(LIST);
+    const rt = this.runtime;
+    const bytes = rt.decodeEnvelope(batch).get(rt.STRUCTURE_KEY);
     if (!bytes) return;
     this.current.doc.import(bytes);
     if (store) this.copy.append(batch);
@@ -150,7 +145,7 @@ export class TreeListSession {
       this.copy.putMeta(LIST_META, named);
       return undefined;
     }
-    const doc = freshDoc();
+    const doc = freshDoc(this.runtime);
     this.watch(doc);
     // A render may still hold the old copy's snapshot: it is freed with the session.
     this.retired.push(this.current.doc);
@@ -160,7 +155,7 @@ export class TreeListSession {
   };
 
   private connect() {
-    const transport = createLoroRoomTransport({
+    const transport = this.runtime.createLoroRoomTransport({
       room: { kind: "tree", list: this.list },
       peer: this.current.doc.peerIdStr,
       account: this.accountId,
@@ -229,6 +224,7 @@ export class TreeListSession {
     this.transport?.destroy();
     this.stopLocal?.();
     this.replayed.clear();
-    for (const doc of [...this.retired, this.current.doc]) doc.free();
+    for (const doc of this.retired) doc.free();
+    this.current.doc.free();
   }
 }

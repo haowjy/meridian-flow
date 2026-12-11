@@ -25,8 +25,7 @@ flowchart LR
   runtime -->|"6. saves each turn and block"| threads
   threads -->|"7. streams the events"| browser
   threads -->|"journals the events"| postgres
-  runtime -->|"reads pending notices"| notices
-  threads -->|"queues a Work change"| notices
+  runtime -.->|"reads pending notices"| notices
   runtime -->|"reads the chat's Work"| workspace
   runtime -->|"charges model calls and searches"| account
   runtime -->|"searches and fetches pages"| web

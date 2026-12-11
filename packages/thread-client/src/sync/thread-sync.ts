@@ -6,16 +6,20 @@ import {
   parseSeq,
   RUN_STATE_EVENT,
   readRunState,
+  readTurnCreated,
+  readUsageEvent,
   readWriteModeSwitched,
   type SequencedEvent,
   type ThreadLiveState,
   type ThreadSnapshotResponse,
+  TURN_CREATED_EVENT,
   TURNS_FORGOTTEN_EVENT,
   type Turn,
   type TurnStatus,
+  USAGE_EVENT,
   WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
-import { isTerminalTurnStatus, type RunState } from "@meridian/contracts/threads";
+import { isTerminalTurnStatus } from "@meridian/contracts/threads";
 import type { ThreadGapEvent, ThreadTransport } from "../socket/thread-transport";
 import { systemTimers, type Timers } from "../timers";
 import {
@@ -34,6 +38,8 @@ import {
   missing,
   raiseDeliveryCursor,
   receiveRunState,
+  receiveTurn,
+  receiveUsage,
   type SyncedThread,
   syncedTurnStore,
 } from "./synced-thread";
@@ -97,7 +103,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   let unsubscribe: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unconditional = false;
-  let seen: { version: string; executionId: string | null } | null = null;
 
   const current = (expected: number) => started && !signal.aborted && generation === expected;
 
@@ -117,8 +122,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
         unchecked.add(turnId);
       }
       observe({ kind: "turn", turnId, status });
-      if (!isTerminalTurnStatus(status)) return;
-      requestSnapshot("fresh");
     },
     invalidateThreadSnapshot: () => requestSnapshot("any"),
   });
@@ -168,14 +171,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     }, REFRESH_DEBOUNCE_MS);
   };
 
-  const noteRecord = (runState: RunState): boolean => {
-    const newer = seen === null || compareSeq(runState.version, seen.version) > 0;
-    const executionId = runState.execution?.executionId ?? null;
-    const changed = newer && seen !== null && seen.executionId !== executionId;
-    if (newer) seen = { version: runState.version, executionId };
-    return changed;
-  };
-
   const subscribe = (expected: number, after: string): (() => void) =>
     transport.subscribe(
       threadId,
@@ -185,21 +180,32 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected) || (sourceThreadId && sourceThreadId !== threadId)) return;
           if ("threadId" in event && event.threadId !== threadId) return;
           observe({ kind: "event", event: sequenced });
-          if (
-            event.type === EventType.RUN_STARTED ||
-            event.type === EventType.RUN_FINISHED ||
-            event.type === EventType.RUN_ERROR
-          )
-            schedule(expected);
-          if (event.type === EventType.CUSTOM && event.name === "meridian.usage")
-            schedule(expected);
+          if (event.type === EventType.CUSTOM && event.name === USAGE_EVENT) {
+            const usage = readUsageEvent(event.value);
+            if (usage) state.set(receiveUsage(state.get(), usage));
+            delivered(seq);
+            return;
+          }
           if (event.type === EventType.CUSTOM && event.name === RUN_STATE_EVENT) {
             const runState = readRunState(event.value);
             if (runState && parseSeq(seq) !== null) {
               dispatchRunState({ type: "record", runState });
               delivered(seq);
-              if (noteRecord(runState)) schedule(expected);
-              else schedule(expected, true);
+              schedule(expected, true);
+            }
+            return;
+          }
+          if (event.type === EventType.CUSTOM && event.name === TURN_CREATED_EVENT) {
+            const created = readTurnCreated(event.value);
+            if (
+              created &&
+              created.turn.role !== "assistant" &&
+              created.turn.threadId === threadId &&
+              parseSeq(seq) !== null
+            ) {
+              flush();
+              state.set(receiveTurn(state.get(), created.turn));
+              delivered(seq);
             }
             return;
           }
@@ -228,8 +234,11 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             delivered(seq);
             return;
           }
-          if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status")
-            schedule(expected);
+          if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status") {
+            delivered(seq);
+            schedule(expected, true);
+            return;
+          }
           if (isDurableBlockEvent(event)) {
             if (!isWellFormedDurableBlockEvent(event) || parseSeq(seq) === null) return;
             flush();
@@ -245,14 +254,22 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             event.type === EventType.RUN_ERROR && error
               ? { ...event, message: error.message }
               : event;
-          if ("runId" in effective && typeof effective.runId === "string")
-            store.ensureAssistantTurn(threadId, effective.runId);
+          if (
+            effective.type === EventType.RUN_STARTED ||
+            effective.type === EventType.RUN_FINISHED ||
+            effective.type === EventType.RUN_ERROR
+          ) {
+            flush();
+            if (!current(expected)) return;
+            reducer.applyEvent(threadId, effective);
+            delivered(seq);
+            return;
+          }
           coalescer.push(effective, seq);
         },
         onLiveState: (live) => {
           if (!current(expected)) return;
           dispatchRunState({ type: "snapshot", runState: live.runState });
-          noteRecord(live.runState);
           observe({ kind: "live", state: live });
           schedule(expected, true);
         },
@@ -268,12 +285,27 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected)) return;
           flush();
           observe({ kind: "gap", gap });
-          delivered(gap.toSeq);
+          const synced = state.get();
+          state.set({
+            ...synced,
+            replayGapThrough: gap.toSeq ?? synced.deliveryCursor ?? "0",
+          });
+          unsubscribe?.();
+          unsubscribe = null;
           schedule(expected);
         },
       },
       { after },
     );
+
+  const join = (resume: string) => {
+    const held = state.get().deliveryCursor;
+    const expected = generation;
+    const after = held !== null && compareSeq(held, resume) > 0 ? held : resume;
+    const acquired = subscribe(expected, after);
+    if (current(expected)) unsubscribe = acquired;
+    else acquired();
+  };
 
   const markHeldTurnsRewritten = () => {
     for (const turn of state.get().turns) {
@@ -340,20 +372,16 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       nextSeq: read.nextSeq,
       runningTurnId: runState.execution?.currentTurnId ?? null,
       runState,
+      threadUsage: read.threadUsage,
+      hasOlderTurns: read.hasOlderTurns,
+      olderCursor: read.olderCursor,
+      inherited: read.inherited,
     });
     if (!next) return "stale";
     state.set(next);
     for (const check of checks) observe(check);
     observe({ kind: "read", read, applied: true, cached });
-    noteRecord(runState);
-    if (joining) {
-      const resume = read.liveState.resumeAfterSeq;
-      const expected = generation;
-      const after = held !== null && compareSeq(held, resume) > 0 ? held : resume;
-      const acquired = subscribe(expected, after);
-      if (current(expected)) unsubscribe = acquired;
-      else acquired();
-    }
+    if (joining) join(read.liveState.resumeAfterSeq);
     return "applied";
   };
 
@@ -363,6 +391,11 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       started = true;
       markHeldTurnsRewritten();
       if (held && accept(held, true) === "applied") return true;
+      const synced = state.get();
+      if (held && synced.replayGapThrough === null && synced.runState.history !== null) {
+        join(held.liveState.resumeAfterSeq);
+        return true;
+      }
       requestSnapshot("any");
       return false;
     },

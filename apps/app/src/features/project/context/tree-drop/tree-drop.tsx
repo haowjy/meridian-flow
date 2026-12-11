@@ -12,7 +12,7 @@ import {
   useEffect,
   useMemo,
   useRef,
-  useState,
+  useSyncExternalStore,
 } from "react";
 import { clearDragHint, showDragHint } from "@/core/editor/landing/drag-hint-store";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
@@ -46,20 +46,133 @@ export type TreeDropRoutes = {
 
 export type TreeDropState = "idle" | "over" | "refused";
 
-const SPRING_MS = 600;
-
-type Over = { key: string; refused: boolean; position?: ContextSiblingPosition };
-
-type ScopeValue = {
-  routes: TreeDropRoutes;
-  over: Over | null;
-  enter(over: Over, reveal: (() => void) | undefined): void;
-  relight(over: Over): void;
-  leave(key: string): void;
-  generation(): number;
+export type TreeDropOver = {
+  key: string;
+  refused: boolean;
+  position?: ContextSiblingPosition;
 };
 
-const ScopeContext = createContext<ScopeValue | null>(null);
+const SPRING_MS = 600;
+
+function activeSibling(over: TreeDropOver | null): { id: string; kind: DropEdge } | null {
+  if (!over || over.refused || !over.position || !("siblingId" in over.position)) return null;
+  return { id: over.position.siblingId, kind: over.position.kind as DropEdge };
+}
+
+function samePosition(
+  a: ContextSiblingPosition | undefined,
+  b: ContextSiblingPosition | undefined,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  return (
+    ("siblingId" in a ? a.siblingId : undefined) === ("siblingId" in b ? b.siblingId : undefined)
+  );
+}
+
+type Listener = () => void;
+
+class TreeDropStore {
+  routes: TreeDropRoutes;
+  over: TreeDropOver | null = null;
+  private counts = new Map<string, number>();
+  private springs = new Map<string, ReturnType<typeof setTimeout>>();
+  private gen = 0;
+  private listeners = new Set<Listener>();
+
+  constructor(routes: TreeDropRoutes) {
+    this.routes = routes;
+  }
+
+  private stopSpring(key: string) {
+    const timer = this.springs.get(key);
+    if (timer) clearTimeout(timer);
+    this.springs.delete(key);
+  }
+
+  private setOver(next: TreeDropOver | null) {
+    const prev = this.over;
+    if (
+      prev === next ||
+      (prev &&
+        next &&
+        prev.key === next.key &&
+        prev.refused === next.refused &&
+        samePosition(prev.position, next.position))
+    ) {
+      return;
+    }
+    this.over = next;
+    for (const listener of this.listeners) listener();
+  }
+
+  enter(over: TreeDropOver, reveal: (() => void) | undefined) {
+    const { key, refused } = over;
+    this.counts.set(key, (this.counts.get(key) ?? 0) + 1);
+    this.setOver(over);
+    if (!refused && reveal && !this.springs.has(key)) {
+      this.springs.set(
+        key,
+        setTimeout(() => {
+          this.springs.delete(key);
+          reveal();
+        }, SPRING_MS),
+      );
+    }
+  }
+
+  relight(over: TreeDropOver) {
+    if (this.over?.key !== over.key || this.over.refused !== over.refused) {
+      this.setOver(over);
+    }
+    if (over.refused) this.stopSpring(over.key);
+  }
+
+  leave(key: string) {
+    const next = (this.counts.get(key) ?? 0) - 1;
+    if (next > 0) {
+      this.counts.set(key, next);
+      return;
+    }
+    this.counts.delete(key);
+    this.stopSpring(key);
+    clearDragHint(key);
+    if (this.over?.key === key) this.setOver(null);
+  }
+
+  end() {
+    this.gen += 1;
+    this.counts.clear();
+    for (const timer of this.springs.values()) clearTimeout(timer);
+    this.springs.clear();
+    this.setOver(null);
+  }
+
+  generation() {
+    return this.gen;
+  }
+
+  subscribe(listener: Listener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  stateFor(key: string): TreeDropState {
+    if (this.over?.key !== key) return "idle";
+    return this.over.refused ? "refused" : "over";
+  }
+
+  edgeFor(siblingId: string): DropEdge | null {
+    const sib = activeSibling(this.over);
+    return sib && sib.id === siblingId ? sib.kind : null;
+  }
+}
+
+const ScopeContext = createContext<TreeDropStore | null>(null);
+
+const NOOP_SUBSCRIBE = () => () => {};
 
 export function treeDropTargetKey(target: TreeDropTarget): string {
   return `${target.scheme}:${target.folder?.entryId ?? target.treeRootId}:${JSON.stringify(target.position)}`;
@@ -79,71 +192,37 @@ export function TreeDropScope({
   routes: TreeDropRoutes;
   children: ReactNode;
 }) {
-  const [over, setOver] = useState<Over | null>(null);
-  const counts = useRef(new Map<string, number>());
-  const springs = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  const generation = useRef(0);
-
-  const scope = useMemo(() => {
-    const stopSpring = (key: string) => {
-      const timer = springs.current.get(key);
-      if (timer) clearTimeout(timer);
-      springs.current.delete(key);
-    };
-    return {
-      enter(over: Over, reveal: (() => void) | undefined) {
-        const { key, refused } = over;
-        counts.current.set(key, (counts.current.get(key) ?? 0) + 1);
-        setOver(over);
-        if (!refused && reveal && !springs.current.has(key))
-          springs.current.set(
-            key,
-            setTimeout(() => {
-              springs.current.delete(key);
-              reveal();
-            }, SPRING_MS),
-          );
-      },
-      relight(over: Over) {
-        setOver((current) =>
-          current?.key === over.key && current.refused === over.refused ? current : over,
-        );
-        if (over.refused) stopSpring(over.key);
-      },
-      leave(key: string) {
-        const next = (counts.current.get(key) ?? 0) - 1;
-        if (next > 0) {
-          counts.current.set(key, next);
-          return;
-        }
-        counts.current.delete(key);
-        stopSpring(key);
-        clearDragHint(key);
-        setOver((current) => (current?.key === key ? null : current));
-      },
-      end() {
-        generation.current += 1;
-        counts.current.clear();
-        for (const timer of springs.current.values()) clearTimeout(timer);
-        springs.current.clear();
-        setOver(null);
-      },
-      generation: () => generation.current,
-    };
-  }, []);
+  const storeRef = useRef<TreeDropStore | null>(null);
+  if (!storeRef.current) storeRef.current = new TreeDropStore(routes);
+  const store = storeRef.current;
+  store.routes = routes;
 
   useEffect(() => {
-    window.addEventListener("dragend", scope.end);
-    window.addEventListener("drop", scope.end);
+    const end = () => store.end();
+    window.addEventListener("dragend", end);
+    window.addEventListener("drop", end);
     return () => {
-      window.removeEventListener("dragend", scope.end);
-      window.removeEventListener("drop", scope.end);
-      scope.end();
+      window.removeEventListener("dragend", end);
+      window.removeEventListener("drop", end);
+      store.end();
     };
-  }, [scope]);
+  }, [store]);
 
-  const value = useMemo<ScopeValue>(() => ({ routes, over, ...scope }), [routes, over, scope]);
-  return <ScopeContext.Provider value={value}>{children}</ScopeContext.Provider>;
+  return <ScopeContext.Provider value={store}>{children}</ScopeContext.Provider>;
+}
+
+/** Subscribes to the active drop target for overlays that span multiple virtualized rows. */
+export function useTreeDropOver(): TreeDropOver | null {
+  const store = useContext(ScopeContext);
+  const subscribe = useCallback(
+    (listener: Listener) => (store ? store.subscribe(listener) : NOOP_SUBSCRIBE()),
+    [store],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => store?.over ?? null,
+    () => null,
+  );
 }
 
 type DropProps = Pick<
@@ -184,18 +263,42 @@ function targetAt(target: TreeDropTarget, edges: RowEdges | undefined, event: Dr
 
 export function useTreeDropTarget(
   target: TreeDropTarget | { revealKey: string },
-  options: { reveal?: () => void; edges?: RowEdges } = {},
+  options: { reveal?: () => void; edges?: RowEdges; subscribeState?: boolean } = {},
 ): { dropProps: DropProps; dropState: TreeDropState; edge: DropEdge | null } {
-  const scope = useContext(ScopeContext);
+  const store = useContext(ScopeContext);
   const key = "revealKey" in target ? target.revealKey : treeDropTargetKey(target);
+  const siblingId = options.edges?.siblingId ?? null;
+  const subscribeState = options.subscribeState ?? true;
   const held = useRef<{ generation: number; key: string } | null>(null);
-  const latest = useRef({ target, scope, ...options });
-  latest.current = { target, scope, ...options };
+  const latest = useRef({ target, store, ...options });
+  latest.current = { target, store, ...options };
+
+  const subscribeDropState = useCallback(
+    (listener: Listener) =>
+      store && subscribeState ? store.subscribe(listener) : NOOP_SUBSCRIBE(),
+    [store, subscribeState],
+  );
+  const dropState = useSyncExternalStore<TreeDropState>(
+    subscribeDropState,
+    () => (store && subscribeState ? store.stateFor(key) : "idle"),
+    () => "idle",
+  );
+
+  const subscribeEdge = useCallback(
+    (listener: Listener) => (store && siblingId ? store.subscribe(listener) : NOOP_SUBSCRIBE()),
+    [store, siblingId],
+  );
+  const edge = useSyncExternalStore(
+    subscribeEdge,
+    () => (store && siblingId ? store.edgeFor(siblingId) : null),
+    () => null,
+  );
 
   const claim = useCallback((event: DragEvent): Payload | null => {
-    if (!latest.current.scope || claimed.has(event.nativeEvent)) return null;
+    const currentStore = latest.current.store;
+    if (!currentStore || claimed.has(event.nativeEvent)) return null;
     const kind = dragPayloadKind(Array.from(event.dataTransfer?.types ?? []));
-    if (kind === "none" || !latest.current.scope.routes[kind]) return null;
+    if (kind === "none" || !currentStore.routes[kind]) return null;
     let payload: Payload = { kind: "files" };
     if (kind === "entries") {
       const drag = entryDragOf(event);
@@ -215,7 +318,7 @@ export function useTreeDropTarget(
 
   const verdictFor = useCallback(
     (payload: Payload, current: TreeDropTarget): EntriesVerdict | null => {
-      const routes = latest.current.scope?.routes;
+      const routes = latest.current.store?.routes;
       return payload.kind === "files"
         ? (routes?.files?.verdict(current) ?? null)
         : (routes?.entries?.verdict(payload.drag, current) ?? null);
@@ -224,8 +327,8 @@ export function useTreeDropTarget(
   );
 
   const holding = useCallback((): string | null => {
-    const currentScope = latest.current.scope;
-    return held.current && held.current.generation === currentScope?.generation()
+    const currentStore = latest.current.store;
+    return held.current && held.current.generation === currentStore?.generation()
       ? held.current.key
       : null;
   }, []);
@@ -233,7 +336,7 @@ export function useTreeDropTarget(
   const release = useCallback(() => {
     const heldKey = holding();
     held.current = null;
-    if (heldKey) latest.current.scope?.leave(heldKey);
+    if (heldKey) latest.current.store?.leave(heldKey);
   }, [holding]);
 
   const show = useCallback(
@@ -243,16 +346,16 @@ export function useTreeDropTarget(
       current: { target: TreeDropTarget | null; key: string },
       verdict?: EntriesVerdict,
     ) => {
-      const currentScope = latest.current.scope;
-      if (!currentScope) return;
+      const currentStore = latest.current.store;
+      if (!currentStore) return;
       const refused = verdict?.kind === "refuse";
       const position = current.target?.position;
       const over = { key: current.key, refused, position };
       if (holding() !== current.key) {
         release();
-        held.current = { generation: currentScope.generation(), key: current.key };
-        currentScope.enter(over, position ? undefined : latest.current.reveal);
-      } else currentScope.relight(over);
+        held.current = { generation: currentStore.generation(), key: current.key };
+        currentStore.enter(over, position ? undefined : latest.current.reveal);
+      } else currentStore.relight(over);
       if (!verdict) return;
       showDragHint(current.key, verdict, event);
       if (refused) {
@@ -301,7 +404,7 @@ export function useTreeDropTarget(
         if (!verdict || verdict.kind === "refuse") return;
         event.preventDefault();
         event.stopPropagation();
-        const routes = latest.current.scope?.routes;
+        const routes = latest.current.store?.routes;
         if (payload.kind === "files") routes?.files?.drop(dropped, captureDrop(event.dataTransfer));
         else routes?.entries?.drop(payload.drag, dropped, { x: event.clientX, y: event.clientY });
       },
@@ -309,19 +412,8 @@ export function useTreeDropTarget(
     [hover, claim, resolve, verdictFor, release],
   );
 
-  if (!scope) return { dropProps: NO_PROPS, dropState: "idle", edge: null };
-  const over = scope.over;
-  const lit = over?.key === key;
-  const position = over && !over.refused ? over.position : undefined;
-  const edge =
-    position && "siblingId" in position && position.siblingId === options.edges?.siblingId
-      ? (position.kind as DropEdge)
-      : null;
-  return {
-    dropProps,
-    dropState: !lit ? "idle" : over?.refused ? "refused" : "over",
-    edge,
-  };
+  if (!store) return { dropProps: NO_PROPS, dropState: "idle", edge: null };
+  return { dropProps, dropState, edge };
 }
 
 /** Prevents an unclaimed desktop file drop from navigating the browser away. */

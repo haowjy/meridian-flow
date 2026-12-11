@@ -29,7 +29,6 @@ export default defineEventHandler(async (event) => {
           {
             repos: app.threadRepos,
             projects: app.projectRepo,
-            workContextNotices: app.workContextNotices,
             workAuthorityResolver: app.workAuthorityResolver,
             works: app.workRepo,
             stopThreads: app.stopThreads,
@@ -41,14 +40,6 @@ export default defineEventHandler(async (event) => {
       return { status: "done" };
     },
     () => undefined,
-  );
-  await app.projectWakeHub.publish(
-    {
-      type: "project-chats-hint",
-      projectId,
-      removedChatIds: [threadId],
-    },
-    thread?.visibility === "space" ? undefined : user.userId,
   );
   setResponseStatus(event, 204);
 });

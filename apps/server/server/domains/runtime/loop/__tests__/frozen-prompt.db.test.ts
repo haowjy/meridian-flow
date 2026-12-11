@@ -106,7 +106,6 @@ async function fixture(
           : null;
       },
     },
-    readChainPermission: async () => "edit" as const,
   });
   const rig = createRuntimeHarness(db, {
     repos,
@@ -131,7 +130,6 @@ async function fixture(
     agentRevisions,
     agentCatalog,
     eventWriter: rig.deps.eventWriter,
-    workContextNotices: rig.delivery,
     effectiveWriteMode: (id) => rig.delivery.effectiveWriteMode(id),
     handoffBriefs: {
       async hold() {
@@ -552,7 +550,6 @@ describe("frozen prompt provider requests", () => {
       {
         ...rig.repos,
         works: rig.works,
-        workContextNotices: rig.delivery,
       },
       { threadId: rig.thread.id, workId: work.id },
     );
@@ -560,10 +557,11 @@ describe("frozen prompt provider requests", () => {
     await rig.run();
     expect(rig.requests).toHaveLength(4);
     const rendered = rig.requests.map((request) => JSON.stringify(request.messages));
+    expect(rendered[0]).toContain("Current Work: None");
     expect(rendered[1]).toContain("Request-only reminder.");
     expect(rendered[1]).toContain("Use distinctive dialogue.");
     expect(rendered[2]).toContain(`Subagent ${child.ref} finished`);
-    expect(rendered[2]).toContain("Revision");
+    expect(rendered[2]).toContain(`Current Work: \\"Revision\\" (${work.handle})`);
     expect(rendered[2]).not.toContain("Private report body");
     expect(new Set(rig.requests.map((request) => systemHash(request.messages))).size).toBe(1);
   });
@@ -601,7 +599,9 @@ describe("frozen prompt provider requests", () => {
           (message) =>
             message.role === "user" &&
             message.content.some(
-              (part) => part.type === "text" && part.text.includes('current: w1 "Later Work"'),
+              (part) =>
+                part.type === "text" &&
+                part.text.includes(`Current Work: "Later Work" (${work.handle})`),
             ),
         ),
       ).toBe(true);

@@ -113,7 +113,6 @@ type CollabDomainDeps = {
   roomBounds?: Partial<RoomBounds>;
   notices: NoticePort;
   workProjectionMutation: WorkProjectionMutation;
-  threadWorkContextChanged(threadId: ThreadId): Promise<void>;
   fileAccess: Pick<
     FileAccess,
     "authorize" | "authorizeAt" | "confirmEdit" | "destinationAvailability"
@@ -125,6 +124,7 @@ type CollabDomainDeps = {
     hint(room: DocumentRoom): void;
     stop(): void;
   };
+  onMoreDerivations?: () => void;
   agentCarets: AgentCarets;
   onDraftRemoved?(draftId: DraftId): void;
 };
@@ -208,6 +208,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     store: derivationStore,
     readCut: createCutReader({ codec: () => runtime.codec }),
     outsideTransaction: runOutsideDrizzleTransaction,
+    onMore: deps.onMoreDerivations,
     deferred: (documentId) => {
       if (!deps.eventSink) return;
       emitEvent(deps.eventSink, {
@@ -304,7 +305,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const commands = createDrizzleDocumentCommands(deps.db);
   const ownDrafts = createDrizzleWorkDrafts(deps.db, {
     workProjection: deps.workProjectionMutation,
-    threadChanged: deps.threadWorkContextChanged,
     treeLists: deps.treeLists,
     endRooms: (ended) => rooms.endRooms(ended),
     onDraftRemoved: deps.onDraftRemoved,

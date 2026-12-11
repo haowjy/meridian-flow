@@ -705,9 +705,13 @@ describe("drain-only start", () => {
         message.role === "user" &&
         messageText(message).includes(`Subagent ${child.ref} finished (succeeded)`),
     );
-    expect(messageText(notification as Message)).toBe(
-      `<system_update>\nSubagent ${child.ref} finished (succeeded). Its report is available through \`thread_report\` with ref ${child.ref}.\n</system_update>`,
+    const notificationPart = notification?.content.find(
+      (part) => part.type === "text" && part.text.includes(`Subagent ${child.ref} finished`),
     );
+    expect(notificationPart).toEqual({
+      type: "text",
+      text: `<system_update>\nSubagent ${child.ref} finished (succeeded). Its report is available through \`thread_report\` with ref ${child.ref}.\n</system_update>`,
+    });
     expect(messageText(notification as Message)).not.toContain(execution.id);
     expect(
       JSON.stringify([queued, blocks, requests, rig.projectedEvents.map(({ event }) => event)]),
@@ -732,7 +736,12 @@ describe("drain-only start", () => {
       enqueuedAt.toISOString(),
     );
     expect(turns.find((turn) => turn.id === second.id)?.prevTurnId).toBe(first.id);
-    expect(turns.find((turn) => turn.role === "assistant")?.prevTurnId).toBe(second.id);
+    const workspaceTurn = turns.find(
+      (turn) => turn.role === "system" && turn.prevTurnId === second.id,
+    );
+    expect(turns.find((turn) => turn.role === "assistant")?.prevTurnId).toBe(
+      workspaceTurn?.id ?? second.id,
+    );
     expect(await inbox.selectPending(thread.id)).toEqual([]);
   });
 });

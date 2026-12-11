@@ -9,7 +9,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [chat navigation](../ChatContextNavigation.tsx)
 
 The contracts are the server's ([`threads/domain/derive-conversation.ts`](../../../../../server/server/domains/threads/domain/derive-conversation.ts), the
-transcript route's `inherited` range, the handoff seed codecs). Code lives in
+windowed thread snapshot's `inherited` field, the transcript route's `effective`
+range with `crossSegments=true`, and the handoff seed codecs). Code lives in
 [`derivation/`](../derivation).
 
 ## The actions

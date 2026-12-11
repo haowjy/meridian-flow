@@ -10,6 +10,7 @@ import { createNoopEventSink } from "../domains/observability/index.js";
 import {
   CreditedBlocks,
   frontierLookup,
+  frontierLookupMany,
   recordStoredResult,
   shownNamesLookup,
 } from "../domains/runtime/loop/frontier-recording.js";
@@ -135,6 +136,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             shownNames: shownNamesLookup(deps, () => credited.ids(), correlation),
             frontiers: {
               recording: frontierLookup(deps, () => credited.ids(), correlation),
+              recordingMany: frontierLookupMany(deps, () => credited.ids(), correlation),
               planning: frontierLookup(deps, () => credited.ids(), correlation),
               planningShown: async () => [],
               reply: mutations,
@@ -479,7 +481,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const undone = await pressReply(
         {
           ...runtime.app,
-          workContextNotices: { ...runtime.app.workContextNotices, workChanged: async () => {} },
           stopThreads: async () => {},
         },
         {

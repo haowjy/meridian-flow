@@ -8,6 +8,7 @@ export type ToolView = {
   toolName: string;
   input: JsonValue | null;
   result: JsonValue | null;
+  resultBlockId: string | null;
   status: "partial" | "complete";
   isError: boolean;
   message: string | null;
@@ -68,6 +69,7 @@ function toToolView(block: Block, turnRunning: boolean): ToolView {
     toolName: target?.name ?? name,
     input: target?.arguments ?? fields.input,
     result: fields.result,
+    resultBlockId: null,
     status:
       fields.isError || fields.result !== null || (!turnRunning && block.status !== "partial")
         ? "complete"
@@ -124,6 +126,7 @@ function pairToolViews(blocks: Block[], turnRunning: boolean): Map<Block, ToolVi
 function mergeToolResult(view: ToolView, resultBlock: Block): void {
   const fields = readToolFields(blockContentRecord(resultBlock));
   view.result = fields.result;
+  view.resultBlockId = resultBlock.id;
   view.isError = fields.isError;
   view.status = "complete";
   if (fields.streamedOutput && fields.streamedOutput.length > 0) {
@@ -140,6 +143,7 @@ function toolResultOnlyView(block: Block): ToolView {
     toolName: fields.toolName ?? "tool",
     input: null,
     result: fields.result,
+    resultBlockId: block.id,
     status: "complete",
     isError: fields.isError,
     message: fields.message,

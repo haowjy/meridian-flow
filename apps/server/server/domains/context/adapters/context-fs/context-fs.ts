@@ -82,16 +82,16 @@ function parseDocumentPath(
 }
 
 export interface ContextFSDeps {
-  links: Pick<DocumentLinkScopes, "within">;
+  links: Pick<DocumentLinkScopes, "within" | "prepare">;
   store: ContextDocumentStore;
   writes: SourceTree;
   userId: string;
   documentSync: MarkdownDocumentStore &
-    Pick<CollabDomain, "refreshDocumentProjection"> &
+    Pick<CollabDomain, "refreshDocumentProjection" | "documentDerivations"> &
     Pick<
       EffectiveDocumentReader,
       | "writeWorkCreatedContent"
-      | "readEffectiveSearchBlocks"
+      | "readEffectiveSearchBlocksMany"
       | "readEffectiveMarkdown"
       | "readStoredGrepTexts"
       | "readStoredWordCounts"
@@ -404,6 +404,7 @@ export class ContextFS implements ContextSchemeAdapter {
       folderPaths.set(id, path);
       return path;
     };
+    const filetypeById = new Map(documents.map((doc) => [doc.id, doc.filetype]));
     const inScope = documents
       .flatMap((document) => {
         if (document.fileType !== null) return [];
@@ -456,9 +457,41 @@ export class ContextFS implements ContextSchemeAdapter {
           mode: query.mode,
           headLimit: query.headLimit,
           signal: query.signal,
-          read: async (documentId) => {
-            const read = await this.readGrepBlocks(documentId, viewOf(documentId));
-            return read.ok ? read : { ok: false, error: syncFault(read.error) };
+          read: async (documentIds) => {
+            const batch = await this.documentSync.readEffectiveSearchBlocksMany(
+              documentIds.map((documentId) => ({
+                ...viewOf(documentId),
+                documentId: documentId as DocumentId,
+                filetype: filetypeById.get(documentId) ?? null,
+              })),
+            );
+            const mapped = new Map<
+              string,
+              { ok: true; value: GrepRead<GrepShowing> } | { ok: false; error: AdapterFault }
+            >();
+            for (const [documentId, read] of batch) {
+              if (!read.ok) {
+                mapped.set(documentId, { ok: false, error: syncFault(read.error) });
+                continue;
+              }
+              const { blocks, holder, revision, locate, observe } = read.value;
+              mapped.set(
+                documentId,
+                Ok({
+                  blocks,
+                  revision,
+                  locate,
+                  ...(observe ? { observe } : {}),
+                  shownOf: ({ blocks: passageBlocks }) => {
+                    const passages = passageBlocks.map((block) => blocks[block]?.links ?? []);
+                    return holder.uri && passages.some((facts) => facts.length > 0)
+                      ? { holderUri: holder.uri, view: holder.view, passages }
+                      : undefined;
+                  },
+                }),
+              );
+            }
+            return mapped;
           },
         });
         if (!scanned.ok) return scanned;
@@ -506,30 +539,6 @@ export class ContextFS implements ContextSchemeAdapter {
       return read.ok ? Ok(read.value.content) : read;
     }
     return this.documentSync.readAsMarkdown(documentId);
-  }
-
-  private async readGrepBlocks(
-    documentId: string,
-    view: { threadId?: ThreadId } & EffectiveReadVersion,
-  ): Promise<{ ok: true; value: GrepRead<GrepShowing> } | { ok: false; error: SyncError }> {
-    const read = await this.documentSync.readEffectiveSearchBlocks({
-      ...view,
-      documentId: documentId as DocumentId,
-    });
-    if (!read.ok) return read;
-    const { blocks, holder, revision, locate, observe } = read.value;
-    return Ok({
-      blocks,
-      revision,
-      locate,
-      ...(observe ? { observe } : {}),
-      shownOf: ({ blocks: passageBlocks }) => {
-        const passages = passageBlocks.map((block) => blocks[block]?.links ?? []);
-        return holder.uri && passages.some((facts) => facts.length > 0)
-          ? { holderUri: holder.uri, view: holder.view, passages }
-          : undefined;
-      },
-    });
   }
 
   private async inTreeCommand<T>(

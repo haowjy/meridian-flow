@@ -11,6 +11,7 @@ import {
 import { processDetachedWork } from "../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../test-support/journal-writer.js";
 import { waitForPostgresLock } from "../test-support/lock-interleave.js";
+import { NO_PROJECT_HINTS } from "../test-support/project-hints.js";
 import { createTestWorkProjectionMutation } from "../test-support/work-projection.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -33,7 +34,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       "@meridian/database/__test-support__/db-fixtures"
     );
     const { createDrizzleProjectWorkRepository } = await import("../domains/projects/index.js");
-    const { createDrizzleNoticePort } = await import("../domains/notices/index.js");
     const { handleRebindThreadWorkRequest } = await import("./thread-work-rebind-route.js");
     const { default: interruptErrorHandler } = await import("./interrupt-error-handler.js");
     const { createDrizzleRunClaim } = await import(
@@ -48,11 +48,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const threads = createDrizzleRepositoriesForTest(db);
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
     });
-    const notices = createDrizzleNoticePort(db);
 
     beforeEach(async () => {
       await resetThreadWorkRaceFixture(db);
@@ -80,7 +80,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             threads: threads.threads,
             works,
             topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-            readChainPermission: async () => "edit" as const,
           }),
         });
         const control = postgres(DATABASE_URL, { max: 1 });
@@ -129,11 +128,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               threads: threads.threads,
               threadWorks: threads.threadWorks,
               works,
-              notices,
-              workContextNotices: {
-                threadChanged: delivery.threadChanged,
-                materializeIdle: async () => "pending",
-              },
               transaction: threads.transaction,
             },
             { threadId: THREAD_ID, userId: USER_ID, body: { workId: TARGET_WORK_ID } },
@@ -196,11 +190,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             threads: threads.threads,
             threadWorks: threads.threadWorks,
             works,
-            workContextNotices: {
-              threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-              materializeIdle: async () => "pending" as const,
-            },
-            notices,
             transaction: threads.transaction,
           },
           {
@@ -239,11 +228,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             threads: threads.threads,
             threadWorks: threads.threadWorks,
             works: stalePreflightWorks,
-            workContextNotices: {
-              threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-              materializeIdle: async () => "delivered" as const,
-            },
-            notices,
             transaction: threads.transaction,
           },
           {
@@ -304,11 +288,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               threads: threads.threads,
               threadWorks: failingThreads.threadWorks,
               works,
-              workContextNotices: {
-                threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-                materializeIdle: async () => "delivered" as const,
-              },
-              notices,
               transaction: async (operation) => operation(),
             },
             {
@@ -330,95 +309,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await blocker.end();
         await failingDb.close();
       }
-    });
-
-    it("commits the writer binding and one durable Notice in the same transaction", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
-
-      await handleRebindThreadWorkRequest(
-        {
-          threads: threads.threads,
-          threadWorks: threads.threadWorks,
-          works,
-          workContextNotices: {
-            threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-            materializeIdle: async () => "pending" as const,
-          },
-          notices,
-          transaction: threads.transaction,
-        },
-        {
-          threadId: THREAD_ID,
-          userId: USER_ID,
-          body: { workId: TARGET_WORK_ID },
-        },
-      );
-
-      await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
-        workId: TARGET_WORK_ID,
-      });
-      await expect(
-        createTestDrizzleDelivery(db)
-          .selectPending(THREAD_ID)
-          .then((rows) => rows.length > 0),
-      ).resolves.toBe(true);
-
-      const recreatedPort = createDrizzleNoticePort(db);
-      const noticesForThread = await recreatedPort.peek(THREAD_ID);
-      expect(noticesForThread).toMatchObject([
-        {
-          kind: "work_switched",
-          scope: { kind: "thread", threadId: THREAD_ID },
-          data: {
-            previousWorkId: WORK_ID,
-            previousWorkName: "Race target",
-            workId: TARGET_WORK_ID,
-            workName: "Rebound target",
-            actor: "writer",
-          },
-        },
-      ]);
-      await recreatedPort.consume(noticesForThread.map(({ id }) => id));
-      await expect(recreatedPort.peek(THREAD_ID)).resolves.toEqual([]);
-    });
-
-    it("rolls back binding, context obligation, and Notice on Notice failure", async () => {
-      await threads.threadWorks.addMembership(THREAD_ID, WORK_ID, true, PROJECT_ID);
-
-      await expect(
-        handleRebindThreadWorkRequest(
-          {
-            threads: threads.threads,
-            threadWorks: threads.threadWorks,
-            works,
-            workContextNotices: {
-              threadChanged: (id) => createTestDrizzleDelivery(db).threadChanged(id),
-              materializeIdle: async () => "delivered" as const,
-            },
-            notices: {
-              record: async () => {
-                throw new Error("injected Notice failure");
-              },
-            },
-            transaction: threads.transaction,
-          },
-          {
-            threadId: THREAD_ID,
-            userId: USER_ID,
-            body: { workId: TARGET_WORK_ID },
-          },
-        ),
-      ).rejects.toThrow("injected Notice failure");
-
-      await expect(threads.threadWorks.findPrimary(THREAD_ID)).resolves.toEqual({
-        workId: WORK_ID,
-      });
-      await expect(
-        createTestDrizzleDelivery(db)
-          .selectPending(THREAD_ID)
-          .then((rows) => rows.length > 0),
-      ).resolves.toBe(false);
-      await expect(notices.peek(THREAD_ID)).resolves.toEqual([]);
     });
   });
 }

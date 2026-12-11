@@ -8,7 +8,7 @@ import { useShellTreeVersion } from "../tree-version";
 import { type EntryAction, useEntryMenu } from "./ContextEntryActions";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
-import { type DragEntry, dragEntry } from "./entry-drag/entry";
+import { buildDragEntry, type DragEntry } from "./entry-drag/entry";
 import type { UseRenameEntryFormOptions } from "./use-rename-entry-form";
 
 export type EntryCapabilities = readonly Exclude<
@@ -19,7 +19,7 @@ export type EntryCreation = (kind: ContextCreateKind, parentPath: string) => voi
 
 export type ImportHere = { start: (kind: "folder" | "files") => void; folders: boolean };
 
-export function entryActions(
+function entryActions(
   capabilities: EntryCapabilities,
   create?: EntryCreation,
   importHere?: ImportHere,
@@ -87,14 +87,10 @@ export function useEntryInteraction({
   const [pickedSelection, setPickedSelection] = useState<readonly DragEntry[] | null>(null);
   const shell = useShellTreeVersion();
   const mount = parseToolAddress(node.uri)?.mount;
-  const draft = mount?.kind === "space" && shell?.showing === "draft" ? shell.draftId : undefined;
-  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
+  const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
   const entry = useMemo<DragEntry>(
-    () => ({
-      ...dragEntry(node, draft),
-      ...(mountAlias ? { copyFrom: { scheme, mountAlias, owner, path: node.path } } : {}),
-    }),
-    [node, draft, mountAlias, scheme, owner],
+    () => buildDragEntry(node, scheme, owner, draftId),
+    [node, scheme, owner, draftId],
   );
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";
@@ -128,20 +124,15 @@ export function useEntryInteraction({
       );
     else if (action === "delete") onRequestDelete([entry]);
   };
-  const menu = useEntryMenu(
-    entry,
-    actions,
-    (action, selection) => {
-      if (!selection) {
-        setPickedSelection(null);
-        onAction(action);
-      } else if (action === "move" || action === "copy") {
-        setPickedSelection(selection);
-        setPicking(action);
-      } else if (action === "delete") onRequestDelete(selection);
-    },
-    scheme === "home" ? "account" : "project",
-  );
+  const menu = useEntryMenu(entry, actions, (action, selection) => {
+    if (!selection) {
+      setPickedSelection(null);
+      onAction(action);
+    } else if (action === "move" || action === "copy") {
+      setPickedSelection(selection);
+      setPicking(action);
+    } else if (action === "delete") onRequestDelete(selection);
+  });
   const rename: UseRenameEntryFormOptions = {
     projectId,
     entryId: id,

@@ -11,16 +11,11 @@ import {
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
 import { createProjectThread } from "@/client/api/projects-api";
-import {
-  deserializeThreadSnapshot,
-  enqueueThreadControl,
-  getThreadSnapshot,
-} from "@/client/api/threads-api";
+import { enqueueThreadControl, getThreadSnapshot } from "@/client/api/threads-api";
 import type { ThreadRunController } from "@/client/copilot/ThreadRunController";
 import { removeChatRow } from "@/client/query/chat-projections";
 import {
   invalidateProjectThreadData,
-  invalidateWorkThreads,
   invalidateWriteModeReads,
 } from "@/client/query/project-invalidation";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
@@ -302,7 +297,6 @@ export class ChatSubmissionOwner {
         this.destination = "created";
         actions.ensureThread(thread);
         void invalidateProjectThreadData(queryClient, projectId);
-        if (thread.workId) void invalidateWorkThreads(queryClient, projectId, thread.workId);
       },
       status: (entry, status, localFailure) => {
         const failure =
@@ -496,10 +490,10 @@ export class ChatSubmissionOwner {
     let retired = false;
     for (const [id, row] of rows) {
       if (!id.startsWith(`${accountId}:`) || row.threadId !== threadId || ids.has(id)) continue;
-      actions.removeOptimisticUserTurn(threadId, row.turnId);
+      const removedOptimistic = actions.removeOptimisticUserTurn(threadId, row.turnId);
       this.log(row.failure, "resolved", row.turnId);
       rows.delete(id);
-      retired = true;
+      if (removedOptimistic) retired = true;
     }
     this.rebuildSwitches(records);
     for (const entry of records) {
@@ -664,7 +658,7 @@ export class ChatSubmissionOwner {
       if (!current()) return;
       if (!missing) {
         if (!snapshot) throw new Error("Thread snapshot response is empty");
-        const thread = deserializeThreadSnapshot(snapshot).thread;
+        const thread = snapshot.thread;
         actions.ensureThread(thread);
         this.destination = "created";
         this.rebuild();

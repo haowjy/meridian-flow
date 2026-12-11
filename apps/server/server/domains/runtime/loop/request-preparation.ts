@@ -7,6 +7,7 @@ import {
   encodeMediaInclusionMetadata,
   type MediaContextBreak,
   nextTurnPosition,
+  workUpdateMetadata,
 } from "../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
@@ -122,7 +123,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     allowPromptRebake: input.allowPromptRebake,
     bakeInitialPrompt: input.deps.repos.threads.bakeInitialPrompt.bind(input.deps.repos.threads),
     workContext: input.deps.workContext,
-    listSpaceMounts: input.deps.listSpaceMounts,
     connections: input.deps.connections,
     eventSink: input.deps.eventSink,
     persistMediaProjection: async (projection) => {
@@ -244,6 +244,58 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
       ...prepared,
       held: update.surface,
       pendingToolUpdate: undefined,
+      activeHistory: {
+        turns: [...assembled.activeHistory.turns, turn],
+        blocks: [...assembled.activeHistory.blocks, localBlock],
+      },
+      preparationUpdates: {
+        turns: [...assembled.preparationUpdates.turns, turn],
+        blocks: [...assembled.preparationUpdates.blocks, localBlock],
+      },
+    });
+    events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
+  }
+
+  const workspaceUpdate = assembled.pendingWorkspaceUpdate;
+  if (workspaceUpdate && compaction.kind === "generate") {
+    const connections =
+      (assembled.held.connectionGrant.call || assembled.held.connectionGrant.describe) &&
+      assembled.held.connections.length > 0
+        ? assembled.held.connections.map((connection) => connection.name)
+        : undefined;
+    const text = await input.deps.workContext.renderWorkspace({
+      threadId: input.threadId,
+      workBinding: workspaceUpdate.binding,
+      connections,
+    });
+    const prev = assembled.preparationUpdates.turns.at(-1) ?? input.turns.at(-1) ?? null;
+    const turn = {
+      ...createLocalTurn({
+        threadId: input.threadId,
+        position: nextTurnPosition(prev),
+        prevTurnId: (prev?.id as TurnId | undefined) ?? null,
+        role: "system",
+        origin: "system",
+        status: "complete",
+        metadata: workUpdateMetadata(workspaceUpdate.binding),
+      }),
+      completedAt: new Date().toISOString(),
+    };
+    const block = contentForBlockInput({
+      id: turn.id,
+      turnId: turn.id,
+      blockType: "text",
+      textContent: text,
+      sequence: 0,
+      status: "complete",
+    });
+    const localBlock = localBlockFromEvent(block);
+    assembled = renderPreparedTurnContext({
+      ...prepared,
+      held: assembled.held,
+      workBinding: workspaceUpdate.binding,
+      pendingToolUpdate: undefined,
+      pendingWorkspaceUpdate: undefined,
       activeHistory: {
         turns: [...assembled.activeHistory.turns, turn],
         blocks: [...assembled.activeHistory.blocks, localBlock],

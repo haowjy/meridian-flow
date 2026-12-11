@@ -189,7 +189,7 @@ it("relays a quiet tab's batch and waits for the stored copy to be saved before 
   const registry = new DocumentSessionRegistry(
     rig.account,
     accountClosing.signal,
-    rig.transportFactory,
+    () => rig.transportFactory,
     () => true,
   );
   try {

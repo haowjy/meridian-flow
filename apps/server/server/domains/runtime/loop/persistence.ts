@@ -1,10 +1,16 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import { isClosingRow, type OrchestratorEvent, type Turn } from "@meridian/contracts/threads";
+import {
+  isClosingRow,
+  type ModelResponse,
+  type OrchestratorEvent,
+  type Turn,
+} from "@meridian/contracts/threads";
 import {
   type LiveEventWriter,
   projectReadModelEvent,
   type ThreadRepositories,
 } from "../../threads/index.js";
+import { localBlockFromEvent } from "./block-helpers.js";
 import { detectFailures, recordEnded } from "./failure-detection.js";
 import {
   appendedTurns,
@@ -28,10 +34,16 @@ export type PersistenceDeps = {
   savepoint?: <T>(operation: () => Promise<T>) => Promise<T>;
 };
 
+export type PersistOperationResult<T> = {
+  result: T;
+  events: OrchestratorEvent[];
+  afterProject?: (modelResponses: readonly ModelResponse[]) => OrchestratorEvent[];
+};
+
 export async function persistAndAppendEvents<T>(
   deps: PersistenceDeps,
   threadId: ThreadId,
-  operation: () => Promise<{ result: T; events: OrchestratorEvent[] }>,
+  operation: () => Promise<PersistOperationResult<T>>,
   options?: { afterEvents?: (result: T) => Promise<void> },
 ): Promise<{ result: T; events: OrchestratorEvent[]; createdTurns: Turn[] }> {
   return deps.repos.transaction(() => projectAndAppendEvents(deps, threadId, operation, options));
@@ -97,23 +109,47 @@ function sameForgotten(left: ForgettingDecision, right: ForgettingDecision): boo
   return a.length === b.length && a.every((id, index) => id === b[index]);
 }
 
+// Clients learn of a non-assistant turn from its turn.created alone: the stream carries no text
+// block of a turn outside the running reply, so the turn carries the blocks committed with it.
+function withCreatedBlocks(events: OrchestratorEvent[]): OrchestratorEvent[] {
+  return events.map((event) => {
+    if (event.type !== "turn.created" || event.turn.role === "assistant") return event;
+    if (event.turn.blocks.length > 0) return event;
+    const blocks = events.flatMap((candidate) =>
+      candidate.type === "block.upserted" && candidate.block.turnId === event.turn.id
+        ? [localBlockFromEvent(candidate.block)]
+        : [],
+    );
+    return blocks.length > 0 ? { ...event, turn: { ...event.turn, blocks } } : event;
+  });
+}
+
 async function projectAndAppendEvents<T>(
   deps: PersistenceDeps,
   threadId: ThreadId,
-  operation: () => Promise<{ result: T; events: OrchestratorEvent[] }>,
+  operation: () => Promise<PersistOperationResult<T>>,
   options?: { afterEvents?: (result: T) => Promise<void> },
 ): Promise<{ result: T; events: OrchestratorEvent[]; createdTurns: Turn[] }> {
   const persisted = await operation();
   const createdTurns: Turn[] = [];
+  const createdResponses: ModelResponse[] = [];
   for (const event of persisted.events) {
-    const created = await projectReadModelEvent(deps.repos, event);
-    if (event.type === "turn.created" && created) {
-      event.turn.position = created.position;
-      createdTurns.push(created);
+    const projected = await projectReadModelEvent(deps.repos, event);
+    if (event.type === "turn.created" && projected?.kind === "turn") {
+      event.turn.position = projected.turn.position;
+      createdTurns.push(projected.turn);
+    } else if (event.type === "model.response_received" && projected?.kind === "model_response") {
+      createdResponses.push(projected.response);
     }
-    await deps.eventWriter.appendEvents(threadId, [event]);
+  }
+  const trailing = persisted.afterProject?.(createdResponses) ?? [];
+  const events = trailing.length > 0 ? [...persisted.events, ...trailing] : persisted.events;
+  if (events.length > 0) {
+    await deps.eventWriter.appendEvents(threadId, withCreatedBlocks(events));
+  }
+  for (const event of events) {
     await detectFailures(deps, threadId, event);
   }
   await options?.afterEvents?.(persisted.result);
-  return { ...persisted, createdTurns };
+  return { result: persisted.result, events, createdTurns };
 }

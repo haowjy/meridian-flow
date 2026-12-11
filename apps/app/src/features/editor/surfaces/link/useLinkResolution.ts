@@ -1,7 +1,8 @@
 import type { Editor } from "@tiptap/core";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { getLinkAnswerCache, type LinkKey, type LinkResolutionEntry } from "@/core/editor/links";
+import type { LinkKey, LinkResolutionEntry } from "@/core/editor/links";
+import { getLinkAnswerCache } from "@/core/editor/links/editor";
 
 const NO_SUBSCRIPTION = () => () => {};
 const NOTHING = () => null;

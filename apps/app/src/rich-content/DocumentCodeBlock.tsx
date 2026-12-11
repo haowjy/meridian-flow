@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { common, createLowlight } from "lowlight";
 import { Check, Copy } from "lucide-react";
 import { createElement, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -9,9 +8,9 @@ import {
   diagramProviderFor,
   useDiagramRender,
 } from "@/core/editor/diagrams";
+import { ensureLowlightCommon, lowlight } from "@/core/editor/lowlight-loader";
 import { createDocumentCache } from "./document-cache";
 
-const lowlight = createLowlight(common);
 const settledCode = createDocumentCache<ReactNode>();
 
 type HighlightRoot = ReturnType<typeof lowlight.highlight>;
@@ -73,9 +72,24 @@ function CodeBlock({ node, throttle = false }: { node: PMNode; throttle?: boolea
   }, [source, language, throttle, snapshot]);
   const highlightSource = throttle ? snapshot.source : source;
   const highlightLanguage = throttle ? snapshot.language : language;
+  const [grammarsReady, setGrammarsReady] = useState(() => lowlight.listLanguages().length > 0);
+  useEffect(() => {
+    if (grammarsReady) return;
+    let active = true;
+    void ensureLowlightCommon().then(
+      () => {
+        if (active) setGrammarsReady(true);
+      },
+      () => {},
+    );
+    return () => {
+      active = false;
+    };
+  }, [grammarsReady]);
   const code = useMemo(() => {
     const compute = () => {
       const language = highlightLanguage;
+      if (!grammarsReady) return highlightSource;
       if (language && !lowlight.registered(language)) return highlightSource;
       const tree = language
         ? lowlight.highlight(language, highlightSource)
@@ -83,10 +97,11 @@ function CodeBlock({ node, throttle = false }: { node: PMNode; throttle?: boolea
       if (tree.children.length === 0 && highlightSource.length > 0) return highlightSource;
       return highlighted(tree, 0);
     };
+    if (!grammarsReady) return highlightSource;
     return throttle
       ? compute()
       : settledCode(JSON.stringify([highlightLanguage, highlightSource]), compute);
-  }, [highlightSource, highlightLanguage, throttle]);
+  }, [highlightSource, highlightLanguage, throttle, grammarsReady]);
   return (
     <div className="document-code-block">
       <pre>

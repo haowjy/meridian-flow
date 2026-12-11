@@ -30,8 +30,7 @@ export type MessageBody =
   | ControlBody
   | AskResolvedBody
   | { kind: "text"; text: string }
-  | { kind: "context"; parts: ContextPart[] }
-  | { kind: "work_context_refresh" };
+  | { kind: "context"; parts: ContextPart[] };
 
 export interface MessageDraft {
   threadId: ThreadId;
@@ -60,6 +59,7 @@ export type InboxProjection = {
   blocked?: { reason: "credits_exhausted" };
   messages: InboxMessage[];
   run: { turnId: TurnId | null; messageIds: string[] } | null;
+  hasOpenAsk: boolean;
 };
 
 export interface Lease {

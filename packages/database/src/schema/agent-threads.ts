@@ -286,7 +286,7 @@ export const threadInboxMessages = pgTable(
     ),
     check(
       "thread_inbox_messages_body_valid",
-      sql`(CASE WHEN ${table.intent} = 'control' THEN (${table.body}->>'kind' IN ('compact','ask_resolved') OR (${table.body}->>'kind' = 'write_mode' AND ${table.body}->>'mode' IN ('direct','draft'))) ELSE ${table.body}->>'kind' IN ('text','context','work_context_refresh') END) IS TRUE`,
+      sql`(CASE WHEN ${table.intent} = 'control' THEN (${table.body}->>'kind' IN ('compact','ask_resolved') OR (${table.body}->>'kind' = 'write_mode' AND ${table.body}->>'mode' IN ('direct','draft'))) ELSE ${table.body}->>'kind' IN ('text','context') END) IS TRUE`,
     ),
   ],
 );
@@ -420,9 +420,9 @@ export const promptBakes = pgTable(
       .$type<ThreadId>()
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
-    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
-    composedSystemPrompt: text("composed_system_prompt").notNull(),
     agent: jsonb("agent").$type<PromptBakeAgent>(),
+    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
+    staticSystemPrompt: text("static_system_prompt").notNull(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
     bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),

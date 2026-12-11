@@ -281,54 +281,109 @@ describe("frame order", () => {
 });
 
 describe("when the sync asks for a read", () => {
-  it("revalidates as a run ends, on a record whose execution changed, and on every status frame", async () => {
+  it("skips snapshot refetches on normal run lifecycle, and revalidates when turns are missing or on gap", async () => {
     vi.useFakeTimers();
     const h = harness();
     h.sync.receive(read([], "1000"));
     const settle = () => vi.advanceTimersByTimeAsync(300);
+    // Normal execution start/end, RUN_FINISHED, usage, and thread status do not refetch the full chat.
     h.emit(record("1000", "e1"), "1000");
-    await settle();
-    expect(h.requests).toEqual(["fresh"]);
-    h.emit(record("1500", "e1"), "1500");
-    h.emit(record("900", null), "1501");
-    await settle();
-    expect(h.requests).toHaveLength(1);
+    h.emit(runStarted("a"), "1001");
+    h.emit(
+      custom("meridian.usage", {
+        response: {
+          id: "resp-1",
+          turnId: "a",
+          sequence: 0,
+          provider: "deepseek",
+          model: "deepseek-chat",
+          inputTokens: 100,
+          outputTokens: 20,
+          reasoningTokens: null,
+          cacheReadTokens: 40,
+          cacheWriteTokens: 10,
+          cacheReset: true,
+          costUsd: "0.001",
+          latencyMs: 500,
+          requestMessageCount: 2,
+          requestStartedAt: "2026-01-01T00:00:00.000Z",
+          timeToFirstTokenMs: 120,
+          generationMs: 380,
+          predictedCacheState: "warm",
+          predictedCacheReason: "reusable_prefix",
+          createdAt: "2026-01-01T00:00:00.000Z",
+        },
+        threadUsage: {
+          inputTokens: 100,
+          cacheReadTokens: 40,
+          cacheReportedInputTokens: 100,
+          cacheReportedCalls: 1,
+          cacheWriteTokens: 10,
+          outputTokens: 20,
+          cacheResets: 1,
+        },
+      }),
+      "1002",
+    );
+    h.emit(runFinished("a"), "1003");
     h.emit(record("2000", null), "2000");
-    h.emit(record("2001", "e2"), "2001");
-    await settle();
-    expect(h.requests).toHaveLength(2);
-    const waiting = [
-      {
-        id: "foreign-1",
-        intent: "message",
-        seq: 1,
-        provenance: { kind: "writer", actorId: "u1" },
-        deliveryState: "waiting",
-        summary: "M2",
-        enqueuedAt: "2026-01-01T00:00:00.000Z",
-      },
-    ];
-    h.emit(record("2500", "e2", waiting), "2500");
-    h.emit(record("2501", "e2", waiting), "2501");
-    await settle();
-    expect(h.requests).toHaveLength(3);
-    h.emit(runFinished("a"), "3000");
-    await settle();
-    const afterRun = h.requests.length;
-    expect(afterRun).toBeGreaterThan(3);
     h.emit(
       custom("meridian.thread.status", {
         threadId: THREAD,
         status: { kind: "asleep" },
         runningTurnId: null,
       }),
-      "4000",
+      "2001",
     );
     await settle();
-    expect(h.requests.length).toBeGreaterThan(afterRun);
+    expect(h.requests).toEqual([]);
+    expect(h.turn("a")?.responses).toHaveLength(1);
+    expect(h.turn("a")?.responses[0]?.model).toBe("deepseek-chat");
+    expect(h.synced().threadUsage).toEqual({
+      inputTokens: 100,
+      cacheReadTokens: 40,
+      cacheReportedInputTokens: 100,
+      cacheReportedCalls: 1,
+      cacheWriteTokens: 10,
+      outputTokens: 20,
+      cacheResets: 1,
+    });
+
+    // Foreign user turns and system/compaction turns arrive on the stream with no snapshot refetch.
+    const foreignTurn: Turn = {
+      id: "foreign-1",
+      threadId: THREAD,
+      prevTurnId: null,
+      position: 2,
+      role: "user",
+      origin: "writer",
+      status: "complete",
+      writeMode: null,
+      executionId: null,
+      reservedForUserTurnIds: [],
+      delivery: null,
+      forgottenBy: null,
+      promptBakeId: null,
+      finishReason: null,
+      inputTokens: 0,
+      outputTokens: 0,
+      totalCostUsd: "0",
+      responseCount: 0,
+      usage: null,
+      error: null,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      completedAt: "2026-01-01T00:00:00.000Z",
+      blocks: [],
+      siblingIds: [],
+      responses: [],
+    };
+    h.emit(custom("meridian.turn.created", { turn: foreignTurn }), "2500");
+    await settle();
+    expect(h.requests).toEqual([]);
+    expect(h.turn("foreign-1")?.role).toBe("user");
   });
 
-  it("settles a stopped autocompaction from the record its lease release sends", async () => {
+  it("settles a stopped autocompaction directly from RUN_FINISHED with no snapshot refetch", async () => {
     vi.useFakeTimers();
     const compaction = (status: string) =>
       ({
@@ -349,10 +404,18 @@ describe("when the sync asks for a read", () => {
       } as RunState),
     );
     expect(h.turn("c")?.status).toBe("pending");
-    h.emit(record("2000", null), "2000");
+    h.emit(
+      {
+        type: EventType.RUN_FINISHED,
+        threadId: THREAD,
+        runId: "c",
+        result: { stopReason: "user_cancelled", turnStatus: "cancelled" },
+      },
+      "2000",
+    );
+    h.emit(record("2001", null), "2001");
     await vi.advanceTimersByTimeAsync(300);
-    expect(h.requests).toEqual(["fresh"]);
-    h.sync.receive(read([compaction("cancelled")], "2000", { ...IDLE, version: "2000" }));
+    expect(h.requests).toEqual([]);
     expect(h.turn("c")?.status).toBe("cancelled");
   });
 });
@@ -393,10 +456,19 @@ describe("the end-of-turn check", () => {
       ["turn-e", true],
     ]);
 
-    const kept = harness({
-      ...EMPTY_SYNCED_THREAD,
-      turns: [reply("turn-f", "streaming", "Part")],
-    });
+    const kept = harness(
+      {
+        ...EMPTY_SYNCED_THREAD,
+        turns: [reply("turn-f", "streaming", "Part")],
+      },
+      { join: false },
+    );
+    kept.sync.receive(
+      read([], "0", {
+        ...IDLE,
+        execution: { executionId: "e-f", currentTurnId: "turn-f" },
+      } as RunState),
+    );
     kept.emit(runFinished("turn-f"), "2100");
     kept.sync.receive(read([reply("turn-f", "complete", "Part")], "3000"));
     expect(kept.checks().map((check) => [check.turnId, check.rewritten])).toEqual([

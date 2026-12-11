@@ -28,7 +28,7 @@ export interface DocumentSessionRegistryPort {
   clearLocalCopy(documentId: DocumentId): Promise<void>;
   settleUnsentEdits(timeoutMs: number, options?: { storedCopies?: boolean }): Promise<boolean>;
   observeLocalCopies(observer: (documents: ReadonlySet<DocumentId>) => void): () => void;
-  get(lease: DocumentSessionLease): DocumentSession;
+  get(lease: DocumentSessionLease): Promise<DocumentSession>;
   unacknowledgedRooms(
     projectId: ProjectId,
     includes: RoomAcknowledgementScope["includesRoom"],

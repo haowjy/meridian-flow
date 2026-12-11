@@ -32,13 +32,23 @@ export type DocumentDerivationOutputs = {
   documentHash: Buffer;
   links: DocumentLinkRow[];
 };
+/** One document's failure stays its own, so it can't keep the rest of its batch underived. */
+export type DocumentCaptureBatch = {
+  cuts: DocumentDerivationCut[];
+  failed: { documentId: DocumentId; cause: unknown }[];
+};
 export type DocumentDerivationStore = {
   capture(documentId: DocumentId): Promise<DocumentDerivationCut | null>;
+  captureBatch(documentIds: readonly DocumentId[]): Promise<DocumentCaptureBatch>;
   certify(
     cut: DocumentDerivationCut,
     outputs: DocumentDerivationOutputs,
     at: Date,
   ): Promise<boolean>;
+  certifyBatch(
+    entries: readonly { cut: DocumentDerivationCut; outputs: DocumentDerivationOutputs }[],
+    at: Date,
+  ): Promise<boolean[]>;
   stale(page?: { after?: DocumentId; limit: number; only?: DocumentId }): Promise<DocumentId[]>;
   /**
    * Registers the client-minted ahead refs of this holder's certified rows (contract §11.3):
@@ -55,6 +65,7 @@ export type DocumentDerivationResult =
 
 export type DocumentDerivationService = {
   derive(documentId: DocumentId, at?: Date): Promise<DocumentDerivationResult>;
+  deriveBatch(documentIds: readonly DocumentId[], at?: Date): Promise<void>;
   schedule(documentId: DocumentId): void;
   sweep(): Promise<number>;
   stop(): Promise<void>;

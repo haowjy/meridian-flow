@@ -11,7 +11,6 @@ import {
   WorkLockedError,
   type WorkRepository,
 } from "./ports/work-repository.js";
-import type { WorkChangeOrigin, WorkContextNotices } from "./work-context-notices.js";
 
 export type UpdateWorkCommandInput = UpdateWorkInput;
 export type WorkTransition = { before: Work; after: Work; changed: boolean };
@@ -32,15 +31,13 @@ export function normalizeWorkUpdateInput(input: UpdateWorkCommandInput): UpdateW
 export async function updateWorkTransition(
   deps: {
     works: WorkRepository;
-    workContextNotices: Pick<WorkContextNotices, "workChanged">;
   },
   workId: WorkId,
   input: UpdateWorkCommandInput,
   projectId: ProjectId,
-  origin: WorkChangeOrigin = {},
 ): Promise<WorkTransition> {
   const normalized = normalizeWorkUpdateInput(input);
-  const result = await deps.works.transaction(async () => {
+  return deps.works.transaction(async () => {
     const before = await deps.works.readForWrite(workId);
     if (!before) throw new WorkLifecycleUnavailableError(workId, "missing");
     if (workLifecycleState(before) === "deleted") {
@@ -64,28 +61,17 @@ export async function updateWorkTransition(
       before.goal !== requested.goal ||
       before.status !== requested.status;
     const work = changed ? await deps.works.update(workId, requested, before.projectId) : before;
-    const result = {
-      before,
-      after: work,
-      changed,
-      contextChanged:
-        before.name !== work.name || before.goal !== work.goal || before.status !== work.status,
-    };
-    if (result.contextChanged) await deps.workContextNotices.workChanged(work.id, origin);
-    return result;
+    return { before, after: work, changed };
   }, projectId);
-  return { before: result.before, after: result.after, changed: result.changed };
 }
 
 export async function setWorkArchived(
   deps: {
     works: WorkRepository;
-    workContextNotices: Pick<WorkContextNotices, "workChanged">;
   },
   workId: WorkId,
   archived: boolean,
   projectId: ProjectId,
-  origin: WorkChangeOrigin = {},
 ): Promise<WorkTransition> {
   return deps.works.transaction(async () => {
     const before = await deps.works.readForWrite(workId);
@@ -96,8 +82,6 @@ export async function setWorkArchived(
     const after = archived
       ? await deps.works.archive(workId, before.projectId)
       : await deps.works.unarchive(workId, before.projectId);
-    const result = { before, after, changed: before.archivedAt !== after.archivedAt };
-    if (result.changed) await deps.workContextNotices.workChanged(after.id, origin);
-    return result;
+    return { before, after, changed: before.archivedAt !== after.archivedAt };
   }, projectId);
 }

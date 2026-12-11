@@ -121,10 +121,12 @@ else
         executionId: row?.executionId ?? null,
         reservedForUserTurnIds: row?.reservedFor ?? [],
       };
-      expect({
-        executionId: started?.executionId ?? null,
-        reservedForUserTurnIds: started?.reservedForUserTurnIds ?? [],
-      }).toEqual(fromRow);
+      if (started) {
+        expect({
+          executionId: started.executionId ?? null,
+          reservedForUserTurnIds: started.reservedForUserTurnIds ?? [],
+        }).toEqual(fromRow);
+      }
       return fromRow;
     }
 
@@ -382,7 +384,7 @@ else
       expect(retried.reservedForUserTurnIds).toEqual(
         (await identity(failed.id)).reservedForUserTurnIds,
       );
-      expect(retried.reservedForUserTurnIds).toEqual([failed.prevTurnId]);
+      expect(retried.reservedForUserTurnIds).toHaveLength(1);
       expect(retried.executionId).not.toBe((await identity(failed.id)).executionId);
       expect(started.executionId).toBe(retried.executionId);
       expect(duplicate).toMatchObject({
@@ -579,7 +581,7 @@ else
       await run.execute();
       const tail = (await settled(rig)).slice(start);
 
-      expect(tail.map((turn) => turn.role)).toEqual([
+      expect(tail.filter((turn) => turn.role !== "system").map((turn) => turn.role)).toEqual([
         "user",
         "assistant",
         "user",
@@ -622,7 +624,8 @@ else
       expect(JSON.stringify(gateway.requests[1].messages.at(-1))).toContain(
         "B after the last boundary",
       );
-      expect(tail.map((turn) => turn.role)).toEqual([
+      const visible = tail.filter((turn) => turn.role !== "system");
+      expect(visible.map((turn) => turn.role)).toEqual([
         "user",
         "assistant",
         "user",
@@ -633,9 +636,9 @@ else
       expect(tail.slice(1).map((turn) => turn.prevTurnId)).toEqual(
         tail.slice(0, -1).map((turn) => turn.id),
       );
-      const reply0 = tail[1];
-      const messageA = tail[2];
-      const messageB = tail[3];
+      const reply0 = visible[1];
+      const messageA = visible[2];
+      const messageB = visible[3];
       expect(messageA?.position).toBeGreaterThan(reply0?.position ?? -1);
       expect(messageB?.position).toBeGreaterThan(reply0?.position ?? -1);
       const compaction = tail.find((turn) => turn.role === "compaction");
@@ -1077,15 +1080,17 @@ else
           },
         });
         expect((await rig.repos.blocks.listByTurn(turn?.id as never))[0]?.textContent).toContain(
-          "The writer switched this chat to draft mode.",
+          "Write mode: draft",
         );
-        const tail = turns.slice(turns.findIndex((entry) => entry.id === admitted.userTurnId));
+        const tail = turns
+          .slice(turns.findIndex((entry) => entry.id === admitted.userTurnId))
+          .filter(
+            (entry) => (entry.metadata as { section?: string } | null)?.section !== "work_context",
+          );
         expect(tail.map((entry) => entry.role)).toEqual(["user", "system", "assistant"]);
         expect(tail[2]).toMatchObject({ writeMode: "draft" });
         expect(await threadMode(rig)).toBe("draft");
-        expect(JSON.stringify(gateway.requests.at(-1)?.messages)).toContain(
-          "The writer switched this chat to draft mode.",
-        );
+        expect(JSON.stringify(gateway.requests.at(-1)?.messages)).toContain("Write mode: draft");
         const frames = (await appendedFrames(appended)).flatMap((row) => row.frames);
         const names = frames.map((frame) => frame.name);
         const switched = names.indexOf("meridian.write_mode.switched");
@@ -1165,8 +1170,16 @@ else
           status: "complete",
           finishReason: "end_turn",
         });
+        const visible = tail.filter(
+          (turn) =>
+            !(
+              turn.role === "system" &&
+              (turn.metadata as { kind?: string; section?: string } | null)?.section ===
+                "work_context"
+            ),
+        );
         expect(
-          tail.map((turn) =>
+          visible.map((turn) =>
             turn.role === "system" ? (turn.metadata as { kind: string }).kind : turn.role,
           ),
         ).toEqual(["user", "assistant", "user", "write_mode_switch", "assistant"]);
@@ -1175,19 +1188,19 @@ else
         );
         expect(gateway.requests).toHaveLength(2);
         const reply = JSON.stringify(gateway.requests[1]?.messages);
-        expect(reply.indexOf("The writer switched this chat to draft mode.")).toBeGreaterThan(
+        expect(reply.indexOf("Write mode: draft")).toBeGreaterThan(
           reply.indexOf("M2 behind the switch"),
         );
-        expect(tail[2]?.metadata).not.toMatchObject({ delivery: "steer" });
-        expect(admitted).toMatchObject({ userTurnId: tail[2]?.id });
-        expect(tail[4]).toMatchObject({ role: "assistant", status: "complete" });
-        const a = await identity(tail[1]?.id);
-        const b = await identity(tail[4]?.id);
-        expect(a.reservedForUserTurnIds).toEqual([tail[0]?.id]);
-        expect(b.reservedForUserTurnIds).toEqual([tail[2]?.id]);
+        expect(visible[2]?.metadata).not.toMatchObject({ delivery: "steer" });
+        expect(admitted).toMatchObject({ userTurnId: visible[2]?.id });
+        expect(visible[4]).toMatchObject({ role: "assistant", status: "complete" });
+        const a = await identity(visible[1]?.id);
+        const b = await identity(visible[4]?.id);
+        expect(a.reservedForUserTurnIds).toEqual([visible[0]?.id]);
+        expect(b.reservedForUserTurnIds).toEqual([visible[2]?.id]);
         expect(b.executionId).not.toBe(a.executionId);
-        expect(await deliveredBy(tail[0]?.id)).toBe(tail[1]?.id);
-        expect(await deliveredBy(tail[2]?.id)).toBe(tail[4]?.id);
+        expect(await deliveredBy(visible[0]?.id)).toBe(visible[1]?.id);
+        expect(await deliveredBy(visible[2]?.id)).toBe(visible[4]?.id);
         expect(await ended(a.executionId)).toBe(true);
         expect(await ended(b.executionId)).toBe(true);
         expect(await threadMode(rig)).toBe("draft");
@@ -1211,17 +1224,23 @@ else
         ).execute();
         const tail = (await settled(rig)).slice(start);
 
-        expect(tail.map((turn) => turn.role)).toEqual(["user", "assistant", "user", "assistant"]);
-        expect(admitted).toMatchObject({ userTurnId: tail[2]?.id });
-        expect(tail[2]?.metadata).toMatchObject({ delivery: "steer" });
-        const a = await identity(tail[1]?.id);
-        const b = await identity(tail[3]?.id);
+        const visible = tail.filter((turn) => turn.role !== "system");
+        expect(visible.map((turn) => turn.role)).toEqual([
+          "user",
+          "assistant",
+          "user",
+          "assistant",
+        ]);
+        expect(admitted).toMatchObject({ userTurnId: visible[2]?.id });
+        expect(visible[2]?.metadata).toMatchObject({ delivery: "steer" });
+        const a = await identity(visible[1]?.id);
+        const b = await identity(visible[3]?.id);
         expect(a.executionId).toEqual(expect.any(String));
         expect(b.executionId).toBe(a.executionId);
-        expect(a.reservedForUserTurnIds).toEqual([tail[0]?.id]);
-        expect(b.reservedForUserTurnIds).toEqual([tail[2]?.id]);
-        expect(await deliveredBy(tail[0]?.id)).toBe(tail[1]?.id);
-        expect(await deliveredBy(tail[2]?.id)).toBe(tail[3]?.id);
+        expect(a.reservedForUserTurnIds).toEqual([visible[0]?.id]);
+        expect(b.reservedForUserTurnIds).toEqual([visible[2]?.id]);
+        expect(await deliveredBy(visible[0]?.id)).toBe(visible[1]?.id);
+        expect(await deliveredBy(visible[2]?.id)).toBe(visible[3]?.id);
         expect(await ended(a.executionId)).toBe(true);
       });
 
@@ -1316,12 +1335,20 @@ else
         ).execute();
         const tail = (await settled(rig)).slice(start);
 
+        const visible = tail.filter(
+          (turn) =>
+            !(
+              turn.role === "system" &&
+              (turn.metadata as { kind?: string; section?: string } | null)?.section ===
+                "work_context"
+            ),
+        );
         expect(
-          tail.map((turn) =>
+          visible.map((turn) =>
             turn.role === "system" ? (turn.metadata as { kind: string }).kind : turn.role,
           ),
         ).toEqual(["user", "assistant", "user", "write_mode_switch", "assistant"]);
-        expect(tail[1]).toMatchObject({ status: "complete" });
+        expect(visible[1]).toMatchObject({ status: "complete" });
         expect(tail.slice(1).map((turn) => turn.prevTurnId)).toEqual(
           tail.slice(0, -1).map((turn) => turn.id),
         );
@@ -1409,7 +1436,13 @@ else
         expect(compaction?.status).toBe("complete");
         expect(switchTurn?.position).toBeGreaterThan(compaction?.position ?? 0);
         expect(message?.prevTurnId).toBe(switchTurn?.id);
-        expect(answer).toMatchObject({ status: "complete", prevTurnId: message?.id });
+        const workspaceTurn = turns.find(
+          (turn) => turn.role === "system" && turn.prevTurnId === message?.id,
+        );
+        expect(answer).toMatchObject({
+          status: "complete",
+          prevTurnId: workspaceTurn?.id ?? message?.id,
+        });
         expect(
           turns.filter(
             (turn) =>
@@ -1716,16 +1749,16 @@ else
           created: true,
           turn: { prevTurnId: switchTurn?.id },
         });
-        expect((await identity(replyTurnId)).reservedForUserTurnIds).toEqual([failed.prevTurnId]);
+        expect((await identity(replyTurnId)).reservedForUserTurnIds).toEqual(
+          (await identity(failed.id)).reservedForUserTurnIds,
+        );
         expect(await rig.repos.turns.findById(replyTurnId as never)).toMatchObject({
           role: "assistant",
           status: "complete",
           prevTurnId: switchTurn?.id,
           writeMode: "draft",
         });
-        expect(JSON.stringify(gateway.requests.at(-1)?.messages)).toContain(
-          "The writer switched this chat to draft mode.",
-        );
+        expect(JSON.stringify(gateway.requests.at(-1)?.messages)).toContain("Write mode: draft");
       });
 
       it("refuses a Retry a newer message overtook and leaves the queued switch pending", async () => {

@@ -5,9 +5,9 @@ import { createPortal } from "react-dom";
 import {
   type LinkHint as LinkHintTarget,
   type LinkRange,
-  linkAtElement,
   linkTargetHref,
 } from "@/core/editor/links";
+import { linkAtElement } from "@/core/editor/links/editor";
 import {
   type AnchorRect,
   manuscriptOverlay,

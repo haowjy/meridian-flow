@@ -89,6 +89,10 @@ export function createConnections(deps: {
       return baker.fromHeld(await inherited(thread));
     },
 
+    async catalogue(held) {
+      return (await baker.fromHeld(held)).catalogue;
+    },
+
     current(thread) {
       return thread.parentThreadId
         ? inherited(thread)

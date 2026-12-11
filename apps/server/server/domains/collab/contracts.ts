@@ -353,12 +353,13 @@ export type EffectiveDocumentReader = {
    * Each searchable block carries its view label and the ref-bearing links it spells,
    * computed with the same scope in the same synchronous block.
    */
-  readEffectiveSearchBlocks(
-    input: {
+  readEffectiveSearchBlocksMany(
+    inputs: readonly ({
       documentId: DocumentId;
       threadId?: ThreadId | null;
-    } & EffectiveReadVersion,
-  ): Promise<Result<SearchBlocksRead, SyncError>>;
+      filetype?: string | null;
+    } & EffectiveReadVersion)[],
+  ): Promise<Map<DocumentId, Result<SearchBlocksRead, SyncError>>>;
   /**
    * The first text of documents copied into a Work's draft, written to the draft's fork.
    */

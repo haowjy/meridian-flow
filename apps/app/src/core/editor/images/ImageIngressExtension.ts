@@ -6,7 +6,7 @@ import type { DecorationSet } from "@tiptap/pm/view";
 import { uploads } from "@/core/uploads/upload-store";
 
 import { resolveAnchorIn } from "../anchors";
-import { wikilinkPasteParsePlugins } from "../links";
+import { wikilinkPasteParsePlugins } from "../links/editor";
 import { markdownClipboardParser, markdownClipboardSerializer } from "../markdown-paste";
 import { startImageImport } from "./image-imports";
 import {

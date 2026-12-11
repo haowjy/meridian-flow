@@ -1,20 +1,31 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { scratchListOf } from "@/client/query/useProjectTree";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { SurfaceLoadFailure } from "@/components/app/LoadFailure";
 import { PaintCapture } from "@/components/app/PaintHold";
-import { Button } from "@/components/ui/button";
+import { retryableLazy, SurfaceErrorBoundary } from "@/components/app/SurfaceErrorBoundary";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
-import {
-  DefinitionEditorView,
-  definitionTargetOf,
-} from "@/features/agents/definition/DefinitionDocumentHost";
-import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
+import { definitionTargetOf } from "@/features/agents/definition/definition-target";
+import type { EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
+
+const editorViewLazy = retryableLazy(() =>
+  import("@/features/editor/EditorView").then((m) => ({ default: m.EditorView })),
+);
+const definitionEditorViewLazy = retryableLazy(() =>
+  import("@/features/agents/definition/DefinitionDocumentHost").then((m) => ({
+    default: m.DefinitionEditorView,
+  })),
+);
+const LazyEditorView = editorViewLazy.Component;
+const LazyDefinitionEditorView = definitionEditorViewLazy.Component;
+
 import { useHostDocumentPaint } from "../DocumentReview";
 import { DESKTOP_DOCUMENT_PRESENTATION, type DocumentPresentation } from "./document-presentation";
 import { OpenDocumentSessionBoundary } from "./open-document-session";
@@ -95,25 +106,29 @@ export function ContextDocumentHost({
           aria-busy={!failed && !hosted}
         >
           {failed ? (
-            <div className="grid h-full place-items-center">
-              <MainSurface joined={inMain && active} className="space-y-3 text-center">
-                <InlineErrorRow
-                  message={
-                    failureReason === "not-visible" ? (
-                      <Trans>Access lost (not saving to the server)</Trans>
-                    ) : (
-                      <Trans>Couldn't open this document.</Trans>
-                    )
-                  }
-                  className="justify-center p-0"
+            retry && failureReason !== "not-visible" && failureReason !== "deleted" ? (
+              <MainSurface joined={inMain && active} className="h-full">
+                <SurfaceLoadFailure
+                  title={<Trans>Couldn’t open this document</Trans>}
+                  onRetry={retry}
                 />
-                {retry && failureReason !== "not-visible" && failureReason !== "deleted" ? (
-                  <Button type="button" size="sm" variant="secondary" onClick={retry}>
-                    <Trans>Retry</Trans>
-                  </Button>
-                ) : null}
               </MainSurface>
-            </div>
+            ) : (
+              <div className="grid h-full place-items-center">
+                <MainSurface joined={inMain && active} className="space-y-3 text-center">
+                  <InlineErrorRow
+                    message={
+                      failureReason === "not-visible" ? (
+                        <Trans>Access lost (not saving to the server)</Trans>
+                      ) : (
+                        <Trans>Couldn’t open this document.</Trans>
+                      )
+                    }
+                    className="justify-center p-0"
+                  />
+                </MainSurface>
+              </div>
+            )
           ) : null}
           {!failed && !hosted ? <DelayedContentSkeleton className="absolute inset-0" /> : null}
           {failed || !hosted ? null : (
@@ -125,27 +140,49 @@ export function ContextDocumentHost({
                   readOnly={readOnly}
                 />
               ) : null}
-              {definition ? (
-                <DefinitionEditorView
-                  key={document.documentId}
-                  projectId={projectId}
-                  target={definition}
-                  editorProps={editorViewProps}
-                />
-              ) : (
-                <EditorView {...editorViewProps} />
-              )}
+              <SurfaceErrorBoundary
+                onReset={() => {
+                  editorViewLazy.reset();
+                  definitionEditorViewLazy.reset();
+                }}
+                fallback={(retryChunk) => (
+                  <MainSurface joined={inMain && active} className="h-full">
+                    <SurfaceLoadFailure
+                      title={<Trans>Couldn’t open this document</Trans>}
+                      onRetry={retryChunk}
+                    />
+                  </MainSurface>
+                )}
+              >
+                <Suspense fallback={<DelayedContentSkeleton className="absolute inset-0" />}>
+                  {definition ? (
+                    <LazyDefinitionEditorView
+                      key={document.documentId}
+                      projectId={projectId}
+                      target={definition}
+                      editorProps={editorViewProps}
+                    />
+                  ) : (
+                    <LazyEditorView {...editorViewProps} />
+                  )}
+                </Suspense>
+              </SurfaceErrorBoundary>
             </>
           )}
         </div>
       </>
     );
   };
+  const scratchList =
+    document.kind === "tracked" && document.scheme === "scratch"
+      ? (scratchListOf(document) ?? undefined)
+      : undefined;
   return (
     <OpenDocumentSessionBoundary
       projectId={sessionProjectId}
       documentId={document.documentId}
       draftId={shownDraftId ?? undefined}
+      list={scratchList}
       bindingOwner={presentation.bindingOwner}
     >
       {renderEditor}

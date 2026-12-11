@@ -105,22 +105,23 @@ export function createRuntimeHarness(
   const toolRegistry = overrides.toolRegistry ?? createToolRegistry();
   const runClaim = overrides.runClaim ?? createDrizzleRunClaim(db);
   const shutdown = overrides.shutdown ?? { started: false };
+  const defaultBinding = {
+    projectId: "00000000-0000-0000-0000-000000000001",
+    execution: {
+      scope: {
+        workId: "00000000-0000-0000-0000-000000000002",
+        workHandle: testWorkHandle("w1"),
+      },
+      aiWriteMode: "direct" as const,
+      draftId: "workdraft001",
+    },
+  };
   const workContext = overrides.workContext ?? {
-    async renderForThread() {
-      return {
-        text: "<work_context>\ntest\n</work_context>",
-        current: {
-          projectId: "00000000-0000-0000-0000-000000000001",
-          execution: {
-            scope: {
-              workId: "00000000-0000-0000-0000-000000000002",
-              workHandle: testWorkHandle("w1"),
-            },
-            aiWriteMode: "direct" as const,
-            draftId: "workdraft001",
-          },
-        },
-      };
+    async readBinding() {
+      return defaultBinding;
+    },
+    async renderWorkspace() {
+      return "Work: test";
     },
   };
   const delivery =

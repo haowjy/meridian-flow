@@ -11,20 +11,31 @@ export type ProjectChatSqlRow = {
   last_message_preview: string | null;
   last_activity_at_exact: string;
   is_favorite: boolean;
+  visibility: ProjectChatItem["visibility"];
+  created_by_user_id: string;
 };
 
 const MAX_ACTIVE_LINEAGE_DEPTH = 10_000;
+
+export function mapChatWork(
+  workId: string | null,
+  workTitle: string | null,
+): { id: string; title: string } | null {
+  return workId && workTitle ? { id: workId, title: workTitle } : null;
+}
 
 export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState): ProjectChatItem {
   return {
     id: row.thread_id,
     title: row.title,
-    work: row.work_id && row.work_title ? { id: row.work_id, title: row.work_title } : null,
+    work: mapChatWork(row.work_id, row.work_title),
     agentName: row.agent_name,
     lastMessagePreview: row.last_message_preview,
     lastActivityAt: row.last_activity_at_exact,
     chatState,
     isFavorite: row.is_favorite,
+    visibility: row.visibility,
+    userId: row.created_by_user_id,
   };
 }
 
@@ -65,10 +76,17 @@ export function exactUtcTimestampSql(value: SQL): SQL<string> {
     'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 }
 
-export function chatFeedRowsSql(input: { candidates: SQL; userId: string }): SQL {
+export function chatFeedRowsSql(input: {
+  candidates: SQL;
+  userId: string;
+  pinnedFirst?: boolean;
+}): SQL {
+  const orderBy = input.pinnedFirst
+    ? sql`ORDER BY COALESCE(tus.is_favorite, false) DESC, t.last_activity_at DESC, t.id DESC`
+    : sql`ORDER BY t.last_activity_at DESC, t.id DESC`;
   return sql`
     WITH candidates AS (${input.candidates})
-    SELECT t.id AS thread_id, t.title,
+    SELECT t.id AS thread_id, t.title, t.visibility, t.created_by_user_id,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
       conversation_preview.last_message_preview,
@@ -91,6 +109,6 @@ export function chatFeedRowsSql(input: { candidates: SQL; userId: string }): SQL
     LEFT JOIN thread_user_state tus ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
     LEFT JOIN turns head ON head.id = t.conversational_leaf_turn_id
     LEFT JOIN ${projectChatPreviewLateral(sql`t.conversational_leaf_turn_id`)} ON true
-    ORDER BY t.last_activity_at DESC, t.id DESC
+    ${orderBy}
   `;
 }

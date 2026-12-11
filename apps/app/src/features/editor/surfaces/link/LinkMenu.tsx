@@ -5,16 +5,18 @@ import { useState } from "react";
 
 import {
   canFollowLink,
-  followLinkFrom,
   goneLinkDocumentId,
   type LinkMenuRequest,
   type LinkSurface,
   linkMenuRange,
   linkTargetLabel,
+} from "@/core/editor/links";
+import {
+  followLinkFrom,
   openLinkForm,
   removeLinkAt,
   selectionCoversLink,
-} from "@/core/editor/links";
+} from "@/core/editor/links/editor";
 import {
   EditorMenu,
   EditorMenuItem,

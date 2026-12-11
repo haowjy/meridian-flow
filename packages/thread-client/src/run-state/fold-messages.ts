@@ -13,13 +13,6 @@ export function writerMessages(record: { items: readonly PendingInboxItem[] }): 
   return record.items.filter(isWriterMessage);
 }
 
-export function unheldWriterMessages(
-  record: { items: readonly PendingInboxItem[] },
-  holds: (userTurnId: string) => boolean,
-): PendingInboxItem[] {
-  return writerMessages(record).filter((item) => !holds(item.id));
-}
-
 export function hiddenWriterTurns(view: RunStateView): ReadonlySet<string> {
   const hidden = new Set<string>();
   for (const intent of view.intents)

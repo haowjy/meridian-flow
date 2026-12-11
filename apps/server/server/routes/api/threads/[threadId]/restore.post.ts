@@ -34,7 +34,6 @@ export default defineEventHandler(async (event) => {
         {
           repos: app.threadRepos,
           projects: app.projectRepo,
-          workContextNotices: app.workContextNotices,
           workAuthorityResolver: app.workAuthorityResolver,
           works: app.workRepo,
           stopThreads: app.stopThreads,
@@ -46,11 +45,6 @@ export default defineEventHandler(async (event) => {
       return { status: "done", changed, keptWith: keptWith ?? null };
     },
     () => undefined,
-  );
-  if (result.changed) await app.workContextNotices.materializeIdle(threadId);
-  await app.projectWakeHub.publish(
-    { type: "project-chats-hint", projectId },
-    thread?.visibility === "space" ? undefined : user.userId,
   );
   return serializeTransport(result);
 });

@@ -3,7 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { FilePlus } from "lucide-react";
-import { type ReactNode, type Ref, useMemo, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useMemo, useRef, useState } from "react";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { useProject } from "@/client/query/useProjectList";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
@@ -22,8 +22,12 @@ import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace } from "../context/context-schemes";
 import { EntryDestinationPicker } from "../context/EntryDestinationPicker";
-import { type DragEntry, LIVE_VIEW } from "../context/entry-drag/entry";
-import { EntrySelectionProvider, useEntrySelection } from "../context/entry-drag/selection";
+import { type DragEntry, entryKey, LIVE_VIEW } from "../context/entry-drag/entry";
+import {
+  EntrySelectionProvider,
+  type SelectionSource,
+  useEntrySelection,
+} from "../context/entry-drag/selection";
 import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
@@ -216,7 +220,7 @@ export function DocumentChoices({
                   ) : undefined
                 }
               >
-                <RecentChoiceSelection>
+                <RecentChoiceSelection recents={recents} current={current}>
                   {recents.map((item) => (
                     <RecentChoiceRow
                       key={item.documentId}
@@ -248,8 +252,57 @@ export function DocumentChoices({
   );
 }
 
-function RecentChoiceSelection({ children }: { children: ReactNode }) {
+function RecentChoiceSelection({
+  recents,
+  current,
+  children,
+}: {
+  recents: readonly AccountRecentItem[];
+  current: string | null;
+  children: ReactNode;
+}) {
   const selection = useEntrySelection();
+  const registerSource = selection.registerSource;
+  const dataRef = useRef({ recents, current });
+  dataRef.current = { recents, current };
+  useEffect(() => {
+    const toEntry = (item: AccountRecentItem): DragEntry => ({
+      ref: { kind: "file", id: item.documentId },
+      name: item.name,
+      view: LIVE_VIEW,
+    });
+    const find = (key: string) =>
+      dataRef.current.recents.find(
+        (item) => entryKey({ kind: "file", id: item.documentId }) === key,
+      ) ?? null;
+    const source: SelectionSource = {
+      order: () =>
+        dataRef.current.recents.map((item) => entryKey({ kind: "file", id: item.documentId })),
+      entry(key) {
+        const hit = find(key);
+        if (!hit) return null;
+        return { entry: toEntry(hit), active: hit.documentId === dataRef.current.current };
+      },
+      grant(key) {
+        const hit = find(key);
+        if (!hit) return null;
+        const address = hit.address.kind === "document" ? hit.address : null;
+        return {
+          entry: toEntry(hit),
+          grants: address && address.scheme !== "scratch" ? ["move", "delete"] : [],
+          list: address?.scheme === "home" ? "account" : "project",
+        };
+      },
+      openKey() {
+        const cur = dataRef.current.current;
+        if (!cur) return null;
+        return dataRef.current.recents.some((item) => item.documentId === cur)
+          ? entryKey({ kind: "file", id: cur })
+          : null;
+      },
+    };
+    return registerSource(source);
+  }, [registerSource]);
   return <EntrySelectionProvider selection={selection}>{children}</EntrySelectionProvider>;
 }
 
@@ -277,7 +330,6 @@ function RecentChoiceRow({
     [item.documentId, item.name],
   );
   const row = useEntryRow(entry, {
-    active: current,
     draggable: address !== null,
     source: "reference",
   });
@@ -286,16 +338,11 @@ function RecentChoiceRow({
     action: "move" | "copy";
     rows: readonly DragEntry[];
   } | null>(null);
-  const menu = useEntryMenu(
-    entry,
-    actions,
-    (action, selection) => {
-      if (action === "delete") onDelete(selection ?? [entry]);
-      else if (action === "move" || action === "copy")
-        setPicking({ action, rows: selection ?? [entry] });
-    },
-    address?.scheme === "home" ? "account" : "project",
-  );
+  const menu = useEntryMenu(entry, actions, (action, selection) => {
+    if (action === "delete") onDelete(selection ?? [entry]);
+    else if (action === "move" || action === "copy")
+      setPicking({ action, rows: selection ?? [entry] });
+  });
   const Icon = fileKindIcon(item.name);
   const { "aria-pressed": _pressed, ...selectionProps } = row.rowProps;
   const rowNode = (

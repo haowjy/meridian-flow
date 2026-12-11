@@ -132,6 +132,9 @@ export function createInMemoryCollabDomain(
           await projections.refresh({ documentId });
           return { status: "missing" };
         },
+        deriveBatch: async (documentIds) => {
+          for (const documentId of documentIds) await projections.refresh({ documentId });
+        },
         schedule: () => {},
         sweep: async () => 0,
         stop: async () => {},
@@ -254,6 +257,7 @@ const NO_EDIT_HISTORY: DocumentEdits = {
 function memoryServerRooms(memory: MemoryDocumentRooms): ServerDocumentRooms {
   return {
     read: memory.read,
+    readMany: memory.readMany,
     sync: memory.sync,
     write: memory.write,
     commit: (_tx, room, batch, origin) =>

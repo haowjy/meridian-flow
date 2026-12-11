@@ -5,7 +5,6 @@ import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
-import { workContextRefreshPublisher } from "../loop/work-context-refresh.js";
 import {
   answerRunState,
   markRunStateChanged,
@@ -15,6 +14,54 @@ import {
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : value;
+}
+
+export type RawInboxMessageRow = {
+  id: string;
+  thread_id: string;
+  seq: number;
+  intent: string;
+  provenance: unknown;
+  body: unknown;
+  idempotency_key: string;
+  enqueued_at: string;
+  delivered_at: string | null;
+};
+
+export const pendingInboxMessagesJsonSql = sql`COALESCE(
+  (
+    SELECT json_agg(
+      json_build_object(
+        'id', m.id,
+        'thread_id', m.thread_id,
+        'seq', m.seq,
+        'intent', m.intent,
+        'provenance', m.provenance,
+        'body', m.body,
+        'idempotency_key', m.idempotency_key,
+        'enqueued_at', m.enqueued_at,
+        'delivered_at', m.delivered_at
+      )
+      ORDER BY m.seq ASC
+    )
+    FROM thread_inbox_messages m
+    WHERE m.thread_id = t.id AND m.delivered_at IS NULL
+  ),
+  '[]'::json
+)`;
+
+export function mapInboxMessageRow(row: RawInboxMessageRow): InboxMessage {
+  return {
+    id: row.id,
+    threadId: row.thread_id as ThreadId,
+    seq: Number(row.seq),
+    intent: row.intent as MessageIntent,
+    provenance: row.provenance as MessageProvenance,
+    body: row.body as MessageBody,
+    idempotencyKey: row.idempotency_key,
+    enqueuedAt: new Date(row.enqueued_at).toISOString(),
+    deliveredAt: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
+  };
 }
 
 export function toInboxMessage(row: typeof schema.threadInboxMessages.$inferSelect): InboxMessage {
@@ -29,10 +76,6 @@ export function toInboxMessage(row: typeof schema.threadInboxMessages.$inferSele
     enqueuedAt: toIso(row.enqueuedAt),
     deliveredAt: row.deliveredAt ? toIso(row.deliveredAt) : null,
   };
-}
-
-function isWorkContextNotice(body: unknown): boolean {
-  return (body as { kind?: string } | null)?.kind === "work_context_refresh";
 }
 
 export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
@@ -79,49 +122,6 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         await recordUsageTransition(threadId, before?.reason ?? null, reason);
       }
     },
-    async workNoticeTargets(workId) {
-      const rows = await db_()
-        .select({ threadId: schema.threadWorks.threadId })
-        .from(schema.threadWorks)
-        .where(and(eq(schema.threadWorks.workId, workId), eq(schema.threadWorks.isPrimary, true)))
-        .orderBy(asc(schema.threadWorks.threadId));
-      return rows.map(({ threadId }) => threadId as ThreadId);
-    },
-    async canMaterializeWork(threadId) {
-      const rows = await db_()
-        .select({ id: schema.threads.id })
-        .from(schema.threads)
-        .innerJoin(schema.projects, eq(schema.projects.id, schema.threads.projectId))
-        .where(
-          and(
-            eq(schema.threads.id, threadId),
-            isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
-          ),
-        )
-        .for("no key update", { of: schema.threads });
-      return rows.length > 0;
-    },
-    async pendingWorkThreads(limit, afterThreadId) {
-      const rows = await db_()
-        .select({ id: schema.threadInboxMessages.threadId })
-        .from(schema.threadInboxMessages)
-        .innerJoin(schema.threads, eq(schema.threads.id, schema.threadInboxMessages.threadId))
-        .innerJoin(schema.projects, eq(schema.projects.id, schema.threads.projectId))
-        .where(
-          and(
-            isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
-            sql`${schema.threadInboxMessages.body}->>'kind' = 'work_context_refresh'`,
-            isNull(schema.threadInboxMessages.deliveredAt),
-            afterThreadId ? gt(schema.threadInboxMessages.threadId, afterThreadId) : undefined,
-          ),
-        )
-        .groupBy(schema.threadInboxMessages.threadId)
-        .orderBy(asc(schema.threadInboxMessages.threadId))
-        .limit(limit);
-      return rows.map(({ id }) => id as ThreadId);
-    },
     async findMessage(id) {
       const [row] = await db_()
         .select()
@@ -146,7 +146,7 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         })
         .returning();
       if (inserted) {
-        if (!isWorkContextNotice(inserted.body)) markRunStateChanged(draft.threadId);
+        markRunStateChanged(draft.threadId);
         return toInboxMessage(inserted);
       }
 
@@ -171,39 +171,46 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
     },
 
     async readPendingProjection(threadId) {
-      const rows = await db_()
-        .select({
-          inbox: schema.threadInboxMessages,
-          blockedReason: schema.threads.inboxBlockedReason,
-          turnId: schema.threadRunLeases.turnId,
-          messageIds: schema.threadRunLeases.adoptedMessageIds,
-        })
-        .from(schema.threadInboxMessages)
-        .innerJoin(schema.threads, eq(schema.threads.id, schema.threadInboxMessages.threadId))
-        .leftJoin(
-          schema.threadRunLeases,
-          and(
-            eq(schema.threadRunLeases.threadId, schema.threadInboxMessages.threadId),
-            gt(schema.threadRunLeases.expiresAt, new Date()),
-          ),
-        )
-        .where(
-          and(
-            eq(schema.threadInboxMessages.threadId, threadId),
-            isNull(schema.threadInboxMessages.deliveredAt),
-          ),
-        )
-        .orderBy(asc(schema.threadInboxMessages.seq));
-      const first = rows[0];
+      const [row] = await db_().execute<{
+        blocked_reason: "credits_exhausted" | null;
+        turn_id: string | null;
+        message_ids: string[] | null;
+        has_open_ask: boolean;
+        messages: RawInboxMessageRow[];
+      }>(sql`
+        SELECT
+          t.inbox_blocked_reason AS blocked_reason,
+          l.turn_id::text AS turn_id,
+          l.adopted_message_ids AS message_ids,
+          EXISTS (
+            SELECT 1 FROM asks a
+            WHERE a.thread_id = t.id AND a.status = 'open'
+          ) AS has_open_ask,
+          ${pendingInboxMessagesJsonSql} AS messages
+        FROM threads t
+        LEFT JOIN thread_run_leases l
+          ON l.thread_id = t.id AND l.expires_at > NOW()
+        WHERE t.id = ${threadId}::uuid
+        LIMIT 1
+      `);
+      if (!row) {
+        return { messages: [], run: null, hasOpenAsk: false };
+      }
+      const messages = row.messages.map(mapInboxMessageRow);
+      const hasMessages = messages.length > 0;
       return {
-        ...(first?.blockedReason ? { blocked: { reason: first.blockedReason } } : {}),
-        messages: rows.map((row) => toInboxMessage(row.inbox)),
+        ...(hasMessages && row.blocked_reason ? { blocked: { reason: row.blocked_reason } } : {}),
+        messages,
         run:
-          first?.turnId !== null && first?.turnId !== undefined
-            ? { turnId: first.turnId, messageIds: first.messageIds ?? [] }
-            : first
+          hasMessages && row.turn_id !== null && row.turn_id !== undefined
+            ? {
+                turnId: row.turn_id as import("@meridian/contracts/runtime").TurnId,
+                messageIds: row.message_ids ?? [],
+              }
+            : hasMessages
               ? { turnId: null, messageIds: [] }
               : null,
+        hasOpenAsk: Boolean(row.has_open_ask),
       };
     },
 
@@ -231,9 +238,8 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
           id: schema.threadInboxMessages.id,
           intent: schema.threadInboxMessages.intent,
           seq: schema.threadInboxMessages.seq,
-          body: schema.threadInboxMessages.body,
         });
-      if (rows.some((row) => !isWorkContextNotice(row.body))) markRunStateChanged(threadId);
+      if (rows.length > 0) markRunStateChanged(threadId);
       return rows
         .filter((row) => row.intent === "message")
         .sort((left, right) => left.seq - right.seq)
@@ -263,8 +269,4 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       return rows.map((row) => row.threadId as ThreadId);
     },
   };
-}
-
-export function createDrizzleWorkContextRefreshPublisher(db: DrizzleDatabase) {
-  return workContextRefreshPublisher(createDrizzleInbox(db));
 }

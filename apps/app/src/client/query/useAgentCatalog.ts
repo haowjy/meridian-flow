@@ -22,7 +22,7 @@ export function agentCatalogQueryOptions(
   return queryOptions({
     queryKey: agentCatalogQueryKey(accountId, projectId),
     queryFn: ({ signal }) => listAgentCatalog(AbortSignal.any([accountSignal, signal]), projectId),
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 }
 

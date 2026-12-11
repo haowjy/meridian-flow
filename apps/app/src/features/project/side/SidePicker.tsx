@@ -1,18 +1,17 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
+import type { ProjectChatItem } from "@meridian/contracts/protocol";
 import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
-import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
+import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
-import { ListLine, ListRow } from "@/components/ui/list-row";
+import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
-import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
+import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { role } from "@/components/ui/roles";
-import { filterThreadsByTitle } from "@/features/chat/thread-switcher";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
 import { useNewDocument } from "../context/use-new-document";
@@ -22,9 +21,6 @@ import { useWorkScope } from "../use-work-scope";
 import { DocumentChoices } from "./DocumentChoices";
 import { type PlacedItem, useMainForSide, usePlace, useSideItem } from "./SideView";
 import { mainMode } from "./side-item";
-
-const PAGE = 20;
-const FIND_LIMIT = 12;
 
 export function SidePicker({
   projectId,
@@ -135,16 +131,15 @@ function ChatChoices({
   const [query, setQuery] = useState("");
   const shown = useSideItem().item;
   const { workId, noWorkId } = useWorkScope(projectId);
-  const { threads, failed, groups, pinnedIds } = useChatGroups(projectId, workId, noWorkId);
+  const { scopedFeed, othersFeed, groups, pinnedIds } = useChatGroups(projectId, workId, noWorkId);
   const search = query.trim();
-  const found = search
-    ? filterThreadsByTitle(
-        (threads ?? []).filter((thread) => thread.kind !== "subagent" && !thread.deletedAt),
-        query,
-      ).slice(0, FIND_LIMIT)
-    : [];
-  const row = (chat: ThreadListItem) => {
-    const Icon = pinnedIds.has(chat.id) ? Pin : MessageSquare;
+  const searchFeed = useProjectChatFeed(projectId, {
+    search: search || null,
+    enabled: Boolean(search),
+  });
+  const found = search ? searchFeed.items : [];
+  const row = (chat: ProjectChatItem) => {
+    const Icon = pinnedIds.has(chat.id) || chat.isFavorite ? Pin : MessageSquare;
     return (
       <li key={chat.id}>
         <ListRow
@@ -157,18 +152,8 @@ function ChatChoices({
       </li>
     );
   };
-  const loading = (
-    <ListLine density="menu" iconSlot status>
-      <Trans>Loading…</Trans>
-    </ListLine>
-  );
-  const state = failed ? (
-    <InlineErrorRow message={<Trans>Couldn't load chats.</Trans>} />
-  ) : threads === null ? (
-    loading
-  ) : undefined;
   return (
-    <Picker label={t`Beside`}>
+    <Picker label={t`Beside`} busy={search ? searchFeed.isFetching : undefined}>
       <PickerSearch
         ref={searchRef}
         value={query}
@@ -190,64 +175,47 @@ function ChatChoices({
           </IconButton>
         }
       />
-      <PickerResults bound="fill">
+      <PickerResults bound="fill" stale={Boolean(search) && searchFeed.isPlaceholderData}>
         {search ? (
-          <PickerSection
+          <ChatFeedList
+            feed={searchFeed}
+            density="menu"
+            iconSlot
+            mode="picker-section"
             label={t`Results`}
-            state={
-              found.length === 0 ? (
-                <ListLine density="menu" iconSlot>
-                  <Trans>No chats match “{search}”.</Trans>
-                </ListLine>
-              ) : undefined
-            }
+            isEmpty={found.length === 0}
+            empty={<Trans>No chats match “{search}”.</Trans>}
           >
             {found.map(row)}
-          </PickerSection>
+          </ChatFeedList>
         ) : (
           <>
-            <PickerSection state={state}>
-              <PagedChats pinned={groups.pinned} chats={groups.scoped} row={row} />
-            </PickerSection>
+            <ChatFeedList
+              feed={scopedFeed}
+              density="menu"
+              iconSlot
+              mode="picker-section"
+              isEmpty={groups.pinned.length + groups.scoped.length === 0}
+            >
+              {groups.pinned.map(row)}
+              {groups.scoped.map(row)}
+            </ChatFeedList>
             {groups.othersPinned.length + groups.others.length > 0 ? (
-              <PickerSection label={t`Other chats`}>
-                <PagedChats pinned={groups.othersPinned} chats={groups.others} row={row} />
-              </PickerSection>
+              <ChatFeedList
+                feed={othersFeed}
+                density="menu"
+                iconSlot
+                mode="picker-section"
+                label={t`Other chats`}
+                isEmpty={false}
+              >
+                {groups.othersPinned.map(row)}
+                {groups.others.map(row)}
+              </ChatFeedList>
             ) : null}
           </>
         )}
       </PickerResults>
     </Picker>
-  );
-}
-
-function PagedChats({
-  pinned,
-  chats,
-  row,
-}: {
-  pinned: readonly ThreadListItem[];
-  chats: readonly ThreadListItem[];
-  row: (chat: ThreadListItem) => ReactNode;
-}) {
-  const [shown, setShown] = useState(PAGE);
-  return (
-    <>
-      {pinned.map(row)}
-      {chats.slice(0, shown).map(row)}
-      {chats.length > shown ? (
-        <li>
-          <ListRow
-            density="menu"
-            onOpen={() => setShown(shown + PAGE)}
-            title={
-              <span className={role.secondary}>
-                <Trans>Show more</Trans>
-              </span>
-            }
-          />
-        </li>
-      ) : null}
-    </>
   );
 }

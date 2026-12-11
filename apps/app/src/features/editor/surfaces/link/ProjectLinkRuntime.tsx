@@ -2,11 +2,8 @@ import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo } from "react";
 import { documentTabKey } from "@/client/project-shell/main-tabs";
 import type { OpenDocumentOutcome } from "@/client/stores";
-import {
-  getLinkAnswerCache,
-  getLinkSurface,
-  type InternalLinkNavigator,
-} from "@/core/editor/links";
+import type { InternalLinkNavigator } from "@/core/editor/links";
+import { getLinkAnswerCache, getLinkSurface } from "@/core/editor/links/editor";
 import {
   type FollowReporter,
   type LinkableDocumentIndex,

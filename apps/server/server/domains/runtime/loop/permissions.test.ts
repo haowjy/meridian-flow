@@ -124,7 +124,7 @@ __mergedSuite("tool-policy.test.ts", () => {
 
   __mergedSuite("projectToolPolicy", () => {
     it.each([
-      ["an empty allow-list", { tools: [] }, "primary", []],
+      ["an empty allow-list stays empty", { tools: [] }, "primary", []],
       ["return_result on a primary", { tools: ["read", "return_result"] }, "primary", ["read"]],
       [
         "a child honors an explicit denial of return_result",

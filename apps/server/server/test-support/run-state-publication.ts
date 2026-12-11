@@ -81,7 +81,6 @@ async function installPublicationAudit(db: Database) {
   await db.execute(sql`CREATE OR REPLACE FUNCTION run_state_audit_input() RETURNS trigger AS $$
     DECLARE tid uuid; BEGIN
       IF TG_TABLE_NAME = 'thread_inbox_messages' THEN
-        IF NEW.body->>'kind' = 'work_context_refresh' THEN RETURN NEW; END IF;
         IF TG_OP = 'UPDATE' AND OLD.delivered_at IS NOT DISTINCT FROM NEW.delivered_at THEN RETURN NEW; END IF;
         tid := NEW.thread_id;
       ELSIF TG_TABLE_NAME = 'thread_run_leases' THEN

@@ -51,7 +51,9 @@ describe("wake run", () => {
     };
     await expect(rig.startDrain(rig.thread.id)).resolves.toBeUndefined();
     await rig.untilSettled();
-    expect(await rig.repos.turns.listByThread(rig.thread.id)).toHaveLength(2);
+    expect(
+      (await rig.repos.turns.listByThread(rig.thread.id)).filter((turn) => turn.role !== "system"),
+    ).toHaveLength(2);
     expect(await rig.inbox.selectPending(rig.thread.id)).toEqual([]);
   });
   it("does not reread after a real setup error", async () => {

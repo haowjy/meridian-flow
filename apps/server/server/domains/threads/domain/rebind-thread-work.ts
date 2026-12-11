@@ -1,4 +1,3 @@
-import { formatAddress } from "@meridian/contracts/address";
 import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
 import {
   type RebindThreadWorkResult,
@@ -7,8 +6,7 @@ import {
   workLifecycleState,
 } from "@meridian/contracts/works";
 import { WorkLifecycleUnavailableError } from "../../../shared/work-lifecycle.js";
-import { createWorkSwitchedNotice, type NoticePort } from "../../notices/index.js";
-import type { WorkContextNotices, WorkRepository } from "../../projects/index.js";
+import type { WorkRepository } from "../../projects/index.js";
 import type { ThreadRepository, ThreadWorksRepository } from "../ports/repositories.js";
 import {
   ThreadMembershipUnavailableError,
@@ -36,12 +34,6 @@ interface RebindThreadWorkDeps {
   threads: Pick<ThreadRepository, "findById">;
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
-  workContextNotices: Pick<WorkContextNotices, "threadChanged">;
-}
-
-interface SwitchThreadWorkDeps extends RebindThreadWorkDeps {
-  threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
-  notices: Pick<NoticePort, "record">;
 }
 
 export interface RebindThreadWorkInput {
@@ -113,7 +105,6 @@ export async function rebindThreadWork(
 
   const before = receiptState(previousWork);
   const after = receiptState(targetWork);
-  if (rebound.changed) await deps.workContextNotices.threadChanged(thread.id);
 
   return {
     threadId: thread.id as ThreadId,
@@ -121,41 +112,4 @@ export async function rebindThreadWork(
     after,
     changed: rebound.changed,
   };
-}
-
-export async function switchThreadWork(
-  deps: SwitchThreadWorkDeps,
-  input: RebindThreadWorkInput,
-  actor: "writer" | "model",
-): Promise<RebindThreadWorkResult> {
-  const transition = await rebindThreadWork(deps, input);
-  if (!transition.changed) return transition;
-
-  const thread = await deps.threads.findById(input.threadId);
-  if (!thread) throw new RebindThreadWorkError("thread_unavailable", input.threadId);
-  const root = await deps.threads.findByIdIncludingDeleted(thread.rootThreadId);
-  if (transition.before.handle === null && !root?.ref)
-    throw new Error("Scratch requires the first chat's assigned handle");
-  const previousScratchUri = formatAddress({
-    mount: {
-      kind: "scratch",
-      owner:
-        transition.before.handle === null
-          ? { kind: "chat", chatRef: root?.ref ?? "" }
-          : { kind: "work", workHandle: transition.before.handle },
-    },
-    path: "",
-  });
-  await deps.notices.record(
-    createWorkSwitchedNotice({
-      threadId: transition.threadId,
-      previousWorkId: transition.before.workId,
-      previousWorkName: transition.before.name,
-      workId: transition.after.workId,
-      workName: transition.after.name,
-      previousScratchUri,
-      actor,
-    }),
-  );
-  return transition;
 }

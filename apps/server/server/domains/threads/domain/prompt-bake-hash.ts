@@ -10,7 +10,7 @@ import type {
 export function hashPromptBakeContent(input: {
   workBinding?: ThreadWorkBinding | null;
   agent?: PromptBakeAgent | null;
-  composedSystemPrompt: string;
+  staticSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: PromptBake["bakedToolAccess"];
@@ -19,7 +19,7 @@ export function hashPromptBakeContent(input: {
   return createHash("sha256")
     .update(
       JSON.stringify([
-        input.composedSystemPrompt,
+        input.staticSystemPrompt,
         input.bakedSkillSlugs,
         input.bakedTools,
         input.bakedConnections,
@@ -29,4 +29,8 @@ export function hashPromptBakeContent(input: {
       ]),
     )
     .digest("hex");
+}
+
+export function hashWorkspaceState(payload: unknown): string {
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 16);
 }

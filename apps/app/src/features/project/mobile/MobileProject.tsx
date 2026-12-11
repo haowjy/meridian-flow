@@ -12,8 +12,7 @@ import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressComma
 import { ChatSurface } from "../chat/ChatSurface";
 import { RecentChatsLanding } from "../chat/RecentChatsLanding";
 import { fileKindIcon } from "../context/context-file-icon";
-import { DocumentHost, MainDocumentStatus } from "../context/DocumentHost";
-import { TrashedDocument } from "../context/TrashedDocument";
+import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "../context/DocumentHost";
 import { subscribeTreeReveal } from "../context/tree-reveal";
 import { useDocumentStanding } from "../context/use-document-standing";
 import { useNewDocument } from "../context/use-new-document";
@@ -262,7 +261,9 @@ function PhoneMain(props: MobileProjectProps) {
   if (!props.contextLive || props.editorScope.status !== "ready") return null;
   if (props.routeIssues?.editor && !props.retainEditorWhileLoading) return null;
   if (trashedId)
-    return <TrashedDocument key={trashedId} projectId={props.projectId} documentId={trashedId} />;
+    return (
+      <TrashedDocumentHost key={trashedId} projectId={props.projectId} documentId={trashedId} />
+    );
   if (!main.document.requested)
     return (
       <RecentDocumentsLanding

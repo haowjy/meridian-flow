@@ -38,12 +38,17 @@ export {
   NEUTRAL_CHAT_STATE,
 } from "../threads/chat-state.js";
 export type {
+  ChatWorkFilter,
   ProjectChatFeedPage,
+  ProjectChatHelper,
   ProjectChatItem,
   UpdateThreadUserStateRequest,
   UpdateThreadUserStateResponse,
 } from "../threads/project-chat-feed.js";
-export { updateThreadUserStateRequestSchema } from "../threads/project-chat-feed.js";
+export {
+  matchesChatWorkFilter,
+  updateThreadUserStateRequestSchema,
+} from "../threads/project-chat-feed.js";
 export { isProviderDeclined } from "../threads/provider-error.js";
 export { renameThreadRequestSchema } from "../threads/rename-thread.js";
 export type { TurnStatus } from "../threads/status.js";

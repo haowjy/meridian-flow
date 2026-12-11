@@ -14,8 +14,7 @@ import { cn } from "@/lib/utils";
 import { ChatPaneController } from "./ChatPaneController";
 import { ChatSurface } from "./chat/ChatSurface";
 import { RecentChatsLanding } from "./chat/RecentChatsLanding";
-import { DocumentHost, MainDocumentStatus } from "./context/DocumentHost";
-import { TrashedDocument } from "./context/TrashedDocument";
+import { DocumentHost, MainDocumentStatus, TrashedDocumentHost } from "./context/DocumentHost";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
 import { subscribeTreeReveal } from "./context/tree-reveal";
 import { useDocumentStanding } from "./context/use-document-standing";
@@ -307,7 +306,11 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
             ) : (
               <ProjectRouteBoundary {...mask}>
                 {!props.contextLive ? null : trashedId ? (
-                  <TrashedDocument key={trashedId} projectId={projectId} documentId={trashedId} />
+                  <TrashedDocumentHost
+                    key={trashedId}
+                    projectId={projectId}
+                    documentId={trashedId}
+                  />
                 ) : main.document.requested ? (
                   <MainDocumentStatus main={main.document} />
                 ) : (

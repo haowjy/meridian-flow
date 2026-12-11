@@ -190,6 +190,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const frontiers: FrontierLookups = {
         recording: async () => null,
+        recordingMany: async () => new Map(),
         planning: async () => null,
         planningShown: async () => [],
         reply: createReplyMutations(),

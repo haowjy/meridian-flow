@@ -1,3 +1,4 @@
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { DocumentSession } from "@/core/editor/document-session";
 import type { DocumentPresentation } from "./document-presentation";
@@ -8,6 +9,7 @@ type OpenDocumentSessionProps = {
   projectId: string;
   documentId: string;
   draftId?: string;
+  list?: TreeListRef;
   bindingOwner?: DocumentPresentation["bindingOwner"];
   children: (
     session: DocumentSession | null,
@@ -28,6 +30,7 @@ function OpenDocumentSession({
   projectId,
   documentId,
   draftId,
+  list,
   bindingOwner = "desktop-document-host",
   children,
   onReopen,
@@ -37,6 +40,7 @@ function OpenDocumentSession({
     documentId,
     owner: bindingOwner,
     ...(draftId ? { draftId } : {}),
+    ...(list ? { list } : {}),
   });
   const state = binding.state;
   const room = state.kind === "opened" ? state.session.room : null;

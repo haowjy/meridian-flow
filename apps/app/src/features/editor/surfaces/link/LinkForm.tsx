@@ -42,18 +42,20 @@ import {
 } from "@/core/completion";
 import {
   classifyLinkTarget,
-  commitLinkDraft,
-  type LinkDraft,
   type LinkFormRequest,
   type LinkSurface,
   linkedDocumentName,
   linkInputStepsAsideFromReferences,
   linkKeyOfAttrs,
   linkTargetLabel,
-  mapLinkDraft,
   normalizeLinkHref,
-  resolveLinkDraft,
 } from "@/core/editor/links";
+import {
+  commitLinkDraft,
+  type LinkDraft,
+  mapLinkDraft,
+  resolveLinkDraft,
+} from "@/core/editor/links/editor";
 import { EditorPopover, useHeldAnchor } from "@/features/editor/chrome";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";

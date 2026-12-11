@@ -34,7 +34,6 @@ a row; delete it with its import.
 |---|---|
 | `admission/user-turn-admission.ts` | `@meridian/markup` |
 | `admission/user-turn-admission.ts` | `context` |
-| `index.ts` | `projects` |
 | `loop/available-skills.ts` | `file-policy` |
 | `loop/available-skills.ts` | `packages` |
 | `loop/compaction-revisions.ts` | `context` |

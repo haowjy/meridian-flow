@@ -22,6 +22,7 @@ import type {
   BlockStatus,
   BlockType,
   ChatState,
+  ChatWorkFilter,
   ExecutionSide,
   ExternalSessionRef,
   FinishReason,
@@ -40,6 +41,7 @@ import type {
   ThreadListItem,
   ThreadOverrides,
   ThreadStatus,
+  ThreadVisibility,
   ThreadWorkBinding,
   Turn,
   TurnDelivery,
@@ -150,15 +152,6 @@ export interface ModelResponseRepository {
   findLatestForTurns(turnIds: readonly TurnId[]): Promise<LatestModelResponse | null>;
   listByTurn(turnId: TurnId): Promise<ModelResponse[]>;
   listByThread(threadId: ThreadId): Promise<ModelResponse[]>;
-  sumUsageByThread(threadId: ThreadId): Promise<{
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheReportedInputTokens: number;
-    cacheReportedCalls: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-    cacheResets: number;
-  }>;
   cacheResetContext(
     threadId: ThreadId,
   ): Promise<{ hasCacheActivity: boolean; previousInputTokens: number | null }>;
@@ -252,7 +245,7 @@ export interface UpdateSpawnLifecycleInput {
 export interface PromptBakeContent {
   agent?: PromptBake["agent"];
   workBinding?: ThreadWorkBinding | null;
-  composedSystemPrompt: string;
+  staticSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: PromptBake["bakedToolAccess"];
@@ -342,9 +335,26 @@ export interface ChatStateReader {
   readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
 }
 
+export type ChatHintAudience =
+  | { visibility: ThreadVisibility; userId: string }
+  | { privateTo: string };
+
+export interface ChatHintPublisher {
+  publishChatRow(threadId: ThreadId): void;
+  publishChatListChanged(
+    projectId: ProjectId,
+    options?: {
+      removedChatIds?: ThreadId[];
+      threadSetupChanged?: ThreadId;
+      audience?: ChatHintAudience;
+    },
+  ): void;
+}
+
 export interface ProjectChatCursorKey {
   sortAt: string;
   threadId: ThreadId;
+  isFavorite: boolean | null;
 }
 
 export interface ProjectChatFeedRepository {
@@ -353,8 +363,8 @@ export interface ProjectChatFeedRepository {
     userId: UserId;
     after: ProjectChatCursorKey | null;
     limit: number;
-    favorite: boolean;
-    workId: WorkId | null;
+    workFilter: ChatWorkFilter;
+    pinnedFirst?: boolean;
     search: string | null;
   }): Promise<ProjectChatItem[]>;
 }

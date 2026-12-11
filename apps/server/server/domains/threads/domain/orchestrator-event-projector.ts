@@ -6,8 +6,11 @@ import {
   type MessagesHandedBackValue,
   RUN_STATE_EVENT,
   type RunStartedMeta,
+  TURN_CREATED_EVENT,
   TURNS_FORGOTTEN_EVENT,
+  type TurnCreatedValue,
   type TurnsForgottenValue,
+  USAGE_EVENT,
   WRITE_MODE_SWITCHED_EVENT,
   type WriteModeSwitchedValue,
 } from "@meridian/contracts/protocol";
@@ -15,12 +18,9 @@ import {
   ASK_UPDATED_EVENT,
   type BlockUpsertedRow,
   type OrchestratorEvent,
+  retryTargetOf,
   toolContentText,
 } from "@meridian/contracts/threads";
-import {
-  WORK_CONTEXT_PROJECTION_EVENT,
-  type WorkContextProjectionSignal,
-} from "@meridian/contracts/works";
 
 import { REPLY_FINISHED_EVENT_TYPES } from "../ports/event-journal.js";
 import { WriteModeSwitchMetadataCodec } from "./turn-metadata.js";
@@ -98,24 +98,30 @@ export function createOrchestratorEventProjector() {
     state.nextBlockSequence = Math.max(state.nextBlockSequence, block.sequence + 1);
   }
 
-  function finalizeRun(
-    errorMessage?: string,
-    settledStatus: "complete" | "awaiting_answer" | "cancelled" = "complete",
-  ): AGUIEvent[] {
-    const events = [...closeOpenTextMessage(), ...closeOpenReasoningMessage()];
+  function finalizeRun(options: {
+    turn?: { id: string; threadId: string };
+    errorMessage?: string;
+    settledStatus?: "complete" | "awaiting_answer" | "cancelled";
+  }): AGUIEvent[] {
+    const { turn, errorMessage, settledStatus = "complete" } = options;
+    const isActive = !turn || turn.id === state.activeRunId;
+    const events = isActive ? [...closeOpenTextMessage(), ...closeOpenReasoningMessage()] : [];
+    const targetThreadId = (isActive ? state.activeThreadId : null) ?? turn?.threadId ?? null;
+    const targetRunId = (isActive ? state.activeRunId : null) ?? turn?.id ?? null;
     if (errorMessage) {
       events.push(
         parseAguiEvent({
           type: EventType.RUN_ERROR,
           message: errorMessage,
+          ...(targetRunId ? { rawEvent: { turnId: targetRunId } } : {}),
         }),
       );
-    } else if (state.activeThreadId && state.activeRunId) {
+    } else if (targetThreadId && targetRunId) {
       events.push(
         parseAguiEvent({
           type: EventType.RUN_FINISHED,
-          threadId: state.activeThreadId,
-          runId: state.activeRunId,
+          threadId: targetThreadId,
+          runId: targetRunId,
           ...(settledStatus === "cancelled"
             ? { result: { stopReason: "user_cancelled", turnStatus: settledStatus } }
             : settledStatus === "awaiting_answer"
@@ -124,10 +130,12 @@ export function createOrchestratorEventProjector() {
         }),
       );
     }
-    state.activeRunId = null;
-    state.activeThreadId = null;
-    state.nextBlockSequence = 0;
-    state.startedToolCalls.clear();
+    if (isActive) {
+      state.activeRunId = null;
+      state.activeThreadId = null;
+      state.nextBlockSequence = 0;
+      state.startedToolCalls.clear();
+    }
     return events;
   }
 
@@ -135,29 +143,39 @@ export function createOrchestratorEventProjector() {
     switch (event.type) {
       case "turn.created": {
         if (event.turn.role !== "assistant") {
-          if (event.turn.role !== "system") return [];
-          const switched = WriteModeSwitchMetadataCodec.safeParse(event.turn.metadata);
-          if (switched.success) {
-            return [
-              parseAguiEvent({
-                type: EventType.CUSTOM,
-                name: WRITE_MODE_SWITCHED_EVENT,
-                value: {
-                  threadId: event.turn.threadId,
-                  mode: switched.data.mode,
-                  controlId: switched.data.controlMessageId,
-                  turnId: event.turn.id,
-                  prevTurnId: event.turn.prevTurnId ?? null,
-                  position: event.turn.position,
-                } satisfies WriteModeSwitchedValue,
-              }),
-            ];
+          if (event.turn.role === "system") {
+            const switched = WriteModeSwitchMetadataCodec.safeParse(event.turn.metadata);
+            if (switched.success) {
+              return [
+                parseAguiEvent({
+                  type: EventType.CUSTOM,
+                  name: WRITE_MODE_SWITCHED_EVENT,
+                  value: {
+                    threadId: event.turn.threadId,
+                    mode: switched.data.mode,
+                    controlId: switched.data.controlMessageId,
+                    turnId: event.turn.id,
+                    prevTurnId: event.turn.prevTurnId ?? null,
+                    position: event.turn.position,
+                  } satisfies WriteModeSwitchedValue,
+                }),
+              ];
+            }
           }
-          return [];
+          return [
+            parseAguiEvent({
+              type: EventType.CUSTOM,
+              name: TURN_CREATED_EVENT,
+              value: {
+                turn: event.turn,
+              } satisfies TurnCreatedValue,
+            }),
+          ];
         }
         state.activeRunId = event.turn.id;
         state.activeThreadId = event.turn.threadId;
         state.nextBlockSequence = event.turn.blocks.length;
+        const retryOf = retryTargetOf(event.turn);
         return [
           parseAguiEvent({
             type: EventType.RUN_STARTED,
@@ -165,23 +183,11 @@ export function createOrchestratorEventProjector() {
             runId: event.turn.id,
             rawEvent: {
               writeMode: event.turn.writeMode,
+              ...(retryOf !== null ? { retryOf } : {}),
             } satisfies RunStartedMeta,
           }),
         ];
       }
-
-      case "work_context.changed":
-        return [
-          parseAguiEvent({
-            type: EventType.CUSTOM,
-            name: WORK_CONTEXT_PROJECTION_EVENT,
-            value: {
-              threadId: event.threadId,
-              projectId: event.projectId,
-              scope: event.scope,
-            } satisfies WorkContextProjectionSignal,
-          }),
-        ];
 
       case "stream.delta": {
         if (event.kind === "text" && event.text) {
@@ -382,18 +388,10 @@ export function createOrchestratorEventProjector() {
         return [
           parseAguiEvent({
             type: EventType.CUSTOM,
-            name: "meridian.usage",
+            name: USAGE_EVENT,
             value: {
-              responseId: event.responseId,
-              responseSeq: 0,
-              turnId: event.turnId,
-              inputTokens: event.inputTokens,
-              outputTokens: event.outputTokens,
-              reasoningTokens: event.reasoningTokens ?? null,
-              cacheReadTokens: event.cacheReadTokens ?? null,
-              cacheWriteTokens: event.cacheWriteTokens ?? null,
-              costUsd: event.costUsd,
-              turnCostUsd: event.turnCostUsd,
+              response: event.response,
+              threadUsage: event.threadUsage,
             },
           }),
         ];
@@ -476,16 +474,16 @@ export function createOrchestratorEventProjector() {
         ];
 
       case "turn.completed":
-        return finalizeRun(
-          undefined,
-          event.turn.status === "awaiting_answer" ? event.turn.status : "complete",
-        );
+        return finalizeRun({
+          turn: event.turn,
+          settledStatus: event.turn.status === "awaiting_answer" ? event.turn.status : "complete",
+        });
 
       case "turn.cancelled":
-        return finalizeRun(undefined, "cancelled");
+        return finalizeRun({ turn: event.turn, settledStatus: "cancelled" });
 
       case "turn.error":
-        return finalizeRun(event.error.message);
+        return finalizeRun({ turn: event.turn, errorMessage: event.error.message });
 
       default:
         return [];

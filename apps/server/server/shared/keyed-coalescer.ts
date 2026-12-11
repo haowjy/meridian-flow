@@ -4,7 +4,7 @@ export type KeyedCoalescer<K> = {
   schedule(key: K): void;
   has(key: K): boolean;
   flush(): Promise<void>;
-  cancel(): void;
+  cancel(key?: K): void;
   stop(): Promise<void>;
 };
 
@@ -101,13 +101,26 @@ export function createKeyedCoalescer<K>(options: {
     }
   }
 
-  function cancel() {
+  function cancel(key?: K) {
+    if (key !== undefined) {
+      const entry = entries.get(key);
+      if (!entry) return;
+      clearTimers(entry);
+      entry.again = false;
+      if (entry.queued) {
+        entry.queued = false;
+        const idx = waiting.indexOf(key);
+        if (idx !== -1) waiting.splice(idx, 1);
+      }
+      if (!entry.running) entries.delete(key);
+      return;
+    }
     waiting.length = 0;
-    for (const [key, entry] of entries) {
+    for (const [entryKey, entry] of entries) {
       clearTimers(entry);
       entry.again = false;
       entry.queued = false;
-      if (!entry.running) entries.delete(key);
+      if (!entry.running) entries.delete(entryKey);
     }
   }
 

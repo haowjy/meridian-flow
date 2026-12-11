@@ -7,6 +7,9 @@ import type {
   UserId,
   WorkId,
 } from "../ids.js";
+import type { ChatState } from "../threads/chat-state.js";
+import type { SpawnStatus, ThreadKind } from "../threads/index.js";
+import type { ThreadVisibility } from "../threads/thread.js";
 import type { Filetype, TrackedSchemaType } from "./filetype.js";
 import type { DocumentFileType } from "./http-types.js";
 
@@ -80,6 +83,22 @@ export type DraftHint = {
   type: "draft-hint";
   projectId: ProjectId;
   draft: DraftId;
+  toReview?: number;
+};
+
+export type ProjectChatHintPatch = {
+  threadId: string;
+  title: string | null;
+  lastActivityAt: string;
+  updatedAt: string;
+  chatState: ChatState;
+  workId?: string | null;
+  work?: { id: string; title: string } | null;
+  kind?: ThreadKind;
+  parentThreadId?: string | null;
+  spawnStatus?: SpawnStatus | null;
+  visibility?: ThreadVisibility;
+  userId?: string;
 };
 
 export type ProjectChatsHint = {
@@ -88,7 +107,10 @@ export type ProjectChatsHint = {
   removedChatIds?: string[];
   threadSetupChanged?: string;
   recheckTabs?: true;
+  threadPatch?: ProjectChatHintPatch;
 };
+
+export type ProjectWorksHint = { type: "project-works-hint"; projectId: ProjectId };
 
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };
 
@@ -99,6 +121,7 @@ export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
+  | ProjectWorksHint
   | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint

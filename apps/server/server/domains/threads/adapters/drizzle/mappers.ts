@@ -119,7 +119,7 @@ export function mapPromptBake(row: typeof schema.promptBakes.$inferSelect): Prom
     ownerThreadId: row.ownerThreadId,
     agent: row.agent,
     workBinding: row.workBinding,
-    composedSystemPrompt: row.composedSystemPrompt,
+    staticSystemPrompt: row.staticSystemPrompt,
     bakedSkillSlugs: row.bakedSkillSlugs,
     bakedTools: row.bakedTools as PromptBake["bakedTools"],
     bakedConnections: row.bakedConnections,

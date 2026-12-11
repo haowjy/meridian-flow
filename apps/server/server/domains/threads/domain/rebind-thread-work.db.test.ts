@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../context/adapters/lineage-scratch-lifecycle.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
@@ -25,6 +26,7 @@ else
     const repos = createDrizzleRepositoriesForTest(db);
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
+      hints: NO_PROJECT_HINTS,
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),
@@ -53,7 +55,6 @@ else
           rebindThreadWork(
             {
               threads: repos.threads,
-              workContextNotices: createTestDrizzleDelivery(db),
               threadWorks: repos.threadWorks,
               works,
             },
@@ -149,51 +150,32 @@ else
       expect(await repos.threadWorks.findPrimary(childId)).toBeNull();
     });
 
-    it("retains historical feed projection and rolls back if obligation enqueue fails", async () => {
+    it("lists rebound thread only in its new primary Work", async () => {
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
-      await expect(
-        repos.transaction(
-          () =>
-            rebindThreadWork(
-              {
-                threads: repos.threads,
-                threadWorks: repos.threadWorks,
-                works,
-                workContextNotices: {
-                  threadChanged: async () => {
-                    throw new Error("injected durable enqueue failure");
-                  },
-                },
-              },
-              {
-                threadId: ids.threadId,
-                workId: ids.targetWorkId,
-              },
-            ),
-          { projectId: ids.projectId, label: "thread.rebind_work" },
-        ),
-      ).rejects.toThrow("injected durable enqueue failure");
-      await expect(repos.threadWorks.findPrimary(ids.threadId)).resolves.toEqual({
-        workId: ids.workId,
-      });
-
       await rebind(ids.targetWorkId);
-      for (const workId of [ids.workId, ids.targetWorkId]) {
-        const feed = await repos.chatFeed.queryPage({
-          projectId: ids.projectId,
-          workId,
-          userId: ids.userId,
-          after: null,
-          limit: 2,
-          favorite: false,
-          search: null,
-        });
-        expect(feed).toHaveLength(1);
-        expect(feed[0]).toMatchObject({
-          id: ids.threadId,
-          work: { id: ids.targetWorkId, title: "Rebound target" },
-        });
-      }
+      const oldWorkFeed = await repos.chatFeed.queryPage({
+        projectId: ids.projectId,
+        workFilter: { kind: "work", workId: ids.workId },
+        userId: ids.userId,
+        after: null,
+        limit: 2,
+        search: null,
+      });
+      expect(oldWorkFeed).toHaveLength(0);
+
+      const newWorkFeed = await repos.chatFeed.queryPage({
+        projectId: ids.projectId,
+        workFilter: { kind: "work", workId: ids.targetWorkId },
+        userId: ids.userId,
+        after: null,
+        limit: 2,
+        search: null,
+      });
+      expect(newWorkFeed).toHaveLength(1);
+      expect(newWorkFeed[0]).toMatchObject({
+        id: ids.threadId,
+        work: { id: ids.targetWorkId, title: "Rebound target" },
+      });
     });
   });
 
