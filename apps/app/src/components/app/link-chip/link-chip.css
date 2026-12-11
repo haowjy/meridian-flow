@@ -81,13 +81,6 @@
   color: var(--color-destructive);
 }
 
-[data-link-chip]:has([data-selected]),
-[data-selected] [data-link-chip],
-.ProseMirror-selectednode [data-link-chip] {
-  background-color: color-mix(in oklch, var(--color-focus) 22%, var(--color-ink-fill));
-  box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-focus) 45%, transparent);
-}
-
 :root[data-focus-keys] [data-link-chip]:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
@@ -105,4 +98,44 @@ a[data-link-kind="external"]::after {
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 17 17 7'/%3E%3Cpath d='M9 7h8v8'/%3E%3C/svg%3E");
   mask-repeat: no-repeat;
   mask-size: contain;
+}
+
+/* In an editor a pill sits in a slot, an inline box as tall as the text, so a highlight around
+   the pill (selection, comment) is the same band as over the words beside it, showing at its
+   sides. The pill is opaque against its surface, so the band shows around it, not through it. */
+[data-link-chip-slot] [data-link-chip] {
+  margin-inline: 0;
+  padding: 0 0.25em;
+  line-height: 1.1;
+  background-color: color-mix(
+    in oklab,
+    var(--color-foreground) 5%,
+    var(--link-chip-surface, var(--color-paper))
+  );
+}
+
+[data-link-chip-slot] [data-link-chip="dashed"] {
+  background-color: var(--link-chip-surface, var(--color-paper));
+}
+
+[data-link-chip-slot]
+  [data-link-chip]:is([role="link"], [aria-haspopup="menu"]):not([aria-disabled="true"]):hover {
+  background-color: color-mix(
+    in oklab,
+    var(--color-foreground) 10%,
+    var(--link-chip-surface, var(--color-paper))
+  );
+}
+
+/* The editor's painted selection leaves pills out and marks their slots instead; like the
+   painted text, it shows only while the editor has focus. A pill selected on its own has no
+   text beside it to carry the band, so the pill itself turns. */
+.ProseMirror-focused [data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
+  background-color: var(--color-selection);
+}
+
+.ProseMirror-focused
+  :is(.ProseMirror-selectednode, [data-selected="alone"])[data-link-chip-slot]
+  [data-link-chip] {
+  background-color: var(--color-selection);
 }

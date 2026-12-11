@@ -187,7 +187,7 @@ export function buildBlocks(
     const { shell, inline } = cur;
     cur = null;
     const type = shell.type;
-    const fixed = inline.map((n) => (n.isText ? n.mark(type.allowedMarks(n.marks)) : n));
+    const fixed = inline.map((n) => (n.marks.length ? n.mark(type.allowedMarks(n.marks)) : n));
     if (fixed.some((n, i) => n !== inline[i])) shape.markDropped++;
     const allowed = fixed.filter((n) => type.contentMatch.matchType(n.type));
     const rejected = fixed.filter((n) => !type.contentMatch.matchType(n.type));
@@ -304,7 +304,14 @@ function blockWords(node: PMNode): string[] {
   let w = wordKeys.get(node);
   if (!w) {
     w = node.isTextblock
-      ? tokenizeBlock(node).flatMap((t) => (t.kind === "text" && t.word ? [t.core] : []))
+      ? tokenizeBlock(node).flatMap((t) => {
+          if (t.kind === "text" && t.word) return [t.core];
+          if (t.kind === "inline" && t.node.type.name === "reference") {
+            const label = String(t.node.attrs.label ?? "");
+            return segmentText(label).flatMap((s) => (s.word ? [s.segment] : []));
+          }
+          return [];
+        })
       : [blockKey(node)];
     wordKeys.set(node, w);
   }

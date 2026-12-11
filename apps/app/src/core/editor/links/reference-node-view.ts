@@ -1,19 +1,18 @@
 import { t } from "@lingui/core/macro";
-import { parseLinkRef } from "@meridian/contracts";
+import { linkTargetHref, parseLinkRef } from "@meridian/contracts";
 
 import { uploads } from "@/core/uploads/upload-store";
 
 import { chipLinkTarget, linkChip, linkChipAttributes, linkChipDetail } from "./link-chip";
-import { goneLinkDocumentId, type LinkKey, linkKeyOfMark } from "./link-resolution";
+import { goneLinkDocumentId, type LinkKey, linkKeyOfAttrs } from "./link-resolution";
 import type { MountedLinks } from "./link-storage";
-import { linkTargetHref } from "./link-target";
 
-export function drawLinkAnswer(
+export function drawReferenceAnswer(
   element: HTMLElement,
   link: { readonly [attribute: string]: unknown },
   links: MountedLinks | null,
 ): () => void {
-  const stored = linkKeyOfMark(link);
+  const stored = linkKeyOfAttrs(link);
   const target = chipLinkTarget(stored.href);
   if (!links || !target) return () => {};
   const { resolution, requester } = links;
@@ -32,7 +31,6 @@ export function drawLinkAnswer(
       upload?.kind === "uploading" && upload.percent !== null ? `${upload.percent}%` : "0%",
     );
 
-    draw(element, "data-link-kind", null);
     const chip = resolution.available ? linkChip(target, entry, resolution.baseUri) : null;
     const attributes = chip ? linkChipAttributes(chip) : null;
     const folder =

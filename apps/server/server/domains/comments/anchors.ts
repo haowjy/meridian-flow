@@ -13,7 +13,10 @@ type TextBlock = Extract<ShapeBlock, { kind: "text" }>;
 type IndexedTextBlock = { block: TextBlock; lineNumber: number };
 type Span = { blockId: string; from: number; to: number };
 export type CommentRun = Span & {
+  textFrom: number;
+  textTo: number;
   text: string;
+  atom: boolean;
   markable: boolean;
   comments: readonly string[];
 };
@@ -48,17 +51,26 @@ function commentIdsOf(marks: Readonly<Record<string, unknown>>): string[] {
 
 function runsOf(doc: LoroDocument, block: TextBlock): CommentRun[] {
   const markable = doc.docs.shape.node(block.node)?.allowsMark(COMMENT_MARK) === true;
-  let to = 0;
+  let unit = 0;
+  let textOffset = 0;
   return block.inline.map((item) => {
-    const from = to;
-    const text = item.kind === "text" ? item.text : "\uFFFC";
-    to += text.length;
+    const from = unit;
+    const textFrom = textOffset;
+    const isRef = item.kind === "inline" && item.node === "reference";
+    const text =
+      item.kind === "text" ? item.text : isRef ? String(item.attrs.label ?? "") : "\uFFFC";
+    const unitLen = item.kind === "text" ? item.text.length : 1;
+    unit += unitLen;
+    textOffset += text.length;
     return {
       blockId: block.id,
       from,
-      to,
+      to: unit,
+      textFrom,
+      textTo: textOffset,
       text,
-      markable: markable && item.kind === "text",
+      atom: item.kind !== "text",
+      markable: markable && (item.kind === "text" || isRef),
       comments: commentIdsOf(item.marks),
     };
   });
@@ -68,23 +80,48 @@ const joined = (runs: readonly CommentRun[]) => runs.map(({ text }) => text).joi
 const plainLineText = (runs: readonly CommentRun[]) =>
   runs.map(({ text }) => (text === "\uFFFC" ? "" : text)).join("");
 
+function unitOffsetInBlock(
+  runs: readonly CommentRun[],
+  textPos: number,
+  side: "start" | "end",
+): number {
+  for (const run of runs) {
+    if (!run.atom) {
+      if (textPos >= run.textFrom && textPos <= run.textTo) {
+        return run.from + (textPos - run.textFrom);
+      }
+      continue;
+    }
+    if (textPos === run.textFrom) return run.from;
+    if (textPos > run.textFrom && textPos < run.textTo) {
+      return side === "start" ? run.from : run.to;
+    }
+    if (textPos === run.textTo) return run.to;
+  }
+  return runs.at(-1)?.to ?? 0;
+}
+
 function rangeFromOffsets(
   blocks: readonly TextBlock[],
+  runsByBlock: readonly (readonly CommentRun[])[],
   lines: readonly string[],
   start: number,
   end: number,
 ): CommentRange | undefined {
-  const point = (position: number) => {
+  const point = (position: number, side: "start" | "end") => {
     let from = 0;
     for (const [i, line] of lines.entries()) {
       if (position <= from + line.length) {
-        return { blockId: blocks[i].id, offset: Math.max(0, position - from) };
+        return {
+          blockId: blocks[i].id,
+          offset: unitOffsetInBlock(runsByBlock[i], Math.max(0, position - from), side),
+        };
       }
       from += line.length + 2;
     }
   };
-  const from = point(start);
-  const to = point(end);
+  const from = point(start, "start");
+  const to = point(end, "end");
   return from && to ? { from, to } : undefined;
 }
 
@@ -97,7 +134,7 @@ function passageRange(
   const text = lines.join("\n\n");
   const start = text.indexOf(passage);
   if (start < 0) return undefined;
-  return rangeFromOffsets(blocks, lines, start, start + passage.length);
+  return rangeFromOffsets(blocks, runs, lines, start, start + passage.length);
 }
 
 function findQuoteMatches(
@@ -143,7 +180,8 @@ export function quoteRange(
   stored: { quote: string; prefix?: string; suffix?: string; quoteLength?: number },
 ): CommentRange | undefined {
   const blocks = [...textBlocks(doc.top())].map(({ block }) => block);
-  const lines = blocks.map((block) => joined(runsOf(doc, block)));
+  const runsByBlock = blocks.map((block) => runsOf(doc, block));
+  const lines = runsByBlock.map(joined);
   const text = lines.join("\n\n");
   const { quote, prefix, suffix, quoteLength } = stored;
   const matches = findQuoteMatches(text, quote, quoteLength);
@@ -158,15 +196,17 @@ export function quoteRange(
 
   if (prefix && suffix) {
     const both = matches.filter((m) => hasPrefix(m) && hasSuffix(m));
-    if (both.length === 1) return rangeFromOffsets(blocks, lines, both[0].start, both[0].end);
+    if (both.length === 1)
+      return rangeFromOffsets(blocks, runsByBlock, lines, both[0].start, both[0].end);
   }
   if (prefix || suffix) {
     const either = matches.filter((m) => hasPrefix(m) || hasSuffix(m));
-    if (either.length === 1) return rangeFromOffsets(blocks, lines, either[0].start, either[0].end);
+    if (either.length === 1)
+      return rangeFromOffsets(blocks, runsByBlock, lines, either[0].start, either[0].end);
   }
   const effectiveLength = quoteLength ?? quote.length;
   if (effectiveLength >= MIN_STANDALONE_QUOTE_LENGTH && matches.length === 1) {
-    return rangeFromOffsets(blocks, lines, matches[0].start, matches[0].end);
+    return rangeFromOffsets(blocks, runsByBlock, lines, matches[0].start, matches[0].end);
   }
   return undefined;
 }
@@ -194,7 +234,9 @@ export function selection(doc: LoroDocument, range?: CommentRange, passage?: str
               ...run,
               from: left,
               to: right,
-              text: run.text.slice(left - run.from, right - run.from),
+              textFrom: run.atom ? run.textFrom : run.textFrom + (left - run.from),
+              textTo: run.atom ? run.textTo : run.textFrom + (right - run.from),
+              text: run.atom ? run.text : run.text.slice(left - run.from, right - run.from),
             },
           ]
         : [];
@@ -226,8 +268,8 @@ export function extractQuote(doc: LoroDocument, runs: readonly CommentRun[]): Pa
   }
   return passageQuote(
     passage,
-    { line: lines.get(firstRun.blockId) ?? "", from: firstRun.from },
-    { line: lines.get(lastRun.blockId) ?? "", to: lastRun.to },
+    { line: lines.get(firstRun.blockId) ?? "", from: firstRun.textFrom },
+    { line: lines.get(lastRun.blockId) ?? "", to: lastRun.textTo },
   );
 }
 

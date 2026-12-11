@@ -30,6 +30,7 @@
   --color-warning-tint: oklch(0.3 0.04 75);
   --color-cinnabar: oklch(0.68 0.16 30);
 
+  --color-selection: oklch(0.42 0.09 255);
   --color-comment-bg: oklch(0.33 0.05 94);
   --color-comment-bg-active: oklch(0.4 0.08 92);
 

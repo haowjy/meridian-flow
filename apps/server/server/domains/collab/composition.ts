@@ -374,6 +374,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           .where(eq(documentsTable.id, documentId));
         return row ? unpackCollabSchemaVersion(row.version) : null;
       },
+      upgradeDocumentSchema: (documentId) => rooms.ensureUpgraded(documentId),
       onRoomsEnded(listener) {
         roomsEnded.add(listener);
         return () => roomsEnded.delete(listener);

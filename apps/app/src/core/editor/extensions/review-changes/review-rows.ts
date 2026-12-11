@@ -36,7 +36,10 @@ function textBlocks(blocks: readonly ShapeBlock[], into = new Map<BlockId, TextB
 
 export function blockText(block: TextBlock): string {
   let text = "";
-  for (const item of block.inline) if (item.kind === "text") text += item.text;
+  for (const item of block.inline) {
+    if (item.kind === "text") text += item.text;
+    else if (item.node === "reference") text += String(item.attrs.label ?? "");
+  }
   return text;
 }
 

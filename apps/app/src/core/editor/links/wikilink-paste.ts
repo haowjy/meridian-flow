@@ -15,7 +15,7 @@ import {
   type WikilinkTarget,
   wantedPath,
 } from "@meridian/markup/wikilinks";
-import { Fragment, type MarkType, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
+import { Fragment, type NodeType, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 
 import type { AssignedLink, LinkAssignmentDocument } from "./link-assignment";
 
@@ -105,8 +105,8 @@ export function linkPastedWikilinks(
   schema: Schema,
   catalog: WikilinkPasteCatalog | null,
 ): Slice {
-  const link = schema.marks.link;
-  if (!link) return slice;
+  const reference = schema.nodes.reference;
+  if (!reference) return slice;
   const resolve = catalog ? wikilinkResolver(catalog) : () => null;
   let text = "";
   const starts = new Map<number, number>();
@@ -171,7 +171,8 @@ export function linkPastedWikilinks(
         return;
       }
       const start = starts.get(pos);
-      const linked = start === undefined ? [node] : replaceText(node, start, replacements, link);
+      const linked =
+        start === undefined ? [node] : replaceText(node, start, replacements, reference);
       if (linked.length !== 1 || linked[0] !== node) changed = true;
       nodes.push(...linked);
     });
@@ -192,7 +193,7 @@ function replaceText(
   node: PMNode,
   start: number,
   replacements: readonly Replacement[],
-  link: MarkType,
+  reference: NodeType,
 ): PMNode[] {
   const text = node.text ?? "";
   if (node.marks.some((mark) => mark.type.spec.code)) return [node];
@@ -207,10 +208,18 @@ function replaceText(
     const to = Math.min(text.length, replacement.to - start);
     if (from > cursor) pieces.push(node.type.schema.text(text.slice(cursor, from), node.marks));
     if (replacement.from >= start) {
-      const marks = replacement.assigned
-        ? link.create({ ...replacement.assigned, title: null }).addToSet(node.marks)
-        : node.marks;
-      pieces.push(node.type.schema.text(replacement.text, marks));
+      if (replacement.assigned) {
+        const marks = node.marks.filter((mark) => mark.type.name !== "link");
+        pieces.push(
+          reference.create(
+            { ...replacement.assigned, title: null, label: replacement.text },
+            null,
+            marks,
+          ),
+        );
+      } else {
+        pieces.push(node.type.schema.text(replacement.text, node.marks));
+      }
     }
     cursor = to;
     changed = true;

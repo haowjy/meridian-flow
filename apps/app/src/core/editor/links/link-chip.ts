@@ -1,5 +1,12 @@
 import { t } from "@lingui/core/macro";
 import {
+  classifyLinkTarget,
+  type InternalLinkTarget,
+  isInternalLinkTarget,
+  type LinkTarget,
+  linkTargetHref,
+} from "@meridian/contracts";
+import {
   type Address,
   classifyDocumentKind,
   parseToolAddress,
@@ -15,13 +22,6 @@ import { fileTypeLabel } from "@/lib/file-type-label";
 import { formatBytes } from "@/lib/format-size";
 
 import type { LinkResolutionEntry } from "./link-resolution";
-import {
-  classifyLinkTarget,
-  type InternalLinkTarget,
-  isInternalLinkTarget,
-  type LinkTarget,
-  linkTargetHref,
-} from "./link-target";
 
 export type LinkChipIcon = ProjectContextTreeScheme | "file" | "folder" | "note";
 

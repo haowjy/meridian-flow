@@ -1,4 +1,4 @@
-import { storedLinkRef } from "@meridian/contracts";
+import { classifyLinkTarget, isInternalLinkTarget, storedLinkRef } from "@meridian/contracts";
 import type { Mark, Node as PMNode } from "prosemirror-model";
 
 import { parseImageHtmlAst } from "./markdown/blocks/image-html.js";
@@ -79,6 +79,17 @@ function walkInline(parent: PMNode, block: number, path: number[], out: LinkOccu
     run = null;
   };
   parent.forEach((child, _offset, index) => {
+    if (child.type.name === "reference") {
+      close();
+      const { href, title, ref, label } = child.attrs;
+      out.push({
+        kind: "link",
+        label: String(label ?? ""),
+        attrs: { ref: storedLinkRef(ref), href: String(href ?? ""), title: stringOrNull(title) },
+        at: { block, path: [...path, index], count: 1 },
+      });
+      return;
+    }
     const link = child.isText ? child.marks.find((mark) => mark.type.name === "link") : undefined;
     if (run && link && run.mark.eq(link)) {
       run.count += 1;
@@ -207,10 +218,17 @@ function hasText(node: AstRecord): boolean {
   return Array.isArray(node.children) && (node.children as AstRecord[]).some(hasText);
 }
 
+function isInternalLinkUrl(url: unknown): boolean {
+  if (typeof url !== "string") return false;
+  const target = classifyLinkTarget(url);
+  return target !== null && isInternalLinkTarget(target);
+}
+
 /**
- * Adjacent links with one destination are one run in ProseMirror: the parse
- * gives their text the same mark. Only emphasis delimiters may sit between
- * them, since anything else becomes unlinked text that ends the run.
+ * Adjacent external links with one destination are one run in ProseMirror: the
+ * parse gives their text the same mark. Internal links are separate `reference`
+ * atoms and stay distinct occurrences. Only emphasis delimiters may sit between
+ * merged external links, since anything else becomes unlinked text that ends the run.
  */
 function mergeAdjacentLinks(sources: SourceOccurrence[], source: string): SourceOccurrence[] {
   const merged: SourceOccurrence[] = [];
@@ -219,6 +237,8 @@ function mergeAdjacentLinks(sources: SourceOccurrence[], source: string): Source
     if (
       previous?.link &&
       entry.link &&
+      !isInternalLinkUrl(previous.link.url) &&
+      !isInternalLinkUrl(entry.link.url) &&
       previous.link.url === entry.link.url &&
       (previous.link.title ?? null) === (entry.link.title ?? null) &&
       /^[*_~]*$/.test(source.slice(previous.span.end, entry.span.start))
