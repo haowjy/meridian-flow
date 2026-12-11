@@ -157,6 +157,12 @@
       "adapter": "openai-compatible",
       "apiKeyEnv": "FLOW_DEEPINFRA_API_KEY",
       "baseUrl": "https://api.deepinfra.com/v1/openai",
+      "imageLinks": {
+        "value": true,
+        "source": "https://docs.deepinfra.com/chat/vision",
+        "checked": "2026-12-10",
+        "note": "\"URL — pass a link to a publicly accessible image\". Measured 2026-12-10: deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chat Completions read a random number from a PNG it fetched by an R2 presigned GET (path-style, SigV4 query, 446 characters). Without this the gateway downloads each image and sends it as base64."
+      },
       "models": {
         "*": {
           "thinksByDefault": {
@@ -177,11 +183,11 @@
           },
           "mediaLimits": {
             "value": {
-              "maxImageBytes": 20000000
+              "maxImageBytes": 12582894
             },
             "source": "https://docs.deepinfra.com/chat/vision",
-            "checked": "2026-11-30",
-            "note": "\"Maximum image size: 20MB\"; no count, request size or dimension limit is stated (\"images of any resolution\"). The page lists jpg, png and webp only. The gateway sends this host's images as bytes, so Flow bounds the inline total itself (`INLINE_MEDIA_BYTES` in `media-context.ts`)."
+            "checked": "2026-12-11",
+            "note": "The page says \"Maximum image size: 20MB\", but DeepInfra converts every image to a base64 data URL, by link too, and refuses one over 16,777,216 bytes (including the `data:image/<type>;base64,` prefix): \"image_url data: URL is 16954978 bytes (base64-encoded), exceeds the 16777216-byte limit.\" Measured 2026-12-11 on DeepSeek V4.1 Flash: a 12.42 MB PNG answered, 12.72 MB was refused. Subtracting the 23-byte jpeg/webp prefix leaves floor((16,777,216 - 23) / 4) x 3 = 12,582,894 bytes of raw file; a larger picture goes as its preview. No count, request size or dimension limit is stated (a 6000x6000 PNG was accepted); jpg, png and webp only."
           }
         },
         "deepseek-ai/DeepSeek-V4.1-Flash-1017": {

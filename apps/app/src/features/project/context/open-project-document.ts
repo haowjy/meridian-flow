@@ -1,10 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import {
+  type ChatUploadsResult,
   type ContextOwner,
   isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   createElement,
@@ -18,8 +20,12 @@ import {
 } from "react";
 import { useAccountId, useProjectStandings } from "@/client/account/account-context";
 import { setDocumentView } from "@/client/project-shell/document-views";
-import { openDocumentFromFile } from "@/client/project-shell/open-document-from-file";
+import {
+  openDocumentFromFile,
+  treeFileFromChatUpload,
+} from "@/client/project-shell/open-document-from-file";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
 import {
   isEditorScheme,
@@ -346,6 +352,7 @@ export function ProjectDocumentNavigationProvider({
   captureNavigation?: () => () => boolean;
 }) {
   const accountId = useAccountId();
+  const queryClient = useQueryClient();
   const { open: openTrash } = useTrashNavigation();
   const standings = useProjectStandings();
   const trees = useProjectTrees(projectId);
@@ -370,8 +377,23 @@ export function ProjectDocumentNavigationProvider({
         openTrash,
         locate: (documentId) => {
           const place = treesRef.current.find(documentId);
-          if (!place || !isProjectContextTreeScheme(place.source.scheme)) return null;
-          return { scheme: place.source.scheme, file: place.file, ...ownerOfSource(place.source) };
+          if (place && isProjectContextTreeScheme(place.source.scheme))
+            return {
+              scheme: place.source.scheme,
+              file: place.file,
+              ...ownerOfSource(place.source),
+            };
+          for (const [queryKey, data] of queryClient.getQueriesData<ChatUploadsResult>({
+            queryKey: projectQueryKeys.chatUploads(projectId),
+          })) {
+            const chatThreadId = typeof queryKey[3] === "string" ? queryKey[3] : undefined;
+            if (!chatThreadId) continue;
+            const row = data?.uploads.find((upload) => upload.documentId === documentId);
+            if (!row) continue;
+            const file = treeFileFromChatUpload(row, chatThreadId);
+            if (file) return { scheme: "uploads", file, chatThreadId };
+          }
+          return null;
         },
         whenLocatable: (signal) =>
           new Promise<void>((resolve, reject) => {
@@ -401,7 +423,7 @@ export function ProjectDocumentNavigationProvider({
           }),
       }),
     }),
-    [accountId, openContextRoute, openTrash, standings, projectId, captureNavigation],
+    [accountId, queryClient, openContextRoute, openTrash, standings, projectId, captureNavigation],
   );
   useEffect(() => () => owner.adapter.dispose(), [owner]);
 

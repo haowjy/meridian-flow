@@ -161,7 +161,7 @@ stateDiagram-v2
   retired --> [*]
 ```
 
-Admission and retirement decide under the same chat lock. A rollback leaves no answer; a replay after commit returns the original one or conflicts if its fingerprint changed. See [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
+Admission and retirement decide under the same chat lock. A rollback leaves no answer; a replay after commit returns the original one or conflicts if its fingerprint changed. Missing or unverified references and skills degrade to plain text on admission, and unadmitted images keep an unavailable reference marker (drawn dashed in the transcript, passed as plain unavailable text to the model, and restored as plain text on Edit) rather than refusing the message, since an unrecorded refusal leaves the client waiting forever. See [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
 
 ## Media inclusion
 

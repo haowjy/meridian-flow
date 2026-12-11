@@ -1,7 +1,7 @@
 import { type PresentationSourceRun, presentationTextRange } from "@meridian/markup";
 
 export type MarkdownReferenceOccurrence = (
-  | { kind: "document"; documentId: string }
+  | { kind: "document"; documentId: string; unavailable?: true }
   | { kind: "folder"; folderId: string }
 ) & { from: number; to: number; uri: string };
 export type MarkdownSkillOccurrence = {

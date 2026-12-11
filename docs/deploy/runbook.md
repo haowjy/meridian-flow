@@ -3,13 +3,15 @@
 For the owner, once. Afterwards every push to `main` deploys by itself
 ([`deploy-staging.yml`](../../.github/workflows/deploy-staging.yml)). The target shape is in the KB's
 [hosting page](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md); this is
-the staging slice of it: four Railway services and a static landing site on Cloudflare Pages. Access protects both hostnames.
+the staging slice of it: four Railway services, a static landing site on Cloudflare Pages, and uploaded files in a
+Cloudflare R2 bucket. Access protects both hostnames.
 
 ```text
 browser ─▶ Cloudflare (Access, adds X-Meridian-Origin-Auth) ─▶ ingress (Caddy) ─┬─▶ app      /, /api/auth/callback
                                                                                 ├─▶ server   /api/*, /ws/*
                                                 postgres (private) ◀─ server
 browser ─▶ Cloudflare (Access) ─▶ Pages (www)
+browser, model providers ─▶ R2 bucket (signed links the server issues)
 ```
 
 Production does not exist yet: no workflow deploys to it, and nothing here promotes a staging build.
@@ -31,7 +33,7 @@ Only Railway’s `ingress` gets a public domain. The landing hostname is a Pages
 4. `server` only, in its settings: **Pre-deploy command** `node /app/migrate.mjs`, and **draining seconds** 30
    (Railway's default is 0). The pre-deploy command applies the schema baseline with the service's `DATABASE_URL`
    before the new server starts; the deploy stops if it fails. Without it the server boots against an empty
-   database. Also attach a **volume** to `server` mounted at `/data` (uploaded files; `LOCAL_OBJECT_STORE_DIR` below).
+   database. `server` has no volume: uploaded files live in R2 (step 4a).
 5. Run a **single replica** of `server` (see the hosting page: it holds the Postgres `LISTEN` session and Loro rooms).
 
 ## 2. Postgres
@@ -67,9 +69,11 @@ may be IPv6-only).
 | | `WORKOS_COOKIE_PASSWORD` | `openssl rand -base64 32` |
 | | `WORKOS_REDIRECT_URI` | `https://<staging host>/api/auth/callback` |
 | | `MCP_TOKEN_KEY` | `openssl rand -base64 32` |
-| | `OBJECT_STORE_PROVIDER` | `local` |
-| | `LOCAL_OBJECT_STORE_DIR` | `/data/objects` |
-| | `OBJECT_STORE_SIGNING_SECRET` | `openssl rand -base64 32` |
+| | `OBJECT_STORE_PROVIDER` | `s3` |
+| | `S3_ENDPOINT` | `https://<account id>.r2.cloudflarestorage.com` |
+| | `S3_BUCKET` | the environment's bucket (step 4a) |
+| | `S3_REGION` | `auto` |
+| | `S3_ACCESS_KEY`, `S3_SECRET_KEY` | the bucket's API token (step 4a): its id, and the SHA-256 hex of its value |
 | | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLAN_STANDARD`, `STRIPE_PRICE_PLAN_PREMIUM` | Stripe **test mode** (step 5) |
 | | `FLOW_DEEPINFRA_API_KEY` | **required**: DeepInfra serves the default model `deepseek-flash`, and the production server **refuses to start** without the default model's host key (no mock fallback) |
 | | `FLOW_DEEPSEEK_API_KEY` (and any other `FLOW_*_API_KEY`) | other model provider keys; optional `LIVE_TEST_MODEL=deepseek-flash` sends every call to that model |
@@ -79,7 +83,7 @@ may be IPv6-only).
 | | `MERIDIAN_API_ORIGIN` | `http://server.railway.internal:4000` |
 | | `WORKOS_API_KEY`, `WORKOS_CLIENT_ID`, `WORKOS_COOKIE_PASSWORD`, `WORKOS_REDIRECT_URI` | same values as `server` |
 | | `MERIDIAN_WWW_ORIGIN` | leave unset until the landing page is live ([order](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live)) |
-| | object-store variables | none while `OBJECT_STORE_PROVIDER=local` (the CSP lists them only for `s3`) |
+| | `OBJECT_STORE_PROVIDER`, `S3_ENDPOINT`, `S3_REGION` | same values as `server`: the page's `img-src` lists the bucket's origin from them ([why](README.md#object-store-variables-on-the-app-service-too)); no keys |
 | `ingress` | `PORT` | `8080` |
 | | `APP_UPSTREAM` | `app.railway.internal:3000` |
 | | `SERVER_UPSTREAM` | `server.railway.internal:4000` |
@@ -88,7 +92,7 @@ may be IPv6-only).
 The reset is for disposable staging data only. It requires `APP_ENV=staging`
 and `DB_RESET_ON_BASELINE_CHANGE=1`. When the installed history differs from
 the image's baseline, pre-deploy resets the `public` and `drizzle` schemas and
-installs the baseline in one transaction. Files under `/data` for wiped rows are
+installs the baseline in one transaction. Files in the bucket for wiped rows are
 left as orphans. After a wipe, clear the staging site's data in testers' browsers
 before reopening it: browser storage can push pre-wipe content back to staging.
 
@@ -149,6 +153,26 @@ Use a second hostname, `<staging www host>` (e.g. `www-staging.meridian-flow.com
    Leave `MERIDIAN_WWW_ORIGIN` unset until smoke passes, then follow
    [Putting the landing page live](../../tools/deploy/.context/CONTEXT.md#putting-the-landing-page-live).
 
+### 4a. R2 bucket for uploaded files
+
+One bucket per environment (`meridian-flow-staging`, `meridian-flow-production`), each with its own token, so a
+leaked staging key can't touch production files. The browser uploads straight to the bucket by signed PUT, and model
+providers fetch images from it by signed GET, so file bytes don't pass through Railway.
+
+1. **Bucket:** R2 → Create bucket, location hint Eastern North America, Standard storage. With the `cf` CLI:
+   `cf r2 buckets create --name <bucket> --location-hint enam`.
+2. **Token:** an API token with **Workers R2 Storage Bucket Item Read** and **Write**, on this bucket only. The S3 access
+   key is the token's id; the S3 secret is the SHA-256 hex digest of the token's value (R2 shows both when the token is
+   made in its dashboard under *Manage API tokens*).
+3. **CORS:** allow `PUT`, `GET` and `HEAD` from `https://<staging host>` with header `Content-Type`, expose `ETag`, max age
+   3600. Without it every browser upload fails with no response the page can read: R2 sends no CORS headers on a refusal.
+4. **Check** before pointing the server at it, from a checkout:
+   `S3_ENDPOINT=… S3_BUCKET=… S3_REGION=auto S3_ACCESS_KEY=… S3_SECRET_KEY=… PROBE_ORIGIN=https://<staging host> pnpm test:probes direct-put`.
+   It signs, uploads, copies and expires objects with the real token and checks the bucket's own CORS rule.
+
+Switching an environment from `local` to `s3` leaves the files already on its volume behind: their rows point at
+objects the bucket doesn't have. Staging data is disposable; production starts on R2.
+
 ## 5. WorkOS and Stripe
 
 - **WorkOS**: create a separate **staging environment** (not the production one). Register the redirect URI
@@ -184,9 +208,11 @@ Concurrent pushes queue one run, so the latest `main` is what gets deployed, not
 
 ## Known limits
 
-- **File uploads are capped at 100 MB (100,000,000 bytes).** This fits the
-  [Cloudflare Free and Pro request body limit](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/).
-  Flow checks the file size before starting the upload; the signed PUT body contains only the file bytes.
+- **File uploads are capped at 100 MB (100,000,000 bytes).** A signed PUT goes straight to R2, which took 150 MiB
+  in one PUT and copied it in one request (measured 2026-12-10), so R2 isn't what holds the cap. A folder or vault import
+  still posts its files through the Cloudflare proxy, which caps
+  [Free and Pro request bodies at 100 MB](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/),
+  and the server reads whole files for PDF and EPUB text and `.docx` import.
 - One server replica, no backup of Postgres, no schema check at readiness (see the hosting page).
 
 ## Secrets
@@ -203,8 +229,10 @@ usage), **Pro $20/month** (includes $20). Usage: $20 per vCPU-month, $10 per GB-
 volume, $0.05 per GB of egress.
 
 My estimate for this shape at idle-to-light use (a guess at average draw, not a measurement): `server` 0.5 GB / 0.2 vCPU
-≈ $9, `app` 0.4 GB / 0.1 vCPU ≈ $6, `postgres` 0.5 GB / 0.1 vCPU ≈ $7, `ingress` ≈ $1–2, and volumes (a few GB)
-under $1: about **$23–25 a month on Hobby**, including the usage credit. Static www files fit on the
+≈ $9, `app` 0.4 GB / 0.1 vCPU ≈ $6, `postgres` 0.5 GB / 0.1 vCPU ≈ $7, `ingress` ≈ $1–2, and the database volume
+under $1: about **$23–25 a month on Hobby**, including the usage credit. R2 is free up to 10 GB-month of storage,
+1 million writes and 10 million reads a month, with no egress charge
+([R2 pricing](https://developers.cloudflare.com/r2/pricing/)). Static www files fit on the
 [Cloudflare Pages Free plan](https://developers.cloudflare.com/pages/platform/limits/); there is no Railway charge
 for www. Check the first week’s bill on Railway’s usage page.
 

@@ -10,19 +10,6 @@ export const OUTPUT_KINDS: readonly OutputKind[] = [
   "video-export",
 ];
 
-export function defaultAccessForKind(kind: OutputKind): OutputAccess {
-  switch (kind) {
-    case "review":
-    case "video-export":
-      return "unlisted";
-    case "serial":
-    case "blog":
-    case "web-game":
-    case "roleplay":
-      return "public";
-  }
-}
-
 export function supportsComments(kind: OutputKind): boolean {
   return kind === "review" || kind === "serial" || kind === "blog";
 }
