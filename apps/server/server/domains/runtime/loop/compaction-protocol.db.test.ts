@@ -463,14 +463,14 @@ else
         tools: [],
         userText: "Continue.",
       });
-      const render = rig.deps.workContext.renderForThread;
+      const read = rig.deps.workContext.readBinding;
       let attempts = 0;
-      rig.deps.workContext.renderForThread = async (...args) => {
+      rig.deps.workContext.readBinding = async (...args) => {
         if (++attempts === 1) {
           revision = "new";
           await rig.send(rig.threadId, "moved leaf");
         }
-        return render(...args);
+        return read(...args);
       };
       expect((await run.execute()).status).toBe("complete");
       expect(seen).toEqual(["old", "old", "new"]);
@@ -1171,7 +1171,7 @@ else
     it("lands a failed rebake as a failed C and generic reply", async () => {
       let rig: Awaited<ReturnType<typeof fixture>>;
       const summarizer = scriptedSummarizer(async () => {
-        rig.deps.workContext.renderForThread = async () => {
+        rig.deps.workContext.readBinding = async () => {
           throw new Error("Work context database unavailable");
         };
         return {
@@ -1459,14 +1459,14 @@ else
         tools: [],
         userText: "Continue.",
       });
-      const render = rig.deps.workContext.renderForThread;
+      const read = rig.deps.workContext.readBinding;
       let attempts = 0;
       const locked: boolean[] = [];
-      rig.deps.workContext.renderForThread = async (...args) => {
+      rig.deps.workContext.readBinding = async (...args) => {
         attempts++;
         locked.push(currentDrizzleDb(db) !== db);
         if (attempts < 3) await rig.send(rig.threadId, `moved leaf ${attempts}`);
-        return render(...args);
+        return read(...args);
       };
       expect((await run.execute()).status).toBe("complete");
       expect(attempts).toBe(3);

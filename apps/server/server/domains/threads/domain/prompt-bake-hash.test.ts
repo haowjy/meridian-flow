@@ -4,7 +4,7 @@ import { hashPromptBakeContent } from "./prompt-bake-hash.js";
 describe("hashPromptBakeContent", () => {
   it("changes when only the connections' pins change", () => {
     const content = {
-      composedSystemPrompt: "prompt",
+      staticSystemPrompt: "prompt",
       bakedSkillSlugs: [],
       bakedTools: [],
       bakedConnections: [{ name: "notes", connectionId: "c1", pinId: "p1" }],

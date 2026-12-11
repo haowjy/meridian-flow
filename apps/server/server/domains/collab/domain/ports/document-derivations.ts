@@ -32,9 +32,14 @@ export type DocumentDerivationOutputs = {
   documentHash: Buffer;
   links: DocumentLinkRow[];
 };
+/** One document's failure stays its own, so it can't keep the rest of its batch underived. */
+export type DocumentCaptureBatch = {
+  cuts: DocumentDerivationCut[];
+  failed: { documentId: DocumentId; cause: unknown }[];
+};
 export type DocumentDerivationStore = {
   capture(documentId: DocumentId): Promise<DocumentDerivationCut | null>;
-  captureBatch(documentIds: readonly DocumentId[]): Promise<DocumentDerivationCut[]>;
+  captureBatch(documentIds: readonly DocumentId[]): Promise<DocumentCaptureBatch>;
   certify(
     cut: DocumentDerivationCut,
     outputs: DocumentDerivationOutputs,

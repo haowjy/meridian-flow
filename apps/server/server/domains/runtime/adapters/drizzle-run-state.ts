@@ -1,6 +1,6 @@
 import { usageFailure } from "@meridian/contracts/failures";
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { MessageIntent, MessageProvenance, RunState } from "@meridian/contracts/threads";
+import type { RunState } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import {
@@ -13,8 +13,12 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import type { EventJournalWriter, FailureRecorder } from "../../threads/index.js";
 import { cursorSeqForJournalHead, eventSeqForJournalEvent } from "../../threads/index.js";
-import type { InboxMessage, MessageBody } from "../loop/ports.js";
 import { projectRunState, type RunStateBody } from "../loop/run-state.js";
+import {
+  mapInboxMessageRow,
+  pendingInboxMessagesJsonSql,
+  type RawInboxMessageRow,
+} from "./drizzle-inbox.js";
 
 export type RunStatePublisher = {
   db: DrizzleDatabase;
@@ -75,18 +79,6 @@ export function markRunStateChanged(threadId: ThreadId) {
   state.changed.add(threadId);
 }
 
-type RunStateMessageRow = {
-  id: string;
-  thread_id: string;
-  seq: number;
-  intent: string;
-  provenance: unknown;
-  body: unknown;
-  idempotency_key: string;
-  enqueued_at: string;
-  delivered_at: string | null;
-};
-
 type RunStateQueryRow = {
   mode: string;
   blocked_reason: string | null;
@@ -96,22 +88,8 @@ type RunStateQueryRow = {
   adopted_message_ids: string[] | null;
   execution_open: boolean;
   sent_through: string | number | null;
-  messages: RunStateMessageRow[] | string;
+  messages: RawInboxMessageRow[];
 };
-
-function mapRunStateMessage(row: RunStateMessageRow): InboxMessage {
-  return {
-    id: row.id,
-    threadId: row.thread_id as ThreadId,
-    seq: Number(row.seq),
-    intent: row.intent as MessageIntent,
-    provenance: row.provenance as MessageProvenance,
-    body: row.body as MessageBody,
-    idempotencyKey: row.idempotency_key,
-    enqueuedAt: new Date(row.enqueued_at).toISOString(),
-    deliveredAt: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
-  };
-}
 
 async function readRunStateWithHead(
   db: DrizzleDatabase,
@@ -139,37 +117,13 @@ async function readRunStateWithHead(
           AND m.intent = 'message'
           AND m.provenance->>'kind' = 'writer'
       ) AS sent_through,
-      COALESCE(
-        (
-          SELECT json_agg(
-            json_build_object(
-              'id', m.id,
-              'thread_id', m.thread_id,
-              'seq', m.seq,
-              'intent', m.intent,
-              'provenance', m.provenance,
-              'body', m.body,
-              'idempotency_key', m.idempotency_key,
-              'enqueued_at', m.enqueued_at,
-              'delivered_at', m.delivered_at
-            )
-            ORDER BY m.seq ASC
-          )
-          FROM thread_inbox_messages m
-          WHERE m.thread_id = t.id AND m.delivered_at IS NULL
-        ),
-        '[]'::json
-      ) AS messages
+      ${pendingInboxMessagesJsonSql} AS messages
     FROM threads t
     LEFT JOIN thread_run_leases l ON l.thread_id = t.id
     WHERE t.id = ${threadId}::uuid
     LIMIT 1
   `);
   if (!row) throw new Error(`Thread not found: ${threadId}`);
-  const rawMessages =
-    typeof row.messages === "string"
-      ? (JSON.parse(row.messages) as RunStateMessageRow[])
-      : (row.messages ?? []);
   const lease =
     row.execution_id !== null
       ? {
@@ -180,7 +134,7 @@ async function readRunStateWithHead(
       : null;
   return {
     body: projectRunState({
-      messages: rawMessages.map(mapRunStateMessage),
+      messages: row.messages.map(mapInboxMessageRow),
       lease,
       executionOpen: Boolean(row.execution_open),
       sentThrough: Number(row.sent_through ?? 0),

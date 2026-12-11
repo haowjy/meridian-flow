@@ -90,7 +90,6 @@ export interface OrchestratorDeps {
   agentCatalog: Pick<BoundAgentCatalog, "resolveSkill" | "refreshBinding" | "followRemovedModel">;
   toolRegistry: ToolRegistry;
   workContext: WorkContextReader;
-  listSpaceMounts?: import("./turn-context-assembly.js").AssembleNextTurnContextInput["listSpaceMounts"];
   connections?: ConnectionsPort;
   billingUsage: TurnCreditAdmission;
   childRunCoordinator: ChildRunCoordinator;

@@ -9,7 +9,6 @@ import type {
 import { type AiWriteMode, effectiveAiWriteMode } from "@meridian/contracts/works";
 import type * as schema from "@meridian/database/schema";
 import { toIsoString } from "../../domain/contract-serialization.js";
-import { joinBakeSystemPrompt } from "../../domain/prompt-bake-hash.js";
 
 function decimalString(value: string | null | undefined): string {
   if (value == null) return "0";
@@ -114,20 +113,17 @@ export function mapTurn(row: typeof schema.turns.$inferSelect): Turn {
   };
 }
 
-export function mapPromptBake(
-  row: typeof schema.promptBakes.$inferSelect,
-  content: typeof schema.promptBakeContents.$inferSelect,
-): PromptBake {
+export function mapPromptBake(row: typeof schema.promptBakes.$inferSelect): PromptBake {
   return {
     id: row.id,
     ownerThreadId: row.ownerThreadId,
-    agent: content.agent,
+    agent: row.agent,
     workBinding: row.workBinding,
-    composedSystemPrompt: joinBakeSystemPrompt(content.staticSystemPrompt, row.dynamicSystemPrompt),
-    bakedSkillSlugs: content.bakedSkillSlugs,
-    bakedTools: content.bakedTools as PromptBake["bakedTools"],
-    bakedConnections: content.bakedConnections,
-    bakedToolAccess: content.bakedToolAccess,
+    staticSystemPrompt: row.staticSystemPrompt,
+    bakedSkillSlugs: row.bakedSkillSlugs,
+    bakedTools: row.bakedTools as PromptBake["bakedTools"],
+    bakedConnections: row.bakedConnections,
+    bakedToolAccess: row.bakedToolAccess,
     contentHash: row.contentHash,
     createdAt: toIsoString(row.createdAt),
   };

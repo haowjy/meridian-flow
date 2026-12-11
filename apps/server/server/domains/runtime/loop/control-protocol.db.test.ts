@@ -1079,14 +1079,14 @@ else
           },
         });
         expect((await rig.repos.blocks.listByTurn(turn?.id as never))[0]?.textContent).toContain(
-          "The writer switched this chat to draft mode.",
+          "Your workspace changed: run standing for current details.",
         );
         const tail = turns.slice(turns.findIndex((entry) => entry.id === admitted.userTurnId));
         expect(tail.map((entry) => entry.role)).toEqual(["user", "system", "assistant"]);
         expect(tail[2]).toMatchObject({ writeMode: "draft" });
         expect(await threadMode(rig)).toBe("draft");
         expect(JSON.stringify(gateway.requests.at(-1)?.messages)).toContain(
-          "The writer switched this chat to draft mode.",
+          "Your workspace changed: run standing for current details.",
         );
         const frames = (await appendedFrames(appended)).flatMap((row) => row.frames);
         const names = frames.map((frame) => frame.name);
@@ -1177,9 +1177,9 @@ else
         );
         expect(gateway.requests).toHaveLength(2);
         const reply = JSON.stringify(gateway.requests[1]?.messages);
-        expect(reply.indexOf("The writer switched this chat to draft mode.")).toBeGreaterThan(
-          reply.indexOf("M2 behind the switch"),
-        );
+        expect(
+          reply.indexOf("Your workspace changed: run standing for current details."),
+        ).toBeGreaterThan(reply.indexOf("M2 behind the switch"));
         expect(tail[2]?.metadata).not.toMatchObject({ delivery: "steer" });
         expect(admitted).toMatchObject({ userTurnId: tail[2]?.id });
         expect(tail[4]).toMatchObject({ role: "assistant", status: "complete" });
@@ -1726,7 +1726,7 @@ else
           writeMode: "draft",
         });
         expect(JSON.stringify(gateway.requests.at(-1)?.messages)).toContain(
-          "The writer switched this chat to draft mode.",
+          "Your workspace changed: run standing for current details.",
         );
       });
 

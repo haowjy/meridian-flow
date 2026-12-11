@@ -1,7 +1,7 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { MessageIntent, MessageProvenance } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../shared/drizzle-transaction.js";
 import type { DeliveryStore } from "../loop/delivery/delivery-ports.js";
 import type { InboxMessage, MessageBody } from "../loop/ports.js";
@@ -15,6 +15,54 @@ import {
 
 function toIso(value: Date | string): string {
   return value instanceof Date ? value.toISOString() : value;
+}
+
+export type RawInboxMessageRow = {
+  id: string;
+  thread_id: string;
+  seq: number;
+  intent: string;
+  provenance: unknown;
+  body: unknown;
+  idempotency_key: string;
+  enqueued_at: string;
+  delivered_at: string | null;
+};
+
+export const pendingInboxMessagesJsonSql = sql`COALESCE(
+  (
+    SELECT json_agg(
+      json_build_object(
+        'id', m.id,
+        'thread_id', m.thread_id,
+        'seq', m.seq,
+        'intent', m.intent,
+        'provenance', m.provenance,
+        'body', m.body,
+        'idempotency_key', m.idempotency_key,
+        'enqueued_at', m.enqueued_at,
+        'delivered_at', m.delivered_at
+      )
+      ORDER BY m.seq ASC
+    )
+    FROM thread_inbox_messages m
+    WHERE m.thread_id = t.id AND m.delivered_at IS NULL
+  ),
+  '[]'::json
+)`;
+
+export function mapInboxMessageRow(row: RawInboxMessageRow): InboxMessage {
+  return {
+    id: row.id,
+    threadId: row.thread_id as ThreadId,
+    seq: Number(row.seq),
+    intent: row.intent as MessageIntent,
+    provenance: row.provenance as MessageProvenance,
+    body: row.body as MessageBody,
+    idempotencyKey: row.idempotency_key,
+    enqueuedAt: new Date(row.enqueued_at).toISOString(),
+    deliveredAt: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
+  };
 }
 
 export function toInboxMessage(row: typeof schema.threadInboxMessages.$inferSelect): InboxMessage {
@@ -85,6 +133,20 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
         .from(schema.threadWorks)
         .where(and(eq(schema.threadWorks.workId, workId), eq(schema.threadWorks.isPrimary, true)))
         .orderBy(asc(schema.threadWorks.threadId));
+      return rows.map(({ threadId }) => threadId as ThreadId);
+    },
+    async spaceNoticeTargets(spaceId) {
+      const rows = await db_()
+        .select({ threadId: schema.threads.id })
+        .from(schema.threads)
+        .where(
+          and(
+            eq(schema.threads.projectId, spaceId),
+            isNull(schema.threads.deletedAt),
+            isNotNull(schema.threads.initialPromptBakeId),
+          ),
+        )
+        .orderBy(asc(schema.threads.id));
       return rows.map(({ threadId }) => threadId as ThreadId);
     },
     async canMaterializeWork(threadId) {
@@ -171,23 +233,12 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
     },
 
     async readPendingProjection(threadId) {
-      type PendingMessageRow = {
-        id: string;
-        thread_id: string;
-        seq: number;
-        intent: string;
-        provenance: unknown;
-        body: unknown;
-        idempotency_key: string;
-        enqueued_at: string;
-        delivered_at: string | null;
-      };
       const [row] = await db_().execute<{
         blocked_reason: "credits_exhausted" | null;
         turn_id: string | null;
         message_ids: string[] | null;
         has_open_ask: boolean;
-        messages: PendingMessageRow[] | string;
+        messages: RawInboxMessageRow[];
       }>(sql`
         SELECT
           t.inbox_blocked_reason AS blocked_reason,
@@ -197,27 +248,7 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
             SELECT 1 FROM asks a
             WHERE a.thread_id = t.id AND a.status = 'open'
           ) AS has_open_ask,
-          COALESCE(
-            (
-              SELECT json_agg(
-                json_build_object(
-                  'id', m.id,
-                  'thread_id', m.thread_id,
-                  'seq', m.seq,
-                  'intent', m.intent,
-                  'provenance', m.provenance,
-                  'body', m.body,
-                  'idempotency_key', m.idempotency_key,
-                  'enqueued_at', m.enqueued_at,
-                  'delivered_at', m.delivered_at
-                )
-                ORDER BY m.seq ASC
-              )
-              FROM thread_inbox_messages m
-              WHERE m.thread_id = t.id AND m.delivered_at IS NULL
-            ),
-            '[]'::json
-          ) AS messages
+          ${pendingInboxMessagesJsonSql} AS messages
         FROM threads t
         LEFT JOIN thread_run_leases l
           ON l.thread_id = t.id AND l.expires_at > NOW()
@@ -227,21 +258,7 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
       if (!row) {
         return { messages: [], run: null, hasOpenAsk: false };
       }
-      const rawMessages =
-        typeof row.messages === "string"
-          ? (JSON.parse(row.messages) as PendingMessageRow[])
-          : (row.messages ?? []);
-      const messages: InboxMessage[] = rawMessages.map((m) => ({
-        id: m.id,
-        threadId: m.thread_id as ThreadId,
-        seq: Number(m.seq),
-        intent: m.intent as MessageIntent,
-        provenance: m.provenance as MessageProvenance,
-        body: m.body as MessageBody,
-        idempotencyKey: m.idempotency_key,
-        enqueuedAt: new Date(m.enqueued_at).toISOString(),
-        deliveredAt: m.delivered_at ? new Date(m.delivered_at).toISOString() : null,
-      }));
+      const messages = row.messages.map(mapInboxMessageRow);
       const hasMessages = messages.length > 0;
       return {
         ...(hasMessages && row.blocked_reason ? { blocked: { reason: row.blocked_reason } } : {}),

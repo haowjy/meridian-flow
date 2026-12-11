@@ -27,6 +27,7 @@ export function createSpaceMounts(
   db: Database,
   tree: Pick<TreeListStore, "submit">,
   access?: Pick<FileAccessChanges, "publish">,
+  onSpaceChanged?: (spaceId: ProjectId) => Promise<void>,
 ) {
   function change<T>(scope: Scope, projects: string[], operation: () => Promise<T>) {
     return runInDrizzleTransaction(
@@ -72,6 +73,7 @@ export function createSpaceMounts(
             createdBy: scope.userId as UserId,
           });
         await access?.publish({ mountOriginId: scope.spaceId, mountTargetId: target.id });
+        await onSpaceChanged?.(space.id);
         return { nodeId };
       });
     },
@@ -106,6 +108,7 @@ export function createSpaceMounts(
         }
         if (input.mode) await tx.update(spaceMounts).set({ mode: input.mode }).where(where);
         await access?.publish({ mountOriginId: scope.spaceId, mountTargetId: mount.targetSpaceId });
+        await onSpaceChanged?.(space.id);
         return true;
       });
     },

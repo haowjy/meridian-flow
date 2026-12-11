@@ -3,11 +3,9 @@ import type {
   McpBakedConnection,
   McpCallOutcome,
   McpCallResult,
-  McpConnectionId,
   McpDescribedItem,
   McpDescribeResult,
   McpFailureCode,
-  McpPinId,
 } from "@meridian/contracts/mcp";
 import type { JsonObject, StoredDocumentMediaPart } from "@meridian/contracts/threads";
 import {
@@ -19,7 +17,7 @@ import {
 } from "@meridian-flow/runtime/mcp";
 import { measureImageDimensions } from "../../file-intake/index.js";
 import type { CallStore, RecordedCall } from "../ports/call-store.js";
-import type { ConnectionStore, PinRecord, StoredConnection } from "../ports/connection-store.js";
+import type { ConnectionStore } from "../ports/connection-store.js";
 import { answeredStatus, callLine, capLines, cut, textOf } from "./call-list.js";
 import { connectionCatalogue, toolId } from "./connection-bake.js";
 import type { McpConnections } from "./connection-service.js";
@@ -49,15 +47,6 @@ export interface ConnectionToolsDeps {
   now?: () => Date;
 }
 
-export interface ConnectionCallCache {
-  pins: Map<McpPinId, Promise<PinRecord | null>>;
-  connections: Map<string, Promise<StoredConnection | null>>;
-}
-
-export function createConnectionCallCache(): ConnectionCallCache {
-  return { pins: new Map(), connections: new Map() };
-}
-
 export interface CallRequest {
   thread: { id: string; userId: UserId };
   heldConnections: readonly McpBakedConnection[];
@@ -67,7 +56,6 @@ export interface CallRequest {
   opened?: (recordId: string) => void;
   heldDeferred?: readonly string[];
   origin: { turnId: string; modelResponseId: string; toolCallId: string; sequence: number };
-  cache?: ConnectionCallCache;
 }
 
 export type ConnectionCall =
@@ -111,7 +99,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
     const held = request.heldConnections.find(
       (connection) => connection.name === (parts?.connection ?? request.id),
     );
-    const pin = held ? await readPin(held.pinId, request.cache) : null;
+    const pin = held ? await deps.store.findPin(held.pinId) : null;
     const tool = parts ? pin?.pin.tools.find((candidate) => candidate.name === parts.tool) : null;
     if (!parts || !held || !tool)
       return {
@@ -120,7 +108,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
         connection: held?.name ?? null,
         tool: null,
       };
-    const stored = await readConnection(request.thread.userId, held.connectionId, request.cache);
+    const stored = await deps.store.find(request.thread.userId, held.connectionId);
     if (!stored || stored.row.deletedAt)
       return {
         kind: "refused",
@@ -174,35 +162,6 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
       deps.service.checks.recordCall(stored.row, { startedAt, loaded }, outcome),
     );
     return { kind: "called", connection: held.name, tool, recordId, outcome };
-  }
-
-  function readPin(pinId: McpPinId, cache?: ConnectionCallCache): Promise<PinRecord | null> {
-    if (!cache) return deps.store.findPin(pinId);
-    const existing = cache.pins.get(pinId);
-    if (existing) return existing;
-    const pending = deps.store.findPin(pinId).catch((cause) => {
-      cache.pins.delete(pinId);
-      throw cause;
-    });
-    cache.pins.set(pinId, pending);
-    return pending;
-  }
-
-  function readConnection(
-    userId: UserId,
-    connectionId: McpConnectionId,
-    cache?: ConnectionCallCache,
-  ): Promise<StoredConnection | null> {
-    if (!cache) return deps.store.find(userId, connectionId);
-    const key = `${userId}\0${connectionId}`;
-    const existing = cache.connections.get(key);
-    if (existing) return existing;
-    const pending = deps.store.find(userId, connectionId).catch((cause) => {
-      cache.connections.delete(key);
-      throw cause;
-    });
-    cache.connections.set(key, pending);
-    return pending;
   }
 
   async function bestEffort(what: string, step: () => Promise<unknown>): Promise<void> {

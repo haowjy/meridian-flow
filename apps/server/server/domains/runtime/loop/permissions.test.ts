@@ -109,6 +109,7 @@ __mergedSuite("tool-policy.test.ts", () => {
     "save_agents",
     "skill",
     "spawn",
+    "standing",
     "thread_history",
     "thread_ls",
     "thread_message",
@@ -124,8 +125,13 @@ __mergedSuite("tool-policy.test.ts", () => {
 
   __mergedSuite("projectToolPolicy", () => {
     it.each([
-      ["an empty allow-list", { tools: [] }, "primary", []],
-      ["return_result on a primary", { tools: ["read", "return_result"] }, "primary", ["read"]],
+      ["an empty allow-list keeps standing", { tools: [] }, "primary", ["standing"]],
+      [
+        "return_result on a primary",
+        { tools: ["read", "return_result"] },
+        "primary",
+        ["read", "standing"],
+      ],
       [
         "a child honors an explicit denial of return_result",
         { "disallowed-tools": ["return_result"] },
@@ -136,7 +142,7 @@ __mergedSuite("tool-policy.test.ts", () => {
         "denying write also removes save_agents from the allow-list",
         { tools: ["read", "write", "save_agents"], "disallowed-tools": ["write"] },
         "primary",
-        ["read"],
+        ["read", "standing"],
       ],
     ] as const)("%s", (_label, configuration, kind, expected) => {
       expect(

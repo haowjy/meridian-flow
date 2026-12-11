@@ -56,14 +56,13 @@ uses. Wire cache breakpoints belong to the adapter, not the loop.
 
 The Work and draft a request shows bind every tool in the response,
 including a spawn. Switches do not move notes or rebake the prompt:
-a refresh takes effect when shown. Attached Space inventory is live
-request context for the acting account, not frozen in the bake; it is
-appended as a trailing `<system_update>` rather than mutating the system
-message so mounting or unmounting a Space mid-chat keeps the cached prefix
-warm. The baked system prompt separates cross-chat-identical sections from
-per-chat sections (`workContext`, `connectionCatalogue`, `appendPrompt`,
-`subagentGuidance`), and request assembly emits the per-chat sections as a
-leading user-context block after `system` and `tools` so both `system` and
-`tools` stay byte-identical across chats of one Agent on every provider.
+a refresh takes effect when shown. Workspace details (Work, goal, status,
+write mode, scratch and upload paths, attached Spaces, and connections) are
+not in the prompt; the system prompt tells the agent to run `standing` when
+it needs them, and every Agent holds `standing` whatever its tool list says, so `system` and `tools` stay byte-identical across chats of
+one Agent on every provider with no per-chat message. Mid-chat workspace
+changes (Work edits or rebinds, draft changes, write-mode switches, and
+attached Space changes) emit one short `<system_update>` notice telling the
+agent to run `standing`.
 
 [prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md

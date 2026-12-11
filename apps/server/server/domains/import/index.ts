@@ -25,19 +25,6 @@ const processAdmission = createImportAdmission();
 export type ImportService = ReturnType<typeof createImportUploadService>;
 export type ImportOrganizer = ReturnType<typeof createImportOrganizer>;
 
-export type OrganizeWakeHub = OrganizeWake & { bind(wake: () => void): void };
-export function createOrganizeWakeHub(): OrganizeWakeHub {
-  let listener: (() => void) | undefined;
-  return {
-    bind(wake) {
-      listener = wake;
-    },
-    wake() {
-      listener?.();
-    },
-  };
-}
-
 export function createProductionImportOrganizer(deps: {
   db: Database;
   objects: ObjectStorePort;

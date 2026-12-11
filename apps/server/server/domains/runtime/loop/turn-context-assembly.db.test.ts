@@ -12,22 +12,23 @@ import type { WorkContextReader } from "./work-context.js";
 const database = useRollbackTestDatabase();
 
 function emptyWorkContext(projectId: string): WorkContextReader {
+  const current = {
+    projectId,
+    execution: {
+      scope: {
+        workId: "00000000-0000-0000-0000-000000000002",
+        workHandle: testWorkHandle("w1"),
+      },
+      aiWriteMode: "direct" as const,
+      draftId: "workdraft001",
+    },
+  };
   return {
-    async renderForThread() {
-      return {
-        text: "",
-        current: {
-          projectId,
-          execution: {
-            scope: {
-              workId: "00000000-0000-0000-0000-000000000002",
-              workHandle: testWorkHandle("w1"),
-            },
-            aiWriteMode: "direct",
-            draftId: "workdraft001",
-          },
-        },
-      };
+    async readBinding() {
+      return current;
+    },
+    async renderStanding() {
+      return { text: "", current };
     },
   };
 }

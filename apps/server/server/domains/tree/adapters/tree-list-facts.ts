@@ -8,10 +8,6 @@ import { sql } from "drizzle-orm";
 import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, memberRoleSql } from "../../../shared/space-membership.js";
-import {
-  getToolReadCache,
-  invalidateToolReadCacheListIds,
-} from "../../../shared/tool-read-cache.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeList } from "../ports/tree-list-store.js";
 import { listOwnerJoins, listProjectIdSql, ownerFrom } from "../source-owner.js";
@@ -39,27 +35,6 @@ function listOwner(ref: TreeListRef) {
 
 export async function listIdOf(db: DrizzleDb, list: TreeListRef): Promise<string | null> {
   const { column, id } = listOwner(list);
-  const cache = getToolReadCache()?.listIds;
-  const key = `${list.kind}:${id}`;
-  if (cache) {
-    const existing = cache.get(key);
-    if (existing) return existing;
-    const pending = currentDrizzleDb(db)
-      .execute<{ id: string }>(sql`SELECT id::text FROM tree_lists WHERE ${column} = ${id}::uuid`)
-      .then(
-        ([row]) => {
-          const found = row?.id ?? null;
-          if (found === null) cache.delete(key);
-          return found;
-        },
-        (cause) => {
-          cache.delete(key);
-          throw cause;
-        },
-      );
-    cache.set(key, pending);
-    return pending;
-  }
   const [row] = await currentDrizzleDb(db).execute<{ id: string }>(
     sql`SELECT id::text FROM tree_lists WHERE ${column} = ${id}::uuid`,
   );
@@ -75,11 +50,7 @@ export async function ensureListId(db: DrizzleDb, list: TreeList): Promise<strin
     .values(listOwner(list).values)
     .onConflictDoNothing()
     .returning({ id: treeLists.id });
-  if (created?.id) {
-    invalidateToolReadCacheListIds();
-    return created.id;
-  }
-  return listIdOf(tx, list);
+  return created?.id ?? listIdOf(tx, list);
 }
 
 export async function treeListById(db: DrizzleDb, listId: string): Promise<TreeList | null> {

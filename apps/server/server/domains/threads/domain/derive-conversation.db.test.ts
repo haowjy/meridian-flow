@@ -500,7 +500,7 @@ else
     it("forks a fork at an inherited turn with the grandsource's exact prefix", async () => {
       const fixture = await setupSource();
       const initialContent = {
-        composedSystemPrompt: "Grandsource initial prompt",
+        staticSystemPrompt: "Grandsource initial prompt",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -522,7 +522,7 @@ else
         createdAt: "2026-01-01T00:00:01.000Z",
       });
       const boundaryContent = {
-        composedSystemPrompt: "Grandsource second epoch",
+        staticSystemPrompt: "Grandsource second epoch",
         bakedSkillSlugs: ["updated"],
         bakedConnections: [],
         bakedTools: [],
@@ -551,7 +551,7 @@ else
         createdAt: "2026-01-01T00:05:00.000Z",
       });
       const forkEpochContent = {
-        composedSystemPrompt: "First fork's later epoch",
+        staticSystemPrompt: "First fork's later epoch",
         bakedSkillSlugs: ["later"],
         bakedConnections: [],
         bakedTools: [],

@@ -23,6 +23,7 @@ import { livingDocumentSql } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
   DOCUMENT_EXTRACTOR_VERSION,
+  type DocumentCaptureBatch,
   type DocumentDerivationCut,
   type DocumentDerivationOutputs,
   type DocumentDerivationStore,
@@ -30,46 +31,6 @@ import {
 import { liveLocationVersion, staleForSweep } from "./drizzle-block-text.js";
 
 export type ReadLiveCopy = (documentId: DocumentId) => Promise<LoroDocument>;
-
-/**
- * Read the watermark before the room. Saves and moves that race this read will
- * advance the watermark and keep certification from publishing the cut.
- */
-export async function captureDocumentDerivation(
-  tx: DrizzleDb,
-  documentId: DocumentId,
-  lastAddress: DocumentLastAddress,
-  readLive: ReadLiveCopy,
-): Promise<DocumentDerivationCut | null> {
-  const [row] = await tx
-    .select({
-      projectId: documents.projectId,
-      userId: documents.userId,
-      contentSeq: documents.contentSeq,
-      locationVersion: liveLocationVersion,
-      inLive: sql<boolean>`${treeNodes.trashRecord} IS NULL AND ${treeNodes.id} IS NOT NULL`,
-    })
-    .from(documents)
-    .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
-    .where(eq(documents.id, documentId))
-    .limit(1);
-  if (!row) return null;
-  const address = await lastAddress(documentId);
-  if (row.inLive && !address)
-    throw new Error(`Missing canonical URI for live document ${documentId}`);
-  const holderUri = address && !address.deleted ? address.uri : null;
-  return {
-    documentId,
-    holderUri,
-    owner: { projectId: row.projectId, userId: row.userId },
-    doc: await readLive(documentId),
-    watermark: {
-      contentSeq: row.contentSeq,
-      locationVersion: row.locationVersion,
-      extractorVersion: DOCUMENT_EXTRACTOR_VERSION,
-    },
-  };
-}
 
 /** Rows per statement: bounded by the driver's parameter limit. */
 const WRITE_CHUNK = 1000;
@@ -254,6 +215,107 @@ export function createDrizzleDocumentDerivationStore(
     } while (after);
     return registered;
   };
+  async function captureBatch(documentIds: readonly DocumentId[]): Promise<DocumentCaptureBatch> {
+    if (documentIds.length === 0) return { cuts: [], failed: [] };
+    return runInDrizzleTransaction(db, async () => {
+      const tx = currentDrizzleDb(db);
+      const rows = await tx
+        .select({
+          id: documents.id,
+          projectId: documents.projectId,
+          userId: documents.userId,
+          contentSeq: documents.contentSeq,
+          locationVersion: liveLocationVersion,
+          inLive: sql<boolean>`${treeNodes.trashRecord} IS NULL AND ${treeNodes.id} IS NOT NULL`,
+        })
+        .from(documents)
+        .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
+        .where(inArray(documents.id, [...documentIds]));
+      const batch: DocumentCaptureBatch = { cuts: [], failed: [] };
+      await Promise.all(
+        rows.map(async (row) => {
+          const documentId = row.id as DocumentId;
+          // Settle both so a doc that loads after the address lookup fails is still freed.
+          const [addressResult, docResult] = await Promise.allSettled([
+            lastAddress(documentId),
+            readLive(documentId),
+          ]);
+          const doc = docResult.status === "fulfilled" ? docResult.value : null;
+          const address = addressResult.status === "fulfilled" ? addressResult.value : undefined;
+          const cause =
+            addressResult.status === "rejected"
+              ? addressResult.reason
+              : docResult.status === "rejected"
+                ? docResult.reason
+                : row.inLive && !address
+                  ? new Error(`Missing canonical URI for live document ${documentId}`)
+                  : null;
+          if (cause !== null || !doc) {
+            doc?.docs.free();
+            batch.failed.push({ documentId, cause });
+            return;
+          }
+          batch.cuts.push({
+            documentId,
+            holderUri: address && !address.deleted ? address.uri : null,
+            owner: { projectId: row.projectId, userId: row.userId },
+            doc,
+            watermark: {
+              contentSeq: row.contentSeq,
+              locationVersion: row.locationVersion,
+              extractorVersion: DOCUMENT_EXTRACTOR_VERSION,
+            },
+          });
+        }),
+      );
+      return batch;
+    });
+  }
+
+  async function certifyBatch(
+    entries: readonly { cut: DocumentDerivationCut; outputs: DocumentDerivationOutputs }[],
+    at: Date,
+  ): Promise<boolean[]> {
+    if (entries.length === 0) return [];
+    const results = new Array<boolean>(entries.length).fill(false);
+    const groups = new Map<
+      string,
+      {
+        owner: DocumentDerivationCut["owner"];
+        items: {
+          index: number;
+          cut: DocumentDerivationCut;
+          outputs: DocumentDerivationOutputs;
+        }[];
+      }
+    >();
+    for (let index = 0; index < entries.length; index++) {
+      const entry = entries[index] as (typeof entries)[number];
+      const owner = entry.cut.owner;
+      const key = owner.projectId ? `project:${owner.projectId}` : `account:${owner.userId ?? ""}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { owner, items: [] };
+        groups.set(key, group);
+      }
+      group.items.push({ index, ...entry });
+    }
+    for (const { owner, items } of groups.values()) {
+      const writeKeys = keysForOwner(owner);
+      await runInDrizzleTransaction(
+        db,
+        { label: "derivation.certify_batch", writeKeys },
+        async () => {
+          const tx = currentDrizzleDb(db);
+          for (const item of items) {
+            results[item.index] = await certifyDocumentDerivation(tx, item.cut, item.outputs, at);
+          }
+        },
+      );
+    }
+    return results;
+  }
+
   return {
     async registerAheads(documentId) {
       const register = async () => {
@@ -262,119 +324,16 @@ export function createDrizzleDocumentDerivationStore(
       await runAfterDrizzleCommit(register);
     },
     recoverAheads: (after) => page(undefined, after),
-    capture(documentId) {
-      return runInDrizzleTransaction(db, () =>
-        captureDocumentDerivation(currentDrizzleDb(db), documentId, lastAddress, readLive),
-      );
+    async capture(documentId) {
+      const { cuts, failed } = await captureBatch([documentId]);
+      if (failed[0]) throw failed[0].cause;
+      return cuts[0] ?? null;
     },
-    async captureBatch(documentIds) {
-      if (documentIds.length === 0) return [];
-      return runInDrizzleTransaction(db, async () => {
-        const tx = currentDrizzleDb(db);
-        const rows = await tx
-          .select({
-            id: documents.id,
-            projectId: documents.projectId,
-            userId: documents.userId,
-            contentSeq: documents.contentSeq,
-            locationVersion: liveLocationVersion,
-            inLive: sql<boolean>`${treeNodes.trashRecord} IS NULL AND ${treeNodes.id} IS NOT NULL`,
-          })
-          .from(documents)
-          .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
-          .where(inArray(documents.id, [...documentIds]));
-        const loadedDocs: LoroDocument[] = [];
-        try {
-          const settled = await Promise.allSettled(
-            rows.map(async (row) => {
-              const documentId = row.id as DocumentId;
-              // Settle both so a doc that loads after the address lookup fails is still freed.
-              const [addressResult, docResult] = await Promise.allSettled([
-                lastAddress(documentId),
-                readLive(documentId),
-              ]);
-              if (docResult.status === "fulfilled") loadedDocs.push(docResult.value);
-              if (addressResult.status === "rejected") throw addressResult.reason;
-              if (docResult.status === "rejected") throw docResult.reason;
-              const address = addressResult.value;
-              const doc = docResult.value;
-              if (row.inLive && !address) {
-                throw new Error(`Missing canonical URI for live document ${documentId}`);
-              }
-              const holderUri = address && !address.deleted ? address.uri : null;
-              return {
-                documentId,
-                holderUri,
-                owner: { projectId: row.projectId, userId: row.userId },
-                doc,
-                watermark: {
-                  contentSeq: row.contentSeq,
-                  locationVersion: row.locationVersion,
-                  extractorVersion: DOCUMENT_EXTRACTOR_VERSION,
-                },
-              } satisfies DocumentDerivationCut;
-            }),
-          );
-          const failed = settled.find((result) => result.status === "rejected");
-          if (failed?.status === "rejected") throw failed.reason;
-          return settled.map(
-            (result) => (result as PromiseFulfilledResult<DocumentDerivationCut>).value,
-          );
-        } catch (error) {
-          for (const doc of loadedDocs) doc.docs.free();
-          throw error;
-        }
-      });
-    },
+    captureBatch,
     async certify(cut, outputs, at) {
-      const writeKeys = keysForOwner(cut.owner);
-      return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
-        const tx = currentDrizzleDb(db);
-        return certifyDocumentDerivation(tx, cut, outputs, at);
-      });
+      return (await certifyBatch([{ cut, outputs }], at))[0] ?? false;
     },
-    async certifyBatch(entries, at) {
-      if (entries.length === 0) return [];
-      const results = new Array<boolean>(entries.length).fill(false);
-      const groups = new Map<
-        string,
-        {
-          owner: DocumentDerivationCut["owner"];
-          items: {
-            index: number;
-            cut: DocumentDerivationCut;
-            outputs: DocumentDerivationOutputs;
-          }[];
-        }
-      >();
-      for (let index = 0; index < entries.length; index++) {
-        const entry = entries[index] as (typeof entries)[number];
-        const owner = entry.cut.owner;
-        const key = owner.projectId
-          ? `project:${owner.projectId}`
-          : `account:${owner.userId ?? ""}`;
-        let group = groups.get(key);
-        if (!group) {
-          group = { owner, items: [] };
-          groups.set(key, group);
-        }
-        group.items.push({ index, ...entry });
-      }
-      for (const { owner, items } of groups.values()) {
-        const writeKeys = keysForOwner(owner);
-        await runInDrizzleTransaction(
-          db,
-          { label: "derivation.certify_batch", writeKeys },
-          async () => {
-            const tx = currentDrizzleDb(db);
-            for (const item of items) {
-              results[item.index] = await certifyDocumentDerivation(tx, item.cut, item.outputs, at);
-            }
-          },
-        );
-      }
-      return results;
-    },
+    certifyBatch,
     async stale(page) {
       const rows = await currentDrizzleDb(db)
         .select({ id: documents.id })

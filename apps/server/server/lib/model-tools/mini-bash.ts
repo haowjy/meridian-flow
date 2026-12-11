@@ -296,6 +296,7 @@ function settled(change: BashFileChange, outcome: unknown): BashFileChange {
     ...change,
     ...(result.path ? { path: result.path } : {}),
     ...(result.write?.id ? { edit: result.write.id } : {}),
+    ...(result.destination ? { destination: result.destination } : {}),
   };
 }
 

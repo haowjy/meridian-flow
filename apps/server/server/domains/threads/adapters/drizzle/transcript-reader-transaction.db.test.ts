@@ -105,7 +105,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const insertedUnsettledId = crypto.randomUUID() as TurnId;
       const bake = await repos.promptBakes.create({
         ownerThreadId: THREAD_ID,
-        composedSystemPrompt: "concurrent bake",
+        staticSystemPrompt: "concurrent bake",
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],

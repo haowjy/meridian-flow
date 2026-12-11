@@ -1,4 +1,4 @@
-import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import {
   type Block,
   isPendingPlaceholder,
@@ -140,9 +140,7 @@ export function createRuntimeDelivery(
     const pendingBatch = projection.messages;
     const boundIds = new Set(projection.run?.messageIds ?? []);
     const continuation = pendingBatch.find(isAskResolved);
-    const hasOpenAsk = continuation
-      ? false
-      : (projection.hasOpenAsk ?? (await deps.repos.asks.findOpenByThread(threadId)) !== null);
+    const hasOpenAsk = continuation ? false : projection.hasOpenAsk;
     return {
       pendingBatch,
       boundIds,
@@ -264,7 +262,7 @@ export function createRuntimeDelivery(
     let first = true;
     return {
       ids: visible ? ids : [],
-      workContext: visible ? await deps.workContext.renderForThread(threadId) : undefined,
+      workContext: visible ? await deps.workContext.readBinding(threadId) : undefined,
       batch: batch.filter((message) => {
         if (message.body.kind !== "work_context_refresh") return true;
         if (!visible || !first) return false;
@@ -350,7 +348,6 @@ export function createRuntimeDelivery(
       position: nextTurnPosition(leafTurn),
       mode,
       controlMessageId: control.id,
-      notice: await deps.writeModeSwitch.renderNotice(threadId, mode),
     });
     await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => {
       await deps.repos.threads.setAiWriteMode(threadId, mode);
@@ -876,6 +873,12 @@ export function createRuntimeDelivery(
       const mutationId = crypto.randomUUID();
       for (const threadId of await inbox.workNoticeTargets(workId)) {
         if (threadId === origin?.originThreadId) continue;
+        await threadChanged(threadId, mutationId);
+      }
+    },
+    async spaceChanged(spaceId: ProjectId) {
+      const mutationId = crypto.randomUUID();
+      for (const threadId of await inbox.spaceNoticeTargets(spaceId)) {
         await threadChanged(threadId, mutationId);
       }
     },

@@ -19,7 +19,7 @@ import type {
 } from "@meridian-flow/runtime/gateway";
 import { assistant, system, text, toolResult } from "@meridian-flow/runtime/gateway";
 import { projectHistoryForRunner } from "@meridian-flow/runtime/history";
-import { formatWorkSwitchedNotice, type Notice } from "../../notices/index.js";
+import type { Notice } from "../../notices/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   ChildCompletionMetadataCodec,
@@ -40,8 +40,6 @@ export interface BuildContextInput {
   turns: Turn[];
   blocks: Block[];
   systemPrompt?: string;
-  dynamicPrompt?: string;
-  livePaths?: string;
   tools?: Tool[];
   recordedCalls?: ReadonlyMap<string, readonly string[]>;
   eventSink?: EventSink;
@@ -91,9 +89,6 @@ export function buildContext(input: BuildContextInput): {
   if (isThreadPromptFrozen(input.thread) && input.systemPrompt === undefined)
     throw new Error(`Prompt bake is required for frozen thread ${input.thread.id}`);
   messages.push(system(input.systemPrompt ?? assembleComposedSystemPrompt({})));
-  if (input.dynamicPrompt) {
-    messages.push({ role: "user", content: [text(input.dynamicPrompt)] });
-  }
 
   const blocksByTurn = new Map<string, Block[]>();
   for (const block of input.blocks) {
@@ -110,10 +105,6 @@ export function buildContext(input: BuildContextInput): {
       messages.push(message);
       if (message.role === "assistant") sourceTurnByMessage.set(message, turn);
     }
-  }
-
-  if (input.livePaths) {
-    messages.push({ role: "user", content: [text(systemUpdate(input.livePaths))] });
   }
 
   return {
@@ -432,9 +423,6 @@ export function formatNotices(notices: readonly Notice[]): string {
 }
 
 function formatNotice(notice: Notice): string {
-  if (notice.kind === "work_switched") {
-    return formatWorkSwitchedNotice(notice.data) ?? notice.message;
-  }
   return notice.message;
 }
 

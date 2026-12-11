@@ -133,8 +133,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             await moveImage();
             return read;
           },
-          async readEffectiveSearchBlocks(command) {
-            const read = await collab.readEffectiveSearchBlocks(command);
+          async readEffectiveSearchBlocksMany(commands) {
+            const read = await collab.readEffectiveSearchBlocksMany(commands);
             await moveImage();
             return read;
           },

@@ -240,14 +240,11 @@ export async function insertPlannedTrees(
   if (refusal) return Err(refusal);
   if (!created.created) return Ok({ kind: "replan" });
   runAfterDrizzleCommit(() => {
-    const ids = documents.map((document) => document.id as DocumentId);
-    if (ids.length <= 1) {
-      if (ids[0]) void deps.documentSync.refreshDocumentProjection({ documentId: ids[0] });
-      return;
-    }
+    const [first, ...rest] = documents.map((document) => document.id as DocumentId);
+    if (!first) return;
     void (async () => {
-      await deps.documentSync.refreshDocumentProjection({ documentId: ids[0] as DocumentId });
-      await deps.documentSync.documentDerivations.deriveBatch(ids.slice(1));
+      await deps.documentSync.refreshDocumentProjection({ documentId: first });
+      if (rest.length > 0) await deps.documentSync.documentDerivations.deriveBatch(rest);
     })();
   });
   return Ok({

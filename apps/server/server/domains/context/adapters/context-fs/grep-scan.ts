@@ -50,10 +50,9 @@ export async function scanDocuments<Shown, Fault>(input: {
   mode: GrepMode;
   headLimit: number;
   signal: AbortSignal;
-  readBatch?(
+  read(
     documentIds: readonly string[],
   ): Promise<ReadonlyMap<string, ScanOutcome<GrepRead<Shown>, Fault>>>;
-  read(documentId: string): Promise<ScanOutcome<GrepRead<Shown>, Fault>>;
 }): Promise<ScanOutcome<ScanResult<Shown>, Fault>> {
   const hits: ScanHit<Shown>[] = [];
   let totalFiles = 0;
@@ -61,6 +60,11 @@ export async function scanDocuments<Shown, Fault>(input: {
   let stopped = false;
   const documents = input.documents.filter((document) => !isReservedCommentPath(document.path));
   const sliceSize = Math.max(STORED_SLICE, Math.min(input.headLimit, 200));
+  const readOne = async (documentId: string): Promise<ScanOutcome<GrepRead<Shown>, Fault>> => {
+    const outcome = (await input.read([documentId])).get(documentId);
+    if (!outcome) throw new Error(`Batch grep reader omitted document ${documentId}`);
+    return outcome;
+  };
   try {
     for (let start = 0; start < documents.length; start += sliceSize) {
       if (input.signal.aborted) throw new GrepStopped();
@@ -76,7 +80,7 @@ export async function scanDocuments<Shown, Fault>(input: {
         const loaded: { value?: { read: GrepRead<Shown>; text: string } } = {};
         const load = async (): Promise<ScanOutcome<NonNullable<typeof loaded.value>, Fault>> => {
           if (loaded.value) return { ok: true, value: loaded.value };
-          const result = await input.read(document.id);
+          const result = await readOne(document.id);
           if (!result.ok) return result;
           loaded.value = {
             read: result.value,
@@ -137,21 +141,19 @@ export async function scanDocuments<Shown, Fault>(input: {
       const pendingIds = sliceItems.flatMap((item) =>
         item.kind === "pending" ? [item.document.id] : [],
       );
-      const batched =
-        pendingIds.length > 0 && input.readBatch
-          ? input.signal.aborted
-            ? (() => {
-                throw new GrepStopped();
-              })()
-            : await input.readBatch(pendingIds)
-          : null;
+      let batched: ReadonlyMap<string, ScanOutcome<GrepRead<Shown>, Fault>> | null = null;
+      if (pendingIds.length > 0) {
+        if (input.signal.aborted) throw new GrepStopped();
+        batched = await input.read(pendingIds);
+      }
       for (const item of sliceItems) {
         if (item.kind === "ready") {
           hits.push(item.hit);
           continue;
         }
         if (input.signal.aborted) throw new GrepStopped();
-        const result = batched?.get(item.document.id) ?? (await input.read(item.document.id));
+        const result = batched?.get(item.document.id);
+        if (!result) throw new Error(`Batch grep reader omitted document ${item.document.id}`);
         if (!result.ok) return result;
         const read = result.value;
         const match = await grepBlocks(read.blocks, input.matcher, read.locate, input.signal);

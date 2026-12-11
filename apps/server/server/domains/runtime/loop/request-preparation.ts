@@ -122,7 +122,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     allowPromptRebake: input.allowPromptRebake,
     bakeInitialPrompt: input.deps.repos.threads.bakeInitialPrompt.bind(input.deps.repos.threads),
     workContext: input.deps.workContext,
-    listSpaceMounts: input.deps.listSpaceMounts,
     connections: input.deps.connections,
     eventSink: input.deps.eventSink,
     persistMediaProjection: async (projection) => {

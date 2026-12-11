@@ -640,11 +640,7 @@ export function createDrizzleThreadRepository(
           if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
           return { thread, bake };
         }
-        const bake = await insertPromptBake(
-          db,
-          { ownerThreadId: id, ...input },
-          thread.userId as UserId,
-        );
+        const bake = await insertPromptBake(db, { ownerThreadId: id, ...input });
         const [updated] = await currentDrizzleDb(db)
           .update(schema.threads)
           .set({ initialPromptBakeId: bake.id, updatedAt: new Date() })

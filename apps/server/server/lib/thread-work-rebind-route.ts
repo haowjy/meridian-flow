@@ -6,12 +6,11 @@ import {
   workLifecycleState,
 } from "@meridian/contracts/works";
 import { createError } from "nitro/h3";
-import type { NoticePort } from "../domains/notices/index.js";
 import type { WorkContextNotices, WorkRepository } from "../domains/projects/index.js";
 import {
   RebindThreadWorkError,
+  rebindThreadWork,
   requireThreadOwner,
-  switchThreadWork,
   type ThreadRepositories,
   type ThreadRepository,
   type ThreadWorksRepository,
@@ -24,7 +23,6 @@ export interface ThreadWorkRebindRouteDeps {
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
   workContextNotices: Pick<WorkContextNotices, "threadChanged" | "materializeIdle">;
-  notices: Pick<NoticePort, "record">;
   transaction: ThreadRepositories["transaction"];
 }
 
@@ -63,10 +61,10 @@ export async function handleRebindThreadWorkRequest(
     workId = input.body.workId;
   }
 
-  let transition: Awaited<ReturnType<typeof switchThreadWork>>;
+  let transition: Awaited<ReturnType<typeof rebindThreadWork>>;
   try {
     transition = await deps.transaction(
-      () => switchThreadWork(deps, { threadId: thread.id, workId }, "writer"),
+      () => rebindThreadWork(deps, { threadId: thread.id, workId }),
       { projectId: thread.projectId, label: "thread.rebind_work" },
     );
   } catch (cause) {

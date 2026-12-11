@@ -120,9 +120,7 @@ async function createAppServices(): Promise<AppServices> {
     if (!(await scheduler.stop()))
       throw new Error("Recovery lanes did not drain before their deadline");
   });
-  app.organizeWake.bind(() => scheduler.wake("import-organize"));
-  app.workNoticesWake.bind(() => scheduler.wake("work-notices"));
-  app.documentDerivationsWake.bind(() => scheduler.wake("document-derivations"));
+  app.laneWake.bind((lane) => scheduler.wake(lane));
   return app;
 }
 

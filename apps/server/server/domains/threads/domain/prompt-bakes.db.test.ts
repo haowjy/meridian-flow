@@ -31,7 +31,7 @@ else {
 
     function content(prompt: string) {
       const parts = {
-        composedSystemPrompt: prompt,
+        staticSystemPrompt: prompt,
         bakedSkillSlugs: [],
         bakedConnections: [],
         bakedTools: [],
@@ -59,7 +59,7 @@ else {
       await expect(
         db
           .update(schema.promptBakes)
-          .set({ dynamicSystemPrompt: "changed" })
+          .set({ staticSystemPrompt: "changed" })
           .where(eq(schema.promptBakes.id, first.bake.id)),
       ).rejects.toMatchObject({ cause: { message: "Prompt bakes are insert-only" } });
       await expect(
@@ -97,7 +97,7 @@ else {
 
     it("reuses identical current bytes while completing and journaling the boundary", async () => {
       const parts = {
-        composedSystemPrompt: "unchanged bytes",
+        staticSystemPrompt: "unchanged bytes",
         bakedSkillSlugs: ["voice"],
         bakedConnections: [],
         bakedTools: [{ type: "function", name: "write" }],

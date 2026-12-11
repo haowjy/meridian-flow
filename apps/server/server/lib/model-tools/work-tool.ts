@@ -20,7 +20,7 @@ import {
   type WorkCommand,
   type WorkShowResult,
 } from "../../domains/runtime/index.js";
-import { RebindThreadWorkError, switchThreadWork } from "../../domains/threads/index.js";
+import { RebindThreadWorkError, rebindThreadWork } from "../../domains/threads/index.js";
 import { WorkLifecycleUnavailableError } from "../../shared/work-lifecycle.js";
 import { orReturnedWhenDeleted } from "../work-command.js";
 import {
@@ -315,7 +315,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   },
   async switch(deps, thread, { work }) {
     const rebound = await deps.transaction(
-      () => switchThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }, "model"),
+      () => rebindThreadWork(deps, { threadId: thread.id as ThreadId, workId: work.id }),
       { projectId: thread.projectId, label: "thread.rebind_work" },
     );
     return rebound.changed

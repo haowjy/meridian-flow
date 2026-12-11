@@ -10,7 +10,6 @@ import type { JsonObject } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { and, inArray, isNull, or, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
-import { getToolReadCache } from "../../shared/tool-read-cache.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { TreeOwner } from "./ports/tree-list-store.js";
 import {
@@ -468,25 +467,6 @@ export function createTreeReader(db: Database): TreeReader {
 
   async function placedDocuments(view: TreeView, ids: readonly DocumentId[]) {
     if (ids.length === 0) return [];
-    const cache = getToolReadCache()?.placedDocs;
-    const viewKey = view.kind === "live" ? "live" : `draft:${view.draftId}`;
-    const bucket = cache?.get(viewKey);
-    const missing = bucket ? ids.filter((id) => !bucket.has(id)) : ids;
-    type PlacedDoc = {
-      id: DocumentId;
-      location: NodeLocation;
-      deleted: boolean;
-      existsOnlyInDraft: boolean;
-      inTrash: boolean;
-    };
-    const out: PlacedDoc[] = [];
-    if (bucket) {
-      for (const id of ids) {
-        const hit = bucket.get(id) as PlacedDoc | null | undefined;
-        if (hit) out.push(hit);
-      }
-    }
-    if (missing.length === 0) return out;
     const rows = await tx().execute<{
       id: string;
       list_id: string;
@@ -502,36 +482,22 @@ export function createTreeReader(db: Database): TreeReader {
         lt.trash_record IS NOT NULL AS in_trash
       FROM ${placedNodesSql(view)} n LEFT JOIN tree_nodes lt ON lt.id = n.id
       WHERE n.kind = 'document' AND n.id IN (${sql.join(
-        missing.map((id) => sql`${id}::uuid`),
+        ids.map((id) => sql`${id}::uuid`),
         sql`, `,
       )})`);
-    const fetched = new Map<string, PlacedDoc>();
-    for (const row of rows) {
-      const mapped: PlacedDoc = {
-        id: row.id as DocumentId,
-        location: {
-          documentId: row.id as DocumentId,
-          listId: row.list_id as TreeListId,
-          folderId: row.parent_id as FolderId | null,
-          segment: row.segment,
-          fileType: row.file_type,
-        } satisfies NodeLocation,
-        deleted: row.deleted,
-        existsOnlyInDraft: row.exists_only_in_draft,
-        inTrash: row.in_trash,
-      };
-      fetched.set(row.id, mapped);
-      out.push(mapped);
-    }
-    if (cache) {
-      let target = cache.get(viewKey);
-      if (!target) {
-        target = new Map();
-        cache.set(viewKey, target);
-      }
-      for (const id of missing) target.set(id, fetched.get(id) ?? null);
-    }
-    return out;
+    return rows.map((row) => ({
+      id: row.id as DocumentId,
+      location: {
+        documentId: row.id as DocumentId,
+        listId: row.list_id as TreeListId,
+        folderId: row.parent_id as FolderId | null,
+        segment: row.segment,
+        fileType: row.file_type,
+      } satisfies NodeLocation,
+      deleted: row.deleted,
+      existsOnlyInDraft: row.exists_only_in_draft,
+      inTrash: row.in_trash,
+    }));
   }
 
   async function identityStatus(

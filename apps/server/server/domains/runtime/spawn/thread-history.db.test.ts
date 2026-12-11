@@ -50,7 +50,7 @@ async function fixture() {
     title: "history",
   });
   const { thread, bake } = await repos.threads.bakeInitialPrompt(root.id, {
-    composedSystemPrompt: "INITIAL PROMPT",
+    staticSystemPrompt: "INITIAL PROMPT",
     bakedTools: [],
     bakedSkillSlugs: [],
     bakedConnections: [],
@@ -277,7 +277,7 @@ describe("thread_history", () => {
     expect(precompaction).toContain("[2] assistant\nreply");
     const next = await f.repos.promptBakes.create({
       ownerThreadId: f.thread.id,
-      composedSystemPrompt: "NEW PROMPT",
+      staticSystemPrompt: "NEW PROMPT",
       bakedTools: [],
       bakedSkillSlugs: [],
       bakedConnections: [],
