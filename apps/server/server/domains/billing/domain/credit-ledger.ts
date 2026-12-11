@@ -132,6 +132,10 @@ export function refundAdjustment(
   return -delta;
 }
 
+export function isUnexpiredLot(lot: CreditLotView, now = new Date()): boolean {
+  return lot.expiresAt === null || new Date(lot.expiresAt).getTime() > now.getTime();
+}
+
 export function capExpiry(expiry: Date | null, endedAt: Date | undefined): Date | null {
   return endedAt && (!expiry || expiry > endedAt) ? endedAt : expiry;
 }

@@ -1,5 +1,11 @@
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
-import { type Block, isPendingPlaceholder } from "@meridian/contracts/threads";
+import {
+  type Block,
+  isPendingPlaceholder,
+  type Thread,
+  type Turn,
+} from "@meridian/contracts/threads";
+import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
 import type { NoticePort } from "../../../notices/index.js";
 import {
@@ -63,6 +69,10 @@ export function createRuntimeDelivery(
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
     writeModeSwitch: WriteModeSwitchPort;
+    resolveTurnRunner: (input: {
+      thread: Pick<Thread, "kind">;
+      turnRole: Turn["role"];
+    }) => RunnerKind;
   },
 ) {
   const { inbox, leaseStore, threadLock } = deps;
@@ -355,6 +365,7 @@ export function createRuntimeDelivery(
     expectedLeafPosition: number | null;
     drain: Awaited<ReturnType<typeof drainInbox>>;
     prepared: Awaited<ReturnType<DeliveryBoundary["prepareNextContext"]>>;
+    runnerKind?: Turn["runnerKind"];
     split: boolean;
     preparationFailure?: unknown;
     preparedCurrent?: TCurrent;
@@ -414,6 +425,7 @@ export function createRuntimeDelivery(
       );
     let drain: Awaited<ReturnType<typeof drainInbox>>;
     let prepared: Awaited<ReturnType<DeliveryBoundary["prepareNextContext"]>>;
+    let runnerKind: Turn["runnerKind"] | undefined;
     let preparationFailure: unknown;
     let preparedCurrent: TCurrent | undefined;
     try {
@@ -430,6 +442,12 @@ export function createRuntimeDelivery(
         ...selection,
         continueTask: input.continueTask,
       });
+      if (prepared.context) {
+        runnerKind = deps.resolveTurnRunner({
+          thread: prepared.context.thread,
+          turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
+        });
+      }
       preparationFailure = prepared.successorFailure;
     } catch (error) {
       if (input.signal?.aborted) throw error;
@@ -456,6 +474,7 @@ export function createRuntimeDelivery(
       expectedLeafPosition: expectedLeafTurn?.position ?? null,
       drain,
       prepared,
+      runnerKind,
       split:
         input.current.kind === "placeholder" ||
         prepared.compaction?.kind === "compact" ||
@@ -610,6 +629,7 @@ export function createRuntimeDelivery(
                 (expectedLeafPosition === null ? null : { position: expectedLeafPosition }),
             ),
             prevTurnId: leaf,
+            runnerKind: adoption.runnerKind,
             writeMode: currentTurn.writeMode,
             identity: {
               executionId: lease.executionId,

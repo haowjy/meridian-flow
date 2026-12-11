@@ -114,6 +114,10 @@ export {
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
 export {
+  type RunnerSelectionPolicy,
+  resolveTurnRunnerForDeps,
+} from "./loop/runner-selection.js";
+export {
   isSkillsUri,
   listSkillDir,
   SKILLS_URI_ROOT,
@@ -143,6 +147,16 @@ export type { DocumentEvidence, FrontierLookups } from "./ports/document-evidenc
 export type { HandoffBriefStopper } from "./ports/handoff-briefs.js";
 export type { LinkWindow, MediaResolverPort, ResolvedMedia } from "./ports/media-resolver.js";
 export { MediaResolutionError, unavailableMediaResolver } from "./ports/media-resolver.js";
+export {
+  type CreateSandboxHostOptions,
+  createSandboxHost,
+  NOOP_SESSION_CHECKPOINT_STORE,
+  type SandboxDestination,
+  type SandboxHost,
+  type SandboxLease,
+  type SessionCheckpointStore,
+  sandboxDestinationKey,
+} from "./sandbox/sandbox-host.js";
 export {
   appendSubagentActivity,
   appendSubagentActivityBestEffort,
