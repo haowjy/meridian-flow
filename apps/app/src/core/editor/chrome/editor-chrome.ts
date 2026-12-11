@@ -37,6 +37,7 @@ type ChromeLayerRecord = {
 
 export type ChromeLayerRetreat = {
   ownerId: string;
+  canDismiss?: () => boolean;
   dismiss: () => void;
 };
 
@@ -190,10 +191,13 @@ export function createEditorChrome(hoverTimers?: HoverIntentTimers): {
 
     retreatTopLayer() {
       if (topRecord()) return false;
-      const retreat = layerRetreats.at(-1);
-      if (!retreat) return false;
-      retreat.dismiss();
-      return true;
+      for (let i = layerRetreats.length - 1; i >= 0; i -= 1) {
+        const retreat = layerRetreats[i];
+        if (!retreat || retreat.canDismiss?.() === false) continue;
+        retreat.dismiss();
+        return true;
+      }
+      return false;
     },
 
     registerLayerRetreat(retreat) {

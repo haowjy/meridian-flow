@@ -33,6 +33,7 @@ import {
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
+import { getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
@@ -446,6 +447,24 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onDrop: attachFiles,
   });
 
+  // Edit mode is composer state, not a transient chrome layer: registering a
+  // retreat keeps it out of replaceOpenTransients() (so @ and / pickers never
+  // close it) while still participating in the Escape chain below any open
+  // transient layer or suggestion menu.
+  useEffect(() => {
+    if (!editing || !editor || editor.isDestroyed) return;
+    const chrome = getEditorChrome(editor);
+    if (!chrome) return;
+    return chrome.registerLayerRetreat({
+      ownerId: "composer-edit",
+      canDismiss: () => {
+        const active = document.activeElement;
+        return Boolean(active && regionRef.current?.contains(active));
+      },
+      dismiss: () => onCancelEditRef.current?.(),
+    });
+  }, [editing, editor]);
+
   const showStop = !editing && !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
   const keyDownCapture = (event: React.KeyboardEvent) => {
@@ -460,13 +479,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       event.preventDefault();
       onStop?.();
     }
-  };
-  // Edit mode is composer state, not a transient chrome layer: pickers and popovers
-  // consume Escape first via ChromeKernelExtension; only an unhandled Escape cancels Edit.
-  const handleWrapKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || !editing) return;
-    event.preventDefault();
-    onCancelEditRef.current?.();
   };
   const failureCard = submitFailure ? (
     <FailureCard
@@ -488,8 +500,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </div>
       ) : null}
       {takeover ? <div>{takeover}</div> : null}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: Captures unhandled Escape bubbling out of the composer to cancel Edit mode. */}
-      <div data-composer-wrap="" className={cn(takeover && "hidden")} onKeyDown={handleWrapKeyDown}>
+      <div data-composer-wrap="" className={cn(takeover && "hidden")}>
         {attached}
         {/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly. */}
         <div
