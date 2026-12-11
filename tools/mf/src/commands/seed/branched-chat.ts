@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { apiThreadForkPath } from "@meridian/contracts/protocol";
 import { threadSchema } from "@meridian/contracts/threads";
 import type { ExitCode } from "../../core/cli-error";
@@ -15,21 +14,15 @@ import { sendMessage } from "../thread/send";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../../..");
 
-function readDatabaseUrl(): string {
+async function readDatabaseUrl(): Promise<string> {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
-  const envPath = path.join(REPO_ROOT, ".env.local");
-  const lines = readFileSync(envPath, "utf8").split(/\r?\n/u);
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) continue;
-    const eq = trimmed.indexOf("=");
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq).trim();
-    if (key !== "DATABASE_URL") continue;
-    const raw = trimmed.slice(eq + 1).trim();
-    return raw.replace(/^["']|["']$/gu, "");
-  }
-  throw new Error(`DATABASE_URL not found in environment or ${envPath}`);
+  const devEnvUrl = pathToFileURL(path.join(REPO_ROOT, "tools/dev/lib/dev-env.ts")).href;
+  const { applyDevEnvToProcess } = (await import(devEnvUrl)) as {
+    applyDevEnvToProcess: (cwd?: string) => void;
+  };
+  applyDevEnvToProcess(REPO_ROOT);
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  throw new Error(`DATABASE_URL not found in environment for ${REPO_ROOT}`);
 }
 
 type SqlClient = {
@@ -39,8 +32,10 @@ type SqlClient = {
 
 async function openDb(): Promise<SqlClient> {
   const req = createRequire(path.join(REPO_ROOT, "tools/dev/package.json"));
-  const postgres = req("postgres") as (url: string, opts?: Record<string, unknown>) => SqlClient;
-  return postgres(readDatabaseUrl(), { max: 2, onnotice: () => {} });
+  const mod = (await import(pathToFileURL(req.resolve("postgres")).href)) as {
+    default: (url: string, opts?: Record<string, unknown>) => SqlClient;
+  };
+  return mod.default(await readDatabaseUrl(), { max: 2, onnotice: () => {} });
 }
 
 export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode> {
@@ -56,7 +51,7 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
   const linearSend = await sendMessage(session, progress, {
     threadId: linearThread.id,
     text: "Linear control: summarize the prologue.",
-    mock: { text: "Linear control reply: the prologue sets the autumn storm." },
+    mock: { steps: [{ text: "Linear control reply: the prologue sets the autumn storm." }] },
     timeoutMs: 60_000,
     full: false,
   });
@@ -70,7 +65,7 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
   const rootV1Send = await sendMessage(session, progress, {
     threadId: branchedThread.id,
     text: "Root v1: outline the silver gate chapter.",
-    mock: { text: "Root v1 reply: three beats at the silver gate." },
+    mock: { steps: [{ text: "Root v1 reply: three beats at the silver gate." }] },
     timeoutMs: 60_000,
     full: false,
   });
@@ -304,7 +299,7 @@ export async function runBranchedChatSeed(ctx: CommandContext): Promise<ExitCode
   const forkSend = await sendMessage(session, progress, {
     threadId: forked.id,
     text: "Fork local: describe the lantern inscription.",
-    mock: { text: "Fork local reply: bronze runes glow faintly on the lantern." },
+    mock: { steps: [{ text: "Fork local reply: bronze runes glow faintly on the lantern." }] },
     timeoutMs: 60_000,
     full: false,
   });
