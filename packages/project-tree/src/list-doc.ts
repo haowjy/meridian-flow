@@ -31,11 +31,21 @@ function loroList(doc: LoroDoc) {
     },
     recordCount: () => ops.length,
     settleCount: () => settle.length,
-    pushRecords: (records: readonly TreeRecord[]) => {
-      for (const record of records) ops.push(plain(record));
+    pushRecords: (added: readonly TreeRecord[]) => {
+      const synced = records.length === ops.length;
+      for (const record of added) {
+        const copy = plain(record);
+        ops.push(copy);
+        if (synced) records.push(copy);
+      }
     },
-    pushSettles: (settles: readonly SettleRecord[]) => {
-      for (const entry of settles) settle.push(plain(entry));
+    pushSettles: (added: readonly SettleRecord[]) => {
+      const synced = settles.length === settle.length;
+      for (const entry of added) {
+        const copy = plain(entry);
+        settle.push(copy);
+        if (synced) settles.push(copy);
+      }
     },
     transact: (change: () => void, origin: string) => {
       depth++;

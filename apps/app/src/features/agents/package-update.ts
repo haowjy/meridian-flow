@@ -114,17 +114,9 @@ async function runUndo(
 const settled = (state: PackageUpdateState) =>
   state.kind !== "updating" && state.kind !== "undoing";
 
-export function usePackageUpdates(projectId: string) {
-  const queryClient = useQueryClient();
-  const accountId = useAccountId();
-  useSyncExternalStore(
-    subscribe,
-    () => revision,
-    () => revision,
-  );
+export function useScopePackageUpdates(projectId: string) {
   useEffect(() => {
     return () => {
-      if (listeners.size > 0) return;
       let changed = false;
       for (const [key, state] of states) {
         if (settled(state)) {
@@ -135,6 +127,16 @@ export function usePackageUpdates(projectId: string) {
       if (changed) publish();
     };
   }, [projectId]);
+}
+
+export function usePackageUpdates(projectId: string) {
+  const queryClient = useQueryClient();
+  const accountId = useAccountId();
+  useSyncExternalStore(
+    subscribe,
+    () => revision,
+    () => revision,
+  );
   return {
     stateOf: (ref: PackageRef): PackageUpdateState | null =>
       states.get(keyOf(projectId, ref)) ?? null,

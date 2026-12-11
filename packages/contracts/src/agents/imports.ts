@@ -88,6 +88,7 @@ export const importPackageResponseSchema = z.discriminatedUnion("ok", [
         level: saveOutcomeSchema.shape.level,
         folder: z.string(),
         outcome: saveOutcomeSchema,
+        textFiles: z.array(z.string()).optional(),
       }),
     ),
   }),
