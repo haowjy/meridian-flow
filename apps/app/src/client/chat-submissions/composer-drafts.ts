@@ -1,9 +1,4 @@
-import {
-  type BranchSwitchCommand,
-  type HandBackCommand,
-  type MessageDoc,
-  prependMessageDoc,
-} from "@meridian/thread-client";
+import { type HandBackCommand, type MessageDoc, prependMessageDoc } from "@meridian/thread-client";
 import { browserRecord, isRecord, type StorageSource } from "@/client/storage/browser-record";
 import type { ComposerDraftChange, ComposerDraftSnapshot } from "./composer-document";
 import {
@@ -23,13 +18,11 @@ export type DeletedChatCard = {
 };
 
 export type PendingHandBack = HandBackCommand;
-export type PendingBranchSwitch = BranchSwitchCommand;
 
 type StoredComposerDraft = (ComposerDraftSnapshot | { doc: null }) & {
   received?: string[];
   notices?: DeletedChatCard[];
   handBacks?: PendingHandBack[];
-  branchSwitches?: PendingBranchSwitch[];
   chatId?: string;
   parked?: ParkedDraft[];
   project?: string;
@@ -43,23 +36,6 @@ const isParkedDraft = (value: unknown): value is ParkedDraft =>
   parseRestorableComposerDraft(value.draft) !== null;
 
 export const handBackReceipt = (requestId: string) => `handBack:${requestId}`;
-export const branchSwitchReceipt = (requestId: string) => `branchSwitch:${requestId}`;
-
-function isPendingBranchSwitch(value: unknown): value is PendingBranchSwitch {
-  if (
-    !isRecord(value) ||
-    typeof value.requestId !== "string" ||
-    typeof value.targetTurnId !== "string"
-  )
-    return false;
-  const occurrence = value.occurrence;
-  return (
-    isRecord(occurrence) &&
-    typeof occurrence.requestId === "string" &&
-    Number.isSafeInteger(occurrence.attempt) &&
-    Number(occurrence.attempt) >= 1
-  );
-}
 
 function isPendingHandBack(value: unknown): value is PendingHandBack {
   if (!isRecord(value) || typeof value.requestId !== "string") return false;
@@ -73,6 +49,7 @@ function isPendingHandBack(value: unknown): value is PendingHandBack {
     return false;
   if (value.kind === "queue")
     return Array.isArray(value.ids) && value.ids.every((id) => typeof id === "string");
+  if (value.kind === "branch") return typeof value.targetTurnId === "string";
   if (value.kind !== "stop") return false;
   const body = value.body;
   return (
@@ -91,7 +68,6 @@ export class ComposerSessionDraft {
   private current: ComposerDraftSnapshot | null;
   private received = new Set<string>();
   private handBacksPending: PendingHandBack[] = [];
-  private branchSwitchesPending: PendingBranchSwitch[] = [];
   notices: DeletedChatCard[] = [];
   /**
    * The thread id a New chat will be created with. Uploads attached before Send belong to it, so
@@ -209,14 +185,7 @@ export class ComposerSessionDraft {
     return this.handBacksPending;
   }
 
-  get branchSwitches(): readonly PendingBranchSwitch[] {
-    return this.branchSwitchesPending;
-  }
-
   hasReceivedHandBack = (requestId: string) => this.received.has(handBackReceipt(requestId));
-
-  hasReceivedBranchSwitch = (requestId: string) =>
-    this.received.has(branchSwitchReceipt(requestId));
 
   recordHandBack(command: PendingHandBack): boolean {
     const held = this.handBacksPending.some((known) => known.requestId === command.requestId);
@@ -228,7 +197,6 @@ export class ComposerSessionDraft {
             known.requestId === command.requestId ? command : known,
           )
         : [...this.handBacksPending, command],
-      branchSwitches: this.branchSwitchesPending,
     });
   }
 
@@ -238,7 +206,6 @@ export class ComposerSessionDraft {
       received: this.received,
       notices: this.notices,
       handBacks: this.handBacksPending.filter((known) => known.requestId !== requestId),
-      branchSwitches: this.branchSwitchesPending,
     });
   }
 
@@ -250,43 +217,6 @@ export class ComposerSessionDraft {
       received: new Set([...this.received, handBackReceipt(requestId)]),
       notices: this.notices,
       handBacks: this.handBacksPending.filter((known) => known.requestId !== requestId),
-      branchSwitches: this.branchSwitchesPending,
-    });
-  }
-
-  recordBranchSwitch(command: PendingBranchSwitch): boolean {
-    const held = this.branchSwitchesPending.some((known) => known.requestId === command.requestId);
-    return this.commit(this.current, {
-      received: this.received,
-      notices: this.notices,
-      handBacks: this.handBacksPending,
-      branchSwitches: held
-        ? this.branchSwitchesPending.map((known) =>
-            known.requestId === command.requestId ? command : known,
-          )
-        : [...this.branchSwitchesPending, command],
-    });
-  }
-
-  dropBranchSwitch(requestId: string): boolean {
-    if (!this.branchSwitchesPending.some((known) => known.requestId === requestId)) return true;
-    return this.commit(this.current, {
-      received: this.received,
-      notices: this.notices,
-      handBacks: this.handBacksPending,
-      branchSwitches: this.branchSwitchesPending.filter((known) => known.requestId !== requestId),
-    });
-  }
-
-  receiveBranchSwitch(requestId: string, returned: MessageDoc): boolean {
-    if (this.hasReceivedBranchSwitch(requestId)) return this.dropBranchSwitch(requestId);
-    const edited = this.withReturned([sentWords(returned)]);
-    if (!edited) return false;
-    return this.commit(edited, {
-      received: new Set([...this.received, branchSwitchReceipt(requestId)]),
-      notices: this.notices,
-      handBacks: this.handBacksPending,
-      branchSwitches: this.branchSwitchesPending.filter((known) => known.requestId !== requestId),
     });
   }
 
@@ -302,7 +232,6 @@ export class ComposerSessionDraft {
       received: this.received,
       notices: this.notices,
       handBacks: this.handBacksPending,
-      branchSwitches: this.branchSwitchesPending,
     });
   }
 
@@ -313,7 +242,6 @@ export class ComposerSessionDraft {
       received: this.received,
       notices: this.notices,
       handBacks: this.handBacksPending,
-      branchSwitches: this.branchSwitchesPending,
     });
   }
 
@@ -347,23 +275,19 @@ export class ComposerSessionDraft {
       received: Set<string>;
       notices: DeletedChatCard[];
       handBacks: PendingHandBack[];
-      branchSwitches?: PendingBranchSwitch[];
     },
   ): boolean {
-    const branchSwitches = next.branchSwitches ?? this.branchSwitchesPending;
     const stored: StoredComposerDraft = {
       ...(draft ?? { doc: null }),
       received: [...next.received],
       notices: next.notices,
       handBacks: next.handBacks,
-      ...(branchSwitches.length > 0 ? { branchSwitches } : {}),
       ...this.chatField(),
     };
     if (!this.record.write(stored)) return false;
     this.notices = next.notices;
     this.received = next.received;
     this.handBacksPending = next.handBacks;
-    this.branchSwitchesPending = branchSwitches;
     if (draft !== this.current)
       this.external = {
         seq: this.external.seq + 1,
@@ -404,9 +328,6 @@ export class ComposerSessionDraft {
           return undefined;
         const handBacks = value.handBacks === undefined ? [] : value.handBacks;
         if (!Array.isArray(handBacks) || !handBacks.every(isPendingHandBack)) return undefined;
-        const branchSwitches = value.branchSwitches === undefined ? [] : value.branchSwitches;
-        if (!Array.isArray(branchSwitches) || !branchSwitches.every(isPendingBranchSwitch))
-          return undefined;
         const draft = value.doc === null ? null : parseRestorableComposerDraft(value);
         const notices = value.notices ?? [];
         if (
@@ -430,7 +351,6 @@ export class ComposerSessionDraft {
               received,
               notices: notices as DeletedChatCard[],
               handBacks,
-              ...(branchSwitches.length > 0 ? { branchSwitches } : {}),
               ...(typeof value.chatId === "string" ? { chatId: value.chatId } : {}),
               ...(Array.isArray(value.parked)
                 ? { parked: value.parked.filter(isParkedDraft) }
@@ -444,7 +364,6 @@ export class ComposerSessionDraft {
     this.received = new Set(saved?.received);
     this.notices = saved?.notices ?? [];
     this.handBacksPending = saved?.handBacks ?? [];
-    this.branchSwitchesPending = saved?.branchSwitches ?? [];
     this.mintsChat = scope.kind !== "chat";
     this.chatId = saved?.chatId ?? crypto.randomUUID();
     this.parked = saved?.parked ?? [];
@@ -482,15 +401,12 @@ export class ComposerSessionDraft {
     const saved =
       !draft || !composerDocHasContent(draft.doc)
         ? this.record.write(
-            this.received.size || this.handBacksPending.length || this.branchSwitchesPending.length
+            this.received.size || this.handBacksPending.length
               ? {
                   doc: null,
                   received: [...this.received],
                   notices: this.notices,
                   handBacks: this.handBacksPending,
-                  ...(this.branchSwitchesPending.length > 0
-                    ? { branchSwitches: this.branchSwitchesPending }
-                    : {}),
                   ...this.chatField(),
                 }
               : undefined,
@@ -500,9 +416,6 @@ export class ComposerSessionDraft {
             received: [...this.received],
             notices: this.notices,
             handBacks: this.handBacksPending,
-            ...(this.branchSwitchesPending.length > 0
-              ? { branchSwitches: this.branchSwitchesPending }
-              : {}),
             ...this.chatField(),
           });
     if (saved) this.dirty = false;

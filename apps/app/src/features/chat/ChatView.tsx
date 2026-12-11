@@ -103,7 +103,6 @@ import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
 import { useSwitchView } from "./thread-controls/useSwitchView";
 import { useThreadControls } from "./thread-controls/useThreadControls";
-import { useBranchSwitch } from "./useBranchSwitch";
 import { useChatCardAnnouncer } from "./useChatCardAnnouncer";
 import { useChatLinkFollowing } from "./useChatLinkFollowing";
 import { useChatStop } from "./useChatStop";
@@ -358,7 +357,6 @@ export function ChatView({
   const { enqueue: enqueueControl } = controls;
 
   const handBack = useHandBack({ threadId, accountId, scope: stopScope });
-  const branchSwitch = useBranchSwitch({ threadId, accountId, scope: stopScope });
   const messageEdit = useMessageEdit({
     threadId,
     accountId,
@@ -425,7 +423,6 @@ export function ChatView({
         turns: normalized,
         runState,
         handBack: [...handBack.unresolved, ...(sendNow.failed ? [sendNow.failed] : [])],
-        branchSwitches: branchSwitch.unresolved,
         retries: [...replyRetry.outcomes, ...brief.outcomes],
         briefStops: brief.stopFailures,
         controls: controls.queued,
@@ -440,7 +437,6 @@ export function ChatView({
       unavailable,
       brief.outcomes,
       brief.stopFailures,
-      branchSwitch.unresolved,
       controls.queued,
       submissions.presentation,
       handBack.unresolved,
@@ -467,7 +463,6 @@ export function ChatView({
   const { retry: retryReplyPress } = replyRetry;
   const { retry: retryBrief, stop: stopBrief } = brief;
   const { operation: handBackOperation } = handBack;
-  const { operation: branchSwitchOperation } = branchSwitch;
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
   const retryReplyCard = useCommittedEvent((turnId: string) => {
@@ -499,12 +494,6 @@ export function ChatView({
   const dismissHandBackCard = useCommittedEvent((requestId: string) =>
     handBackOperation.dismiss(requestId),
   );
-  const retryBranchSwitchCard = useCommittedEvent((requestId: string) => {
-    void branchSwitchOperation.retry(requestId);
-  });
-  const dismissBranchSwitchCard = useCommittedEvent((requestId: string) =>
-    branchSwitchOperation.dismiss(requestId),
-  );
   const retrySendNowCard = useCommittedEvent(() => retrySendNow());
   const dismissSendNowCard = useCommittedEvent(() => dismissSendNow());
   const retryControlCard = useCommittedEvent((controlId: string) => retryControl(controlId));
@@ -520,17 +509,14 @@ export function ChatView({
       retryLost: retryLostCard,
       retryBriefStop: retryBriefStopCard,
       handBack: { retry: retryHandBackCard, dismiss: dismissHandBackCard },
-      branchSwitch: { retry: retryBranchSwitchCard, dismiss: dismissBranchSwitchCard },
       sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
       control: { retry: retryControlCard, stop: stopControlCard },
       addUsage: addUsageCard,
     }),
     [
       addUsageCard,
-      dismissBranchSwitchCard,
       dismissHandBackCard,
       dismissSendNowCard,
-      retryBranchSwitchCard,
       retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,
@@ -900,8 +886,8 @@ export function ChatView({
                           editingTurnId={readOnlyChat ? null : (messageEdit.target?.turnId ?? null)}
                           onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
                           onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
-                          onSwitchBranch={readOnlyChat ? null : branchSwitch.switchTo}
-                          switchingBranch={branchSwitch.pendingTargetTurnId !== null}
+                          onSwitchBranch={readOnlyChat ? null : handBack.switchTo}
+                          switchingBranch={handBack.pendingBranchTargetTurnId !== null}
                           scrollToTurnRef={scrollToTurnRef}
                           isStandIn={isStandIn}
                           busy={running}

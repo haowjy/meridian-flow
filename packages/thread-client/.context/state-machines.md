@@ -102,9 +102,9 @@ The pattern:
 
 ## Branch switch command
 
-Switching to another version (`createBranchSwitchOperation` in
-[`src/branch/switch-operation.ts`](../src/branch/switch-operation.ts)) follows the same
-command-that-may-have-landed machine as hand-back (`posting`, `confirmed`, `refused`,
+Switching to another version is a `{ kind: "branch", requestId, targetTurnId }` variant of
+`createHandBackOperation` in [`src/hand-back/operation.ts`](../src/hand-back/operation.ts),
+sharing the same command-that-may-have-landed machine (`posting`, `confirmed`, `refused`,
 `ambiguous`, `unsaved`, `unwritten`). On `confirmed`, it applies the returned active-branch
 snapshot and writes any `handedBack` messages to the host's store under the same `requestId`,
 replaying the exact `requestId` on retry, resume, or re-selecting the same target while

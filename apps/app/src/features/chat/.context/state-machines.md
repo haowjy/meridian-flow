@@ -8,7 +8,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [queued controls](../thread-controls/thread-controls.ts)
 - [derived chats](../derivation/derive-conversation.ts)
 - [message edit](../useMessageEdit.ts)
-- [branch switch](../useBranchSwitch.ts)
+- [hand-back and branch switch](../useHandBack.ts)
 
 The chat feature's own machines. Product words are in the
 [glossary](../../../../../../.context/glossary.md). The states a turn and a run go through are
@@ -105,8 +105,8 @@ recover through the submission journal's send-failed card rather than re-enterin
 
 ## Branch switch
 
-One `<` / `>` version switch on a branched turn (`createBranchSwitchOperation` wired in
-[`useBranchSwitch`](../useBranchSwitch.ts)). Follows
+One `<` / `>` version switch on a branched turn (a `branch` variant of `createHandBackOperation`
+wired in [`useHandBack`](../useHandBack.ts)). Follows
 [A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
 
 ```mermaid

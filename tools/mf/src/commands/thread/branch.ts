@@ -1,16 +1,9 @@
-import type { FailureOccurrence } from "@meridian/contracts/failures";
 import {
   apiThreadSnapshotPath,
   branchThreadRequestSchema,
   type ThreadSnapshotResponse,
   threadSnapshotSchema,
 } from "@meridian/contracts/protocol";
-import {
-  type BranchSwitchCommand,
-  type BranchSwitchOutcome,
-  createBranchSwitchOperation,
-  nextOccurrence,
-} from "@meridian/thread-client";
 import { CliError, usageError } from "../../core/cli-error";
 import {
   type CommandSpec,
@@ -20,7 +13,7 @@ import {
   stringOption,
 } from "../../core/command";
 import { jsonResponse } from "../../core/session";
-import { ambiguousError, printFrozenRequest, refusedError, sessionHttp } from "./hand-back-adapter";
+import { runHandBack } from "./hand-back-adapter";
 import { handedBackText } from "./queue-output";
 import { resolveThreadId, THREAD_TARGET_OPTIONS } from "./resolve";
 import { terminalResult } from "./result";
@@ -70,69 +63,40 @@ export const threadBranchCommand: CommandSpec = {
     );
     const replay = stringOption(ctx, "replay");
     const replayCommand = `./mf thread branch ${threadId}`;
-    let held: BranchSwitchCommand | null = null;
-    let targetTurnId: string | null = null;
+    let input: Parameters<typeof runHandBack>[0]["input"];
     if (replay !== undefined) {
       const parsed = branchThreadRequestSchema.safeParse(readJsonArg(replay, "--replay"));
       if (!parsed.success) throw usageError("--replay is not a printed Branch request");
-      held = {
-        requestId: parsed.data.requestId,
-        targetTurnId: parsed.data.targetTurnId,
-        occurrence: nextOccurrence(0, crypto.randomUUID()),
+      input = {
+        replay: {
+          kind: "branch",
+          requestId: parsed.data.requestId,
+          targetTurnId: parsed.data.targetTurnId,
+        },
       };
     } else {
       const rawTarget = requirePositional(ctx, 1, "<targetTurnId>");
       const snapshot = await session.request("GET", apiThreadSnapshotPath(threadId), undefined, {
         decode: jsonResponse(threadSnapshotSchema),
       });
-      targetTurnId = resolveTargetTurnId(snapshot, rawTarget);
+      input = { press: { kind: "branch", targetTurnId: resolveTargetTurnId(snapshot, rawTarget) } };
     }
 
-    const bodyOf = (command: BranchSwitchCommand) => ({
-      requestId: command.requestId,
-      targetTurnId: command.targetTurnId,
-    });
-    let failure: FailureOccurrence | undefined;
-    const operation = createBranchSwitchOperation({
+    const outcome = await runHandBack({
+      out: ctx.out,
+      session,
       threadId,
-      ports: {
-        failureLog: {
-          record(record) {
-            if (record.phase === "recorded")
-              failure = { occurrenceId: record.occurrenceId, failure: record.failure };
-          },
-        },
-        http: sessionHttp(session),
-        applySnapshot: () => {},
-        store: {
-          pending: () => (held ? [held] : []),
-          record(command) {
-            held = command;
-            printFrozenRequest(ctx.out, "branch", bodyOf(command), replayCommand);
-            return true;
-          },
-          accept: () => true,
-          drop: () => true,
-        },
-      },
+      label: "branch",
+      replayCommand,
+      input,
     });
-
-    let outcome: BranchSwitchOutcome | undefined;
-    if (held) {
-      printFrozenRequest(ctx.out, "branch", bodyOf(held), replayCommand);
-      outcome = (await operation.resume())[0];
-    } else if (targetTurnId) {
-      outcome = await operation.switchTo(targetTurnId);
+    if (outcome.command.kind !== "branch" || !outcome.snapshot) {
+      throw new CliError("protocol", "branch response missing snapshot");
     }
-    if (!outcome) throw new CliError("protocol", "branch produced no outcome");
-    if (outcome.kind === "refused") throw refusedError("branch", outcome.status, failure);
-    if (outcome.kind === "ambiguous")
-      throw ambiguousError("branch", threadId, outcome.request, replayCommand, failure);
-    if (outcome.kind !== "confirmed")
-      throw new CliError("protocol", `branch could not be recorded (${outcome.kind})`);
 
     const full = flag(ctx, "full");
     const activeLeafTurnId = outcome.snapshot.turns.at(-1)?.id ?? null;
+    const handedBack = outcome.result.handedBack;
     const terminal = terminalResult(
       "thread.branch",
       { outcome: "complete", reason: null },
@@ -141,7 +105,7 @@ export const threadBranchCommand: CommandSpec = {
         targetTurnId: outcome.command.targetTurnId,
         activeLeafTurnId,
         turnCount: outcome.snapshot.turns.length,
-        handedBack: outcome.handedBack.map((message) =>
+        handedBack: handedBack.map((message) =>
           full ? message : { userTurnId: message.userTurnId },
         ),
         next: [`./mf thread view ${threadId}`],
@@ -149,7 +113,7 @@ export const threadBranchCommand: CommandSpec = {
     );
     ctx.out.result(terminal.result, (value) => {
       const summary = `switched to ${value.targetTurnId} (leaf ${value.activeLeafTurnId ?? "none"}, ${value.turnCount} turns, handed back ${value.handedBack.length})`;
-      return full ? handedBackText(summary, outcome.handedBack) : summary;
+      return full ? handedBackText(summary, handedBack) : summary;
     });
     return terminal.exitCode;
   },
