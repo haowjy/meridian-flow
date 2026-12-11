@@ -176,25 +176,31 @@ async function harness(
     readStoredGrepTexts: async () => new Map(),
     readStoredWordCounts: async () => new Map(),
     readCommentSummaries: async () => ({ fresh: [], staleIds: [] }),
-    readEffectiveSearchBlocks: async ({ documentId }: { documentId: string }) => ({
-      ok: true,
-      value: {
-        blocks: (options.grep?.entries ?? grepEntries).map((entry, index) => {
-          const body = entry.slice(entry.indexOf("|") + 1);
-          return {
-            hash: entry.slice(0, entry.indexOf("|")),
-            body,
-            destinationFree: body,
-            text: body,
-            verbatim: false,
-            links: (options.grep?.links ?? grepLinks)[index] ?? [],
-          };
-        }),
-        revision: "r1",
-        locate: (_block: unknown, range: { start: number; end: number }) => range,
-        holder: { uri: `~/.meridian/${names[documentId]}`, view: { kind: "live" } },
-      },
-    }),
+    readEffectiveSearchBlocksMany: async (commands: readonly { documentId: string }[]) =>
+      new Map(
+        commands.map(({ documentId }) => [
+          documentId,
+          {
+            ok: true,
+            value: {
+              blocks: (options.grep?.entries ?? grepEntries).map((entry, index) => {
+                const body = entry.slice(entry.indexOf("|") + 1);
+                return {
+                  hash: entry.slice(0, entry.indexOf("|")),
+                  body,
+                  destinationFree: body,
+                  text: body,
+                  verbatim: false,
+                  links: (options.grep?.links ?? grepLinks)[index] ?? [],
+                };
+              }),
+              revision: "r1",
+              locate: (_block: unknown, range: { start: number; end: number }) => range,
+              holder: { uri: `~/.meridian/${names[documentId]}`, view: { kind: "live" } },
+            },
+          },
+        ]),
+      ),
     refreshDocumentProjection: async () => {},
     drafts: { viewForWork: async () => ({ kind: "live" }) },
     agentEdit: () => agentEdit,
