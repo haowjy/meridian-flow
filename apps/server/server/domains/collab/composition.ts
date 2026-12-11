@@ -126,6 +126,7 @@ type CollabDomainDeps = {
     stop(): void;
   };
   agentCarets: AgentCarets;
+  onDraftRemoved?(draftId: DraftId): void;
 };
 
 export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
@@ -306,6 +307,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     threadChanged: deps.threadWorkContextChanged,
     treeLists: deps.treeLists,
     endRooms: (ended) => rooms.endRooms(ended),
+    onDraftRemoved: deps.onDraftRemoved,
   });
   const discardPurge = createDrizzleDiscardPurge(deps.db, {
     workProjection: deps.workProjectionMutation,
@@ -374,6 +376,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           .where(eq(documentsTable.id, documentId));
         return row ? unpackCollabSchemaVersion(row.version) : null;
       },
+      upgradeDocumentSchema: (documentId) => rooms.ensureUpgraded(documentId),
       onRoomsEnded(listener) {
         roomsEnded.add(listener);
         return () => roomsEnded.delete(listener);

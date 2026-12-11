@@ -74,6 +74,20 @@ const basicNodeOverrides = {
     draggable: true,
   },
 
+  reference: {
+    inline: true,
+    group: "inline",
+    atom: true,
+    selectable: true,
+    attrs: {
+      href: { default: "" },
+      ref: linkRefAttr,
+      title: { default: null },
+      label: { default: "" },
+    },
+    leafText: (node) => String(node.attrs.label ?? ""),
+  },
+
   horizontal_rule: { ...specOnly(basicNodes.horizontal_rule), attrs: blockAttrs },
 } satisfies Record<string, NodeSpec>;
 

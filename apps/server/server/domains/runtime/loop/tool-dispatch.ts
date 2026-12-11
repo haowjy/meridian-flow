@@ -29,7 +29,6 @@ import type {
   ToolExecutionContext,
   ToolExecutor,
 } from "../tools/index.js";
-import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import type { RunLoopDelivery } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import {
@@ -40,8 +39,9 @@ import {
   shownLookup,
   shownNamesLookup,
 } from "./frontier-recording.js";
-import { type PersistenceDeps, persistAndAppendEvents } from "./persistence.js";
+import type { PersistenceDeps } from "./persistence.js";
 import type { Lease, RunClaim } from "./ports.js";
+import { persistToolResult } from "./request-settlement.js";
 import { toJsonValue } from "./streaming.js";
 
 export interface ToolDispatchDeps extends FrontierRecordingDeps {
@@ -418,43 +418,22 @@ export async function dispatchToolCall(
   const persistedResult = execResult.result;
 
   await testHook("block.beforeStore");
-  const persistedToolResult = await deps.delivery.storeUnderLease(ctx.lease, () =>
-    persistAndAppendEvents(
-      deps.persistenceDeps,
-      ctx.threadId,
-      async () => {
-        const block = contentForBlockInput({
-          turnId: ctx.currentTurn.id,
-          ...(execResult.blockId ? { id: execResult.blockId } : {}),
-          blockType: "tool_result",
-          sequence: ctx.blockSeqRef.value++,
-          content: {
-            toolCallId: execResult.toolCallId,
-            content: persistedContent,
-            result: persistedResult,
-            ...(persistedIsError !== undefined ? { isError: persistedIsError } : {}),
-            ...(persistedMetadata ? { metadata: persistedMetadata } : {}),
-          },
-          status: "complete",
-        });
-        return {
-          result: localBlockFromEvent(block),
-          events: [
-            { type: "block.upserted", block },
-            {
-              type: "tool.result",
-              toolCallId: execResult.toolCallId,
-              content: persistedContent,
-              result: persistedResult,
-              isError: persistedIsError,
-              ...(persistedMetadata ? { metadata: persistedMetadata } : {}),
-            },
-          ],
-        };
-      },
-      { afterEvents: () => testHook("block.duringStore") },
-    ),
-  );
+  const persistedToolResult = await persistToolResult({
+    deps: deps.persistenceDeps,
+    delivery: deps.delivery,
+    lease: ctx.lease,
+    threadId: ctx.threadId,
+    turnId: ctx.currentTurn.id,
+    sequence: ctx.blockSeqRef.value,
+    ...(execResult.blockId ? { blockId: execResult.blockId } : {}),
+    toolCallId: execResult.toolCallId,
+    content: persistedContent,
+    result: persistedResult,
+    isError: persistedIsError,
+    metadata: persistedMetadata,
+    afterEvents: () => testHook("block.duringStore"),
+  });
+  ctx.blockSeqRef.value = persistedToolResult.nextSequence;
   await testHook("block.afterStore");
   if (execResult.evidence)
     await recordStoredResult(
@@ -464,13 +443,13 @@ export async function dispatchToolCall(
         threadId: ctx.threadId,
         turnId: ctx.currentTurn.id,
       },
-      persistedToolResult.result.id as TurnBlockId,
+      persistedToolResult.block.id as TurnBlockId,
       execResult.evidence,
     );
-  ctx.allBlocks.push(persistedToolResult.result);
-  ctx.credited.add(persistedToolResult.result.id);
+  ctx.allBlocks.push(persistedToolResult.block);
+  ctx.credited.add(persistedToolResult.block.id);
 
-  const resultBlock = persistedToolResult.result;
+  const resultBlock = persistedToolResult.block;
   const resultMetadata = execResult.metadata;
   return {
     kind: "completed",

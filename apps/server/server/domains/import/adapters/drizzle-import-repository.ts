@@ -1,4 +1,5 @@
 import { IMPORT_NEEDS_LOOK_REASONS, type ImportCounts } from "@meridian/contracts";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { importEntries, imports, projects } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
@@ -18,10 +19,22 @@ type StoredSpec = ImportEntrySelection &
     fileKind?: FileReceipt["facts"]["kind"];
     aliases?: string[];
     hasPreview?: boolean;
+    imageDimensions?: ImageDimensions | null;
+    previewDimensions?: ImageDimensions | null;
   };
 function projectEntry(row: EntryRow): ImportEntry {
-  const { fileKind, filetype, mimeType, name, extension, aliases, hasPreview, ...selection } =
-    row.spec as StoredSpec;
+  const {
+    fileKind,
+    filetype,
+    mimeType,
+    name,
+    extension,
+    aliases,
+    hasPreview,
+    imageDimensions,
+    previewDimensions,
+    ...selection
+  } = row.spec as StoredSpec;
   let receipt: FileReceipt | null = null;
   if (row.kind === "file" && row.objectKey !== null) {
     if (
@@ -42,6 +55,8 @@ function projectEntry(row: EntryRow): ImportEntry {
       receivedSize: row.receivedSize,
       sha256: row.sha256,
       hasPreview: hasPreview ?? false,
+      ...(imageDimensions ? { imageDimensions } : {}),
+      ...(previewDimensions ? { previewDimensions } : {}),
       facts: { kind: fileKind, filetype, mimeType, name, extension },
       aliases,
     };
@@ -68,7 +83,14 @@ function receiptColumns(receipt: FileReceipt | null) {
     receivedSize: receipt?.receivedSize ?? null,
     sha256: receipt?.sha256 ?? null,
     facts: receipt
-      ? { ...facts, fileKind, aliases: receipt.aliases, hasPreview: receipt.hasPreview }
+      ? {
+          ...facts,
+          fileKind,
+          aliases: receipt.aliases,
+          hasPreview: receipt.hasPreview,
+          ...(receipt.imageDimensions ? { imageDimensions: receipt.imageDimensions } : {}),
+          ...(receipt.previewDimensions ? { previewDimensions: receipt.previewDimensions } : {}),
+        }
       : {},
   };
 }

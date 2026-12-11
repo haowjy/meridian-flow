@@ -137,6 +137,9 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
       mimeType: binary ? document.mimeType : null,
       sizeBytes: binary ? document.sizeBytes : null,
       hasPreview: binary && document.hasPreview,
+      imageDimensions: binary ? (document.imageDimensions ?? null) : null,
+      previewDimensions:
+        binary && document.hasPreview ? (document.previewDimensions ?? null) : null,
     };
   }
 

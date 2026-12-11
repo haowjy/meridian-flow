@@ -1,4 +1,5 @@
 import type { DocumentFileType, Filetype } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { CommentChapterReaderDeps, PathResolution, TreeView } from "../../tree/index.js";
 
 export interface ContextFolder {
@@ -21,6 +22,8 @@ export interface ContextDocument {
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
+  imageDimensions?: ImageDimensions | null;
+  previewDimensions?: ImageDimensions | null;
   updatedAt: string;
   rank?: string | null;
 }

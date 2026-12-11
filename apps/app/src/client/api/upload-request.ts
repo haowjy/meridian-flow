@@ -25,6 +25,12 @@ const UPLOAD_ERRORS: Record<UploadIntakeError["code"], () => Error> = {
   size_mismatch: () => new Error(t`The upload to storage failed.`, { cause: "size_mismatch" }),
 };
 
+export function uploadErrorForCode(code: string): Error | null {
+  return Object.hasOwn(UPLOAD_ERRORS, code)
+    ? UPLOAD_ERRORS[code as UploadIntakeError["code"]]()
+    : null;
+}
+
 export async function uploadResponse<T>(request: Promise<Response>): Promise<T> {
   const value = await request.catch((cause: unknown) => {
     // `fetch` rejects with a bare TypeError ("Failed to fetch") when the network is down.
@@ -34,9 +40,8 @@ export async function uploadResponse<T>(request: Promise<Response>): Promise<T> 
   if (!value.ok) {
     const message =
       typeof payload === "object" && payload && "message" in payload ? payload.message : null;
-    if (typeof message === "string" && Object.hasOwn(UPLOAD_ERRORS, message)) {
-      throw UPLOAD_ERRORS[message as UploadIntakeError["code"]]();
-    }
+    const mapped = typeof message === "string" ? uploadErrorForCode(message) : null;
+    if (mapped) throw mapped;
     throw (
       meridianApiErrorFromPayload(payload, value.status) ??
       new Error(errorMessageFromPayload(payload, value.status))

@@ -41,6 +41,14 @@ function document(row: ChatUploadRow): ContextDocument {
     mimeType: row.mimeType,
     sizeBytes: row.sizeBytes,
     hasPreview: row.hasPreview,
+    imageDimensions:
+      row.imageWidth !== null && row.imageHeight !== null
+        ? { width: row.imageWidth, height: row.imageHeight }
+        : null,
+    previewDimensions:
+      row.previewWidth !== null && row.previewHeight !== null
+        ? { width: row.previewWidth, height: row.previewHeight }
+        : null,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
@@ -211,6 +219,7 @@ export function createChatUploadsMount(input: {
         const row = await byId(id);
         if (!row) return Err({ code: "not_found" });
         const doc = document(row);
+        const binary = doc.fileType !== null;
         return Ok({
           kind: "file",
           path: row.path,
@@ -223,7 +232,9 @@ export function createChatUploadsMount(input: {
           storageUrl: doc.storageUrl,
           mimeType: doc.mimeType,
           sizeBytes: doc.sizeBytes,
-          hasPreview: doc.hasPreview,
+          hasPreview: binary && doc.hasPreview,
+          imageDimensions: binary ? (doc.imageDimensions ?? null) : null,
+          previewDimensions: binary && doc.hasPreview ? (doc.previewDimensions ?? null) : null,
         });
       },
     },

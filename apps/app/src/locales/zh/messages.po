@@ -864,8 +864,8 @@ msgid "A ZIP of Markdown files and folders from this space."
 msgstr "包含此空间内 Markdown 文件和文件夹的 ZIP 压缩包。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
-msgid "About {credits} extra credits: {harnessName} reads a shortened copy."
-msgstr "约需 {credits} 额外额度：{harnessName} 读取的是精简副本。"
+msgid "About {credits} extra credits: AI rereads a shortened copy."
+msgstr "约需 {credits} 额外额度：AI 重新读取精简副本。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "About {credits} extra credits: AI has to reread this chat."
@@ -7392,8 +7392,8 @@ msgid "Switched Work"
 msgstr "已切换工作项"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
-msgid "Switching here: {harnessName} reads a shortened copy."
-msgstr "在此切换：{harnessName} 读取的是精简副本。"
+msgid "Switching here: AI rereads a shortened copy."
+msgstr "在此切换：AI 重新读取精简副本。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Switching here: AI rereads chat without earlier thinking."

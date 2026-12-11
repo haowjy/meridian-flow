@@ -1,4 +1,3 @@
-import type { Range } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import type {
   ReferenceBrowserOpenContext,
@@ -15,6 +14,7 @@ import { allowsAtTrigger } from "./at-trigger";
 import {
   documentReferenceNode,
   folderReferenceNode,
+  insertDocumentLink,
   insertLinkAhead,
 } from "./document-link-insertion";
 
@@ -57,10 +57,6 @@ export type AtReferenceMenu = SuggestionMenu<
 >;
 
 const NO_ALIASES: ReadonlyMap<string, readonly string[]> = new Map();
-
-function insertReference(editor: import("@tiptap/core").Editor, range: Range, node: PMNode) {
-  return editor.chain().focus().insertContentAt(range, node).unsetMark("link").run();
-}
 
 const lane = createSuggestionLane<
   AtReferenceCatalog,
@@ -105,7 +101,7 @@ const lane = createSuggestionLane<
         endUndoStep(editor.state);
         const current = catalog();
         const node = current?.referenceNode(editor.schema, row);
-        if (node) insertReference(editor, triggerRange, node);
+        if (node) insertDocumentLink(editor, triggerRange, node);
       },
     }),
   keyBindings: (menu) => ({

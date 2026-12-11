@@ -33,6 +33,7 @@ import { ChromeKernelExtension, getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
+import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
 import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
@@ -120,9 +121,13 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         addNodeView: () =>
           ReactNodeViewRenderer(
             (nodeProps) => <ComposerReferenceMenu {...nodeProps} readRuntime={readRuntime} />,
-            { update: ({ oldNode, newNode }) => oldNode.eq(newNode) },
+            {
+              attrs: { "data-link-chip-slot": "" },
+              update: ({ oldNode, newNode }) => oldNode.eq(newNode),
+            },
           ),
       }),
+      SelectionHighlightExtension,
       AtReferenceExtension.configure({
         catalog: () => {
           const catalog = referenceCatalogRef.current;

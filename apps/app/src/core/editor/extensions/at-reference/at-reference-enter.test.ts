@@ -86,5 +86,5 @@ it("generates a codec label for a prose link-ahead", () => {
   expect(menu.snapshot().items[0]).toMatchObject({ kind: "link-ahead", label: "Chapter 13" });
   press(editor, "ArrowDown");
   press(editor, "Enter");
-  expect(editor.state.doc.textContent).toBe("Chapter 13");
+  expect(editor.state.doc.textContent).toBe("Chapter 13 ");
 });

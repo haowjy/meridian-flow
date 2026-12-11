@@ -33,6 +33,7 @@ import {
   MeridianJsxLeaf,
   MeridianLink,
   MeridianParagraph,
+  MeridianReference,
   MeridianStrong,
   MeridianTable,
   MeridianTableCell,
@@ -44,6 +45,7 @@ import { PassageHighlightExtension } from "./extensions/PassageHighlightExtensio
 import { PeerCarets } from "./extensions/peer-carets";
 import { type ReferenceDropOptions, referenceDropDoor } from "./extensions/reference-drop";
 import { ReviewChangesExtension } from "./extensions/review-changes/ReviewChangesExtension";
+import { SelectionHighlightExtension } from "./extensions/selection-highlight";
 import { SlashCommandExtension, type SlashCommandExtensionOptions } from "./extensions/slash";
 import { type SourcePrefixFold, SourcePrefixFoldExtension } from "./extensions/source-prefix-fold";
 import { TabKeymapExtension } from "./extensions/TabKeymapExtension";
@@ -324,6 +326,7 @@ export function createStandaloneEditorExtensions({
     MeridianEm,
     MeridianCode,
     MeridianLink,
+    MeridianReference,
     BlockIdExtension,
     NestingExtension,
     CommentMark,
@@ -365,6 +368,7 @@ export function createStandaloneEditorExtensions({
     MarkdownAutoformatExtension,
     AutoPairExtension,
     PassageHighlightExtension,
+    SelectionHighlightExtension,
     ReviewChangesExtension,
     // The one door a picture comes in through — picker, drop, pasted file,
     // pasted address — and the owner of the clipboard's asset translation,

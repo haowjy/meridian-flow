@@ -552,7 +552,9 @@ function extractFirstRangeCommentQuotes(blocks: readonly ShapeBlock[]): Map<stri
     let lineText = "";
     for (const item of block.inline) {
       const from = offset;
-      const text = item.kind === "text" ? item.text : "\uFFFC";
+      const isRef = item.kind === "inline" && item.node === "reference";
+      const text =
+        item.kind === "text" ? item.text : isRef ? String(item.attrs.label ?? "") : "\uFFFC";
       offset += text.length;
       lineText += text;
       const present = new Set<string>();
@@ -561,7 +563,7 @@ function extractFirstRangeCommentQuotes(blocks: readonly ShapeBlock[]): Map<stri
           present.add(key.slice(COMMENT_STYLE_PREFIX.length));
         }
       }
-      if (item.kind === "text") {
+      if (item.kind === "text" || isRef) {
         for (const id of firstRuns.keys()) {
           if (!closed.has(id) && !present.has(id)) closed.add(id);
         }

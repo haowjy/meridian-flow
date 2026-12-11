@@ -204,7 +204,8 @@ describe("tables and Layout round-trip corpus", () => {
     const paragraph = table.child(0).child(0).child(0);
 
     expect(paragraph.child(0).marks[0]?.type.name).toBe("strong");
-    expect(paragraph.child(2).marks[0]?.type.name).toBe("link");
+    expect(paragraph.child(2).type.name).toBe("reference");
+    expect(paragraph.child(2).attrs.href).toBe("chapter-7.md");
     expect(paragraph.child(3).type.name).toBe("hard_break");
     const canonical = codec.serializeBlock(table, UNSCOPED_DOCUMENT_LINKS);
     expect(canonical).toContain(

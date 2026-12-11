@@ -18,6 +18,7 @@ import type {
   ToolUsePart,
 } from "@meridian-flow/runtime/gateway";
 import { assistant, system, text, toolResult } from "@meridian-flow/runtime/gateway";
+import { projectHistoryForRunner } from "@meridian-flow/runtime/history";
 import { formatWorkSwitchedNotice, type Notice } from "../../notices/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -26,11 +27,13 @@ import {
   orderTurnsByPosition,
   SystemUpdateMetadataCodec,
 } from "../../threads/index.js";
+import { formatFlowToolReceipt, toCanonicalTurn } from "./canonical-history.js";
 import { componentModelText } from "./component-model-text.js";
 import { assembleComposedSystemPrompt, isThreadPromptFrozen } from "./composed-system-prompt.js";
 import { describeMedia } from "./media-context.js";
 import { referenceReadText } from "./reference-context.js";
 import { systemUpdate } from "./system-update.js";
+import { LOOP_RUNNER } from "./thread-setup.js";
 
 export interface BuildContextInput {
   thread: Thread;
@@ -152,6 +155,13 @@ export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Messa
   }
 
   if (turn.role === "assistant") {
+    if ((turn.runnerKind ?? LOOP_RUNNER) !== LOOP_RUNNER) {
+      return projectHistoryForRunner(
+        [toCanonicalTurn(turn, turnBlocks)],
+        { kind: "loop" },
+        { formatToolReceipt: formatFlowToolReceipt },
+      ).messages;
+    }
     const assistantParts: AssistantContentPart[] = [];
     for (const block of turnBlocks) {
       if (block.blockType === "tool_result") {

@@ -1,5 +1,6 @@
 import {
   type AgentEditResultV1,
+  createReplyMutations,
   type DocumentToolCommand,
   documentObservation,
   type LinkShowing,
@@ -219,13 +220,20 @@ async function flush(
   const responseId = ctx.responseIdentity?.modelResponseId;
   if (!responseId || !ctx.toolCallId) throw new Error("bash writes need the call's model response");
   const thread = call.context.resolution.thread;
-  const frontiers = ctx.frontiers && {
-    ...ctx.frontiers,
-    planning: async (documentId: string) => {
-      const base = bases.get(documentId)?.frontier;
-      return base ? documentObservation([base]) : (ctx.frontiers?.planning(documentId) ?? null);
-    },
-  };
+  const frontiers: ToolHandlerContext["frontiers"] =
+    ctx.frontiers || bases.size > 0
+      ? {
+          recording: ctx.frontiers?.recording ?? (async () => null),
+          planning: async (documentId: string) => {
+            const base = bases.get(documentId)?.frontier;
+            return base
+              ? documentObservation([base])
+              : (ctx.frontiers?.planning(documentId) ?? null);
+          },
+          planningShown: ctx.frontiers?.planningShown ?? (async () => []),
+          reply: ctx.frontiers?.reply ?? createReplyMutations(),
+        }
+      : undefined;
   const landed: Landed[] = [];
   for (const [index, { command, change }] of [...commands, ...deletes].entries()) {
     const isDelete = index >= commands.length;

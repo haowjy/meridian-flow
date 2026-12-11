@@ -28,6 +28,10 @@ export interface ObjectStoreStreamOutput {
   sizeBytes: number;
 }
 
+export interface ObjectStoreCopyOptions {
+  mimeType?: string;
+}
+
 export interface ObjectStoreCopyOutput {
   storageUrl: string;
   mimeType: string;
@@ -85,7 +89,11 @@ export interface ObjectStorePort {
     options?: ObjectStoreGetOptions,
   ): Promise<ObjectStoreResult<ObjectStoreGetOutput>>;
   getStream(key: string): Promise<ObjectStoreResult<ObjectStoreStreamOutput>>;
-  copy(fromKey: string, toKey: string): Promise<ObjectStoreResult<ObjectStoreCopyOutput>>;
+  copy(
+    fromKey: string,
+    toKey: string,
+    options?: ObjectStoreCopyOptions,
+  ): Promise<ObjectStoreResult<ObjectStoreCopyOutput>>;
   readHead(key: string, headBytes: number): Promise<ObjectStoreResult<ObjectStoreHead>>;
   list(
     prefix: string,

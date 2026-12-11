@@ -144,9 +144,18 @@ function textOffset(block: PMNode, wanted: number): number | null {
       const size = child.text?.length ?? 0;
       if (wanted >= text && wanted <= text + size) candidates.add(pm + wanted - text);
       text += size;
-    } else if (wanted === text) {
-      candidates.add(pm);
-      candidates.add(pm + child.nodeSize);
+    } else {
+      const size = child.textContent.length;
+      if (size === 0) {
+        if (wanted === text) {
+          candidates.add(pm);
+          candidates.add(pm + child.nodeSize);
+        }
+      } else {
+        if (wanted === text) candidates.add(pm);
+        else if (wanted > text && wanted <= text + size) candidates.add(pm + child.nodeSize);
+      }
+      text += size;
     }
     pm += child.nodeSize;
   }

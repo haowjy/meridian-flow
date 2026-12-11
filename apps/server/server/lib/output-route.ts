@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { Readable } from "node:stream";
+import type { Readable } from "node:stream";
 import {
   createOutputCommentInput,
   PLAY_SESSION_STATE_BYTES,
@@ -15,7 +15,7 @@ import {
   getRouterParam,
   type H3Event,
   readBody,
-  sendStream,
+  sendRedirect,
   setHeader,
   setResponseStatus,
 } from "nitro/h3";
@@ -81,16 +81,12 @@ export async function serveOutputAsset(event: H3Event) {
   const { snapshot } = await outputs.publication.resolve(credential, readerSnapshotId(event));
   const item = await outputs.publication.item(snapshot.id, readerItemKey(event), "asset");
   if (item.storageKey === null) throw new Error("Snapshot asset has no storage key");
-  const result = await objectStore.getStream(item.storageKey);
-  if (!result.ok) {
-    if (result.error.code === "not_found") return outputNotFound();
+  const signed = await objectStore.getSignedUrl(item.storageKey);
+  if (!signed.ok) {
+    if (signed.error.code === "not_found") return outputNotFound();
     throw createError({ statusCode: 502, message: "Could not read this asset" });
   }
-  setHeader(event, "Content-Type", result.value.mimeType);
-  setHeader(event, "Content-Length", String(result.value.sizeBytes));
-  setHeader(event, "X-Content-Type-Options", "nosniff");
-  setHeader(event, "Content-Security-Policy", "sandbox");
-  return sendStream(event, Readable.toWeb(result.value.stream) as unknown as ReadableStream);
+  return sendRedirect(event, signed.value, 302);
 }
 
 function readerClientIp(event: H3Event) {

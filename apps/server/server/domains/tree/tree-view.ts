@@ -62,6 +62,10 @@ export type VisibleDocument = {
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  previewWidth: number | null;
+  previewHeight: number | null;
   metadata: JsonObject;
   rank: string;
   locationVersion: bigint;
@@ -283,6 +287,10 @@ export function createTreeReader(db: Database): TreeReader {
       mimeType: row.mimeType,
       sizeBytes: row.sizeBytes,
       hasPreview: row.hasPreview,
+      imageWidth: row.imageWidth,
+      imageHeight: row.imageHeight,
+      previewWidth: row.previewWidth,
+      previewHeight: row.previewHeight,
       metadata: row.metadata,
       rank: row.rank,
       locationVersion: row.locationVersion,

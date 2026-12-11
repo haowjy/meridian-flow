@@ -6,7 +6,6 @@ export const threadSwapPreviewRequestSchema = z.strictObject({
   agent: agentSelectionSchema.nullish(),
   modelId: z.string().min(1).nullish(),
   effort: reasoningLevelSchema.nullish(),
-  runnerKind: z.string().min(1).optional(),
 });
 export type ThreadSwapPreviewRequest = z.infer<typeof threadSwapPreviewRequestSchema>;
 

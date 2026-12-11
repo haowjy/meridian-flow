@@ -69,14 +69,37 @@ export function createDrizzleContextImportReveal(deps: {
       });
 
       const tx = currentDrizzleDb(deps.db);
-      const previewIds = nodes.flatMap((node) =>
-        node.kind === "file" && node.hasPreview ? [node.id] : [],
+      const filePatches = nodes.flatMap((node) =>
+        node.kind === "file" &&
+        (node.hasPreview || node.imageDimensions || (node.hasPreview && node.previewDimensions))
+          ? [
+              {
+                id: node.id,
+                hasPreview: node.hasPreview,
+                imageWidth: node.imageDimensions?.width ?? null,
+                imageHeight: node.imageDimensions?.height ?? null,
+                previewWidth: node.hasPreview ? (node.previewDimensions?.width ?? null) : null,
+                previewHeight: node.hasPreview ? (node.previewDimensions?.height ?? null) : null,
+              },
+            ]
+          : [],
       );
-      for (let offset = 0; offset < previewIds.length; offset += BATCH) {
-        const ids = previewIds.slice(offset, offset + BATCH).map((id) => sql`${id}::uuid`);
+      for (let offset = 0; offset < filePatches.length; offset += BATCH) {
+        const rows = filePatches
+          .slice(offset, offset + BATCH)
+          .map(
+            (row) =>
+              sql`(${row.id}::uuid, ${row.hasPreview}::boolean, ${row.imageWidth}::integer, ${row.imageHeight}::integer, ${row.previewWidth}::integer, ${row.previewHeight}::integer)`,
+          );
         await tx.execute(sql`
-          UPDATE documents SET has_preview = true
-          WHERE id IN (${sql.join(ids, sql`, `)})`);
+          UPDATE documents AS d
+          SET has_preview = v.has_preview,
+              image_width = v.image_width,
+              image_height = v.image_height,
+              preview_width = v.preview_width,
+              preview_height = v.preview_height
+          FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, has_preview, image_width, image_height, preview_width, preview_height)
+          WHERE d.id = v.id`);
       }
 
       const registrations: AheadRegistration[] = nodes.flatMap((node) =>

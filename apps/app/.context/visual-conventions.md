@@ -22,7 +22,8 @@ Forced colours (Windows high contrast) drop every fill and shadow, so a state sh
 only by a fill vanishes. [`globals.css`](../src/styles/globals.css) paints `SelectedItem` on whatever carries the
 state in ARIA (`aria-selected` tab, `aria-current`, `aria-pressed`, a checked radio,
 `ListRow`'s `data-selected` frame): a new selected or current state sets one of those,
-not only a class. Review changes' word highlights have their own forced-colours treatment in
+not only a class. An editor that paints its own text selection hides the browser's, so forced colours bring
+the browser's back (`globals.css`). Review changes' word highlights have their own forced-colours treatment in
 [`inline-review.css`](../src/features/editor/inline-review.css). Hide a resting outline with `outline-none`, never Tailwind's
 `outline-hidden`, which forced colours draw as a solid box on every row.
 

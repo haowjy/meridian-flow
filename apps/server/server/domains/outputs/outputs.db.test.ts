@@ -136,7 +136,7 @@ describe("outputs (postgres)", () => {
       "",
       "the **gate** had been open",
       "",
-      "[the *ash-salt* line](ash-salt.md)",
+      "*[the ash-salt line](ash-salt.md)*",
       "",
       `![Map](asset:${asset})`,
       `![Hidden](asset:${privateAsset})`,
@@ -188,7 +188,7 @@ describe("outputs (postgres)", () => {
       expect(item.markdown).toContain(`../assets/${asset}`);
       expect(item.markdown).toContain("[Spoiler](#)");
       expect(item.markdown).toContain("\nthe **gate** had been open\n");
-      expect(item.markdown).toContain("\nthe *ash-salt* line\n");
+      expect(item.markdown).toContain("\n*the ash-salt line*\n");
       expect(item.markdown).not.toContain("private: writer metadata");
       expect(item.markdown).not.toMatch(/\.mars\/|\.meridian\/|spoilers\/|asset:/);
       expect(snapshot.manifest.excludedLinkCount).toBe(4);
