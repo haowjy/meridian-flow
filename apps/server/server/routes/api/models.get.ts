@@ -7,7 +7,11 @@ import { modelAliases, registeredModels as registered } from "../../lib/gateway/
 export default defineEventHandler(async (event) => {
   const { app } = await requireAppUser(event);
   const gatewayModels = app.gateway.listModels();
-  const usable = new Set(gatewayModels.map((model) => model.id));
+  const usable = new Set(
+    gatewayModels
+      .filter((model) => app.flowBackedProviders.has(model.provider))
+      .map((model) => model.id),
+  );
   const known = new Map(
     [...gatewayModels, ...registered.values()].map((model) => [model.id, model] as const),
   );

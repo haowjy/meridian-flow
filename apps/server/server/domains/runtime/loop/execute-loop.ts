@@ -62,7 +62,7 @@ import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
-import { LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
+import { FLOW_CACHE_PARTITION, LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import { resolveHeldTools } from "./tool-updates.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
@@ -571,12 +571,14 @@ export async function executeLoop({
       const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
         ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
         : undefined;
+      const cachePartition = FLOW_CACHE_PARTITION;
       const requestParams = {
         mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
         modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
         effort: request.reasoning ?? null,
         wire: built.resolvedModel?.wire ?? null,
         resolvedEffort: resolvedEffort(built.resolvedModel ?? undefined, request.reasoning),
+        cachePartition,
       };
       const gatewayCallId = crypto.randomUUID();
       request.correlation = {
@@ -592,6 +594,7 @@ export async function executeLoop({
         predictedCacheState = await prefixCacheStateFor({
           threadId: input.threadId,
           model: built.resolvedModel,
+          cachePartition,
           now: Date.now(),
           knownLocalTurns: allTurns,
           mediaLinkWindowSeconds,

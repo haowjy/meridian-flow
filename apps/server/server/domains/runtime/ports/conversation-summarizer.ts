@@ -25,6 +25,8 @@ export interface ConversationSummarizer {
     changedDocuments?: readonly string[];
     requestInHand: GenerateRequest;
     knownTooLarge?: boolean;
+    forceCheapModel?: boolean;
+    funding?: "writer_credits" | "flow_sponsored";
     retainedMessages?: readonly Message[];
     projection: ProjectedActiveHistory;
     signal: AbortSignal;

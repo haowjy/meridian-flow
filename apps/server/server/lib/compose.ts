@@ -322,6 +322,7 @@ export type AppServices = {
   organizeWake: OrganizeWakeHub;
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
+  flowBackedProviders: ReadonlySet<string>;
   promptHintsFor: typeof registryPromptHintsFor;
   compactionPolicyFor: typeof catalogCompactionPolicyFor;
   threadRepos: ThreadRepositories;
@@ -501,6 +502,7 @@ export async function createProductionApp(input: {
     gateway: rawGateway,
     resolveDispatchModel,
     defaultModel,
+    flowBackedProviders,
     mockScript,
   } = await createGatewayFromEnv(environment, {
     onInfo: (info) => {
@@ -772,7 +774,7 @@ export async function createProductionApp(input: {
       }),
     builtins,
     modelFor: modelFor(gateway),
-    offeredModels: offeredModelRows(gateway),
+    offeredModels: offeredModelRows(gateway, flowBackedProviders),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
   });
   const cachePackageFetches = createPackageFetchCache();
@@ -1436,6 +1438,7 @@ export async function createProductionApp(input: {
       objects: objectStore,
     }),
     gateway,
+    flowBackedProviders,
     promptHintsFor,
     compactionPolicyFor,
     loroGateway,

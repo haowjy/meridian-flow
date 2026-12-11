@@ -1,0 +1,196 @@
+import type { ModelInfo, StreamEvent } from "@meridian-flow/runtime/gateway";
+import { describe, expect, it } from "vitest";
+import { createLayeredTokenRateSource } from "./costing/pricing.js";
+import { createModelCall } from "./model-call.js";
+
+const ANTHROPIC_MODEL: ModelInfo = {
+  id: "claude-sonnet-4-5",
+  provider: "anthropic",
+  wire: "anthropic",
+  displayName: "sonnet",
+  tokenizer: "anthropic",
+  contextWindow: 200_000,
+  maxOutputTokens: 8_192,
+  reasoning: { efforts: [] },
+  inputModalities: ["text"],
+  promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
+};
+
+const OPENAI_MODEL: ModelInfo = {
+  ...ANTHROPIC_MODEL,
+  id: "gpt-5",
+  provider: "openai",
+  wire: "openai",
+  displayName: "gpt-5",
+};
+
+const RATE_SOURCE = createLayeredTokenRateSource({
+  pinnedRates: [
+    {
+      provider: "anthropic",
+      model: "claude-sonnet-4-5",
+      writer: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75, cache_write_long: 6 },
+      writerSource: "Flow writer price (model-catalog.json)",
+    },
+    {
+      provider: "openai",
+      model: "gpt-5",
+      writer: { input: 2, output: 8 },
+      writerSource: "Flow writer price (model-catalog.json)",
+    },
+  ],
+});
+
+const OWNER = {
+  userId: "00000000-0000-0000-0000-000000000001" as never,
+  projectId: "00000000-0000-0000-0000-000000000002" as never,
+  rootThreadId: "00000000-0000-0000-0000-000000000003" as never,
+  threadId: "00000000-0000-0000-0000-000000000003" as never,
+  turnId: "00000000-0000-0000-0000-000000000004" as never,
+};
+
+function makeHarness(model: ModelInfo) {
+  let gatewayDispatched = false;
+  let creditReserved = false;
+  const modelCall = createModelCall({
+    gateway: {
+      async *stream(): AsyncIterable<StreamEvent> {
+        gatewayDispatched = true;
+        yield { type: "start", model: model.id, provider: model.provider };
+        yield { type: "usage", usage: { inputTokens: 1_000_000, outputTokens: 100_000 } };
+        yield {
+          type: "end",
+          result: {
+            provider: model.provider,
+            model: model.id,
+            content: [{ type: "text", text: "ok" }],
+            toolCalls: [],
+            finishReason: "end_turn",
+            usage: { inputTokens: 1_000_000, outputTokens: 100_000 },
+          },
+        };
+      },
+    },
+    resolveModel: () => ({ model, writer: { input: 3, output: 15 } }),
+    credits: {
+      async reserve() {
+        creditReserved = true;
+        return async () => {};
+      },
+    },
+    rateSource: RATE_SOURCE,
+    margin: { numerator: 13n, denominator: 10n },
+  });
+  return {
+    modelCall,
+    wasGatewayDispatched: () => gatewayDispatched,
+    wasCreditReserved: () => creditReserved,
+  };
+}
+
+describe("createModelCall BYO funding guard", () => {
+  it.each([
+    ["missing auth", undefined],
+    ["missing anthropic entry", {}],
+    ["empty apiKey", { anthropic: { apiKey: "" } }],
+    ["whitespace apiKey", { anthropic: { apiKey: "   " } }],
+  ])("fails before gateway dispatch when funding=byo has %s", async (_label, auth) => {
+    const h = makeHarness(ANTHROPIC_MODEL);
+    const observed: StreamEvent[] = [];
+    const outcome = await h.modelCall({
+      owner: OWNER,
+      responseId: "resp-1",
+      funding: "byo",
+      byoAuthMode: "api_key",
+      request: {
+        model: ANTHROPIC_MODEL.id,
+        promptCacheRetention: "none",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        ...(auth ? { auth } : {}),
+      },
+      observe: async (event) => {
+        observed.push(event);
+      },
+    });
+
+    expect(outcome.kind).toBe("dispatched");
+    if (outcome.kind !== "dispatched") throw new Error("unreachable");
+    expect(outcome.error?.code).toBe("auth_error");
+    expect(observed.at(-1)).toMatchObject({ type: "error", code: "auth_error" });
+    expect(h.wasGatewayDispatched()).toBe(false);
+    expect(h.wasCreditReserved()).toBe(false);
+  });
+
+  it("refuses funding=byo when resolved model is not Anthropic", async () => {
+    const h = makeHarness(OPENAI_MODEL);
+    const outcome = await h.modelCall({
+      owner: OWNER,
+      responseId: "resp-2",
+      funding: "byo",
+      byoAuthMode: "api_key",
+      request: {
+        model: OPENAI_MODEL.id,
+        promptCacheRetention: "none",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        auth: { anthropic: { apiKey: "sk-ant-valid-key" } },
+      },
+    });
+
+    expect(outcome.kind).toBe("dispatched");
+    if (outcome.kind !== "dispatched") throw new Error("unreachable");
+    expect(outcome.error?.code).toBe("auth_error");
+    expect(h.wasGatewayDispatched()).toBe(false);
+    expect(h.wasCreditReserved()).toBe(false);
+  });
+
+  it("dispatches funding=byo with non-empty key, skips Flow credits, and records list price", async () => {
+    const h = makeHarness(ANTHROPIC_MODEL);
+    const outcome = await h.modelCall({
+      owner: OWNER,
+      responseId: "resp-3",
+      funding: "byo",
+      byoAuthMode: "api_key",
+      request: {
+        model: ANTHROPIC_MODEL.id,
+        promptCacheRetention: "none",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+        auth: { anthropic: { apiKey: "sk-ant-valid-key" } },
+      },
+    });
+
+    expect(outcome.kind).toBe("dispatched");
+    if (outcome.kind !== "dispatched") throw new Error("unreachable");
+    expect(outcome.error).toBeUndefined();
+    expect(h.wasGatewayDispatched()).toBe(true);
+    expect(h.wasCreditReserved()).toBe(false);
+    // 1M input @ $3 + 0.1M output @ $15 = $4.50 list price, $0 Flow millicredits
+    expect(outcome.cost?.costUsd).toBe("4.500000");
+    expect(outcome.cost?.millicredits).toBe("0");
+    expect(outcome.cost?.pricingSnapshot).toMatchObject({
+      billing: "byo",
+      authMode: "api_key",
+      estimatedListPriceUsd: "4.500000",
+    });
+  });
+
+  it("skips Flow credits for flow_sponsored compaction", async () => {
+    const h = makeHarness(OPENAI_MODEL);
+    const outcome = await h.modelCall({
+      owner: OWNER,
+      responseId: "resp-4",
+      funding: "flow_sponsored",
+      request: {
+        model: OPENAI_MODEL.id,
+        promptCacheRetention: "none",
+        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+      },
+    });
+
+    expect(outcome.kind).toBe("dispatched");
+    if (outcome.kind !== "dispatched") throw new Error("unreachable");
+    expect(h.wasGatewayDispatched()).toBe(true);
+    expect(h.wasCreditReserved()).toBe(false);
+    expect(outcome.cost?.millicredits).toBe("0");
+    expect(outcome.cost?.pricingSnapshot).toMatchObject({ billing: "flow_sponsored" });
+  });
+});

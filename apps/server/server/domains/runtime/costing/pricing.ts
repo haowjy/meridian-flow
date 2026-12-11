@@ -221,6 +221,80 @@ export function findModelTokenRate(
   return rate;
 }
 
+export type ByoAuthMode = "api_key";
+
+export function byoModelCost(input: {
+  provider: string;
+  model: string;
+  usage: Usage;
+  authMode: ByoAuthMode;
+  meteringStatus?: "missing_usage";
+  rateSource: ModelTokenRateSource;
+}): ComputedModelCost {
+  assertValidUsage(input.usage);
+
+  if (input.meteringStatus === "missing_usage") {
+    return {
+      costUsd: "0.000000",
+      millicredits: "0",
+      priceSource: "unknown",
+      pricingSnapshot: {
+        billing: "byo",
+        authMode: input.authMode,
+        provider: input.provider,
+        model: input.model,
+        estimatedListPriceUsd: "0.000000",
+        source: "unknown",
+        usageMeteringStatus: "missing_usage",
+      },
+    };
+  }
+
+  const rate = input.rateSource.findRate(input.provider, input.model);
+  if (!rate) {
+    return {
+      costUsd: "0.000000",
+      millicredits: "0",
+      priceSource: "unknown",
+      pricingSnapshot: {
+        billing: "byo",
+        authMode: input.authMode,
+        provider: input.provider,
+        model: input.model,
+        estimatedListPriceUsd: "0.000000",
+        source: "unknown",
+      },
+    };
+  }
+
+  const cacheReadTokens = input.usage.cacheReadTokens ?? 0;
+  const cacheWriteTokens = input.usage.cacheWriteTokens ?? 0;
+  const cacheWriteLongTokens = input.usage.cacheWriteLongTokens ?? 0;
+  const split: UsageSplit = {
+    inputTokens: input.usage.inputTokens,
+    uncachedInput: input.usage.inputTokens - cacheReadTokens - cacheWriteTokens,
+    cacheRead: cacheReadTokens,
+    cacheWrite: cacheWriteTokens - cacheWriteLongTokens,
+    cacheWriteLong: cacheWriteLongTokens,
+    output: input.usage.outputTokens,
+  };
+  const costUsd = formatUsdFromMicros(scheduleMicros(split, rate.writer));
+
+  return {
+    costUsd,
+    millicredits: "0",
+    priceSource: "computed",
+    pricingSnapshot: {
+      billing: "byo",
+      authMode: input.authMode,
+      provider: rate.provider,
+      model: rate.model,
+      estimatedListPriceUsd: costUsd,
+      source: rate.writerSource,
+    },
+  };
+}
+
 export function computeModelCost(input: {
   provider: string;
   model: string;

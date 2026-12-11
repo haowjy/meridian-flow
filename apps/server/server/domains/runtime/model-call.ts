@@ -10,12 +10,16 @@ import {
 } from "@meridian-flow/runtime/gateway";
 import type { ModelUsageOwner } from "../../shared/usage-owner.js";
 import {
+  type ByoAuthMode,
+  byoModelCost,
   type CostMargin,
   computeModelCost,
   estimateModelMillicredits,
   type ModelTokenRateSource,
   type PriceSchedule,
 } from "./costing/pricing.js";
+
+export type ModelCallFunding = "writer_credits" | "byo" | "flow_sponsored";
 
 export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
 
@@ -41,15 +45,25 @@ interface ModelCallDeps {
   margin: CostMargin;
 }
 
+function hasNonEmptyByoCredential(request: GenerateRequest, provider: string): boolean {
+  const credential = request.auth?.[provider];
+  if (!credential) return false;
+  if ("apiKey" in credential) return credential.apiKey.trim().length > 0;
+  return typeof credential.accessToken === "function";
+}
+
 export function createModelCall(deps: ModelCallDeps) {
   return async (input: {
     owner: ModelUsageOwner;
     request: GenerateRequest;
     responseId: string;
+    funding?: ModelCallFunding;
+    byoAuthMode?: ByoAuthMode;
     beforeDispatch?: () => Promise<void>;
     observe?: (event: StreamEvent) => Promise<void>;
   }) => {
     const { request } = input;
+    const funding: ModelCallFunding = input.funding ?? "writer_credits";
     const route = deps.resolveModel(request.model);
     if (!route) {
       const error: Extract<StreamEvent, { type: "error" }> = {
@@ -62,23 +76,52 @@ export function createModelCall(deps: ModelCallDeps) {
       return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
-    const inputTokens =
-      Math.min(
-        estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
-        model.contextWindow,
-      ) + 1024;
-    const estimate = estimateModelMillicredits(
-      writer,
-      inputTokens,
-      model.maxOutputTokens,
-      deps.margin,
-    );
-    const settle = await deps.credits.reserve(
-      { ...input.owner, usageEventId: input.responseId },
-      estimate,
-      request.signal,
-    );
-    if (!settle) return { kind: "credits_exhausted" } as const;
+
+    // Guard against @meridian-flow/runtime/gateway's clientForRequest falling back to Flow's
+    // own provider client when request.auth[provider] is missing or has an empty apiKey.
+    if (
+      funding === "byo" &&
+      (model.provider !== "anthropic" || !hasNonEmptyByoCredential(request, model.provider))
+    ) {
+      const error: Extract<StreamEvent, { type: "error" }> = {
+        type: "error",
+        code: "auth_error",
+        message: "Your Anthropic API key isn't available for this model.",
+        retryable: false,
+      };
+      await input.observe?.(error);
+      return {
+        kind: "dispatched",
+        responseId: input.responseId,
+        error,
+        result: undefined,
+        provider: model.provider,
+        model: model.id,
+        usage: { inputTokens: 0, outputTokens: 0 },
+        cost: undefined,
+      } as const;
+    }
+
+    let settle: ((millicredits: string) => Promise<void>) | null = null;
+    if (funding === "writer_credits") {
+      const inputTokens =
+        Math.min(
+          estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
+          model.contextWindow,
+        ) + 1024;
+      const estimate = estimateModelMillicredits(
+        writer,
+        inputTokens,
+        model.maxOutputTokens,
+        deps.margin,
+      );
+      settle = await deps.credits.reserve(
+        { ...input.owner, usageEventId: input.responseId },
+        estimate,
+        request.signal,
+      );
+      if (!settle) return { kind: "credits_exhausted" } as const;
+    }
 
     let provider = model.provider;
     let modelId = model.id;
@@ -103,16 +146,37 @@ export function createModelCall(deps: ModelCallDeps) {
       try {
         if (result) ({ provider, model: modelId } = result);
         if (result && !result.meteringStatus) usage = result.usage;
-        cost = computeModelCost({
-          provider,
-          model: modelId,
-          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-          meteringStatus: usage ? undefined : "missing_usage",
-          rateSource: deps.rateSource,
-          margin: deps.margin,
-        });
+        const resolvedUsage = usage ?? { inputTokens: 0, outputTokens: 0 };
+        const meteringStatus = usage ? undefined : ("missing_usage" as const);
+        if (funding === "byo") {
+          cost = byoModelCost({
+            provider,
+            model: modelId,
+            usage: resolvedUsage,
+            authMode: input.byoAuthMode ?? "api_key",
+            meteringStatus,
+            rateSource: deps.rateSource,
+          });
+        } else {
+          const base = computeModelCost({
+            provider,
+            model: modelId,
+            usage: resolvedUsage,
+            meteringStatus,
+            rateSource: deps.rateSource,
+            margin: deps.margin,
+          });
+          cost =
+            funding === "flow_sponsored"
+              ? {
+                  ...base,
+                  millicredits: "0",
+                  pricingSnapshot: { ...base.pricingSnapshot, billing: "flow_sponsored" },
+                }
+              : base;
+        }
       } finally {
-        await settle(cost?.millicredits ?? "0");
+        if (settle) await settle(cost?.millicredits ?? "0");
       }
     }
     return {

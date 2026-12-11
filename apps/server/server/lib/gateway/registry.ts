@@ -1,4 +1,4 @@
-import type { Gateway, GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
+import type { Gateway, ProviderConfig } from "@meridian-flow/runtime/gateway";
 import type { AgentModels } from "../../domains/packages/index.js";
 import {
   createLayeredTokenRateSource,
@@ -38,10 +38,18 @@ function pickerModel<T extends { id: string; displayName?: string }>(model: T) {
   return registeredModels.get(model.id) ?? model;
 }
 
-export function offeredModelRows(gateway: {
-  listModels(): readonly { id: string; displayName: string }[];
-}) {
-  return gateway.listModels().map(pickerModel);
+export function offeredModelRows(
+  gateway: {
+    listModels(): readonly { id: string; displayName: string; provider?: string }[];
+  },
+  flowBackedProviders?: ReadonlySet<string>,
+) {
+  return gateway
+    .listModels()
+    .filter(
+      (model) => !flowBackedProviders || !model.provider || flowBackedProviders.has(model.provider),
+    )
+    .map(pickerModel);
 }
 
 export function modelAliases(
@@ -88,26 +96,46 @@ export function hasRealApiKey(key: string | undefined): boolean {
   return Boolean(key && key.length > 0 && !key.startsWith("dev-"));
 }
 
+export interface BuiltRegistryProviders {
+  providers: ProviderConfig[];
+  defaultModel: string | undefined;
+  flowBackedProviders: Set<string>;
+}
+
 export function buildFromRegistry(
   registry: ModelRegistry,
   env: Readonly<Record<string, string | number | undefined>>,
-): Pick<GatewayConfig, "providers" | "defaultModel"> {
+  options?: { anthropicBaseUrl?: string },
+): BuiltRegistryProviders {
   const providers: ProviderConfig[] = [];
+  const flowBackedProviders = new Set<string>();
 
   for (const entry of registry.providers) {
     const apiKey = env[entry.apiKeyEnv];
-    if (typeof apiKey !== "string" || !hasRealApiKey(apiKey)) continue;
-    providers.push({ ...toProviderConfig(entry), auth: { apiKey } });
+    const baseConfig = toProviderConfig(entry);
+    const config =
+      entry.id === "anthropic" && options?.anthropicBaseUrl
+        ? { ...baseConfig, baseUrl: options.anthropicBaseUrl }
+        : baseConfig;
+    if (typeof apiKey === "string" && hasRealApiKey(apiKey)) {
+      providers.push({ ...config, auth: { apiKey } });
+      flowBackedProviders.add(entry.id);
+    } else if (entry.id === "anthropic") {
+      // Register Anthropic without Flow auth so writers with their own API key can dispatch via byo_loop.
+      providers.push(config);
+    }
   }
 
-  const enabledModelIds = new Set(
-    providers.flatMap((provider) => provider.models.map((model) => model.id)),
+  const flowBackedModelIds = new Set(
+    providers
+      .filter((provider) => flowBackedProviders.has(provider.id))
+      .flatMap((provider) => provider.models.map((model) => model.id)),
   );
-  const defaultModel = enabledModelIds.has(registry.defaultModel)
+  const defaultModel = flowBackedModelIds.has(registry.defaultModel)
     ? registry.defaultModel
     : undefined;
 
-  return { providers, defaultModel };
+  return { providers, defaultModel, flowBackedProviders };
 }
 
 export function extractPinnedRates(registry: ModelRegistry): ModelTokenRate[] {

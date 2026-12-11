@@ -35,6 +35,7 @@ import {
   sinceLastCompaction,
 } from "./runner-selection.js";
 import {
+  FLOW_CACHE_PARTITION,
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
   resolvedEffort,
@@ -141,6 +142,8 @@ export async function previewThreadSwap(
   const previousSessionAvailable =
     previousRunner !== "claude" ||
     (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
+  const previousCachePartition = lastSetup?.cachePartition ?? FLOW_CACHE_PARTITION;
+  const targetCachePartition = FLOW_CACHE_PARTITION;
   const previousWarm =
     previousRoute &&
     previousSessionAvailable &&
@@ -152,9 +155,11 @@ export async function previewThreadSwap(
       nowMs,
       model: previousRoute.model,
       provider: previousRoute.provider,
+      cachePartition: previousCachePartition,
       promptCache: previousRoute.promptCache,
       mediaLinkWindowSeconds: lastSetup?.mediaLinkWindowSeconds ?? undefined,
     }).state === "warm";
+  const cachePartitionChanged = !!response && previousCachePartition !== targetCachePartition;
   const agentChanged = !!lastBake && !sameAgent(lastBake.agent, candidateAgent);
   const modelChanged =
     !!response && (response.provider !== targetProvider || response.model !== targetModel);
@@ -180,6 +185,7 @@ export async function previewThreadSwap(
     !previousWarm ||
     agentChanged ||
     modelChanged ||
+    cachePartitionChanged ||
     runnerProjected ||
     (effortChanged && effortInvalidates);
   const candidateDiffers =
