@@ -25,7 +25,7 @@ export function createDrizzleThreadUserStateRepository(
         });
       if (!row) throw new Error(`Failed to update thread user state: ${input.threadId}`);
       if (row.projectId) {
-        chatHints.publishChatListChanged(row.projectId, { privateTo: input.userId });
+        chatHints.publishChatListChanged(row.projectId, { audience: { privateTo: input.userId } });
       }
       return { threadId: row.threadId, isFavorite: row.isFavorite };
     },

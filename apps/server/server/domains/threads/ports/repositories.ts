@@ -346,6 +346,10 @@ export interface ChatStateReader {
   readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
 }
 
+export type ChatHintAudience =
+  | { visibility: ThreadVisibility; userId: string }
+  | { privateTo: string };
+
 export interface ChatHintPublisher {
   publishChatRow(threadId: ThreadId): void;
   publishChatListChanged(
@@ -353,10 +357,7 @@ export interface ChatHintPublisher {
     options?: {
       removedChatIds?: ThreadId[];
       threadSetupChanged?: ThreadId;
-      recheckTabs?: boolean;
-      visibility?: ThreadVisibility;
-      userId?: string;
-      privateTo?: string;
+      audience?: ChatHintAudience;
     },
   ): void;
 }

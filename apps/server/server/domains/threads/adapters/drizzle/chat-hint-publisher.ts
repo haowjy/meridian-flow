@@ -12,8 +12,18 @@ import {
   runAfterDrizzleCommit,
 } from "../../../../shared/drizzle-transaction.js";
 import type { ProjectWakePort } from "../../../context/index.js";
-import type { ChatHintPublisher, ChatStateReader } from "../../ports/repositories.js";
+import type {
+  ChatHintAudience,
+  ChatHintPublisher,
+  ChatStateReader,
+} from "../../ports/repositories.js";
 import { exactUtcTimestampSql, mapChatWork } from "./visible-conversation-sql.js";
+
+function privateAudience(audience: ChatHintAudience | undefined): string | undefined {
+  if (!audience) return undefined;
+  if ("privateTo" in audience) return audience.privateTo;
+  return audience.visibility === "space" ? undefined : audience.userId;
+}
 
 type ChatHintSqlRow = {
   id: string;
@@ -92,7 +102,7 @@ export function createDrizzleChatHintPublisher(deps: {
           userId: row.created_by_user_id,
         },
       },
-      row.visibility === "space" ? undefined : row.created_by_user_id,
+      privateAudience({ visibility: row.visibility, userId: row.created_by_user_id }),
     );
   }
 
@@ -116,12 +126,7 @@ export function createDrizzleChatHintPublisher(deps: {
     },
     publishChatListChanged(projectId, options) {
       if (!wake.hasSubscribers()) return;
-      const privateTo =
-        options?.visibility !== undefined
-          ? options.visibility === "space"
-            ? undefined
-            : options.userId
-          : options?.privateTo;
+      const privateTo = privateAudience(options?.audience);
       void runAfterDrizzleCommit(async () => {
         if (!wake.hasSubscribers()) return;
         try {
@@ -133,7 +138,6 @@ export function createDrizzleChatHintPublisher(deps: {
               ...(options?.threadSetupChanged
                 ? { threadSetupChanged: options.threadSetupChanged }
                 : {}),
-              ...(options?.recheckTabs ? { recheckTabs: true as const } : {}),
             },
             privateTo,
           );

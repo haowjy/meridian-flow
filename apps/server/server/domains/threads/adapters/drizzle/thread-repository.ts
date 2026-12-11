@@ -511,7 +511,7 @@ export function createDrizzleThreadRepository(
     },
     async cancelRunningSpawns(threadIds) {
       if (threadIds.length === 0) return;
-      await currentDrizzleDb(db)
+      const cancelled = await currentDrizzleDb(db)
         .update(schema.threads)
         .set({ spawnStatus: "cancelled" })
         .where(
@@ -520,7 +520,9 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.originType, "spawn"),
             eq(schema.threads.spawnStatus, "running"),
           ),
-        );
+        )
+        .returning({ id: schema.threads.id });
+      for (const row of cancelled) chatHints.publishChatRow(row.id as ThreadId);
     },
     async listChildren(threadId: ThreadId) {
       const rows = await currentDrizzleDb(db)
@@ -612,8 +614,7 @@ export function createDrizzleThreadRepository(
       if (!row) throw new Error(`Thread not found: ${id}`);
       chatHints.publishChatListChanged(row.projectId as ProjectId, {
         threadSetupChanged: row.id as ThreadId,
-        visibility: row.visibility,
-        userId: row.createdByUserId,
+        audience: { visibility: row.visibility, userId: row.createdByUserId },
       });
       return mapThread(row);
     },
@@ -687,17 +688,14 @@ export function createDrizzleThreadRepository(
         .returning(threadColumns);
       await lineageScratch.reconcile([id]);
       if (!row) throw new Error(`Thread trash transition requires a changed locked row: ${id}`);
+      const audience = { visibility: row.visibility, userId: row.createdByUserId };
       if (target === "deleted") {
         chatHints.publishChatListChanged(row.projectId as ProjectId, {
           removedChatIds: [row.id as ThreadId],
-          visibility: row.visibility,
-          userId: row.createdByUserId,
+          audience,
         });
       } else {
-        chatHints.publishChatListChanged(row.projectId as ProjectId, {
-          visibility: row.visibility,
-          userId: row.createdByUserId,
-        });
+        chatHints.publishChatListChanged(row.projectId as ProjectId, { audience });
       }
       const primary = await currentDrizzleDb(db)
         .select({ workId: schema.threadWorks.workId })
