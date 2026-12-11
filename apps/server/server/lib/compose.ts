@@ -1256,6 +1256,10 @@ export async function createProductionApp(input: {
     mediaResolver,
     promptHintsFor,
     compactionPolicyFor,
+    runnerSelection: {
+      defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
+      sandboxHostConfigured: false,
+    },
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1368,6 +1372,9 @@ export async function createProductionApp(input: {
           rateSource,
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
+          defaultRunnerForModel: (id) => registeredModels.get(id)?.defaultRunner,
+          sandboxHostConfigured: false,
+          isPaidUser: (userId) => billingUsage.isPaidUser(userId),
         },
         thread,
         candidate,

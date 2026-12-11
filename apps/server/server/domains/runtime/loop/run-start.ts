@@ -29,6 +29,7 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
+import { resolveTurnRunner } from "./runner-selection.js";
 import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
@@ -270,6 +271,22 @@ async function runDrainTurn(
         plan = makePlan([]);
       }
       const preparedUpdateTurn = preflight?.turns.at(-1);
+      const isCompactionTurn =
+        preflight?.compaction.kind === "compact" ||
+        (preparationError !== null && control?.body.kind === "compact");
+      const resolvedModelId = preflight?.assembled.resolvedModel?.id;
+      const turnRole = isCompactionTurn ? "compaction" : "assistant";
+      const resolveRunner = () =>
+        resolveTurnRunner({
+          threadKind: setupThread.kind,
+          turnRole,
+          modelId: resolvedModelId,
+          defaultRunnerForModel: deps.runnerSelection?.defaultRunnerForModel ?? (() => undefined),
+          sandboxHostConfigured: deps.runnerSelection?.sandboxHostConfigured ?? false,
+          isPaidUser: () => deps.billingUsage.isPaidUser(setupThread.userId),
+          devForceRunner: deps.runnerSelection?.devForceRunner,
+        });
+      const runnerKind = await resolveRunner();
       const reservedTurn = reservationTurn(
         {
           id:
@@ -281,6 +298,7 @@ async function runDrainTurn(
           position: nextTurnPosition(
             preparedUpdateTurn ?? plan.turns.at(-1) ?? skillBody?.turn ?? previousTurn,
           ),
+          runnerKind,
           writeMode: setupThread.aiWriteMode,
           identity: {
             executionId: input.lease.executionId,
@@ -361,12 +379,15 @@ async function runDrainTurn(
             deps.repos.threads.findById(input.threadId),
             deps.agentRevisions.readThreadBinding(input.threadId),
           ]);
-          return (
-            current?.overrides.model === setupThread.overrides.model &&
-            current?.overrides.effort === setupThread.overrides.effort &&
-            binding?.revision?.id === selectedBinding?.revision?.id &&
-            binding?.configuration.catalogSlug === selectedBinding?.configuration.catalogSlug
-          );
+          if (
+            current?.overrides.model !== setupThread.overrides.model ||
+            current?.overrides.effort !== setupThread.overrides.effort ||
+            binding?.revision?.id !== selectedBinding?.revision?.id ||
+            binding?.configuration.catalogSlug !== selectedBinding?.configuration.catalogSlug
+          ) {
+            return false;
+          }
+          return (await resolveRunner()) === runnerKind;
         },
         persistPromptBake: preflight
           ? async () => {

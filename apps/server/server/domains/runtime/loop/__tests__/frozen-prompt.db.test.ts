@@ -789,7 +789,12 @@ describe("in-place Agent swaps", () => {
         },
       ],
     });
-    async function preview(candidate: ThreadSwapPreviewRequest = {}, nowMs = now, id = thread.id) {
+    async function preview(
+      candidate: ThreadSwapPreviewRequest = {},
+      nowMs = now,
+      id = thread.id,
+      runnerPolicy?: { claude?: boolean },
+    ) {
       const current = await repos.threads.findById(id);
       if (!current) throw new Error("Missing preview thread");
       return previewThreadSwap(
@@ -800,6 +805,13 @@ describe("in-place Agent swaps", () => {
           resolveDispatchModel: () => model,
           offeredModel: () => model,
           margin: BILLING_MARGIN,
+          ...(runnerPolicy?.claude
+            ? {
+                defaultRunnerForModel: () => "claude" as const,
+                sandboxHostConfigured: true,
+                isPaidUser: async () => true,
+              }
+            : {}),
         },
         current,
         candidate,
@@ -833,7 +845,7 @@ describe("in-place Agent swaps", () => {
       originTurnId: first.executionTurnId,
     });
     expect((await preview({}, now, fork.id)).cacheState).toBe("warm");
-    expect(await preview({ runnerKind: "claude" })).toMatchObject({
+    expect(await preview({}, now, thread.id, { claude: true })).toMatchObject({
       cacheState: "cold",
       contextDegradation: "history_converted",
     });
@@ -847,11 +859,11 @@ describe("in-place Agent swaps", () => {
         })
         .where(eq(turns.id, first.executionTurnId));
     await ranOn("claude");
-    expect(await preview({ runnerKind: "claude" })).toMatchObject({
+    expect(await preview({}, now, thread.id, { claude: true })).toMatchObject({
       cacheState: "warm",
       contextDegradation: "none",
     });
-    expect(await preview({ runnerKind: "claude" }, now, fork.id)).toMatchObject({
+    expect(await preview({}, now, fork.id, { claude: true })).toMatchObject({
       contextDegradation: "none",
     });
     const advanced = crypto.randomUUID();
@@ -866,7 +878,7 @@ describe("in-place Agent swaps", () => {
       runnerKind: "claude",
       externalSessionRef: { harness: "claude", sessionId: "s1", throughTurnId: advanced },
     });
-    expect(await preview({ runnerKind: "claude" }, now, fork.id)).toMatchObject({
+    expect(await preview({}, now, fork.id, { claude: true })).toMatchObject({
       contextDegradation: "history_converted",
     });
     await db.delete(turns).where(eq(turns.id, advanced));
@@ -876,7 +888,7 @@ describe("in-place Agent swaps", () => {
       previousWarmSetup: { runnerKind: "claude" },
     });
     await ranOn("claude", crypto.randomUUID());
-    expect(await preview({ runnerKind: "claude" })).toMatchObject({
+    expect(await preview({}, now, thread.id, { claude: true })).toMatchObject({
       contextDegradation: "history_converted",
     });
     await ranOn("loop");

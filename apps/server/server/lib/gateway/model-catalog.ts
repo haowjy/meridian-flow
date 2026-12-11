@@ -37,6 +37,7 @@ const family = z.strictObject({
   match: z.array(z.string()).min(1),
   exclude: z.array(z.string()).optional(),
   tier: modelTierSchema,
+  defaultRunner: z.enum(["claude"]).optional(),
 });
 
 const catalogModel = z.strictObject({

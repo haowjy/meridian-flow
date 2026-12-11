@@ -7,7 +7,7 @@ import type {
   Turn,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
-import { resolveRunnerStart } from "@meridian-flow/runtime/loop";
+import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { exactCredits } from "../../../shared/credits.js";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
 import {
@@ -29,6 +29,7 @@ import {
   lastPrefixResponse,
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
+import { type ResolveClaudeModelEndpoint, resolveTurnRunner } from "./runner-selection.js";
 import {
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
@@ -53,6 +54,11 @@ export type ThreadSwapPreviewDeps = {
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
   coldCacheWarningMinInputTokens?: number;
+  defaultRunnerForModel?: (modelId: string) => RunnerKind | undefined;
+  sandboxHostConfigured?: boolean;
+  isPaidUser?: (userId: string) => Promise<boolean>;
+  devForceRunner?: RunnerKind;
+  resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
 };
 
 export async function previewThreadSwap(
@@ -78,7 +84,21 @@ export async function previewThreadSwap(
   const candidateAgent = setup.agent;
   const model = deps.resolveDispatchModel(setup.model);
   const effort = resolvedEffort(model, setup.effort);
-  const runner = candidate.runnerKind ?? LOOP_RUNNER;
+  const runner = await resolveTurnRunner({
+    threadKind: thread.kind,
+    turnRole: "assistant",
+    modelId: model?.id ?? setup.model,
+    defaultRunnerForModel: deps.defaultRunnerForModel ?? (() => undefined),
+    sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
+    isPaidUser: () => deps.isPaidUser?.(thread.userId) ?? Promise.resolve(false),
+    devForceRunner: deps.devForceRunner,
+  });
+  const effectiveEndpoint =
+    runner === "claude" && model
+      ? deps.resolveClaudeModelEndpoint?.({ modelId: model.id, userId: thread.userId })
+      : undefined;
+  const targetProvider = effectiveEndpoint?.canonicalProvider ?? model?.provider;
+  const targetModel = effectiveEndpoint?.canonicalModel ?? model?.id;
   const localLast = "state" in facts ? null : lastPrefixResponse(facts.history);
   const forkLast =
     "state" in facts || !facts.forkOwner ? null : lastPrefixResponse(facts.forkOwner);
@@ -118,7 +138,7 @@ export async function previewThreadSwap(
     }).state === "warm";
   const agentChanged = !!lastBake && !sameAgent(lastBake.agent, candidateAgent);
   const modelChanged =
-    !!response && (response.provider !== model?.provider || response.model !== model?.id);
+    !!response && (response.provider !== targetProvider || response.model !== targetModel);
   const effortChanged = !!lastSetup && effort !== lastSetup.resolvedEffort;
   const branch = sinceLastCompaction(activeTurns);
   const ref = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
