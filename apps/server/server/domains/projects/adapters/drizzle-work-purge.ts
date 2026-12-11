@@ -69,6 +69,7 @@ export function createDrizzleWorkPurger(deps: {
     };
   };
   now?: () => Date;
+  onPurged?: (input: { workId: WorkId; draftIds: readonly string[] }) => Promise<void> | void;
 }) {
   const now = deps.now ?? (() => new Date());
   const objects = createObjectRelease({
@@ -109,7 +110,12 @@ export function createDrizzleWorkPurger(deps: {
     workId: WorkId,
     cutoff: Date,
     writeKeys: WriteKeys,
-  ): Promise<{ purged: boolean; objectKeys: string[]; threadIds: readonly string[] }> {
+  ): Promise<{
+    purged: boolean;
+    objectKeys: string[];
+    threadIds: readonly string[];
+    draftIds: readonly string[];
+  }> {
     return deps.drafts.withDisposal(workId, (disposeDrafts) =>
       purgeLocked(workId, cutoff, writeKeys, disposeDrafts),
     );
@@ -122,7 +128,12 @@ export function createDrizzleWorkPurger(deps: {
     disposeDrafts: (
       lineageRootIds: readonly string[],
     ) => Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }>,
-  ): Promise<{ purged: boolean; objectKeys: string[]; threadIds: readonly string[] }> {
+  ): Promise<{
+    purged: boolean;
+    objectKeys: string[];
+    threadIds: readonly string[];
+    draftIds: readonly string[];
+  }> {
     const options = { label: "work.purge", writeKeys, retryMissingWriteKeys: true };
     return runInDrizzleTransaction(deps.db, options, async () => {
       const activeDb = currentDrizzleDb(deps.db);
@@ -136,7 +147,7 @@ export function createDrizzleWorkPurger(deps: {
         .from(works)
         .where(eq(works.id, workId));
       if (!work?.deletedAt || work.deletedAt.getTime() > cutoff.getTime()) {
-        return { purged: false, objectKeys: [], threadIds: [] };
+        return { purged: false, objectKeys: [], threadIds: [], draftIds: [] };
       }
 
       const lockedTree = await lockWorkChats(deps.db, [workId], { includeMarked: true });
@@ -174,7 +185,7 @@ export function createDrizzleWorkPurger(deps: {
             name: "purge.retained",
             payload: { workId, dependentThreadId: dependent.id },
           });
-          return { purged: false, objectKeys: [], threadIds: [] };
+          return { purged: false, objectKeys: [], threadIds: [], draftIds: [] };
         }
       }
 
@@ -294,7 +305,12 @@ export function createDrizzleWorkPurger(deps: {
       }
       if (disposed.draftIds.length > 0)
         await activeDb.delete(drafts).where(inArray(drafts.id, [...disposed.draftIds]));
-      return { purged: deleted.length > 0, objectKeys, threadIds: lockedTree.threadIds };
+      return {
+        purged: deleted.length > 0,
+        objectKeys,
+        threadIds: lockedTree.threadIds,
+        draftIds: disposed.draftIds,
+      };
     });
   }
 
@@ -346,6 +362,11 @@ export function createDrizzleWorkPurger(deps: {
           if (!result.purged) continue;
           count += 1;
           await objects.keys([...result.objectKeys, ...(await chatMediaKeys(result.threadIds))]);
+          try {
+            await deps.onPurged?.({ workId: candidate.id, draftIds: result.draftIds });
+          } catch {
+            // Best-effort post-purge cleanup (e.g. sandbox reclamation).
+          }
         }
       }
       return count;

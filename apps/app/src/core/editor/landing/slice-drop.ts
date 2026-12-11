@@ -11,10 +11,17 @@ import {
 import { canJoin, dropPoint } from "@tiptap/pm/transform";
 import type { EditorView } from "@tiptap/pm/view";
 
+import { endUndoStep } from "../editor-history";
 import { sliceForDestination } from "../extensions/meridian-extensions";
 import { landSlice } from "../extensions/nesting";
 import type { DropDoor, DropPlan } from "./drop-plan";
-import { inlineLanding } from "./inline-snap";
+import {
+  inlineLanding,
+  wordLanding,
+  wordNeedsSpaceAfter,
+  wordNeedsSpaceBefore,
+  wordUnit,
+} from "./inline-snap";
 import { isTable, isTableCell, type Landing } from "./point-landing";
 import { crossesTextblocks, removeRange } from "./range-removal";
 
@@ -84,7 +91,11 @@ function slicePlan(
 ): DropPlan {
   const { state } = view;
   if (!dropped) return { kind: "accept", pos: landing.pos };
-  const slice = sliceForDestination(dropped, state.doc.resolve(landing.pos));
+  const words = wordUnit(dropped, source.selection);
+  const slice = sliceForDestination(
+    words ? new Slice(words, 0, 0) : dropped,
+    state.doc.resolve(landing.pos),
+  );
   if (source.moved && landsInMovedRange(state, landing, source)) return { kind: "refuse" };
 
   if (landing.kind === "source") {
@@ -95,7 +106,7 @@ function slicePlan(
     const text = slice.content.textBetween(0, slice.content.size, "\n", "\n");
     if (!leaves || !text) return { kind: "refuse", hint: t`Can’t put that inside code` };
     const transaction = state.tr;
-    deleteSource(transaction, source);
+    removeSource(transaction, source, words !== null);
     const at = transaction.mapping.map(landing.pos);
     transaction.insertText(text, at);
     transaction.setSelection(TextSelection.create(transaction.doc, at, at + text.length));
@@ -112,11 +123,16 @@ function slicePlan(
     };
   }
 
-  const inline = landing.kind === "inline" ? inlineLanding(state.doc, landing.pos, slice) : null;
+  const inline =
+    landing.kind !== "inline"
+      ? null
+      : words
+        ? { pos: wordLanding(state.doc, landing.pos), slice }
+        : inlineLanding(state.doc, landing.pos, slice);
   const pos = inline
     ? (dropPoint(state.doc, inline.pos, inline.slice) ?? landing.pos)
     : landing.pos;
-  const built = sliceDropTransaction(state, pos, inline?.slice ?? slice, source);
+  const built = sliceDropTransaction(state, pos, inline?.slice ?? slice, source, words !== null);
   if (!built) return { kind: "refuse" };
   const broken = tableRefusal(state, pos, built);
   if (broken) return { kind: "refuse", hint: broken };
@@ -126,15 +142,20 @@ function slicePlan(
 function finish(view: EditorView, transaction: Transaction): void {
   view.focus();
   transaction.setMeta("uiEvent", "drop");
+  endUndoStep(view.state);
   view.dispatch(transaction);
+  endUndoStep(view.state);
 }
 
-function deleteSource(transaction: Transaction, source: SliceSource): void {
+function removeSource(transaction: Transaction, source: SliceSource, words: boolean): void {
   if (!source.moved) return;
   if (source.selection instanceof NodeSelection) source.selection.replace(transaction);
   else if (crossesTextblocks(transaction.selection)) {
     removeRange(transaction, transaction.selection.from, transaction.selection.to);
   } else transaction.deleteSelection();
+  if (words && source.selection) {
+    closeGap(transaction, transaction.mapping.map(source.selection.from, -1));
+  }
 }
 
 function landsInMovedRange(state: EditorState, landing: Landing, source: SliceSource): boolean {
@@ -150,15 +171,16 @@ function sliceDropTransaction(
   pos: number,
   slice: Slice,
   source: SliceSource,
+  words: boolean,
 ): BuiltDrop | null {
   if (invisibleBoundaryRange(source.selection)) return null;
   const transaction = state.tr;
-  deleteSource(transaction, source);
-  const mapped = transaction.mapping.map(pos);
   const single =
     slice.openStart === 0 && slice.openEnd === 0 && slice.content.childCount === 1
       ? slice.content.firstChild
       : null;
+  removeSource(transaction, source, words);
+  const mapped = transaction.mapping.map(pos);
   const beforeInsert = transaction.doc;
   const $mapped = transaction.doc.resolve(mapped);
   const blocks = single ? null : blocksAtLanding($mapped.parent, slice, source.selection);
@@ -192,6 +214,14 @@ function sliceDropTransaction(
   }
   from = transaction.mapping.slice(insertAt + 1).map(from, 1);
   end = transaction.mapping.slice(insertAt + 1).map(end, -1);
+  if (words) {
+    if (wantsSpace(transaction, end)) transaction.insert(end, state.schema.text(" "));
+    if (wantsSpace(transaction, from)) {
+      transaction.insert(from, state.schema.text(" "));
+      from++;
+      end++;
+    }
+  }
   const $landing = transaction.doc.resolve(from);
   if (single && NodeSelection.isSelectable(single) && $landing.nodeAfter?.sameMarkup(single)) {
     transaction.setSelection(new NodeSelection($landing));
@@ -199,6 +229,31 @@ function sliceDropTransaction(
     transaction.setSelection(TextSelection.between($landing, transaction.doc.resolve(end)));
   }
   return { transaction, from, to: end };
+}
+
+// A space goes where moved words meet the text around them only inside a
+// paragraph and only when both sides call for one: dragged punctuation or
+// Chinese brings its own spacing, and a seam between blocks takes none.
+function wantsSpace(transaction: Transaction, at: number): boolean {
+  const $at = transaction.doc.resolve(at);
+  return $at.parent.isTextblock && wordNeedsSpaceBefore($at) && wordNeedsSpaceAfter($at);
+}
+
+// Where moved words or a pill left, the two sides meet with the spacing they
+// would get if dropped together: one space between words, none doubled, none
+// at a block's ends, before punctuation or inside brackets.
+function closeGap(transaction: Transaction, gap: number): void {
+  const $gap = transaction.doc.resolve(gap);
+  if (!$gap.parent.isTextblock || $gap.parent.type.spec.code) return;
+  const before = $gap.nodeBefore?.isText ? ($gap.nodeBefore.text ?? "").slice(-1) : "";
+  const after = $gap.nodeAfter?.isText ? ($gap.nodeAfter.text ?? "").slice(0, 1) : "";
+  if (before === " " && (after === " " || !wordNeedsSpaceAfter($gap))) {
+    transaction.delete(gap - 1, gap);
+  } else if (after === " " && !wordNeedsSpaceBefore($gap)) {
+    transaction.delete(gap, gap + 1);
+  } else if (before !== " " && after !== " " && wantsSpace(transaction, gap)) {
+    transaction.insert(gap, transaction.doc.type.schema.text(" "));
+  }
 }
 
 function invisibleBoundaryRange(selection: Selection | null): boolean {

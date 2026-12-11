@@ -66,6 +66,7 @@ export function createDrizzleWorkDrafts(
     treeLists: Pick<TreeListStore, "read" | "submit">;
     threadChanged(threadId: ThreadId): Promise<void>;
     endRooms(rooms: readonly DocumentRoom[]): Promise<void>;
+    onDraftRemoved?(draftId: DraftId): void;
   },
 ): WorkDrafts {
   const tx = () => currentDrizzleDb(db);
@@ -208,6 +209,7 @@ export function createDrizzleWorkDrafts(
             });
           },
         );
+        deps.onDraftRemoved?.(draftId);
       }),
 
     restore: ({ projectId, workId, draftId }) =>

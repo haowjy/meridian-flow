@@ -24,6 +24,7 @@ import { CommandTitle } from "./CommandTitle";
 import {
   type CommandExpand,
   descriptorFor,
+  endedToolActivityLabel,
   failureOrReturnedVerb,
   humanizeToolName,
   isWholeDocumentCopy,
@@ -314,8 +315,7 @@ function documentFailureWhy(tool: ToolView): string | null {
 
 export function EndedCallTitle({ tool }: { tool: ToolView }) {
   const names = useOwnerNames();
-  const { verb, parameter } = descriptorFor(tool).phrases(tool, names).active;
-  const label = [verb, parameter].filter(Boolean).join(" ").replace(/…$/, "");
+  const label = endedToolActivityLabel(tool, names);
   return isToolNotRunResult(tool.result) ? t`Didn't run: ${label}` : t`Stopped: ${label}`;
 }
 

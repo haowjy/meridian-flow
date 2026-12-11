@@ -169,6 +169,7 @@
     {
       "includes": [
         "apps/server/server/domains/runtime/loop/**",
+        "apps/server/server/domains/runtime/sandbox/**",
         "!**/*.test.ts",
         "!**/__tests__/**"
       ],

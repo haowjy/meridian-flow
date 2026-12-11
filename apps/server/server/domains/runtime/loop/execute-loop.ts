@@ -55,6 +55,7 @@ import { recordReferenceEvidence } from "./reference-context.js";
 import {
   persistModelResponse,
   persistToolOutcome,
+  publishLeasePhase,
   settleCancelledResponse,
 } from "./request-settlement.js";
 import { errorTerminal, RequestPreparationError } from "./run-failure.js";
@@ -101,6 +102,18 @@ function buildGenerateRequestFromAssembled(input: {
   };
 }
 
+export type ExecuteLoopResult =
+  | { kind: "completed"; turn: Turn }
+  | {
+      kind: "handoff";
+      turn: Turn;
+      thread: Thread;
+      context: AssembledNextTurnContext;
+      turns: Turn[];
+      blocks: Block[];
+      inboxAckIds: string[];
+    };
+
 export async function executeLoop({
   deps,
   input,
@@ -123,25 +136,12 @@ export async function executeLoop({
   initialCompaction: CompactionDecision;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
-}): Promise<Turn> {
+}): Promise<ExecuteLoopResult> {
   const { repos, eventWriter } = deps;
   const eventSink = deps.eventSink;
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos });
 
-  async function publishPhase(phase: ThreadPhase): Promise<void> {
-    const lease = input.lease;
-    try {
-      await deps.runClaim.publish(lease, phase);
-    } catch (error) {
-      emitEvent(eventSink, {
-        level: "warn",
-        source: "runtime.run-lease",
-        name: "lease.publish_failed",
-        correlation: { threadId: input.threadId, runId: lease.executionId },
-        payload: unknownToEventPayload(error),
-      });
-    }
-  }
+  const publishPhase = (phase: ThreadPhase) => publishLeasePhase(deps, input.lease, phase);
 
   // Flow records what the run did through its own settlement; the lease phase is the only event
   // the loop's host acts on until a harness runner reports through the same sink.
@@ -194,6 +194,7 @@ export async function executeLoop({
   };
   let executionSelector: TurnId | null = initialExecutionAdmitted ? reservedTurn.id : null;
   let terminalControl = false;
+  let runnerHandoff: Extract<ExecuteLoopResult, { kind: "handoff" }> | undefined;
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
@@ -257,7 +258,13 @@ export async function executeLoop({
         }),
       prepareNextContext: async (drain, _current, selection) => {
         if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
-          return { events: [], turns: [], blocks: [], requiresSplit: false };
+          return {
+            events: [],
+            turns: [],
+            blocks: [],
+            requiresSplit: false,
+            context: preparedContext,
+          };
         }
         const latestUserTurn =
           [...drain.turns].reverse().find((turn) => turn.role === "user") ??
@@ -360,6 +367,23 @@ export async function executeLoop({
     if (result.context) {
       preparedContext = result.context;
       thread = preparedContext.thread;
+    }
+    if (
+      !result.compaction &&
+      currentTurn.role === "assistant" &&
+      (currentTurn.runnerKind ?? LOOP_RUNNER) !== LOOP_RUNNER &&
+      preparedContext
+    ) {
+      runnerHandoff = {
+        kind: "handoff",
+        turn: currentTurn,
+        thread,
+        context: preparedContext,
+        turns: allTurns,
+        blocks: allBlocks,
+        inboxAckIds: result.drain.ackIds,
+      };
+      return result.drain;
     }
     if (result.compaction) return compact(result.compaction);
     return result.drain;
@@ -521,7 +545,7 @@ export async function executeLoop({
       }
 
       queuedDrain = undefined;
-      if (terminalControl) return stop;
+      if (terminalControl || runnerHandoff) return stop;
       if (yieldRequested) {
         await yieldExit();
         return stop;
@@ -975,7 +999,7 @@ export async function executeLoop({
   async function drive(): Promise<Turn> {
     for (;;) {
       try {
-        if (terminalControl) return currentTurn;
+        if (terminalControl || runnerHandoff) return currentTurn;
         await runAgentLoop(loop);
       } catch (err) {
         if (err instanceof LostRunError) {
@@ -1045,9 +1069,10 @@ export async function executeLoop({
   }
 
   const finished = await drive();
+  if (runnerHandoff) return runnerHandoff;
   const ended = runEnded(finished, yielded);
   if (ended) await events.emit(ended);
-  return finished;
+  return { kind: "completed", turn: finished };
 }
 
 function runEnded(turn: Turn, yielded: boolean): RuntimeEvent | null {

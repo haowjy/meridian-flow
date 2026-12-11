@@ -11,13 +11,13 @@ export function isSwapBannerVisible(preview: ThreadSwapPreview | null): boolean 
   return preview.cacheState === "cold" && preview.estimatedExtraInputCredits !== null;
 }
 
-function bannerMessage(preview: ThreadSwapPreview, harnessName: string): string | null {
+function bannerMessage(preview: ThreadSwapPreview): string | null {
   if (!isSwapBannerVisible(preview)) return null;
   const credits = preview.estimatedExtraInputCredits;
   if (preview.contextDegradation === "history_converted") {
     return credits !== null
-      ? t`About ${credits} extra credits: ${harnessName} reads a shortened copy.`
-      : t`Switching here: ${harnessName} reads a shortened copy.`;
+      ? t`About ${credits} extra credits: AI rereads a shortened copy.`
+      : t`Switching here: AI rereads a shortened copy.`;
   }
   if (preview.contextDegradation === "reasoning_dropped") {
     return credits !== null
@@ -45,19 +45,17 @@ export function AdaptiveSwapBanner({
   preview,
   currentAgentSlug,
   currentModelId,
-  harnessName = "Claude Code",
   onRevert,
   onStartNewChat,
 }: {
   preview: ThreadSwapPreview | null;
   currentAgentSlug: string | null;
   currentModelId: string | null;
-  harnessName?: string;
   onRevert?: (setup: WarmSetup) => void;
   onStartNewChat?: () => void;
 }) {
   if (!preview) return null;
-  const message = bannerMessage(preview, harnessName);
+  const message = bannerMessage(preview);
   if (!message) return null;
 
   const prev = preview.previousWarmSetup;

@@ -61,9 +61,26 @@ process that cannot drain.
 Loop step transitions and runner-session rules live in
 [runtime state machines](state-machines.md#agent-loop-step). The run's
 `RuntimeEventSink` publishes only the lease phase, because Flow settles turns
-through delivery. Every turn's `runner_kind` is `'loop'` for now, and the app
-never sends a candidate runner to swap preview, so preview never reports a
-runner change until a second runner exists.
+through delivery.
+
+Runner choice (`'loop'` or `'claude'`) is decided once at turn reservation in
+`delivery-service.ts` via `resolveTurnRunner`. Every turn runs on `'loop'` except
+non-subagent assistant turns when a `SandboxHost` is configured and non-production
+`FLOW_CLAUDE_HARNESS_FORCE=1` is set. Anthropic's hosting conditions forbid paying
+for or intermediating Claude Code usage on end users' behalf, so there is no
+production runner rule until writers can authenticate with their own credentials.
+Compaction always runs on `'loop'` and hands off its `'claude'` successor through
+the single dispatch loop in `run-start.ts`. Swap preview calls `resolveTurnRunner`
+and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so a runner switch
+reports `history_converted`.
+
+Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
+writing `turn_blocks`; the Claude sink owns all blocks and events, buffers
+`tool.end` until `response.completed` persists `tool_use`, and reconciles errored
+`documentCommand` ends without `_meta` against `commands.resolveCommand`. A
+harness turn resumes via `--resume --fork-session` so cancellation leaves prior
+sessions immutable, and the finalizer records `external_session_ref` only when
+the turn ends `complete` or `awaiting_answer`.
 
 `loop/` stays free of Node APIs and `Buffer` (Biome enforces it) for a future
 Durable Object move. Two operations still cross actors and need a design before

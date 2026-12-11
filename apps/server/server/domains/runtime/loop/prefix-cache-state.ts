@@ -53,7 +53,7 @@ export function linkWindowSeconds(
 }
 
 export function cacheColdAt(
-  model: Pick<ModelInfo, "promptCache"> | null,
+  model: { promptCache?: PromptCacheDescriptor } | null,
   threadKind: Thread["kind"],
   requestStartMs: number,
 ): number | null {
@@ -87,7 +87,7 @@ export interface PrefixCacheState {
 export interface DerivePrefixCacheStateInput {
   model: string;
   provider: string;
-  promptCache: PromptCacheDescriptor;
+  promptCache?: PromptCacheDescriptor;
   nowMs: number;
   history: PrefixCacheHistory;
   mediaLinkWindowSeconds?: number;
@@ -259,7 +259,7 @@ export interface PrefixCacheStateServiceDeps {
 export interface PrefixCacheStateRequest {
   threadId: ThreadId;
   throughTurnId?: TurnId;
-  model: ModelInfo | null;
+  model: (Pick<ModelInfo, "id" | "provider"> & { promptCache?: PromptCacheDescriptor }) | null;
   now?: Date | number;
   knownLocalTurns?: readonly Turn[];
   mediaLinkWindowSeconds?: number;

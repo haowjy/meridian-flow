@@ -10,6 +10,7 @@ flowchart LR
   packages["packages<br/><small>which Agent and skills a chat uses</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   web["Web and search services<br/><small>public pages and search results</small>"]:::external
+  agents["outside agents<br/><small>claude or codex, hosted or local</small>"]:::external
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   documents["documents<br/><small>the writer's documents</small>"]:::context
@@ -32,6 +33,7 @@ flowchart LR
   runtime -->|"stores addresses by chat root"| postgres
   runtime -->|"reads uploads and signs links"| files
   browser -->|"inspects and imports"| packages
+  agents -->|"call Flow's tools over MCP, one turn per token"| runtime
   packages -.->|"AgentLevelFiles port"| documents
   packages -->|"stores baselines and revisions"| postgres
   %% at browser 0 180
@@ -43,6 +45,7 @@ flowchart LR
   %% at documents 660 410
   %% at notices 665 0
   %% at web 0 0
+  %% at agents -300 180
   %% at files 0 410
   %% at workspace 1000 410
   %% at account 1000 0
@@ -111,6 +114,15 @@ The web tools call fetch and search through the shared runtime package.
 
 - Kind: external
 - Docs: [web wiring](../../apps/server/server/lib/web/.context/CONTEXT.md)
+
+## agents
+
+Agents Flow doesn't run itself, calling Flow's tools through the project's MCP endpoint
+with a bearer token for one chat turn.
+
+- Kind: external
+- Paths: `apps/server/server/lib/mcp-server`
+- Docs: [Flow MCP server](../../apps/server/server/lib/mcp-server/.context/CONTEXT.md)
 
 ## postgres
 
