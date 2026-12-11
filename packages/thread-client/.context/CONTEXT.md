@@ -47,8 +47,11 @@ Return a link instead of guessing a document chip's owner or authority.
   holds loaded history in memory (`runState.history !== null`) alongside a
   non-invalidated cached read, resume the subscription directly from
   `max(deliveryCursor, resumeAfterSeq)` without re-downloading a snapshot.
-  Subsequent reads must not move the handler. Flush buffered text before merging
-  the read with its record.
+  A replay gap ends that join: keep the gap's bound with the transcript until
+  a read covers it, even if the chat closes before the repair. Use the covering
+  read's resume position to join again, not the skipped transport position.
+  Other subsequent reads must not move the handler. Flush buffered text before
+  merging the read with its record.
 - A turn's end-of-stream check compares status and own text with the first
   covering read. A turn seeded or rewritten by a read cannot later pass as
   independent stream evidence, even if replay opens and ends it again.

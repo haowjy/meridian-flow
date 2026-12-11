@@ -74,6 +74,7 @@ export type SyncedThread = {
   floor: string | null;
   durableCursor: string | null;
   deliveryCursor: string | null;
+  replayGapThrough: string | null;
   eventsApplied: number;
   runState: RunStateSlice;
   asks: ChatAsks;
@@ -99,6 +100,7 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   floor: null,
   durableCursor: null,
   deliveryCursor: null,
+  replayGapThrough: null,
   eventsApplied: 0,
   runState: INITIAL_RUN_STATE_SLICE,
   asks: EMPTY_CHAT_ASKS,
@@ -130,7 +132,10 @@ export type ReadFacts = {
 
 export function acceptsSnapshot(synced: SyncedThread, nextSeq: string): boolean {
   if (parseSeq(nextSeq) === null) return false;
-  return synced.floor === null || compareSeq(nextSeq, synced.floor) >= 0;
+  return (
+    (synced.floor === null || compareSeq(nextSeq, synced.floor) >= 0) &&
+    (synced.replayGapThrough === null || compareSeq(nextSeq, synced.replayGapThrough) > 0)
+  );
 }
 
 export function raiseDeliveryCursor(synced: SyncedThread, seq: string): SyncedThread {
@@ -196,6 +201,7 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     tombstones: awaitingAdmission ? synced.tombstones : applied.tombstones,
     dividers: applied.dividers,
     floor: nextSeq,
+    replayGapThrough: null,
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
     asks: receiveAsks(synced.asks, read.asks),

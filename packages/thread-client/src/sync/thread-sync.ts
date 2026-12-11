@@ -322,12 +322,27 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected)) return;
           flush();
           observe({ kind: "gap", gap });
-          delivered(gap.toSeq);
+          const synced = state.get();
+          state.set({
+            ...synced,
+            replayGapThrough: gap.toSeq ?? synced.deliveryCursor ?? "0",
+          });
+          unsubscribe?.();
+          unsubscribe = null;
           schedule(expected);
         },
       },
       { after },
     );
+
+  const join = (resume: string) => {
+    const held = state.get().deliveryCursor;
+    const expected = generation;
+    const after = held !== null && compareSeq(held, resume) > 0 ? held : resume;
+    const acquired = subscribe(expected, after);
+    if (current(expected)) unsubscribe = acquired;
+    else acquired();
+  };
 
   const markHeldTurnsRewritten = () => {
     for (const turn of state.get().turns) {
@@ -404,14 +419,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     seenUnheldWriterIds.clear();
     for (const check of checks) observe(check);
     observe({ kind: "read", read, applied: true, cached });
-    if (joining) {
-      const resume = read.liveState.resumeAfterSeq;
-      const expected = generation;
-      const after = held !== null && compareSeq(held, resume) > 0 ? held : resume;
-      const acquired = subscribe(expected, after);
-      if (current(expected)) unsubscribe = acquired;
-      else acquired();
-    }
+    if (joining) join(read.liveState.resumeAfterSeq);
     return "applied";
   };
 
@@ -421,15 +429,9 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       started = true;
       markHeldTurnsRewritten();
       if (held && accept(held, true) === "applied") return true;
-      if (held && state.get().runState.history !== null) {
-        const heldCursor = state.get().deliveryCursor;
-        const resume = held.liveState.resumeAfterSeq;
-        const expected = generation;
-        const after =
-          heldCursor !== null && compareSeq(heldCursor, resume) > 0 ? heldCursor : resume;
-        const acquired = subscribe(expected, after);
-        if (current(expected)) unsubscribe = acquired;
-        else acquired();
+      const synced = state.get();
+      if (held && synced.replayGapThrough === null && synced.runState.history !== null) {
+        join(held.liveState.resumeAfterSeq);
         return true;
       }
       requestSnapshot("any");
