@@ -455,6 +455,9 @@ export function createRunSessions(deps: {
     },
     getRunningTurnId: (threadId: ThreadId) => running.get(threadId)?.currentTurn?.id ?? null,
     isThreadRunning: (threadId: ThreadId) => running.has(threadId),
+    abortExecution(threadId: ThreadId, executionId: string | null) {
+      confirmedSession(threadId, executionId)?.controller.abort();
+    },
     beginShutdown() {
       shutdown.started = true;
       for (const session of running.values()) session.controller.abort("shutdown");

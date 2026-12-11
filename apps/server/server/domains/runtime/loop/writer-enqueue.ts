@@ -17,12 +17,16 @@ export async function persistWriterTurn(input: {
   origin: "system" | "writer";
   producer: DeliveryTransaction;
   draft: MessageDraft;
+  editBranch?: { parentTurnId: TurnId | null };
   afterTurnCreated?: (userTurnId: TurnId) => void;
 }): Promise<ReturnType<typeof createLocalTurn>> {
-  await input.producer.materializePrefix();
+  if (!input.editBranch) {
+    await input.producer.materializePrefix();
+  }
   const current = await input.persistence.repos.threads.findById(input.threadId);
   if (!current) throw new Error(`Thread not found: ${input.threadId}`);
 
+  const prevTurnId = input.editBranch ? input.editBranch.parentTurnId : current.activeLeafTurnId;
   const persisted = await persistAndAppendTurnStartEvents(
     input.persistence,
     input.threadId,
@@ -32,7 +36,7 @@ export async function persistWriterTurn(input: {
         id: input.userTurnId,
         threadId: input.threadId,
         position: 1,
-        prevTurnId: current.activeLeafTurnId,
+        prevTurnId,
         role: "user",
         origin: input.origin,
         status: "complete",
@@ -51,12 +55,22 @@ export async function persistWriterTurn(input: {
       return {
         result: { userTurn },
         events: [
+          ...(input.editBranch
+            ? [
+                {
+                  type: "thread.branched" as const,
+                  activeLeafTurnId: userTurn.id,
+                  branchParentTurnId: input.editBranch.parentTurnId,
+                },
+              ]
+            : []),
           { type: "turn.created" as const, turn: userTurn },
           ...blocks.map((block) => ({ type: "block.upserted" as const, block })),
         ],
       };
     },
     {
+      ...(input.editBranch ? { forgettingLeafTurnId: input.editBranch.parentTurnId } : {}),
       afterEvents: async () => {
         await input.producer.enqueue(input.draft);
       },

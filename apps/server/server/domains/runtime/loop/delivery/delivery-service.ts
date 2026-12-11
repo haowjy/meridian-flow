@@ -12,12 +12,13 @@ import {
   hasCompletedReplyInLineage,
   nextTurnPosition,
   SystemUpdateMetadataCodec,
+  toIsoString,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { finalizeExecution } from "../execution-finalizer.js";
 import { drainInbox, planMessageTurns } from "../inbox-context.js";
 import { latestRowAt } from "../latest-row.js";
-import { currentTurnKind, reservationTurn } from "../local-turn.js";
+import { createLocalTurn, currentTurnKind, reservationTurn } from "../local-turn.js";
 import {
   type InboxWorkSelection,
   isAskResolved,
@@ -68,6 +69,7 @@ export function createRuntimeDelivery(
     notices: NoticePort;
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
+    onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
     writeModeSwitch: WriteModeSwitchPort;
     resolveTurnRunner: (input: {
       thread: Pick<Thread, "kind">;
@@ -495,6 +497,7 @@ export function createRuntimeDelivery(
             kind: "start";
             expectedForgetting?: import("../forget-failed-attempt.js").ForgettingDecision;
             persistPromptBake?: () => Promise<void>;
+            claimExistingTurn?: () => Promise<void>;
             admit?: () => Promise<void>;
             workIds: string[];
             controlIds: string[];
@@ -514,7 +517,10 @@ export function createRuntimeDelivery(
       lease.threadId,
       expectedLeaf,
       async () => {
-        if (reservation.kind === "start") await reservation.persistPromptBake?.();
+        if (reservation.kind === "start") {
+          await reservation.persistPromptBake?.();
+          await reservation.claimExistingTurn?.();
+        }
         return { result: undefined, events: reservation.events };
       },
       reservation.kind === "start"
@@ -820,13 +826,24 @@ export function createRuntimeDelivery(
     return input.currentTurn === null ? startBoundary(input) : continueBoundary(input);
   }
 
-  const commands = createThreadCommands({
+  const {
+    departActiveBranch: _departActiveBranch,
+    departActiveBranchWithContent,
+    ...publicCommands
+  } = createThreadCommands({
     threadLock,
     handBacks: deps.handBacks,
     inbox,
     ack,
     leaseStore,
-    appendEvent: (threadId, event) => deps.eventWriter.appendEvent(threadId, event),
+    repos: deps.repos,
+    appendEvents: (threadId, events) => deps.eventWriter.appendEvents(threadId, events),
+    onExecutionCancelled: deps.onExecutionCancelled
+      ? (threadId, executionId) =>
+          schedulePostCommit(async () => {
+            deps.onExecutionCancelled?.(threadId, executionId);
+          })
+      : undefined,
   });
 
   return {
@@ -855,6 +872,56 @@ export function createRuntimeDelivery(
           );
       },
       findControlTurn: (id, controlId) => deps.repos.turns.findByControlId(id, controlId),
+      findTurn: (turnId) => deps.repos.turns.findById(turnId),
+      async createAnchoredCompaction({ threadId, controlId, targetTurn, instructions }) {
+        const { handedBack } = await departActiveBranchWithContent(threadId, {
+          requestId: controlId,
+          targetTurnId: targetTurn.id,
+        });
+        const parentTurnId = (targetTurn.prevTurnId ?? null) as TurnId | null;
+        const newTurn = createLocalTurn({
+          threadId,
+          position: 1,
+          prevTurnId: parentTurnId,
+          role: "compaction",
+          origin: "system",
+          status: "pending",
+          executionId: null,
+          metadata: {
+            trigger: "manual",
+            controlMessageId: controlId,
+            ...(instructions ? { instructions } : {}),
+          },
+        });
+        await persistAndAppendEvents(deps, threadId, async () => ({
+          result: undefined,
+          events: [
+            {
+              type: "thread.branched" as const,
+              activeLeafTurnId: newTurn.id,
+              branchParentTurnId: parentTurnId,
+            },
+            { type: "turn.created" as const, turn: newTurn },
+          ],
+        }));
+        inbox.markRunStateChanged(threadId);
+        return { turn: newTurn, handedBack };
+      },
+      async cancelQueuedCompaction(threadId, turn) {
+        const cancelled = await deps.repos.turns.updateStatus(turn.id, {
+          status: "cancelled",
+          completedAt: toIsoString(new Date()),
+        });
+        await deps.eventWriter.appendEvents(threadId, [
+          { type: "turn.cancelled", turn: cancelled },
+        ]);
+        inbox.markRunStateChanged(threadId);
+      },
+      async handedBackForRequest(threadId, requestId) {
+        if (!deps.handBacks) return [];
+        const stored = await deps.handBacks.find(threadId, requestId);
+        return stored ? deps.handBacks.contentOf(stored.handedBack) : [];
+      },
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
@@ -886,18 +953,20 @@ export function createRuntimeDelivery(
     releaseExecution: settlement.releaseExecution,
     blockForUsage: settlement.blockForUsage,
     selectPending: inbox.selectPending,
+    findMessage: inbox.findMessage,
     readPendingProjection: inbox.readPendingProjection,
     pendingMessageThreads: inbox.pendingMessageThreads,
     enqueue: (draft: MessageDraft) =>
       threadLock.withThreadLock(draft.threadId, () => enqueue(draft)),
     answerRunState: (threadId: ThreadId) =>
       threadLock.withThreadLock(threadId, () => inbox.answerRunState(threadId)),
-    ...commands,
+    ...publicCommands,
     withThreadLock: <T>(threadId: ThreadId, operation: (tx: DeliveryTransaction) => Promise<T>) =>
       threadLock.withThreadLock(threadId, () =>
         operation({
           materializePrefix: () => materializePrefix(threadId),
           publishRunState: () => inbox.publishRunState(threadId),
+          departActiveBranch: (input) => departActiveBranchWithContent(threadId, input),
           async acknowledge(ids) {
             await ack(threadId, ids);
           },

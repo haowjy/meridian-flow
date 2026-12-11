@@ -376,7 +376,7 @@ export type AppServices = {
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   runStarter: RunStarter;
-  delivery: ThreadControls;
+  delivery: ThreadControls & Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch">;
   asks: AskService;
   handoffBriefs: HandoffBriefs;
   shutdown(): Promise<void>;
@@ -1043,6 +1043,9 @@ export async function createProductionApp(input: {
     runClaim,
     notices,
     runStarter,
+    onExecutionCancelled(threadId, executionId) {
+      runner.abortExecution(threadId, executionId);
+    },
     workContext,
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({

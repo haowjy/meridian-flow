@@ -62,7 +62,10 @@ export {
   planCompaction,
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";
-export { HandBackConflictError } from "./loop/delivery/runtime-delivery.js";
+export {
+  HandBackConflictError,
+  InvalidBranchTargetError,
+} from "./loop/delivery/runtime-delivery.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
