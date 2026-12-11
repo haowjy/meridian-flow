@@ -36,11 +36,7 @@ import type { UnifiedContextPortFactory } from "../../domains/context/unified-co
 import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { BoundAgentCatalog } from "../../domains/packages/index.js";
-import type {
-  ProjectWorkAuthorityResolver,
-  WorkContextNotices,
-  WorkRepository,
-} from "../../domains/projects/index.js";
+import type { ProjectWorkAuthorityResolver, WorkRepository } from "../../domains/projects/index.js";
 import {
   type ConnectionsPort,
   SKILLS_URI_ROOT,
@@ -69,13 +65,6 @@ export interface ToolWiringDeps {
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: WorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
-  workContext: WorkContextReader;
-  listSpaceMounts: (scope: {
-    spaceId: string;
-    userId: string;
-  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
-  connections?: ConnectionsPort;
-  workContextNotices: Pick<WorkContextNotices, "workChanged" | "threadChanged">;
   controls: Pick<ThreadControls, "enqueueControl">;
   transaction: ThreadRepositories["transaction"];
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation

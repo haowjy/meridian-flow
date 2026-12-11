@@ -132,8 +132,6 @@ export type RebindThreadWorkError =
   | { code: "target_work_unavailable"; workId: WorkId }
   | { code: "project_mismatch"; workId: WorkId };
 
-export type WorkContextUpdateStatus = "delivered" | "pending" | "not_required";
-
 export type WorkBindingState = WorkReceiptState & {
   workId: WorkId;
   handle: WorkHandle | null;
@@ -146,17 +144,7 @@ export interface RebindThreadWorkResult {
   changed: boolean;
 }
 
-export interface RebindThreadWorkResponse extends RebindThreadWorkResult {
-  contextUpdate: WorkContextUpdateStatus;
-}
-
-export const WORK_CONTEXT_PROJECTION_EVENT = "meridian.work_context.changed" as const;
-
-export interface WorkContextProjectionSignal {
-  threadId: import("../ids.js").ThreadId;
-  projectId: ProjectId;
-  scope: ThreadWorkScope;
-}
+export type RebindThreadWorkResponse = RebindThreadWorkResult;
 
 export { decodeWorkHandle, formatWorkHandle, type WorkHandle } from "../handles.js";
 export * from "./metadata.js";

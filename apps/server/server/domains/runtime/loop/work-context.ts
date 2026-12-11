@@ -1,6 +1,5 @@
 import { formatAddress } from "@meridian/contracts/address";
-import type { AgentPermission } from "@meridian/contracts/agents";
-import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 import {
   type AiWriteMode,
@@ -11,35 +10,53 @@ import {
 } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import {
+  hashWorkspaceState,
   type ThreadRepository,
   type TopPrimaryChatResolver,
   threadExecutionContext,
 } from "../../threads/index.js";
-import { mayChangeWorks } from "./permissions/action-policy.js";
 import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
-
-export const WORKSPACE_CHANGED_NOTICE = "Your workspace changed: run standing for current details.";
 
 export interface CurrentWorkBinding {
   projectId: ProjectId;
   execution: ThreadExecutionContext;
+  workspaceFingerprint?: string;
 }
 
-export interface RenderedWorkContext {
-  text: string;
-  current: CurrentWorkBinding;
-}
-
-export interface RenderStandingInput {
+export interface RenderWorkspaceInput {
   threadId: ThreadId;
   workBinding?: ThreadWorkBinding;
-  attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
-  connectionsCatalogue?: string | null;
+  connections?: readonly string[];
 }
 
 export interface WorkContextReader {
   readBinding(threadId: ThreadId): Promise<CurrentWorkBinding>;
-  renderStanding(input: RenderStandingInput): Promise<RenderedWorkContext>;
+  renderWorkspace(input: RenderWorkspaceInput): Promise<string>;
+}
+
+export function workspaceFingerprintFor(input: {
+  workId: string;
+  draftId: string;
+  work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">;
+  aiWriteMode: AiWriteMode;
+  attachedSpaces: readonly { alias: string; mode: "read" | "edit" }[];
+}): string {
+  const payload = {
+    workId: input.workId,
+    draftId: input.draftId,
+    work: {
+      handle: input.work.handle,
+      name: input.work.name,
+      goal: normalizedGoal(input.work.goal),
+      status: input.work.status,
+      archived: isWorkArchived(input.work),
+    },
+    aiWriteMode: input.aiWriteMode,
+    attachedSpaces: [...input.attachedSpaces]
+      .map(({ alias, mode }) => ({ alias, mode }))
+      .sort((a, b) => a.alias.localeCompare(b.alias)),
+  };
+  return hashWorkspaceState(payload);
 }
 
 function normalizedGoal(value: string | null): string | null {
@@ -51,137 +68,85 @@ function workIdentity(work: Pick<Work, "handle" | "name">): string {
   return `${work.handle ?? "none"} ${JSON.stringify(work.name)}`;
 }
 
-function currentWorkLines(
-  work: Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt">,
-): string[] {
-  const identity = workIdentity(work);
-  const status = work.status;
+type ContextWork = Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt" | "isNoWork">;
+
+function currentWorkLines(work: ContextWork): string[] {
+  if (work.isNoWork) return ["Current Work: none"];
+  const lines = [`Current Work: ${workIdentity(work)}`];
   const goal = normalizedGoal(work.goal);
-  if (status === null && goal === null && !isWorkArchived(work))
-    return [`${identity} (goal: none)`];
-  const lines = [identity];
-  if (status !== null) lines.push(`  status: ${status}`);
-  if (goal === null) lines.push("  goal: none");
-  else lines.push("  goal: |", ...goal.split("\n").map((line) => `    ${line}`));
+  if (goal === null) lines.push("Goal: none");
+  else if (!goal.includes("\n")) lines.push(`Goal: ${goal}`);
+  else lines.push("Goal:", ...goal.split("\n").map((line) => `  ${line}`));
+  const archived = isWorkArchived(work);
+  if (archived) {
+    lines.push(work.status ? `Status: ${work.status} (archived)` : "Status: archived");
+  } else if (work.status !== null) {
+    lines.push(`Status: ${work.status}`);
+  }
   return lines;
 }
 
-export function describeWriteMode(input: {
-  mode: AiWriteMode;
-  archived: boolean;
-  mayUnarchive: boolean;
-  noWork: boolean;
-}): { label: string; instructions: string[] } {
-  if (input.archived) {
-    if (!input.mayUnarchive) {
-      return {
-        label: "archived",
-        instructions: [
-          "This Work's .meridian/scratch/ is frozen and your permission is read, so you can't change any file here.",
-        ],
-      };
-    }
-    if (input.mode === "direct") {
-      return {
-        label: "archived in auto-apply",
-        instructions: [
-          "Changes outside .meridian/scratch/ are written straight into the writer's documents, but this Work's .meridian/scratch/ and any drafts it kept are frozen. To change those, unarchive it with work unarchive.",
-        ],
-      };
-    }
-    return {
-      label: "archived in draft mode",
-      instructions: [
-        "This Work's drafts and .meridian/scratch/ are frozen. Changes to account files under ~/.mars/ and ~/.meridian/ still land live. Use `work unarchive` to edit this Work's drafts or notes. In auto-apply, changes outside .meridian/scratch/ land live, and this Work's drafts stay frozen.",
-      ],
-    };
-  }
-  if (input.mode === "direct")
-    return {
-      label: "auto-apply",
-      instructions: ["Your changes are written straight into the writer's documents."],
-    };
-  return {
-    label: "draft mode",
-    instructions: [
-      "Changes wait in this chat's draft (including ~/spaces/me/ and editable attachments) until the writer applies or discards them. ~/.mars/, ~/.meridian/, and .meridian/scratch/ stay live. " +
-        (input.noWork
-          ? "Forks and subagents share this draft; handoff starts a new one."
-          : "Only chats on this draft share and see its changes."),
-    ],
-  };
+function dirAddress(address: string): string {
+  return address.endsWith("/") ? address : `${address}/`;
 }
 
-function writeModeLines(input: Parameters<typeof describeWriteMode>[0]): string[] {
-  const { label, instructions } = describeWriteMode(input);
-  const [first, ...rest] = instructions;
-  return [`  writes: ${label}. ${first}`, ...rest.map((line) => `  ${line}`)];
-}
-
-type ContextWork = Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt" | "isNoWork">;
-
-function currentLines(work: ContextWork, writes: string[]): string[] {
-  if (work.isNoWork) return ["Work: none", ...writes];
-  const [identity, ...detailLines] = currentWorkLines(work);
-  return [`Work: ${identity}`, ...writes, ...detailLines];
-}
-
-export function renderStandingText(input: {
+export function renderWorkspaceText(input: {
   current: ContextWork;
   aiWriteMode: AiWriteMode;
-  mayUnarchive: boolean;
   rootThreadRef?: string;
   chatRef?: string;
   attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
-  connectionsCatalogue?: string | null;
+  connections?: readonly string[];
 }): string {
-  const lineage = input.rootThreadRef
-    ? formatAddress({
-        mount: { kind: "scratch", owner: { kind: "chat", chatRef: input.rootThreadRef } },
-        path: "",
-      })
-    : null;
   const workScratch = input.current.handle
-    ? formatAddress({
-        mount: { kind: "scratch", owner: { kind: "work", workHandle: input.current.handle } },
-        path: "",
-      })
+    ? dirAddress(
+        formatAddress({
+          mount: { kind: "scratch", owner: { kind: "work", workHandle: input.current.handle } },
+          path: "",
+        }),
+      )
     : null;
-  const writes = writeModeLines({
-    mode: input.aiWriteMode,
-    archived: isWorkArchived(input.current),
-    mayUnarchive: input.mayUnarchive,
-    noWork: input.current.isNoWork,
-  });
+  const lineage =
+    !workScratch && input.rootThreadRef
+      ? dirAddress(
+          formatAddress({
+            mount: { kind: "scratch", owner: { kind: "chat", chatRef: input.rootThreadRef } },
+            path: "",
+          }),
+        )
+      : null;
+  const writeMode = input.aiWriteMode === "direct" ? "auto-apply" : "draft";
   const workSection = [
-    ...currentLines(input.current, writes),
-    ...(lineage
-      ? [
-          workScratch
-            ? `  .meridian/scratch/ = ${workScratch} (this Work). Earlier No Work notes: ${lineage}.`
-            : `  .meridian/scratch/ = ${lineage} (shared with forks and subagents). A handoff starts fresh notes.`,
-          "  Rebinding never moves notes.",
-        ]
-      : []),
+    ...currentWorkLines(input.current),
+    `Write mode: ${writeMode}`,
+    ...(workScratch
+      ? [`Scratch pad: ${workScratch} (this Work)`]
+      : lineage
+        ? [`Scratch pad: ${lineage} (this chat lineage)`]
+        : []),
     ...(input.chatRef
       ? [
-          `  .meridian/uploads/ = ${formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" })} (this chat).`,
+          `Uploads: ${dirAddress(formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" }))}`,
         ]
       : []),
   ].join("\n");
   const spacesSection = input.attachedSpaces?.length
     ? attachedSpacesInstruction(input.attachedSpaces)
     : undefined;
-  return [workSection, spacesSection, input.connectionsCatalogue || undefined]
-    .filter(Boolean)
-    .join("\n\n");
+  const connectionsLine = input.connections?.length
+    ? `Connections: ${input.connections.join(", ")} (use mcp_describe with a connection name to list its tools)`
+    : undefined;
+  return [workSection, spacesSection, connectionsLine].filter(Boolean).join("\n\n");
 }
 
 export function createWorkContextReader(deps: {
   threads: Pick<ThreadRepository, "findById" | "findByIdIncludingDeleted">;
   works: Pick<WorkRepository, "findById">;
   topPrimaryChats: TopPrimaryChatResolver;
-  readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
+  listSpaceMounts?: (input: {
+    spaceId: ProjectId;
+    userId: UserId;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
 }): WorkContextReader {
   async function loadThreadAndWork(threadId: ThreadId, workBinding?: ThreadWorkBinding) {
     const thread = await deps.threads.findById(threadId);
@@ -201,28 +166,42 @@ export function createWorkContextReader(deps: {
 
   return {
     async readBinding(threadId) {
-      const { current } = await loadThreadAndWork(threadId);
-      return current;
+      const { thread, work, current } = await loadThreadAndWork(threadId);
+      const attachedSpaces = deps.listSpaceMounts
+        ? await deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
+        : [];
+      return {
+        ...current,
+        workspaceFingerprint: workspaceFingerprintFor({
+          workId: current.execution.scope.workId,
+          draftId: current.execution.draftId,
+          work,
+          aiWriteMode: thread.aiWriteMode,
+          attachedSpaces,
+        }),
+      };
     },
-    async renderStanding(input) {
-      const [{ thread, work, current }, chat, permission] = await Promise.all([
+    async renderWorkspace(input) {
+      const [{ thread, work }, chat] = await Promise.all([
         loadThreadAndWork(input.threadId, input.workBinding),
         deps.topPrimaryChats.resolveTopPrimaryChat(input.threadId),
-        deps.readChainPermission(input.threadId),
       ]);
-      const root = await deps.threads.findByIdIncludingDeleted(thread.rootThreadId);
-      return {
-        text: renderStandingText({
-          current: work,
-          aiWriteMode: thread.aiWriteMode,
-          rootThreadRef: root?.ref ?? undefined,
-          chatRef: chat?.chatRef,
-          mayUnarchive: mayChangeWorks(permission),
-          attachedSpaces: input.attachedSpaces,
-          connectionsCatalogue: input.connectionsCatalogue,
-        }),
-        current,
-      };
+      const [root, attachedSpaces] = await Promise.all([
+        work.handle
+          ? Promise.resolve(null)
+          : deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
+        deps.listSpaceMounts
+          ? deps.listSpaceMounts({ spaceId: thread.projectId, userId: thread.userId })
+          : Promise.resolve([]),
+      ]);
+      return renderWorkspaceText({
+        current: work,
+        aiWriteMode: thread.aiWriteMode,
+        rootThreadRef: root?.ref ?? undefined,
+        chatRef: chat?.chatRef,
+        attachedSpaces,
+        connections: input.connections,
+      });
     },
   };
 }

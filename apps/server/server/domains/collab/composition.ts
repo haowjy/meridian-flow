@@ -113,7 +113,6 @@ type CollabDomainDeps = {
   roomBounds?: Partial<RoomBounds>;
   notices: NoticePort;
   workProjectionMutation: WorkProjectionMutation;
-  threadWorkContextChanged(threadId: ThreadId): Promise<void>;
   fileAccess: Pick<
     FileAccess,
     "authorize" | "authorizeAt" | "confirmEdit" | "destinationAvailability"
@@ -306,7 +305,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const commands = createDrizzleDocumentCommands(deps.db);
   const ownDrafts = createDrizzleWorkDrafts(deps.db, {
     workProjection: deps.workProjectionMutation,
-    threadChanged: deps.threadWorkContextChanged,
     treeLists: deps.treeLists,
     endRooms: (ended) => rooms.endRooms(ended),
     onDraftRemoved: deps.onDraftRemoved,

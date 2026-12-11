@@ -167,26 +167,20 @@ export async function persistModelResponse(input: {
           }
         }
 
-        const threadUsage = sumThreadUsage([...existingResponses, response]);
-        events.push({
-          type: "usage",
-          responseId: response.id,
-          turnId: updatedTurn.id as string,
-          inputTokens: result.usage.inputTokens,
-          outputTokens: result.usage.outputTokens,
-          reasoningTokens: result.usage.reasoningTokens ?? null,
-          cacheReadTokens: result.usage.cacheReadTokens ?? null,
-          cacheWriteTokens: result.usage.cacheWriteTokens ?? null,
-          costUsd,
-          turnCostUsd: updatedTurn.totalCostUsd,
-          model: result.model,
-          provider: result.provider,
-          threadUsage,
-        });
-
         return {
           result: { responseId, updatedTurn, createdBlocks },
           events,
+          afterProject: (projectedResponses) => {
+            const clientResponse = projectedResponses.find((entry) => entry.id === response.id);
+            if (!clientResponse) return [];
+            return [
+              {
+                type: "usage",
+                response: clientResponse,
+                threadUsage: sumThreadUsage([...existingResponses, clientResponse]),
+              },
+            ];
+          },
         };
       }),
   );

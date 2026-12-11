@@ -39,8 +39,6 @@ export type ToolPolicy = ReadonlySet<string>;
 export type ToolPolicyRefusal = { kind: "missing_tool"; tool: string } | { kind: "action_denied" };
 
 const SUBAGENT_REPORT = "return_result";
-// The workspace used to be in every prompt; an Agent's tool list can't take it away.
-const WORKSPACE_TOOL = "standing";
 
 function expandDocumentTools(names: readonly string[]): string[] {
   return names.flatMap((name) =>
@@ -59,7 +57,6 @@ export function projectToolPolicy(
       (name) => isAgentTool(name) && !denied.has(name) && name !== SUBAGENT_REPORT,
     ),
   );
-  tools.add(WORKSPACE_TOOL);
   if (cap === "read") for (const tool of DOCUMENT_MUTATION_TOOLS) tools.delete(tool);
   if (!hasDocumentEditTools(tools)) tools.delete("save_agents");
   if (kind === "subagent") {

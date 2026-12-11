@@ -481,7 +481,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const undone = await pressReply(
         {
           ...runtime.app,
-          workContextNotices: { ...runtime.app.workContextNotices, workChanged: async () => {} },
           stopThreads: async () => {},
         },
         {

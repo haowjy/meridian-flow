@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { type ThreadUsage, type Turn, threadUsageSchema, turnSchema } from "../threads/turn.js";
+import {
+  type ModelResponse,
+  modelResponseSchema,
+  type ThreadUsage,
+  type Turn,
+  threadUsageSchema,
+  turnSchema,
+} from "../threads/turn.js";
 import { type AiWriteMode, aiWriteModeSchema } from "../works/ai-write-mode.js";
 
 export const MESSAGES_HANDED_BACK_EVENT = "meridian.messages.handed_back" as const;
@@ -85,9 +92,14 @@ export function readTurnCreated(value: unknown): TurnCreatedValue | null {
   return parsed.success ? parsed.data : null;
 }
 
-const usageThreadTotalsSchema = z.object({ threadUsage: threadUsageSchema });
+const usageEventSchema = z.object({
+  threadUsage: threadUsageSchema,
+  response: modelResponseSchema.optional(),
+});
 
-export function readUsageThreadTotals(value: unknown): ThreadUsage | null {
-  const parsed = usageThreadTotalsSchema.safeParse(value);
-  return parsed.success ? parsed.data.threadUsage : null;
+export type UsageEventValue = z.infer<typeof usageEventSchema>;
+
+export function readUsageEvent(value: unknown): UsageEventValue | null {
+  const parsed = usageEventSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }

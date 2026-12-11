@@ -30,3 +30,7 @@ export function hashPromptBakeContent(input: {
     )
     .digest("hex");
 }
+
+export function hashWorkspaceState(payload: unknown): string {
+  return createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 16);
+}

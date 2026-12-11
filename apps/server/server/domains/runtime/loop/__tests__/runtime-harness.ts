@@ -120,8 +120,8 @@ export function createRuntimeHarness(
     async readBinding() {
       return defaultBinding;
     },
-    async renderStanding() {
-      return { text: "Work: test", current: defaultBinding };
+    async renderWorkspace() {
+      return "Work: test";
     },
   };
   const delivery =

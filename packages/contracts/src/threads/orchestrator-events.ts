@@ -2,7 +2,6 @@ import type { MeridianError } from "../errors/index.js";
 import type { PromptBakeId, TurnId } from "../ids.js";
 import type { McpScriptCall } from "../mcp/tool-results.js";
 import type { AgentReport, SavedOutcome, SpawnResult } from "../spawn/index.js";
-import type { WorkContextProjectionSignal } from "../works/index.js";
 import type { ThreadAsk } from "./asks.js";
 import type {
   BlockStatus,
@@ -10,6 +9,7 @@ import type {
   FinishReason,
   JournalEventType,
   JsonValue,
+  ModelResponse,
   PriceSource,
   ThreadActivity,
   ThreadStatus,
@@ -62,13 +62,7 @@ export interface BlockUpsertedRow {
   status: BlockStatus;
 }
 
-export type WorkContextChangedEvent = {
-  type: "work_context.changed";
-  turnId: TurnId;
-} & WorkContextProjectionSignal;
-
 export type OrchestratorEvent =
-  | WorkContextChangedEvent
   | { type: "turn.created"; turn: Turn }
   | {
       type: "stream.delta";
@@ -131,18 +125,7 @@ export type OrchestratorEvent =
     }
   | {
       type: "usage";
-      responseId: string;
-      turnId: string;
-      inputTokens: number;
-      outputTokens: number;
-      reasoningTokens?: number | null;
-      cacheReadTokens?: number | null;
-      cacheWriteTokens?: number | null;
-      costUsd: string;
-      turnCostUsd: string;
-      threadCostUsd?: string;
-      model?: string | null;
-      provider?: string | null;
+      response: ModelResponse;
       threadUsage: ThreadUsage;
     }
   | {

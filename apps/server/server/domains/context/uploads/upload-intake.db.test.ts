@@ -21,7 +21,6 @@ import { NO_AGENT_CARETS } from "../../collab/test-support/agent-carets.js";
 import { testCollabDeps } from "../../collab/test-support/document-link-scopes.js";
 import { createAllowAllFileAccess } from "../../file-policy/index.js";
 import { createNoopEventSink } from "../../observability/index.js";
-import { createDrizzleWorkContextRefreshPublisher } from "../../runtime/adapters/drizzle-inbox.js";
 import {
   createInMemoryObjectStore,
   createObjectRelease,
@@ -227,7 +226,6 @@ if (!RUN) {
           ...createTestRemovalDeps(db),
           fileAccess: createAllowAllFileAccess(),
           workProjectionMutation: createTestWorkProjectionMutation(db),
-          threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
           agentCarets: NO_AGENT_CARETS,
         });
         const intakeStore = createInMemoryObjectStore();

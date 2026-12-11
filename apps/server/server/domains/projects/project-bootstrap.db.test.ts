@@ -5,7 +5,6 @@ import { createTestRemovalDeps } from "../../test-support/document-removal.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
 import { NO_AGENT_CARETS } from "../collab/test-support/agent-carets.js";
 import { testCollabDeps } from "../collab/test-support/document-link-scopes.js";
-import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createTreeReader, LIVE_TREE } from "../tree/tree-view.js";
 import {
   createProjectBootstrapRepositoryForTest as createDrizzleProjectBootstrapRepository,
@@ -43,7 +42,6 @@ else
         db,
         ...createTestRemovalDeps(db),
         workProjectionMutation: createTestWorkProjectionMutation(db),
-        threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
         agentCarets: NO_AGENT_CARETS,
       });
       return domain;

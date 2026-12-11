@@ -26,7 +26,6 @@ export default defineEventHandler(async (event) => {
         transaction: app.threadRepos.transaction,
         projects: app.projectRepo,
         works: app.workRepo,
-        workContextNotices: app.workContextNotices,
         agentCatalog: app.agentCatalog,
         agentRevisions: app.agentRevisions,
         eventWriter: app.journalWriter,

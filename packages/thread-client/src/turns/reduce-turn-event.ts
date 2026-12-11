@@ -17,7 +17,6 @@ import {
   type ThreadAsk,
   threadAskSchema,
 } from "@meridian/contracts/threads";
-import { WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
 import { type EnsureAssistantTurnOptions, switchDividerTurn } from "./turn-ops";
@@ -979,7 +978,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
             );
           return;
         }
-        if (event.name === WORK_CONTEXT_PROJECTION_EVENT || event.name === RUN_STATE_EVENT) {
+        if (event.name === RUN_STATE_EVENT) {
           return;
         }
         const turn = activeAssistantTurn(store, threadId);

@@ -188,7 +188,6 @@ async function runDrainTurn(
           prevTurnId: skillBody?.turn.id ?? prevTurnId,
           prevTurnPosition: skillBody?.turn.position ?? previousTurn?.position ?? null,
           knownTurnIds,
-          workContext: selection.workContext,
           notices,
         });
       const activatedSkillSlugs = [
@@ -388,7 +387,7 @@ async function runDrainTurn(
                 if (!saved) throw new Error("Prompt epoch did not write its boundary turn");
                 Object.assign(epochBoundary, saved);
                 preflight.assembled.pendingBake = undefined;
-                applyPersistedBake(preflight.assembled, bake, rebake.refreshedWorkBinding);
+                applyPersistedBake(preflight.assembled, bake);
                 // The epoch was appended under the same lock, just before these planned turns.
                 for (const event of events) {
                   if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {

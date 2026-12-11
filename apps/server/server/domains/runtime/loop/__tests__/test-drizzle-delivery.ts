@@ -21,7 +21,7 @@ export function createTestDrizzleDelivery(
       async readBinding() {
         throw new Error("No Work context configured");
       },
-      async renderStanding() {
+      async renderWorkspace() {
         throw new Error("No Work context configured");
       },
     },

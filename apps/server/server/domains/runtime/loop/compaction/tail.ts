@@ -2,7 +2,12 @@ import type { Block, Turn } from "@meridian/contracts/threads";
 import type { HistoryItemClass } from "../../../threads/index.js";
 
 export function isRetainableAfterCompaction(kind: HistoryItemClass["kind"]): boolean {
-  return kind !== "fork_or_handoff_seed" && kind !== "compaction" && kind !== "compaction_notes";
+  return (
+    kind !== "fork_or_handoff_seed" &&
+    kind !== "compaction" &&
+    kind !== "compaction_notes" &&
+    kind !== "work_update"
+  );
 }
 
 export interface RetainedTurnSlice {

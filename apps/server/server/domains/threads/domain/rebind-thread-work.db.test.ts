@@ -55,7 +55,6 @@ else
           rebindThreadWork(
             {
               threads: repos.threads,
-              workContextNotices: createTestDrizzleDelivery(db),
               threadWorks: repos.threadWorks,
               works,
             },
@@ -151,34 +150,8 @@ else
       expect(await repos.threadWorks.findPrimary(childId)).toBeNull();
     });
 
-    it("lists rebound thread only in its new primary Work and rolls back if obligation enqueue fails", async () => {
+    it("lists rebound thread only in its new primary Work", async () => {
       await repos.threadWorks.addMembership(ids.threadId, ids.workId, true, ids.projectId);
-      await expect(
-        repos.transaction(
-          () =>
-            rebindThreadWork(
-              {
-                threads: repos.threads,
-                threadWorks: repos.threadWorks,
-                works,
-                workContextNotices: {
-                  threadChanged: async () => {
-                    throw new Error("injected durable enqueue failure");
-                  },
-                },
-              },
-              {
-                threadId: ids.threadId,
-                workId: ids.targetWorkId,
-              },
-            ),
-          { projectId: ids.projectId, label: "thread.rebind_work" },
-        ),
-      ).rejects.toThrow("injected durable enqueue failure");
-      await expect(repos.threadWorks.findPrimary(ids.threadId)).resolves.toEqual({
-        workId: ids.workId,
-      });
-
       await rebind(ids.targetWorkId);
       const oldWorkFeed = await repos.chatFeed.queryPage({
         projectId: ids.projectId,

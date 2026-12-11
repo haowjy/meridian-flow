@@ -21,10 +21,6 @@ import {
   retryTargetOf,
   toolContentText,
 } from "@meridian/contracts/threads";
-import {
-  WORK_CONTEXT_PROJECTION_EVENT,
-  type WorkContextProjectionSignal,
-} from "@meridian/contracts/works";
 
 import { REPLY_FINISHED_EVENT_TYPES } from "../ports/event-journal.js";
 import { WriteModeSwitchMetadataCodec } from "./turn-metadata.js";
@@ -192,19 +188,6 @@ export function createOrchestratorEventProjector() {
           }),
         ];
       }
-
-      case "work_context.changed":
-        return [
-          parseAguiEvent({
-            type: EventType.CUSTOM,
-            name: WORK_CONTEXT_PROJECTION_EVENT,
-            value: {
-              threadId: event.threadId,
-              projectId: event.projectId,
-              scope: event.scope,
-            } satisfies WorkContextProjectionSignal,
-          }),
-        ];
 
       case "stream.delta": {
         if (event.kind === "text" && event.text) {
@@ -407,16 +390,7 @@ export function createOrchestratorEventProjector() {
             type: EventType.CUSTOM,
             name: USAGE_EVENT,
             value: {
-              responseId: event.responseId,
-              responseSeq: 0,
-              turnId: event.turnId,
-              inputTokens: event.inputTokens,
-              outputTokens: event.outputTokens,
-              reasoningTokens: event.reasoningTokens ?? null,
-              cacheReadTokens: event.cacheReadTokens ?? null,
-              cacheWriteTokens: event.cacheWriteTokens ?? null,
-              costUsd: event.costUsd,
-              turnCostUsd: event.turnCostUsd,
+              response: event.response,
               threadUsage: event.threadUsage,
             },
           }),

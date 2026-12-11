@@ -1,3 +1,6 @@
+import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef } from "react";
+import type { TreeView } from "@/core/project-tree/tree-view";
+import { parentContextEntryPath } from "./context-entry-name";
 import type { EntryRef } from "./entry-drag/entry";
 import { type EntrySelection, selectRows } from "./entry-drag/selection";
 
@@ -33,4 +36,85 @@ export function subscribeTreeReveal(listener: Listener) {
 
 export function revealFolderInSidebar(folderId: string, options?: { inFiles?: boolean }) {
   reveal({ folderId, openSidebar: true, inFiles: options?.inFiles });
+}
+
+export function expandTreePath(
+  tree: TreeView,
+  path: string,
+  setExpandedEntryIds: Dispatch<SetStateAction<Record<string, boolean>>>,
+  ancestorIds?: readonly string[],
+) {
+  const segments = path.split("/").filter(Boolean);
+  if (segments.length === 0 && !ancestorIds?.length) return;
+  setExpandedEntryIds((current) => {
+    const next = { ...current };
+    for (const id of ancestorIds ?? []) next[id] = true;
+    for (let at = 1; at < segments.length; at += 1) {
+      const folder = tree.findFolder(segments.slice(0, at).join("/"));
+      if (folder) next[folder.entryId] = true;
+    }
+    const entry = segments.length > 0 ? tree.findPath(path) : null;
+    if (entry?.kind === "dir") next[entry.entryId] = true;
+    return next;
+  });
+}
+
+export function useTreeReveal({
+  tree,
+  activeDocumentId,
+  setExpandedEntryIds,
+  ancestorIds,
+  onActiveRevealed,
+  onFolderRevealed,
+}: {
+  tree: TreeView | null;
+  activeDocumentId: string | null;
+  setExpandedEntryIds: Dispatch<SetStateAction<Record<string, boolean>>>;
+  ancestorIds?: readonly string[];
+  onActiveRevealed?: () => void;
+  onFolderRevealed?: (event: TreeReveal) => void;
+}) {
+  const revealPath = useCallback(
+    (path: string) => {
+      if (!tree) return;
+      expandTreePath(tree, path, setExpandedEntryIds, ancestorIds);
+    },
+    [tree, setExpandedEntryIds, ancestorIds],
+  );
+
+  const onRevealRef = useRef<(event: TreeReveal) => void>(() => undefined);
+  onRevealRef.current = (event) => {
+    const entry = tree?.entry(event.folderId);
+    if (entry?.kind !== "dir") return;
+    revealPath(entry.path);
+    onFolderRevealed?.(event);
+  };
+  useEffect(() => subscribeTreeReveal((event) => onRevealRef.current(event)), []);
+
+  const activeLocationPath =
+    (activeDocumentId && tree?.findDocument(activeDocumentId)?.path) || null;
+  const revealed = useRef<string | null>(null);
+  const onActiveRef = useRef(onActiveRevealed);
+  onActiveRef.current = onActiveRevealed;
+  useEffect(() => {
+    if (!activeLocationPath) {
+      revealed.current = null;
+      return;
+    }
+    if (revealed.current === activeLocationPath) return;
+    revealed.current = activeLocationPath;
+    onActiveRef.current?.();
+    revealPath(parentContextEntryPath(activeLocationPath));
+  }, [activeLocationPath, revealPath]);
+
+  const openFolder = useCallback(
+    (folderId: string) => {
+      const entry = tree?.entry(folderId);
+      if (entry?.kind !== "dir") return;
+      revealPath(entry.path);
+    },
+    [tree, revealPath],
+  );
+
+  return { revealPath, openFolder, activeLocationPath };
 }

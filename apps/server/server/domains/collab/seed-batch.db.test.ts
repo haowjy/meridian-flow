@@ -12,7 +12,6 @@ import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
 import { treeSeeder } from "../../test-support/tree-seed.js";
 import { createTestWorkProjectionMutation } from "../../test-support/work-projection.js";
 import { createAllowAllFileAccess } from "../file-policy/index.js";
-import { createDrizzleWorkContextRefreshPublisher } from "../runtime/adapters/drizzle-inbox.js";
 import { createCollabDomain } from "./composition.js";
 import { NO_AGENT_CARETS } from "./test-support/agent-carets.js";
 import { testCollabDeps } from "./test-support/document-link-scopes.js";
@@ -46,7 +45,6 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
       ...createTestRemovalDeps(db),
       fileAccess: createAllowAllFileAccess(),
       workProjectionMutation: createTestWorkProjectionMutation(db),
-      threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
       agentCarets: NO_AGENT_CARETS,
     });
     const single = randomUUID() as DocumentId;

@@ -104,11 +104,6 @@ async function createAppServices(): Promise<AppServices> {
         run: app.recovery.publishReports,
       },
       {
-        name: "work-notices",
-        delayMs: WAKE_SWEEP_INTERVAL_MS,
-        run: app.workContextNotices.sweepWorkNotices,
-      },
-      {
         name: "document-derivations",
         delayMs: DOCUMENT_DERIVATION_RECONCILE_MS,
         run: app.documentSync.documentDerivations.sweep,

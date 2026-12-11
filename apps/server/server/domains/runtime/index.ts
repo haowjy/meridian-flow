@@ -5,11 +5,9 @@ export type {
 } from "@meridian/contracts/threads";
 export type { ShownLinkShowing } from "../../shared/model-evidence.js";
 export { TREE_NAMES_ROOM } from "../../shared/model-evidence.js";
-export type { WorkContextNotices } from "../projects/index.js";
 export { createDrizzleRuntimeDelivery } from "./adapters/drizzle/runtime-delivery.js";
 export { createDrizzleGivenAddresses } from "./adapters/drizzle-given-addresses.js";
 export { createDrizzleHandoffStatusReader } from "./adapters/drizzle-handoff-status-reader.js";
-export { createDrizzleWorkContextRefreshPublisher } from "./adapters/drizzle-inbox.js";
 export {
   createDrizzleRunClaim,
   type DrizzleRunClaimOptions,
@@ -131,10 +129,6 @@ export type { ThreadLock } from "./loop/thread-lock.js";
 export {
   type CurrentWorkBinding,
   createWorkContextReader,
-  type RenderedWorkContext,
-  type RenderStandingInput,
-  renderStandingText,
-  WORKSPACE_CHANGED_NOTICE,
   type WorkContextReader,
 } from "./loop/work-context.js";
 export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";

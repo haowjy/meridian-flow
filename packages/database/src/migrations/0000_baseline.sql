@@ -196,7 +196,7 @@ CREATE TABLE "thread_inbox_messages" (
 	CONSTRAINT "thread_inbox_messages_hand_back" CHECK ("thread_inbox_messages"."handed_back_by" IS NULL OR ("thread_inbox_messages"."delivered_at" IS NOT NULL AND "thread_inbox_messages"."delivered_by_turn_id" IS NULL AND "thread_inbox_messages"."intent" = 'message')),
 	CONSTRAINT "thread_inbox_messages_intent_valid" CHECK ("thread_inbox_messages"."intent" IN ('message','notice','control')),
 	CONSTRAINT "thread_inbox_messages_provenance_valid" CHECK (("thread_inbox_messages"."provenance"->>'kind' IN ('writer','agent','child','system')) IS TRUE),
-	CONSTRAINT "thread_inbox_messages_body_valid" CHECK ((CASE WHEN "thread_inbox_messages"."intent" = 'control' THEN ("thread_inbox_messages"."body"->>'kind' IN ('compact','ask_resolved') OR ("thread_inbox_messages"."body"->>'kind' = 'write_mode' AND "thread_inbox_messages"."body"->>'mode' IN ('direct','draft'))) ELSE "thread_inbox_messages"."body"->>'kind' IN ('text','context','work_context_refresh') END) IS TRUE)
+	CONSTRAINT "thread_inbox_messages_body_valid" CHECK ((CASE WHEN "thread_inbox_messages"."intent" = 'control' THEN ("thread_inbox_messages"."body"->>'kind' IN ('compact','ask_resolved') OR ("thread_inbox_messages"."body"->>'kind' = 'write_mode' AND "thread_inbox_messages"."body"->>'mode' IN ('direct','draft'))) ELSE "thread_inbox_messages"."body"->>'kind' IN ('text','context') END) IS TRUE)
 );
 --> statement-breakpoint
 CREATE TABLE "thread_media_inclusions" (

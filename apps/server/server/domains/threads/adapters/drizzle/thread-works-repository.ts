@@ -25,11 +25,10 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
   workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
-  threadChanged: (threadId: ThreadId) => Promise<void>,
   chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): ThreadWorksRepository {
   async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
-    const moved = await carryRootDraft(db, threadId, workId, threadChanged);
+    const moved = await carryRootDraft(db, threadId, workId);
     if (moved.length > 0)
       workCounts.recountAtCommit(projectId, { workIds: moved, lineageRootIds: [] });
   }

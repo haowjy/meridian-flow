@@ -155,7 +155,7 @@ export function ChatView({
   active = true,
 }: ChatViewProps) {
   const actions = useThreadActions();
-  useThreadWorkProjections({ threadId, projectId, active });
+  useThreadWorkProjections({ threadId, projectId });
   const composerRef = useRef<ComposerHandle>(null);
   useRegisterChatComposer(threadId, composerRef);
   const accountId = useAccountId();

@@ -49,7 +49,6 @@ export function chatStatusFactColumns(cols: ChatStatusFactColumnsInput) {
       SELECT 1 FROM thread_inbox_messages im
       WHERE im.thread_id = ${cols.id}
         AND im.delivered_at IS NULL
-        AND COALESCE(im.body->>'kind', '') <> 'work_context_refresh'
     )`,
     hasRunningSubagent: sql<boolean>`EXISTS (
       SELECT 1 FROM threads child

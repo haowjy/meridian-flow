@@ -60,7 +60,6 @@ function documentToolRegistry(dispatched: Array<{ tool: string; input: unknown }
       return { output: CHAPTER_READ };
     };
   const handlers: CoreToolHandlers = {
-    standing: async () => "Work: none",
     read: handler("read"),
     write: handler("write"),
     work: async () => ({ ok: true }),

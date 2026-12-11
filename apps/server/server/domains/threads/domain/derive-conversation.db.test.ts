@@ -110,7 +110,6 @@ else
             return { id: ids.noWorkId } as never;
           },
         },
-        workContextNotices: { async threadChanged() {} },
         agentCatalog,
         agentRevisions: revisions,
         eventWriter,
