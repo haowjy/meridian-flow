@@ -67,7 +67,7 @@ export function EditorSurfaceFrame({
         ref={scrollRef}
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
+          "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
           scrollClassName,
         )}
         data-stable-layout-scroll

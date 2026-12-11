@@ -148,8 +148,12 @@ export function EditorReferencesPanel({
       <aside
         ref={panelRef}
         aria-label={t`References in this chapter`}
-        style={{ left: geometry.left, width: geometry.width, height: "100cqh" }}
-        className="pointer-events-auto absolute top-0 flex flex-col pt-3 pb-12"
+        style={{
+          left: geometry.left,
+          width: geometry.width,
+          maxHeight: "calc(100cqh - 3rem)",
+        }}
+        className="pointer-events-auto absolute top-0 flex flex-col pt-3"
       >
         {/* Header + filter dropdown (matches ChapterCommentsSection) */}
         <div className="flex min-h-6 shrink-0 items-center justify-between gap-2 pb-2">

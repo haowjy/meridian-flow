@@ -627,7 +627,7 @@ function ActiveSessionEditorView({
             scrollRef={scrollContainerRef}
           />
           {active && editorComments.deleted ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-3">
+            <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center px-3">
               <ActionNotice
                 sentence={t`Comment deleted`}
                 action={{
@@ -643,7 +643,7 @@ function ActiveSessionEditorView({
           <div
             className={cn(
               statusPillClass,
-              "absolute right-4 bottom-3 z-30 max-w-[calc(100%-2rem)] select-text empty:hidden",
+              "absolute right-4 bottom-3 max-w-[calc(100%-2rem)] select-text empty:hidden",
             )}
           >
             {projectId && documentInTrash ? (

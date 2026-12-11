@@ -100,8 +100,12 @@ status pill has a notes half (`NotesPill`), set apart by a divider: it names the
 last note opened from that page (or "Notes" while the page links to notes or
 the popout holds others) and brings the popout forward on it, minimized, behind
 or detached alike. Its hover lists the page's linked notes from References, so it
-shows on a fresh load. It sits above margin panels: the References panel is a
-full-height layer whose empty space would otherwise swallow clicks on it. With no
+shows on a fresh load. The editor's scroll pane is its own stacking layer (`isolate` in
+`EditorSurfaceFrame`): nothing inside it, whatever its z-index, can cover chrome
+outside it such as the status pill or the deleted-comment notice. Z-indexes inside
+the pane only order things within the pane. Margin panels size to their content
+and catch pointer events only where they draw, so the margin stays live editor
+surface. With no
 pill on screen, the popout host shows one of its own: minimizing must never make
 notes disappear. Only the popout itself drops the word count
 (`DocumentPresentation.wordCount`), so a note never shows a pill inside it.
