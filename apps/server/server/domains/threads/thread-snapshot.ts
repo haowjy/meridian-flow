@@ -41,8 +41,6 @@ function isObjectContent(content: JsonValue): content is Record<string, JsonValu
   return typeof content === "object" && content !== null && !Array.isArray(content);
 }
 
-const GREP_PREVIEW_CAP = 4;
-const LISTING_PREVIEW_CAP = 8;
 const READ_RESULT_SCHEMA = "meridian.agent-edit.v1";
 
 function hasReadDocumentBodies(blocks: JsonValue): boolean {
@@ -59,7 +57,7 @@ function hasReadDocumentBodies(blocks: JsonValue): boolean {
   return false;
 }
 
-function trimToolResultValue(result: JsonValue, toolName: string | undefined): JsonValue {
+function trimToolResultValue(result: JsonValue): JsonValue {
   if (!isObjectContent(result)) return result;
 
   // Read tool result (`meridian.agent-edit.v1`): elide full document bodies; the row title uses
@@ -69,75 +67,14 @@ function trimToolResultValue(result: JsonValue, toolName: string | undefined): J
     return hasReadDocumentBodies(blocks) ? { ...rest, blocksElided: true } : rest;
   }
 
-  // Other tools share field names (bash results carry `files` too), so trim by the call's tool.
-  // Grep tool result: UI caps at 4 files (`GREP_CAP = 4`); preserve totalFiles and totalMatches.
-  if (
-    toolName === "grep" &&
-    Array.isArray(result.files) &&
-    result.files.length > GREP_PREVIEW_CAP
-  ) {
-    const totalFiles = Math.max(
-      typeof result.totalFiles === "number" ? result.totalFiles : 0,
-      result.files.length,
-    );
-    let totalMatches = 0;
-    let allCounted = true;
-    for (const entry of result.files) {
-      if (!isObjectContent(entry) || typeof entry.matchCount !== "number") {
-        allCounted = false;
-        break;
-      }
-      totalMatches += entry.matchCount;
-    }
-    return {
-      ...result,
-      files: result.files.slice(0, GREP_PREVIEW_CAP),
-      totalFiles,
-      ...(allCounted ? { totalMatches } : {}),
-    };
-  }
-
-  // Directory listing (`ls`): UI caps at 8 entries (`LISTING_CAP = 8`); preserve totalEntries.
-  if (
-    toolName === "ls" &&
-    Array.isArray(result.entries) &&
-    result.entries.length > LISTING_PREVIEW_CAP
-  ) {
-    const totalEntries = Math.max(
-      typeof result.totalEntries === "number" ? result.totalEntries : 0,
-      result.entries.length,
-    );
-    return {
-      ...result,
-      entries: result.entries.slice(0, LISTING_PREVIEW_CAP),
-      totalEntries,
-    };
-  }
-
   return result;
 }
 
-function toolNamesByCallId(blocks: readonly Block[]): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const block of blocks) {
-    if (block.blockType !== "tool_use" || !isObjectContent(block.content)) continue;
-    const { toolCallId, toolName } = block.content;
-    if (typeof toolCallId === "string" && typeof toolName === "string")
-      names.set(toolCallId, toolName);
-  }
-  return names;
-}
-
-/** Each tool result's call must be among `blocks` for its preview to be trimmed. */
 export function toClientSafeBlocks(blocks: readonly Block[]): Block[] {
-  const toolNames = toolNamesByCallId(blocks);
-  return blocks.map((block) => toClientSafeBlock(block, { toolNames }));
+  return blocks.map((block) => toClientSafeBlock(block));
 }
 
-export function toClientSafeBlock(
-  block: Block,
-  options?: { full?: boolean; toolNames?: ReadonlyMap<string, string> },
-): Block {
+export function toClientSafeBlock(block: Block, options?: { full?: boolean }): Block {
   if (block.blockType === "reasoning" || block.blockType === "thinking") {
     if (!isObjectContent(block.content) || !("providerOptions" in block.content)) {
       return block;
@@ -153,12 +90,7 @@ export function toClientSafeBlock(
       !options?.full && "result" in withoutModelParts && withoutModelParts.result !== undefined
         ? {
             ...withoutModelParts,
-            result: trimToolResultValue(
-              withoutModelParts.result,
-              typeof withoutModelParts.toolCallId === "string"
-                ? options?.toolNames?.get(withoutModelParts.toolCallId)
-                : undefined,
-            ),
+            result: trimToolResultValue(withoutModelParts.result),
           }
         : withoutModelParts;
     return {
