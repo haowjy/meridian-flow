@@ -142,7 +142,7 @@ export function VirtualContextTree({
   label: string;
   handleRef?: Ref<VirtualTreeHandle>;
 }) {
-  const scrollRef = useScrollContainer();
+  const scrollElement = useScrollContainer();
   const { records: copyRecords, notSent: copiesNotSent } = useDriverSnapshot();
   const selection = useOptionalEntrySelection();
   const shell = useShellTreeVersion();
@@ -167,7 +167,7 @@ export function VirtualContextTree({
   // Measure vertical offset below any preceding content inside the shared scroll container,
   // skipping trailing siblings (such as Uploads below Scratch in ChatFilesMenu).
   useLayoutEffect(() => {
-    const scroller = scrollRef?.current;
+    const scroller = scrollElement;
     const list = listRef.current;
     if (!scroller || !list) return;
     const measure = () => {
@@ -195,7 +195,7 @@ export function VirtualContextTree({
       node = parentEl;
     }
     return () => observer.disconnect();
-  }, [scrollRef]);
+  }, [scrollElement]);
 
   const onPinChange = useCallback((entryKey: string, pinned: boolean) => {
     setPinnedKeys((current) => {
@@ -250,7 +250,7 @@ export function VirtualContextTree({
   const estimatedSize = coarse ? COARSE_ROW_HEIGHT : ESTIMATED_ROW_HEIGHT;
   const virtualizer = useVirtualList({
     count: flattened.rows.length,
-    getScrollElement: () => scrollRef?.current ?? null,
+    getScrollElement: () => scrollElement,
     estimateSize: () => estimatedSize,
     getItemKey: (index) => flattened.rows[index]?.key ?? index,
     overscan: TREE_OVERSCAN,
@@ -320,12 +320,12 @@ export function VirtualContextTree({
       lastRevealedDoc.current = null;
       return;
     }
-    if (lastRevealedDoc.current === activeDocKey) return;
+    if (!scrollElement || lastRevealedDoc.current === activeDocKey) return;
     const idx = flattened.indexByDocumentKey.get(activeDocKey);
     if (idx === undefined) return;
     lastRevealedDoc.current = activeDocKey;
     scrollVirtualItemIntoView(virtualizer, idx, "auto");
-  }, [activeDocKey, flattened.indexByDocumentKey, virtualizer]);
+  }, [activeDocKey, flattened.indexByDocumentKey, scrollElement, virtualizer]);
 
   // Register full flattened order with selection so Shift+click, drag, and bulk menu actions work across unmounted rows.
   const draftId = shell?.showing === "draft" ? shell.draftId : undefined;
@@ -415,10 +415,10 @@ export function VirtualContextTree({
       if (!currentRow || !isNavigableRow(currentRow)) return;
 
       if (event.key === "ArrowDown") {
+        event.preventDefault();
         for (let i = currentIndex + 1; i < flattened.rows.length; i += 1) {
           const candidate = flattened.rows[i];
           if (candidate && isNavigableRow(candidate)) {
-            event.preventDefault();
             moveFocusToIndex(i);
             return;
           }
@@ -426,10 +426,10 @@ export function VirtualContextTree({
         return;
       }
       if (event.key === "ArrowUp") {
+        event.preventDefault();
         for (let i = currentIndex - 1; i >= 0; i -= 1) {
           const candidate = flattened.rows[i];
           if (candidate && isNavigableRow(candidate)) {
-            event.preventDefault();
             moveFocusToIndex(i);
             return;
           }

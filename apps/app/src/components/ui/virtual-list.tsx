@@ -7,23 +7,16 @@ import {
   type Virtualizer,
   type VirtualizerOptions,
 } from "@tanstack/react-virtual";
-import {
-  createContext,
-  type HTMLAttributes,
-  type ReactNode,
-  type Ref,
-  type RefObject,
-  useContext,
-} from "react";
+import { createContext, type HTMLAttributes, type ReactNode, type Ref, useContext } from "react";
 import { cn } from "@/lib/utils";
 
-const ScrollContainerContext = createContext<RefObject<HTMLDivElement | null> | null>(null);
+const ScrollContainerContext = createContext<HTMLDivElement | null>(null);
 
 export function ScrollContainerProvider({
   value,
   children,
 }: {
-  value: RefObject<HTMLDivElement | null>;
+  value: HTMLDivElement | null;
   children: ReactNode;
 }) {
   return (
@@ -31,7 +24,7 @@ export function ScrollContainerProvider({
   );
 }
 
-export function useScrollContainer(): RefObject<HTMLDivElement | null> | null {
+export function useScrollContainer(): HTMLDivElement | null {
   return useContext(ScrollContainerContext);
 }
 

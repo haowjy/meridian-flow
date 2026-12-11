@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactNode, type Ref, useRef } from "react";
+import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
 
 import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
@@ -65,10 +65,10 @@ export function PickerResults({
   bound?: "popover" | "fill";
   children: ReactNode;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   return (
     <div
-      ref={scroller}
+      ref={setScroller}
       className={cn(
         "app-scroll flex flex-col gap-1",
         bound === "popover" ? "max-h-72" : "min-h-0 flex-1",

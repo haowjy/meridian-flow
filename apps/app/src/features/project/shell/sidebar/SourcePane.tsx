@@ -1,4 +1,4 @@
-import { type HTMLAttributes, type ReactNode, useRef } from "react";
+import { type HTMLAttributes, type ReactNode, useState } from "react";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { ScrollContainerProvider } from "@/components/ui/virtual-list";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
@@ -44,14 +44,14 @@ export function SourcePane({
 }
 
 function SidebarScroll({ children }: { children: ReactNode }) {
-  const scroller = useRef<HTMLDivElement>(null);
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: scrolling at the edges while dragging.
     <div
-      ref={scroller}
+      ref={setScroller}
       onDragOver={(event) => {
         if (dragPayloadKind(Array.from(event.dataTransfer.types)) !== "none")
-          dragEdgeScroll(scroller.current, event.clientY);
+          dragEdgeScroll(event.currentTarget, event.clientY);
       }}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-2"
     >

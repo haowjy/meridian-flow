@@ -550,7 +550,7 @@ function FoundEntries({
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
 }) {
-  const scrollElementRef = useScrollContainer();
+  const scrollElement = useScrollContainer();
   const coarse = useCoarsePointer();
   const prefix = rootPath ? `${rootPath}/` : null;
   const entries = useMemo(() => {
@@ -570,7 +570,7 @@ function FoundEntries({
 
   const virtualizer = useVirtualList({
     count: entries.length,
-    getScrollElement: () => scrollElementRef?.current ?? null,
+    getScrollElement: () => scrollElement,
     estimateSize: () => (coarse ? 44 : 28),
     getItemKey: (index) => {
       const item = entries[index];
