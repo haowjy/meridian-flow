@@ -1,27 +1,7 @@
 import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
-import { asks, threads, threadWorks } from "@meridian/database/schema";
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
-import { continuationOwedSql } from "./ask-continuation-owed.js";
+import { threads, threadWorks } from "@meridian/database/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "./drizzle-transaction.js";
-
-export async function lockThreadAsks(
-  db: DrizzleDb,
-  threadIds: readonly ThreadId[],
-  options: { skipLocked?: boolean } = {},
-) {
-  if (threadIds.length === 0) return;
-  const query = currentDrizzleDb(db)
-    .select({ id: asks.id })
-    .from(asks)
-    .where(
-      and(
-        inArray(asks.threadId, [...threadIds]),
-        or(inArray(asks.status, ["pending", "open"]), continuationOwedSql()),
-      ),
-    )
-    .orderBy(asc(asks.id));
-  await (options.skipLocked ? query.for("update", { skipLocked: true }) : query.for("update"));
-}
 
 // Distinct from the run-ownership lock seed (81); never share a seed across concerns
 export const THREAD_LOCK_SEED = 82n;
@@ -30,12 +10,7 @@ export function threadLockKey(threadId: ThreadId): string {
   return `meridian:thread-lock:${threadId}`;
 }
 
-export async function lockThreadAsRuntime(
-  db: DrizzleDb,
-  threadId: ThreadId,
-  options: { skipLockedAsks?: boolean } = {},
-) {
-  await lockThreadAsks(db, [threadId], { skipLocked: options.skipLockedAsks });
+export async function lockThreadAsRuntime(db: DrizzleDb, threadId: ThreadId) {
   await currentDrizzleDb(db).execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${threadLockKey(threadId)}, ${THREAD_LOCK_SEED}))`,
   );
@@ -136,9 +111,8 @@ export async function lockWorkChats(
     options.extraThreadIds ?? [],
   );
   await options.beforeLock?.(tree.threadIds);
-  for (const [index, threadId] of tree.threadIds.entries()) {
-    if (options.runtimeThreadLock)
-      await lockThreadAsRuntime(db, threadId, { skipLockedAsks: index > 0 });
+  for (const threadId of tree.threadIds) {
+    if (options.runtimeThreadLock) await lockThreadAsRuntime(db, threadId);
     else await lockThreadForMutation(db, threadId);
   }
   return tree;

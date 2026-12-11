@@ -41,12 +41,14 @@ still needs to reach its parent after its lease ends. Post-commit local
 abort is a speedup, not authority; a dying remote run can't wake others
 over the durable fence.
 
-**Chat lock order.** Lock live asks and owed continuations, then the chat
-advisory lock, then its row. For a second chat, use parents-first order;
-after the first chat lock, skip locked ask rows rather than waiting for an
-answer transaction that may itself be waiting on a chat lock. A flagged
-run closes its own pending ask; an answer that claimed the row first wins
-unless its chat was deleted. Card reversal takes the same locks early.
+**Chat lock order.** Take the project write key when mutating project or Work
+state, then the chat advisory lock (`pg_advisory_xact_lock`, parents-first for
+multi-thread), then the chat row (`FOR NO KEY UPDATE`), then ask rows
+(`ORDER BY id FOR UPDATE`, no `SKIP LOCKED`) only when touched. Because every
+ask reader-for-update and writer takes the chat advisory lock first, concurrent
+ask locks on the same chat cannot interleave. A flagged run closes its own
+pending ask; an answer that claimed the row first wins unless its chat was
+deleted. Card reversal takes the same locks early.
 
 Use parents-first `(spawn_depth, id)` for Stop, Work delete, restore
 and purge. The project key stabilizes membership across spawn and rebind.

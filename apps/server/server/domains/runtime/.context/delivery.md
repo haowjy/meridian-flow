@@ -63,12 +63,14 @@ a durable continuation is owed; claim the debt and acknowledge the hint
 with the reservation.
 
 Background work that attaches to a chat is admitted under `lockThreadAsRuntime`
-with its owning context checked in the same transaction: pending ask creation
-and extension require an owned, uncancelled lease with the asking turn on the
-active lineage (and finalization settles any live ask even if the turn is
-already terminal); branch-bound child notifications carry `callerTurnId` and
-are retired on branch departure, prefix materialization, and run adoption
-whenever that caller leaves the active lineage.
+(advisory lock -> thread row -> asks; every ask read-for-update and mutation
+runs under this lock order) with its owning context checked in the same
+transaction: pending ask creation and extension require an owned, uncancelled
+lease with the asking turn on the active lineage (and finalization settles any
+live ask even if the turn is already terminal); branch-bound child notifications
+carry `callerTurnId` and are retired on branch departure, prefix
+materialization, and run adoption whenever that caller leaves the active
+lineage.
 
 Check submission replay/retirement under the same chat lock as message
 and receipt insertion. Classify steer vs send there so a switch committed

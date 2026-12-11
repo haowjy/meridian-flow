@@ -48,7 +48,7 @@ export const asks = pgTable(
       name: "asks_asking_turn_fk",
     }).onDelete("cascade"),
     index("asks_thread_created").on(table.threadId, table.createdAt, table.id),
-    // Lock live asks and owed continuations before the thread lock; this index preserves that lock order
+    // Accelerates live-ask and owed-continuation scans under the thread advisory lock
     index("asks_held_by_thread")
       .on(table.threadId)
       .where(sql`${table.status} IN ('pending', 'open') OR ${table.continuation} = 'pending'`),

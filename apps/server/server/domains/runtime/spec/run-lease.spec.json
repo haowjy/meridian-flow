@@ -159,8 +159,8 @@
     }
   ],
   "approval": {
-    "fingerprint": "1671f5d7e7f3fbbc905a35409424c14d9f7b484be255535fd0818ba35fc750fd",
-    "specFingerprint": "d6108987422958bc33b27a74d17015df7cdf80d573ef41ac6ad7da5a2a3ced99",
+    "fingerprint": "656f2105d8cf6a462eb4ad0a47e08f69f2eece7a04018885b5510c8486482d8f",
+    "specFingerprint": "4d5c99321de9462db6d9cd81a14a457f86153eeb4f5eee2712ef5754498a2264",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",
@@ -198,7 +198,7 @@
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.beforeDispatch": "8b663ac8e41ca81dd9659d47a1d9a9a5b69e392264502d9d397fdf113bc13c92",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.closeRun": "1a7ccb0875c53e42b7d55a51384077dcb400b2e75f6b13aee6b82b39ec8f1c04",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.cancelExit": "8e35f73612637c0ac6a6c70d1f391d74d42e166d7aa2bfbe35955d2c07ddf466",
-      "apps/server/server/domains/runtime/loop/execution-finalizer.ts#finalizeExecution": "bfd63a4d401c82d0b4bf5be84296442f1df62f661a3d65c8210578a25f142792",
+      "apps/server/server/domains/runtime/loop/execution-finalizer.ts#finalizeExecution": "f0b2c5545f2e5803637095baa048939fcab5aedcc1808f60b407654f0984fe86",
       "apps/server/server/domains/runtime/loop/compaction-phase.ts#executeCompaction.beforeDispatch": "6c2dc273c61540c938e2f6e8300fcaa9f7f4e632469c83effd4e4c2f5792afe5",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.ownedLease": "67e00304367bd1aca4857e6dfe4927404e5ab6bf3bc9cf60f59fcd24f678efee",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.bindTurn": "80b9baf781d24076a68fd3394d3423f26af087e45c2f957bcb2a3f49870fa055",

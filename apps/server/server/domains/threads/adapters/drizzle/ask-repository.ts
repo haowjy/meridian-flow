@@ -101,13 +101,13 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
             OR ${owedSql}
           ))`
         : sql`false`;
-      // Use FOR UPDATE SKIP LOCKED here; waiting on a newly held ask would deadlock
+      // Caller holds thread advisory locks for all target and owner threads
       const rows = await currentDrizzleDb(db).execute(sql`
         WITH claimed AS (
           SELECT a.id, a.status AS prior FROM asks a
           WHERE ${targets} OR ${owned}
           ORDER BY a.id
-          FOR UPDATE SKIP LOCKED
+          FOR UPDATE
         )
         UPDATE asks SET
           status = CASE WHEN claimed.prior IN ('pending', 'open') THEN 'cancelled' ELSE asks.status END,
@@ -127,7 +127,7 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
     },
     async cancelLiveAndOwedForThread(threadId) {
       const owedSql = continuationOwedSql(sql`a`);
-      // Caller holds lockThreadAsRuntime's blocking FOR UPDATE locks on live & owed asks
+      // Caller holds the thread advisory lock
       const rows = await currentDrizzleDb(db).execute(sql`
         WITH claimed AS (
           SELECT a.id, a.status AS prior FROM asks a
@@ -196,21 +196,6 @@ export function createDrizzleAskRepository(db: DrizzleDb): AskRepository {
         .where(and(eq(asks.id, id), eq(asks.askingTurnId, turnId), eq(asks.status, "pending")))
         .returning();
       return row ? storedAsk(row) : null;
-    },
-    async cancelPendingByTurn(turnId) {
-      const now = new Date();
-      return (
-        await currentDrizzleDb(db)
-          .update(asks)
-          .set({
-            status: "cancelled",
-            resolution: { kind: "cancelled" },
-            resolvedAt: now,
-            continuation: "cancelled",
-          })
-          .where(and(eq(asks.askingTurnId, turnId), eq(asks.status, "pending")))
-          .returning()
-      ).map(storedAsk);
     },
     async resolveOpen(input) {
       const [row] = await currentDrizzleDb(db)

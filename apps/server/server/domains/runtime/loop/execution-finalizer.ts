@@ -181,9 +181,9 @@ export async function finalizeExecution(
       );
       const existingReport =
         turn.role === "compaction" && ancestorReport?.outcome !== null ? null : ancestorReport;
-      // Lock asks before threads everywhere; deletion and archive settlement use the same order
-      const liveAsk = await deps.repos.asks.findLiveByTurnForUpdate(input.turnId);
+      // Lock thread before asks everywhere, matching lockThreadAsRuntime's lock order
       const thread = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
+      const liveAsk = await deps.repos.asks.findLiveByTurnForUpdate(input.turnId);
       if (thread?.kind === "subagent" && !existingReport && turn.role === "assistant") {
         throw new Error("Subagent execution was not admitted");
       }

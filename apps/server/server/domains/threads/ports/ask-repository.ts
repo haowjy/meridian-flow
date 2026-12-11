@@ -50,7 +50,6 @@ export interface AskRepository {
     questions: QuestionAskPayload["questions"];
   }): Promise<StoredAsk | null>;
   openPending(id: string, turnId: TurnId): Promise<StoredAsk | null>;
-  cancelPendingByTurn(turnId: TurnId): Promise<StoredAsk[]>;
   resolveOpen(input: {
     id: string;
     status: Extract<AskStatus, "answered" | "cancelled">;

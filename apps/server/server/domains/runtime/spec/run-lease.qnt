@@ -792,6 +792,8 @@ module run_lease {
       lease.hasBoundTurn,
       lease.holderKind == "assistant",
       lease.dispatched,
+      ask.status == "pending",
+      ask.turnExecId == lease.execId,
       msgs' = MSGS.mapBy(m =>
         if (toAck.contains(m)) {
           ...msgs.get(m),
