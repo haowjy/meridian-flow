@@ -90,9 +90,8 @@ of the request, never mutating `built.request` or logging to
 `modelRequestDebug`, and partitioning prefix-cache state by
 `byo:<credentialId>:v<version>`): replacing the key mid-turn continues on the
 new key without killing the reply, pausing mid-turn finishes on the key, and
-removing the key mid-turn soft-deletes it so the next model call closes with
-`byo_unavailable` without marking status invalid, unless Undo restores the same
-row before that call. Compaction and handoff briefs on those threads use `flow_sponsored`
+removing the key mid-turn deletes it so the next model call closes with
+`byo_unavailable` without marking status invalid. Compaction and handoff briefs on those threads use `flow_sponsored`
 non-Anthropic cheap-model summarization (enforced at `modelCall` regardless of
 `COMPACTION_SUMMARIZER_MODEL`). Every `modelCall` and `summarizer.summarize`
 call requires an explicit `funding` argument. Provider `401`/`403` errors close

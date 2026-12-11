@@ -20,7 +20,6 @@ import type {
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
 const CHECK_TIMEOUT_MS = 5_000;
 const ANTHROPIC_API_VERSION = "2023-06-01";
-export const REMOVED_CREDENTIAL_RETENTION_MS = 15 * 60_000;
 
 export class ProviderCredentialError extends Error {
   constructor(
@@ -54,7 +53,6 @@ export interface ProviderCredentialsServiceDeps {
   anthropicBaseUrl?: string;
   fetchImpl?: typeof fetch;
   onApiKeyActivated?: (userId: UserId, provider: AiProviderId) => void;
-  now?: () => Date;
 }
 
 export function formatKeyHint(rawKey: string): string {
@@ -133,8 +131,6 @@ export async function checkAnthropicApiKey(
 }
 
 export function createProviderCredentialsService(deps: ProviderCredentialsServiceDeps) {
-  const now = deps.now ?? (() => new Date());
-
   async function readProviderView(
     userId: UserId,
     provider: AiProviderId,
@@ -231,40 +227,9 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       return readProviderView(userId, provider);
     },
 
-    async removeApiKey(
-      userId: UserId,
-      provider: AiProviderId,
-    ): Promise<{ provider: ProviderAccountView; undoToken: string | null }> {
-      const { removedCredentialId } = await deps.store.deleteApiKeyAtomic(userId, provider);
-      return {
-        provider: await readProviderView(userId, provider),
-        undoToken: removedCredentialId,
-      };
-    },
-
-    async restoreApiKey(
-      userId: UserId,
-      provider: AiProviderId,
-      undoToken: string,
-    ): Promise<ProviderAccountView> {
-      const restored = await deps.store.restoreApiKeyAtomic({
-        userId,
-        provider,
-        credentialId: undoToken,
-      });
-      if (!restored.ok) {
-        if (restored.reason === "already_exists") {
-          return readProviderView(userId, provider);
-        }
-        throw new ProviderCredentialError(
-          "credential_missing",
-          "This key can no longer be restored; add it again.",
-        );
-      }
-      if (restored.route === "api_key") {
-        deps.onApiKeyActivated?.(userId, provider);
-      }
-      return buildProviderView(provider, restored.route, [restored.credential]);
+    async removeApiKey(userId: UserId, provider: AiProviderId): Promise<ProviderAccountView> {
+      await deps.store.deleteApiKeyAtomic(userId, provider);
+      return readProviderView(userId, provider);
     },
 
     async setRouting(
@@ -328,12 +293,6 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         statusReason,
         checkedAt: new Date(),
       });
-    },
-
-    async purgeRemoved(): Promise<number> {
-      return deps.store.purgeRemovedBefore(
-        new Date(now().getTime() - REMOVED_CREDENTIAL_RETENTION_MS),
-      );
     },
   };
 }

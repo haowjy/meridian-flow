@@ -9,8 +9,8 @@ import {
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
   const provider = parseProviderParam(getRouterParam(event, "provider"));
-  const result = await providerOperation(() =>
+  const account = await providerOperation(() =>
     app.providerCredentials.removeApiKey(user.userId, provider),
   );
-  return serializeTransport(result);
+  return serializeTransport({ provider: account });
 });

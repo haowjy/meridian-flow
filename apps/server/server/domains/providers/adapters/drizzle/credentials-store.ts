@@ -6,7 +6,7 @@ import type {
   ProviderRoute,
 } from "@meridian/contracts/providers";
 import { providerCredentials, providerRouting } from "@meridian/database/schema";
-import { and, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -51,12 +51,7 @@ export function createDrizzleProviderCredentialsStore(
     async listForUser(userId: UserId) {
       const client = currentDrizzleDb(db);
       const [credRows, routeRows] = await Promise.all([
-        client
-          .select()
-          .from(providerCredentials)
-          .where(
-            and(eq(providerCredentials.userId, userId), isNull(providerCredentials.removedAt)),
-          ),
+        client.select().from(providerCredentials).where(eq(providerCredentials.userId, userId)),
         client.select().from(providerRouting).where(eq(providerRouting.userId, userId)),
       ]);
       return {
@@ -72,11 +67,7 @@ export function createDrizzleProviderCredentialsStore(
           .select()
           .from(providerCredentials)
           .where(
-            and(
-              eq(providerCredentials.userId, userId),
-              eq(providerCredentials.provider, provider),
-              isNull(providerCredentials.removedAt),
-            ),
+            and(eq(providerCredentials.userId, userId), eq(providerCredentials.provider, provider)),
           ),
         client
           .select()
@@ -105,7 +96,6 @@ export function createDrizzleProviderCredentialsStore(
             eq(providerCredentials.userId, userId),
             eq(providerCredentials.provider, provider),
             eq(providerCredentials.kind, kind),
-            isNull(providerCredentials.removedAt),
           ),
         );
       return rows[0] ? toCredential(rows[0]) : null;
@@ -118,17 +108,6 @@ export function createDrizzleProviderCredentialsStore(
         async () => {
           const tx = currentDrizzleDb(db);
           const now = new Date();
-          // Purge any soft-deleted key so a fresh add gets a new row id (version 1) and invalidates old Undo tokens.
-          await tx
-            .delete(providerCredentials)
-            .where(
-              and(
-                eq(providerCredentials.userId, userId),
-                eq(providerCredentials.provider, provider),
-                eq(providerCredentials.kind, "api_key"),
-                isNotNull(providerCredentials.removedAt),
-              ),
-            );
           const [saved] = await tx
             .insert(providerCredentials)
             .values({
@@ -141,8 +120,6 @@ export function createDrizzleProviderCredentialsStore(
               status: "unchecked",
               statusReason: null,
               checkedAt: null,
-              removedAt: null,
-              removedFromRoute: null,
               createdAt: now,
               updatedAt: now,
             })
@@ -158,8 +135,6 @@ export function createDrizzleProviderCredentialsStore(
                 status: "unchecked",
                 statusReason: null,
                 checkedAt: null,
-                removedAt: null,
-                removedFromRoute: null,
                 version: sql`${providerCredentials.version} + 1`,
                 updatedAt: now,
               },
@@ -196,30 +171,23 @@ export function createDrizzleProviderCredentialsStore(
         async () => {
           const tx = currentDrizzleDb(db);
           const now = new Date();
-          const [existingRouting] = await tx
-            .select()
-            .from(providerRouting)
-            .where(and(eq(providerRouting.userId, userId), eq(providerRouting.provider, provider)));
-
-          const previousRoute: ProviderRoute = existingRouting?.route ?? "flow";
-          const nextRoute: ProviderRoute = previousRoute === "api_key" ? "flow" : previousRoute;
-
-          const [removed] = await tx
-            .update(providerCredentials)
-            .set({
-              removedAt: now,
-              removedFromRoute: previousRoute,
-              updatedAt: now,
-            })
+          await tx
+            .delete(providerCredentials)
             .where(
               and(
                 eq(providerCredentials.userId, userId),
                 eq(providerCredentials.provider, provider),
                 eq(providerCredentials.kind, "api_key"),
-                isNull(providerCredentials.removedAt),
               ),
-            )
-            .returning({ id: providerCredentials.id });
+            );
+
+          const [existingRouting] = await tx
+            .select()
+            .from(providerRouting)
+            .where(and(eq(providerRouting.userId, userId), eq(providerRouting.provider, provider)));
+
+          const nextRoute: ProviderRoute =
+            existingRouting?.route === "api_key" ? "flow" : (existingRouting?.route ?? "flow");
 
           if (existingRouting && existingRouting.route === "api_key") {
             await tx
@@ -230,68 +198,7 @@ export function createDrizzleProviderCredentialsStore(
               );
           }
 
-          return {
-            route: nextRoute,
-            removedCredentialId: removed?.id ?? null,
-          };
-        },
-      );
-    },
-
-    async restoreApiKeyAtomic({ userId, provider, credentialId }) {
-      return runInDrizzleTransaction(
-        db,
-        { label: "providers.restoreApiKey", writeKeys: { accounts: [userId] } },
-        async () => {
-          const tx = currentDrizzleDb(db);
-          const [existingActive] = await tx
-            .select({ id: providerCredentials.id })
-            .from(providerCredentials)
-            .where(
-              and(
-                eq(providerCredentials.userId, userId),
-                eq(providerCredentials.provider, provider),
-                eq(providerCredentials.kind, "api_key"),
-                isNull(providerCredentials.removedAt),
-              ),
-            );
-          if (existingActive) return { ok: false as const, reason: "already_exists" as const };
-
-          const [removed] = await tx
-            .select()
-            .from(providerCredentials)
-            .where(
-              and(
-                eq(providerCredentials.id, credentialId),
-                eq(providerCredentials.userId, userId),
-                eq(providerCredentials.provider, provider),
-                eq(providerCredentials.kind, "api_key"),
-                isNotNull(providerCredentials.removedAt),
-              ),
-            );
-          if (!removed) return { ok: false as const, reason: "not_found" as const };
-
-          const now = new Date();
-          const restoreRoute: ProviderRoute = removed.removedFromRoute ?? "flow";
-          const [restored] = await tx
-            .update(providerCredentials)
-            .set({
-              removedAt: null,
-              removedFromRoute: null,
-              updatedAt: now,
-            })
-            .where(eq(providerCredentials.id, removed.id))
-            .returning();
-
-          await tx
-            .insert(providerRouting)
-            .values({ userId, provider, route: restoreRoute, updatedAt: now })
-            .onConflictDoUpdate({
-              target: [providerRouting.userId, providerRouting.provider],
-              set: { route: restoreRoute, updatedAt: now },
-            });
-
-          return { ok: true as const, credential: toCredential(restored), route: restoreRoute };
+          return { route: nextRoute };
         },
       );
     },
@@ -311,7 +218,6 @@ export function createDrizzleProviderCredentialsStore(
                   eq(providerCredentials.userId, userId),
                   eq(providerCredentials.provider, provider),
                   eq(providerCredentials.kind, "api_key"),
-                  isNull(providerCredentials.removedAt),
                 ),
               );
             if (!cred) return { ok: false as const, reason: "credential_missing" as const };
@@ -357,22 +263,12 @@ export function createDrizzleProviderCredentialsStore(
                 eq(providerCredentials.id, credentialId),
                 eq(providerCredentials.userId, userId),
                 eq(providerCredentials.version, version),
-                isNull(providerCredentials.removedAt),
               ),
             )
             .returning({ id: providerCredentials.id });
           return updated.length > 0;
         },
       );
-    },
-
-    async purgeRemovedBefore(cutoff: Date) {
-      const client = currentDrizzleDb(db);
-      const purged = await client
-        .delete(providerCredentials)
-        .where(lt(providerCredentials.removedAt, cutoff))
-        .returning({ id: providerCredentials.id });
-      return purged.length;
     },
   };
 }

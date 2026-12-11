@@ -8,7 +8,6 @@ export {
   ProviderCredentialError,
   type ProviderCredentialsService,
   type ProviderCredentialsServiceDeps,
-  REMOVED_CREDENTIAL_RETENTION_MS,
 } from "./domain/credentials-service.js";
 export type {
   ProviderCredentialsStore,

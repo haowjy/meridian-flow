@@ -87,11 +87,6 @@ async function createAppServices(): Promise<AppServices> {
         delayMs: RETENTION_PURGE_INTERVAL_MS,
         run: () => app.mcpConnections.purgeRemoved(),
       },
-      {
-        name: "provider-credentials-removed-purge",
-        delayMs: RETENTION_PURGE_INTERVAL_MS,
-        run: () => app.providerCredentials.purgeRemoved(),
-      },
       { name: "work-purge", delayMs: RETENTION_PURGE_INTERVAL_MS, run: app.recovery.purgeWorks },
       {
         name: "document-purge",

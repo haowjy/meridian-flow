@@ -37,8 +37,6 @@ export const providerCredentials = pgTable(
     status: text("status").$type<ProviderCredentialStatus>().notNull(),
     statusReason: text("status_reason"),
     checkedAt: timestamp("checked_at", { withTimezone: true }),
-    removedAt: timestamp("removed_at", { withTimezone: true }),
-    removedFromRoute: text("removed_from_route").$type<ProviderRoute>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -53,10 +51,6 @@ export const providerCredentials = pgTable(
     check(
       "provider_credentials_status_valid",
       sql`${table.status} IN ('unchecked', 'accepted', 'invalid', 'out_of_credit', 'error')`,
-    ),
-    check(
-      "provider_credentials_removed_from_route_valid",
-      sql`${table.removedFromRoute} IS NULL OR ${table.removedFromRoute} IN ('flow', 'api_key')`,
     ),
   ],
 );

@@ -10,11 +10,9 @@ import {
   useAnthropicProvider,
   useCheckProviderApiKey,
   useRemoveProviderApiKey,
-  useRestoreProviderApiKey,
   useSaveProviderApiKey,
   useSetProviderRouting,
 } from "@/client/query/useProviders";
-import { dismissFailure, notifyFailure, notifyNotice } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,8 +21,6 @@ import { i18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const CLAUDE_CONSOLE_KEYS_URL = "https://console.anthropic.com/settings/keys";
-const REMOVE_UNDO_NOTICE_KEY = "anthropic-key-removed";
-const REMOVE_UNDO_DURATION_MS = 10_000;
 
 function formatCheckedAt(iso: string): string {
   const date = new Date(iso);
@@ -45,7 +41,6 @@ export function AiAccountsSection() {
   const saveKey = useSaveProviderApiKey("anthropic");
   const checkKey = useCheckProviderApiKey("anthropic");
   const removeKey = useRemoveProviderApiKey("anthropic");
-  const restoreKey = useRestoreProviderApiKey("anthropic");
   const setRouting = useSetProviderRouting("anthropic");
 
   const [editing, setEditing] = useState(false);
@@ -57,14 +52,9 @@ export function AiAccountsSection() {
   const trimmedDraft = draftKey.trim();
   const keyTooLong = trimmedDraft.length > MAX_PROVIDER_API_KEY_LENGTH;
   const busy =
-    saveKey.isPending ||
-    checkKey.isPending ||
-    removeKey.isPending ||
-    restoreKey.isPending ||
-    setRouting.isPending;
+    saveKey.isPending || checkKey.isPending || removeKey.isPending || setRouting.isPending;
 
   const openEditor = () => {
-    dismissFailure(REMOVE_UNDO_NOTICE_KEY);
     saveKey.reset();
     setDraftKey("");
     setEditing(true);
@@ -78,7 +68,6 @@ export function AiAccountsSection() {
 
   const saveDraftKey = () => {
     if (!trimmedDraft || keyTooLong || saveKey.isPending) return;
-    dismissFailure(REMOVE_UNDO_NOTICE_KEY);
     saveKey.mutate(trimmedDraft, {
       onSuccess: () => {
         setDraftKey("");
@@ -105,33 +94,9 @@ export function AiAccountsSection() {
   const handleRemove = () => {
     removeKey.reset();
     removeKey.mutate(undefined, {
-      onSuccess: (result) => {
+      onSuccess: () => {
         setEditing(false);
         setDraftKey("");
-        if (result.undoToken) {
-          const undoToken = result.undoToken;
-          notifyNotice({
-            key: REMOVE_UNDO_NOTICE_KEY,
-            title: t`Anthropic API key removed.`,
-            durationMs: REMOVE_UNDO_DURATION_MS,
-            action: {
-              label: t`Undo`,
-              run: () => {
-                restoreKey.mutate(undoToken, {
-                  onError: (error) => {
-                    notifyFailure({
-                      key: "anthropic-key-restore",
-                      title: t`Couldn't restore this key.`,
-                      reason: t`Add it again`,
-                      brief: true,
-                      detail: error instanceof Error ? error.message : String(error),
-                    });
-                  },
-                });
-              },
-            },
-          });
-        }
       },
     });
   };

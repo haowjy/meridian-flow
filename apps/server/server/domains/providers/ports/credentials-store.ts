@@ -60,22 +60,7 @@ export interface ProviderCredentialsStore {
     route: ProviderRoute;
   }>;
 
-  deleteApiKeyAtomic(
-    userId: UserId,
-    provider: AiProviderId,
-  ): Promise<{
-    route: ProviderRoute;
-    removedCredentialId: ProviderCredentialId | null;
-  }>;
-
-  restoreApiKeyAtomic(input: {
-    userId: UserId;
-    provider: AiProviderId;
-    credentialId: ProviderCredentialId;
-  }): Promise<
-    | { ok: true; credential: StoredProviderCredential; route: ProviderRoute }
-    | { ok: false; reason: "already_exists" | "not_found" }
-  >;
+  deleteApiKeyAtomic(userId: UserId, provider: AiProviderId): Promise<{ route: ProviderRoute }>;
 
   setRoutingAtomic(
     userId: UserId,
@@ -91,6 +76,4 @@ export interface ProviderCredentialsStore {
     statusReason: string | null;
     checkedAt: Date;
   }): Promise<boolean>;
-
-  purgeRemovedBefore(cutoff: Date): Promise<number>;
 }
