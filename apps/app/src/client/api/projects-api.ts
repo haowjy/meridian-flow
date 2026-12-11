@@ -7,10 +7,12 @@ import type {
   EmptyTrashResponse,
   ListTrashResponse,
   ProjectChatFeedPage,
+  ProjectChatSummary,
 } from "@meridian/contracts/protocol";
 import {
   API_PROJECTS_PATH,
   apiProjectChatFeedPath,
+  apiProjectChatSummaryPath,
   apiProjectContextLineagePath,
   apiProjectDocumentReadPath,
   apiProjectPath,
@@ -57,9 +59,32 @@ export function getProjectChatFeed(
   favorite = false,
   search: string | null = null,
   workId: string | null = null,
+  options?: { excludeWorkId?: string | null; noWork?: boolean; pinnedFirst?: boolean },
 ): Promise<ProjectChatFeedPage> {
   return getJson<ProjectChatFeedPage>(
-    apiProjectChatFeedPath(projectId, { cursor, favorite, search, workId }),
+    apiProjectChatFeedPath(projectId, {
+      cursor,
+      favorite,
+      search,
+      workId,
+      excludeWorkId: options?.excludeWorkId,
+      noWork: options?.noWork,
+      pinnedFirst: options?.pinnedFirst,
+    }),
+    { signal },
+  );
+}
+
+export function getProjectChatSummary(
+  projectId: string,
+  options?: { excludeWorkId?: string | null; noWork?: boolean },
+  signal?: AbortSignal,
+): Promise<ProjectChatSummary> {
+  return getJson<ProjectChatSummary>(
+    apiProjectChatSummaryPath(projectId, {
+      excludeWorkId: options?.excludeWorkId,
+      noWork: options?.noWork,
+    }),
     { signal },
   );
 }

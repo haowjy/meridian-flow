@@ -194,4 +194,4 @@ export {
   type SequencedEventInternal,
   type ThreadEventHub,
 } from "./thread-event-hub.js";
-export { buildThreadSnapshot, toClientSafeBlock } from "./thread-snapshot.js";
+export { buildThreadSnapshot, toClientSafeBlock, toClientSafeBlocks } from "./thread-snapshot.js";

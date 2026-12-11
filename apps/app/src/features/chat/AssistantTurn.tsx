@@ -216,7 +216,7 @@ const TurnItemView = memo(function TurnItemView({
           toolCallIds={toolCallIds}
         >
           {item.runs.map((run) => (
-            <FoldRun key={runRenderKey(run)} run={run} />
+            <FoldRun key={runRenderKey(run)} run={run} threadId={threadId} />
           ))}
         </ProcessDisclosure>
       </div>
@@ -261,7 +261,7 @@ function thinkingLabel() {
   return <Trans>Thinking</Trans>;
 }
 
-const FoldRun = memo(function FoldRun({ run }: { run: ViewRun }) {
+const FoldRun = memo(function FoldRun({ run, threadId }: { run: ViewRun; threadId: string }) {
   if (run.kind === "reasoning") {
     return (
       <>
@@ -279,7 +279,7 @@ const FoldRun = memo(function FoldRun({ run }: { run: ViewRun }) {
   return (
     <div className="space-y-[var(--chat-space-inline)]" data-activity-block data-fold-activity-run>
       {run.tools.map((tool) => (
-        <ToolRow key={blockRenderKey(tool.keyBlock)} tool={tool} />
+        <ToolRow key={blockRenderKey(tool.keyBlock)} tool={tool} threadId={threadId} />
       ))}
     </div>
   );

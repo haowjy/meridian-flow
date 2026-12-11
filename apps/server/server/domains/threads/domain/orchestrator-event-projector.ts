@@ -8,6 +8,8 @@ import {
   type RunStartedMeta,
   TURNS_FORGOTTEN_EVENT,
   type TurnsForgottenValue,
+  USER_TURN_CREATED_EVENT,
+  type UserTurnCreatedValue,
   WRITE_MODE_SWITCHED_EVENT,
   type WriteModeSwitchedValue,
 } from "@meridian/contracts/protocol";
@@ -15,6 +17,7 @@ import {
   ASK_UPDATED_EVENT,
   type BlockUpsertedRow,
   type OrchestratorEvent,
+  retryTargetOf,
   toolContentText,
 } from "@meridian/contracts/threads";
 import {
@@ -135,6 +138,17 @@ export function createOrchestratorEventProjector() {
     switch (event.type) {
       case "turn.created": {
         if (event.turn.role !== "assistant") {
+          if (event.turn.role === "user" && event.turn.blocks.length > 0) {
+            return [
+              parseAguiEvent({
+                type: EventType.CUSTOM,
+                name: USER_TURN_CREATED_EVENT,
+                value: {
+                  turn: event.turn,
+                } satisfies UserTurnCreatedValue,
+              }),
+            ];
+          }
           if (event.turn.role !== "system") return [];
           const switched = WriteModeSwitchMetadataCodec.safeParse(event.turn.metadata);
           if (switched.success) {
@@ -158,6 +172,7 @@ export function createOrchestratorEventProjector() {
         state.activeRunId = event.turn.id;
         state.activeThreadId = event.turn.threadId;
         state.nextBlockSequence = event.turn.blocks.length;
+        const retryOf = retryTargetOf(event.turn);
         return [
           parseAguiEvent({
             type: EventType.RUN_STARTED,
@@ -165,6 +180,7 @@ export function createOrchestratorEventProjector() {
             runId: event.turn.id,
             rawEvent: {
               writeMode: event.turn.writeMode,
+              ...(retryOf !== null ? { retryOf } : {}),
             } satisfies RunStartedMeta,
           }),
         ];

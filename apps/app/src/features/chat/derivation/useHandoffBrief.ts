@@ -2,8 +2,11 @@ import { t } from "@lingui/core/macro";
 import type { Turn } from "@meridian/contracts/protocol";
 import { readHandoffSeed } from "@meridian/contracts/threads";
 import type { BriefStopFailure, RetryOutcome } from "@meridian/thread-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import { retryHandoffBrief } from "@/client/api/threads-api";
+import { threadQueryKeys } from "@/client/query/thread-query-keys";
+import { invalidateAfterWrite } from "@/client/query/when-read";
 import { useRetryStandIns } from "../useRetryStandIns";
 import { type TurnStop, useTurnStop } from "../useTurnStop";
 import { isOptimisticSeed, optimisticHandoffSeed } from "./handoff-seed";
@@ -24,10 +27,16 @@ export function useHandoffBrief(input: {
 }): HandoffBrief {
   const { threadId, storedTurns } = input;
   const turnStop = useTurnStop(threadId, storedTurns);
+  const queryClient = useQueryClient();
   const standIns = useRetryStandIns({
     threadId,
     storedTurns,
-    post: async (id) => ({ turn: await retryHandoffBrief(threadId, { id }), executionId: null }),
+    post: async (id) => {
+      const turn = await retryHandoffBrief(threadId, { id });
+      // Handoff seeds are system turns; the stream does not carry their creation.
+      void invalidateAfterWrite(queryClient, { queryKey: threadQueryKeys.snapshot(threadId) });
+      return { turn, executionId: null };
+    },
   });
 
   const { retry: retryStandIn, requestOf } = standIns;

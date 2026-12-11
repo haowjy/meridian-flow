@@ -1,5 +1,5 @@
 import type { WorkId } from "@meridian/contracts/runtime";
-import type { ProjectChatFeedPage } from "@meridian/contracts/threads";
+import type { ProjectChatFeedPage, ProjectChatSummary } from "@meridian/contracts/threads";
 import { workLifecycleState } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import type { ProjectChatFeedRepository } from "../ports/repositories.js";
@@ -16,7 +16,7 @@ export class ProjectChatFeedWorkUnavailableError extends Error {
 }
 
 export async function getProjectChatFeedPage(input: {
-  repository: ProjectChatFeedRepository;
+  repository: Pick<ProjectChatFeedRepository, "queryPage">;
   works: Pick<WorkRepository, "findById">;
   projectId: string;
   userId: string;
@@ -24,6 +24,9 @@ export async function getProjectChatFeedPage(input: {
   favorite?: boolean;
   search?: string | null;
   workId: WorkId | null;
+  excludeWorkId?: WorkId | null;
+  noWork?: boolean;
+  pinnedFirst?: boolean;
 }): Promise<ProjectChatFeedPage> {
   const workId = input.workId;
   if (workId) {
@@ -33,19 +36,42 @@ export async function getProjectChatFeedPage(input: {
     }
   }
   const search = input.search?.trim().slice(0, MAX_SEARCH_LENGTH) || null;
+  const pinnedFirst = input.pinnedFirst ?? false;
+  const favorite = input.favorite ?? false;
+  const excludeWorkId = input.excludeWorkId ?? null;
+  const noWork = input.noWork ?? false;
   return getChatFeedPage({
     cursor: input.cursor,
     invalidCursorMessage: "Invalid Project chat cursor",
     pageSize: PAGE_SIZE,
+    pinnedFirst,
     fetchPage: (after, limit) =>
       input.repository.queryPage({
         projectId: input.projectId,
         userId: input.userId,
         after,
         limit,
-        favorite: input.favorite ?? false,
+        favorite,
         workId,
+        excludeWorkId,
+        noWork,
+        pinnedFirst,
         search,
       }),
+  });
+}
+
+export function getProjectChatSummary(input: {
+  repository: Pick<ProjectChatFeedRepository, "querySummary">;
+  projectId: string;
+  userId: string;
+  excludeWorkId?: WorkId | null;
+  noWork?: boolean;
+}): Promise<ProjectChatSummary> {
+  return input.repository.querySummary({
+    projectId: input.projectId,
+    userId: input.userId,
+    excludeWorkId: input.excludeWorkId ?? null,
+    noWork: input.noWork ?? false,
   });
 }

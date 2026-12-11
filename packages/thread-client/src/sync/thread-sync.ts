@@ -6,6 +6,7 @@ import {
   parseSeq,
   RUN_STATE_EVENT,
   readRunState,
+  readUserTurnCreated,
   readWriteModeSwitched,
   type SequencedEvent,
   type ThreadLiveState,
@@ -13,9 +14,11 @@ import {
   TURNS_FORGOTTEN_EVENT,
   type Turn,
   type TurnStatus,
+  USER_TURN_CREATED_EVENT,
   WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus, type RunState } from "@meridian/contracts/threads";
+import { writerMessages } from "../run-state/fold-messages";
 import type { ThreadGapEvent, ThreadTransport } from "../socket/thread-transport";
 import { systemTimers, type Timers } from "../timers";
 import {
@@ -30,10 +33,12 @@ import { type ScheduleFlush, StreamDeltaCoalescer } from "./stream-delta-coalesc
 import {
   acceptDurableBlockSeq,
   acceptsSnapshot,
+  addLiveUsage,
   applyRead,
   missing,
   raiseDeliveryCursor,
   receiveRunState,
+  receiveUserTurn,
   type SyncedThread,
   syncedTurnStore,
 } from "./synced-thread";
@@ -97,7 +102,10 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   let unsubscribe: (() => void) | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let unconditional = false;
-  let seen: { version: string; executionId: string | null } | null = null;
+  // Writer message IDs observed in runState before we hold them; kept across debounce so a
+  // foreign send whose inbox item drains before the timer fires still triggers a snapshot read,
+  // while a local send acknowledged via acknowledgeAdmission before the timer fires does not.
+  const seenUnheldWriterIds = new Set<string>();
 
   const current = (expected: number) => started && !signal.aborted && generation === expected;
 
@@ -117,8 +125,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
         unchecked.add(turnId);
       }
       observe({ kind: "turn", turnId, status });
-      if (!isTerminalTurnStatus(status)) return;
-      requestSnapshot("fresh");
     },
     invalidateThreadSnapshot: () => requestSnapshot("any"),
   });
@@ -156,24 +162,38 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   const dispatchRunState = (action: Parameters<typeof receiveRunState>[1]) =>
     state.set(receiveRunState(state.get(), action));
 
+  const noteUnheldWriters = (runState: RunState) => {
+    const synced = state.get();
+    const held = new Set(synced.turns.map((turn) => turn.id));
+    for (const item of writerMessages(runState)) {
+      if (!held.has(item.id) && !synced.tombstones.has(item.id)) {
+        seenUnheldWriterIds.add(item.id);
+      }
+    }
+  };
+
+  const hasMissing = () => {
+    const synced = state.get();
+    if (seenUnheldWriterIds.size > 0) {
+      const held = new Set(synced.turns.map((turn) => turn.id));
+      for (const id of seenUnheldWriterIds) {
+        if (held.has(id) || synced.tombstones.has(id)) seenUnheldWriterIds.delete(id);
+      }
+      if (seenUnheldWriterIds.size > 0) return true;
+    }
+    return missing(synced);
+  };
+
   const schedule = (expected: number, onlyIfGap = false) => {
     if (!current(expected)) return;
     if (!onlyIfGap) unconditional = true;
     if (timer) return;
     timer = timers.setTimeout(() => {
       timer = null;
-      const run = unconditional || missing(state.get());
+      const run = unconditional || hasMissing();
       unconditional = false;
       if (current(expected) && run) requestSnapshot("fresh");
     }, REFRESH_DEBOUNCE_MS);
-  };
-
-  const noteRecord = (runState: RunState): boolean => {
-    const newer = seen === null || compareSeq(runState.version, seen.version) > 0;
-    const executionId = runState.execution?.executionId ?? null;
-    const changed = newer && seen !== null && seen.executionId !== executionId;
-    if (newer) seen = { version: runState.version, executionId };
-    return changed;
   };
 
   const subscribe = (expected: number, after: string): (() => void) =>
@@ -185,21 +205,45 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected) || (sourceThreadId && sourceThreadId !== threadId)) return;
           if ("threadId" in event && event.threadId !== threadId) return;
           observe({ kind: "event", event: sequenced });
-          if (
-            event.type === EventType.RUN_STARTED ||
-            event.type === EventType.RUN_FINISHED ||
-            event.type === EventType.RUN_ERROR
-          )
-            schedule(expected);
-          if (event.type === EventType.CUSTOM && event.name === "meridian.usage")
-            schedule(expected);
+          if (event.type === EventType.CUSTOM && event.name === "meridian.usage") {
+            const val = event.value;
+            if (val && typeof val === "object" && !Array.isArray(val)) {
+              const rec = val as Record<string, unknown>;
+              state.set(
+                addLiveUsage(state.get(), {
+                  inputTokens: typeof rec.inputTokens === "number" ? rec.inputTokens : 0,
+                  outputTokens: typeof rec.outputTokens === "number" ? rec.outputTokens : 0,
+                  cacheReadTokens:
+                    typeof rec.cacheReadTokens === "number" ? rec.cacheReadTokens : null,
+                  cacheWriteTokens:
+                    typeof rec.cacheWriteTokens === "number" ? rec.cacheWriteTokens : 0,
+                }),
+              );
+            }
+            delivered(seq);
+            return;
+          }
           if (event.type === EventType.CUSTOM && event.name === RUN_STATE_EVENT) {
             const runState = readRunState(event.value);
             if (runState && parseSeq(seq) !== null) {
               dispatchRunState({ type: "record", runState });
               delivered(seq);
-              if (noteRecord(runState)) schedule(expected);
-              else schedule(expected, true);
+              noteUnheldWriters(runState);
+              schedule(expected, true);
+            }
+            return;
+          }
+          if (event.type === EventType.CUSTOM && event.name === USER_TURN_CREATED_EVENT) {
+            const created = readUserTurnCreated(event.value);
+            if (
+              created?.turn.role === "user" &&
+              created.turn.threadId === threadId &&
+              parseSeq(seq) !== null
+            ) {
+              flush();
+              state.set(receiveUserTurn(state.get(), created.turn));
+              seenUnheldWriterIds.delete(created.turn.id);
+              delivered(seq);
             }
             return;
           }
@@ -228,8 +272,11 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             delivered(seq);
             return;
           }
-          if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status")
-            schedule(expected);
+          if (event.type === EventType.CUSTOM && event.name === "meridian.thread.status") {
+            delivered(seq);
+            schedule(expected, true);
+            return;
+          }
           if (isDurableBlockEvent(event)) {
             if (!isWellFormedDurableBlockEvent(event) || parseSeq(seq) === null) return;
             flush();
@@ -245,14 +292,30 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             event.type === EventType.RUN_ERROR && error
               ? { ...event, message: error.message }
               : event;
-          if ("runId" in effective && typeof effective.runId === "string")
+          if (
+            effective.type !== EventType.RUN_STARTED &&
+            "runId" in effective &&
+            typeof effective.runId === "string"
+          ) {
             store.ensureAssistantTurn(threadId, effective.runId);
+          }
+          if (
+            effective.type === EventType.RUN_STARTED ||
+            effective.type === EventType.RUN_FINISHED ||
+            effective.type === EventType.RUN_ERROR
+          ) {
+            flush();
+            if (!current(expected)) return;
+            reducer.applyEvent(threadId, effective);
+            delivered(seq);
+            return;
+          }
           coalescer.push(effective, seq);
         },
         onLiveState: (live) => {
           if (!current(expected)) return;
           dispatchRunState({ type: "snapshot", runState: live.runState });
-          noteRecord(live.runState);
+          noteUnheldWriters(live.runState);
           observe({ kind: "live", state: live });
           schedule(expected, true);
         },
@@ -268,12 +331,27 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
           if (!current(expected)) return;
           flush();
           observe({ kind: "gap", gap });
-          delivered(gap.toSeq);
+          const synced = state.get();
+          state.set({
+            ...synced,
+            replayGapThrough: gap.toSeq ?? synced.deliveryCursor ?? "0",
+          });
+          unsubscribe?.();
+          unsubscribe = null;
           schedule(expected);
         },
       },
       { after },
     );
+
+  const join = (resume: string) => {
+    const held = state.get().deliveryCursor;
+    const expected = generation;
+    const after = held !== null && compareSeq(held, resume) > 0 ? held : resume;
+    const acquired = subscribe(expected, after);
+    if (current(expected)) unsubscribe = acquired;
+    else acquired();
+  };
 
   const markHeldTurnsRewritten = () => {
     for (const turn of state.get().turns) {
@@ -340,20 +418,17 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       nextSeq: read.nextSeq,
       runningTurnId: runState.execution?.currentTurnId ?? null,
       runState,
+      hasOlderTurns: read.hasOlderTurns,
+      olderCursor: read.olderCursor,
+      olderTurnsFailed: read.olderTurnsFailed,
+      inherited: read.inherited,
     });
     if (!next) return "stale";
     state.set(next);
+    seenUnheldWriterIds.clear();
     for (const check of checks) observe(check);
     observe({ kind: "read", read, applied: true, cached });
-    noteRecord(runState);
-    if (joining) {
-      const resume = read.liveState.resumeAfterSeq;
-      const expected = generation;
-      const after = held !== null && compareSeq(held, resume) > 0 ? held : resume;
-      const acquired = subscribe(expected, after);
-      if (current(expected)) unsubscribe = acquired;
-      else acquired();
-    }
+    if (joining) join(read.liveState.resumeAfterSeq);
     return "applied";
   };
 
@@ -363,6 +438,11 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       started = true;
       markHeldTurnsRewritten();
       if (held && accept(held, true) === "applied") return true;
+      const synced = state.get();
+      if (held && synced.replayGapThrough === null && synced.runState.history !== null) {
+        join(held.liveState.resumeAfterSeq);
+        return true;
+      }
       requestSnapshot("any");
       return false;
     },
@@ -374,6 +454,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       if (timer) timers.clearTimeout(timer);
       timer = null;
       unconditional = false;
+      seenUnheldWriterIds.clear();
       unsubscribe?.();
       unsubscribe = null;
     },

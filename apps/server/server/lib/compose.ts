@@ -979,17 +979,43 @@ export async function createProductionApp(input: {
     onLifecycleCommitted: (threadId) => {
       if (!projectWakeHub.hasSubscribers()) return;
       backgroundTasks.track(
-        threadRepos.threads
-          .findById(threadId)
-          .then((thread) => {
-            if (thread)
-              return projectWakeHub.publish(
-                {
-                  type: "project-chats-hint",
-                  projectId: thread.projectId,
+        Promise.all([
+          threadRepos.threads.findById(threadId),
+          threadRepos.chatStates.readMany([threadId]),
+        ])
+          .then(async ([thread, chatStates]) => {
+            if (!thread) return;
+            const workId =
+              thread.kind === "subagent" && thread.parentThreadId
+                ? ((await threadRepos.threadWorks.findPrimary(thread.parentThreadId))?.workId ??
+                  null)
+                : (thread.workId ?? null);
+            const chatState = chatStates.get(threadId) ?? {
+              state: "your_turn" as const,
+              reason: null,
+              coldAt: null,
+              toReview: 0,
+            };
+            return projectWakeHub.publish(
+              {
+                type: "project-chats-hint",
+                projectId: thread.projectId,
+                threadPatch: {
+                  threadId: thread.id,
+                  title: thread.title,
+                  lastActivityAt: thread.lastActivityAt,
+                  updatedAt: thread.updatedAt,
+                  chatState,
+                  workId,
+                  kind: thread.kind,
+                  parentThreadId: thread.parentThreadId,
+                  spawnStatus: thread.spawnStatus,
+                  visibility: thread.visibility,
+                  userId: thread.userId,
                 },
-                thread.visibility === "space" ? undefined : thread.userId,
-              );
+              },
+              thread.visibility === "space" ? undefined : thread.userId,
+            );
           })
           .catch((error) =>
             emitEvent(eventSink, {
@@ -1133,6 +1159,8 @@ export async function createProductionApp(input: {
     documentRemovals,
     documentTrash,
     agentCatalog,
+    publishProjectChatsHint: (projectId: ProjectId) =>
+      projectWakeHub.publish({ type: "project-chats-hint", projectId }),
   };
   const asks = createAskService({
     repos: threadRepos,

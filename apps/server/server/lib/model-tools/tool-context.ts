@@ -15,7 +15,7 @@ import {
 } from "@meridian/contracts/errors";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import { PROJECT_CONTEXT_TREE_SCHEMES, sourceAddress } from "@meridian/contracts/protocol";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import type { JsonValue, ThreadWorkBinding } from "@meridian/contracts/threads";
 import type { AiWriteMode, ThreadExecutionContext } from "@meridian/contracts/works";
 import type {
@@ -90,6 +90,7 @@ export interface ToolWiringDeps {
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
   shownLinks: Pick<ModelEvidence, "forDocument">;
   bashRunner: BashRunner;
+  publishProjectChatsHint?: (projectId: ProjectId) => void | Promise<void>;
 }
 
 export type ToolErrorOutput = { isError: true; output: MeridianError };

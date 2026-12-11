@@ -20,7 +20,7 @@ import {
 import { WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
-import { switchDividerTurn } from "./turn-ops";
+import { type EnsureAssistantTurnOptions, switchDividerTurn } from "./turn-ops";
 
 type CustomBlockUpsertPayload = {
   block: {
@@ -43,11 +43,7 @@ type PositionalBlockIdentity = {
 
 export type TurnStore = {
   turns(threadId: string): Turn[] | undefined;
-  ensureAssistantTurn(
-    threadId: string,
-    turnId: string,
-    opts?: { createdAt?: string; writeMode?: Turn["writeMode"] },
-  ): void;
+  ensureAssistantTurn(threadId: string, turnId: string, opts?: EnsureAssistantTurnOptions): void;
   ensureDividerTurn(threadId: string, turn: Turn, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
   invalidateThreadSnapshot?(threadId: string): void;
@@ -508,7 +504,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       case EventType.RUN_STARTED:
         store.ensureAssistantTurn(threadId, event.runId, {
           createdAt: now(),
-          writeMode: readRunStartedMeta(event.rawEvent).writeMode,
+          ...readRunStartedMeta(event.rawEvent),
         });
         return;
 

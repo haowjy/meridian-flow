@@ -60,9 +60,11 @@ export function PickerSearch({
 
 export function PickerResults({
   bound = "popover",
+  stale = false,
   children,
 }: {
   bound?: "popover" | "fill";
+  stale?: boolean;
   children: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -70,8 +72,9 @@ export function PickerResults({
     <div
       ref={setScroller}
       className={cn(
-        "app-scroll flex flex-col gap-1",
+        "app-scroll flex flex-col gap-1 transition-opacity",
         bound === "popover" ? "max-h-72" : "min-h-0 flex-1",
+        stale && "opacity-60",
       )}
     >
       <ScrollContainerProvider value={scroller}>{children}</ScrollContainerProvider>

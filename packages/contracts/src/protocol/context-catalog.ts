@@ -7,6 +7,9 @@ import type {
   UserId,
   WorkId,
 } from "../ids.js";
+import type { ChatState } from "../threads/chat-state.js";
+import type { SpawnStatus, ThreadKind } from "../threads/index.js";
+import type { ThreadVisibility } from "../threads/thread.js";
 import type { Filetype, TrackedSchemaType } from "./filetype.js";
 import type { DocumentFileType } from "./http-types.js";
 
@@ -82,12 +85,27 @@ export type DraftHint = {
   draft: DraftId;
 };
 
+export type ProjectChatHintPatch = {
+  threadId: string;
+  title: string | null;
+  lastActivityAt: string;
+  updatedAt: string;
+  chatState: ChatState;
+  workId?: string | null;
+  kind?: ThreadKind;
+  parentThreadId?: string | null;
+  spawnStatus?: SpawnStatus | null;
+  visibility?: ThreadVisibility;
+  userId?: string;
+};
+
 export type ProjectChatsHint = {
   type: "project-chats-hint";
   projectId: ProjectId;
   removedChatIds?: string[];
   threadSetupChanged?: string;
   recheckTabs?: true;
+  threadPatch?: ProjectChatHintPatch;
 };
 
 export type AgentFilesHint = { type: "agent-files-hint"; projectId: ProjectId };

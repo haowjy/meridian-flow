@@ -1,13 +1,16 @@
 import { z } from "zod";
+import { type Turn, turnSchema } from "../threads/turn.js";
 import { type AiWriteMode, aiWriteModeSchema } from "../works/ai-write-mode.js";
 
 export const MESSAGES_HANDED_BACK_EVENT = "meridian.messages.handed_back" as const;
 export const TURNS_FORGOTTEN_EVENT = "meridian.turns.forgotten" as const;
 export const WRITE_MODE_SWITCHED_EVENT = "meridian.write_mode.switched" as const;
+export const USER_TURN_CREATED_EVENT = "meridian.user_turn.created" as const;
 export const RUN_STATE_EVENT = "meridian.run_state" as const;
 
 export type RunStartedMeta = {
   writeMode: AiWriteMode | null;
+  retryOf?: string;
 };
 
 export type WriteModeSwitchedValue = {
@@ -39,6 +42,7 @@ export function readWriteModeSwitched(
 
 const runStartedMetaSchema = z.object({
   writeMode: aiWriteModeSchema.nullable().optional(),
+  retryOf: z.string().optional(),
 });
 
 const turnsForgottenSchema = z.object({
@@ -50,10 +54,11 @@ const turnsForgottenSchema = z.object({
 const messagesHandedBackSchema = z.object({ userTurnIds: z.array(z.string()) });
 
 export function readRunStartedMeta(rawEvent: unknown): {
-  writeMode: AiWriteMode | null | undefined;
+  writeMode?: AiWriteMode | null;
+  retryOf?: string;
 } {
   const parsed = runStartedMetaSchema.safeParse(rawEvent);
-  return { writeMode: parsed.success ? parsed.data.writeMode : undefined };
+  return parsed.success ? parsed.data : {};
 }
 
 export type MessagesHandedBackValue = { userTurnIds: string[] };
@@ -67,5 +72,14 @@ export type TurnsForgottenValue = z.infer<typeof turnsForgottenSchema>;
 
 export function readTurnsForgotten(value: unknown): TurnsForgottenValue | null {
   const parsed = turnsForgottenSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export type UserTurnCreatedValue = { turn: Turn };
+
+const userTurnCreatedSchema = z.object({ turn: turnSchema });
+
+export function readUserTurnCreated(value: unknown): UserTurnCreatedValue | null {
+  const parsed = userTurnCreatedSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }

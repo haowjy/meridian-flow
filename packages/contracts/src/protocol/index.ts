@@ -39,7 +39,9 @@ export {
 } from "../threads/chat-state.js";
 export type {
   ProjectChatFeedPage,
+  ProjectChatHelper,
   ProjectChatItem,
+  ProjectChatSummary,
   UpdateThreadUserStateRequest,
   UpdateThreadUserStateResponse,
 } from "../threads/project-chat-feed.js";

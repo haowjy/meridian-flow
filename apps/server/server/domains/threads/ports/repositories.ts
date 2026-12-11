@@ -31,6 +31,7 @@ import type {
   PrefixCachePredictionState,
   PriceSource,
   ProjectChatItem,
+  ProjectChatSummary,
   PromptBake,
   RunState,
   SpawnStatus,
@@ -347,6 +348,7 @@ export interface ChatStateReader {
 export interface ProjectChatCursorKey {
   sortAt: string;
   threadId: ThreadId;
+  isFavorite?: boolean;
 }
 
 export interface ProjectChatFeedRepository {
@@ -357,8 +359,17 @@ export interface ProjectChatFeedRepository {
     limit: number;
     favorite: boolean;
     workId: WorkId | null;
+    excludeWorkId?: WorkId | null;
+    noWork?: boolean;
+    pinnedFirst?: boolean;
     search: string | null;
   }): Promise<ProjectChatItem[]>;
+  querySummary(input: {
+    projectId: ProjectId;
+    userId: UserId;
+    excludeWorkId?: WorkId | null;
+    noWork?: boolean;
+  }): Promise<ProjectChatSummary>;
 }
 
 export interface ThreadUserStateRepository {

@@ -3,8 +3,10 @@ import { z } from "zod";
 import { type MeridianError, meridianErrorSchema } from "../errors/index.js";
 import { type ServerProtocol, serverProtocolSchema } from "../release/index.js";
 import { askAnswerSchema, threadAskSchema } from "../threads/asks.js";
+import { chatStateSchema } from "../threads/chat-state.js";
 import { controlBodySchema } from "../threads/control-body.js";
 import type { RunState } from "../threads/run-state.js";
+import { threadVisibilitySchema } from "../threads/thread.js";
 import { aiWriteModeSchema } from "../works/ai-write-mode.js";
 import { type AGUIEvent, EventSchemas } from "./agui";
 import type { ThreadLiveState } from "./http-types";
@@ -283,6 +285,21 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     removedChatIds: z.array(z.string().min(1)).optional(),
     threadSetupChanged: z.string().min(1).optional(),
     recheckTabs: z.literal(true).optional(),
+    threadPatch: z
+      .object({
+        threadId: z.string().min(1),
+        title: z.string().nullable(),
+        lastActivityAt: z.string(),
+        updatedAt: z.string(),
+        chatState: chatStateSchema,
+        workId: z.string().min(1).nullable().optional(),
+        kind: z.enum(["primary", "subagent"]).optional(),
+        parentThreadId: z.string().min(1).nullable().optional(),
+        spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable().optional(),
+        visibility: threadVisibilitySchema.optional(),
+        userId: z.string().min(1).optional(),
+      })
+      .optional(),
   }),
   z.object({
     type: z.literal("chat-uploads-hint"),
