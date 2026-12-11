@@ -1,4 +1,5 @@
 import { type FailureEnd, type FailureLog, noFailureLog } from "@meridian/contracts/failures";
+import type { HandBackResult } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
   type CommandFailure,
@@ -173,6 +174,7 @@ type OwnerOptions = {
   changed(): void;
   focusComposer(): void;
   dissolveChat(): void;
+  onHandedBack?(requestId: string, handedBack: HandBackResult["handedBack"]): void;
 };
 
 export class ChatSubmissionOwner {
@@ -358,6 +360,7 @@ export class ChatSubmissionOwner {
         this.rebuild();
       },
       transferReceived: (entry) => this.transferDestination(entry).hasReceived(entry.recordId),
+      handedBack: (submissionId, handedBack) => options.onHandedBack?.(submissionId, handedBack),
       transferForEdit: (entry, cohort) => {
         const messages = cohort.filter((record) => !record.control);
         const snapshots = messages.flatMap((record) => (record.draft ? [record.draft] : []));

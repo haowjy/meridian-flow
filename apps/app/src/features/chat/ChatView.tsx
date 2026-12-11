@@ -5,6 +5,7 @@ import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import {
   answeredControlIds,
+  type HandBackResult,
   isHandoffSeed,
   NO_OVERRIDES,
   type PendingInboxItem,
@@ -15,6 +16,8 @@ import {
   type ChatCards,
   type ChatReferenceScope,
   chatCards,
+  chatReferenceResolver,
+  composerDocFromHandedBack,
   hiddenWriterTurns,
   isAwaitingExecution,
   isBusy,
@@ -27,6 +30,7 @@ import {
 } from "@meridian/thread-client";
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
+import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
 import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
@@ -269,50 +273,6 @@ export function ChatView({
     chatThreadId: topChat.chatId,
   });
   const availableSkills = useThreadAvailableSkills(threadId);
-  const submissions = useChatSubmissions(
-    threadId,
-    projectId,
-    accountId,
-    controller,
-    actions,
-    () => composerRef.current?.focus(),
-    () => {
-      navigation.forgetChat(threadId);
-      void navigation.openNewChat({ replace: true });
-    },
-    {
-      visible: active,
-      leave: (moved) => {
-        navigation.forgetChat(threadId);
-        if (moved) void navigation.openNewChat({ replace: true });
-        else if (navigation.display?.kind === "thread" && navigation.display.threadId === threadId)
-          void navigation.openNewChat({ replace: true });
-      },
-    },
-  );
-  const answeredControls = useMemo(() => answeredControlIds(turns), [turns]);
-  const switches = useSwitchView({
-    threadId,
-    projectId,
-    writeMode:
-      snapshotWriteMode ??
-      activeThread?.effectiveAiWriteMode ??
-      activeWork?.defaultAiWriteMode ??
-      "direct",
-    journal: submissions.switches,
-    replyRunning: running,
-  });
-  const controls = useThreadControls({
-    threadId,
-    items: runState.record?.items ?? NO_ITEMS,
-    version: runState.record?.version ?? null,
-    history,
-    answeredControlIds: answeredControls,
-    switches,
-  });
-  useControlTurnAnnouncements(turns);
-  const { enqueue: enqueueControl } = controls;
-
   const settings = useSettingsNavigation();
   const lineage = useLineage(
     projectId,
@@ -341,6 +301,62 @@ export function ChatView({
       topChat.chatRef,
     ],
   );
+  const receiveEditHandBack = useCommittedEvent(
+    (requestId: string, handedBack: HandBackResult["handedBack"]) => {
+      if (!handedBack.length) return;
+      const resolve = stopScope ? chatReferenceResolver(stopScope) : () => null;
+      composerSessionDraft(accountId, { kind: "chat", id: threadId }).receiveHandBack(
+        requestId,
+        composerDocFromHandedBack(handedBack, resolve),
+      );
+    },
+  );
+  const submissions = useChatSubmissions(
+    threadId,
+    projectId,
+    accountId,
+    controller,
+    actions,
+    () => composerRef.current?.focus(),
+    () => {
+      navigation.forgetChat(threadId);
+      void navigation.openNewChat({ replace: true });
+    },
+    {
+      visible: active,
+      leave: (moved) => {
+        navigation.forgetChat(threadId);
+        if (moved) void navigation.openNewChat({ replace: true });
+        else if (navigation.display?.kind === "thread" && navigation.display.threadId === threadId)
+          void navigation.openNewChat({ replace: true });
+      },
+    },
+    receiveEditHandBack,
+  );
+  const answeredControls = useMemo(() => answeredControlIds(turns), [turns]);
+  const switches = useSwitchView({
+    threadId,
+    projectId,
+    writeMode:
+      snapshotWriteMode ??
+      activeThread?.effectiveAiWriteMode ??
+      activeWork?.defaultAiWriteMode ??
+      "direct",
+    journal: submissions.switches,
+    replyRunning: running,
+  });
+  const controls = useThreadControls({
+    threadId,
+    items: runState.record?.items ?? NO_ITEMS,
+    version: runState.record?.version ?? null,
+    history,
+    answeredControlIds: answeredControls,
+    switches,
+    onHandedBack: receiveEditHandBack,
+  });
+  useControlTurnAnnouncements(turns);
+  const { enqueue: enqueueControl } = controls;
+
   const handBack = useHandBack({ threadId, accountId, scope: stopScope });
   const branchSwitch = useBranchSwitch({ threadId, accountId, scope: stopScope });
   const messageEdit = useMessageEdit({

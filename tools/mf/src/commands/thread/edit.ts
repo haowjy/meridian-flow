@@ -74,6 +74,7 @@ export const threadEditCommand: CommandSpec = {
       if (outcome.kind === "refused") throw refusedError("edit", outcome.status);
       if (outcome.kind === "ambiguous")
         throw ambiguousError("edit", threadId, outcome.request, replayCommand);
+      const handedBack = outcome.response.handedBack ?? [];
       const terminal = terminalResult(
         "thread.edit",
         { outcome: "complete", reason: null },
@@ -83,13 +84,14 @@ export const threadEditCommand: CommandSpec = {
           editOfTurnId: target.id,
           controlId: outcome.response.id,
           turnId: outcome.response.turnId,
+          handedBack: handedBack.map((message) => ({ userTurnId: message.userTurnId })),
           next: [`./mf thread tail ${threadId} --until-idle`],
         },
       );
       ctx.out.result(
         terminal.result,
         (value) =>
-          `edited compaction ${value.editOfTurnId} -> control ${value.controlId}${value.turnId ? ` (turn ${value.turnId})` : ""}`,
+          `edited compaction ${value.editOfTurnId} -> control ${value.controlId}${value.turnId ? ` (turn ${value.turnId})` : ""}${value.handedBack.length ? `, handed back ${value.handedBack.length}` : ""}`,
       );
       return terminal.exitCode;
     }
@@ -107,6 +109,7 @@ export const threadEditCommand: CommandSpec = {
     if (outcome.kind === "ambiguous")
       throw ambiguousError("edit", threadId, outcome.request, replayCommand);
 
+    const handedBack = outcome.response.handedBack ?? [];
     const terminal = terminalResult(
       "thread.edit",
       { outcome: "complete", reason: null },
@@ -116,12 +119,14 @@ export const threadEditCommand: CommandSpec = {
         editOfTurnId: target.id,
         submissionId,
         userTurnId: outcome.response.userTurnId,
+        handedBack: handedBack.map((message) => ({ userTurnId: message.userTurnId })),
         next: [`./mf thread tail ${threadId} --until-idle`],
       },
     );
     ctx.out.result(
       terminal.result,
-      (value) => `edited turn ${value.editOfTurnId} -> new version ${value.userTurnId}`,
+      (value) =>
+        `edited turn ${value.editOfTurnId} -> new version ${value.userTurnId}${value.handedBack.length ? `, handed back ${value.handedBack.length}` : ""}`,
     );
     return terminal.exitCode;
   },

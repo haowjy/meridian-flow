@@ -1,3 +1,4 @@
+import type { HandBackResult } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { JournalSwitch } from "@meridian/thread-client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -35,6 +36,7 @@ export function useChatSubmissions(
   focusComposer: () => void,
   dissolveChat: () => void,
   deletion?: { visible: boolean; leave(moved: boolean): void },
+  onHandedBack?: (requestId: string, handedBack: HandBackResult["handedBack"]) => void,
 ) {
   const queryClient = useQueryClient();
   const failureLog = useFailureLog();
@@ -42,10 +44,10 @@ export function useChatSubmissions(
   const accountSignal = useOptionalAccountEpochSignal();
   const driver = useRef<ChatSubmissionOwner | null>(null);
   const [, render] = useReducer((value: number) => value + 1, 0);
-  const latest = useRef({ actions, focusComposer, dissolveChat, deletion });
+  const latest = useRef({ actions, focusComposer, dissolveChat, deletion, onHandedBack });
   useLayoutEffect(() => {
-    latest.current = { actions, focusComposer, dissolveChat, deletion };
-  }, [actions, deletion, dissolveChat, focusComposer]);
+    latest.current = { actions, focusComposer, dissolveChat, deletion, onHandedBack };
+  }, [actions, deletion, dissolveChat, focusComposer, onHandedBack]);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -70,6 +72,7 @@ export function useChatSubmissions(
       changed: render,
       focusComposer: () => latest.current.focusComposer(),
       dissolveChat: () => latest.current.dissolveChat(),
+      onHandedBack: (requestId, handedBack) => latest.current.onHandedBack?.(requestId, handedBack),
     });
     const unregisterDeletion = registerDeletedChatSurface(accountId, threadId, {
       visible: () => latest.current.deletion?.visible ?? false,

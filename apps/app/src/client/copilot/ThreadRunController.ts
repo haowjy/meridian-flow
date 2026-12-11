@@ -1,4 +1,5 @@
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
+import type { HandBackResult } from "@meridian/contracts/threads";
 import { isBusy, type ThreadTransport } from "@meridian/thread-client";
 import { retryAfterMs } from "@/client/api/http-client";
 import {
@@ -40,6 +41,7 @@ export type SubmissionOutcome = {
     | "project-deleted";
   submissionId: string;
   retryAfterMs?: number;
+  handedBack?: HandBackResult["handedBack"];
 };
 
 type SessionFence = () => boolean;
@@ -166,7 +168,10 @@ export class ThreadRunController {
       result.snapshotFloorNextSeq,
     );
     this.attachAcceptedRun(threadId, result);
-    return outcome("accepted");
+    return {
+      ...outcome("accepted"),
+      ...(result.handedBack?.length ? { handedBack: result.handedBack } : {}),
+    };
   }
 
   lookupSubmission(
@@ -227,7 +232,10 @@ export class ThreadRunController {
           result.snapshotFloorNextSeq,
         );
         this.attachAcceptedRun(threadId, result);
-        return outcome("accepted");
+        return {
+          ...outcome("accepted"),
+          ...(result.handedBack?.length ? { handedBack: result.handedBack } : {}),
+        };
       case "rejected":
       case "retired":
         return outcome("rejected");
