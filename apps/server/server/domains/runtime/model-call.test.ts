@@ -29,8 +29,14 @@ const RATE_SOURCE = createLayeredTokenRateSource({
     {
       provider: "anthropic",
       model: "claude-sonnet-4-5",
-      writer: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75, cache_write_long: 6 },
+      writer: { input: 9, output: 45, cache_read: 0.9, cache_write: 11.25, cache_write_long: 18 },
       writerSource: "Flow writer price (model-catalog.json)",
+      providerCost: {
+        host: "anthropic",
+        hostModel: "claude-sonnet-4-5",
+        schedule: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75, cache_write_long: 6 },
+        source: "models.dev anthropic/claude-sonnet-4-5",
+      },
     },
     {
       provider: "openai",
@@ -159,13 +165,14 @@ describe("createModelCall BYO funding guard", () => {
     expect(outcome.error).toBeUndefined();
     expect(h.wasGatewayDispatched()).toBe(true);
     expect(h.wasCreditReserved()).toBe(false);
-    // 1M input @ $3 + 0.1M output @ $15 = $4.50 list price, $0 Flow millicredits
+    // 1M input @ $3 + 0.1M output @ $15 = $4.50 provider list price (NOT writer's $9/$45), $0 Flow millicredits
     expect(outcome.cost?.costUsd).toBe("4.500000");
     expect(outcome.cost?.millicredits).toBe("0");
     expect(outcome.cost?.pricingSnapshot).toMatchObject({
       billing: "byo",
       authMode: "api_key",
       estimatedListPriceUsd: "4.500000",
+      source: "models.dev anthropic/claude-sonnet-4-5",
     });
   });
 

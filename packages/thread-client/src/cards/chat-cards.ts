@@ -52,6 +52,15 @@ function replyFailure(turn: Turn): Failure {
   });
 }
 
+function providerErrorMessage(metadata: Turn["metadata"]): string | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const provider = metadata.providerError;
+  if (!provider || typeof provider !== "object" || Array.isArray(provider)) return null;
+  return typeof provider.message === "string" && provider.message.trim().length > 0
+    ? provider.message
+    : null;
+}
+
 function card(
   fields: Pick<ChatCard, "key" | "failure" | "copy" | "action" | "anchor"> &
     Partial<Pick<ChatCard, "count" | "text" | "requestId">>,
@@ -140,6 +149,8 @@ export function chatCards(input: ChatCardsInput): ChatCards {
             : failure.cause.code === "byo_unavailable"
               ? ("byo-unavailable" as const)
               : null;
+      const limitDetail =
+        byoCopy === "byo-limit-reached" ? providerErrorMessage(turn.metadata) : null;
       cards.push(
         card({
           key: turn.id,
@@ -147,7 +158,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           copy: byoCopy ?? (isProviderDeclined(turn.metadata) ? "reply-declined" : "reply-failed"),
           action: byoCopy ? "byo_recovery" : "retry",
           anchor: onTurn(turn.id),
-          ...(byoCopy === "byo-limit-reached" && turn.error ? { text: turn.error } : {}),
+          ...(limitDetail ? { text: limitDetail } : {}),
         }),
       );
     }

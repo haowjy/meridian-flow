@@ -45,8 +45,14 @@ export interface ProviderAccountResponse {
 
 export const aiProviderIdSchema = z.enum(AI_PROVIDERS);
 
+export const MAX_PROVIDER_API_KEY_LENGTH = 512;
+
 export const putProviderApiKeySchema = z.object({
-  apiKey: z.string().trim().min(1, "API key is required"),
+  apiKey: z
+    .string()
+    .trim()
+    .min(1, "API key is required")
+    .max(MAX_PROVIDER_API_KEY_LENGTH, "API key is too long"),
 });
 
 export type PutProviderApiKeyRequest = z.infer<typeof putProviderApiKeySchema>;

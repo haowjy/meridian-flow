@@ -214,7 +214,7 @@ export function AiAccountsSection() {
                     disabled={draftKey.trim().length === 0 || saveKey.isPending}
                     aria-busy={saveKey.isPending || undefined}
                   >
-                    {saveKey.isPending ? <Trans>Checking key…</Trans> : <Trans>Save</Trans>}
+                    {saveKey.isPending ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
                   </Button>
                   <Button
                     type="button"
@@ -352,7 +352,7 @@ function ApiKeyStatus({ apiKey, checking }: { apiKey: ProviderApiKeyView; checki
   return (
     <div className="space-y-1">
       <p className="font-mono text-xs text-muted-foreground">{apiKey.keyHint}</p>
-      {checking ? (
+      {checking || apiKey.status === "unchecked" ? (
         <p className="text-xs text-muted-foreground">
           <Trans>Checking key…</Trans>
         </p>

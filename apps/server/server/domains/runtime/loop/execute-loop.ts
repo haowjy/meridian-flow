@@ -856,6 +856,9 @@ export async function executeLoop({
           return { kind: "retry" };
         }
         if (step.route.kind === "byo_loop") {
+          // Never persist raw provider diagnostic text from a credential-bearing request;
+          // record only HTTP status, classified reason, and Flow's own safe recovery detail.
+          const providerStatus = event.providerError?.status ?? null;
           if (event.code === "auth_error") {
             if (step.route.credentialId && step.route.credentialVersion > 0) {
               await deps.providerCredentials
@@ -875,15 +878,24 @@ export async function executeLoop({
                 "byo_auth_failed",
                 "Your Anthropic API key wasn't accepted.",
               ),
-              ...(event.providerError ? { providerError: event.providerError } : {}),
+              ...(event.providerError
+                ? {
+                    providerError: {
+                      status: providerStatus,
+                      message: "Anthropic rejected this key.",
+                    },
+                  }
+                : {}),
             });
             return stop;
           }
-          const detail = event.providerError?.message ?? event.message;
-          if (
-            event.code === "rate_limited" ||
-            (event.code === "invalid_request" && /credit balance is too low/i.test(detail))
-          ) {
+          const rawDetail = event.providerError?.message ?? event.message;
+          const lowCreditBalance =
+            event.code === "invalid_request" && /credit balance is too low/i.test(rawDetail);
+          if (event.code === "rate_limited" || lowCreditBalance) {
+            const safeLimitDetail = lowCreditBalance
+              ? "Your Anthropic API credit balance is too low."
+              : formatSafeRetryAfterDetail(event.retryAfterMs);
             await closeRun({
               kind: "failed",
               reason: "byo_limit_reached",
@@ -891,10 +903,26 @@ export async function executeLoop({
                 "byo_limit_reached",
                 "Your Anthropic limit was reached.",
               ),
-              ...(event.providerError ? { providerError: event.providerError } : {}),
+              providerError: {
+                status: providerStatus,
+                message: safeLimitDetail,
+              },
             });
             return stop;
           }
+          await closeRun({
+            kind: "failed",
+            reason: event.code,
+            error: meridianErrorFromGateway(
+              event.code,
+              "Anthropic couldn't complete this request.",
+              event.retryable,
+            ),
+            ...(event.providerError
+              ? { providerError: { status: providerStatus, message: "" } }
+              : {}),
+          });
+          return stop;
         }
         await closeRun({
           kind: "failed",
@@ -1196,6 +1224,18 @@ function runEnded(turn: Turn, yielded: boolean): RuntimeEvent | null {
     default:
       return null;
   }
+}
+
+function formatSafeRetryAfterDetail(retryAfterMs: number | undefined): string {
+  if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs > 0) {
+    if (retryAfterMs < 60_000) {
+      const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+      return `Try again in about ${seconds} ${seconds === 1 ? "second" : "seconds"}.`;
+    }
+    const minutes = Math.max(1, Math.ceil(retryAfterMs / 60_000));
+    return `Try again in about ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`;
+  }
+  return "Wait a moment and try again, or switch to Flow credits.";
 }
 
 function isErrorResult(block: Block): boolean {

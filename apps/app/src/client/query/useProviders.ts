@@ -43,6 +43,8 @@ export function useProviders() {
     queryKey: providersQueryKey(accountId),
     queryFn: ({ signal }) => listProviders(AbortSignal.any([accountSignal, signal])),
     staleTime: 60_000,
+    refetchInterval: (query) =>
+      query.state.data?.some((item) => item.apiKey?.status === "unchecked") ? 1_000 : false,
   });
 }
 

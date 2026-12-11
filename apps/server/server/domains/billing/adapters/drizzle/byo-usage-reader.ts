@@ -1,6 +1,6 @@
 import type { BillingByoUsageEntry } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { modelResponses, projects, threads, turns } from "@meridian/database/schema";
+import { modelResponses, threads, turns } from "@meridian/database/schema";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type { ByoUsageReader } from "../../domain/byo-usage-reader.js";
@@ -26,10 +26,9 @@ export function createDrizzleByoUsageReader(db: Database): ByoUsageReader {
         .from(modelResponses)
         .innerJoin(turns, eq(modelResponses.turnId, turns.id))
         .innerJoin(threads, eq(turns.threadId, threads.id))
-        .innerJoin(projects, eq(threads.projectId, projects.id))
         .where(
           and(
-            eq(projects.userId, input.userId),
+            eq(threads.createdByUserId, input.userId),
             sql`${modelResponses.pricingSnapshot}->>'billing' = 'byo'`,
           ),
         )

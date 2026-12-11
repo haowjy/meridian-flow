@@ -251,7 +251,8 @@ export function byoModelCost(input: {
   }
 
   const rate = input.rateSource.findRate(input.provider, input.model);
-  if (!rate) {
+  const providerSchedule = rate?.providerCost;
+  if (!rate || !providerSchedule) {
     return {
       costUsd: "0.000000",
       millicredits: "0",
@@ -278,7 +279,7 @@ export function byoModelCost(input: {
     cacheWriteLong: cacheWriteLongTokens,
     output: input.usage.outputTokens,
   };
-  const costUsd = formatUsdFromMicros(scheduleMicros(split, rate.writer));
+  const costUsd = formatUsdFromMicros(scheduleMicros(split, providerSchedule.schedule));
 
   return {
     costUsd,
@@ -290,7 +291,7 @@ export function byoModelCost(input: {
       provider: rate.provider,
       model: rate.model,
       estimatedListPriceUsd: costUsd,
-      source: rate.writerSource,
+      source: providerSchedule.source,
     },
   };
 }

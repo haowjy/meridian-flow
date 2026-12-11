@@ -2,6 +2,7 @@ import type { UserId } from "@meridian/contracts";
 import {
   AI_PROVIDERS,
   type AiProviderId,
+  MAX_PROVIDER_API_KEY_LENGTH,
   type ProviderAccountView,
   type ProviderApiKeyView,
   type ProviderCredentialId,
@@ -9,6 +10,7 @@ import {
   type ProviderCredentialStatus,
   type ProviderRoute,
 } from "@meridian/contracts/providers";
+import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import type { SecretCipher } from "../../../shared/secret-cipher.js";
 import type {
   ProviderCredentialsStore,
@@ -47,6 +49,7 @@ export type ActiveProviderRoute =
 export interface ProviderCredentialsServiceDeps {
   store: ProviderCredentialsStore;
   cipher: SecretCipher;
+  backgroundTasks?: DetachedWorkTracker;
   anthropicBaseUrl?: string;
   fetchImpl?: typeof fetch;
 }
@@ -153,6 +156,9 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       if (!trimmed) {
         throw new ProviderCredentialError("invalid_key", "API key is required.");
       }
+      if (trimmed.length > MAX_PROVIDER_API_KEY_LENGTH) {
+        throw new ProviderCredentialError("invalid_key", "API key is too long.");
+      }
       const ciphertext = deps.cipher.seal(trimmed, credentialAad(userId, provider, "api_key"));
       const keyHint = formatKeyHint(trimmed);
       const saved = await deps.store.saveApiKeyAtomic({
@@ -162,20 +168,31 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         keyHint,
       });
 
-      const check = await checkAnthropicApiKey(trimmed, {
-        baseUrl: deps.anthropicBaseUrl,
-        fetchImpl: deps.fetchImpl,
-      });
-      await deps.store.updateStatusIfVersion({
-        userId,
-        credentialId: saved.credential.id,
-        version: saved.credential.version,
-        status: check.status,
-        statusReason: check.statusReason,
-        checkedAt: new Date(),
-      });
+      const runBackgroundCheck = async () => {
+        try {
+          const check = await checkAnthropicApiKey(trimmed, {
+            baseUrl: deps.anthropicBaseUrl,
+            fetchImpl: deps.fetchImpl,
+          });
+          await deps.store.updateStatusIfVersion({
+            userId,
+            credentialId: saved.credential.id,
+            version: saved.credential.version,
+            status: check.status,
+            statusReason: check.statusReason,
+            checkedAt: new Date(),
+          });
+        } catch {
+          // Best-effort background check; writer can retry via Check.
+        }
+      };
+      if (deps.backgroundTasks) {
+        deps.backgroundTasks.track(runBackgroundCheck(), "provider api-key check");
+      } else {
+        void runBackgroundCheck();
+      }
 
-      return readProviderView(userId, provider);
+      return buildProviderView(provider, saved.route, [saved.credential]);
     },
 
     async checkApiKey(userId: UserId, provider: AiProviderId): Promise<ProviderAccountView> {

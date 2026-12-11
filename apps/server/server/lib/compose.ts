@@ -668,6 +668,7 @@ export async function createProductionApp(input: {
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
     cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
+    backgroundTasks,
     anthropicBaseUrl: isProductionEnv
       ? undefined
       : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
