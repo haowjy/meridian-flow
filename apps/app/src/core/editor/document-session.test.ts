@@ -1,7 +1,12 @@
 import "fake-indexeddb/auto";
 
 import { randomUUID } from "node:crypto";
-import { type AccountId, LORO_SAVED_CRDT, loroRoomName } from "@meridian/contracts/protocol";
+import {
+  type AccountId,
+  LORO_SAVED_CRDT,
+  LORO_VERSION_CRDT,
+  loroRoomName,
+} from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import {
   batchEnd,
@@ -99,7 +104,14 @@ function setup() {
       roomId: loroRoomName(room),
       crdt: CrdtType.Loro,
       permission: "write",
-      version: encodeRoomVersion(new Map([[STRUCTURE_KEY, new Map()]])),
+      version: new Uint8Array(),
+    });
+    socket.receive({
+      type: MessageType.DocUpdate,
+      roomId: loroRoomName(room),
+      crdt: LORO_VERSION_CRDT,
+      batchId: "0x0000000000000000",
+      updates: [encodeRoomVersion(new Map([[STRUCTURE_KEY, new Map()]]))],
     });
     return socket;
   };

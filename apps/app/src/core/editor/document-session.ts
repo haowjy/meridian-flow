@@ -70,6 +70,7 @@ export type DocumentSessionSnapshot = {
   room: DocumentRoom;
   status: DocumentSessionStatus;
   serverHasLocalChanges: boolean;
+  saveFailed: boolean;
   connectionState: RoomConnectionState | null;
   access: RoomAccess | null;
   readOnlyWhy?: ClosedOwnerWhy;
@@ -135,6 +136,7 @@ export class DocumentSession {
   private readonly onCopyRefused: (() => Promise<void>) | undefined;
   private status: DocumentSessionStatus = "detached";
   private serverHasLocalChanges = false;
+  private saveFailed = false;
   private emittedKey = "";
   private transportState: RoomConnectionState | null = null;
   private access: RoomAccess | null = null;
@@ -447,6 +449,10 @@ export class DocumentSession {
         this.noteSaved();
         this.recomputeStatus();
       }),
+      provider.subscribeSaveFailed((failed) => {
+        this.saveFailed = failed;
+        this.recomputeStatus();
+      }),
     );
     void this.watchTransportSync(provider);
     this.recomputeStatus();
@@ -505,6 +511,7 @@ export class DocumentSession {
     this.transportSynced = false;
     this.status = "detached";
     this.serverHasLocalChanges = false;
+    this.saveFailed = false;
     previous.destroy();
     this.emit();
   }
@@ -614,6 +621,7 @@ export class DocumentSession {
       room: this.room,
       status: this.status,
       serverHasLocalChanges: this.serverHasLocalChanges,
+      saveFailed: this.saveFailed,
       connectionState: this.transportState,
       access: this.access,
       ...(this.readOnlyWhy ? { readOnlyWhy: this.readOnlyWhy } : {}),
@@ -743,6 +751,7 @@ export class DocumentSession {
     this.resolveLifecycleCompleted();
     this.status = "destroyed";
     this.serverHasLocalChanges = false;
+    this.saveFailed = false;
     this.emit();
     if (typeof window !== "undefined") {
       window.removeEventListener("pagehide", this.onPageHide);
@@ -772,7 +781,7 @@ export class DocumentSession {
     const acknowledged =
       next === "synced" &&
       (this.access === "read" ? !this.holdsUndeliverable : this.transportAcknowledged);
-    const key = `${next}|${acknowledged}|${this.holdsUndeliverable}|${this.hasUnsavedEdits()}`;
+    const key = `${next}|${acknowledged}|${this.saveFailed}|${this.holdsUndeliverable}|${this.hasUnsavedEdits()}`;
     if (key === this.emittedKey && this.transportState === this.lastEmittedState) return;
     this.emittedKey = key;
     this.lastEmittedState = this.transportState;

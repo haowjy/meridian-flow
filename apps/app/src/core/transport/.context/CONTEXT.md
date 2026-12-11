@@ -29,9 +29,12 @@ an ack cannot prove saved. Each Join resets saved evidence; a missing frame or
 omitted doc key proves nothing. Sign-out and teardown waits must wake on a saved
 frame even when no further text arrives.
 
-Saved frames can fragment like ordinary batches. Reassemble before dispatch and
-dispatch by CRDT tag, or the copy will try to import a saved-version frame as
-document data.
+Saved frames, room versions (`LORO_VERSION_CRDT`), and save-failure notices (`LORO_SAVE_FAILED_CRDT`)
+travel through the update frame path and fragment like ordinary batches. Reassemble before dispatch
+and dispatch by CRDT tag, or the copy will try to import a control frame as document data. Leave
+`JoinRequest.version` and `JoinResponseOk.version` empty so large documents never hit `loro-protocol`'s
+256 KiB single-message cap. A save-failure notice marks the session failing until the next saved frame
+or reconnect clears it.
 
 ## Acknowledgement
 
@@ -46,7 +49,8 @@ membership is read at commit.
 Protocol auth failures encode reasons in the message, not appCode. Unknown
 documents may be waiting for a create; retry rather than throwing away the copy.
 An account mismatch ends the old account's lifetime. Access-change rejoin shows
-read-only immediately and waits for the new Join's scope. Expired sign-in stays
+read-only immediately and waits for the new Join's scope; server-error rejoins and repeated rejoins
+back off with `RETRY_MS` instead of reconnecting in a tight loop. Expired sign-in stays
 visible across retry closes until a Join answers.
 
 ## Access scope

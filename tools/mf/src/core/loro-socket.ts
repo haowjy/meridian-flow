@@ -6,6 +6,7 @@ import {
   docUpdateFrames,
   encodeLoroJoinAuth,
   freshBatchId,
+  LORO_VERSION_CRDT,
   LORO_WS_PATH,
   type LoroJoinExtra,
 } from "@meridian/contracts/protocol";
@@ -26,6 +27,7 @@ const ACK_TIMEOUT_MS = 15_000;
 
 type Joined = {
   onBatch(envelope: Uint8Array): void;
+  pendingJoin?: { permission: Permission; extra: LoroJoinExtra };
   answer?: { resolve(value: JoinAnswer): void; reject(error: CliError): void };
 };
 
@@ -104,10 +106,13 @@ export class LoroSocket {
             schema: input.schema,
             peer: input.peer,
             account: this.account,
+            versionFrame: true,
           }),
-          version: input.version,
+          version: new Uint8Array(),
         }),
       );
+      for (const frame of docUpdateFrames(roomId, input.version, freshBatchId(), LORO_VERSION_CRDT))
+        this.ws.send(frame);
     });
   }
 
@@ -140,12 +145,11 @@ export class LoroSocket {
     switch (message.type) {
       case MessageType.JoinResponseOk: {
         const room = this.rooms.get(message.roomId);
-        room?.answer?.resolve({
-          permission: message.permission,
-          version: message.version,
-          extra: decodeLoroJoinExtra(message.extra),
-        });
-        if (room) room.answer = undefined;
+        if (room)
+          room.pendingJoin = {
+            permission: message.permission,
+            extra: decodeLoroJoinExtra(message.extra),
+          };
         return;
       }
       case MessageType.JoinError: {
@@ -158,9 +162,26 @@ export class LoroSocket {
         );
         return;
       }
-      case MessageType.DocUpdate:
-        for (const update of message.updates) this.rooms.get(message.roomId)?.onBatch(update);
+      case MessageType.DocUpdate: {
+        const room = this.rooms.get(message.roomId);
+        if (!room) return;
+        if (message.crdt === LORO_VERSION_CRDT) {
+          const pending = room.pendingJoin;
+          const [version] = message.updates;
+          if (!pending || !version) return;
+          room.pendingJoin = undefined;
+          room.answer?.resolve({
+            permission: pending.permission,
+            version,
+            extra: pending.extra,
+          });
+          room.answer = undefined;
+          return;
+        }
+        if (message.crdt !== CrdtType.Loro) return;
+        for (const update of message.updates) room.onBatch(update);
         return;
+      }
       case MessageType.Ack:
         this.acks.get(message.refId)?.(message.status);
         return;

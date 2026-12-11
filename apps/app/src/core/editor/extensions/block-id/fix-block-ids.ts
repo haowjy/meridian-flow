@@ -51,6 +51,10 @@ function fromBinding(transaction: Transaction): boolean {
 export function fixBlockIds(transaction: Transaction, oldState: EditorState): void {
   if (!transaction.docChanged || fromBinding(transaction) || keepsBlocks(transaction)) return;
 
+  const newBlocks = blocksOf(transaction.doc);
+  const byPos = new Map<number, ProseMirrorNode>();
+  for (const { node, pos } of newBlocks) byPos.set(pos, node);
+
   const owners = new Map<string, number>();
   for (const { node, pos } of blocksOf(oldState.doc)) {
     const id = node.attrs.id as string | null;
@@ -59,12 +63,12 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
     // replaced (`setNodeMarkup`) reads as deleted, but a block with this id still stands at its start.
     const mapped = transaction.mapping.mapResult(pos, 1);
     const at = mapped.deleted ? transaction.mapping.map(pos, -1) : mapped.pos;
-    if (transaction.doc.nodeAt(at)?.attrs.id === id) owners.set(id, at);
+    if (byPos.get(at)?.attrs.id === id) owners.set(id, at);
   }
 
   for (const [id, pos] of owners) {
-    const node = transaction.doc.nodeAt(pos);
-    const next = transaction.doc.nodeAt(pos + (node?.nodeSize ?? 0));
+    const node = byPos.get(pos);
+    const next = node ? byPos.get(pos + node.nodeSize) : undefined;
     if (
       node?.isTextblock &&
       node.content.size === 0 &&
@@ -76,7 +80,7 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
   }
 
   const claimed = new Set<string>();
-  for (const { node, pos } of blocksOf(transaction.doc)) {
+  for (const { node, pos } of newBlocks) {
     const id = node.attrs.id as string | null;
     const owner = id != null && (owners.get(id) === pos || (!owners.has(id) && !claimed.has(id)));
     if (owner) claimed.add(id as string);

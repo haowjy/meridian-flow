@@ -118,6 +118,8 @@ const DEFAULT_ROOM_BOUNDS: RoomBounds = {
 const LOADED_SIZE_FACTOR = 10;
 
 const FORK_RETIRE_BATCH = 200;
+const SNAPSHOT_READ_BATCH = 1_000;
+const SAVE_RETRY_MAX_MS = 30_000;
 
 export interface PostgresDocumentRooms extends DocumentRooms<DrizzleDb> {
   close(): Promise<void>;
@@ -159,6 +161,8 @@ interface Loaded {
   snapshotBytes: number;
   queue: Promise<void>;
   saving: number;
+  saveFailed: boolean;
+  saveFailures: number;
   holds: number;
   onReleased: (() => void)[];
   unloading: Promise<void> | null;
@@ -256,21 +260,36 @@ export function createPostgresDocumentRooms(input: {
   const upgrading = new Map<DocumentId, Promise<CollabSchemaVersion | null>>();
   const listeners = new Map<string, Set<(batch: RoomBatch) => void>>();
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
+  const saveFailedListeners = new Map<string, Set<() => void>>();
   let closed = false;
 
   async function readRows(tx: DrizzleDb, name: string, keys?: readonly DocKey[]): Promise<Row[]> {
-    const where = keys
-      ? and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, [...keys]))
-      : eq(documentSnapshots.roomKey, name);
-    const rows = await tx
-      .select({
-        docKey: documentSnapshots.docKey,
-        snapshot: documentSnapshots.snapshot,
-        frontiers: documentSnapshots.frontiers,
-      })
-      .from(documentSnapshots)
-      .where(where);
-    return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    if (!keys) {
+      const rows = await tx
+        .select({
+          docKey: documentSnapshots.docKey,
+          snapshot: documentSnapshots.snapshot,
+          frontiers: documentSnapshots.frontiers,
+        })
+        .from(documentSnapshots)
+        .where(eq(documentSnapshots.roomKey, name));
+      return rows.map((row) => ({ ...row, docKey: row.docKey as DocKey }));
+    }
+    if (keys.length === 0) return [];
+    const out: Row[] = [];
+    for (let at = 0; at < keys.length; at += SNAPSHOT_READ_BATCH) {
+      const chunk = keys.slice(at, at + SNAPSHOT_READ_BATCH);
+      const rows = await tx
+        .select({
+          docKey: documentSnapshots.docKey,
+          snapshot: documentSnapshots.snapshot,
+          frontiers: documentSnapshots.frontiers,
+        })
+        .from(documentSnapshots)
+        .where(and(eq(documentSnapshots.roomKey, name), inArray(documentSnapshots.docKey, chunk)));
+      for (const row of rows) out.push({ ...row, docKey: row.docKey as DocKey });
+    }
+    return out;
   }
 
   async function readFrontiers(tx: DrizzleDb, name: string) {
@@ -540,6 +559,8 @@ export function createPostgresDocumentRooms(input: {
             snapshotBytes: rows.reduce((sum, row) => sum + row.snapshot.byteLength, 0),
             queue: Promise.resolve(),
             saving: 0,
+            saveFailed: false,
+            saveFailures: 0,
             holds: waiters,
             onReleased: [],
             unloading: null,
@@ -628,6 +649,10 @@ export function createPostgresDocumentRooms(input: {
 
   function noteSaved(loaded: Loaded, stored: RoomVersion) {
     if (stored.has(STRUCTURE_KEY)) loaded.inheritsStructure = false;
+    if (loaded.dirty.size === 0) {
+      loaded.saveFailed = false;
+      loaded.saveFailures = 0;
+    }
     advance(loaded, stored);
   }
 
@@ -645,6 +670,10 @@ export function createPostgresDocumentRooms(input: {
     if (saved.size === 0) return;
     const encoded = encodeRoomVersion(saved);
     for (const listener of savedListeners.get(name) ?? []) listener(encoded);
+  }
+
+  function emitSaveFailed(name: string) {
+    for (const listener of saveFailedListeners.get(name) ?? []) listener();
   }
 
   function imported(
@@ -700,15 +729,18 @@ export function createPostgresDocumentRooms(input: {
     const now = Date.now();
     if (loaded.firstDirtyAt === 0) loaded.firstDirtyAt = now;
     if (loaded.saveTimer) clearTimeout(loaded.saveTimer);
-    const at = Math.min(now + bounds.debounceMs, loaded.firstDirtyAt + bounds.maxDebounceMs);
+    const delay =
+      loaded.saveFailures > 0
+        ? Math.min(bounds.debounceMs * 2 ** Math.min(loaded.saveFailures - 1, 4), SAVE_RETRY_MAX_MS)
+        : Math.max(
+            0,
+            Math.min(now + bounds.debounceMs, loaded.firstDirtyAt + bounds.maxDebounceMs) - now,
+          );
     loaded.saveTimer = runDetachedFromDrizzleTransaction(() =>
-      setTimeout(
-        () => {
-          loaded.saveTimer = null;
-          void save(loaded, "debounce").catch(saveFailed(loaded));
-        },
-        Math.max(0, at - now),
-      ),
+      setTimeout(() => {
+        loaded.saveTimer = null;
+        void save(loaded, "debounce").catch(saveFailed(loaded));
+      }, delay),
     );
     loaded.saveTimer.unref?.();
   }
@@ -864,9 +896,14 @@ export function createPostgresDocumentRooms(input: {
         ),
       );
     } catch (cause) {
+      loaded.saveFailed = true;
+      loaded.saveFailures++;
+      emitSaveFailed(loaded.name);
       if (loaded.dirty.size > 0) schedule(loaded);
       throw cause;
     }
+    loaded.saveFailed = false;
+    loaded.saveFailures = 0;
     if (written.docs === 0 && !merged) return;
     noteSaved(loaded, held);
     noteSaved(loaded, written.stored);
@@ -1175,6 +1212,7 @@ export function createPostgresDocumentRooms(input: {
           version: encodeRoomVersion(loaded.docs.version()),
           update: update.size > 0 ? encodeEnvelope(update) : null,
           saved: encodeRoomVersion(loaded.saved),
+          saveFailed: loaded.saveFailed,
         };
       });
     },
@@ -1270,6 +1308,20 @@ export function createPostgresDocumentRooms(input: {
       return () => {
         set.delete(listener);
         if (set.size === 0) savedListeners.delete(name);
+      };
+    },
+
+    subscribeSaveFailed(room, listener) {
+      const name = loroRoomName(room);
+      let set = saveFailedListeners.get(name);
+      if (!set) {
+        set = new Set();
+        saveFailedListeners.set(name, set);
+      }
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0) saveFailedListeners.delete(name);
       };
     },
 
