@@ -29,13 +29,17 @@ export function useChatGroups(
   const scopedFilter: ChatWorkFilter = effectiveWorkId
     ? { kind: "work", workId: effectiveWorkId, ...(isNoWork ? { includeUnassigned: true } : {}) }
     : { kind: "all" };
-  const othersFilter: ChatWorkFilter = effectiveWorkId
-    ? {
-        kind: "excludeWork",
-        workId: effectiveWorkId,
-        ...(isNoWork ? { excludeUnassigned: true } : {}),
-      }
-    : { kind: "all" };
+  const othersFilter = useMemo<ChatWorkFilter>(
+    () =>
+      effectiveWorkId
+        ? {
+            kind: "excludeWork",
+            workId: effectiveWorkId,
+            ...(isNoWork ? { excludeUnassigned: true } : {}),
+          }
+        : { kind: "all" },
+    [effectiveWorkId, isNoWork],
+  );
   const scopedFeed = useProjectChatFeed(projectId, {
     workFilter: scopedFilter,
     pinnedFirst: true,
@@ -111,7 +115,6 @@ export function useChatGroups(
     scopedFeed,
     othersFeed,
     othersHasChats: derived.othersHasChats,
-    failed: scopedFeed.isError && !scopedFeed.data,
     groups: {
       pinned: derived.scopedPinned,
       scoped: derived.scopedRest,

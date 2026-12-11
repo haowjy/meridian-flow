@@ -57,7 +57,11 @@ export function ChatFeedList({
     ) : undefined;
 
   if (state !== undefined) {
-    return mode === "picker-section" ? <PickerSection label={label} state={state} /> : state;
+    return state && mode === "picker-section" ? (
+      <PickerSection label={label} state={state} />
+    ) : (
+      state
+    );
   }
 
   const busy = feed.isFetchingNextPage || feed.isPlaceholderData;

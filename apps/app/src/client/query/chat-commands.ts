@@ -90,18 +90,6 @@ export function projectChats<
   return shown;
 }
 
-export function projectPinnedChats(
-  records: readonly CommandRecord[],
-  confirmed: readonly string[],
-): Set<string> {
-  const pinned = new Set(confirmed);
-  for (const [threadId, { isFavorite }] of chatChanges(records)) {
-    if (isFavorite === true) pinned.add(threadId);
-    if (isFavorite === false) pinned.delete(threadId);
-  }
-  return pinned;
-}
-
 function untilCreated(accountId: string, threadId: string, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const check = () => {
