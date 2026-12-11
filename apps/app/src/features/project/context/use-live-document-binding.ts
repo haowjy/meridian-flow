@@ -1,3 +1,4 @@
+import { loroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccountEpochSignal } from "@/client/account/account-context";
 import type { DocumentSession } from "@/core/editor/document-session";
@@ -30,12 +31,14 @@ export function useLiveDocumentBinding({
   owner,
   trashed,
   draftId,
+  list,
 }: {
   projectId: string;
   documentId: string | null;
   owner: "desktop-document-host" | "mobile-project-document-host" | "trash-view";
   trashed?: true;
   draftId?: string;
+  list?: TreeListRef;
 }): LiveDocumentHostBinding {
   const opener = useProjectDocumentLiveOpener();
   const accountSignal = useAccountEpochSignal();
@@ -45,6 +48,9 @@ export function useLiveDocumentBinding({
   const [state, setState] = useState<LiveDocumentBindingState>(
     documentId ? { kind: "opening", documentId } : { kind: "absent" },
   );
+  const listKey = list ? loroRoomName({ kind: "tree", list }) : "";
+  const listRef = useRef(list);
+  listRef.current = list;
 
   useEffect(() => {
     if (!documentId) {
@@ -63,6 +69,7 @@ export function useLiveDocumentBinding({
           documentId,
           trashed,
           ...(draftId ? { draftId } : {}),
+          ...(listKey && listRef.current ? { list: listRef.current } : {}),
           signal: abort.signal,
         });
         if (opened.kind === "cancelled") return;
@@ -100,7 +107,7 @@ export function useLiveDocumentBinding({
       stopSession();
       binding?.release();
     };
-  }, [accountSignal, documentId, draftId, opener, projectId, retryGeneration, trashed]);
+  }, [accountSignal, documentId, draftId, listKey, opener, projectId, retryGeneration, trashed]);
 
   const retry = useCallback(() => setRetryGeneration((value) => value + 1), []);
   return useMemo(() => ({ state, retry }), [retry, state]);

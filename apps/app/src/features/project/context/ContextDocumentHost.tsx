@@ -1,6 +1,7 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, Suspense, useEffect, useRef, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { scratchListOf } from "@/client/query/useProjectTree";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
@@ -172,11 +173,25 @@ export function ContextDocumentHost({
       </>
     );
   };
+  const scratchWorkId =
+    document.kind === "tracked" && document.scheme === "scratch" ? document.workId : undefined;
+  const scratchRootThreadId =
+    document.kind === "tracked" && document.scheme === "scratch"
+      ? document.rootThreadId
+      : undefined;
+  const documentList = useMemo(
+    () =>
+      scratchWorkId || scratchRootThreadId
+        ? (scratchListOf({ workId: scratchWorkId, rootThreadId: scratchRootThreadId }) ?? undefined)
+        : undefined,
+    [scratchWorkId, scratchRootThreadId],
+  );
   return (
     <OpenDocumentSessionBoundary
       projectId={sessionProjectId}
       documentId={document.documentId}
       draftId={shownDraftId ?? undefined}
+      list={documentList}
       bindingOwner={presentation.bindingOwner}
     >
       {renderEditor}
