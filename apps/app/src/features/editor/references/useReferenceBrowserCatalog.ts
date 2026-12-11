@@ -1,15 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { parseToolAddress, UNFILED_ROOT } from "@meridian/contracts/address";
-import {
-  classifyFiletype,
-  readSegment,
-  sourceAddress,
-  splitExtension,
-  type TreeListRef,
-} from "@meridian/contracts/protocol";
+import { sourceAddress, type TreeListRef } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { treeFileFromChatUpload } from "@/client/project-shell/open-document-from-file";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
 import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
@@ -224,35 +219,8 @@ function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null 
       .normalized,
   };
   const files = uploads.flatMap((row): TreeFile[] => {
-    const address = parseToolAddress(row.uri);
-    if (!address) return [];
-    const { suffix, name } = readSegment(address.path);
-    const type = classifyFiletype(row.fileType);
-    const base = {
-      kind: "file" as const,
-      entryId: row.documentId,
-      documentId: row.documentId,
-      parentId: chatId,
-      name,
-      suffix,
-      extension:
-        type.kind === "tracked" && type.schemaType === "document"
-          ? ""
-          : splitExtension(name).extension,
-      path: address.path,
-      uri: row.uri,
-      provisionalName: false,
-    };
-    return [
-      type.kind === "tracked"
-        ? { ...base, editable: true, filetype: row.fileType, schemaType: type.schemaType }
-        : {
-            ...base,
-            editable: false,
-            disposition: type.kind === "custom" ? "custom" : "binary",
-            fileType: type.kind === "unknown" ? "binary" : type.fileType,
-          },
-    ];
+    const file = treeFileFromChatUpload(row, chatId);
+    return file ? [file] : [];
   });
   const byId = new Map(files.map((row) => [row.entryId, row]));
   return {

@@ -107,7 +107,12 @@ export async function loadReferenceReads(input: {
   for (const block of input.blocks) {
     if (block.turnId !== input.userTurnId) continue;
     const reference = referenceOccurrenceContent(block);
-    if (reference?.kind !== "document" || reference.read || images.has(reference.documentId))
+    if (
+      reference?.kind !== "document" ||
+      reference.unavailable ||
+      reference.read ||
+      images.has(reference.documentId)
+    )
       continue;
     input.signal?.throwIfAborted();
     const key = `${reference.documentId}\0${reference.uri}`;
