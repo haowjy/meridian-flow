@@ -78,7 +78,11 @@ import {
   type WriteKeys,
 } from "../../../shared/write-keys.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
-import { upgradeRoomDocsInternalLinks } from "./upgrade-internal-links.js";
+import {
+  reconcileOwnedInline,
+  snapshotOwnedInline,
+  upgradeRoomDocsInternalLinks,
+} from "./upgrade-internal-links.js";
 
 const REFERENCE_ATOM_VERSION: CollabSchemaVersion = { major: 4, minor: 2, patch: 0 };
 const PACKED_REFERENCE_ATOM_VERSION = packCollabSchemaVersion(REFERENCE_ATOM_VERSION);
@@ -361,7 +365,35 @@ export function createPostgresDocumentRooms(input: {
     const liveName = loroRoomName(liveRoom);
     const liveRows = await readRows(tx, liveName);
     const liveDocs = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(liveRows), null);
+    const loadedForks: Array<{
+      forkName: string;
+      forkDocs: RoomDocs;
+      changed: Set<DocKey>;
+      desired: Map<
+        import("@meridian/document-model").TextDocKey,
+        readonly import("@meridian/document-model").InlineItem[]
+      >;
+    }> = [];
     try {
+      const forks = await tx
+        .select({ draftId: documentForks.draftId })
+        .from(documentForks)
+        .where(eq(documentForks.documentId, documentId));
+
+      // Upgrade each fork's owned text docs BEFORE Live's upgrade so forwarding Live's
+      // new sentinels later cannot duplicate pills or resurrect links the fork deleted.
+      for (const { draftId } of forks) {
+        const forkRoom: ForkRoom = { kind: "fork", draftId, documentId };
+        const forkName = loroRoomName(forkRoom);
+        const forkRows = await readRows(tx, forkName);
+        if (!forkRows.some((row) => row.docKey !== STRUCTURE_KEY)) continue;
+        const forkDocs = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(forkRows), liveDocs);
+        forkDocs.forward();
+        const changed = new Set(upgradeRoomDocsInternalLinks(forkDocs));
+        const desired = snapshotOwnedInline(forkDocs);
+        loadedForks.push({ forkName, forkDocs, changed, desired });
+      }
+
       const changedLive = upgradeRoomDocsInternalLinks(liveDocs);
       if (changedLive.length > 0) {
         const rowsToWrite = changedLive.flatMap((docKey) => {
@@ -371,30 +403,25 @@ export function createPostgresDocumentRooms(input: {
         if (rowsToWrite.length > 0) await writeSnapshots(tx, rowsToWrite);
       }
 
-      const forks = await tx
-        .select({ draftId: documentForks.draftId })
-        .from(documentForks)
-        .where(eq(documentForks.documentId, documentId));
-      for (const { draftId } of forks) {
-        const forkRoom: ForkRoom = { kind: "fork", draftId, documentId };
-        const forkName = loroRoomName(forkRoom);
-        const forkRows = await readRows(tx, forkName);
-        if (!forkRows.some((row) => row.docKey !== STRUCTURE_KEY)) continue;
-        const forkDocs = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(forkRows), liveDocs);
-        try {
-          const changedFork = upgradeRoomDocsInternalLinks(forkDocs);
-          if (changedFork.length > 0) {
-            const rowsToWrite = changedFork.flatMap((docKey) => {
-              const doc = forkDocs.doc(docKey);
-              return doc ? [{ roomKey: forkName, docKey, doc }] : [];
-            });
-            if (rowsToWrite.length > 0) await writeSnapshots(tx, rowsToWrite);
+      for (const { forkName, forkDocs, changed, desired } of loadedForks) {
+        if (changedLive.length > 0) {
+          for (const key of forkDocs.forward().changed) {
+            if (key !== STRUCTURE_KEY) changed.add(key);
           }
-        } finally {
-          forkDocs.free();
+          for (const key of reconcileOwnedInline(forkDocs, desired)) {
+            changed.add(key);
+          }
+        }
+        if (changed.size > 0) {
+          const rowsToWrite = [...changed].flatMap((docKey) => {
+            const doc = forkDocs.doc(docKey);
+            return doc ? [{ roomKey: forkName, docKey, doc }] : [];
+          });
+          if (rowsToWrite.length > 0) await writeSnapshots(tx, rowsToWrite);
         }
       }
     } finally {
+      for (const { forkDocs } of loadedForks) forkDocs.free();
       liveDocs.free();
     }
 
