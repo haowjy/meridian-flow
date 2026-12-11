@@ -3,15 +3,18 @@ import {
   blockOfText,
   COMMENT_STYLE_PREFIX,
   type DocKey,
+  type InlineItem,
   type Marks,
   markNameOf,
   type NodeRule,
   type RoomDocs,
+  readInline,
   replaceText,
   type ShapeSchema,
   StructureView,
   sameValue,
   shownUnits,
+  type TextDocKey,
   type TextUnit,
   UNTRACKED_ORIGIN,
 } from "@meridian/document-model";
@@ -151,6 +154,45 @@ export function upgradeRoomDocsInternalLinks(docs: RoomDocs): DocKey[] {
       docs.commit(textDoc, { origin: UNTRACKED_ORIGIN });
       changed.push(docKey);
     }
+  }
+  return changed;
+}
+
+export function snapshotOwnedInline(docs: RoomDocs): Map<TextDocKey, readonly InlineItem[]> {
+  const view = new StructureView(docs);
+  const out = new Map<TextDocKey, readonly InlineItem[]>();
+  for (const [docKey, textDoc] of docs.ownedTexts()) {
+    const nodeName = view.node(blockOfText(docKey));
+    const rule = nodeName ? docs.shape.node(nodeName) : undefined;
+    if (!rule?.allowsInline("reference")) continue;
+    out.set(docKey, readInline(textDoc, rule, docs.shape));
+  }
+  return out;
+}
+
+/**
+ * After forwarding a Live upgrade into a fork, reconcile any owned text doc
+ * whose inline content drifted (e.g. Live's upgrade inserted a sentinel for a
+ * link the fork had already deleted or independently upgraded).
+ */
+export function reconcileOwnedInline(
+  docs: RoomDocs,
+  desired: ReadonlyMap<TextDocKey, readonly InlineItem[]>,
+): TextDocKey[] {
+  const view = new StructureView(docs);
+  const changed: TextDocKey[] = [];
+  for (const [docKey, want] of desired) {
+    const textDoc = docs.doc(docKey);
+    if (!textDoc) continue;
+    const nodeName = view.node(blockOfText(docKey));
+    const rule = nodeName ? docs.shape.node(nodeName) : undefined;
+    if (!rule) continue;
+    const current = readInline(textDoc, rule, docs.shape);
+    if (sameValue(current, want)) continue;
+    const units = shownUnits(textDoc, rule, docs.shape);
+    replaceText(textDoc, { rule, shape: docs.shape }, 0, units.length, want);
+    docs.commit(textDoc, { origin: UNTRACKED_ORIGIN });
+    changed.push(docKey);
   }
   return changed;
 }
