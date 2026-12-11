@@ -13,6 +13,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { isUploadUri } from "@/client/chat-submissions/composer-document";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -21,6 +22,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 
+import type { ReferenceSubject } from "@/core/editor/landing/drag-payload";
 import {
   classifyLinkTarget,
   type LinkAnswerCache,
@@ -38,15 +40,7 @@ import {
   attachmentHoverProps,
   attachmentKeyForDocument,
   isFileAttachmentUri,
-  isUploadUri,
 } from "@/core/uploads/attachments";
-
-export type TranscriptReferenceDrag = {
-  ref: { kind: "file" | "folder"; id: string };
-  name: string;
-  uri?: string;
-  kind: "document" | "folder" | "asset";
-};
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget, options?: { background?: boolean }): void;
@@ -56,7 +50,7 @@ export type TranscriptLinkNavigation = {
   watch: LinkRequester["watch"];
   startDrag?: (
     event: Pick<globalThis.DragEvent, "dataTransfer" | "stopPropagation">,
-    subject: TranscriptReferenceDrag,
+    subject: ReferenceSubject,
   ) => void;
 };
 

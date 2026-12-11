@@ -8,8 +8,6 @@ import {
 import { isUploadUri } from "@/client/chat-submissions/composer-document";
 import { escapeCssIdent } from "@/lib/css-selector";
 
-export { isUploadUri } from "@/client/chat-submissions/composer-document";
-
 export function uploadNameFromUri(uri: string, fallback = ""): string {
   const parsed = parseToolAddress(uri);
   if (!parsed) return fallback;

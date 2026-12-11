@@ -5,20 +5,10 @@ import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { isImageFile } from "@/core/editor/images/image-workflow";
 import {
-  attachmentHoverProps,
   attachmentKeyForDocument,
   isFileAttachmentUri,
-  setLinkedHover,
   uploadNameFromUri,
 } from "@/core/uploads/attachments";
-
-export {
-  attachmentHoverProps,
-  attachmentKeyForDocument,
-  isFileAttachmentUri,
-  setLinkedHover,
-  uploadNameFromUri,
-};
 
 export type AttachmentMediaKind = {
   isImage: boolean;
