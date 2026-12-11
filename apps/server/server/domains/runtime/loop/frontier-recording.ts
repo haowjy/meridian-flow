@@ -6,7 +6,7 @@ import {
   type ShownBlock,
 } from "@meridian/agent-edit/integration";
 import type { ProjectId, TurnBlockId } from "@meridian/contracts";
-import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
+import { type DocumentRevisionEvidence, parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { Block, JsonValue } from "@meridian/contracts/threads";
 import {
   type DocumentObservation,
@@ -125,13 +125,6 @@ export function frontierLookup(
   };
 }
 
-function documentIdOfRoomKey(roomKey: string | undefined): string | null {
-  if (!roomKey) return null;
-  if (roomKey.startsWith("doc:")) return roomKey.slice(4);
-  if (roomKey.startsWith("fork:")) return roomKey.split(":")[2] ?? null;
-  return null;
-}
-
 export function frontierLookupMany(
   deps: FrontierRecordingDeps,
   blockIds: () => readonly TurnBlockId[] | Promise<readonly TurnBlockId[]>,
@@ -148,8 +141,9 @@ export function frontierLookupMany(
       );
       const byDocument = new Map<string, RecordedFrontier[]>();
       for (const row of rows) {
-        const docId = documentIdOfRoomKey(row.roomKey);
-        if (!docId) continue;
+        const room = parseLoroRoomName(row.roomKey);
+        if (!room || room.kind === "tree") continue;
+        const docId = room.documentId;
         const list = byDocument.get(docId);
         if (list) list.push(row);
         else byDocument.set(docId, [row]);

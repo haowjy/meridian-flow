@@ -16,7 +16,7 @@ export type RecordedFrontier = {
   blockId: string;
   recordedSeq: number;
   snapshot: Uint8Array;
-  roomKey?: string;
+  roomKey: string;
 };
 
 export interface FrontierLookups {
