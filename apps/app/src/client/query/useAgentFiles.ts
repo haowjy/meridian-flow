@@ -65,7 +65,7 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
     },
     enabled: projectReadEnabled(Boolean(projectId)),
     placeholderData: keepPreviousData,
-    staleTime: 5_000,
+    staleTime: 30_000,
   });
   return query.data ?? null;
 }

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMcpConnections } from "@/client/query/useMcpConnections";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
-import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { useSettingsNavigation } from "@/features/account/settings-navigation";
 import { useTryAgain } from "./ConnectionRow";
 import { actionLabel, connectionStanding, problemWord, standingAction } from "./connection-status";
 

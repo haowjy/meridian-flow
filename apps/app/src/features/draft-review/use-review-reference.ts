@@ -40,15 +40,24 @@ export function useReviewReference(mode: ReviewMode | null): ReviewReference | n
   const key = documentId ? `${documentId}:${draftId ?? "live"}` : null;
   useEffect(() => {
     if (!registry || !projectId || !documentId || !key) return;
+    let cancelled = false;
+    let retained = false;
     const owner = `review-reference:${host}:${key}`;
-    const lease = registry.admit(
-      projectId as ProjectId,
-      documentId as DocumentId,
-      draftId as DraftId | undefined,
-    );
-    registry.retain(owner, [lease]);
-    setDocs({ key, docs: registry.get(lease).docs });
-    return () => registry.release(owner);
+    void registry.ensureReady().then(() => {
+      if (cancelled) return;
+      const lease = registry.admit(
+        projectId as ProjectId,
+        documentId as DocumentId,
+        draftId as DraftId | undefined,
+      );
+      registry.retain(owner, [lease]);
+      retained = true;
+      setDocs({ key, docs: registry.get(lease).docs });
+    });
+    return () => {
+      cancelled = true;
+      if (retained) registry.release(owner);
+    };
   }, [registry, host, projectId, documentId, draftId, key]);
   if (!target) return null;
   if (target.kind === "live") return target;

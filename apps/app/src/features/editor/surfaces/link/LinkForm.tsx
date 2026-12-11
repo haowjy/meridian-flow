@@ -27,17 +27,19 @@ import {
 } from "@/core/completion";
 import {
   classifyLinkTarget,
-  commitLinkDraft,
-  type LinkDraft,
   type LinkFormRequest,
   type LinkSurface,
   linkInputStepsAsideFromReferences,
   linkKeyOfMark,
   linkTargetLabel,
-  mapLinkDraft,
   normalizeLinkHref,
-  resolveLinkDraft,
 } from "@/core/editor/links";
+import {
+  commitLinkDraft,
+  type LinkDraft,
+  mapLinkDraft,
+  resolveLinkDraft,
+} from "@/core/editor/links/editor";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { EditorPopover, useHeldAnchor } from "@/features/editor/chrome";
 import { useEditorScope } from "@/features/editor/editor-scope";

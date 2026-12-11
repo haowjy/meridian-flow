@@ -16,12 +16,14 @@ Clock-driven seed values (`now` for relative-time labels) come from a local time
 in the provider, not route-loader refetches. The loader may seed the initial
 value for SSR.
 
-## Editor loading
+## Editor and Loro loading
 
-The basic `EditorView` is a static dependency of the project hosts, so a loaded
-empty workspace can start local writing offline. Chat-only visits pay for the
-earlier editor-code load, and cold offline boot isn't covered. Add new heavy
-editor or collaboration dependencies to the matching `manualChunks` bucket.
+`EditorView`, `DefinitionEditorView`, `TrashedDocument`, `SettingsDialog`, and lowlight grammars
+load lazily on demand, and `loro-crdt` loads as a real `.wasm` asset via `loro-crdt/web`
+streaming instantiation (`src/core/transport/loro-crdt-browser.ts`) only when a document session or
+tree list room opens. Keep `/` (`AccountLifetime`) and chat-only views free of static imports to
+`loro-crdt`, `@meridian/document-model` (use `@meridian/document-model/envelope` for pure envelope
+coding), `lowlight/lib/common`, or `src/core/editor/links/editor.ts`.
 
 ## Streaming chat
 

@@ -1,18 +1,16 @@
 import type { DraftId } from "@meridian/contracts";
 import { type AccountId, type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
+import type { ConnectivityHintsPort } from "@/core/transport/connectivity-hints";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
-import {
-  DocumentSession,
-  type DocumentSessionTransportFactory,
-  historyCutOff,
-} from "./document-session";
+import type { DocumentSession, DocumentSessionTransportFactory } from "./document-session";
 import type {
   DocumentSessionLease,
   RetainedLiveDocumentReference,
   RoomAcknowledgement,
   RoomAcknowledgementScope,
 } from "./document-session-registry";
+import type { DocumentSessionRuntime } from "./document-session-runtime";
 import { DocumentSessionTeardownOwner } from "./document-session-teardown-owner";
 import {
   type CopyHold,
@@ -21,7 +19,25 @@ import {
   LocalDocumentCopies,
 } from "./local-document-copies";
 import { readSchemaFenceQuarantine, writeSchemaFenceQuarantine } from "./schema-fence";
-import { storedOpsBeyondMark, storedWordsBeyond } from "./unsent-words";
+
+let cachedRuntime: DocumentSessionRuntime | null = null;
+let runtimePromise: Promise<DocumentSessionRuntime> | null = null;
+
+function loadDocumentSessionRuntime(): Promise<DocumentSessionRuntime> {
+  if (cachedRuntime) return Promise.resolve(cachedRuntime);
+  runtimePromise ??= import("./document-session-runtime").then((m) => {
+    cachedRuntime = m.documentSessionRuntime;
+    return m.documentSessionRuntime;
+  });
+  return runtimePromise;
+}
+
+export type DocumentSessionTransportSource =
+  | DocumentSessionTransportFactory
+  | {
+      onAccountChanged: () => void;
+      connectivityHints?: ConnectivityHintsPort;
+    };
 
 const SESSION_SOFT_CAP = 50;
 const SESSION_TEARDOWN_GRACE_MS = 3_000;
@@ -69,10 +85,34 @@ export class DocumentSessionRegistry {
   constructor(
     private readonly accountId: AccountId,
     private readonly accountClosing: AbortSignal,
-    private readonly transportFactory: DocumentSessionTransportFactory,
+    private readonly transportSource: DocumentSessionTransportSource,
     private readonly signedIn: () => boolean,
   ) {
     this.copies = new LocalDocumentCopies(accountId);
+  }
+
+  async ensureReady(): Promise<void> {
+    await loadDocumentSessionRuntime();
+  }
+
+  private requireRuntime(): DocumentSessionRuntime {
+    if (!cachedRuntime) {
+      throw new Error("DocumentSessionRegistry runtime not loaded; call ensureReady() first");
+    }
+    return cachedRuntime;
+  }
+
+  private transportFactory(): DocumentSessionTransportFactory {
+    if (typeof this.transportSource === "function") return this.transportSource;
+    const { onAccountChanged, connectivityHints } = this.transportSource;
+    const createTransport = this.requireRuntime().createLoroRoomTransport;
+    return (options) =>
+      createTransport({
+        ...options,
+        account: this.accountId,
+        onAccountChanged,
+        connectivityHints,
+      });
   }
 
   admit(projectId: ProjectId, documentId: DocumentId, draftId?: DraftId): DocumentSessionLease {
@@ -184,8 +224,11 @@ export class DocumentSessionRegistry {
   }> {
     const unsent: { name: string; room: DocumentRoom }[] = [];
     let unreadable = false;
+    const copies = await this.copies.currentCopies();
+    if (copies.length === 0) return { unsent, unreadable };
+    const { storedOpsBeyondMark } = await loadDocumentSessionRuntime();
     // One at a time: holding every copy's bytes at once costs their sum.
-    for (const { name, room } of await this.copies.currentCopies()) {
+    for (const { name, room } of copies) {
       if (this.openSession(room)) continue;
       try {
         if (await this.copies.holds(name, storedOpsBeyondMark)) unsent.push({ name, room });
@@ -240,6 +283,8 @@ export class DocumentSessionRegistry {
         ? [...(await this.pressRoomsToAcknowledge(scope)), ...(scope.required ?? [])]
         : scope;
     if (pending.aborted || targets.length === 0) return !pending.aborted;
+    await this.ensureReady();
+    if (pending.aborted) return false;
     const byRoom = new Map(targets.map((target) => [loroRoomName(target.room), target]));
     const rooms = new Map(
       withLiveRooms(targets.map(({ room }) => room)).map((room) => [loroRoomName(room), room]),
@@ -277,11 +322,13 @@ export class DocumentSessionRegistry {
     const rooms = new Map(
       withLiveRooms(candidates.filter(includesRoom)).map((room) => [loroRoomName(room), room]),
     );
+    const { storedOpsBeyondMark } =
+      copies.length > 0 ? await loadDocumentSessionRuntime() : { storedOpsBeyondMark: null };
     const present = await Promise.all(
       [...rooms].map(async ([key, room]) => {
         const copy = byRoom.get(key);
         return this.openSession(room) ||
-          (copy && (await this.copies.holds(copy.name, storedOpsBeyondMark)))
+          (copy && storedOpsBeyondMark && (await this.copies.holds(copy.name, storedOpsBeyondMark)))
           ? { room, version: undefined }
           : null;
       }),
@@ -309,7 +356,7 @@ export class DocumentSessionRegistry {
         await slot.session.refusedCopyDeletion;
         await this.replaceRoom(slot.session, slot.copy, false);
       } else {
-        slot.session.restartTransport(this.transportFactory);
+        slot.session.restartTransport(this.transportFactory());
       }
     } finally {
       this.scheduleTeardownIfUnretained(room);
@@ -480,6 +527,7 @@ export class DocumentSessionRegistry {
       },
     );
     const copy = { key: copyKey, incarnation, hold: held.then(({ hold }) => hold) };
+    const { DocumentSession, historyCutOff } = this.requireRuntime();
     let session!: DocumentSession;
     session = new DocumentSession({
       room,
@@ -510,6 +558,7 @@ export class DocumentSessionRegistry {
     if (session.isRoomEnded() || session.docs.isFreed) return;
     const older = await this.copies.openOlder(copy.key, copy.incarnation);
     const server = session.docs.isFreed ? null : session.docs.version();
+    const { storedWordsBeyond } = this.requireRuntime();
     await Promise.all(
       older.map(async ({ loaded, finish }) => {
         try {
@@ -605,7 +654,7 @@ export class DocumentSessionRegistry {
 
   private attachSessionTransport(session: DocumentSession): void {
     if (session.getSnapshot().schemaFence) return;
-    session.attachTransport(this.transportFactory);
+    session.attachTransport(this.transportFactory());
   }
 
   observeDroppedTyping(observer: () => void): () => void {
@@ -616,6 +665,7 @@ export class DocumentSessionRegistry {
   }
 
   private async dropCopy(name: string): Promise<void> {
+    const { storedWordsBeyond } = await loadDocumentSessionRuntime();
     if (await this.copies.holds(name, storedWordsBeyond)) this.dropWords();
   }
 

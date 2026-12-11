@@ -40,7 +40,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
-import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { useSettingsNavigation } from "@/features/account/settings-navigation";
 import { editCopyOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
 import { makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";

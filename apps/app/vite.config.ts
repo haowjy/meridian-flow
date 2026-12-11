@@ -12,7 +12,9 @@ import { apiHttpDevProxyPlugin } from "./dev/api-http-dev-proxy-plugin";
 import { readOptionalEnvString } from "./src/core/env";
 import { APP_SSR_NO_EXTERNAL } from "./src/server/ssr-no-external";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const appRoot = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(appRoot, "../..");
+const loroBrowserShim = path.resolve(appRoot, "src/core/transport/loro-crdt-browser.ts");
 const repoLogsDir = path.join(repoRoot, "logs");
 const linguiConfigPath = fileURLToPath(new URL("./lingui.config.ts", import.meta.url));
 
@@ -50,13 +52,24 @@ export default defineConfig(({ command, mode, isPreview }) => {
     },
     resolve: {
       dedupe: ["loro-crdt"],
-      alias: [
-        // One loro-crdt instance for app and packages; instanceof LoroMap depends on it
-        { find: /^loro-crdt$/, replacement: "loro-crdt/base64" },
-      ],
       tsconfigPaths: true,
     },
+    optimizeDeps: {
+      exclude: ["loro-crdt", "loro-crdt/web"],
+    },
     plugins: [
+      {
+        name: "loro-crdt-client-wasm",
+        enforce: "pre",
+        resolveId(source) {
+          // One loro-crdt instance for app and packages (`instanceof LoroMap` depends on it),
+          // loaded as a real .wasm asset via streaming instantiation; SSR/Vitest use Node's entry.
+          if (this.environment.name === "client" && source === "loro-crdt") {
+            return loroBrowserShim;
+          }
+          return null;
+        },
+      },
       ...(apiDevOrigin ? [apiHttpDevProxyPlugin(apiDevOrigin)] : []),
       tailwindcss(),
       tanstackStart({
@@ -88,13 +101,11 @@ export default defineConfig(({ command, mode, isPreview }) => {
       rollupOptions: {
         output: {
           manualChunks(id) {
-            if (id.includes("node_modules")) {
-              if (id.includes("@tiptap") || id.includes("prosemirror-")) {
-                return "editor-tiptap";
-              }
-              if (id.includes("loro-crdt") || id.includes("loro-protocol")) {
-                return "collab-loro";
-              }
+            if (
+              id === loroBrowserShim ||
+              (id.includes("node_modules") && id.includes("loro-crdt"))
+            ) {
+              return "collab-loro";
             }
           },
         },

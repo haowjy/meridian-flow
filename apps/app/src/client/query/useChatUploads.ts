@@ -2,6 +2,7 @@ import type { ChatUploadsResult } from "@meridian/contracts/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { getChatUploadFacts } from "@/client/api/projects-api";
+import { useIsThreadPendingCreation } from "@/client/stores";
 import type { DocumentReference } from "@/core/completion";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
@@ -14,11 +15,11 @@ export type ChatUpload = ChatUploadsResult["uploads"][number] & {
 const NO_UPLOADS: ChatUpload[] = [];
 
 export function useChatUploads(projectId: string, chatId: string | null | undefined) {
+  const isPendingCreation = useIsThreadPendingCreation(chatId ?? null);
   const facts = useQuery({
     queryKey: projectQueryKeys.chatUploads(projectId, chatId ?? ""),
     queryFn: ({ signal }) => getChatUploadFacts(projectId, chatId ?? "", signal),
-    enabled: projectReadEnabled(Boolean(chatId)),
-    staleTime: 5_000,
+    enabled: projectReadEnabled(Boolean(chatId) && !isPendingCreation),
     refetchOnWindowFocus: true,
   });
   const uploads = useMemo<ChatUpload[]>(

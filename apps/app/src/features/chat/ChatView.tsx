@@ -25,7 +25,15 @@ import {
   viewTranscript,
   waitingWriterMessages,
 } from "@meridian/thread-client";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
@@ -45,7 +53,7 @@ import {
 } from "@/client/stores";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { useSettingsNavigation } from "@/features/account/settings-navigation";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import {
@@ -637,11 +645,25 @@ export function ChatView({
     if (handoffCutoff) handoffTurn(handoffCutoff, choice);
   });
   const setThreadSetup = useSetThreadSetup(threadId, projectId);
+  const [swapCheckThreadId, setSwapCheckThreadId] = useState<string | null>(null);
+  const requestSwapCheck = useCallback(() => setSwapCheckThreadId(threadId), [threadId]);
+  const handleSetupChange = useCallback<typeof setThreadSetup>(
+    (next) => {
+      setSwapCheckThreadId(threadId);
+      setThreadSetup(next);
+    },
+    [setThreadSetup, threadId],
+  );
   const chatState = useChatState(projectId, threadId);
   const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
+  const swapUiActive =
+    swapCheckThreadId === threadId ||
+    pendingAgent !== undefined ||
+    overrides.model !== null ||
+    overrides.effort !== null;
   const swapPreview = useThreadSwapPreview({
     threadId,
-    enabled: canEditSetup && !running && latestCompleteTurnId !== null,
+    enabled: canEditSetup && !running && latestCompleteTurnId !== null && swapUiActive,
     coldAt: chatState.coldAt,
     boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
@@ -689,15 +711,17 @@ export function ChatView({
       bound: boundAgent,
       overrides,
       cold: swapCold,
-      onSetupChange: setThreadSetup,
+      onSetupChange: handleSetupChange,
       onHandoff: handoffCutoff ? handoffFromLatest : undefined,
+      onPanelOpen: requestSwapCheck,
     }),
     [
       boundAgent,
+      handleSetupChange,
       handoffCutoff,
       handoffFromLatest,
       overrides,
-      setThreadSetup,
+      requestSwapCheck,
       swapCold,
       projectId,
       threadId,

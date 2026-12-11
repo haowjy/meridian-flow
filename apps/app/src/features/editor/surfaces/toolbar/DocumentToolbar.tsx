@@ -22,7 +22,7 @@ import {
 import { type ComponentProps, memo, type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { openLinkForm } from "@/core/editor/links";
+import { openLinkForm } from "@/core/editor/links/editor";
 import { EditorMenu, EditorMenuRadioGroup, EditorMenuRadioItem } from "@/features/editor/chrome";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";

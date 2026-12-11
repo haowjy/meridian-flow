@@ -27,9 +27,9 @@ import {
   type LinkKey,
   type LinkResolutionEntry,
   linkCacheKey,
-  type MountedLinks,
   pictureKeyOfNode,
 } from "./links";
+import type { MountedLinks } from "./links/editor";
 
 export type AssetFileFacts = {
   name: string;

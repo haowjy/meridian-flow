@@ -1,8 +1,6 @@
 import { agentsFileOf } from "@meridian/contracts/agents";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import { readCodeBlock } from "@meridian/loro-prosemirror";
 import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
-import { roomSchema } from "@/core/editor/room-content";
 import { loadMars } from "@/lib/mars-schema";
 
 export async function agentFrontmatterTemplate(
@@ -34,11 +32,18 @@ export async function agentFileTemplate(levelPath: string): Promise<string | nul
 }
 
 export async function writeFirstText(
-  registry: Pick<DocumentSessionRegistryPort, "admit" | "get" | "retain" | "release">,
+  registry: Pick<DocumentSessionRegistryPort, "admit" | "get" | "retain" | "release"> & {
+    ensureReady?: DocumentSessionRegistryPort["ensureReady"];
+  },
   projectId: string,
   documentId: string,
   text: string,
 ): Promise<void> {
+  await registry.ensureReady?.();
+  const [{ readCodeBlock }, { roomSchema }] = await Promise.all([
+    import("@meridian/loro-prosemirror"),
+    import("@/core/editor/room-content"),
+  ]);
   const lease = registry.admit(projectId as ProjectId, documentId as DocumentId);
   const owner = `first-text:${documentId}`;
   registry.retain(owner, [lease]);
