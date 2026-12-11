@@ -31,7 +31,6 @@ export function drawLinkAnswer(
       upload?.kind === "uploading" && upload.percent !== null ? `${upload.percent}%` : "0%",
     );
 
-    draw(element, "data-link-kind", null);
     const chip = resolution.available ? linkChip(target, entry, resolution.baseUri) : null;
     const attributes = chip ? linkChipAttributes(chip) : null;
     const folder =

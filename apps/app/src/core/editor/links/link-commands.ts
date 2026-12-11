@@ -38,28 +38,51 @@ export function linkText(
   from: number,
   to: number,
 ): { text: string; at(offset: number, side: -1 | 1): number } {
-  const runs: Array<{ offset: number; pos: number; length: number }> = [];
+  const runs: Array<{
+    offset: number;
+    textLength: number;
+    pos: number;
+    pmLength: number;
+    atom: boolean;
+  }> = [];
   let text = "";
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.type.name === "reference") {
       const label = String(node.attrs.label ?? "");
-      runs.push({ offset: text.length, pos, length: node.nodeSize });
+      runs.push({
+        offset: text.length,
+        textLength: label.length,
+        pos,
+        pmLength: node.nodeSize,
+        atom: true,
+      });
       text += label;
       return false;
     }
     if (!node.isText) return;
     const start = Math.max(from, pos);
     const end = Math.min(to, pos + node.nodeSize);
-    runs.push({ offset: text.length, pos: start, length: end - start });
+    const length = end - start;
+    runs.push({
+      offset: text.length,
+      textLength: length,
+      pos: start,
+      pmLength: length,
+      atom: false,
+    });
     text += (node.text ?? "").slice(start - pos, end - pos);
   });
   const at = (offset: number, side: -1 | 1) => {
     const run =
       (side < 0
-        ? runs.find((r) => offset > r.offset && offset <= r.offset + r.length)
-        : runs.find((r) => offset >= r.offset && offset < r.offset + r.length)) ??
+        ? runs.find((r) => offset > r.offset && offset <= r.offset + r.textLength)
+        : runs.find((r) => offset >= r.offset && offset < r.offset + r.textLength)) ??
       (side < 0 ? runs[0] : runs.at(-1));
-    return run ? run.pos + Math.max(0, Math.min(run.length, offset - run.offset)) : from;
+    if (!run) return from;
+    if (!run.atom) return run.pos + Math.max(0, Math.min(run.pmLength, offset - run.offset));
+    if (offset <= run.offset) return run.pos;
+    if (offset >= run.offset + run.textLength) return run.pos + run.pmLength;
+    return side > 0 ? run.pos : run.pos + run.pmLength;
   };
   return { text, at };
 }
@@ -108,7 +131,7 @@ export function linkAtSelection(editor: Editor): LinkSelection | null {
     if (!editor.isActive("link")) return null;
     return externalLinkAt(state, selection.from);
   }
-  return linkAt(state, selection.from);
+  return externalLinkAt(state, selection.from);
 }
 
 export function linkAt(state: EditorState, pos: number): LinkSelection | null {
