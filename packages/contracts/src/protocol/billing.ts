@@ -95,6 +95,21 @@ export interface BillingTransactionsResponse {
   transactions: BillingTransaction[];
 }
 
+export interface BillingByoUsageEntry {
+  id: string;
+  provider: string;
+  model: string;
+  authMode: "api_key";
+  inputTokens: number;
+  outputTokens: number;
+  estimatedListPriceUsd: string;
+  createdAt: string;
+}
+
+export interface BillingByoUsageResponse {
+  entries: BillingByoUsageEntry[];
+}
+
 export interface BillingWebhookResponse {
   received: true;
 }

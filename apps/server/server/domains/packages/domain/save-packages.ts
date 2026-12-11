@@ -126,9 +126,12 @@ export function createPackageSaver(input: {
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
   models: AgentModels;
+  modelsForUser?: (userId: string) => Promise<AgentModels>;
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
-  const { store, levels, levelFiles, models } = input;
+  const { store, levels, levelFiles } = input;
+  const resolveModels = (userId: string) =>
+    input.modelsForUser ? input.modelsForUser(userId) : Promise.resolve(input.models);
   type Saves = Awaited<ReturnType<PackageLevels["readSaves"]>>;
 
   const savedPackageOf = async (save: PackageSave | null | undefined) =>
@@ -139,6 +142,7 @@ export function createPackageSaver(input: {
   function findingsOf(
     pkg: CompiledPackage | undefined,
     held: ReadonlySet<string>,
+    models: AgentModels = input.models,
   ): PackageDiagnostic[] {
     if (!pkg) return [];
     return [
@@ -178,13 +182,14 @@ export function createPackageSaver(input: {
     level: AgentsLevel,
     folder: string,
     dependencyNames: ReadonlySet<string>,
+    models: AgentModels = input.models,
   ) {
     const kept: string[] = [];
     const leftOut: string[] = [];
     const held: PackageDiagnostic[] = [];
     if (!pkg) return { effective: undefined, kept, leftOut, findings: held };
     if (isTextOnlyPackage(pkg, saved)) {
-      const findings = findingsOf(pkg, dependencyNames).filter(
+      const findings = findingsOf(pkg, dependencyNames, models).filter(
         (item) => item.code !== "flow.manifest-missing",
       );
       return {
@@ -270,11 +275,11 @@ export function createPackageSaver(input: {
       };
     }
 
-    let findings = findingsOf(effective, dependencyNames);
+    let findings = findingsOf(effective, dependencyNames, models);
     const errors = findings.filter(isError);
     if (errors.length) {
       hold(errors);
-      findings = findingsOf(effective, dependencyNames);
+      findings = findingsOf(effective, dependencyNames, models);
     }
     const rejected = new Set([...kept, ...leftOut]);
     return {
@@ -285,7 +290,11 @@ export function createPackageSaver(input: {
     };
   }
 
-  async function statuses(all: LivePackageLevel[], saves: Saves) {
+  async function statuses(
+    all: LivePackageLevel[],
+    saves: Saves,
+    models: AgentModels = input.models,
+  ) {
     const load = baselineReader(store);
     const baselines = new Map<string, Record<string, string>>();
     const result: AgentPackageStatus[] = [];
@@ -322,7 +331,7 @@ export function createPackageSaver(input: {
           ]);
           if (baseline) baselines.set(`${level}:${folder}`, baseline);
           const textOnly = isTextOnlyPackage(pkg, savedPackage);
-          const findings = findingsOf(pkg, held).filter(
+          const findings = findingsOf(pkg, held, models).filter(
             ({ file, code }) =>
               !current.unwritten?.has(`${folder}${file}`) &&
               (!textOnly || code !== "flow.manifest-missing"),
@@ -388,9 +397,10 @@ export function createPackageSaver(input: {
       userId: string,
       { projectId, packages, by = "writer" }: Parameters<PackageSaver["savePackages"]>[1],
     ): Promise<PackageSaveOutcome[]> {
-      const [all, saves] = await Promise.all([
+      const [all, saves, writerModels] = await Promise.all([
         levels.fromFiles(userId, projectId),
         levels.readSaves(userId, projectId),
+        resolveModels(userId),
       ]);
       const targets =
         packages === "all"
@@ -430,6 +440,7 @@ export function createPackageSaver(input: {
               level,
               folder,
               dependencyNames.get(level) ?? new Set(),
+              writerModels,
             );
             const held = new Set([...kept, ...leftOut].map((path) => `${folder}${path}`));
             const changes = changesOf(savedPackage?.files, effective, level, folder).filter(

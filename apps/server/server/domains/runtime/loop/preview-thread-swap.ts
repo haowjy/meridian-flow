@@ -1,4 +1,6 @@
+import type { UserId } from "@meridian/contracts";
 import { sameAgent } from "@meridian/contracts/agents";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type {
   Thread,
@@ -9,6 +11,7 @@ import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { exactCredits } from "../../../shared/credits.js";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
+import type { ActiveProviderRoute } from "../../providers/index.js";
 import {
   bakeAt,
   bakeInEffect,
@@ -29,12 +32,14 @@ import {
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
 import {
+  previewSwapTurnRoute,
   type ResolveClaudeModelEndpoint,
   resolveEffectiveModelRoute,
   resolveTurnRunner,
   sinceLastCompaction,
 } from "./runner-selection.js";
 import {
+  FLOW_CACHE_PARTITION,
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
   resolvedEffort,
@@ -61,6 +66,8 @@ export type ThreadSwapPreviewDeps = {
   coldCacheWarningMinInputTokens?: number;
   sandboxHostConfigured?: boolean;
   devForceRunner?: RunnerKind;
+  modelMaker?: (modelId: string | undefined) => string | undefined;
+  readActiveRoute?: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
   resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
   hasRunnerSession?: (sessionId: string) => Promise<boolean>;
 };
@@ -89,11 +96,19 @@ export async function previewThreadSwap(
   const model = deps.resolveDispatchModel(setup.model);
   const selectedModelId = setup.model ?? deps.defaultModel ?? model?.id;
   const effort = resolvedEffort(model, setup.effort);
+  const { route: targetTurnRoute, cachePartition: targetCachePartition } =
+    await previewSwapTurnRoute({
+      userId: thread.userId,
+      modelId: selectedModelId,
+      readActiveRoute: deps.readActiveRoute,
+      modelMaker: deps.modelMaker,
+    });
   const runner = resolveTurnRunner({
     threadKind: thread.kind,
     turnRole: "assistant",
     sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
     devForceRunner: deps.devForceRunner,
+    route: targetTurnRoute,
   });
   const targetRoute = resolveEffectiveModelRoute({
     runner,
@@ -141,6 +156,7 @@ export async function previewThreadSwap(
   const previousSessionAvailable =
     previousRunner !== "claude" ||
     (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
+  const previousCachePartition = lastSetup?.cachePartition ?? FLOW_CACHE_PARTITION;
   const previousWarm =
     previousRoute &&
     previousSessionAvailable &&
@@ -152,9 +168,11 @@ export async function previewThreadSwap(
       nowMs,
       model: previousRoute.model,
       provider: previousRoute.provider,
+      cachePartition: previousCachePartition,
       promptCache: previousRoute.promptCache,
       mediaLinkWindowSeconds: lastSetup?.mediaLinkWindowSeconds ?? undefined,
     }).state === "warm";
+  const cachePartitionChanged = !!response && previousCachePartition !== targetCachePartition;
   const agentChanged = !!lastBake && !sameAgent(lastBake.agent, candidateAgent);
   const modelChanged =
     !!response && (response.provider !== targetProvider || response.model !== targetModel);
@@ -180,6 +198,7 @@ export async function previewThreadSwap(
     !previousWarm ||
     agentChanged ||
     modelChanged ||
+    cachePartitionChanged ||
     runnerProjected ||
     (effortChanged && effortInvalidates);
   const candidateDiffers =
@@ -187,6 +206,7 @@ export async function previewThreadSwap(
     modelChanged ||
     effortChanged ||
     runnerChanged ||
+    cachePartitionChanged ||
     (!!lastSetup &&
       (setup.model !== lastSetup.modelId || (setup.effort ?? null) !== lastSetup.effort));
   const previousWarmSetup =
@@ -245,7 +265,11 @@ export async function previewThreadSwap(
   const minInputTokens =
     deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =
-    cold && rate && response && response.inputTokens >= minInputTokens
+    targetTurnRoute.billing === "flow_credits" &&
+    cold &&
+    rate &&
+    response &&
+    response.inputTokens >= minInputTokens
       ? exactCredits(
           extraInputMillicredits(
             rate.writer,
