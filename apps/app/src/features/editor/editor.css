@@ -430,15 +430,20 @@
   display: block;
 }
 
+/* Every highlight in prose is one line tall, like the browser's own selection: an inline
+   background covers only the font's text box (1.21em for Inter), so padding fills the rest. */
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id], .meridian-comment-draft, .meridian-collab-selection) {
+  padding-block: calc((1lh - 1.21em) / 2);
+}
+
 .meridian-editor .ProseMirror span[data-comment-id] {
-  border-radius: var(--radius-sm);
   transition: background-color var(--default-transition-duration) ease;
 }
 
 .meridian-editor .ProseMirror span[data-comment-id][data-comment-state="open"] {
   background: color-mix(in oklch, var(--color-comment-bg-active) 50%, transparent);
-  --link-chip-band: color-mix(in oklch, var(--color-comment-bg-active) 50%, transparent);
-  padding-block: 0.0625rem;
 }
 
 .meridian-editor
@@ -448,13 +453,10 @@
     [data-comment-hovered="true"]
   ) {
   background: color-mix(in oklch, var(--color-comment-bg-active) 90%, transparent);
-  --link-chip-band: color-mix(in oklch, var(--color-comment-bg-active) 90%, transparent);
 }
 
 .meridian-editor .ProseMirror .meridian-comment-draft {
   background: var(--color-comment-bg-active);
-  --link-chip-band: var(--color-comment-bg-active);
-  border-radius: var(--radius-sm);
 }
 
 /* Omit inline icons inside prose reference pills so sentences read smoothly; kind icons remain in the References panel, hover preview, and picker. */
@@ -475,10 +477,8 @@
   cursor: text;
 }
 
-.meridian-editor-shell[data-hide-internal-links="true"]
-  .ProseMirror
-  :is([data-link-chip][data-selected], .ProseMirror-selectednode[data-link-chip]) {
-  background-color: var(--color-selection);
+.meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip-slot] {
+  padding-inline: 0;
 }
 
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
@@ -491,11 +491,9 @@
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
   background-color: transparent;
-  --link-chip-band: transparent;
 }
 
-/* A pill keeps an opaque fill so a highlight behind it (comment, someone else's selection)
-   shows only as the band around it; each highlight sets --link-chip-band. */
+/* A pill keeps an opaque fill, so a highlight behind it shows around it, not through it. */
 .meridian-editor-shell:not([data-hide-internal-links="true"]) .ProseMirror [data-link-chip] {
   background-color: color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper));
 }
@@ -514,7 +512,6 @@
 
 .meridian-collab-selection {
   background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
-  --link-chip-band: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
 }
 
 .meridian-agent-flash {

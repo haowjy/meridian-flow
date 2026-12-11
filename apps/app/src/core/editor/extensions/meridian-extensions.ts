@@ -771,10 +771,12 @@ export const MeridianReference = Node.create({
   addNodeView() {
     const { editor } = this;
     return ({ node }) => {
-      const dom = document.createElement("a");
+      const dom = document.createElement("span");
+      dom.setAttribute("data-link-chip-slot", "");
       dom.contentEditable = "false";
       dom.draggable = true;
-      dom.tabIndex = 0;
+      const chip = dom.appendChild(document.createElement("a"));
+      chip.tabIndex = 0;
 
       const links = mountedLinks(editor);
       let current = node;
@@ -783,15 +785,15 @@ export const MeridianReference = Node.create({
         const href = String(next.attrs.href ?? "");
         const target = classifyLinkTarget(href);
         if (target && isInternalLinkTarget(target)) {
-          dom.setAttribute("data-meridian-link", href);
+          chip.setAttribute("data-meridian-link", href);
         } else {
-          dom.removeAttribute("data-meridian-link");
+          chip.removeAttribute("data-meridian-link");
         }
-        dom.textContent = String(next.attrs.label ?? "");
+        chip.textContent = String(next.attrs.label ?? "");
       };
 
       applyStatic(node);
-      let release = drawReferenceAnswer(dom, node.attrs, links);
+      let release = drawReferenceAnswer(chip, node.attrs, links);
 
       return {
         dom,
@@ -806,7 +808,7 @@ export const MeridianReference = Node.create({
           applyStatic(updatedNode);
           if (!sameKey) {
             release();
-            release = drawReferenceAnswer(dom, updatedNode.attrs, links);
+            release = drawReferenceAnswer(chip, updatedNode.attrs, links);
           }
           return true;
         },

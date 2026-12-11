@@ -13,9 +13,6 @@
   vertical-align: baseline;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  /* A highlight around the pill (selection, comment) sets the band; it fills the margin so
-     the highlight runs through the pill without a break. */
-  box-shadow: 0 0 0 0.125em var(--link-chip-band, transparent);
   transition: background-color var(--default-transition-duration) ease;
 }
 
@@ -84,11 +81,23 @@
   color: var(--color-destructive);
 }
 
-[data-link-chip][data-selected],
-[data-selected] [data-link-chip],
-.ProseMirror-selectednode[data-link-chip],
-.ProseMirror-selectednode [data-link-chip] {
-  --link-chip-band: var(--color-selection);
+/* In an editor a pill sits in a slot one line tall. The browser never paints its selection
+   over the pill, so the slot does, as the same rectangle it paints over the text beside it. */
+[data-link-chip-slot] {
+  display: inline-block;
+  height: 1lh;
+  padding-inline: 0.125em;
+  vertical-align: baseline;
+}
+
+[data-link-chip-slot] > [data-link-chip] {
+  margin-inline: 0;
+  padding-block: 0;
+  line-height: 1.25;
+}
+
+[data-link-chip-slot]:is([data-selected], .ProseMirror-selectednode) {
+  background-color: var(--color-selection);
 }
 
 :root[data-focus-keys] [data-link-chip]:focus-visible {
