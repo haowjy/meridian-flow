@@ -15,7 +15,7 @@ import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { CreateOutputDialog } from "./CreateOutputDialog";
 import { OutputDetailPane, type OutputDetailTab } from "./OutputDetailPane";
-import { outputKindShortLabel } from "./output-labels";
+import { outputAccessLabel, outputKindShortLabel } from "./output-labels";
 
 function accessIcon(access: OutputAccess): LucideIcon {
   switch (access) {
@@ -145,7 +145,7 @@ export function OutputsPage({ projectId }: { projectId: string }) {
                     key={item.id}
                     icon={accessIcon(item.access)}
                     title={item.title}
-                    meta={outputKindShortLabel(item.kind)}
+                    meta={`${outputKindShortLabel(item.kind)} · ${outputAccessLabel(item.access)}`}
                     current={item.id === selectedId ? "page" : false}
                     onOpen={() => {
                       setSelectedId(item.id);
