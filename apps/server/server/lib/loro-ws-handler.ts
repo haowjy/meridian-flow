@@ -23,6 +23,7 @@ import type { DocumentRooms } from "@meridian/document-model/rooms";
 import {
   COLLAB_SCHEMA_VERSION,
   type CollabSchemaVersion,
+  cmpMajorMinor,
   headAdmitsClient,
   parseCollabSchemaVersion,
   serverServesHead,
@@ -228,7 +229,11 @@ export function createLoroGateway(services: LoroGatewayServices) {
     let stored = await services.documents.schemaVersion(documentId);
     if (stored && !serverServesHead(stored, COLLAB_SCHEMA_VERSION))
       throw new JoinRefused(LORO_JOIN_ERROR.DOCUMENT_SCHEMA_STALE);
-    if (stored && services.documents.upgradeSchema) {
+    if (
+      stored &&
+      services.documents.upgradeSchema &&
+      cmpMajorMinor(stored, COLLAB_SCHEMA_VERSION) < 0
+    ) {
       stored = (await services.documents.upgradeSchema(documentId)) ?? stored;
     }
     if (stored && !serverServesHead(stored, COLLAB_SCHEMA_VERSION))

@@ -1124,31 +1124,48 @@ export function createPostgresDocumentRooms(input: {
       }
       return copy;
     }
-    if (room.kind === "live") {
-      const [docRow] = await tx
-        .select({
-          schemaVersion: documents.schemaVersion,
-          purgedAt: documents.contentPurgedAt,
-          projectId: documents.projectId,
-          userId: documents.userId,
-        })
-        .from(documents)
-        .where(eq(documents.id, room.documentId));
-      if (docRow && !docRow.purgedAt && needsInternalLinkUpgrade(docRow.schemaVersion)) {
-        const held = currentWriteKeys();
-        const canWrite =
-          held !== undefined &&
-          namesOfWriteKeys(keysForOwner(docRow)).every((key) => held.has(key));
-        if (canWrite) {
-          await upgradeDocumentInTx(tx, room.documentId);
-          return build(tx, room, null, peer);
-        }
+    const [docRow] = await tx
+      .select({
+        schemaVersion: documents.schemaVersion,
+        purgedAt: documents.contentPurgedAt,
+        projectId: documents.projectId,
+        userId: documents.userId,
+      })
+      .from(documents)
+      .where(eq(documents.id, room.documentId));
+    if (docRow && !docRow.purgedAt && needsInternalLinkUpgrade(docRow.schemaVersion)) {
+      const held = currentWriteKeys();
+      const canWrite =
+        held !== undefined && namesOfWriteKeys(keysForOwner(docRow)).every((key) => held.has(key));
+      if (canWrite) {
+        await upgradeDocumentInTx(tx, room.documentId);
+      } else if (room.kind === "live") {
         const docs = await build(tx, room, null, peer);
         upgradeRoomDocsInternalLinks(docs);
         return docs;
+      } else {
+        const liveRows = await readRows(tx, loroRoomName(liveRoomOf(room)));
+        const live = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(liveRows), null);
+        try {
+          const docs = await build(tx, room, live, peer);
+          try {
+            upgradeRoomDocsInternalLinks(docs);
+            const desired = snapshotOwnedInline(docs);
+            if (upgradeRoomDocsInternalLinks(live).length > 0) {
+              docs.forward();
+              reconcileOwnedInline(docs, desired);
+            }
+            // A copy owns the Live copy it reads through; `fork` makes one that does.
+            return docs.fork(peer);
+          } finally {
+            docs.free();
+          }
+        } finally {
+          live.free();
+        }
       }
-      return build(tx, room, null, peer);
     }
+    if (room.kind === "live") return build(tx, room, null, peer);
     const live = await copyInTransaction(tx, liveRoomOf(room), freshServerPeerId());
     try {
       const docs = await build(tx, room, live, peer);
