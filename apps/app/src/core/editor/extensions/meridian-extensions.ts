@@ -34,7 +34,7 @@ import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
-import { Plugin, Selection } from "@tiptap/pm/state";
+import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
 import { FigureNodeView } from "../FigureNodeView";
@@ -752,6 +752,33 @@ export const MeridianReference = Node.create({
           release();
         },
       };
+    };
+  },
+
+  addKeyboardShortcuts() {
+    return {
+      ArrowRight: () => {
+        const { state } = this.editor;
+        const { selection } = state;
+        if (!(selection instanceof TextSelection) || !selection.empty) return false;
+        const after = selection.$from.nodeAfter;
+        if (after?.type.name !== "reference") return false;
+        this.editor.view.dispatch(
+          state.tr.setSelection(TextSelection.create(state.doc, selection.from + after.nodeSize)),
+        );
+        return true;
+      },
+      ArrowLeft: () => {
+        const { state } = this.editor;
+        const { selection } = state;
+        if (!(selection instanceof TextSelection) || !selection.empty) return false;
+        const before = selection.$from.nodeBefore;
+        if (before?.type.name !== "reference") return false;
+        this.editor.view.dispatch(
+          state.tr.setSelection(TextSelection.create(state.doc, selection.from - before.nodeSize)),
+        );
+        return true;
+      },
     };
   },
 
