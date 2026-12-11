@@ -446,6 +446,10 @@ function ActiveSessionEditorView({
     editor,
     active && identity.schemaType === "document",
   );
+  const noteReferences = useMemo(
+    () => chapterReferences.references.filter((item) => item.kind === "note" && item.documentId),
+    [chapterReferences.references],
+  );
   const hasReferencesSurface =
     identity.schemaType === "document" && chapterReferences.counts.all > 0;
 
@@ -639,7 +643,7 @@ function ActiveSessionEditorView({
           <div
             className={cn(
               statusPillClass,
-              "absolute right-4 bottom-3 z-10 max-w-[calc(100%-2rem)] select-text empty:hidden",
+              "absolute right-4 bottom-3 z-30 max-w-[calc(100%-2rem)] select-text empty:hidden",
             )}
           >
             {projectId && documentInTrash ? (
@@ -651,7 +655,11 @@ function ActiveSessionEditorView({
               <>
                 <WordCount editor={editor} />
                 {projectId ? (
-                  <NotesPill projectId={projectId} pageId={documentId} active={active} />
+                  <NotesPill
+                    projectId={projectId}
+                    page={{ pageId: documentId, editor, references: noteReferences }}
+                    active={active}
+                  />
                 ) : null}
               </>
             ) : null}

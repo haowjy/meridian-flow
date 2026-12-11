@@ -615,7 +615,7 @@ export function NotePopoutHost({
     <div ref={containerRef} className="pointer-events-none fixed inset-0 z-40">
       {open && !windowed && popout?.minimized && popout.pillHosts === 0 ? (
         <div className={cn(statusPillClass, "pointer-events-auto absolute right-4 bottom-3")}>
-          <NotesPillButton projectId={projectId} pageId={null} />
+          <NotesPillButton projectId={projectId} page={null} />
         </div>
       ) : null}
       {open && !windowed && !popout?.minimized && effectiveGeometry ? (
