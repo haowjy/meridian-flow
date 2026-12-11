@@ -108,7 +108,7 @@ export function createComposerUploadMediaSlot(input: {
         removeButton = document.createElement("button");
         removeButton.type = "button";
         removeButton.className =
-          "focus-ring inline-flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground";
+          "focus-ring inline-flex size-[1em] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground";
         removeButton.appendChild(createCloseIcon());
         removeButton.addEventListener("mousedown", (event) => event.preventDefault());
         removeButton.addEventListener("click", (event) => {
@@ -168,14 +168,14 @@ export function createComposerUploadMediaSlot(input: {
               : badge.tone === "docx"
                 ? "bg-[color-mix(in_oklab,var(--color-primary)_14%,transparent)] text-jade-text"
                 : "bg-ink-fill-strong text-muted-foreground";
-          mediaHost.className = `inline-flex h-4 min-w-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] px-0.5 text-[7px] font-bold leading-none tracking-tight [contain:layout] ${tone}`;
+          mediaHost.className = `inline-flex h-[1em] min-w-[1em] shrink-0 items-center justify-center overflow-hidden rounded-[3px] px-0.5 text-[7px] font-bold leading-none tracking-tight [contain:layout] ${tone}`;
           mediaHost.setAttribute("aria-hidden", "true");
           mediaHost.textContent = badge.label;
           return;
         }
 
         mediaHost.className =
-          "relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-ink-fill [contain:layout]";
+          "relative inline-flex size-[1em] shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-ink-fill [contain:layout]";
         mediaHost.removeAttribute("aria-hidden");
         const localUrl = documentId ? getLocalUploadPreview(documentId) : null;
         if (localUrl) {

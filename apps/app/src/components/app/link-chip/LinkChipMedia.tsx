@@ -22,7 +22,7 @@ export function LinkChipMedia({
 }) {
   if (isImage) {
     return (
-      <span className="relative inline-flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-ink-fill [contain:layout]">
+      <span className="relative inline-flex size-[1em] shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-ink-fill [contain:layout]">
         {thumbnailUrl ? (
           <img
             src={thumbnailUrl}
@@ -42,7 +42,7 @@ export function LinkChipMedia({
   return (
     <span
       className={cn(
-        "inline-flex h-4 min-w-4 shrink-0 items-center justify-center overflow-hidden rounded-[3px] px-0.5 text-[7px] font-bold leading-none tracking-tight [contain:layout]",
+        "inline-flex h-[1em] min-w-[1em] shrink-0 items-center justify-center overflow-hidden rounded-[3px] px-0.5 text-[7px] font-bold leading-none tracking-tight [contain:layout]",
         badge.tone === "pdf"
           ? "bg-destructive-tint text-destructive"
           : badge.tone === "docx"
@@ -79,7 +79,7 @@ export function LinkChipRemoveButton({ name, onRemove }: { name: string; onRemov
   return (
     <button
       type="button"
-      className="focus-ring inline-flex size-4 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground"
+      className="focus-ring inline-flex size-[1em] shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground"
       aria-label={t`Remove ${name}`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={(event) => {

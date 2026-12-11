@@ -119,9 +119,12 @@ export function useChatPaneDrop({
   }, [end]);
 
   const resolveIntent = useCallback((event: DragEvent): ChatPaneDropIntent | null => {
-    if (!latest.current.active || event.defaultPrevented) return null;
+    if (!latest.current.active) return null;
     const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
+    // ProseMirror calls preventDefault() on dragover over contenteditable, so handle
+    // desktop files before checking defaultPrevented — ChatSurface owns file drops everywhere.
     if (payloadKind === "files") return { kind: "files" };
+    if (event.defaultPrevented) return null;
     if (payloadKind !== "entries" && payloadKind !== "skill") return null;
     // Let the composer editor's LandingExtension handle precise inline drop placement
     // when the pointer is directly over the editor.
@@ -161,7 +164,7 @@ export function useChatPaneDrop({
       },
       onDrop(event) {
         end();
-        if (!latest.current.active || event.defaultPrevented) return;
+        if (!latest.current.active) return;
         const payloadKind = dragPayloadKind(Array.from(event.dataTransfer.types));
         if (payloadKind === "files") {
           event.preventDefault();
@@ -169,6 +172,7 @@ export function useChatPaneDrop({
           if (entries.length > 0) latest.current.composerRef.current?.attachFiles(entries);
           return;
         }
+        if (event.defaultPrevented) return;
         if (payloadKind !== "entries" && payloadKind !== "skill") return;
         if (insideComposerEditor(event)) return;
         if (latest.current.composerRef.current?.dropAtCaret(event.nativeEvent, "drop")) {

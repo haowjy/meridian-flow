@@ -139,8 +139,7 @@ a[data-link-kind="external"]::after {
 }
 
 [data-link-chip-slot] [data-link-chip][data-link-chip-media] {
-  padding: 0.0625em 0.25em;
-  line-height: 1.25;
+  vertical-align: text-top;
 }
 
 [data-link-chip-slot]

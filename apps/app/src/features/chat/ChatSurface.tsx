@@ -2,8 +2,7 @@ import { Plural, Trans } from "@lingui/react/macro";
 import { BookOpen, FileText, Folder, Paperclip, UploadCloud } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
-import { role } from "@/components/ui/roles";
-import { cn } from "@/lib/utils";
+import { PaneDropOverlay } from "@/components/app/PaneDropOverlay";
 
 import { ChatColumn } from "./ChatColumn";
 import type { ChatPaneDropIntent, ChatPaneDropState } from "./use-chat-pane-drop";
@@ -89,47 +88,31 @@ export function ChatSurface({
 function ChatPaneDropOverlay({ intent }: { intent: ChatPaneDropIntent }) {
   const entryKind = intent.kind === "entries" ? intent.summary.kind : null;
   const count = intent.kind === "entries" ? intent.summary.count : 0;
-  return (
-    <div
-      aria-hidden="true"
-      data-chat-drop-overlay={entryKind ?? intent.kind}
-      className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-[color-mix(in_oklab,var(--color-paper)_88%,transparent)] p-3"
-    >
-      <div className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-focus px-6 text-center">
-        {intent.kind === "files" ? (
-          <UploadCloud className="size-8 text-primary" />
-        ) : intent.kind === "skill" ? (
-          <BookOpen className="size-8 text-primary" />
-        ) : entryKind === "document" ? (
-          <FileText className="size-8 text-primary" />
-        ) : entryKind === "folder" ? (
-          <Folder className="size-8 text-primary" />
-        ) : (
-          <Paperclip className="size-8 text-primary" />
-        )}
-        <p className={role.pageHeading}>
-          {intent.kind === "files" ? (
-            <Trans>Add anything</Trans>
-          ) : intent.kind === "skill" ? (
-            <Trans>Add skill</Trans>
-          ) : entryKind === "document" ? (
-            <Plural value={count} one="Link document" other="Link # documents" />
-          ) : entryKind === "folder" ? (
-            <Plural value={count} one="Link folder" other="Link # folders" />
-          ) : entryKind === "asset" ? (
-            <Plural value={count} one="Link file" other="Link # files" />
-          ) : (
-            <Plural value={count} one="Link item" other="Link # items" />
-          )}
-        </p>
-        <p className={cn(role.row, role.secondary)}>
-          {intent.kind === "files" ? (
-            <Trans>Drop to attach to this chat</Trans>
-          ) : (
-            <Trans>Drop to add to your message</Trans>
-          )}
-        </p>
-      </div>
-    </div>
-  );
+  const icon =
+    intent.kind === "files" ? (
+      <UploadCloud className="size-8" />
+    ) : intent.kind === "skill" ? (
+      <BookOpen className="size-8" />
+    ) : entryKind === "document" ? (
+      <FileText className="size-8" />
+    ) : entryKind === "folder" ? (
+      <Folder className="size-8" />
+    ) : (
+      <Paperclip className="size-8" />
+    );
+  const label =
+    intent.kind === "files" ? (
+      <Trans>Drop to attach</Trans>
+    ) : intent.kind === "skill" ? (
+      <Trans>Add skill</Trans>
+    ) : entryKind === "document" ? (
+      <Plural value={count} one="Link document" other="Link # documents" />
+    ) : entryKind === "folder" ? (
+      <Plural value={count} one="Link folder" other="Link # folders" />
+    ) : entryKind === "asset" ? (
+      <Plural value={count} one="Link file" other="Link # files" />
+    ) : (
+      <Plural value={count} one="Link item" other="Link # items" />
+    );
+  return <PaneDropOverlay icon={icon} label={label} overlayKind={entryKind ?? intent.kind} />;
 }
