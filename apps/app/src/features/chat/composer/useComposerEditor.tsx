@@ -3,7 +3,6 @@ import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contrac
 import { filetypeForPath } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
 import { imageCapable } from "@meridian/thread-client";
-import { useQueryClient } from "@tanstack/react-query";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -47,7 +46,7 @@ import { LinkSurfaceExtension } from "@/core/editor/links";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
-import { createComposerUploadMediaSlot, isUploadUri } from "../attachments";
+import { isUploadUri } from "../attachments";
 import { type OpenComposerReference, useComposerLinkRuntime } from "./useComposerLinkRuntime";
 import { useLiveReferences } from "./useLiveReferences";
 
@@ -169,14 +168,11 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     skillDoor,
     handleDOMEvents,
   } = options;
-  const queryClient = useQueryClient();
   const [initialDraft] = useState(options.initialDraft);
   const revision = useRef(initialDraft?.revision ?? 0);
   const suppressDraftChangeRef = useRef(false);
   const onOpenReferenceRef = useRef(options.onOpenReference);
   onOpenReferenceRef.current = options.onOpenReference;
-  const uploadProjectIdRef = useRef(uploadProjectId);
-  uploadProjectIdRef.current = uploadProjectId;
   const referenceCatalogRef = useRef(referenceCatalog);
   referenceCatalogRef.current = referenceCatalog;
 
@@ -209,10 +205,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   );
 
   const extensions = useMemo(() => {
-    const mediaSlot = createComposerUploadMediaSlot({
-      queryClient,
-      projectId: () => uploadProjectIdRef.current,
-    });
     const ComposerPasteExtension = Extension.create({
       name: "composerReferencePaste",
       addProseMirrorPlugins() {
@@ -236,7 +228,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     return [
       StarterKit.configure({ hardBreak: {}, dropcursor: false }),
       ChromeKernelExtension,
-      ComposerReferenceNode.configure({ mediaSlot }),
+      ComposerReferenceNode,
       LinkSurfaceExtension,
       ComposerPasteExtension,
       SelectionHighlightExtension,
@@ -257,7 +249,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       }),
       ...(extraExtensions ?? []),
     ];
-  }, [entriesDoor, extraExtensions, queryClient, skillDoor]);
+  }, [entriesDoor, extraExtensions, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({

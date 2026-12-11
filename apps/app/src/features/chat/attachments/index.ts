@@ -10,11 +10,9 @@ export {
   uploadNameFromUri,
 } from "./attachment-model";
 export { ComposerUploadChipView } from "./ComposerUploadChipView";
-export { createComposerUploadMediaSlot } from "./upload-media-slot";
 export {
   getLocalUploadPreview,
   promoteLocalUploadPreview,
   registerLocalUploadPreview,
-  UploadChipMedia,
   useUploadThumbnailUrl,
 } from "./upload-preview-cache";

@@ -2,11 +2,6 @@ import { t } from "@lingui/core/macro";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { type CSSProperties, useSyncExternalStore } from "react";
 import type { ComposerPendingUploadAttrs } from "@/client/chat-submissions/composer-document";
-import {
-  LinkChipMedia,
-  LinkChipRemoveButton,
-  LinkChipRetryButton,
-} from "@/components/app/link-chip/LinkChipMedia";
 import { linkChipAttributes } from "@/core/editor/links";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
 import {
@@ -14,7 +9,6 @@ import {
   attachmentKeyForUpload,
   classifyAttachmentMedia,
 } from "./attachment-model";
-import { getLocalUploadPreview } from "./upload-preview-cache";
 
 function readUploadState(intakeId: string): UploadState {
   return (
@@ -26,7 +20,7 @@ function readUploadState(intakeId: string): UploadState {
   );
 }
 
-export function ComposerUploadChipView({ editor, node, getPos }: NodeViewProps) {
+export function ComposerUploadChipView({ node }: NodeViewProps) {
   const upload = node.attrs.upload as ComposerPendingUploadAttrs;
   const state = useSyncExternalStore(
     (listener) =>
@@ -38,10 +32,17 @@ export function ComposerUploadChipView({ editor, node, getPos }: NodeViewProps) 
   );
 
   const media = classifyAttachmentMedia({ name: upload.name, mimeType: upload.mimeType });
-  const thumbnailUrl = media.isImage ? getLocalUploadPreview(upload.intakeId) : null;
   const retryable = state.kind === "failed" && state.retryable;
   const chipState = state.kind === "uploading" ? "uploading" : retryable ? "failed" : "refused";
   const uploadAttr = state.kind === "uploading" ? "uploading" : "failed";
+  const detail =
+    state.kind === "uploading"
+      ? state.percent === null
+        ? t`Uploading`
+        : t`Uploading ${state.percent}%`
+      : retryable
+        ? t`Upload failed. Click to retry`
+        : state.message;
   const progressStyle =
     state.kind === "uploading"
       ? ({
@@ -51,23 +52,16 @@ export function ComposerUploadChipView({ editor, node, getPos }: NodeViewProps) 
 
   const retry = () => uploads.retry(upload.intakeId);
 
-  const remove = () => {
-    const pos = getPos();
-    if (pos === undefined || editor.isDestroyed || !editor.isEditable) return;
-    editor.view.dispatch(editor.state.tr.delete(pos, pos + node.nodeSize));
-    editor.commands.focus(undefined, { scrollIntoView: false });
-  };
-
   return (
     <NodeViewWrapper as="span" contentEditable={false}>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: Failed upload chip retries on click or Enter when retryable and contains inline action buttons. */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: Retryable failed upload chip retries on click or Enter. */}
       {/* biome-ignore lint/a11y/useSemanticElements: Inline upload chip sits inside ProseMirror text and cannot be a fieldset. */}
       <span
         data-composer-upload={chipState}
         data-intake-id={upload.intakeId}
         data-name={upload.name}
-        data-link-chip-media=""
         data-link-upload={uploadAttr}
+        data-link-detail={detail}
         style={progressStyle}
         title={state.kind === "failed" ? `${upload.name}: ${state.message}` : upload.name}
         role="group"
@@ -76,10 +70,13 @@ export function ComposerUploadChipView({ editor, node, getPos }: NodeViewProps) 
           state.kind === "uploading"
             ? t`Uploading ${upload.name}`
             : retryable
-              ? t`Failed upload: ${upload.name}`
+              ? t`Failed upload: ${upload.name}. Click to retry`
               : `${upload.name}: ${state.message}`
         }
-        {...linkChipAttributes({ state: "filled", icon: "uploads" })}
+        {...linkChipAttributes({
+          state: "dashed",
+          icon: media.isImage ? "image" : "uploads",
+        })}
         {...attachmentHoverProps(attachmentKeyForUpload(upload.intakeId))}
         onClick={
           retryable
@@ -100,16 +97,7 @@ export function ComposerUploadChipView({ editor, node, getPos }: NodeViewProps) 
             : undefined
         }
       >
-        <LinkChipMedia
-          name={upload.name}
-          fileType={media.fileType}
-          isImage={media.isImage}
-          thumbnailUrl={thumbnailUrl}
-          dimmed
-        />
-        <span className="min-w-0 truncate">{upload.name}</span>
-        {retryable ? <LinkChipRetryButton name={upload.name} onRetry={retry} /> : null}
-        <LinkChipRemoveButton name={upload.name} onRemove={remove} />
+        {upload.name}
       </span>
     </NodeViewWrapper>
   );

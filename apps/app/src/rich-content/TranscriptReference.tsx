@@ -34,11 +34,9 @@ import {
   attachmentKeyForDocument,
   classifyAttachmentMedia,
   isUploadUri,
-  UploadChipMedia,
   uploadNameFromUri,
 } from "@/features/chat/attachments";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
-import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget, options?: { background?: boolean }): void;
@@ -112,7 +110,6 @@ export function TranscriptReference({
         ? answer.folder.folderId
         : null;
   const openFolder = targetFolderId && !gone ? navigation?.openFolder : undefined;
-  const projectId = useProjectDocumentNavigationProjectId();
   const isUpload = Boolean(
     exact?.kind === "document" && !notSent && uri && isUploadUri(uri) && !gone,
   );
@@ -179,7 +176,6 @@ export function TranscriptReference({
       aria-description={notSent ? undefined : missing}
       title={chip?.state === "draft" ? missing : isUpload ? uploadName : undefined}
       data-link-detail={notSent ? missing : undefined}
-      data-link-chip-media={isUpload ? "" : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
       {...uploadHover}
       {...drag}
@@ -197,20 +193,7 @@ export function TranscriptReference({
         }
       }}
     >
-      {isUpload && exact?.kind === "document" && uploadMedia ? (
-        <>
-          <UploadChipMedia
-            projectId={projectId}
-            documentId={exact.id}
-            name={uploadName}
-            fileType={uploadMedia.fileType}
-            isImage={uploadMedia.isImage}
-          />
-          <span className="min-w-0 truncate">{label}</span>
-        </>
-      ) : (
-        label
-      )}
+      {label}
     </span>
   );
   return (

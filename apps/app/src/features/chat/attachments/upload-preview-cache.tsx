@@ -1,6 +1,5 @@
 import { useCallback } from "react";
 import { useProjectContextRead } from "@/client/query/useProjectContextRead";
-import { LinkChipMedia } from "@/components/app/link-chip/LinkChipMedia";
 import { useSignedImage } from "@/lib/use-signed-image";
 
 const MAX_LOCAL_PREVIEWS = 60;
@@ -81,30 +80,4 @@ export function useUploadThumbnailUrl(
 
   if (localUrl) return { src: localUrl, onLoad: signed.onLoad, onError: signed.onError };
   return signed;
-}
-
-export function UploadChipMedia({
-  projectId,
-  documentId,
-  name,
-  fileType,
-  isImage,
-}: {
-  projectId: string | null;
-  documentId: string;
-  name: string;
-  fileType: string;
-  isImage: boolean;
-}) {
-  const thumb = useUploadThumbnailUrl(projectId, documentId, isImage);
-  return (
-    <LinkChipMedia
-      name={name}
-      fileType={fileType}
-      isImage={isImage}
-      thumbnailUrl={thumb.src}
-      onThumbnailLoad={thumb.onLoad}
-      onThumbnailError={thumb.onError}
-    />
-  );
 }

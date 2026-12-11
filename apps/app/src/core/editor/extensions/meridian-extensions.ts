@@ -681,34 +681,13 @@ export const MeridianLink = Link.extend({
   HTMLAttributes: { target: null, rel: "noopener noreferrer" },
 });
 
-export type ReferenceMediaSlotInstance = {
-  wrapper: HTMLSpanElement;
-  labelEl: HTMLSpanElement;
-  update: (node: ProseMirrorNode) => boolean;
-  destroy: () => void;
-};
-
-export type ReferenceMediaSlot = {
-  matches: (node: ProseMirrorNode) => boolean;
-  mount: (input: {
-    editor: Editor;
-    node: ProseMirrorNode;
-    getPos: () => number | undefined;
-    chip: HTMLAnchorElement;
-  }) => ReferenceMediaSlotInstance;
-};
-
-export const MeridianReference = Node.create<{ mediaSlot: ReferenceMediaSlot | null }>({
+export const MeridianReference = Node.create({
   name: "reference",
   inline: true,
   group: "inline pill",
   atom: true,
   selectable: true,
   draggable: true,
-
-  addOptions() {
-    return { mediaSlot: null };
-  },
 
   addAttributes() {
     return {
@@ -761,16 +740,11 @@ export const MeridianReference = Node.create<{ mediaSlot: ReferenceMediaSlot | n
 
   addNodeView() {
     const { editor } = this;
-    const mediaSlot = this.options.mediaSlot;
-    return ({ node, getPos }) => {
+    return ({ node }) => {
       const dom = document.createElement("span");
       dom.setAttribute("data-link-chip-slot", "");
       const chip = document.createElement("a");
-      const media = mediaSlot?.matches(node)
-        ? mediaSlot.mount({ editor, node, getPos, chip })
-        : null;
-      const visualTarget: HTMLElement = media ? media.wrapper : chip;
-      dom.appendChild(visualTarget);
+      dom.appendChild(chip);
 
       const links = mountedLinks(editor);
       let current = node;
@@ -784,25 +758,17 @@ export const MeridianReference = Node.create<{ mediaSlot: ReferenceMediaSlot | n
         } else {
           chip.removeAttribute("data-meridian-link");
         }
-        if (media) {
-          media.labelEl.textContent = label;
-          chip.setAttribute("aria-label", label);
-        } else {
-          chip.textContent = label;
-        }
+        chip.textContent = label;
       };
 
       applyStatic(node);
-      let release = drawReferenceAnswer(chip, node.attrs, links, visualTarget);
+      let release = drawReferenceAnswer(chip, node.attrs, links);
 
       return {
         dom,
         update(updatedNode) {
           if (updatedNode.type !== current.type) return false;
           if (updatedNode.eq(current)) return true;
-          const wantsMedia = Boolean(mediaSlot?.matches(updatedNode));
-          if (wantsMedia !== Boolean(media)) return false;
-          if (media && !media.update(updatedNode)) return false;
           const sameKey =
             updatedNode.attrs.href === current.attrs.href &&
             updatedNode.attrs.ref === current.attrs.ref &&
@@ -811,14 +777,13 @@ export const MeridianReference = Node.create<{ mediaSlot: ReferenceMediaSlot | n
           applyStatic(updatedNode);
           if (!sameKey) {
             release();
-            release = drawReferenceAnswer(chip, updatedNode.attrs, links, visualTarget);
+            release = drawReferenceAnswer(chip, updatedNode.attrs, links);
           }
           return true;
         },
         ignoreMutation: () => true,
         destroy() {
           release();
-          media?.destroy();
         },
       };
     };
