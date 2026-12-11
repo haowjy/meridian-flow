@@ -156,8 +156,19 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
   } = options;
 
   const entries = new Map<string, SandboxEntry>();
+  const pendingDestroys = new Set<Promise<void>>();
   let closed = false;
   let closing: Promise<void> | null = null;
+
+  function trackDestroy(sandbox: Sandbox | null): Promise<void> {
+    if (!sandbox) return Promise.resolve();
+    const pending = destroyBestEffort(sandbox);
+    pendingDestroys.add(pending);
+    void pending.finally(() => {
+      pendingDestroys.delete(pending);
+    });
+    return pending;
+  }
 
   function getOrCreateEntry(key: string, destinationKey: string): SandboxEntry {
     const existing = entries.get(key);
@@ -239,7 +250,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       entries.delete(entry.key);
       const sandbox = entry.sandbox;
       entry.sandbox = null;
-      void destroyBestEffort(sandbox);
+      void trackDestroy(sandbox);
       return;
     }
     if (!entry.sandbox) {
@@ -254,7 +265,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       entries.delete(entry.key);
       const sandbox = entry.sandbox;
       entry.sandbox = null;
-      void destroyBestEffort(sandbox);
+      void trackDestroy(sandbox);
     }, idleMs);
     (timer as { unref?: () => void }).unref?.();
     entry.idleTimer = timer;
@@ -438,7 +449,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
             );
           }
         }
-        await Promise.all(toDestroy);
+        await Promise.all([...toDestroy, ...pendingDestroys]);
       })();
       return closing;
     },

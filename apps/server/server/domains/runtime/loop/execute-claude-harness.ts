@@ -18,6 +18,7 @@ import {
   type RuntimeEventSink,
   resolveRunnerStart,
 } from "@meridian-flow/runtime/loop";
+import { SandboxEndedError } from "@meridian-flow/runtime/sandbox";
 import { flowMcpResponseId, modelEditIds } from "../../../shared/model-edit-ids.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import {
@@ -43,7 +44,11 @@ import {
 } from "./request-settlement.js";
 import { errorTerminal } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
-import type { ClaudeModelEndpoint, ResolveClaudeModelEndpoint } from "./runner-selection.js";
+import {
+  type ClaudeModelEndpoint,
+  type ResolveClaudeModelEndpoint,
+  sinceLastCompaction,
+} from "./runner-selection.js";
 import { mapStreamEvent } from "./streaming.js";
 import { resolvedEffort } from "./thread-setup.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
@@ -212,45 +217,51 @@ export async function executeClaudeHarness({
       resumeSessionId: requestedResumeSessionId,
       signal: input.signal,
     });
-    const useResume = Boolean(
-      requestedResumeSessionId && acquired.hasSession(requestedResumeSessionId),
-    );
-    const { priorConversation, prompt } = buildClaudePrompt({
-      activeHistory: preparedContext.activeHistory,
-      currentTurn,
-      throughTurnId:
-        useResume && startDecision.mode === "resume" ? startDecision.throughTurnId : undefined,
-    });
+    try {
+      const useResume = Boolean(
+        requestedResumeSessionId && acquired.hasSession(requestedResumeSessionId),
+      );
+      const { priorConversation, prompt } = buildClaudePrompt({
+        activeHistory: preparedContext.activeHistory,
+        currentTurn,
+        throughTurnId:
+          useResume && startDecision.mode === "resume" ? startDecision.throughTurnId : undefined,
+      });
 
-    const mcpToken = claudeDeps.mintMcpToken(
-      {
-        userId: thread.userId,
-        projectId: thread.projectId as ProjectId,
-        threadId: input.threadId,
-        turnId: currentTurn.id,
-      },
-      timeoutSeconds * 1000 + 60_000,
-    );
-    const mcpConfig = {
-      mcpServers: {
-        flow: {
-          type: "http",
-          url: claudeDeps.mcpUrlFor(thread.projectId as ProjectId),
-          headers: { Authorization: `Bearer ${mcpToken}` },
+      const mcpToken = claudeDeps.mintMcpToken(
+        {
+          userId: thread.userId,
+          projectId: thread.projectId as ProjectId,
+          threadId: input.threadId,
+          turnId: currentTurn.id,
         },
-      },
-    };
-    await acquired.sandbox.writeFile(
-      acquired.mcpConfigSandboxPath,
-      new TextEncoder().encode(JSON.stringify(mcpConfig)),
-      input.signal,
-    );
-    return {
-      lease: acquired,
-      resumeSessionId: useResume ? requestedResumeSessionId : undefined,
-      priorConversation,
-      prompt,
-    };
+        timeoutSeconds * 1000 + 60_000,
+      );
+      const mcpConfig = {
+        mcpServers: {
+          flow: {
+            type: "http",
+            url: claudeDeps.mcpUrlFor(thread.projectId as ProjectId),
+            headers: { Authorization: `Bearer ${mcpToken}` },
+          },
+        },
+      };
+      await acquired.sandbox.writeFile(
+        acquired.mcpConfigSandboxPath,
+        new TextEncoder().encode(JSON.stringify(mcpConfig)),
+        input.signal,
+      );
+      return {
+        lease: acquired,
+        resumeSessionId: useResume ? requestedResumeSessionId : undefined,
+        priorConversation,
+        prompt,
+      };
+    } catch (error) {
+      if (error instanceof SandboxEndedError) await acquired.invalidate();
+      await acquired.release();
+      throw error;
+    }
   }
 
   async function flushDeltaJournalForClose(): Promise<void> {
@@ -444,11 +455,11 @@ export async function executeClaudeHarness({
                 requestParams,
                 predictedCacheState,
                 blockSeq,
-                inboxAckIds: pendingInboxAckIds,
+                inboxAckIds: input.signal?.aborted ? [] : pendingInboxAckIds,
               });
               currentTurn = persisted.updatedTurn;
               blockSeq = persisted.nextBlockSeq;
-              pendingInboxAckIds = [];
+              if (!input.signal?.aborted) pendingInboxAckIds = [];
               responseCount += 1;
 
               for (const call of persisted.toolCalls) {
@@ -579,15 +590,6 @@ export async function executeClaudeHarness({
     input.signal?.removeEventListener("abort", onParentAbort);
     await lease?.release();
   }
-}
-
-function sinceLastCompaction(turns: readonly Turn[]) {
-  const boundary = turns.findLastIndex(
-    (turn) => turn.role === "compaction" && turn.status === "complete" && !turn.forgottenBy,
-  );
-  return turns
-    .slice(boundary + 1)
-    .map((turn) => ({ ...turn, forgottenByTurnId: turn.forgottenBy }));
 }
 
 function buildClaudePrompt(input: {
