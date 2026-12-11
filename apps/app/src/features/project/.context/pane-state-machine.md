@@ -8,6 +8,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [stable grid placement](../layout/SlotGrid.tsx)
 - [main tabs](../shell/MainTabStrip.tsx)
 - [side picker](../side/DocumentChoices.tsx)
+- [document opener](../context/open-project-document.ts)
+- [note popout](../note-popout/NotePopoutHost.tsx)
 
 Where an item opens and what each pane shows (product rules:
 [Opening Documents](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/opening-documents.md)).
@@ -32,6 +34,12 @@ Update the rules and diagrams with placement code.
   lane's selected tab. A slot is not a current item: the side's pick fills a slot, not a lane.
 - **mode** (Write | Chat) is not stored: it is the kind of main's item. Main keeps tabs per kind
   (two lanes); the band draws the mode's lane.
+- **note popout**: one floating desktop overlay per project for `.context/` notes (`place="popout"`),
+  portaled to `document.body` so it can be dragged over either sidebar and resized, minimized into
+  the chapter's status pill, or detached into a bare window (Document Picture-in-Picture with popup
+  fallback). Notes stay out of the editor margin and open in the popout instead of as tabs, unless
+  the caller asks for `in: "main"` (sidebar), `background` (Cmd-click), `destination: "editor"`
+  ("Open in editor" from the popout), or a review target.
 
 ## Opening an item
 
@@ -45,12 +53,24 @@ Update the rules and diagrams with placement code.
 `openSide(X)`: X is the other kind from main; it fills its kind's slot, which the side shows. The side's picker offers only the
 other kind.
 
+`openPopout(X)`: X is a `.context/` note opened from a pane on desktop (not sidebar, not background,
+not `destination: "editor"`, not a review target). It opens or focuses X's tab in the project's
+floating note popout without changing main or the side.
+
+All desktop document opens run through `ProjectDocumentNavigationAdapter.open` (`useOpenInEditor`)
+in one order: identify → trash or upload → note popout → draft/review → pane (`in: "main"` or
+`placeIn`) → write side or route main. The sidebar and main's own controls (history, removal
+fallback, leaving Trash) pass `in: "main"` explicitly instead of inferring sidebar intent from a
+missing `PanePlaceContext`.
+
 ```mermaid
 flowchart TD
   pick([Writer picks X]) --> where{Where?}
-  where -->|Left sidebar| om[openMain X]
+  where -->|"Left sidebar or in: main"| om[openMain X]
   where -->|Write or Chat switch to kind k| cur[X = slot of k, else current of k, else empty page of k] --> om
-  where -->|Inside a pane, or the side picker| inPane{Same kind as main?}
+  where -->|Inside a pane, popout, or side picker| note{"Note & eligible for popout?"}
+  note -->|yes| op[openPopout X]
+  note -->|no| inPane{Same kind as main?}
   inPane -->|yes| om
   inPane -->|no| os[openSide X]
   om --> kind{Same kind as main?}
@@ -60,11 +80,14 @@ flowchart TD
   swap --> setcur
   setcur --> done([done])
   os --> sideset[side := X] --> done
+  op --> popset[popout := X] --> done
 ```
 
-In one line: **main's kind opens in main, the other kind opens beside, and the left sidebar always
-opens in main.** A chat's upload is no pane's: it opens in the upload viewer from anywhere. Main and the side always hold different kinds, so from either pane this is the
-same rule (`placeIn(kind, main)`); only the sidebar, outside every pane, opens in main without asking.
+In one line: **notes from panes open in the floating popout, main's kind opens in main, the other
+kind opens beside, and callers that mean main (the left sidebar and main's own controls) pass
+`in: "main"` explicitly.** A chat's upload is no pane's: it opens in the upload viewer from anywhere.
+Mounted-Space documents follow the same pane rule (`placeIn`) in Write and Chat rather than routing
+directly to main.
 
 ## Folder links
 
@@ -88,8 +111,10 @@ flowchart TD
 
 | Event | Result |
 |---|---|
-| Pick in the left sidebar | `openMain(X)` |
-| Pick inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
+| Pick in the left sidebar | `openMain(X)` (`in: "main"`, `fromSidebar: true`; skips the note popout) |
+| Pick a `.context/` note inside main, side, chat, or References | `openPopout(X)` on desktop (unless `background` or review); survives Write/Chat switches |
+| "Open in editor" inside the note popout | closes X in the popout and opens with `destination: "editor"`: `openMain(X)` in Write, `openSide(X)` in Chat |
+| Pick a non-note document inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
 | Pick in the side's picker | `openSide(X)`; it lists only the other kind |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
 | Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |

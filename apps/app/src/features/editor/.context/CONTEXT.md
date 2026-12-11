@@ -89,7 +89,10 @@ Opening the unified link picker never writes a file. Picking and creating
 notes (`.context/`) or documents both use the chapter's Live or Draft tree,
 even when the sidebar shows a different version. A new Draft target opens with
 its known Draft item key; waiting for the change list to discover it would send
-the writer to a file that doesn't exist in Live.
+the writer to a file that doesn't exist in Live. Notes open in the desktop
+floating popout (not as tabs, and outside the editor margin); minimized notes
+collapse into the chapter's status pill (`MinimizedNotes`) in `SessionEditor`,
+and notes themselves hide the word count.
 
 ## Review and paint continuity
 
