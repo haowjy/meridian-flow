@@ -1,4 +1,5 @@
 import { numberedView } from "@meridian/agent-edit";
+import type { ProjectId, UserId } from "@meridian/contracts";
 import { createDb, type Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
@@ -351,13 +352,14 @@ if (!RUN) {
     it("excludes another editor's pre-send upload once the chat's thread is created", async () => {
       const db = database.current;
       await seed(db);
-      const editorB = "00000000-0000-4000-8000-000000000b01";
+      const projectId = PROJECT as ProjectId;
+      const editorB = "00000000-0000-4000-8000-000000000b01" as UserId;
       await db.insert(users).values(conformanceUserValues(editorB, "upload-intake-editor-b"));
       await db.insert(spaceMembers).values({
-        spaceId: PROJECT,
+        spaceId: projectId,
         userId: editorB,
         role: "edit",
-      } as never);
+      });
       const store = createInMemoryObjectStore();
       const service = productionIntake(db, store);
       const bytes = new TextEncoder().encode("# Notes\n");
@@ -406,7 +408,7 @@ if (!RUN) {
       expect(await chatUploads.byDocumentId(fromB.value.documentId)).toBeNull();
       const placed = await availability.placed(
         {
-          projectId: PROJECT as never,
+          projectId,
           documentIds: [fromA.value.documentId, fromB.value.documentId],
         },
         { userId: USER },

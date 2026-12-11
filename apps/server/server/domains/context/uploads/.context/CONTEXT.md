@@ -20,10 +20,11 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   bound the cost of binding each line.
 - The intake ID binds the actor, owner, filename and size. New-chat attachments may reserve
   and finalize against a chat ID before its row exists; until that thread exists, the upload
-  is private to `actor_user_id` with no chat ref and publishes its uploads hint to that user,
-  and once the thread exists, only uploads from the thread's creator belong to it.
-  The owner is a non-deleted primary chat, not a subagent. Attachments are flat, read-only,
-  and never enter the tree or Trash.
+  is private to `actor_user_id` with no chat ref and publishes its uploads hint to that user.
+  Because any Space editor can reserve against an unused chat ID before Send, chat upload
+  reads restrict an existing thread to its creator's uploads. The owner is a non-deleted
+  primary chat, not a subagent. Attachments are flat, read-only, and never enter the tree
+  or Trash.
 - A source upload has no chat owner. The browser can put its stable document ID in a chip
   before the file lands; finish places it in `assets/` in the authorized source. Replay
   keeps both files when names repeat. The chip's label belongs to the writer once inserted,
