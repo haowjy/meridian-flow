@@ -69,6 +69,23 @@ function renderLink(mark: PMMark, content: ReactNode): ReactNode {
   return content;
 }
 
+function wrapInlineMarks(content: ReactNode, marks: readonly PMMark[]): ReactNode {
+  let wrapped = content;
+  const tags: Record<string, string> = {
+    strong: "strong",
+    em: "em",
+    code: "code",
+    strike: "s",
+  };
+  for (const mark of marks) {
+    if (mark.type.name === "link") continue;
+    const tag = tags[mark.type.name];
+    if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
+    wrapped = createElement(tag, null, wrapped);
+  }
+  return wrapped;
+}
+
 function children(
   node: PMNode,
   breaks: boolean,
@@ -79,6 +96,31 @@ function children(
   const result: ReactNode[] = [];
   for (let index = 0; index < node.childCount; index++) {
     const child = node.child(index);
+    if (child.type.name === "reference") {
+      const run = presentation?.runs.get(runKey("link", [...path, index]));
+      const reference = presentation && referenceForRun(run?.[0], presentation.references);
+      const label = wrapInlineMarks(String(child.attrs.label ?? ""), child.marks);
+      const target = classifyLinkTarget(String(child.attrs.href ?? ""));
+      result.push(
+        <Fragment key={index}>
+          {reference ? (
+            <TranscriptReference
+              data-document-id={reference.kind === "document" ? reference.documentId : undefined}
+              data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
+              data-uri={reference.uri}
+              data-authored-label="true"
+            >
+              {label}
+            </TranscriptReference>
+          ) : target ? (
+            <TranscriptReference data-target-href={child.attrs.href}>{label}</TranscriptReference>
+          ) : (
+            label
+          )}
+        </Fragment>,
+      );
+      continue;
+    }
     const link = child.marks.find((mark) => mark.type.name === "link");
     if (!link) {
       result.push(

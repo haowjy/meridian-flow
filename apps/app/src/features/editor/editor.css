@@ -547,6 +547,7 @@
   :is(
     [data-link-chip]:has([data-selected]),
     [data-selected] [data-link-chip],
+    .ProseMirror-selectednode[data-link-chip],
     .ProseMirror-selectednode [data-link-chip]
   ) {
   background-color: color-mix(

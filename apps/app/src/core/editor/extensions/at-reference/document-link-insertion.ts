@@ -53,22 +53,12 @@ function referenceLinkNode(
   schema: Schema,
   link: { label: string; ref: LinkRef; href: string },
 ): PMNode | null {
-  const mark = schema.marks.link;
-  if (!mark || !link.label) return null;
-  return schema.text(link.label, [mark.create({ href: link.href, title: null, ref: link.ref })]);
+  const refType = schema.nodes.reference;
+  if (!refType || !link.label) return null;
+  return refType.create({ href: link.href, title: null, ref: link.ref, label: link.label });
 }
 
 function insertDocumentLink(editor: Editor, range: DocumentLinkRange, link: PMNode): boolean {
   if (!editor.isEditable) return false;
-  return (
-    editor
-      .chain()
-      .focus()
-      .insertContentAt(range, link)
-      // The link mark is non-inclusive, so the sentence continues unlinked; this
-      // clears what the insertion left in the stored marks so the very next
-      // keystroke agrees with that.
-      .unsetMark("link")
-      .run()
-  );
+  return editor.chain().focus().insertContentAt(range, link).run();
 }

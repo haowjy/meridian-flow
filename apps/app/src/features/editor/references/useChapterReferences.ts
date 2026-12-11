@@ -58,7 +58,8 @@ const EMPTY_RAW: readonly RawGroupedLink[] = [];
 
 function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
   const linkType = editor.schema.marks.link;
-  if (!linkType) return [];
+  const refType = editor.schema.nodes.reference;
+  if (!linkType && !refType) return [];
 
   const groups = new Map<string, RawGroupedLink>();
   const order: RawGroupedLink[] = [];
@@ -67,37 +68,30 @@ function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
   let activeOccurrence: ChapterReferenceOccurrence | null = null;
   let activeEnd = -1;
 
-  editor.state.doc.descendants((node, pos) => {
-    if (!node.isText) {
-      activeMarkKey = null;
-      activeOccurrence = null;
-      activeEnd = -1;
-      return;
-    }
-    const mark = node.marks.find((candidate) => candidate.type === linkType);
-    if (!mark) {
-      activeMarkKey = null;
-      activeOccurrence = null;
-      activeEnd = -1;
-      return;
-    }
+  const resetActive = () => {
+    activeMarkKey = null;
+    activeOccurrence = null;
+    activeEnd = -1;
+  };
 
-    const linkKey = linkKeyOfMark(mark.attrs);
+  const pushOccurrence = (
+    attrs: Record<string, unknown>,
+    from: number,
+    to: number,
+    text: string,
+    mergeWithActive: boolean,
+  ) => {
+    const linkKey = linkKeyOfMark(attrs);
     const target = classifyLinkTarget(linkKey.href);
     if (!target) {
-      activeMarkKey = null;
-      activeOccurrence = null;
-      activeEnd = -1;
+      resetActive();
       return;
     }
 
     const normalizedHref = linkTargetHref(target);
     const key = linkCacheKey({ ref: linkKey.ref, href: normalizedHref });
-    const text = node.text ?? "";
-    const from = pos;
-    const to = pos + node.nodeSize;
 
-    if (activeMarkKey === key && activeOccurrence && activeEnd === from) {
+    if (mergeWithActive && activeMarkKey === key && activeOccurrence && activeEnd === from) {
       activeOccurrence.to = to;
       activeOccurrence.text += text;
       activeEnd = to;
@@ -119,9 +113,30 @@ function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
 
     const occurrence: ChapterReferenceOccurrence = { from, to, text };
     group.occurrences.push(occurrence);
-    activeMarkKey = key;
-    activeOccurrence = occurrence;
-    activeEnd = to;
+    if (mergeWithActive) {
+      activeMarkKey = key;
+      activeOccurrence = occurrence;
+      activeEnd = to;
+    } else {
+      resetActive();
+    }
+  };
+
+  editor.state.doc.descendants((node, pos) => {
+    if (refType && node.type === refType) {
+      pushOccurrence(node.attrs, pos, pos + node.nodeSize, String(node.attrs.label ?? ""), false);
+      return false;
+    }
+    if (!node.isText) {
+      resetActive();
+      return;
+    }
+    const mark = linkType ? node.marks.find((candidate) => candidate.type === linkType) : null;
+    if (!mark) {
+      resetActive();
+      return;
+    }
+    pushOccurrence(mark.attrs, pos, pos + node.nodeSize, node.text ?? "", true);
   });
 
   return order;
