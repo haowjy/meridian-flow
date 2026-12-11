@@ -202,6 +202,8 @@ export async function captureSnapshotInventory(
           id: documents.id,
           spaceId: documents.projectId,
           storageUrl: documents.storageUrl,
+          mimeType: documents.mimeType,
+          hasPreview: documents.hasPreview,
           contentPurgedAt: documents.contentPurgedAt,
         })
         .from(documents)
@@ -222,6 +224,8 @@ export async function captureSnapshotInventory(
       itemKey: id,
       sourceDocumentId: id,
       storageUrl: row.storageUrl,
+      mimeType: row.mimeType,
+      hasPreview: row.hasPreview,
     };
   });
   for (const file of files)
