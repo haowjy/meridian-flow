@@ -214,72 +214,6 @@ function sumThreadUsage(
   };
 }
 
-function hasOpenAskOnActiveLineage(
-  turns: readonly { id: string; prevTurnId?: string | null; role: string; status: string }[],
-  activeLeafTurnId: string | null,
-): boolean {
-  if (!activeLeafTurnId) return false;
-  const byId = new Map(turns.map((turn) => [turn.id, turn]));
-  let currentId: string | null = activeLeafTurnId;
-  let depth = 0;
-  while (currentId && depth < 10_000) {
-    const turn = byId.get(currentId);
-    if (!turn) return false;
-    if (turn.role === "assistant") return turn.status === "awaiting_answer";
-    currentId = turn.prevTurnId ?? null;
-    depth += 1;
-  }
-  return false;
-}
-
-function latestMeteredResponse(
-  turns: readonly { id: string; role: string; position: number }[],
-  responses: readonly ModelResponse[],
-): { model: string; provider: string; startedAtMs: number } | null {
-  const assistantPositions = new Map<string, number>();
-  for (const turn of turns) {
-    if (turn.role === "assistant") assistantPositions.set(turn.id, turn.position);
-  }
-  let best: {
-    position: number;
-    sequence: number;
-    model: string;
-    provider: string;
-    startedAtMs: number;
-  } | null = null;
-  for (const response of responses) {
-    const position = assistantPositions.get(response.turnId);
-    if (position === undefined) continue;
-    if ((response.inputTokens ?? 0) <= 0 && (response.outputTokens ?? 0) <= 0) continue;
-    if (
-      best &&
-      (position < best.position ||
-        (position === best.position && response.sequence <= best.sequence))
-    ) {
-      continue;
-    }
-    if (!response.requestStartedAt) {
-      best = {
-        position,
-        sequence: response.sequence,
-        model: response.model,
-        provider: response.provider,
-        startedAtMs: Number.NaN,
-      };
-      continue;
-    }
-    best = {
-      position,
-      sequence: response.sequence,
-      model: response.model,
-      provider: response.provider,
-      startedAtMs: new Date(response.requestStartedAt).getTime(),
-    };
-  }
-  if (!best || !Number.isFinite(best.startedAtMs)) return null;
-  return { model: best.model, provider: best.provider, startedAtMs: best.startedAtMs };
-}
-
 export async function buildThreadSnapshot(
   repos: ThreadSnapshotRepositories,
   hub: Pick<ThreadEventHub, "headSeq" | "readModelProjectionWatermark">,
@@ -471,15 +405,7 @@ export async function buildThreadSnapshot(
     const resumeAfterSeq = projectionWatermark.toString();
     const [threadAsks, chatState] = await Promise.all([
       repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id)),
-      repos.chatStates.readForSnapshot({
-        threadId,
-        kind: thread.kind,
-        hasLease: status.kind === "awake",
-        hasQueuedWork: runState.items.length > 0,
-        hasRunningSubagent: activity.children.some((child) => child.spawnStatus === "running"),
-        hasOpenAsk: hasOpenAskOnActiveLineage(graph, thread.activeLeafTurnId),
-        latestResponse: latestMeteredResponse(graph, responses),
-      }),
+      repos.chatStates.read(threadId),
     ]);
 
     return {

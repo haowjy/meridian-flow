@@ -329,19 +329,8 @@ export interface ThreadRunStateReader {
   readRunState(threadId: ThreadId): Promise<RunState>;
 }
 
-export interface ChatStateSnapshotInput {
-  threadId: ThreadId;
-  kind: ThreadKind;
-  hasLease: boolean;
-  hasQueuedWork: boolean;
-  hasRunningSubagent: boolean;
-  hasOpenAsk: boolean;
-  latestResponse: { model: string; provider: string; startedAtMs: number } | null;
-}
-
 export interface ChatStateReader {
   read(threadId: ThreadId): Promise<ChatState>;
-  readForSnapshot(input: ChatStateSnapshotInput): Promise<ChatState>;
   readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
 }
 
