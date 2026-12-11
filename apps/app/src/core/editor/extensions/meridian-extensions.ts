@@ -12,6 +12,7 @@ import {
   isNested,
 } from "@meridian/prosemirror-schema";
 import {
+  type Editor,
   getAttributesFromExtensions,
   getRenderedAttributes,
   isiOS,
@@ -22,7 +23,9 @@ import {
 } from "@tiptap/core";
 import Bold from "@tiptap/extension-bold";
 import Code from "@tiptap/extension-code";
-import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
+import CodeBlockLowlight, {
+  type CodeBlockLowlightOptions,
+} from "@tiptap/extension-code-block-lowlight";
 import HardBreak from "@tiptap/extension-hard-break";
 import HorizontalRule from "@tiptap/extension-horizontal-rule";
 import Image, { type ImageOptions } from "@tiptap/extension-image";
@@ -350,10 +353,19 @@ export const MeridianParagraph = Paragraph.extend({
 // itself, lowlight and all. The hazard that once kept this unregistered — a
 // caret in a hidden element silently eating keystrokes — is answered inside the
 // view: the source comes back whenever a caret is in it (interaction model §5.2).
-export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend({
+export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
+  CodeBlockLowlightOptions & { plainView?: boolean }
+>({
   name: "code_block",
 
+  addOptions() {
+    const parent = this.parent?.();
+    if (!parent) throw new Error("MeridianCodeBlockLowlight requires CodeBlockLowlight options");
+    return { ...parent, plainView: false };
+  },
+
   addNodeView() {
+    if (this.options.plainView) return null;
     // In a source document, ProseMirror must see replacement of the entire code DOM.
     return this.editor.schema.nodes.paragraph ? ReactNodeViewRenderer(CodeBlockNodeView) : null;
   },
@@ -683,7 +695,7 @@ export const MeridianLink = Link.extend({
 export const MeridianReference = Node.create({
   name: "reference",
   inline: true,
-  group: "inline",
+  group: "inline pill",
   atom: true,
   selectable: true,
   draggable: true,
@@ -742,20 +754,22 @@ export const MeridianReference = Node.create({
     return ({ node }) => {
       const dom = document.createElement("span");
       dom.setAttribute("data-link-chip-slot", "");
-      const chip = dom.appendChild(document.createElement("a"));
+      const chip = document.createElement("a");
+      dom.appendChild(chip);
 
       const links = mountedLinks(editor);
       let current = node;
 
       const applyStatic = (next: ProseMirrorNode) => {
         const href = String(next.attrs.href ?? "");
+        const label = String(next.attrs.label ?? "");
         const target = classifyLinkTarget(href);
         if (target && isInternalLinkTarget(target)) {
           chip.setAttribute("data-meridian-link", href);
         } else {
           chip.removeAttribute("data-meridian-link");
         }
-        chip.textContent = String(next.attrs.label ?? "");
+        chip.textContent = label;
       };
 
       applyStatic(node);
@@ -793,7 +807,7 @@ export const MeridianReference = Node.create({
         const { selection } = state;
         if (!(selection instanceof TextSelection) || !selection.empty) return false;
         const after = selection.$from.nodeAfter;
-        if (after?.type.name !== "reference") return false;
+        if (!after?.type.isInGroup("pill")) return false;
         this.editor.view.dispatch(
           state.tr.setSelection(TextSelection.create(state.doc, selection.from + after.nodeSize)),
         );
@@ -804,7 +818,7 @@ export const MeridianReference = Node.create({
         const { selection } = state;
         if (!(selection instanceof TextSelection) || !selection.empty) return false;
         const before = selection.$from.nodeBefore;
-        if (before?.type.name !== "reference") return false;
+        if (!before?.type.isInGroup("pill")) return false;
         this.editor.view.dispatch(
           state.tr.setSelection(TextSelection.create(state.doc, selection.from - before.nodeSize)),
         );

@@ -4,7 +4,9 @@ import {
   type FolderRef,
   isInternalLinkTarget,
   normalizeLinkHref,
+  parseLinkRef,
 } from "@meridian/contracts";
+import { formatMarkdownLink } from "@meridian/markup/links";
 import { type Editor, getMarkRange } from "@tiptap/core";
 import type { Mark, Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { type EditorState, NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";

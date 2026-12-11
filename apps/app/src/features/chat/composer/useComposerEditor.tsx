@@ -1,9 +1,11 @@
 import { t } from "@lingui/core/macro";
-import type { AnyExtension, Editor } from "@tiptap/core";
-import type { Node as PMNode, Schema } from "@tiptap/pm/model";
+import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contracts";
+import { formatMarkdownLink } from "@meridian/markup/links";
+import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
+import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
-import { ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { useEditor, useEditorState } from "@tiptap/react";
 import { Maximize2, Minimize2 } from "lucide-react";
 import {
   type MouseEvent as ReactMouseEvent,
@@ -18,39 +20,187 @@ import {
   type ComposerDraftChange,
   type ComposerDraftRevision,
   type ComposerDraftSnapshot,
-  ComposerReferenceNode,
   composerDocHasContent,
   composerReferenceContent,
   composerSelection,
-  pickedRowAttrs,
+  pickedRowReference,
   plainComposerDoc,
   restoreComposerSelection,
   snapshotComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
-import type { DocumentReference, ReferenceTerminalRow } from "@/core/completion";
-import { ChromeKernelExtension, getEditorChrome } from "@/core/editor/chrome";
+import type { ReferenceTerminalRow } from "@/core/completion";
+import { getEditorChrome } from "@/core/editor/chrome";
+import { createComposerEditorExtensions } from "@/core/editor/config";
+import "@/features/editor/editor.css";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
-import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
-import { SelectionHighlightExtension } from "@/core/editor/extensions/selection-highlight";
-import { LandingExtension } from "@/core/editor/landing/LandingExtension";
-import { editorSuggestionHost } from "@/core/editor/suggestion-host";
+import type { DropDoor } from "@/core/editor/landing/drop-plan";
+import {
+  LINK_ADDRESS_ATTRIBUTE,
+  LINK_PROJECT_ATTRIBUTE,
+  LINK_REF_ATTRIBUTE,
+} from "@/core/editor/links";
+import { sanitizePastedHTML } from "@/core/editor/sanitize-paste";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
-import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
+import { type OpenComposerReference, useComposerLinkRuntime } from "./useComposerLinkRuntime";
 import { useLiveReferences } from "./useLiveReferences";
 
 const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
-function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
-  return schema.nodeFromJSON(composerReferenceContent(pickedRowAttrs(row)));
+export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
+  return schema.nodeFromJSON(composerReferenceContent(pickedRowReference(row)));
+}
+
+function tableToMarkdownLines(table: HTMLTableElement): string[] {
+  const rows = Array.from(table.querySelectorAll("tr")).map((tr) =>
+    Array.from(tr.children)
+      .filter((el) => el.tagName === "TH" || el.tagName === "TD")
+      .map((cell) => (cell.textContent ?? "").trim().replace(/\|/g, "\\|").replace(/\s+/g, " ")),
+  );
+  const nonEmpty = rows.filter((row) => row.length > 0);
+  if (nonEmpty.length === 0) return [];
+  const cols = Math.max(...nonEmpty.map((row) => row.length));
+  const pad = (row: string[]) => [...row, ...Array(Math.max(0, cols - row.length)).fill("")];
+  const header = pad(nonEmpty[0] ?? []);
+  const lines = [
+    `| ${header.join(" | ")} |`,
+    `| ${header.map(() => "---").join(" | ")} |`,
+    ...nonEmpty.slice(1).map((row) => `| ${pad(row).join(" | ")} |`),
+  ];
+  return lines;
+}
+
+function imageElementToReferenceOrMarkdown(doc: Document, el: Element): HTMLElement | Text | null {
+  const img = el.tagName === "IMG" ? el : el.querySelector("img");
+  const ref = img?.getAttribute(LINK_REF_ATTRIBUTE) ?? el.getAttribute(LINK_REF_ATTRIBUTE) ?? null;
+  const project =
+    img?.getAttribute(LINK_PROJECT_ATTRIBUTE) ?? el.getAttribute(LINK_PROJECT_ATTRIBUTE) ?? null;
+  const address =
+    img?.getAttribute(LINK_ADDRESS_ATTRIBUTE) ?? el.getAttribute(LINK_ADDRESS_ATTRIBUTE) ?? null;
+  const src = address ?? img?.getAttribute("data-remote-src") ?? img?.getAttribute("src") ?? "";
+  const alt = img?.getAttribute("alt") ?? "";
+  const parsedRef = parseLinkRef(ref);
+  if (parsedRef?.kind === "doc") {
+    const a = doc.createElement("a");
+    const label = alt || src.split("/").filter(Boolean).at(-1) || "image";
+    a.setAttribute("data-meridian-link", src || `space://assets/${label}`);
+    if (ref) a.setAttribute(LINK_REF_ATTRIBUTE, ref);
+    if (project) a.setAttribute(LINK_PROJECT_ATTRIBUTE, project);
+    if (address) a.setAttribute(LINK_ADDRESS_ATTRIBUTE, address);
+    a.textContent = label;
+    return a;
+  }
+  if (src) return doc.createTextNode(`![${alt}](${src})`);
+  return alt ? doc.createTextNode(alt) : null;
+}
+
+/**
+ * Converts document-only HTML elements (tables, figures, images) into composer-native
+ * references or Markdown text before ProseMirror parses the pasted HTML.
+ */
+function transformComposerPastedHTML(html: string): string {
+  if (!/<(?:img|figure|table)\b/i.test(html)) return html;
+  const parsed = new DOMParser().parseFromString(html, "text/html");
+  for (const figure of Array.from(parsed.body.querySelectorAll("figure"))) {
+    const replacement = imageElementToReferenceOrMarkdown(parsed, figure);
+    const caption = (
+      figure.getAttribute("data-caption") ??
+      figure.querySelector("figcaption")?.textContent ??
+      ""
+    ).trim();
+    const p = parsed.createElement("p");
+    if (replacement) p.appendChild(replacement);
+    if (caption) {
+      if (replacement) p.appendChild(parsed.createTextNode(` ${caption}`));
+      else p.appendChild(parsed.createTextNode(caption));
+    }
+    figure.replaceWith(p);
+  }
+  for (const img of Array.from(parsed.body.querySelectorAll("img"))) {
+    const replacement = imageElementToReferenceOrMarkdown(parsed, img);
+    if (replacement) img.replaceWith(replacement);
+    else img.remove();
+  }
+  for (const table of Array.from(parsed.body.querySelectorAll("table"))) {
+    const lines = tableToMarkdownLines(table);
+    if (lines.length === 0) {
+      table.remove();
+      continue;
+    }
+    const fragment = parsed.createDocumentFragment();
+    for (const line of lines) {
+      const p = parsed.createElement("p");
+      p.textContent = line;
+      fragment.appendChild(p);
+    }
+    table.replaceWith(fragment);
+  }
+  return parsed.body.innerHTML;
+}
+
+const composerPasteKey = new PluginKey("composerReferencePaste");
+
+/**
+ * A composer pill always carries a `doc:` or `folder:` id. On paste, resolve
+ * address-only and ahead links through the catalog, and turn anything that
+ * can't be resolved into plain text.
+ */
+function normalizePastedComposerSlice(
+  slice: Slice,
+  schema: Schema,
+  catalog: ReferenceBrowserCatalog | null,
+): Slice {
+  let changed = false;
+  const mapNode = (node: PMNode): PMNode | null => {
+    if (node.type.name === "reference") {
+      const parsedRef = parseLinkRef(node.attrs.ref);
+      if (parsedRef?.kind === "doc" || parsedRef?.kind === "folder") return node;
+      changed = true;
+      const href = String(node.attrs.href ?? "");
+      const label = String(node.attrs.label ?? "");
+      const resolved = href ? resolveDocumentHref(href, null) : null;
+      const row = resolved ? catalog?.resolveUri?.(resolved.uri) : null;
+      if (row) {
+        const target = row.action.reference;
+        return node.type.create(
+          {
+            href: storedHref({ kind: target.kind, uri: target.uri }, ""),
+            ref:
+              target.kind === "folder" ? `folder:${target.folderId}` : `doc:${target.documentId}`,
+            title: typeof node.attrs.title === "string" ? node.attrs.title : null,
+            label: label || target.label,
+          },
+          null,
+          node.marks,
+        );
+      }
+      const plain = href ? formatMarkdownLink(label || href, href) : label;
+      return plain ? schema.text(plain, node.marks) : null;
+    }
+    if (node.isLeaf) return node;
+    const children: PMNode[] = [];
+    node.content.forEach((child) => {
+      const mapped = mapNode(child);
+      if (mapped) children.push(mapped);
+    });
+    return node.type.create(node.attrs, Fragment.fromArray(children), node.marks);
+  };
+  const nodes: PMNode[] = [];
+  slice.content.forEach((node) => {
+    const mapped = mapNode(node);
+    if (mapped) nodes.push(mapped);
+  });
+  return changed ? new Slice(Fragment.fromArray(nodes), slice.openStart, slice.openEnd) : slice;
 }
 
 type UseComposerEditorOptions = {
   initialDraft?: ComposerDraftSnapshot | null;
   referenceCatalog?: ReferenceBrowserCatalog | null;
-  onOpenReference?: (reference: DocumentReference) => void;
+  uploadProjectId?: string | null;
+  uploadChatId?: string | null;
+  onOpenReference?: OpenComposerReference;
   onDraftChange?: (change: ComposerDraftChange) => void;
   onDocChange?: () => void;
   ariaLabel: string;
@@ -59,6 +209,8 @@ type UseComposerEditorOptions = {
   autoFocus?: boolean | "start" | "end" | "all";
   editable?: boolean;
   extraExtensions?: readonly AnyExtension[];
+  filesDoor?: DropDoor;
+  skillDoor?: DropDoor;
   handleDOMEvents?: EditorProps["handleDOMEvents"];
   onFocus?: () => void;
   onBlur?: () => void;
@@ -69,11 +221,15 @@ type UseComposerEditorOptions = {
 export function useComposerEditor(options: UseComposerEditorOptions) {
   const {
     referenceCatalog = null,
+    uploadProjectId = null,
+    uploadChatId = null,
     ariaLabel,
     editorClassName,
     autoFocus,
     editable = true,
     extraExtensions,
+    filesDoor,
+    skillDoor,
     handleDOMEvents,
   } = options;
   const [initialDraft] = useState(options.initialDraft);
@@ -83,14 +239,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   onOpenReferenceRef.current = options.onOpenReference;
   const referenceCatalogRef = useRef(referenceCatalog);
   referenceCatalogRef.current = referenceCatalog;
-  const catalogSubscribers = useRef(new Set<() => void>());
-  useEffect(() => {
-    const notify = () => {
-      for (const listener of [...catalogSubscribers.current]) listener();
-    };
-    notify();
-    return referenceCatalog?.port.subscribe(notify);
-  }, [referenceCatalog]);
 
   const [hasContent, setHasContent] = useState(() =>
     initialDraft ? composerDocHasContent(initialDraft.doc) : false,
@@ -102,33 +250,47 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   const [expanded, setExpanded] = useState(false);
   const [multiline, setMultiline] = useState(false);
 
+  const entriesDoor = useMemo(
+    () =>
+      referenceDropDoor(
+        referenceDropOptions({
+          catalog: () => {
+            const catalog = referenceCatalogRef.current;
+            return catalog && { ...catalog, referenceNode: composerReferenceNode };
+          },
+          labels: {
+            accept: t`Mention`,
+            unavailable: t`Can’t mention that here`,
+            code: t`This part of the message can’t hold mentions`,
+          },
+        }),
+      ),
+    [],
+  );
+
   const extensions = useMemo(() => {
-    const subscribeCatalog = (listener: () => void) => {
-      catalogSubscribers.current.add(listener);
-      return () => {
-        catalogSubscribers.current.delete(listener);
-      };
-    };
-    const readRuntime = () => ({
-      onOpen: onOpenReferenceRef.current,
-      catalog: referenceCatalogRef.current,
-      subscribeCatalog,
-    });
-    return [
-      StarterKit.configure({ hardBreak: {}, dropcursor: false }),
-      ChromeKernelExtension,
-      ComposerReferenceNode.extend({
-        addNodeView: () =>
-          ReactNodeViewRenderer(
-            (nodeProps) => <ComposerReferenceMenu {...nodeProps} readRuntime={readRuntime} />,
-            {
-              attrs: { "data-link-chip-slot": "" },
-              update: ({ oldNode, newNode }) => oldNode.eq(newNode),
+    const ComposerPasteExtension = Extension.create({
+      name: "composerReferencePaste",
+      addProseMirrorPlugins() {
+        return [
+          new Plugin({
+            key: composerPasteKey,
+            props: {
+              transformPasted: (slice, view) =>
+                view.dragging
+                  ? slice
+                  : normalizePastedComposerSlice(
+                      slice,
+                      view.state.schema,
+                      referenceCatalogRef.current,
+                    ),
             },
-          ),
-      }),
-      SelectionHighlightExtension,
-      AtReferenceExtension.configure({
+          }),
+        ];
+      },
+    });
+    return createComposerEditorExtensions({
+      atReferences: {
         catalog: () => {
           const catalog = referenceCatalogRef.current;
           if (!catalog) return null;
@@ -137,30 +299,20 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
             referenceNode: composerReferenceNode,
           };
         },
-        suggestionHost: (current) => editorSuggestionHost(current, "prose"),
-      }),
-      LandingExtension.configure({
-        entries: referenceDropDoor(
-          referenceDropOptions({
-            catalog: () => {
-              const catalog = referenceCatalogRef.current;
-              return catalog && { ...catalog, referenceNode: composerReferenceNode };
-            },
-            labels: {
-              accept: t`Mention`,
-              unavailable: t`Can’t mention that here`,
-              code: t`This part of the message can’t hold mentions`,
-            },
-          }),
-        ),
-      }),
-      ...(extraExtensions ?? []),
-    ];
-  }, [extraExtensions]);
+      },
+      landing: {
+        entries: entriesDoor,
+        files: filesDoor,
+        skill: skillDoor,
+      },
+      extraExtensions: [ComposerPasteExtension, ...(extraExtensions ?? [])],
+    });
+  }, [entriesDoor, extraExtensions, filesDoor, skillDoor]);
 
   const editorProps = useMemo<EditorProps>(
     () => ({
       handleDOMEvents,
+      transformPastedHTML: (html) => transformComposerPastedHTML(sanitizePastedHTML(html)),
       attributes: {
         "aria-label": ariaLabel,
         class: editorClassName,
@@ -198,6 +350,14 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     },
   });
 
+  const readOnOpenReference = useCallback(() => onOpenReferenceRef.current, []);
+  useComposerLinkRuntime({
+    editor,
+    catalog: referenceCatalog,
+    projectId: uploadProjectId,
+    chatId: uploadChatId,
+    onOpenReference: readOnOpenReference,
+  });
   useLiveReferences(editor, referenceCatalog);
 
   useEffect(() => {
@@ -245,7 +405,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       let hasBreak = doc.childCount > 1;
       if (!hasBreak) {
         doc.descendants((node) => {
-          if (node.type.name === "hardBreak") {
+          if (node.type.name === "hard_break") {
             hasBreak = true;
             return false;
           }
@@ -297,7 +457,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         revision: revision.current,
         doc: plainComposerDoc(""),
         selection: { anchor: 1, head: 1 },
-        ownedUploads: [],
       };
     }
     return snapshotComposerDraft(
@@ -337,6 +496,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
 
   return {
     editor,
+    dropDoors: { entries: entriesDoor, files: filesDoor, skill: skillDoor },
     editorEmpty,
     hasContent,
     readHasContent,

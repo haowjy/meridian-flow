@@ -22,7 +22,7 @@ import { useEditorLinkDestination } from "../surfaces/link";
 
 export type CommentComposerRuntime = {
   referenceCatalog: ReferenceBrowserCatalog | null;
-  onOpenReference?: (reference: DocumentReference) => void;
+  onOpenReference?: (reference: { documentId: string; uri: string }) => void;
 };
 
 const CommentComposerRuntimeContext = createContext<CommentComposerRuntime>({

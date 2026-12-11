@@ -88,6 +88,7 @@ const EMPTY_STATE: LinkSurfaceState = {
 export type LinkDragSource = (request: {
   entry: { kind: "file" | "folder"; id: string };
   name: string;
+  uri?: string;
   event: DragEvent;
 }) => void;
 

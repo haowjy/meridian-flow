@@ -33,19 +33,20 @@ export async function handleContextReadRequest(
   input: { projectId: string; userId: string; documentId: string },
 ): Promise<ContextReadResponse> {
   await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
-  const held = await deps.availability.held(
+  const { documents } = await deps.availability.placed(
     {
       projectId: input.projectId as ProjectId,
-      node: { kind: "document", id: input.documentId as DocumentId },
+      documentIds: [input.documentId],
     },
     { userId: input.userId },
   );
-  if (held?.kind !== "held" || isReservedCommentPath(held.address.path))
+  const placed = documents.get(input.documentId);
+  if (!placed || isReservedCommentPath(placed.entry.path.join("/")))
     throw createError({ statusCode: 404, message: "Document not found" });
-  const documentId = held.address.id;
+  const documentId = placed.entry.entryId;
   await requireFileGrant(deps.fileAccess, input.userId, documentTarget(documentId), "read");
   const ref = await (async () => {
-    if (held.address.scheme === "uploads") {
+    if (placed.authority.kind === "chat") {
       const row = await deps.chatUploads.byDocumentId(documentId);
       return row ? fileRefOfChatUpload(row) : null;
     }
@@ -82,7 +83,7 @@ export async function handleContextReadRequest(
       name: "signed_url.failed",
       payload: {
         projectId: input.projectId,
-        uri: held.address.uri,
+        uri: placed.entry.uri,
         storageKey: key,
         error: signed.error,
       },

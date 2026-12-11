@@ -19,6 +19,7 @@ export function drawReferenceAnswer(
   const key: LinkKey = { ref: stored.ref, href: linkTargetHref(target) };
   const ref = parseLinkRef(stored.ref);
   const uploadOf = ref?.kind === "doc" ? ref.documentId : null;
+  draw(element, "data-attachment-key", uploadOf ? `doc:${uploadOf}` : null);
 
   const sync = () => {
     const upload = uploadOf === null ? null : uploads.of(uploadOf);
