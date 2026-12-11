@@ -42,7 +42,10 @@ export type AdmittedMessageBlock =
     >
   | (Extract<ReferenceOccurrence, { kind: "document" }> & { unavailable?: true })
   | (Extract<UserMessageBlock, { type: "image" }> &
-      Pick<StoredMediaPart, "mediaType" | "sizeBytes" | "name" | "chatCopy">);
+      Pick<
+        StoredMediaPart,
+        "mediaType" | "sizeBytes" | "name" | "chatCopy" | "dimensions" | "previewDimensions"
+      >);
 
 function isSingleLinkDestination(dest: string): boolean {
   if (!dest) return false;
@@ -102,6 +105,8 @@ export function userMessageTurnBlock(block: AdmittedMessageBlock): {
           sizeBytes: block.sizeBytes,
           name: block.name,
           ...(block.chatCopy ? { chatCopy: block.chatCopy } : {}),
+          ...(block.dimensions ? { dimensions: block.dimensions } : {}),
+          ...(block.previewDimensions ? { previewDimensions: block.previewDimensions } : {}),
         } satisfies StoredMediaPart,
       };
     default:

@@ -140,6 +140,8 @@ export function createPlacement(
           blob: { storageKey: options.storageUrl, mime: options.mimeType, size: options.sizeBytes },
           ...(options.documentId ? { id: options.documentId } : {}),
           ...(options.hasPreview ? { hasPreview: true } : {}),
+          ...(options.imageDimensions ? { imageDimensions: options.imageDimensions } : {}),
+          ...(options.previewDimensions ? { previewDimensions: options.previewDimensions } : {}),
           ...(options.metadata ? { metadata: options.metadata } : {}),
         });
         return created.ok

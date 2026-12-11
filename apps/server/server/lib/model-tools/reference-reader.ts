@@ -30,6 +30,9 @@ export function createReferenceReader(
       if (file?.given === "media" && typeof file.documentId === "string") {
         const sent = await chatMedia.admit(ctx.threadId, file.documentId);
         if (sent?.chatCopy) Object.assign(file, { chatCopy: sent.chatCopy });
+        if (sent?.dimensions) Object.assign(file, { dimensions: sent.dimensions });
+        if (sent?.previewDimensions)
+          Object.assign(file, { previewDimensions: sent.previewDimensions });
       }
       return {
         result,

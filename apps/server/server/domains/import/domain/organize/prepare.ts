@@ -133,7 +133,7 @@ export async function prepareImportEntries(
       const put = await deps.objects.put(key, image.bytes, facts.mimeType);
       if (!put.ok) throw new Error(`Could not store extracted import image ${key}`);
       createdKeys.push(key);
-      const hasPreview = await saveImagePreview({
+      const preview = await saveImagePreview({
         objectStore: deps.objects,
         storageUrl: put.value.storageUrl,
         bytes: image.bytes,
@@ -163,7 +163,9 @@ export async function prepareImportEntries(
           storageUrl: put.value.storageUrl,
           receivedSize: image.bytes.byteLength,
           sha256: createHash("sha256").update(image.bytes).digest("hex"),
-          hasPreview,
+          hasPreview: preview.hasPreview,
+          ...(preview.dimensions ? { imageDimensions: preview.dimensions } : {}),
+          ...(preview.previewDimensions ? { previewDimensions: preview.previewDimensions } : {}),
           facts,
           aliases: [],
         },

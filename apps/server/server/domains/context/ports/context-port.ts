@@ -10,6 +10,7 @@ import type {
   ProjectContextTreeScheme,
   TrackedSchemaType,
 } from "@meridian/contracts/protocol";
+import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { Result } from "../../../shared/result.js";
@@ -248,6 +249,8 @@ export interface ContextWriteBinaryOptions extends ContextWriteOptions {
   mimeType: string;
   sizeBytes: number;
   hasPreview?: boolean;
+  imageDimensions?: ImageDimensions | null;
+  previewDimensions?: ImageDimensions | null;
   filename?: { name: string; extension: string };
 }
 

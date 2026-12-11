@@ -289,6 +289,7 @@ export type {
 export type { TurnStatus } from "./status.js";
 export { isTerminalTurnStatus } from "./status.js";
 export type {
+  ImageDimensions,
   StoredDocumentMediaPart,
   StoredMediaPart,
   StoredTextPart,

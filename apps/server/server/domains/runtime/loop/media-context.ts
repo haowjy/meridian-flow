@@ -88,6 +88,15 @@ function toolResultParts(block: Block): ToolContentPart[] | null {
 
 const asBlockContent = (value: unknown) => value as Block["content"];
 
+function isImageDimensions(value: unknown): value is { width: number; height: number } {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as { width?: unknown }).width === "number" &&
+    typeof (value as { height?: unknown }).height === "number"
+  );
+}
+
 function referencedMedia(block: Block): StoredMediaPart | null {
   const reference = referenceOccurrenceContent(block);
   if (reference?.kind !== "document" || !reference.read) return null;
@@ -101,6 +110,10 @@ function referencedMedia(block: Block): StoredMediaPart | null {
         ...(typeof file.pageCount === "number" ? { pageCount: file.pageCount } : {}),
         name: file.name as string,
         ...(isChatCopy(file.chatCopy) ? { chatCopy: file.chatCopy } : {}),
+        ...(isImageDimensions(file.dimensions) ? { dimensions: file.dimensions } : {}),
+        ...(isImageDimensions(file.previewDimensions)
+          ? { previewDimensions: file.previewDimensions }
+          : {}),
       }
     : null;
 }

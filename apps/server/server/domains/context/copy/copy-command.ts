@@ -479,7 +479,13 @@ function seededRoots(
       return { ...entry, children: entry.children.map(reseed) };
     }
     const duplicate = binaries.get(entry.documentId);
-    return duplicate ? { ...entry, ...duplicate } : entry;
+    return duplicate
+      ? {
+          ...entry,
+          ...duplicate,
+          ...(duplicate.hasPreview ? {} : { previewDimensions: null }),
+        }
+      : entry;
   };
   return roots.flatMap(({ entries }) => entries.map(reseed));
 }

@@ -4,5 +4,8 @@ export interface ChatMediaPort {
   admit(
     threadId: string,
     documentId: string,
-  ): Promise<Pick<StoredMediaPart, "mediaType" | "sizeBytes" | "name" | "chatCopy"> | null>;
+  ): Promise<Pick<
+    StoredMediaPart,
+    "mediaType" | "sizeBytes" | "name" | "chatCopy" | "dimensions" | "previewDimensions"
+  > | null>;
 }

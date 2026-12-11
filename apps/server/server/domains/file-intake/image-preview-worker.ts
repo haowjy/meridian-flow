@@ -1,7 +1,7 @@
 // @ts-expect-error heic-decode ships no type declarations
 import decodeHeic from "heic-decode";
 import sharp from "sharp";
-import type { PreviewJob, PreviewReply } from "./image-preview.js";
+import type { ImageDimensions, PreviewJob, PreviewReply } from "./image-preview.js";
 import { isOutOfMemoryError, serveProcessWorker } from "./process-worker.ts";
 
 const PREVIEW_QUALITY = 85;
@@ -9,19 +9,40 @@ const MAX_INPUT_PIXELS = 50_000_000;
 
 class TooLarge extends Error {}
 
-async function toPipeline(mime: string, bytes: Uint8Array): Promise<ReturnType<typeof sharp>> {
+function orientedDimensions(
+  width: number | undefined,
+  height: number | undefined,
+  orientation: number | undefined,
+): ImageDimensions | undefined {
+  if (!width || !height || width <= 0 || height <= 0) return undefined;
+  return orientation !== undefined && orientation >= 5
+    ? { width: height, height: width }
+    : { width, height };
+}
+
+async function toPipeline(
+  mime: string,
+  bytes: Uint8Array,
+): Promise<{ pipeline: ReturnType<typeof sharp>; dimensions?: ImageDimensions }> {
   if (mime.startsWith("image/heic") || mime.startsWith("image/heif")) {
     const images = await decodeHeic.all({ buffer: bytes });
     try {
       const [first] = images;
       if (first.width * first.height > MAX_INPUT_PIXELS) throw new TooLarge();
       const { data, width, height } = await first.decode();
-      return sharp(data, { raw: { width, height, channels: 4 } });
+      return {
+        pipeline: sharp(data, { raw: { width, height, channels: 4 } }),
+        dimensions: orientedDimensions(width, height, undefined),
+      };
     } finally {
       images.dispose();
     }
   }
-  return sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).rotate();
+  const meta = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+  return {
+    pipeline: sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).rotate(),
+    dimensions: orientedDimensions(meta.width, meta.height, meta.orientation),
+  };
 }
 
 async function convert({
@@ -32,13 +53,13 @@ async function convert({
 }: PreviewJob): Promise<PreviewReply> {
   try {
     if (onlyIfLarger) {
-      const { width = 0, height = 0 } = await sharp(bytes, {
-        limitInputPixels: MAX_INPUT_PIXELS,
-      }).metadata();
-      if (Math.max(width, height) <= maxDimension) return { preview: null };
+      const meta = await sharp(bytes, { limitInputPixels: MAX_INPUT_PIXELS }).metadata();
+      const dimensions = orientedDimensions(meta.width, meta.height, meta.orientation);
+      if (Math.max(meta.width ?? 0, meta.height ?? 0) <= maxDimension)
+        return { preview: null, dimensions };
     }
-    const pipeline = await toPipeline(mime, bytes);
-    const preview = await pipeline
+    const { pipeline, dimensions } = await toPipeline(mime, bytes);
+    const { data, info } = await pipeline
       .resize({
         width: maxDimension,
         height: maxDimension,
@@ -46,8 +67,12 @@ async function convert({
         withoutEnlargement: true,
       })
       .webp({ quality: PREVIEW_QUALITY })
-      .toBuffer();
-    return { preview };
+      .toBuffer({ resolveWithObject: true });
+    return {
+      preview: data,
+      dimensions,
+      previewDimensions: orientedDimensions(info.width, info.height, undefined),
+    };
   } catch (error) {
     const tooLarge =
       error instanceof TooLarge ||

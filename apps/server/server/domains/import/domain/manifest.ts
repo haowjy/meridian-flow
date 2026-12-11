@@ -14,7 +14,6 @@ export const IMPORT_LIMITS = {
   pathDepth: 64,
   pathBytes: 4096,
   manifestBytes: 32 * 1024 * 1024,
-  multipartOverheadBytes: 1024 * 1024,
   receivesPerImport: 4,
   openPerUser: 3,
   receiptAgeMs: 60 * 60 * 1000,
