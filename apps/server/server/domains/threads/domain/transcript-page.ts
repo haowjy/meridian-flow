@@ -70,6 +70,7 @@ type TranscriptReadDeps = {
     | typeof TURN_GRAPH
     | "readTranscriptItems"
     | "findFirstUnsettledTranscriptTurn"
+    | "hasTranscriptPosition"
     | "listTranscriptBoundaries"
   >;
 };
@@ -125,14 +126,20 @@ export async function resolveTranscriptSpans(
   deps: TranscriptReadDeps,
   thread: Thread,
   visiting: ReadonlySet<ThreadId> = new Set(),
+  leafTurnIdOverride?: TurnId | null,
 ): Promise<TranscriptSpanResolution> {
   const threadId = thread.id as ThreadId;
   if (visiting.has(threadId)) {
     throw threadContextError("fork_cycle", thread, thread.originTurnId ?? null);
   }
+  const leafTurnId =
+    leafTurnIdOverride !== undefined
+      ? leafTurnIdOverride
+      : ((((await deps.threads.findByIdIncludingDeleted(threadId))?.activeLeafTurnId ??
+          thread.activeLeafTurnId) as TurnId | null) ?? null);
   if (thread.originType !== "fork") {
     return {
-      spans: [{ threadId, afterPosition: 0, throughPosition: null }],
+      spans: [{ threadId, leafTurnId, afterPosition: 0, throughPosition: null }],
       inheritedSpans: [],
       owners: [ownerFor(thread)],
     };
@@ -147,7 +154,12 @@ export async function resolveTranscriptSpans(
 
   const nextVisiting = new Set(visiting);
   nextVisiting.add(threadId);
-  const sourceResolution = await resolveTranscriptSpans(deps, source, nextVisiting);
+  const sourceResolution = await resolveTranscriptSpans(
+    deps,
+    source,
+    nextVisiting,
+    originTurnId as TurnId,
+  );
   const cutoffIsEffective = sourceResolution.spans.some(
     (span) =>
       span.threadId === cutoff.threadId &&
@@ -160,7 +172,10 @@ export async function resolveTranscriptSpans(
 
   const inheritedSpans = clippedSpans(sourceResolution.spans, cutoff.position);
   return {
-    spans: [...inheritedSpans, { threadId, afterPosition: cutoff.position, throughPosition: null }],
+    spans: [
+      ...inheritedSpans,
+      { threadId, leafTurnId, afterPosition: cutoff.position, throughPosition: null },
+    ],
     inheritedSpans,
     owners: [...sourceResolution.owners, ownerFor(thread)],
   };
@@ -434,6 +449,9 @@ export async function readTranscriptPageForProjection(
     if (cursor && firstUnsettled && cursor.a.position >= firstUnsettled.position) {
       throw new InvalidTranscriptCursorError();
     }
+    if (cursor && !(await repos.turns.hasTranscriptPosition(spans, cursor.a.position))) {
+      throw new InvalidTranscriptCursorError();
+    }
     const anchor =
       cursor?.a ??
       (await (async () => {
@@ -560,7 +578,9 @@ export async function countConversationTurnsBefore(
   thread: Thread,
   position: number,
 ): Promise<number> {
-  const resolution = await resolveTranscriptSpans(repos, thread);
+  const currentThread =
+    (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
+  const resolution = await resolveTranscriptSpans(repos, currentThread);
   return repos.turns.countConversationTurns(resolution.spans, position);
 }
 
@@ -570,13 +590,15 @@ export async function readTranscriptTurn(
   ordinal: number,
 ) {
   return repos.readSnapshot(async () => {
-    const resolution = await resolveTranscriptSpans(repos, thread);
+    const currentThread =
+      (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
+    const resolution = await resolveTranscriptSpans(repos, currentThread);
     const turn = await repos.turns.findConversationTurnByOrdinal(resolution.spans, ordinal);
     if (!turn) return null;
     const [turnBlocks, boundaries, firstBake] = await Promise.all([
       repos.blocks.listByTurn(turn.id as TurnId),
       repos.turns.listTranscriptBoundaries(resolution.spans),
-      firstPromptBakeId(repos, resolution.owners, thread),
+      firstPromptBakeId(repos, resolution.owners, currentThread),
     ]);
     const blocks = turnBlocks.sort((left, right) => left.sequence - right.sequence);
     return {

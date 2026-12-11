@@ -4,12 +4,13 @@ import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../observability/index.js";
 import {
   agentRequestMetadata,
-  loadThreadConversationContext,
+  forgottenIdsOnPath,
+  loadActiveLineage,
+  loadLocalActivePath,
   nextTurnPosition,
   ThreadConversationContextError,
   writerSendMetadata,
 } from "../../threads/index.js";
-import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { admitRun, readContinuation } from "../spawn/run-admission.js";
 import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-skills.js";
 import { rebakeThread } from "./begin-prompt-epoch.js";
@@ -540,13 +541,35 @@ async function loadRunStartContext(
   contextError: ThreadConversationContextError | null;
 }> {
   const { repos } = deps;
-  const priorTurns = await turnGraph(repos.turns).listByThread(thread.id);
-  let conversation: Awaited<ReturnType<typeof loadThreadConversationContext>>;
   try {
-    conversation = await loadThreadConversationContext(
-      { threads: repos.threads, turns: repos.turns, blocks: repos.blocks },
-      thread,
+    const lineage = await loadActiveLineage({ threads: repos.threads, turns: repos.turns }, thread);
+    const allConversationTurnIds = lineage.conversationPath.map((turn) => turn.id as TurnId);
+    const allBlocks =
+      allConversationTurnIds.length === 0
+        ? []
+        : await repos.blocks.listByTurnIds(allConversationTurnIds);
+    const turnOrder = new Map(
+      lineage.conversationPath.map((turn, index) => [turn.id as string, index]),
     );
+    allBlocks.sort(
+      (left, right) =>
+        (turnOrder.get(left.turnId) ?? 0) - (turnOrder.get(right.turnId) ?? 0) ||
+        left.sequence - right.sequence,
+    );
+    const inheritedIds = new Set(lineage.inherited.conversation.map((turn) => turn.id));
+    const localIds = new Set(lineage.local.conversation.map((turn) => turn.id));
+    const inheritedBlocks = allBlocks.filter((block) => inheritedIds.has(block.turnId));
+    const localBlocks = allBlocks.filter((block) => localIds.has(block.turnId));
+    const prevTurnId = thread.activeLeafTurnId ?? lineage.inherited.conversation.at(-1)?.id ?? null;
+    return {
+      priorTurns: lineage.local.raw,
+      localTurns: lineage.local.conversation,
+      localBlocks,
+      inheritedTurns: lineage.inherited.conversation,
+      inheritedBlocks,
+      prevTurnId,
+      contextError: null,
+    };
   } catch (error) {
     if (!(error instanceof ThreadConversationContextError)) throw error;
     emitEvent(deps.eventSink, {
@@ -560,26 +583,25 @@ async function loadRunStartContext(
         errorCode: error.code,
       },
     });
+    const [priorTurns, handedBack] = await Promise.all([
+      loadLocalActivePath(repos.turns, thread.id, thread.activeLeafTurnId ?? null),
+      repos.turns.listHandedBackIds(thread.id),
+    ]);
+    const localLive = priorTurns.filter((turn) => !handedBack.has(turn.id));
+    const forgotten = forgottenIdsOnPath(localLive);
+    const localTurns = localLive.filter((turn) => !forgotten.has(turn.id));
+    const localBlocks =
+      localTurns.length === 0
+        ? []
+        : await repos.blocks.listByTurnIds(localTurns.map((turn) => turn.id as TurnId));
     return {
       priorTurns,
-      localTurns: await repos.turns.listByThread(thread.id),
-      localBlocks: await repos.blocks.listByThread(thread.id),
+      localTurns,
+      localBlocks,
       inheritedTurns: [],
       inheritedBlocks: [],
-      prevTurnId: thread.activeLeafTurnId ?? priorTurns.at(-1)?.id ?? null,
+      prevTurnId: thread.activeLeafTurnId ?? null,
       contextError: error,
     };
   }
-  const { inherited, local } = conversation;
-  const sortedLeaf = priorTurns.at(-1) ?? inherited.turns.at(-1) ?? null;
-  const prevTurnId = thread.activeLeafTurnId ?? sortedLeaf?.id ?? null;
-  return {
-    priorTurns,
-    localTurns: local.turns,
-    localBlocks: local.blocks,
-    inheritedTurns: inherited.turns,
-    inheritedBlocks: inherited.blocks,
-    prevTurnId,
-    contextError: null,
-  };
 }

@@ -11,8 +11,14 @@ import {
 function thread(id: string, extra: Partial<Thread> = {}): Thread {
   return { id, originType: null, originTurnId: null, parentThreadId: null, ...extra } as Thread;
 }
-function turn(id: string, threadId: string, position = 0, createdAt = id): Turn {
-  return { id, threadId, position, createdAt } as Turn;
+function turn(
+  id: string,
+  threadId: string,
+  position = 0,
+  createdAt = id,
+  prevTurnId: string | null = null,
+): Turn {
+  return { id, threadId, position, createdAt, prevTurnId } as Turn;
 }
 
 function depsFor(threads: Thread[], turns: Turn[], blocks: Block[]): ThreadConversationContextDeps {
@@ -29,6 +35,7 @@ function depsFor(threads: Thread[], turns: Turn[], blocks: Block[]): ThreadConve
       listHandedBackIds: async () => new Set<string>(),
     },
     blocks: {
+      listByTurnIds: async (ids: readonly string[]) => blocks.filter((b) => ids.includes(b.turnId)),
       listByThread: async (id: string) =>
         blocks.filter((b) => turns.some((t) => t.id === b.turnId && t.threadId === id)),
     },
@@ -54,14 +61,18 @@ describe("loadThreadConversationContext", () => {
     expect(context.turns.map((t) => t.id)).toEqual(["c1"]);
   });
 
-  it("uses position rather than creation time to find a fork cutoff", async () => {
-    const root = thread("root");
-    const fork = thread("fork", { originType: "fork", originTurnId: "r2" });
+  it("walks parent_turn_id rather than creation time to find a fork cutoff", async () => {
+    const root = thread("root", { activeLeafTurnId: "r3" });
+    const fork = thread("fork", {
+      originType: "fork",
+      originTurnId: "r2",
+      activeLeafTurnId: "f1",
+    });
     const turns = [
-      turn("r2", "root", 2, "2026-01-01"),
-      turn("r1", "root", 1, "2026-01-02"),
-      turn("r3", "root", 3, "2026-01-03"),
-      turn("f1", "fork", 3, "2025-12-31"),
+      turn("r2", "root", 2, "2026-01-01", "r1"),
+      turn("r1", "root", 1, "2026-01-02", null),
+      turn("r3", "root", 3, "2026-01-03", "r2"),
+      turn("f1", "fork", 3, "2025-12-31", null),
     ];
 
     const context = await loadThreadConversationContext(depsFor([root, fork], turns, []), fork);

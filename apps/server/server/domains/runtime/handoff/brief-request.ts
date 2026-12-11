@@ -4,6 +4,7 @@ import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import {
   type HandoffFailureOutcome,
   HandoffSeedMetadataCodec,
+  loadLocalActivePath,
   loadThreadConversationContext,
 } from "../../threads/index.js";
 import { projectActiveHistory } from "../loop/compaction/index.js";
@@ -80,7 +81,7 @@ export async function generateHandoffBrief(
     changedDocuments,
     requestInHand,
     knownTooLarge: previousAttemptRejectedAsTooLarge(
-      await deps.repos.turns.listByThread(destination.id),
+      await loadLocalActivePath(deps.repos.turns, destination.id, seed.id),
       seed.id,
       "handoff_seed",
     ),

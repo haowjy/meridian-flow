@@ -94,6 +94,7 @@ export interface ThreadMediaInclusion {
 
 export interface ThreadMediaInclusionRepository {
   findByThread(threadId: ThreadId): Promise<ThreadMediaInclusion[]>;
+  findForTurns(threadId: ThreadId, turnIds: readonly TurnId[]): Promise<ThreadMediaInclusion[]>;
   listByThread(threadId: ThreadId): Promise<ThreadMediaInclusion[]>;
   set(input: ThreadMediaInclusion): Promise<void>;
 }
@@ -149,6 +150,7 @@ export interface ModelResponseRepository {
   findLatestByThread(threadId: ThreadId): Promise<LatestModelResponse | null>;
   findLatestForTurns(turnIds: readonly TurnId[]): Promise<LatestModelResponse | null>;
   listByTurn(turnId: TurnId): Promise<ModelResponse[]>;
+  listByTurnIds(turnIds: readonly TurnId[]): Promise<ModelResponse[]>;
   listByThread(threadId: ThreadId): Promise<ModelResponse[]>;
   sumUsageByThread(threadId: ThreadId): Promise<{
     inputTokens: number;
@@ -408,6 +410,7 @@ export interface UpdateTurnStatusInput {
 
 export interface TranscriptSpan {
   threadId: ThreadId;
+  leafTurnId: TurnId | null;
   afterPosition: number;
   throughPosition: number | null;
 }
@@ -451,6 +454,7 @@ export interface TurnRepository {
     ordinal: number,
   ): Promise<Turn | null>;
   findFirstUnsettledTranscriptTurn(spans: readonly TranscriptSpan[]): Promise<Turn | null>;
+  hasTranscriptPosition(spans: readonly TranscriptSpan[], position: number): Promise<boolean>;
   listUnsettledForThread(threadId: ThreadId): Promise<Turn[]>;
   listByExecution(threadId: ThreadId, executionId: string): Promise<Turn[]>;
   findRetryReservation(threadId: ThreadId, replyTurnId: TurnId): Promise<Turn | null>;

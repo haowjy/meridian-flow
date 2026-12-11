@@ -12,7 +12,11 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import type { EventJournalWriter, FailureRecorder } from "../../threads/index.js";
-import { cursorSeqForJournalHead, eventSeqForJournalEvent } from "../../threads/index.js";
+import {
+  cursorSeqForJournalHead,
+  eventSeqForJournalEvent,
+  isTurnOnLocalActiveLineageSql,
+} from "../../threads/index.js";
 import { projectRunState, type RunStateBody } from "../loop/run-state.js";
 import { toInboxMessage } from "./drizzle-inbox.js";
 
@@ -111,6 +115,7 @@ export async function readRunState(db: DrizzleDatabase, threadId: ThreadId): Pro
       .select({
         mode: schema.threads.aiWriteMode,
         blockedReason: schema.threads.inboxBlockedReason,
+        activeLeafTurnId: schema.threads.activeLeafTurnId,
       })
       .from(schema.threads)
       .where(eq(schema.threads.id, threadId))
@@ -129,9 +134,27 @@ export async function readRunState(db: DrizzleDatabase, threadId: ThreadId): Pro
         )
         .limit(1)
     : [];
+  let visibleLease = lease ?? null;
+  if (visibleLease?.turnId) {
+    let onActiveLineage = false;
+    if (thread.activeLeafTurnId === visibleLease.turnId) {
+      onActiveLineage = true;
+    } else if (thread.activeLeafTurnId) {
+      const [row] = (await conn.execute(
+        sql`SELECT ${isTurnOnLocalActiveLineageSql(
+          sql`${thread.activeLeafTurnId}::uuid`,
+          sql`${visibleLease.turnId}::uuid`,
+        )} AS on_path`,
+      )) as unknown as Array<{ on_path: boolean }>;
+      onActiveLineage = row?.on_path === true;
+    }
+    if (!onActiveLineage) {
+      visibleLease = { ...visibleLease, turnId: null };
+    }
+  }
   return projectRunState({
     messages: messages.map(toInboxMessage),
-    lease: lease ?? null,
+    lease: visibleLease,
     executionOpen: carrier !== undefined,
     sentThrough: Number(sent?.seq ?? 0),
     mode: thread.mode,

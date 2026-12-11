@@ -7,6 +7,7 @@ import type {
   LatestModelResponse,
   ModelResponseRepository,
 } from "../../ports/repositories.js";
+import { activeLineageCteBodySql } from "./active-lineage-sql.js";
 import { mapModelResponse } from "./mappers.js";
 
 export async function writeModelResponse(
@@ -98,20 +99,42 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
       return row ? mapModelResponse(row) : null;
     },
     async findLatestByThread(threadId) {
-      const [row] = await currentDrizzleDb(db)
-        .select(latestResponseFields)
-        .from(schema.modelResponses)
-        .innerJoin(schema.turns, eq(schema.turns.id, schema.modelResponses.turnId))
-        .where(
-          and(
-            eq(schema.turns.threadId, threadId),
-            eq(schema.turns.role, "assistant"),
-            hasMeteredUsage,
-          ),
-        )
-        .orderBy(desc(schema.turns.position), desc(schema.modelResponses.sequence))
-        .limit(1);
-      return row ? mapLatestResponse(row) : null;
+      const [row] = (await currentDrizzleDb(db).execute(sql`
+        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = (SELECT active_leaf_turn_id FROM threads WHERE id = ${threadId}::uuid)`)}
+        SELECT mr.turn_id, mr.sequence, mr.model, mr.provider, mr.request_started_at,
+          mr.request_params, mr.input_tokens, mr.request_message_count
+        FROM active_lineage al
+        JOIN model_responses mr ON mr.turn_id = al.id
+        WHERE al.role = 'assistant'
+          AND (mr.input_tokens > 0 OR mr.output_tokens > 0)
+        ORDER BY al.position DESC, mr.sequence DESC
+        LIMIT 1
+      `)) as unknown as Array<{
+        turn_id: string;
+        sequence: number;
+        model: string;
+        provider: string;
+        request_started_at: Date | string | null;
+        request_params: unknown;
+        input_tokens: number | null;
+        request_message_count: number | null;
+      }>;
+      if (!row) return null;
+      return mapLatestResponse({
+        turnId: row.turn_id as never,
+        sequence: row.sequence,
+        model: row.model,
+        provider: row.provider,
+        requestStartedAt:
+          row.request_started_at === null
+            ? null
+            : row.request_started_at instanceof Date
+              ? row.request_started_at
+              : new Date(row.request_started_at),
+        requestParams: row.request_params as never,
+        inputTokens: row.input_tokens ?? 0,
+        requestMessageCount: row.request_message_count ?? 0,
+      });
     },
     async findLatestForTurns(turnIds) {
       if (turnIds.length === 0) return null;
@@ -129,6 +152,15 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
         .orderBy(desc(schema.turns.position), desc(schema.modelResponses.sequence))
         .limit(1);
       return row ? mapLatestResponse(row) : null;
+    },
+    async listByTurnIds(turnIds) {
+      if (turnIds.length === 0) return [];
+      const rows = await currentDrizzleDb(db)
+        .select()
+        .from(schema.modelResponses)
+        .where(inArray(schema.modelResponses.turnId, [...turnIds]))
+        .orderBy(asc(schema.modelResponses.sequence));
+      return rows.map(mapModelResponse);
     },
     async listByThread(threadId) {
       const rows = await currentDrizzleDb(db)
@@ -167,29 +199,30 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
     },
     async cacheResetContext(threadId) {
       const activeDb = currentDrizzleDb(db);
-      const [latest] = await activeDb
-        .select({ inputTokens: schema.modelResponses.inputTokens })
-        .from(schema.modelResponses)
-        .innerJoin(schema.turns, eq(schema.turns.id, schema.modelResponses.turnId))
-        .where(and(eq(schema.turns.threadId, threadId), hasMeteredUsage))
-        .orderBy(desc(schema.turns.position), desc(schema.modelResponses.sequence))
-        .limit(1);
-      const [activity] = await activeDb
-        .select({ found: sql<boolean>`count(*) > 0` })
-        .from(schema.modelResponses)
-        .innerJoin(schema.turns, eq(schema.turns.id, schema.modelResponses.turnId))
-        .where(
-          and(
-            eq(schema.turns.threadId, threadId),
-            or(
-              gt(schema.modelResponses.cacheReadTokens, 0),
-              gt(schema.modelResponses.cacheWriteTokens, 0),
-            ),
-          ),
-        );
+      const [row] = (await activeDb.execute(sql`
+        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = (SELECT active_leaf_turn_id FROM threads WHERE id = ${threadId}::uuid)`)}
+        SELECT
+          (
+            SELECT mr.input_tokens
+            FROM active_lineage al
+            JOIN model_responses mr ON mr.turn_id = al.id
+            WHERE mr.input_tokens > 0 OR mr.output_tokens > 0
+            ORDER BY al.position DESC, mr.sequence DESC
+            LIMIT 1
+          ) AS previous_input_tokens,
+          EXISTS (
+            SELECT 1
+            FROM active_lineage al
+            JOIN model_responses mr ON mr.turn_id = al.id
+            WHERE mr.cache_read_tokens > 0 OR mr.cache_write_tokens > 0
+          ) AS has_cache_activity
+      `)) as unknown as Array<{
+        previous_input_tokens: number | null;
+        has_cache_activity: boolean;
+      }>;
       return {
-        hasCacheActivity: activity?.found ?? false,
-        previousInputTokens: latest?.inputTokens ?? null,
+        hasCacheActivity: row?.has_cache_activity ?? false,
+        previousInputTokens: row?.previous_input_tokens ?? null,
       };
     },
     async listByTurn(turnId) {

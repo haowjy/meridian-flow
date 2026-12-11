@@ -8,6 +8,7 @@ export interface TurnGraph {
   listByThread(threadId: ThreadId): Promise<Turn[]>;
   findById(id: TurnId): Promise<Turn | null>;
   latest(threadId: ThreadId): Promise<Turn | null>;
+  listAncestors?(leafTurnId: TurnId): Promise<Turn[]>;
 }
 
 export function turnGraph(turns: Pick<TurnRepository, typeof TURN_GRAPH>): TurnGraph {

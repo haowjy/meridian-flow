@@ -16,6 +16,7 @@ import { resolveProjectId } from "../project/resolve";
 import { createThread } from "../thread/create";
 import { finishResult, type Result, terminalResult } from "../thread/result";
 import { type SendFields, sendMessage } from "../thread/send";
+import { runBranchedChatSeed } from "./branched-chat";
 
 type SeedMessage = {
   text: string;
@@ -131,7 +132,7 @@ export function parseSeedFixture(raw: unknown): SeedFixture {
 export const seedCommand: CommandSpec = {
   path: ["seed"],
   summary: "Set up Works, docs, threads and messages (exit = worst send outcome)",
-  args: "<fixture.json | ->",
+  args: "<fixture.json | scenario | ->",
   route: "composes Work creation + doc put + thread create + thread send",
   options: {
     overwrite: { type: "boolean", description: "Replace docs that already exist" },
@@ -139,9 +140,11 @@ export const seedCommand: CommandSpec = {
   examples: [
     "./mf seed tools/mf/fixtures/basic.json",
     "./mf seed tools/mf/fixtures/basic.json --json | jq -r .threadId",
+    "./mf seed branched-chat --json",
   ],
   async run(ctx) {
-    const fixturePath = requirePositional(ctx, 0, "<fixture.json | ->");
+    const fixturePath = requirePositional(ctx, 0, "<fixture.json | scenario | ->");
+    if (fixturePath === "branched-chat") return runBranchedChatSeed(ctx);
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(fixturePath === "-" ? 0 : fixturePath, "utf8"));

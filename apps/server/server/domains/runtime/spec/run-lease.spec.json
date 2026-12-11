@@ -4,8 +4,8 @@
   "main": "run_lease_bounded",
   "invariant": "allInvariants",
   "simulation": {
-    "maxSamples": 10000,
-    "maxSteps": 15
+    "maxSamples": 25000,
+    "maxSteps": 20
   },
   "verify": {
     "maxSteps": 6
@@ -20,6 +20,31 @@
       "main": "run_lease_main_bug",
       "invariant": "invNoDispatchCheckAfterCommittedStop",
       "description": "expiry-filtered cancelExecution/requestCancel lets the check pass after a committed cancel"
+    },
+    {
+      "main": "run_lease_retract_branch_version_mutant",
+      "invariant": "invNoBranchVersionRetracted",
+      "description": "retracting pending committed branch versions on departure/Stop violates branch-version preservation"
+    },
+    {
+      "main": "run_lease_departed_msg_adopted_mutant",
+      "invariant": "invNoDepartedMsgAdopted",
+      "description": "skipping queue cleanup on branch departure lets a departed branch message be adopted on the new branch"
+    },
+    {
+      "main": "run_lease_off_path_ask_mutant",
+      "invariant": "invNoOffPathOpenAsk",
+      "description": "publishing an ask without checking !cancelRequested && onActiveLineage opens an ask off the active branch"
+    },
+    {
+      "main": "run_lease_replay_switch_mutant",
+      "invariant": "invReplaySwitchNoSideEffects",
+      "description": "re-applying a replayed POST /branch request moves activeLeaf or cancels a newer run"
+    },
+    {
+      "main": "run_lease_withdraw_claimed_compact_mutant",
+      "invariant": "invAnchoredCompactionLifecycle",
+      "description": "withdrawing a compaction control after executionId is bound cancels a claimed compaction"
     }
   ],
   "targets": [
@@ -85,6 +110,10 @@
       ]
     },
     {
+      "file": "apps/server/server/domains/runtime/loop/execution-finalizer.ts",
+      "symbols": ["finalizeExecution"]
+    },
+    {
       "file": "apps/server/server/domains/runtime/loop/compaction-phase.ts",
       "symbols": ["executeCompaction.beforeDispatch"]
     },
@@ -110,8 +139,8 @@
     }
   ],
   "approval": {
-    "fingerprint": "8ef14b22f563aefd9656db979dca407848d5d81351a652c5871340d1a64180c6",
-    "specFingerprint": "4959f3a14ebcb3678496a73475e6929b70aeab51eb0a181aa208817a6462fddc",
+    "fingerprint": "4d061f6720459ab87c9f2bdf92d911b227beb6a76b6e72dbc614aa0ebb123bb9",
+    "specFingerprint": "fb963ee8c09e00d9fe20c731d2006ad51ca0ac4b07ed9b6235314998ea9cc8f1",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",
@@ -146,6 +175,7 @@
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.beforeDispatch": "8b663ac8e41ca81dd9659d47a1d9a9a5b69e392264502d9d397fdf113bc13c92",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.closeRun": "1a7ccb0875c53e42b7d55a51384077dcb400b2e75f6b13aee6b82b39ec8f1c04",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.cancelExit": "8e35f73612637c0ac6a6c70d1f391d74d42e166d7aa2bfbe35955d2c07ddf466",
+      "apps/server/server/domains/runtime/loop/execution-finalizer.ts#finalizeExecution": "5366e7165b8013364b73dcff42b7f4a96a31900599e0d2c7d73a07e2781d2e67",
       "apps/server/server/domains/runtime/loop/compaction-phase.ts#executeCompaction.beforeDispatch": "6c2dc273c61540c938e2f6e8300fcaa9f7f4e632469c83effd4e4c2f5792afe5",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.ownedLease": "67e00304367bd1aca4857e6dfe4927404e5ab6bf3bc9cf60f59fcd24f678efee",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.bindTurn": "80b9baf781d24076a68fd3394d3423f26af087e45c2f957bcb2a3f49870fa055",

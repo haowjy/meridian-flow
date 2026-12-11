@@ -59,6 +59,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           sequence: 0,
           modelText: `latest request for ${threadId}`,
         });
+        await db
+          .update(schema.threads)
+          .set({ activeLeafTurnId: turnIds[99] as TurnId })
+          .where(sql`${schema.threads.id} = ${threadId}::uuid`);
       }
       await db.execute(sql`ANALYZE turns`);
       await db.execute(sql`ANALYZE turn_blocks`);
@@ -91,7 +95,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(
         nodes.some((node) => node["Node Type"] === "Seq Scan" && node["Relation Name"] === "turns"),
       ).toBe(false);
-      expect(JSON.stringify(root)).toContain("turns_thread_position_unique");
+      expect(JSON.stringify(root)).toContain("turns_pkey");
       expect(Array.from((await db.execute(query)) as unknown as Iterable<unknown>)).toHaveLength(
         51,
       );

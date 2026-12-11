@@ -48,6 +48,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         projectId: PROJECT_ID,
         createdByUserId: USER_ID,
         title: "Chat",
+        activeLeafTurnId: TURN_ID,
       });
       await db.insert(schema.turns).values({
         id: TURN_ID,
@@ -105,8 +106,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           ...repos,
           blocks: {
             ...repos.blocks,
-            async listByThread(threadId) {
-              const blocks = await repos.blocks.listByThread(threadId);
+            async listByTurnIds(turnIds) {
+              const blocks = await repos.blocks.listByTurnIds(turnIds);
               await runOutsideDrizzleTransaction(() =>
                 runInDrizzleTransaction(db, async () => {
                   const updated = await repos.blocks.replaceExisting({

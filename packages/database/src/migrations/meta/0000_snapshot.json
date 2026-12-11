@@ -1527,6 +1527,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "branch_target_leaf_id": {
+          "name": "branch_target_leaf_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3181,17 +3187,23 @@
           "method": "btree",
           "with": {}
         },
-        "turns_thread_single_root": {
-          "name": "turns_thread_single_root",
+        "turns_thread_roots": {
+          "name": "turns_thread_roots",
           "columns": [
             {
               "expression": "thread_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "where": "\"turns\".\"parent_turn_id\" IS NULL",
           "concurrently": false,
           "method": "btree",
@@ -4904,7 +4916,7 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": 4001000
+          "default": 4002000
         },
         "content_seq": {
           "name": "content_seq",

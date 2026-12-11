@@ -18,6 +18,7 @@ handles and draft IDs, document IDs, and thread IDs in fixture order.
 | Fixture | State |
 |---|---|
 | `agent-save-findings.json` | Two invalid Agent files and one model fallback |
+| `branched-chat` (built-in scenario: `./mf seed branched-chat --json`) | Branched chat with root siblings, compaction before a mid-chat branch point, a forgotten failed attempt on one path, a fork from a branched source, and a linear control chat |
 | `chat-markdown.json` | A reply streaming rich Markdown in small chunks |
 | `chat-timing.json` | A chat with a completed reply and a second chat |
 | `document-open.json` | 105 chapters with distinct opening text |

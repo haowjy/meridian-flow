@@ -1,8 +1,26 @@
 export type { DrizzleDatabase } from "../../shared/drizzle-transaction.js";
+export {
+  activeLineageCteBodySql,
+  activeLineageSeedsSql,
+  isClosingRowSql,
+  isForgottenOnLineageSql,
+  isTurnOnLocalActiveLineageSql,
+  liveLineageCteBodySql,
+} from "./adapters/drizzle/active-lineage-sql.js";
 export { createDrizzleAskRepository } from "./adapters/drizzle/ask-repository.js";
 export { createDrizzleEventJournalReader } from "./adapters/drizzle/event-reader.js";
 export { createDrizzleEventJournalWriter } from "./adapters/drizzle/event-writer.js";
 export { createDrizzleTopPrimaryChatResolver } from "./adapters/drizzle/top-primary-chat.js";
+export {
+  type ActiveLineage,
+  type ActiveLineageDeps,
+  type ActiveLineagePart,
+  forgottenIdsOnPath,
+  isOnActiveLineage,
+  loadActiveLineage,
+  loadLocalActivePath,
+  walkLocalAncestors,
+} from "./domain/active-lineage.js";
 export { askToolResults, threadAsk } from "./domain/ask.js";
 export { createBoundConversation } from "./domain/bound-conversation.js";
 export { isCacheReset } from "./domain/cache-reset.js";

@@ -282,7 +282,8 @@ describe("loadForgettingFacts", () => {
   it.each(walks)(
     "walks deliveries to the view's next row: %s",
     async (_name, after, expected, refs) => {
-      const graph = chain([turn("u", "user"), failed("f"), ...after]);
+      const retry = failed("f2", { metadata: { retryOf: "f" } });
+      const graph = chain([turn("u", "user"), failed("f"), ...after, retry]);
       const loaded = await loadForgettingFacts(
         {
           turns: graph as never,
@@ -291,9 +292,10 @@ describe("loadForgettingFacts", () => {
           },
         },
         "t" as never,
-        "f" as never,
+        "f2" as never,
       );
-      expect(loaded.members[0]?.delivered.map((held) => held.id)).toEqual(expected);
+      const member = loaded.members.find((entry) => entry.turn.id === "f");
+      expect(member?.delivered.map((held) => held.id)).toEqual(expected);
     },
   );
 });
