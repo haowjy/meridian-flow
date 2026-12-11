@@ -428,7 +428,7 @@ export async function createProductionApp(input: {
   const eventSink = input.eventSink;
   const isProductionEnv =
     environment.NODE_ENV === "production" || environment.APP_ENV === "production";
-  const useLocalSandbox = environment.FLOW_SANDBOX_BACKEND === "local";
+  const useLocalSandbox = !isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local";
   const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || tmpdir();
   const sandboxHost: SandboxHost | undefined = useLocalSandbox
     ? createSandboxHost({

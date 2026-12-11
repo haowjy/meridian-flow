@@ -87,7 +87,10 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       if (!tools.has(name))
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
       const claudeToolUseId = request.params._meta?.["claudecode/toolUseId"];
-      const callId = typeof claudeToolUseId === "string" ? claudeToolUseId : randomUUID();
+      const callId =
+        typeof claudeToolUseId === "string" && claudeToolUseId.length > 0
+          ? claudeToolUseId
+          : randomUUID();
       const result = await deps.toolExecutor.executeTool(
         { id: callId, name, arguments: args },
         {
