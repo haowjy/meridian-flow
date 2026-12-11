@@ -34,6 +34,8 @@
     {
       "main": "run_lease_off_path_ask_mutant",
       "invariant": "invNoOffPathOpenAsk",
+      "maxSamples": 150000,
+      "maxSteps": 25,
       "description": "publishing an ask without checking !cancelRequested && onActiveLineage opens an ask off the active branch"
     },
     {
