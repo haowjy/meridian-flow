@@ -146,6 +146,11 @@ import {
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
+  createDrizzleProviderCredentialsStore,
+  createProviderCredentialsService,
+  type ProviderCredentialsService,
+} from "../domains/providers/index.js";
+import {
   createDrizzleRecentDocumentsRepository,
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
@@ -273,6 +278,7 @@ import {
   runInDrizzleTransaction,
 } from "../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../shared/edit-confirmation.js";
+import { createSecretCipher, deriveSubkey } from "../shared/secret-cipher.js";
 import { addressesInReply } from "../shared/web-address.js";
 import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
@@ -369,6 +375,7 @@ export type AppServices = {
   eventSink: EventSink;
   eventQuery?: EventQuery;
   accountSettings: AccountSettingsRepository;
+  providerCredentials: ProviderCredentialsService;
   mcpConnections: McpConnections;
   connections: ConnectionsPort;
   recentDocuments: RecentDocumentsRepository;
@@ -649,6 +656,13 @@ export async function createProductionApp(input: {
         name: "McpConnectionCheckFailed",
         payload: { connectionId: row.id, ...unknownToEventPayload(cause) },
       }),
+  });
+  const providerCredentials = createProviderCredentialsService({
+    store: createDrizzleProviderCredentialsStore(db),
+    cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
+    anthropicBaseUrl: isProductionEnv
+      ? undefined
+      : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
   });
   const connections = createConnections({
     service: mcpConnections,
@@ -1539,6 +1553,7 @@ export async function createProductionApp(input: {
     eventSink,
     eventQuery: input.eventQuery,
     accountSettings,
+    providerCredentials,
     mcpConnections,
     connections,
     recentDocuments,

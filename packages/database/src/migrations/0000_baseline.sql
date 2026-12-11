@@ -518,7 +518,7 @@ CREATE TABLE "documents" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"content_purged_at" timestamp with time zone,
 	"in_no_view_since" timestamp with time zone,
-	"schema_version" integer DEFAULT 4001000 NOT NULL,
+	"schema_version" integer DEFAULT 4002000 NOT NULL,
 	"content_seq" bigint DEFAULT 0 NOT NULL,
 	CONSTRAINT "documents_stored_mime_type" CHECK ("documents"."storage_url" IS NULL OR "documents"."mime_type" IS NOT NULL),
 	CONSTRAINT "documents_size_bytes_nonneg" CHECK ("documents"."size_bytes" IS NULL OR "documents"."size_bytes" >= 0),
@@ -926,6 +926,34 @@ CREATE TABLE "space_snapshots" (
 	CONSTRAINT "space_snapshots_target_version" UNIQUE("output_target_id","version_number")
 );
 --> statement-breakpoint
+CREATE TABLE "provider_credentials" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"provider" text NOT NULL,
+	"kind" text NOT NULL,
+	"version" integer DEFAULT 1 NOT NULL,
+	"ciphertext" text,
+	"key_hint" text,
+	"metadata" jsonb,
+	"status" text NOT NULL,
+	"status_reason" text,
+	"checked_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "provider_credentials_kind_valid" CHECK ("provider_credentials"."kind" IN ('api_key')),
+	CONSTRAINT "provider_credentials_ciphertext_not_null" CHECK ("provider_credentials"."ciphertext" IS NOT NULL),
+	CONSTRAINT "provider_credentials_status_valid" CHECK ("provider_credentials"."status" IN ('unchecked', 'accepted', 'invalid', 'error'))
+);
+--> statement-breakpoint
+CREATE TABLE "provider_routing" (
+	"user_id" uuid NOT NULL,
+	"provider" text NOT NULL,
+	"route" text DEFAULT 'flow' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "provider_routing_user_id_provider_pk" PRIMARY KEY("user_id","provider"),
+	CONSTRAINT "provider_routing_route_valid" CHECK ("provider_routing"."route" IN ('flow', 'api_key'))
+);
+--> statement-breakpoint
 CREATE TABLE "user_recent_documents" (
 	"user_id" uuid NOT NULL,
 	"document_id" uuid NOT NULL,
@@ -1192,6 +1220,8 @@ ALTER TABLE "space_snapshot_items" ADD CONSTRAINT "space_snapshot_items_snapshot
 ALTER TABLE "space_snapshots" ADD CONSTRAINT "space_snapshots_space_id_projects_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "space_snapshots" ADD CONSTRAINT "space_snapshots_output_target_id_output_targets_id_fk" FOREIGN KEY ("output_target_id") REFERENCES "public"."output_targets"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "space_snapshots" ADD CONSTRAINT "space_snapshots_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "provider_credentials" ADD CONSTRAINT "provider_credentials_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "provider_routing" ADD CONSTRAINT "provider_routing_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_recent_documents" ADD CONSTRAINT "user_recent_documents_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_recent_documents" ADD CONSTRAINT "user_recent_documents_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_results" ADD CONSTRAINT "project_results_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -1326,6 +1356,7 @@ CREATE INDEX "play_sessions_snapshot" ON "play_sessions" USING btree ("snapshot_
 CREATE INDEX "play_sessions_player" ON "play_sessions" USING btree ("player_user_id") WHERE "play_sessions"."player_user_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "space_snapshot_items_order" ON "space_snapshot_items" USING btree ("snapshot_id","order_index");--> statement-breakpoint
 CREATE INDEX "space_snapshots_space" ON "space_snapshots" USING btree ("space_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "provider_credentials_user_provider_kind" ON "provider_credentials" USING btree ("user_id","provider","kind");--> statement-breakpoint
 CREATE INDEX "user_recent_documents_user_opened_idx" ON "user_recent_documents" USING btree ("user_id","opened_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "user_recent_documents_document_idx" ON "user_recent_documents" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "project_results_project_created_idx" ON "project_results" USING btree ("project_id","created_at" DESC NULLS LAST);--> statement-breakpoint

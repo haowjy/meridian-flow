@@ -7,6 +7,7 @@ flowchart LR
   billing["billing<br/><small>the credit ledger and the Stripe gateway</small>"]:::domain
   preferences["preferences<br/><small>account settings</small>"]:::domain
   mcp["mcp<br/><small>connections to MCP servers</small>"]:::domain
+  providers["providers<br/><small>per-writer AI provider credentials and routing</small>"]:::domain
   observability["observability<br/><small>events and failures, sanitized</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   stripe["stripe<br/><small>payments</small>"]:::context
@@ -22,6 +23,9 @@ flowchart LR
   browser -->|"adds, checks and removes connections"| mcp
   mcp -->|"keeps connections, encrypted tokens and call records"| postgres
   conversation -->|"lists a chat's connections in its prompt, calls their tools"| mcp
+  browser -->|"saves, checks, routes and removes AI provider keys"| providers
+  providers -->|"keeps encrypted keys and routing per account"| postgres
+  conversation -->|"reads active route and decrypts key at exec time"| providers
   conversation -->|"emits events"| observability
   note1["Every group sends events here, not only conversation. observability sanitizes them before any log or sink, so writer text stays out of logs."]:::note
   note1 -.- observability
@@ -55,6 +59,17 @@ Active chats learn changed tools by hidden updates, without replacing baked decl
 - Paths: `apps/server/server/domains/mcp`
 - Docs: [CONTEXT](../../apps/server/server/domains/mcp/.context/CONTEXT.md)
 - Machines: [connection status](../../apps/server/server/domains/mcp/.context/state-machines.md)
+
+## providers
+
+A writer's own external AI provider credentials and per-provider routing.
+
+Sole owner of `provider_credentials` and `provider_routing`; decrypts API keys only at model-call execution time.
+
+- Kind: domain
+- Paths: `apps/server/server/domains/providers`
+- Docs: [CONTEXT](../../apps/server/server/domains/providers/.context/CONTEXT.md)
+- Machines: [provider credential status](../../apps/server/server/domains/providers/.context/state-machines.md)
 
 ## observability
 
