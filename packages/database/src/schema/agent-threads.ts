@@ -237,7 +237,6 @@ export const threadHandBacks = pgTable("thread_hand_backs", {
   answered: uuid("answered").array().notNull(),
   gone: uuid("gone").array().notNull(),
   cancelledExecutionId: text("cancelled_execution_id"),
-  branchTargetLeafId: uuid("branch_target_leaf_id").$type<TurnId>(),
   createdAt: createdAt(),
 });
 

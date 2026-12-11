@@ -177,7 +177,6 @@ CREATE TABLE "thread_hand_backs" (
 	"answered" uuid[] NOT NULL,
 	"gone" uuid[] NOT NULL,
 	"cancelled_execution_id" text,
-	"branch_target_leaf_id" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint

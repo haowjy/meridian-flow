@@ -275,7 +275,6 @@ export type SyncedTurnStoreOptions = {
   now: () => string;
   onTurnEnsured?(threadId: string, turnId: string): void;
   onStatusPatched?(threadId: string, turnId: string, status: TurnStatus, before: Turn): void;
-  invalidateThreadSnapshot?(threadId: string): void;
 };
 
 export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
@@ -308,8 +307,6 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
       const turns = upsertBlockIn(synced.turns, turnId, block);
       if (turns) write(threadId, { ...synced, turns });
     },
-
-    invalidateThreadSnapshot: options.invalidateThreadSnapshot,
 
     patchTurnStatus(threadId, turnId, status, patch) {
       const synced = read(threadId);

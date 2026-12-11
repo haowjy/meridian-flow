@@ -3,7 +3,10 @@ import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
 import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
-import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
+import {
+  createDrizzleRepositoriesForTest,
+  listLocalConversationTurns,
+} from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { createDrizzleEventJournalReader } from "../../threads/adapters/drizzle/event-reader.js";
 import { createRuntimeHarness } from "./__tests__/runtime-harness.js";
@@ -244,7 +247,7 @@ describe("RunSession", () => {
       };
     });
     await expect(f.prepare()).rejects.toThrow("cursor unavailable");
-    const turns = await f.deps.repos.turns.listByThread(f.thread.id);
+    const turns = await listLocalConversationTurns(f.deps.repos, f.thread.id);
     expect(turns.find((turn) => turn.role === "assistant")?.status).toBe("error");
     expect(f.calls()).toBe(0);
     expect(await f.deps.runClaim.holder(f.thread.id)).toBeNull();

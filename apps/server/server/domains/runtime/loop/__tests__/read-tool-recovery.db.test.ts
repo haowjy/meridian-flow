@@ -4,6 +4,7 @@ import type { ToolContentPart } from "@meridian/contracts/threads";
 import type { ContentPart, GenerateResult } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it } from "vitest";
 import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
+import { listLocalConversationTurns } from "../../../../test-support/thread-repositories.js";
 import {
   type CoreToolHandlers,
   createCoreToolRegistrations,
@@ -137,7 +138,7 @@ describe("document command recovery through the runtime loop", () => {
       ]),
     );
     expect(dispatched).toEqual([{ tool: "read", input: { path: "manuscript/chapter.md" } }]);
-    const assistantTurn = (await repos.turns.listByThread(thread.id)).find(
+    const assistantTurn = (await listLocalConversationTurns(repos, thread.id)).find(
       (turn) => turn.role === "assistant",
     );
     const savedRejection = (await repos.blocks.listByTurn(assistantTurn?.id ?? "")).find(
@@ -229,7 +230,7 @@ describe("document command recovery through the runtime loop", () => {
     );
     expect(dispatched).toEqual([{ tool: "read", input: { path: "manuscript/chapter.md" } }]);
 
-    const assistantTurn = (await repos.turns.listByThread(thread.id)).find(
+    const assistantTurn = (await listLocalConversationTurns(repos, thread.id)).find(
       (turn) => turn.role === "assistant",
     );
     const persisted = await repos.blocks.listByTurn(assistantTurn?.id ?? "");

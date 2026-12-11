@@ -32,15 +32,15 @@ export function createThreadControls(deps: {
   threadWriteMode(threadId: ThreadId): Promise<AiWriteMode>;
   setWorkDefault(threadId: ThreadId, mode: AiWriteMode): Promise<void>;
   findControlTurn(threadId: ThreadId, controlId: string): Promise<Turn | null>;
-  findTurn?(turnId: TurnId): Promise<Turn | null>;
-  createAnchoredCompaction?(input: {
+  findTurn(turnId: TurnId): Promise<Turn | null>;
+  createAnchoredCompaction(input: {
     threadId: ThreadId;
     controlId: string;
     targetTurn: Turn;
     instructions?: string;
   }): Promise<{ turn: Turn; handedBack: HandBackResponse["handedBack"] }>;
-  cancelQueuedCompaction?(threadId: ThreadId, turn: Turn): Promise<void>;
-  handedBackForRequest?(
+  cancelQueuedCompaction(threadId: ThreadId, turn: Turn): Promise<void>;
+  handedBackForRequest(
     threadId: ThreadId,
     requestId: string,
   ): Promise<HandBackResponse["handedBack"]>;
@@ -60,16 +60,11 @@ export function createThreadControls(deps: {
         !sameControl(existing.body as ControlBody, input.control)
       )
         throw new ThreadControlError(409, "control_id_conflict");
-      const handedBack = deps.handedBackForRequest
-        ? await deps.handedBackForRequest(input.threadId, input.id)
-        : [];
+      const handedBack = await deps.handedBackForRequest(input.threadId, input.id);
       return { created: false, ...(handedBack.length > 0 ? { handedBack } : {}) };
     }
     if (input.control.kind === "compact") {
       if (input.control.editOfTurnId) {
-        if (!deps.findTurn || !deps.createAnchoredCompaction) {
-          throw new ThreadControlError(400, "invalid_control");
-        }
         const target = await deps.findTurn(input.control.editOfTurnId as TurnId);
         if (
           !target ||
@@ -164,8 +159,7 @@ export function createThreadControls(deps: {
             if (
               turn.role === "compaction" &&
               turn.status === "pending" &&
-              turn.executionId === null &&
-              deps.cancelQueuedCompaction
+              turn.executionId === null
             ) {
               await deps.cancelQueuedCompaction(threadId, turn);
               if (!row.deliveredAt) await deps.acknowledge(threadId, [controlId]);

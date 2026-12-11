@@ -93,7 +93,6 @@ export interface ThreadMediaInclusion {
 }
 
 export interface ThreadMediaInclusionRepository {
-  findByThread(threadId: ThreadId): Promise<ThreadMediaInclusion[]>;
   findForTurns(threadId: ThreadId, turnIds: readonly TurnId[]): Promise<ThreadMediaInclusion[]>;
   listByThread(threadId: ThreadId): Promise<ThreadMediaInclusion[]>;
   set(input: ThreadMediaInclusion): Promise<void>;
@@ -147,7 +146,6 @@ export interface CreateModelResponseResult {
 export interface ModelResponseRepository {
   create(input: CreateModelResponseInput): Promise<CreateModelResponseResult>;
   findById(id: string): Promise<ModelResponse | null>;
-  findLatestByThread(threadId: ThreadId): Promise<LatestModelResponse | null>;
   findLatestForTurns(turnIds: readonly TurnId[]): Promise<LatestModelResponse | null>;
   listByTurn(turnId: TurnId): Promise<ModelResponse[]>;
   listByTurnIds(turnIds: readonly TurnId[]): Promise<ModelResponse[]>;
@@ -443,7 +441,6 @@ export interface TurnRepository {
   findById(id: TurnId): Promise<Turn | null>;
   findByControlId(threadId: ThreadId, controlId: string): Promise<Turn | null>;
   findLatestHandoffSeed(threadId: ThreadId): Promise<Turn | null>;
-  listByThread(threadId: ThreadId): Promise<Turn[]>;
   listLatestLocalRequesterText(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, string>>;
   listPendingPlaceholders(
     limit: number,

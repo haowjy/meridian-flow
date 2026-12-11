@@ -4,6 +4,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { journalEventsByThread } from "../../../test-support/journal-events.js";
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
+import { listLocalConversationTurns } from "../../../test-support/thread-repositories.js";
 import {
   createOrchestratorEventProjector,
   eventSeqForJournalEvent,
@@ -94,7 +95,7 @@ else
       expect((await rig.runClaim.read(rig.threadId)).kind).toBe("asleep");
       expect(await rig.delivery.selectPending(rig.threadId)).toEqual([]);
       expect(rig.activeRuns()).toBe(0);
-      return rig.repos.turns.listByThread(rig.threadId);
+      return listLocalConversationTurns(rig.repos, rig.threadId);
     }
 
     async function journal() {
@@ -173,7 +174,7 @@ else
       ).execute();
       await processDetachedWork.drain();
       expect(failed.status).toBe("error");
-      const reply = await turnGraph(rig.repos.turns).latest(rig.threadId);
+      const reply = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
       if (reply?.role !== "assistant" || reply.status !== "error")
         throw new Error("Expected an empty failed reply");
       const message = await rig.repos.turns.findById(reply.prevTurnId as never);
@@ -352,7 +353,7 @@ else
 
       const first = await drainControls(rig);
       await processDetachedWork.drain();
-      const failed = await turnGraph(rig.repos.turns).latest(rig.threadId);
+      const failed = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
       expect(first.status).toBe("error");
       expect(failed).toMatchObject({ role: "assistant", status: "error" });
       if (!failed) throw new Error("Failed reply was not persisted");
@@ -409,7 +410,9 @@ else
         role: "assistant",
         status: "error",
       });
-      expect((await turnGraph(rig.repos.turns).latest(rig.threadId))?.id).toBe(replyTurnId);
+      expect((await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1)?.id).toBe(
+        replyTurnId,
+      );
       expect((await rig.runClaim.read(rig.threadId)).kind).toBe("asleep");
       expect(rig.orchestrator.isThreadRunning(rig.threadId)).toBe(false);
       await expect(
@@ -424,7 +427,7 @@ else
     it("acknowledges a crashed reply's adopted messages and leaves queued work for Retry", async () => {
       const gateway = scriptedGateway({ usage: lowUsage });
       const rig = await manualFixture({ gateway });
-      const previous = await turnGraph(rig.repos.turns).latest(rig.threadId);
+      const previous = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
       if (!previous) throw new Error("Expected fixture history");
       const adopted = [];
       let prevTurnId = previous.id;
@@ -571,7 +574,7 @@ else
         },
       });
       rig = await manualFixture({ gateway });
-      const start = (await rig.repos.turns.listByThread(rig.threadId)).length;
+      const start = (await listLocalConversationTurns(rig.repos, rig.threadId)).length;
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
         userText: "first reply",
@@ -611,7 +614,7 @@ else
         },
       });
       rig = await manualFixture({ gateway });
-      const start = (await rig.repos.turns.listByThread(rig.threadId)).length;
+      const start = (await listLocalConversationTurns(rig.repos, rig.threadId)).length;
 
       await (
         await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "first reply" })
@@ -846,7 +849,7 @@ else
       });
       expect(retry.response.turnId).toBeTruthy();
       expect(
-        (await rig.repos.turns.listByThread(rig.threadId)).filter(
+        (await listLocalConversationTurns(rig.repos, rig.threadId)).filter(
           (turn) => turn.role === "compaction",
         ),
       ).toHaveLength(1);
@@ -935,7 +938,7 @@ else
       await expect(recovery.prepare({ threadId: rig.threadId, drain: true })).rejects.toThrow(
         "no_pending_wake",
       );
-      const compactions = (await rig.repos.turns.listByThread(rig.threadId)).filter(
+      const compactions = (await listLocalConversationTurns(rig.repos, rig.threadId)).filter(
         (turn) => turn.role === "compaction",
       );
       expect(compactions).toHaveLength(1);
@@ -974,7 +977,7 @@ else
         });
       }
       const switchTurns = async (rig: Rig) =>
-        (await rig.repos.turns.listByThread(rig.threadId)).filter(
+        (await listLocalConversationTurns(rig.repos, rig.threadId)).filter(
           (turn) => (turn.metadata as { kind?: string } | null)?.kind === "write_mode_switch",
         );
       const threadMode = async (rig: Rig) =>
@@ -1029,7 +1032,7 @@ else
           threadId: rig.threadId,
           userText: "reserved",
         });
-        const reserved = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
+        const reserved = (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1);
         expect(reserved?.executionId).toBeTruthy();
         await rig.repos.transaction(
           () => rig.repos.threads.setTrashState(rig.threadId, "deleted"),
@@ -1141,7 +1144,7 @@ else
           },
         });
         rig = await manualFixture({ gateway });
-        const start = (await rig.repos.turns.listByThread(rig.threadId)).length;
+        const start = (await listLocalConversationTurns(rig.repos, rig.threadId)).length;
 
         const outcome = await (
           await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "first reply" })
@@ -1204,7 +1207,7 @@ else
           },
         });
         rig = await manualFixture({ gateway });
-        const start = (await rig.repos.turns.listByThread(rig.threadId)).length;
+        const start = (await listLocalConversationTurns(rig.repos, rig.threadId)).length;
 
         await (
           await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "first reply" })
@@ -1309,7 +1312,7 @@ else
         });
         rig = await manualFixture({ gateway });
         if (raceEarlyCheck) vi.spyOn(rig.delivery, "yieldsAtBoundary").mockResolvedValueOnce(false);
-        const start = (await rig.repos.turns.listByThread(rig.threadId)).length;
+        const start = (await listLocalConversationTurns(rig.repos, rig.threadId)).length;
 
         await (
           await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "first reply" })
@@ -1568,7 +1571,7 @@ else
           body: { kind: "text", text: "Wait for usage." },
           idempotencyKey: "blocked-with-switch",
         });
-        const turnsBefore = (await rig.repos.turns.listByThread(rig.threadId)).length;
+        const turnsBefore = (await listLocalConversationTurns(rig.repos, rig.threadId)).length;
 
         const starter = createRunStarter(
           { startDrain: (id) => rig.orchestrator.startDrain(id) },
@@ -1579,7 +1582,9 @@ else
         expect((await rig.delivery.readPendingProjection(rig.threadId)).blocked).toEqual({
           reason: "credits_exhausted",
         });
-        expect((await rig.repos.turns.listByThread(rig.threadId)).length).toBe(turnsBefore);
+        expect((await listLocalConversationTurns(rig.repos, rig.threadId)).length).toBe(
+          turnsBefore,
+        );
         expect(await db.select().from(schema.threadRunLeases)).toEqual([]);
         expect((await rig.runClaim.read(rig.threadId)).kind).toBe("asleep");
         expect(await threadMode(rig)).toBe("direct");
@@ -1622,7 +1627,7 @@ else
         await rig.send(rig.threadId, "Answer after the switch.");
         expect((await drainControls(rig)).status).toBe("error");
         await processDetachedWork.drain();
-        const failed = await turnGraph(rig.repos.turns).latest(rig.threadId);
+        const failed = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
         if (!failed) throw new Error("Failed reply was not persisted");
         fail = false;
         const start = rig.runClaim.startExecution.bind(rig.runClaim);
@@ -1868,7 +1873,7 @@ else
         });
         await drainControls(rig);
         await processDetachedWork.drain();
-        const f1 = await turnGraph(rig.repos.turns).latest(rig.threadId);
+        const f1 = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
         expect(f1).toMatchObject({ role: "assistant", status: "error" });
         expect((await identity(f1?.id)).reservedForUserTurnIds).toEqual([m1.id]);
 
@@ -1953,7 +1958,7 @@ else
         });
         await drainControls(rig);
         await processDetachedWork.drain();
-        const failed = await turnGraph(rig.repos.turns).latest(rig.threadId);
+        const failed = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
         expect(failed).toMatchObject({ role: "assistant", status: "error" });
         return failed?.id as never;
       }
@@ -2110,7 +2115,7 @@ else
       it("settles an expired lease with no unsettled turn from the repair lane", async () => {
         const rig = await manualFixture();
         const executionId = crypto.randomUUID();
-        const leaf = await turnGraph(rig.repos.turns).latest(rig.threadId);
+        const leaf = (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1);
         const repaired = await rig.repos.turns.create({
           threadId: rig.threadId,
           prevTurnId: leaf?.id as never,

@@ -98,44 +98,6 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
         .where(eq(schema.modelResponses.id, id));
       return row ? mapModelResponse(row) : null;
     },
-    async findLatestByThread(threadId) {
-      const [row] = (await currentDrizzleDb(db).execute(sql`
-        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = (SELECT active_leaf_turn_id FROM threads WHERE id = ${threadId}::uuid)`)}
-        SELECT mr.turn_id, mr.sequence, mr.model, mr.provider, mr.request_started_at,
-          mr.request_params, mr.input_tokens, mr.request_message_count
-        FROM active_lineage al
-        JOIN model_responses mr ON mr.turn_id = al.id
-        WHERE al.role = 'assistant'
-          AND (mr.input_tokens > 0 OR mr.output_tokens > 0)
-        ORDER BY al.position DESC, mr.sequence DESC
-        LIMIT 1
-      `)) as unknown as Array<{
-        turn_id: string;
-        sequence: number;
-        model: string;
-        provider: string;
-        request_started_at: Date | string | null;
-        request_params: unknown;
-        input_tokens: number | null;
-        request_message_count: number | null;
-      }>;
-      if (!row) return null;
-      return mapLatestResponse({
-        turnId: row.turn_id as never,
-        sequence: row.sequence,
-        model: row.model,
-        provider: row.provider,
-        requestStartedAt:
-          row.request_started_at === null
-            ? null
-            : row.request_started_at instanceof Date
-              ? row.request_started_at
-              : new Date(row.request_started_at),
-        requestParams: row.request_params as never,
-        inputTokens: row.input_tokens ?? 0,
-        requestMessageCount: row.request_message_count ?? 0,
-      });
-    },
     async findLatestForTurns(turnIds) {
       if (turnIds.length === 0) return null;
       const [row] = await currentDrizzleDb(db)

@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
+import { listLocalConversationTurns } from "../../../test-support/thread-repositories.js";
 import { createRuntimeHarness } from "../loop/__tests__/runtime-harness.js";
 import { scriptedSummarizer } from "../loop/__tests__/scripted-summarizer.js";
 import { createInertGateway } from "../loop/__tests__/test-gateway.js";
@@ -224,7 +225,7 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
       cutoffTurnId: cutoff.id,
     },
   });
-  const beforeTurns = await rig.repos.turns.listByThread(source.id);
+  const beforeTurns = await listLocalConversationTurns(rig.repos, source.id);
   const beforeBlocks = await rig.repos.blocks.listByThread(source.id);
   const result = await generateHandoffBrief(
     rig.deps,
@@ -258,7 +259,7 @@ it.each([true])(
     expect(JSON.stringify(request?.messages)).not.toContain(
       "This reply is beyond the selected cutoff.",
     );
-    expect(await rig.repos.turns.listByThread(source.id)).toEqual(beforeTurns);
+    expect(await listLocalConversationTurns(rig.repos, source.id)).toEqual(beforeTurns);
     expect(await rig.repos.blocks.listByThread(source.id)).toEqual(beforeBlocks);
   },
 );

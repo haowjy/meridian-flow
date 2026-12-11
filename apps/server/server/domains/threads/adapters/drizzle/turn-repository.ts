@@ -25,7 +25,7 @@ import {
   isForgottenOnLineageSql,
   liveLineageCteBodySql,
 } from "./active-lineage-sql.js";
-import { inConversationSql, notHandedBackSql } from "./handed-back.js";
+import { notHandedBackSql } from "./handed-back.js";
 import { mapTurn } from "./mappers.js";
 import { createDrizzleTranscriptReader } from "./transcript-reader.js";
 
@@ -134,15 +134,6 @@ export function createDrizzleTurnRepository(
     },
     async findById(id) {
       const [row] = await active().select().from(schema.turns).where(eq(schema.turns.id, id));
-      return row ? mapTurn(row) : null;
-    },
-    async latest(threadId) {
-      const [row] = await active()
-        .select()
-        .from(schema.turns)
-        .where(eq(schema.turns.threadId, threadId))
-        .orderBy(desc(schema.turns.position))
-        .limit(1);
       return row ? mapTurn(row) : null;
     },
     async listAncestors(leafTurnId) {
@@ -399,14 +390,6 @@ export function createDrizzleTurnRepository(
         .orderBy(desc(schema.turns.position))
         .limit(1);
       return row ? mapTurn(row) : null;
-    },
-    async listByThread(threadId) {
-      const rows = await active()
-        .select()
-        .from(schema.turns)
-        .where(and(eq(schema.turns.threadId, threadId), inConversationSql("turns")))
-        .orderBy(asc(schema.turns.position));
-      return rows.map(mapTurn);
     },
     async listLatestLocalRequesterText(threadIds) {
       if (threadIds.length === 0) return new Map();

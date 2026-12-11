@@ -1,6 +1,7 @@
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { TURN_GRAPH, turnGraph } from "../ports/turn-graph.js";
+import { walkLocalAncestors } from "./active-lineage.js";
 import {
   hasCompletedReplyInLineage,
   loadThreadConversationContext,
@@ -27,10 +28,17 @@ function depsFor(threads: Thread[], turns: Turn[], blocks: Block[]): ThreadConve
       findByIdIncludingDeleted: async (id: string) => threads.find((t) => t.id === id) ?? null,
     },
     turns: {
-      listByThread: async (id: string) => turns.filter((t) => t.threadId === id),
       [TURN_GRAPH]: {
         listByThread: async (id: string) => turns.filter((t) => t.threadId === id),
         findById: async (id: string) => turns.find((t) => t.id === id) ?? null,
+        listAncestors: async (leafId: string) => {
+          const leaf = turns.find((t) => t.id === leafId);
+          if (!leaf) return [];
+          const byId = new Map(
+            turns.filter((t) => t.threadId === leaf.threadId).map((t) => [t.id as string, t]),
+          );
+          return walkLocalAncestors(byId, leafId as never);
+        },
       },
       listHandedBackIds: async () => new Set<string>(),
     },
@@ -107,7 +115,7 @@ describe("loadThreadConversationContext", () => {
     const owner = thread("owner");
     const fork = thread("fork", { originType: "fork", originTurnId: "after-cutoff" });
     const deps = depsFor([owner, fork], [turn("after-cutoff", "owner")], []);
-    turnGraph(deps.turns).listByThread = async () => [];
+    turnGraph(deps.turns).listAncestors = async () => [];
 
     await expect(loadThreadConversationContext(deps, fork)).rejects.toMatchObject({
       code: "cutoff_not_in_transcript",

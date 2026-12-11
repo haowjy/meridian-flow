@@ -1527,12 +1527,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "branch_target_leaf_id": {
-          "name": "branch_target_leaf_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",

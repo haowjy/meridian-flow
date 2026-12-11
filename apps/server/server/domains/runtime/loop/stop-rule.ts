@@ -7,12 +7,12 @@ export type WriterRow = {
   delivered: boolean;
   byExecution: boolean;
   handedBackBy: string | null;
-  hasSiblings?: boolean;
+  hasSiblings: boolean;
 };
 
 export type StopFacts = {
   execution: { id: string; holder: "assistant" | "compaction" | null } | null;
-  liveLease?: { executionId: string; holder: "assistant" | "compaction" | null } | null;
+  liveLease: { executionId: string; holder: "assistant" | "compaction" | null } | null;
   receipt: readonly string[];
   rows: readonly WriterRow[];
   continuesWriterAnswer: boolean;
@@ -20,8 +20,9 @@ export type StopFacts = {
 
 export type HandBackScopeFacts =
   | { kind: "ids"; ids: readonly string[] }
-  | { kind: "seen"; seenThrough: number; mine: readonly string[] }
-  | { kind: "all_pending" };
+  | { kind: "seen"; seenThrough: number; mine: readonly string[] };
+
+export type HandBackReadScope = HandBackScopeFacts | { kind: "all_pending" };
 
 export type StopPress = {
   seenThrough: number;
@@ -41,9 +42,6 @@ export type StopDecision = HandBackDecision & {
 };
 
 function covered(rows: readonly WriterRow[], scope: HandBackScopeFacts): WriterRow[] {
-  if (scope.kind === "all_pending") {
-    return [...rows].sort((left, right) => left.seq - right.seq);
-  }
   const picked =
     scope.kind === "ids"
       ? new Set(scope.ids)
@@ -88,12 +86,7 @@ export function decideDeparture(facts: StopFacts): {
   suspend: string[];
   cancelExecutionId: string | null;
 } {
-  const liveLease =
-    facts.liveLease !== undefined
-      ? facts.liveLease
-      : facts.execution
-        ? { executionId: facts.execution.id, holder: facts.execution.holder }
-        : null;
+  const { liveLease } = facts;
   const handBack: string[] = [];
   const suspend: string[] = [];
   for (const row of [...facts.rows].sort((left, right) => left.seq - right.seq)) {
@@ -178,13 +171,11 @@ export function handBackFingerprint(
   const scope =
     body.scope.kind === "ids"
       ? { kind: "ids", ids: [...body.scope.ids].sort() }
-      : body.scope.kind === "all_pending"
-        ? { kind: "all_pending" }
-        : {
-            kind: "seen",
-            seenThrough: body.scope.seenThrough,
-            mine: [...body.scope.mine].sort(),
-          };
+      : {
+          kind: "seen",
+          seenThrough: body.scope.seenThrough,
+          mine: [...body.scope.mine].sort(),
+        };
   return bytesToHex(
     sha256(
       utf8ToBytes(

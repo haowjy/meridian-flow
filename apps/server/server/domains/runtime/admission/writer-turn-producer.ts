@@ -30,7 +30,7 @@ export function createWriterTurnProducer(deps: {
   delivery: Pick<DeliveryProducer, "withThreadLock">;
   asks: Pick<AskService, "repliedInChat">;
   inbox: Pick<InboxReader, "selectPending" | "readPendingProjection"> & {
-    findMessage?(id: string): Promise<InboxMessage | null>;
+    findMessage(id: string): Promise<InboxMessage | null>;
   };
   records: AdmissionPersistencePort;
   givenAddresses: Pick<GivenAddresses, "add">;
@@ -79,9 +79,7 @@ export function createWriterTurnProducer(deps: {
                 ) {
                   throw new InvalidAdmissionError("editOfTurnId must reference a writer turn");
                 }
-                const targetInbox = deps.inbox.findMessage
-                  ? await deps.inbox.findMessage(editOfTurnId)
-                  : null;
+                const targetInbox = await deps.inbox.findMessage(editOfTurnId);
                 if (targetInbox && targetInbox.deliveredAt === null) {
                   const projection = await deps.inbox.readPendingProjection(threadId);
                   const holderTurn =

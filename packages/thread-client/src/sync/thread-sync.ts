@@ -122,7 +122,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       if (!isTerminalTurnStatus(status)) return;
       requestSnapshot("fresh");
     },
-    invalidateThreadSnapshot: () => requestSnapshot("any"),
   });
   const turnOf = (turnId: string) => state.get().turns.find((turn) => turn.id === turnId);
   const tracked = (turnId: string, write: () => void) => {

@@ -103,17 +103,11 @@ export function forgottenIdsOnPath(livePath: readonly Turn[]): ReadonlySet<strin
 /** Load local ancestors of `leafTurnId` within `threadId` in chronological order (root -> leaf). */
 export async function loadLocalActivePath(
   turns: Pick<TurnRepository, typeof TURN_GRAPH>,
-  threadId: ThreadId,
+  _threadId: ThreadId,
   leafTurnId: TurnId | null | undefined,
 ): Promise<Turn[]> {
   if (!leafTurnId) return [];
-  const graph = turnGraph(turns);
-  if (graph.listAncestors) {
-    return graph.listAncestors(leafTurnId);
-  }
-  const all = await graph.listByThread(threadId);
-  const byId = new Map(all.map((turn) => [turn.id as string, turn]));
-  return walkLocalAncestors(byId, leafTurnId);
+  return turnGraph(turns).listAncestors(leafTurnId);
 }
 
 async function loadRawSegmentChain(

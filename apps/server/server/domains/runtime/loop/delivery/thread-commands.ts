@@ -44,20 +44,16 @@ export type ThreadCommandPorts = {
   >;
   ack: ExecutionSettlement["ack"];
   leaseStore: Pick<DeliveryLeaseStore, "lockThreadReceipt" | "setAdoptedMessageIds">;
-  repos?: Pick<ThreadRepositories, "threads" | "turns" | "asks">;
+  repos: Pick<ThreadRepositories, "threads" | "turns" | "asks">;
   appendEvents(threadId: ThreadId, events: OrchestratorEvent[]): Promise<unknown>;
   onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
 };
 
 export function createThreadCommands(ports: ThreadCommandPorts) {
-  const { threadLock, inbox, leaseStore } = ports;
+  const { threadLock, inbox, leaseStore, repos } = ports;
   const requireHandBacks = () => {
     if (!ports.handBacks) throw new Error("Hand-back is not configured for this delivery service");
     return ports.handBacks;
-  };
-  const requireRepos = () => {
-    if (!ports.repos) throw new Error("Thread repositories are not configured for thread commands");
-    return ports.repos;
   };
   async function storedHandBack(threadId: ThreadId, stored: StoredHandBack) {
     const handedBack = await requireHandBacks().contentOf(stored.handedBack);
@@ -88,7 +84,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
     threadId: ThreadId,
     options?: { maxSeq?: number },
   ) {
-    if (!ports.repos) return;
     const pending = await inbox.selectPending(threadId);
     const compactControls = pending.filter(
       (row) =>
@@ -112,7 +107,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         )
         .map((row) => row.id),
     );
-    const queued = await ports.repos.turns.listUnclaimedQueuedCompactions(threadId);
+    const queued = await repos.turns.listUnclaimedQueuedCompactions(threadId);
     if (queued.length === 0) return;
     const now = toIsoString(new Date());
     const events: OrchestratorEvent[] = [];
@@ -127,7 +122,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       ) {
         continue;
       }
-      const cancelled = await ports.repos.turns.updateStatus(turn.id, {
+      const cancelled = await repos.turns.updateStatus(turn.id, {
         status: "cancelled",
         completedAt: now,
       });
@@ -143,7 +138,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       requestId: string;
       fingerprint: string;
       recordAlways?: boolean;
-      branchTargetLeafId?: TurnId | null;
     },
   ): Promise<{
     handedBackIds: string[];
@@ -151,7 +145,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
     cancelledExecutionId: string | null;
   }> {
     const store = requireHandBacks();
-    const repos = requireRepos();
     const facts = await store.readFacts(threadId, { kind: "all_pending" });
     const decision = decideDeparture(facts);
     if (input.recordAlways || decision.handBack.length > 0) {
@@ -160,7 +153,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         answered: [],
         gone: [],
         cancelledExecutionId: decision.cancelExecutionId,
-        branchTargetLeafId: input.branchTargetLeafId ?? null,
       });
     }
     if (decision.suspend.length > 0) {
@@ -275,7 +267,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         answered: decision.answered,
         gone: decision.gone,
         cancelledExecutionId: decision.cancelExecutionId,
-        branchTargetLeafId: null,
       });
       return { ...response, applied: true };
     });
@@ -306,7 +297,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
     ): Promise<{ handedBack: HandBackResponse["handedBack"]; applied: boolean }> {
       return threadLock.withThreadLock(threadId, async () => {
         const store = requireHandBacks();
-        const repos = requireRepos();
         const fingerprint = handBackFingerprint({
           kind: "branch",
           targetTurnId: request.targetTurnId,
@@ -335,7 +325,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
             requestId: request.requestId,
             fingerprint,
             recordAlways: true,
-            branchTargetLeafId: resolvedLeafId,
           });
           await repos.threads.setActiveLeaf(threadId, resolvedLeafId);
           await ports.appendEvents(threadId, [
@@ -356,7 +345,6 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
           answered: [],
           gone: [],
           cancelledExecutionId: null,
-          branchTargetLeafId: resolvedLeafId,
         });
         return { handedBack: [], applied: false };
       });

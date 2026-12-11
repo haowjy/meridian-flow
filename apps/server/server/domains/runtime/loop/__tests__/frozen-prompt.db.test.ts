@@ -13,7 +13,11 @@ import { describe, expect, it, vi } from "vitest";
 import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
 import { createInMemoryLevelFiles } from "../../../../test-support/in-memory-level-files.js";
 import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
-import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
+import {
+  createDrizzleRepositoriesForTest,
+  findThreadMediaInclusions,
+  listLocalConversationTurns,
+} from "../../../../test-support/thread-repositories.js";
 import { BILLING_MARGIN } from "../../../billing/index.js";
 import {
   createBoundAgentCatalog,
@@ -275,7 +279,7 @@ describe("frozen prompt provider requests", () => {
     );
     if (!originalImage) throw new Error("Missing original image block");
     expect(
-      (await rig.repos.mediaInclusions.findByThread(rig.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, rig.thread.id)).find(
         (decision) => decision.blockId === originalImage.id,
       )?.included,
     ).toBe(true);
@@ -283,12 +287,12 @@ describe("frozen prompt provider requests", () => {
     assetAvailable = false;
     await rig.run(rig.thread.id);
     expect(
-      (await rig.repos.mediaInclusions.findByThread(rig.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, rig.thread.id)).find(
         (decision) => decision.blockId === originalImage.id,
       )?.included,
     ).toBe(false);
     expect(
-      (await rig.repos.turns.listByThread(rig.thread.id)).filter(
+      (await listLocalConversationTurns(rig.repos, rig.thread.id)).filter(
         (turn) => decodeMediaInclusionMetadata(turn.metadata) !== null,
       ),
     ).toHaveLength(1);
@@ -300,7 +304,7 @@ describe("frozen prompt provider requests", () => {
       originTurnId: original.executionTurnId,
     });
     expect(
-      (await rig.repos.mediaInclusions.findByThread(fork.id)).find(
+      (await findThreadMediaInclusions(rig.repos, fork.id)).find(
         (decision) => decision.blockId === originalImage.id,
       ),
     ).toMatchObject({ included: true });
@@ -353,7 +357,7 @@ describe("frozen prompt provider requests", () => {
     );
     expect(originalImageBlock).toBeDefined();
     expect(
-      (await rig.repos.mediaInclusions.findByThread(rig.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, rig.thread.id)).find(
         (decision) => decision.blockId === originalImageBlock?.id,
       )?.included,
     ).toBe(true);
@@ -377,12 +381,12 @@ describe("frozen prompt provider requests", () => {
     const sourceImages = (await rig.repos.blocks.listByThread(rig.thread.id)).filter(
       (block) => block.blockType === "media",
     );
-    const sourceDecisions = await rig.repos.mediaInclusions.findByThread(rig.thread.id);
+    const sourceDecisions = await findThreadMediaInclusions(rig.repos, rig.thread.id);
     expect(
       sourceDecisions.find((decision) => decision.blockId === sourceImages[0]?.id)?.included,
     ).toBe(false);
     expect(
-      (await rig.repos.turns.listByThread(rig.thread.id)).filter(
+      (await listLocalConversationTurns(rig.repos, rig.thread.id)).filter(
         (turn) => decodeMediaInclusionMetadata(turn.metadata) !== null,
       ),
     ).toHaveLength(1);
@@ -395,7 +399,7 @@ describe("frozen prompt provider requests", () => {
     });
     await sendAndRun(forkAfterSourceEviction.thread.id, "cutoff still includes image", []);
     expect(
-      (await rig.repos.mediaInclusions.findByThread(forkAfterSourceEviction.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, forkAfterSourceEviction.thread.id)).find(
         (decision) => decision.blockId === originalImageBlock?.id,
       ),
     ).toMatchObject({ included: true, decisionTurnId: expect.any(String) });
@@ -408,7 +412,7 @@ describe("frozen prompt provider requests", () => {
 
     await sendAndRun(firstFork.id, "first fork retains source image", []);
     expect(
-      (await rig.repos.mediaInclusions.findByThread(firstFork.id)).find(
+      (await findThreadMediaInclusions(rig.repos, firstFork.id)).find(
         (decision) => decision.blockId === originalImageBlock?.id,
       )?.included,
     ).toBe(true);
@@ -429,28 +433,28 @@ describe("frozen prompt provider requests", () => {
       image(".meridian/chats/c1/uploads/fork-large-1.png"),
       image(".meridian/chats/c1/uploads/fork-large-2.png"),
     ]);
-    const firstForkDecisions = await rig.repos.mediaInclusions.findByThread(firstFork.id);
+    const firstForkDecisions = await findThreadMediaInclusions(rig.repos, firstFork.id);
     expect(
       firstForkDecisions.find((decision) => decision.blockId === originalImageBlock?.id)?.included,
     ).toBe(false);
     expect(
-      (await rig.repos.turns.listByThread(firstFork.id)).filter(
+      (await listLocalConversationTurns(rig.repos, firstFork.id)).filter(
         (turn) => decodeMediaInclusionMetadata(turn.metadata) !== null,
       ),
     ).toHaveLength(1);
 
     expect(
-      (await rig.repos.mediaInclusions.findByThread(secondFork.id)).find(
+      (await findThreadMediaInclusions(rig.repos, secondFork.id)).find(
         (decision) => decision.blockId === originalImageBlock?.id,
       )?.included,
     ).toBe(true);
     expect(
-      (await rig.repos.turns.listByThread(secondFork.id)).filter(
+      (await listLocalConversationTurns(rig.repos, secondFork.id)).filter(
         (turn) => decodeMediaInclusionMetadata(turn.metadata) !== null,
       ),
     ).toHaveLength(0);
     expect(
-      (await rig.repos.mediaInclusions.findByThread(rig.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, rig.thread.id)).find(
         (decision) => decision.blockId === sourceImages[0]?.id,
       )?.included,
     ).toBe(false);
@@ -473,12 +477,12 @@ describe("frozen prompt provider requests", () => {
       image(".meridian/chats/c1/uploads/reverse-fork-large-2.png"),
     ]);
     expect(
-      (await rig.repos.mediaInclusions.findByThread(reverseFork.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, reverseFork.thread.id)).find(
         (decision) => decision.blockId === reverseImageBlock.id,
       )?.included,
     ).toBe(false);
     expect(
-      (await rig.repos.mediaInclusions.findByThread(rig.thread.id)).find(
+      (await findThreadMediaInclusions(rig.repos, rig.thread.id)).find(
         (decision) => decision.blockId === reverseImageBlock.id,
       )?.included,
     ).toBe(true);
@@ -582,7 +586,8 @@ describe("frozen prompt provider requests", () => {
     await rig.derive.agentCatalog.savePackages(rig.thread.userId, {
       packages: [{ level: "user", folder: "" }],
     });
-    const sourceCutoff = await turnGraph(rig.repos.turns).latest(rig.thread.id);
+    const sourceCutoff =
+      (await turnGraph(rig.repos.turns).listByThread(rig.thread.id)).at(-1) ?? null;
     if (!sourceCutoff) throw new Error("Expected source cutoff turn");
     for (let index = 0; index < 2; index += 1) {
       const { thread: fork } = await forkThreadAgent(rig.derive, {
@@ -624,7 +629,7 @@ describe("frozen prompt provider requests", () => {
       agentSelection: rig.original.selection,
     });
     expect(handoff.initialPromptBakeId).toBe(parent?.initialPromptBakeId);
-    expect((await rig.repos.turns.listByThread(handoff.id))[0]).toMatchObject({
+    expect((await listLocalConversationTurns(rig.repos, handoff.id))[0]).toMatchObject({
       role: "system",
       status: "pending",
     });
@@ -650,7 +655,8 @@ describe("frozen prompt provider requests", () => {
       nextAgent.selection,
     );
     if (!next.ok) throw new Error("New writer unavailable");
-    const sourceCutoff = await turnGraph(rig.repos.turns).latest(rig.thread.id);
+    const sourceCutoff =
+      (await turnGraph(rig.repos.turns).listByThread(rig.thread.id)).at(-1) ?? null;
     if (!sourceCutoff) throw new Error("Expected source cutoff turn");
     const { thread: handoff } = await handoffThreadAgent(rig.derive, {
       overrides: NO_OVERRIDES,
@@ -828,7 +834,7 @@ describe("in-place Agent swaps", () => {
       );
     };
     const epochs = async () =>
-      (await repos.turns.listByThread(thread.id)).filter((turn) =>
+      (await listLocalConversationTurns(repos, thread.id)).filter((turn) =>
         isPromptEpochMetadata(turn.metadata),
       );
     expect(await preview()).toEqual({

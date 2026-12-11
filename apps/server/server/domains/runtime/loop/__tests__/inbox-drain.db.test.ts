@@ -5,6 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
 import {
+  findThreadMediaInclusions,
+  listLocalConversationTurns,
+} from "../../../../test-support/thread-repositories.js";
+import {
   childCompletionMetadata,
   classifyHistoryItem,
   decodeMediaInclusionMetadata,
@@ -112,7 +116,7 @@ async function messageTurnTexts(
   repos: Awaited<ReturnType<typeof setup>>["repos"],
   threadId: ThreadId,
 ): Promise<string[]> {
-  const turns = messageTurns(await repos.turns.listByThread(threadId));
+  const turns = messageTurns(await listLocalConversationTurns(repos, threadId));
   return Promise.all(
     turns.map(async (turn) =>
       (await repos.blocks.listByTurn(turn.id))
@@ -249,7 +253,7 @@ describe("inbox drain", () => {
     const run = await orchestrator.prepare({ threadId: thread.id, userText: "report" });
     await execute(run);
     expect(requests).toHaveLength(3);
-    const turns = await repos.turns.listByThread(thread.id);
+    const turns = await listLocalConversationTurns(repos, thread.id);
     const terminal = turns.at(-1);
     expect(terminal?.id).not.toBe(run.executionTurnId);
     expect(terminal?.finishReason).toBe("end_turn");
@@ -302,7 +306,7 @@ describe("inbox drain", () => {
       expect(renderedHistory).toContain("Show, do not tell.");
     }
 
-    const turns = await repos.turns.listByThread(thread.id);
+    const turns = await listLocalConversationTurns(repos, thread.id);
     const userTurns = turns.filter((turn) => turn.role === "user");
     expect(userTurns.length).toBeGreaterThan(0);
     for (const turn of userTurns) {
@@ -365,9 +369,9 @@ describe("inbox drain", () => {
       status: "error",
       finishReason: "error",
     });
-    expect(await repos.mediaInclusions.findByThread(thread.id)).toEqual([]);
+    expect(await findThreadMediaInclusions(repos, thread.id)).toEqual([]);
     expect(
-      (await repos.turns.listByThread(thread.id)).filter(
+      (await listLocalConversationTurns(repos, thread.id)).filter(
         (turn) => decodeMediaInclusionMetadata(turn.metadata) !== null,
       ),
     ).toHaveLength(0);
@@ -400,7 +404,7 @@ describe("inbox drain", () => {
       (block) => block.blockType === "media",
     );
     expect(
-      (await repos.mediaInclusions.findByThread(thread.id)).find(
+      (await findThreadMediaInclusions(repos, thread.id)).find(
         (decision) => decision.blockId === imageBlock?.id,
       )?.included,
     ).toBe(true);
@@ -527,7 +531,7 @@ describe("inbox drain", () => {
             error: "This response failed.",
           },
         });
-        const turns = await rig.repos.turns.listByThread(rig.thread.id);
+        const turns = await listLocalConversationTurns(rig.repos, rig.thread.id);
         const failedReply = turns.filter((turn) => turn.role === "assistant").at(-1);
         expect(failedReply?.prevTurnId).toBe(steerTurnId);
       }
@@ -619,7 +623,7 @@ describe("inbox drain", () => {
     expect(messageTexts(requests[0].messages)).toContain("carry me");
     expect(messageTexts(requests[1].messages)).toContain("carry me");
 
-    const turns = await repos.turns.listByThread(thread.id);
+    const turns = await listLocalConversationTurns(repos, thread.id);
     const messageTurn = turns.find((turn) => turn.id === carried.id);
     expect(messageTurn?.role).toBe("user");
     expect(messageTurn?.metadata).toBeNull();
@@ -726,7 +730,7 @@ describe("drain-only start", () => {
 
     await execute(await orchestrator.prepare({ threadId: thread.id, drain: true }));
 
-    const turns = await repos.turns.listByThread(thread.id);
+    const turns = await listLocalConversationTurns(repos, thread.id);
     expect(turns.find((turn) => turn.id === first.id)?.prevTurnId).toBeNull();
     expect(turns.find((turn) => turn.id === first.id)?.createdAt).not.toBe(
       enqueuedAt.toISOString(),

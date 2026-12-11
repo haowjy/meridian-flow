@@ -2,6 +2,7 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it } from "vitest";
 import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
+import { listLocalConversationTurns } from "../../../test-support/thread-repositories.js";
 import { runtimeScenario } from "./__tests__/runtime-harness.js";
 import { gatewayStubDefaults } from "./__tests__/test-gateway.js";
 import type { MessageDraft } from "./ports.js";
@@ -51,7 +52,7 @@ describe("wake run", () => {
     };
     await expect(rig.startDrain(rig.thread.id)).resolves.toBeUndefined();
     await rig.untilSettled();
-    expect(await rig.repos.turns.listByThread(rig.thread.id)).toHaveLength(2);
+    expect(await listLocalConversationTurns(rig.repos, rig.thread.id)).toHaveLength(2);
     expect(await rig.inbox.selectPending(rig.thread.id)).toEqual([]);
   });
   it("does not reread after a real setup error", async () => {

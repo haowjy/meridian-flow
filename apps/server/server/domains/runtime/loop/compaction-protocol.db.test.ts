@@ -10,6 +10,7 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { processDetachedWork } from "../../../shared/detached-work.js";
+import { listLocalConversationTurns } from "../../../test-support/thread-repositories.js";
 import {
   CompactionMetadataCodec,
   encodeMediaInclusionMetadata,
@@ -77,7 +78,7 @@ else
       rig: Awaited<ReturnType<typeof fixture>>,
       images: Array<{ key: string; sizeBytes: number; included: boolean }>,
     ) {
-      const previous = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
+      const previous = (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1);
       const userTurn = await rig.repos.turns.create({
         threadId: rig.threadId,
         prevTurnId: previous?.id,
@@ -198,7 +199,7 @@ else
           execution: { type: "server", handler: async () => null },
           documentText,
         });
-      const answer = (await rig.repos.turns.listByThread(rig.threadId)).at(-1)!;
+      const answer = (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1)!;
       const records = allKinds
         ? [
             { id: "stale-read", command: "read", revision: "old" },
@@ -287,7 +288,7 @@ else
       const usage = { inputTokens: 100, outputTokens: 10 };
       const rig = await fixture({ gateway: scriptedGateway({ usage }) });
       rig.setThreshold(12_000);
-      const turnsBefore = await rig.repos.turns.listByThread(rig.threadId);
+      const turnsBefore = await listLocalConversationTurns(rig.repos, rig.threadId);
       const old = turnsBefore.at(-2)!;
       const [oldBlock] = await rig.repos.blocks.listByTurn(old.id);
       await rig.repos.blocks.upsert({
@@ -380,7 +381,7 @@ else
       ])
         expect(bytes).toContain(text);
       const thread = (await rig.repos.threads.findById(rig.threadId))!;
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
         promptHintsFor: () => [],
@@ -431,7 +432,7 @@ else
         userText: "Continue again.",
       });
       expect((await secondRun.execute()).status).toBe("complete");
-      const secondC = (await rig.repos.turns.listByThread(rig.threadId))
+      const secondC = (await listLocalConversationTurns(rig.repos, rig.threadId))
         .reverse()
         .find((turn) => turn.role === "compaction" && turn.status === "complete")!;
       expect(secondC.role).toBe("compaction");
@@ -596,7 +597,7 @@ else
       });
 
       expect((await run.execute()).status).toBe("complete");
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       const compaction = turns.find((turn) => turn.role === "compaction");
       if (!compaction) throw new Error("Missing compaction turn");
       expect(
@@ -665,7 +666,7 @@ else
       });
 
       expect((await run.execute()).status).toBe("error");
-      const compaction = (await rig.repos.turns.listByThread(rig.threadId)).find(
+      const compaction = (await listLocalConversationTurns(rig.repos, rig.threadId)).find(
         (turn) => turn.role === "compaction",
       );
       if (!compaction) throw new Error("Missing compaction turn");
@@ -735,7 +736,7 @@ else
       });
       expect((await run.execute()).status).toBe("complete");
       expect(summaries).toBe(2);
-      const compactions = (await rig.repos.turns.listByThread(rig.threadId)).filter(
+      const compactions = (await listLocalConversationTurns(rig.repos, rig.threadId)).filter(
         (turn) => turn.role === "compaction",
       );
       expect(compactions).toHaveLength(1);
@@ -824,7 +825,7 @@ else
       expect(inputs[0].projection.blocks.some((block) => block.textContent === "Continue.")).toBe(
         false,
       );
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       const [a, c, b] = turns.slice(-3);
       expect([a.role, c.role, b.role]).toEqual(["assistant", "compaction", "assistant"]);
       expect(a.status).toBe("complete");
@@ -912,7 +913,7 @@ else
           },
         });
         if (ending === "failed") {
-          const turns = await rig.repos.turns.listByThread(rig.threadId);
+          const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
           const failedReply = turns.at(-1);
           expect(failedReply).toMatchObject({ role: "assistant", status: "error" });
           const events = await db
@@ -955,7 +956,7 @@ else
           tools: [],
           userText: "Continue.",
         });
-        const c = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
+        const c = (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1);
         if (!c) throw new Error("Missing reserved turn");
         if (c.role !== "compaction") {
           const result = await run.execute();
@@ -970,7 +971,7 @@ else
           ).toBe(c.id);
         const result = await run.execute();
         expect(result.status).toBe("complete");
-        const turns = await rig.repos.turns.listByThread(rig.threadId);
+        const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
         expect(turns.slice(-3).map((turn) => [turn.role, turn.status])).toEqual([
           ["user", "complete"],
           ["compaction", "complete"],
@@ -1044,7 +1045,9 @@ else
         expect((await run.execute()).status).toBe("cancelled");
         expect(cancelled).toBe(true);
         expect(cancelResult).toBe("cancelled");
-        expect((await rig.repos.turns.listByThread(rig.threadId)).at(-1)?.status).toBe("cancelled");
+        expect((await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1)?.status).toBe(
+          "cancelled",
+        );
         expect(await rig.orchestrator.cancel(rig.threadId, run.executionTurnId)).toBe(
           "already_finished",
         );
@@ -1119,7 +1122,7 @@ else
       });
       const result = await run.execute();
       expect(result.status).toBe("complete");
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       expect(turns.some((turn) => turn.role === "compaction" && turn.status === "complete")).toBe(
         true,
       );
@@ -1150,7 +1153,7 @@ else
         userText: "too big ".repeat(50_000),
       });
       expect((await run.execute()).status).toBe("error");
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       expect(turns.some((turn) => turn.role === "compaction")).toBe(false);
       expect(turns.at(-1)?.error).toBe("This response failed.");
       const journal = await db
@@ -1188,7 +1191,7 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("error");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-2);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-2);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["compaction", "error"],
         ["assistant", "error"],
@@ -1223,7 +1226,8 @@ else
       });
       expect((await original.execute()).status).toBe("error");
       await processDetachedWork.drain();
-      const failedReply = await turnGraph(rig.repos.turns).latest(rig.threadId);
+      const failedReply =
+        (await turnGraph(rig.repos.turns).listByThread(rig.threadId)).at(-1) ?? null;
       expect(failedReply).toMatchObject({ role: "assistant", status: "error" });
       if (!failedReply) throw new Error("Failed automatic compaction reply was not persisted");
 
@@ -1236,7 +1240,7 @@ else
       expect(retry).toMatchObject({ created: true, turn: { id: replyTurnId, status: "pending" } });
       await processDetachedWork.drain();
 
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       const compactions = turns.filter((turn) => turn.role === "compaction");
       const retriedReply = await rig.repos.turns.findById(replyTurnId as never);
       expect(compactions).toHaveLength(2);
@@ -1343,7 +1347,7 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("error");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-5);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-5);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["compaction", "complete"],
         ["user", "complete"],
@@ -1387,7 +1391,7 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("complete");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-4);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["assistant", "complete"],
         ["user", "complete"],
@@ -1443,7 +1447,7 @@ else
       }) as typeof split;
       expect(await run.execute()).toMatchObject({ status: "error" });
       expect(landed).toEqual({ open: null, successor: "error" });
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-2);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-2);
       expect(tail.map((turn) => [turn.role, turn.status, turn.executionId])).toEqual([
         ["compaction", "complete", run.executionId],
         ["assistant", "error", run.executionId],
@@ -1472,7 +1476,7 @@ else
       expect(attempts).toBe(3);
       expect(locked).toEqual([false, false, true]);
       expect(rig.summarizer.calls).toHaveLength(1);
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-4);
       expect(tail.map((turn) => turn.role)).toEqual(["compaction", "user", "user", "assistant"]);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       expect(
@@ -1542,9 +1546,11 @@ else
         if (!before) throw new Error("Missing request in hand");
         expectStablePrefix(before, rig.gateway.requests[0]);
         await expect
-          .poll(async () => (await rig.repos.turns.listByThread(rig.threadId)).at(-1)?.status)
+          .poll(
+            async () => (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1)?.status,
+          )
           .toBe("complete");
-        const turns = await rig.repos.turns.listByThread(rig.threadId);
+        const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
         expect(turns.slice(-3).map((turn) => turn.id)).toEqual([
           run.executionTurnId,
           lateId,
@@ -1602,7 +1608,7 @@ else
           if (call === 1) rig.setThreshold(undefined);
           if (call === 2) rig.setThreshold(5000);
           if (call === 3) {
-            const latest = (await rig.repos.turns.listByThread(rig.threadId)).at(-1);
+            const latest = (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1);
             expect(latest?.role).toBe("assistant");
             expect(await rig.runClaim.readRunningTurnId(rig.threadId)).toBe(latest?.id);
             expect(rig.orchestrator.getRunningTurn(rig.threadId)?.kind).toBe("assistant");
@@ -1610,7 +1616,7 @@ else
         },
       });
       rig = await fixture({ history: "brief history", gateway, summarizer });
-      const [historyTurn] = await rig.repos.turns.listByThread(rig.threadId);
+      const [historyTurn] = await listLocalConversationTurns(rig.repos, rig.threadId);
       await rig.repos.blocks.create({
         turnId: historyTurn.id,
         blockType: "text",
@@ -1636,7 +1642,7 @@ else
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("complete");
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
       const tail = turns.slice(-3);
       expect(tail.map((turn) => turn.role)).toEqual(["assistant", "compaction", "assistant"]);
       expect(tail[1].metadata).toMatchObject({
@@ -1844,7 +1850,7 @@ else
         async consume(ids: readonly number[]) {
           await port.consume(ids);
           if (armed && ids.length) {
-            const turns = await rig.repos.turns.listByThread(rig.threadId);
+            const turns = await listLocalConversationTurns(rig.repos, rig.threadId);
             observedElisions = (
               turns.find((turn) => turn.role === "compaction")?.metadata as JsonObject
             )?.elisions;
@@ -1900,7 +1906,7 @@ else
       expect(await rig.repos.modelResponses.listByTurn(run.executionTurnId)).toMatchObject([
         { requestMessageCount: 7 },
       ]);
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-3);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-3);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["compaction", "error"],
         ["user", "complete"],
@@ -1965,7 +1971,7 @@ else
         config: { model: model.id },
       });
 
-      let previousTurnId = (await rig.repos.turns.listByThread(rig.threadId)).at(-1)?.id;
+      let previousTurnId = (await listLocalConversationTurns(rig.repos, rig.threadId)).at(-1)?.id;
       for (let index = 0; index < 6; index++) {
         const turn = await rig.repos.turns.create({
           threadId: rig.threadId,
@@ -1994,7 +2000,7 @@ else
       expect(outcome.status).toBe("complete");
       expect(summaryCalls).toBeGreaterThanOrEqual(3);
 
-      const compaction = (await rig.repos.turns.listByThread(rig.threadId)).find(
+      const compaction = (await listLocalConversationTurns(rig.repos, rig.threadId)).find(
         (turn) => turn.role === "compaction",
       );
       expect(compaction).toBeDefined();
@@ -2081,7 +2087,7 @@ else
           userText: "Continue.",
         });
         expect((await run.execute()).status).toBe(failure ? "error" : "complete");
-        const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+        const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-4);
         expect(tail.map((turn) => turn.role)).toEqual(["compaction", "user", "user", "assistant"]);
         expect(tail.slice(1, 3).map((turn) => turn.id)).toEqual([writerId, agentId]);
         expect(tail[0].status).toBe(failure ? "error" : "complete");
@@ -2128,7 +2134,7 @@ else
             promptHintsFor: () => [],
             compactionPolicyFor: rig.deps.compactionPolicyFor,
             thread,
-            turns: (await rig.repos.turns.listByThread(rig.threadId)).slice(0, -1),
+            turns: (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(0, -1),
             blocks: (await rig.repos.blocks.listByThread(rig.threadId)).filter(
               (block) => block.turnId !== tail[3].id,
             ),
@@ -2254,7 +2260,7 @@ else
       ]);
       expect(rig.summarizer.calls).toHaveLength(1);
       expect(rig.gateway.requests).toHaveLength(3);
-      const turnsAfterRun2 = await rig.repos.turns.listByThread(rig.threadId);
+      const turnsAfterRun2 = await listLocalConversationTurns(rig.repos, rig.threadId);
       expect(turnsAfterRun2.slice(-3).map((turn) => [turn.role, turn.status])).toEqual([
         ["system", "complete"],
         ["assistant", "complete"],
@@ -2271,7 +2277,7 @@ else
       });
       expect((await run3.execute()).status).toBe("complete");
       expect(rig.summarizer.calls).toHaveLength(1);
-      const turnsAfterRun3 = await rig.repos.turns.listByThread(rig.threadId);
+      const turnsAfterRun3 = await listLocalConversationTurns(rig.repos, rig.threadId);
       expect(turnsAfterRun3.slice(-2).map((turn) => [turn.role, turn.status])).toEqual([
         ["user", "complete"],
         ["assistant", "complete"],
@@ -2371,7 +2377,7 @@ else
         "Continue any task in progress directly without recapping the summary or pausing to confirm.",
       );
       expect(postCompactionRequest).not.toContain("nearing its context limit");
-      const tail = (await rig.repos.turns.listByThread(rig.threadId)).slice(-4);
+      const tail = (await listLocalConversationTurns(rig.repos, rig.threadId)).slice(-4);
       expect(tail.map((turn) => [turn.role, turn.status])).toEqual([
         ["system", "complete"],
         ["assistant", "complete"],

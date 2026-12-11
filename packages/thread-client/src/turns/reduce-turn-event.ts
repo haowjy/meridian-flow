@@ -52,7 +52,6 @@ export type TurnStore = {
   ): void;
   ensureDividerTurn(threadId: string, turn: Turn, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
-  invalidateThreadSnapshot?(threadId: string): void;
   patchTurnStatus(
     threadId: string,
     turnId: string,

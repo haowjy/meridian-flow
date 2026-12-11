@@ -1,5 +1,6 @@
 import type { Block, Turn } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
+import { walkLocalAncestors } from "../../threads/domain/active-lineage.js";
 import { TURN_GRAPH } from "../../threads/ports/turn-graph.js";
 import {
   type AppendedTurns,
@@ -215,7 +216,11 @@ describe("loadForgettingFacts", () => {
       [TURN_GRAPH]: {
         listByThread: async () => linked,
         findById: async (id: string) => linked.find((held) => held.id === id) ?? null,
-        latest: async () => linked.at(-1) ?? null,
+        listAncestors: async (leafId: string) =>
+          walkLocalAncestors(
+            new Map(linked.map((held) => [held.id as string, held])),
+            leafId as never,
+          ),
       },
       linked,
     };

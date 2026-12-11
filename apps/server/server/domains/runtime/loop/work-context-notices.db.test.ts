@@ -3,7 +3,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { journalEventsByThread } from "../../../test-support/journal-events.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
-import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
+import {
+  createDrizzleRepositoriesForTest,
+  listLocalConversationTurns,
+} from "../../../test-support/thread-repositories.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../context/adapters/lineage-scratch-lifecycle.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
@@ -50,7 +53,7 @@ else
     const delivery = () =>
       createTestDrizzleDelivery(db, { repos, workContext, eventWriter, runClaim });
     const updates = async () =>
-      (await repos.turns.listByThread(ids.threadId)).filter((turn) =>
+      (await listLocalConversationTurns(repos, ids.threadId)).filter((turn) =>
         isSystemUpdateMetadata(turn.metadata),
       );
     const currentBake = async () => {

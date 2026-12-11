@@ -5,6 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { processDetachedWork } from "../../../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
+import { listLocalConversationTurns } from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { createDrizzleRunClaim } from "../adapters/drizzle-run-claim.js";
 import { createDrizzleThreadLock } from "../adapters/drizzle-thread-lock.js";
@@ -211,7 +212,7 @@ else
         async () => {},
       );
       const heldSourceLease = required(sourceLease);
-      const sourceTurnsBefore = await repos.turns.listByThread(source.id);
+      const sourceTurnsBefore = await listLocalConversationTurns(repos, source.id);
       const sourceInboxBefore = await db
         .select()
         .from(schema.threadInboxMessages)
@@ -289,7 +290,7 @@ else
       expect(published).toHaveLength(2);
       expect(await service.stop(destination.id, seed.id)).toBe(false);
       expect(await runClaim.read(source.id)).toMatchObject({ kind: "awake" });
-      expect(await repos.turns.listByThread(source.id)).toEqual(sourceTurnsBefore);
+      expect(await listLocalConversationTurns(repos, source.id)).toEqual(sourceTurnsBefore);
       expect(
         await db
           .select()
@@ -390,7 +391,7 @@ else
           .toBe("complete");
         await backgroundTasks.drain();
 
-        const turns = await fixture.repos.turns.listByThread(fixture.destination.id);
+        const turns = await listLocalConversationTurns(fixture.repos, fixture.destination.id);
         const answer = turns.find(
           (turn) => turn.role === "assistant" && turn.prevTurnId === queued.id,
         );
@@ -640,7 +641,7 @@ else
       });
       await runner.delivery.materializeIdle(fixture.destination.id);
       await runner.backgroundTasks.drain();
-      const turns = await fixture.repos.turns.listByThread(fixture.destination.id);
+      const turns = await listLocalConversationTurns(fixture.repos, fixture.destination.id);
       expect(turns.map((turn) => turn.role).slice(0, 2)).toEqual(["system", "user"]);
       expect(turns.every((turn) => turn.forgottenBy === null)).toBe(true);
     });

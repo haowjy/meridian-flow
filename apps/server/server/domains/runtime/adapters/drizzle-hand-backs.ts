@@ -25,7 +25,6 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
         answered: row.answered,
         gone: row.gone,
         cancelledExecutionId: row.cancelledExecutionId,
-        branchTargetLeafId: row.branchTargetLeafId ?? null,
       } satisfies StoredHandBack;
     },
 
@@ -156,7 +155,6 @@ export function createDrizzleHandBacks(db: DrizzleDatabase): HandBackStore {
           answered: decision.answered,
           gone: decision.gone,
           cancelledExecutionId: decision.cancelledExecutionId ?? null,
-          branchTargetLeafId: (decision.branchTargetLeafId ?? null) as TurnId | null,
         });
     },
 

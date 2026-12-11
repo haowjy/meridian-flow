@@ -1,7 +1,7 @@
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { HandBackResponse, RunState } from "@meridian/contracts/threads";
 import type { InboxMessage, InboxReader, Lease, MessageDraft } from "../ports.js";
-import type { HandBackScopeFacts, StopFacts } from "../stop-rule.js";
+import type { HandBackReadScope, StopFacts } from "../stop-rule.js";
 
 export interface DeliveryStore extends InboxReader {
   setBlockedReason(threadId: ThreadId, reason: "credits_exhausted" | null): Promise<void>;
@@ -27,12 +27,11 @@ export type StoredHandBack = {
   answered: string[];
   gone: string[];
   cancelledExecutionId: string | null;
-  branchTargetLeafId: string | null;
 };
 
 export interface HandBackStore {
   find(threadId: ThreadId, requestId: string): Promise<StoredHandBack | null>;
-  readFacts(threadId: ThreadId, scope: HandBackScopeFacts): Promise<StopFacts>;
+  readFacts(threadId: ThreadId, scope: HandBackReadScope): Promise<StopFacts>;
   record(
     threadId: ThreadId,
     requestId: string,
@@ -42,7 +41,6 @@ export interface HandBackStore {
       answered: string[];
       gone: string[];
       cancelledExecutionId?: string | null;
-      branchTargetLeafId?: string | null;
     },
   ): Promise<void>;
   cancelExecution(threadId: ThreadId, executionId: string): Promise<boolean>;

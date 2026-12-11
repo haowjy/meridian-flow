@@ -253,7 +253,7 @@ else
       expect(response.cancelledExecutionId).toBeNull();
       expect(text(response)).toEqual(["M2 behind the switch"]);
       expect((await rowOf(rig, m2)).handedBackBy).not.toBeNull();
-      const turns = await rig.repos.turns.listByThread(rig.threadId);
+      const turns = await turnGraph(rig.repos.turns).listByThread(rig.threadId);
       expect(
         turns.some((turn) => (turn.metadata as { kind?: string })?.kind === "write_mode_switch"),
       ).toBe(false);
@@ -676,9 +676,6 @@ else
 
       const turns = rig.repos.turns;
       expect(await turns.findById(m2 as never)).toBeNull();
-      expect((await turns.listByThread(rig.threadId as never)).map(({ id }) => id)).not.toContain(
-        m2,
-      );
       const m2Blocks = await db
         .select({ id: schema.turnBlocks.id })
         .from(schema.turnBlocks)

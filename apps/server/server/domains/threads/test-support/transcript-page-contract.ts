@@ -62,7 +62,7 @@ export function defineTranscriptPageContract(
       role: Turn["role"] = "user",
       extra: Partial<Parameters<typeof repos.turns.create>[0]> = {},
     ) {
-      const prior = await turnGraph(repos.turns).latest(threadId);
+      const prior = (await turnGraph(repos.turns).listByThread(threadId)).at(-1) ?? null;
       return repos.turns.create({
         id: id(label) as TurnId,
         threadId,
