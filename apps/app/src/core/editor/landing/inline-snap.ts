@@ -150,8 +150,8 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
   return null;
 }
 
-// A pill sits in prose the way Google Docs places a dragged word: a space
-// against a word, another pill, or the punctuation that ends a phrase, and
+// A pill sits in prose the way Word's and the Mac's smart cut and paste place
+// a word: a space against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
 // A straight quote closes after a word or end punctuation and opens before a word.
 // Chinese and Japanese, quoted or not, get no space. The text is read across marks, and

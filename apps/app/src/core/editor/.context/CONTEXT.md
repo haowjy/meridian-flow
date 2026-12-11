@@ -171,8 +171,8 @@ offers the hook. See [object input](../objects/.context/CONTEXT.md#typing).
 - A drop doesn't resize a table or spill out of a cell. Chips and pictures
   snap outside code spans and cannot land in fences; ordinary text can.
   A dropped pill, moved in prose or new from a Files row, snaps to a word
-  edge and takes its spacing from one rule in `inline-snap.ts` (the owner
-  chose Google Docs' word spacing); dragged text lands exactly as dropped.
+  edge and takes its spacing from one rule in `inline-snap.ts`, modelled on
+  Word's and the Mac's smart cut and paste; dragged text lands exactly as dropped.
   The characters beside the drop decide, not a language setting: one
   chapter can mix Chinese and English, and the only setting is the UI's.
   A moved multi-block range leaves the unselected ends in their original
