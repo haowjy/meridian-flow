@@ -492,6 +492,8 @@ export function VirtualContextTree({
   );
 }
 
+const PlainTreeTabStopContext = createContext<(() => void) | null>(null);
+
 /**
  * Keyboard navigation and roving tabIndex for small, non-virtualized `role="tree"` containers
  * (Attached spaces and Scratch).
@@ -512,9 +514,12 @@ export function PlainTreeRoot({ label, children }: { label: string; children: Re
     for (const item of items) item.tabIndex = item === stop ? 0 : -1;
   }, []);
 
+  // Re-sync whenever top-level children change; nested `PlainContextTree` instances call
+  // `syncTabStop` via context when their own rows mount or unmount.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `children` change is the trigger for DOM re-sync.
   useLayoutEffect(() => {
     syncTabStop();
-  });
+  }, [children, syncTabStop]);
 
   const onFocus = useCallback(
     (event: React.FocusEvent<HTMLDivElement>) => {
@@ -588,16 +593,18 @@ export function PlainTreeRoot({ label, children }: { label: string; children: Re
   );
 
   return (
-    <div
-      ref={rootRef}
-      role="tree"
-      aria-label={label}
-      aria-multiselectable="true"
-      onKeyDown={onKeyDown}
-      onFocus={onFocus}
-    >
-      {children}
-    </div>
+    <PlainTreeTabStopContext.Provider value={syncTabStop}>
+      <div
+        ref={rootRef}
+        role="tree"
+        aria-label={label}
+        aria-multiselectable="true"
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+      >
+        {children}
+      </div>
+    </PlainTreeTabStopContext.Provider>
   );
 }
 
@@ -620,10 +627,16 @@ export function PlainContextTree({
   const { records: copyRecords, notSent: copiesNotSent } = useDriverSnapshot();
   const containerRef = useRef<HTMLDivElement>(null);
   const lastRevealedDoc = useRef<string | null>(null);
+  const syncTabStop = useContext(PlainTreeTabStopContext);
   const flattened = useMemo(
     () => flattenTree({ env, rootId, rootPath, rootParent, baseDepth, ariaLevelBase, copyRecords }),
     [env, rootId, rootPath, rootParent, baseDepth, ariaLevelBase, copyRecords],
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: row list changes can unmount the active tab stop.
+  useLayoutEffect(() => {
+    syncTabStop?.();
+  }, [flattened.rows, syncTabStop]);
+  useEffect(() => () => syncTabStop?.(), [syncTabStop]);
   const over = useTreeDropOver();
   const dropRange =
     over && !over.refused && !over.position ? (flattened.folderRanges.get(over.key) ?? null) : null;
