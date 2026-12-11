@@ -19,7 +19,7 @@ import { assignPastedSlice, type LinkAssignmentDocument } from "./link-assignmen
 import {
   type LinkAnswerCache,
   type LinkKey,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   pictureKeyOfNode,
 } from "./link-resolution";
 
@@ -227,7 +227,7 @@ export function linkClipboardPlugin(schema: Schema, resolution: LinkAnswerCache)
       if (rendered.dom instanceof Element && rendered.dom.hasAttribute("data-meridian-link")) {
         recordLinkMetadata(
           rendered.dom,
-          linkMetadata(linkKeyOfMark(node.attrs), resolution),
+          linkMetadata(linkKeyOfAttrs(node.attrs), resolution),
           resolution,
         );
       }

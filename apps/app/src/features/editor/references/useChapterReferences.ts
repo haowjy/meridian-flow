@@ -11,7 +11,7 @@ import {
   type LinkResolutionEntry,
   type LinkTarget,
   linkCacheKey,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   linkTargetHref,
   linkTargetLabel,
 } from "@/core/editor/links";
@@ -81,7 +81,7 @@ function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
     text: string,
     mergeWithActive: boolean,
   ) => {
-    const linkKey = linkKeyOfMark(attrs);
+    const linkKey = linkKeyOfAttrs(attrs);
     const target = classifyLinkTarget(linkKey.href);
     if (!target) {
       resetActive();

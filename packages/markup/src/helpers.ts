@@ -288,10 +288,14 @@ export function parseInlineChildren(
         // MDX as a parsed JSX element, and the break and image codecs read both.
         const atom = parseInlineAtom(child, ctx);
         if (atom) {
-          const markedAtom =
-            atom.type.name === "reference" && activeMarks.length > 0
-              ? atom.mark(activeMarks.filter((mark) => mark.type.name !== "link"))
-              : atom;
+          let markedAtom = atom;
+          if (atom.type.name === "reference" && activeMarks.length > 0) {
+            let marks = atom.marks;
+            for (const mark of activeMarks) {
+              if (mark.type.name !== "link") marks = mark.addToSet(marks);
+            }
+            markedAtom = atom.mark(marks);
+          }
           out.push(markedAtom);
           if (markedAtom.type.name === "reference") {
             getRuntime(ctx).inlineOrigins?.push({

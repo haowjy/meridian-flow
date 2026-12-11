@@ -17,14 +17,24 @@ export const referenceCodec: BlockCodec<MdastLink> = {
     const href = ast.url ?? "";
     const target = classifyLinkTarget(href);
     if (!target || !isInternalLinkTarget(target)) return null;
-    const label = extractPlainLabel(ast.children ?? []);
+    const children = ast.children ?? [];
+    const label = extractPlainLabel(children);
     if (label.length === 0) return null;
-    return ctx.schema.node("reference", {
-      href,
-      ref: null,
-      title: ast.title ?? null,
-      label,
-    });
+    const marks =
+      children.length === 1 && children[0]?.type === "inlineCode" && ctx.schema.marks.code
+        ? [ctx.schema.marks.code.create()]
+        : [];
+    return ctx.schema.node(
+      "reference",
+      {
+        href,
+        ref: null,
+        title: ast.title ?? null,
+        label,
+      },
+      undefined,
+      marks,
+    );
   },
 };
 

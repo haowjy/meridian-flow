@@ -4,15 +4,15 @@ import { linkTargetHref, parseLinkRef } from "@meridian/contracts";
 import { uploads } from "@/core/uploads/upload-store";
 
 import { chipLinkTarget, linkChip, linkChipAttributes, linkChipDetail } from "./link-chip";
-import { goneLinkDocumentId, type LinkKey, linkKeyOfMark } from "./link-resolution";
+import { goneLinkDocumentId, type LinkKey, linkKeyOfAttrs } from "./link-resolution";
 import type { MountedLinks } from "./link-storage";
 
-export function drawLinkAnswer(
+export function drawReferenceAnswer(
   element: HTMLElement,
   link: { readonly [attribute: string]: unknown },
   links: MountedLinks | null,
 ): () => void {
-  const stored = linkKeyOfMark(link);
+  const stored = linkKeyOfAttrs(link);
   const target = chipLinkTarget(stored.href);
   if (!links || !target) return () => {};
   const { resolution, requester } = links;

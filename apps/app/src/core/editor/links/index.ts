@@ -77,7 +77,7 @@ export {
   type LocalLinkAnswer,
   linkCacheKey,
   linkFolderId,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   pictureKeyOfNode,
 } from "./link-resolution";
 export {

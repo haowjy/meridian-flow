@@ -19,7 +19,7 @@ import {
 } from "../anchors";
 import { endUndoStep } from "../editor-history";
 import { assignWrittenHref } from "./link-assignment";
-import { linkKeyOfMark } from "./link-resolution";
+import { linkKeyOfAttrs } from "./link-resolution";
 import { getLinkAnswerCache } from "./link-storage";
 
 export type LinkIdentity = Mark | ProseMirrorNode;
@@ -207,7 +207,7 @@ export function resolveLinkDraft(editor: Editor): LinkDraft {
     identity: link.identity,
     needsText: false,
     text: linkText(editor.state.doc, link.from, link.to).text,
-    href: linkKeyOfMark(link.attributes).href,
+    href: linkKeyOfAttrs(link.attributes).href,
   };
 }
 
@@ -432,7 +432,7 @@ function committedLinkAttrs(
 ): { href: string; title: string | null; ref: string | null } {
   if (!picked && draft.existing && draft.identity && href === draft.href) {
     const { attrs } = draft.identity;
-    const stored = linkKeyOfMark(attrs);
+    const stored = linkKeyOfAttrs(attrs);
     return {
       href: stored.href || href,
       title: typeof attrs.title === "string" ? attrs.title : null,

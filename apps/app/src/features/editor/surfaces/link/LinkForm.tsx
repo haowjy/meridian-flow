@@ -48,7 +48,7 @@ import {
   type LinkSurface,
   linkedDocumentName,
   linkInputStepsAsideFromReferences,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
   linkTargetLabel,
   mapLinkDraft,
   normalizeLinkHref,
@@ -159,7 +159,7 @@ function UnifiedLinkPicker({
     documentId,
   });
 
-  const draftLinkRef = draft.identity ? linkKeyOfMark(draft.identity.attrs).ref : null;
+  const draftLinkRef = draft.identity ? linkKeyOfAttrs(draft.identity.attrs).ref : null;
   const resolution = useLinkResolution(
     editor,
     draft.href ? { ref: draftLinkRef, href: draft.href } : null,

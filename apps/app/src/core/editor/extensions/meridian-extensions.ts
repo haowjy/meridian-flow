@@ -53,8 +53,8 @@ import {
 import { JsxContainerNodeView, JsxLeafNodeView } from "../JsxNodeViews";
 import { tablePressPlugin } from "../landing/table-press";
 import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboard";
-import { drawLinkAnswer } from "../links/link-mark-view";
 import { mountedLinks } from "../links/link-storage";
+import { drawReferenceAnswer } from "../links/reference-node-view";
 import { exitFence, objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
@@ -730,7 +730,7 @@ export const MeridianReference = Node.create({
       };
 
       applyStatic(node);
-      let release = drawLinkAnswer(dom, node.attrs, links);
+      let release = drawReferenceAnswer(dom, node.attrs, links);
 
       return {
         dom,
@@ -745,7 +745,7 @@ export const MeridianReference = Node.create({
           applyStatic(updatedNode);
           if (!sameKey) {
             release();
-            release = drawLinkAnswer(dom, updatedNode.attrs, links);
+            release = drawReferenceAnswer(dom, updatedNode.attrs, links);
           }
           return true;
         },

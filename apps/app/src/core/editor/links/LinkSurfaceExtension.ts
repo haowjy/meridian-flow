@@ -35,7 +35,7 @@ import {
   createLinkAnswerCache,
   goneLinkDocumentId,
   type LinkKey,
-  linkKeyOfMark,
+  linkKeyOfAttrs,
 } from "./link-resolution";
 import {
   getLinkAnswerCache,
@@ -81,7 +81,7 @@ export function followLinkFrom(
 function followLinkAtSelection(editor: Editor | null): boolean {
   const link = editor && linkAtSelection(editor);
   if (!editor || !link) return false;
-  return followLinkFrom(editor, linkKeyOfMark(link.attributes)) !== "unavailable";
+  return followLinkFrom(editor, linkKeyOfAttrs(link.attributes)) !== "unavailable";
 }
 
 export const LinkSurfaceExtension = Extension.create({
@@ -306,7 +306,7 @@ function linkEntryOf(
   attrs: Record<string, unknown>,
   name: string,
 ): { entry: { kind: "file" | "folder"; id: string }; name: string } | null {
-  const ref = parseLinkRef(linkKeyOfMark(attrs).ref);
+  const ref = parseLinkRef(linkKeyOfAttrs(attrs).ref);
   if (ref?.kind === "doc") return { entry: { kind: "file", id: ref.documentId }, name };
   if (ref?.kind === "folder") return { entry: { kind: "folder", id: ref.folderId }, name };
   return null;
@@ -351,7 +351,7 @@ function anchorIn(view: EditorView, node: EventTarget | null): HTMLElement | nul
 }
 
 function menuTarget(state: EditorState, link: LinkSelection): LinkMenuTarget {
-  const { ref, href } = linkKeyOfMark(link.attributes);
+  const { ref, href } = linkKeyOfAttrs(link.attributes);
   return {
     anchor: anchorLinkRange(state, { from: link.from, to: link.to }),
     href,
@@ -368,7 +368,7 @@ function menuTarget(state: EditorState, link: LinkSelection): LinkMenuTarget {
  */
 function linkKeyOf(view: EditorView, anchor: HTMLElement): LinkKey {
   const link = linkAtElement(view, anchor);
-  if (link) return linkKeyOfMark(link.attributes);
+  if (link) return linkKeyOfAttrs(link.attributes);
   return {
     ref: null,
     href: anchor.getAttribute("data-meridian-link") ?? anchor.getAttribute("href") ?? "",

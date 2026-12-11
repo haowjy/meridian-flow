@@ -16,7 +16,7 @@ import type { LinkAssignmentIndex, LinkAssignmentScope } from "./link-assignment
 
 export type LinkKey = { ref: string | null; href: string };
 
-export function linkKeyOfMark(attrs: { readonly [attribute: string]: unknown }): LinkKey {
+export function linkKeyOfAttrs(attrs: { readonly [attribute: string]: unknown }): LinkKey {
   return { ref: storedLinkRef(attrs.ref), href: String(attrs.href ?? "") };
 }
 

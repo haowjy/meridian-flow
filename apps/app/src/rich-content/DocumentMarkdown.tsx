@@ -69,17 +69,34 @@ function renderLink(mark: PMMark, content: ReactNode): ReactNode {
   return content;
 }
 
+const MARK_TAGS: Record<string, string> = {
+  strong: "strong",
+  em: "em",
+  code: "code",
+  strike: "s",
+};
+
+function renderResolvedReference(
+  reference: MarkdownReferenceOccurrence,
+  content: ReactNode,
+): ReactNode {
+  return (
+    <TranscriptReference
+      data-document-id={reference.kind === "document" ? reference.documentId : undefined}
+      data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
+      data-uri={reference.uri}
+      data-authored-label="true"
+    >
+      {content}
+    </TranscriptReference>
+  );
+}
+
 function wrapInlineMarks(content: ReactNode, marks: readonly PMMark[]): ReactNode {
   let wrapped = content;
-  const tags: Record<string, string> = {
-    strong: "strong",
-    em: "em",
-    code: "code",
-    strike: "s",
-  };
   for (const mark of marks) {
     if (mark.type.name === "link") continue;
-    const tag = tags[mark.type.name];
+    const tag = MARK_TAGS[mark.type.name];
     if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
     wrapped = createElement(tag, null, wrapped);
   }
@@ -104,14 +121,7 @@ function children(
       result.push(
         <Fragment key={index}>
           {reference ? (
-            <TranscriptReference
-              data-document-id={reference.kind === "document" ? reference.documentId : undefined}
-              data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
-              data-uri={reference.uri}
-              data-authored-label="true"
-            >
-              {label}
-            </TranscriptReference>
+            renderResolvedReference(reference, label)
           ) : target ? (
             <TranscriptReference data-target-href={child.attrs.href}>{label}</TranscriptReference>
           ) : (
@@ -159,20 +169,11 @@ function children(
       ).some(Boolean);
     result.push(
       <Fragment key={key}>
-        {reference ? (
-          <TranscriptReference
-            data-document-id={reference.kind === "document" ? reference.documentId : undefined}
-            data-folder-id={reference.kind === "folder" ? reference.folderId : undefined}
-            data-uri={reference.uri}
-            data-authored-label="true"
-          >
-            {label}
-          </TranscriptReference>
-        ) : hasSkills ? (
-          label
-        ) : (
-          renderLink(link, label)
-        )}
+        {reference
+          ? renderResolvedReference(reference, label)
+          : hasSkills
+            ? label
+            : renderLink(link, label)}
       </Fragment>,
     );
   }
@@ -287,13 +288,7 @@ function renderDocumentNode(
         content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
         continue;
       }
-      const tags: Record<string, string> = {
-        strong: "strong",
-        em: "em",
-        code: "code",
-        strike: "s",
-      };
-      const tag = tags[mark.type.name];
+      const tag = MARK_TAGS[mark.type.name];
       if (!tag) throw new Error(`Unsupported document mark: ${mark.type.name}`);
       content = createElement(tag, null, content);
     }

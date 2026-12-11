@@ -570,11 +570,20 @@ function parseHtmlLink(
     const label = htmlPlainText(element.children);
     if (label === null) return null;
     if (label.length === 0) return [];
+    const isCodeLink =
+      element.children.length === 1 &&
+      element.children[0]?.type === "element" &&
+      element.children[0].name === "code" &&
+      element.children[0].attributes.size === 0;
+    let nodeMarks: readonly Mark[] = marks.filter((mark) => mark.type.name !== "link");
+    if (isCodeLink && ctx.schema.marks.code) {
+      nodeMarks = ctx.schema.marks.code.create().addToSet(nodeMarks);
+    }
     const node = ctx.schema.node(
       "reference",
       { href, ref: null, title, label },
       undefined,
-      marks.filter((mark) => mark.type.name !== "link"),
+      nodeMarks,
     );
     return [node];
   }
