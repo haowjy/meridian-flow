@@ -79,7 +79,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         position: 1,
         role: "assistant",
         origin: "assistant",
-        status: "complete",
+        status: "streaming",
       });
       await db.insert(schema.threadWorks).values({
         threadId: THREAD_ID,

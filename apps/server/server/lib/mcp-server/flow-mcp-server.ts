@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { type Thread, toolContentPartText } from "@meridian/contracts/threads";
+import {
+  isTerminalTurnStatus,
+  type Thread,
+  toolContentPartText,
+} from "@meridian/contracts/threads";
 import {
   type CallToolResult,
   createMcpHandler,
@@ -36,7 +40,7 @@ export function flowMcpResponseId(turnId: string): string {
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
   projects: ProjectRepository;
-  threadRepos: Pick<ThreadRepositories, "threads">;
+  threadRepos: Pick<ThreadRepositories, "threads" | "turns">;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding">;
   agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel">;
   toolRegistry: ToolRegistry;
@@ -121,6 +125,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     const thread = await requireThreadOwner(deps.threadRepos, scope.threadId, scope.userId);
     if (thread.projectId !== projectId)
       throw createError({ statusCode: 403, message: "This token is for another project" });
+    const turn = await deps.threadRepos.turns.findById(scope.turnId);
+    if (!turn || turn.threadId !== thread.id || isTerminalTurnStatus(turn.status)) return null;
     return { scope, thread };
   }
 

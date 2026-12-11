@@ -21,8 +21,9 @@ the turn mints the token (`app.flowMcp.tokens.mint`) for that turn and gives it 
 agent as `Authorization: Bearer`. There is no cookie path and no minting route yet: a
 local CLI has no Flow turn to edit in until something creates one.
 
-Each request checks Space membership and chat access again, because both can end before
-the token expires. The project in the URL must match the token's.
+Each request checks Space membership, chat access, and that the turn still exists on that chat
+with a non-terminal status, because access or the turn itself can end before the token expires.
+The project in the URL must match the token's.
 
 All MCP edits in a turn share one response id, `flowMcpResponseId(turnId)`. A host that
 records the turn's model response should store it under that id, so "undo this reply"
