@@ -50,7 +50,7 @@ export function AiAccountsSection() {
   const account = provider.account;
   const route = account?.route ?? "flow";
   const apiKey = account?.apiKey ?? null;
-  const subscriptionActive = provider.subscriptionActive;
+  const isSubscribed = provider.isSubscribed;
   const trimmedDraft = draftKey.trim();
   const keyTooLong = trimmedDraft.length > MAX_PROVIDER_API_KEY_LENGTH;
   const busy =
@@ -192,11 +192,12 @@ export function AiAccountsSection() {
                 </p>
                 {!apiKey && !editing ? (
                   <p className="mt-0.5 text-xs text-muted-foreground">
-                    {subscriptionActive ? (
+                    {isSubscribed ? (
                       <Trans>Model usage bills directly to Anthropic.</Trans>
                     ) : (
                       <Trans>
-                        Model usage bills directly to Anthropic. Requires an active Flow plan.
+                        Model usage bills directly to Anthropic. Requires an active Flow
+                        subscription.
                       </Trans>
                     )}
                   </p>
@@ -206,11 +207,7 @@ export function AiAccountsSection() {
                 <StatusBadge
                   active={route === "api_key"}
                   label={
-                    route === "api_key"
-                      ? t`Active`
-                      : subscriptionActive
-                        ? t`Paused`
-                        : t`Needs a plan`
+                    route === "api_key" ? t`Active` : isSubscribed ? t`Paused` : t`Needs a plan`
                   }
                 />
               ) : null}
@@ -270,10 +267,10 @@ export function AiAccountsSection() {
             ) : apiKey ? (
               <div className="mt-2.5 space-y-3">
                 <ApiKeyStatus apiKey={apiKey} checking={checkKey.isPending} />
-                {!subscriptionActive ? (
+                {!isSubscribed ? (
                   <p className="text-xs text-muted-foreground">
                     <Trans>
-                      Requires an active Flow plan.{" "}
+                      Requires an active Flow subscription.{" "}
                       <Link
                         to="/billing"
                         className="focus-ring rounded-sm font-medium text-jade-text underline-offset-2 hover:underline"
@@ -284,7 +281,7 @@ export function AiAccountsSection() {
                   </p>
                 ) : null}
                 <div className="flex flex-wrap items-center gap-2">
-                  {route === "flow" && subscriptionActive ? (
+                  {route === "flow" && isSubscribed ? (
                     <Button
                       type="button"
                       size="sm"

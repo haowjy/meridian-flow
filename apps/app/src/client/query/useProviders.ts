@@ -59,8 +59,8 @@ export function useAnthropicProvider() {
   const query = useProviders();
   const account = query.data?.find((item) => item.provider === "anthropic") ?? null;
   const isApiKeyActive = account?.route === "api_key" && account.apiKey !== null;
-  const subscriptionActive = account?.subscriptionActive ?? false;
-  return { ...query, account, isApiKeyActive, subscriptionActive };
+  const isSubscribed = account?.isSubscribed ?? false;
+  return { ...query, account, isApiKeyActive, isSubscribed };
 }
 
 function useProviderMutation<TVariables>(
