@@ -1,3 +1,4 @@
+import type { TurnId } from "@meridian/contracts/runtime";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
@@ -7,12 +8,12 @@ export type WriterRow = {
   delivered: boolean;
   byExecution: boolean;
   handedBackBy: string | null;
-  retractable?: boolean;
 };
 
 export type RetractableFailedAttempt = {
-  latestTurnId: string;
-  forgetTurnIds: readonly string[];
+  writerIds: string[];
+  latestTurnId: TurnId;
+  forgetTurnIds: TurnId[];
 };
 
 export type StopFacts = {
@@ -25,6 +26,7 @@ export type StopFacts = {
 
 export type HandBackScopeFacts =
   | { kind: "ids"; ids: readonly string[] }
+  | { kind: "failed"; turnId: string }
   | { kind: "seen"; seenThrough: number; mine: readonly string[] };
 
 export type StopPress = {
@@ -37,14 +39,17 @@ export type HandBackDecision = {
   handBack: string[];
   answered: string[];
   gone: string[];
-  forgetTurnIds?: string[];
+  forgetAttempt?: Pick<RetractableFailedAttempt, "latestTurnId" | "forgetTurnIds">;
 };
 
 export type StopDecision = HandBackDecision & {
   cancelExecutionId: string | null;
 };
 
-function covered(rows: readonly WriterRow[], scope: HandBackScopeFacts): WriterRow[] {
+function covered(
+  rows: readonly WriterRow[],
+  scope: Exclude<HandBackScopeFacts, { kind: "failed" }>,
+): WriterRow[] {
   const picked =
     scope.kind === "ids"
       ? new Set(scope.ids)
@@ -65,20 +70,24 @@ export function decideHandBack(
   cancels: boolean,
 ): HandBackDecision {
   const decision: HandBackDecision = { handBack: [], answered: [], gone: [] };
-  let retractedFailedAttempt = false;
+  if (scope.kind === "failed") {
+    const attempt = facts.failedAttempt;
+    if (!attempt || facts.execution !== null || attempt.latestTurnId !== scope.turnId)
+      return decision;
+    return {
+      ...decision,
+      handBack: attempt.writerIds,
+      forgetAttempt: { latestTurnId: attempt.latestTurnId, forgetTurnIds: attempt.forgetTurnIds },
+    };
+  }
   for (const row of covered(facts.rows, scope)) {
     const inReceipt = facts.receipt.includes(row.id);
     if (row.handedBackBy !== null) decision.gone.push(row.id);
     else if (!row.delivered && !inReceipt) decision.handBack.push(row.id);
     else if (!row.delivered && inReceipt && cancels && facts.execution?.holder === "compaction")
       decision.handBack.push(row.id);
-    else if (scope.kind === "ids" && row.delivered && row.retractable && facts.execution === null) {
-      decision.handBack.push(row.id);
-      retractedFailedAttempt = true;
-    } else decision.answered.push(row.id);
+    else decision.answered.push(row.id);
   }
-  if (retractedFailedAttempt && facts.failedAttempt && facts.failedAttempt.forgetTurnIds.length > 0)
-    decision.forgetTurnIds = [...facts.failedAttempt.forgetTurnIds];
   return decision;
 }
 
@@ -130,18 +139,21 @@ export function handBackFingerprint(body: {
   scope: HandBackScopeFacts;
   seenExecutionId?: string | null;
 }): string {
-  const scope =
-    body.scope.kind === "ids"
-      ? { kind: "ids", ids: [...body.scope.ids].sort() }
-      : {
-          kind: "seen",
-          seenThrough: body.scope.seenThrough,
-          mine: [...body.scope.mine].sort(),
-        };
+  const scope = body.scope;
+  const canonicalScope =
+    scope.kind === "ids"
+      ? { ...scope, ids: [...scope.ids].sort() }
+      : scope.kind === "seen"
+        ? { ...scope, mine: [...scope.mine].sort() }
+        : scope;
   return bytesToHex(
     sha256(
       utf8ToBytes(
-        JSON.stringify({ kind: body.kind, scope, seenExecutionId: body.seenExecutionId ?? null }),
+        JSON.stringify({
+          kind: body.kind,
+          scope: canonicalScope,
+          seenExecutionId: body.seenExecutionId ?? null,
+        }),
       ),
     ),
   );

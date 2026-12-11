@@ -35,13 +35,15 @@ import {
 
 export type HandBackReplay =
   | { kind: "stop"; requestId: string; body: StopRequest }
-  | { kind: "queue"; requestId: string; ids: readonly string[] };
+  | { kind: "queue"; requestId: string; ids: readonly string[] }
+  | { kind: "failed"; requestId: string; turnId: string };
 
 export type HandBackCommand = HandBackReplay & { occurrence: Occurrence };
 
 export type HandBackPressInput =
   | { kind: "stop"; view: RunStateView }
-  | { kind: "queue"; ids: readonly string[] };
+  | { kind: "queue"; ids: readonly string[] }
+  | { kind: "failed"; turnId: string };
 
 export type RunStatePort = {
   receive(record: RunState): void;
@@ -118,21 +120,42 @@ const failedStopOf = (e: Held): FailedStop => ({
   candidates: e.candidates.length,
 });
 
-const idsOf = (command: HandBackCommand): readonly string[] =>
-  command.kind === "queue" ? command.ids : command.body.mine;
+function idsOf(command: HandBackReplay): readonly string[] {
+  switch (command.kind) {
+    case "stop":
+      return command.body.mine;
+    case "queue":
+      return command.ids;
+    case "failed":
+      return [];
+  }
+}
+
+function targetOf(command: HandBackReplay | HandBackPressInput): string {
+  switch (command.kind) {
+    case "stop":
+      return "stop";
+    case "queue":
+      return `queue:${[...command.ids].sort().join(",")}`;
+    case "failed":
+      return `failed:${command.turnId}`;
+  }
+}
 
 function wire(threadId: string, command: HandBackCommand): FrozenRequest {
-  return command.kind === "stop"
-    ? { path: apiThreadStopPath(threadId), body: command.body }
-    : {
-        path: apiThreadHandBackPath(threadId),
-        body: { requestId: command.requestId, ids: [...command.ids] },
-      };
+  if (command.kind === "stop") return { path: apiThreadStopPath(threadId), body: command.body };
+  return {
+    path: apiThreadHandBackPath(threadId),
+    body:
+      command.kind === "queue"
+        ? { requestId: command.requestId, ids: [...command.ids] }
+        : { requestId: command.requestId, failedTurnId: command.turnId },
+  };
 }
 
 type Answer = { result: HandBackResult; runState: RunState; cancelledExecutionId: string | null };
 
-const answerSchemas: Record<HandBackCommand["kind"], ResponseSchema<Answer>> = {
+const answerSchemas: Record<"stop" | "handBack", ResponseSchema<Answer>> = {
   stop: {
     safeParse(input) {
       const parsed = stopResponseSchema.safeParse(input);
@@ -144,7 +167,7 @@ const answerSchemas: Record<HandBackCommand["kind"], ResponseSchema<Answer>> = {
       };
     },
   },
-  queue: {
+  handBack: {
     safeParse(input) {
       const parsed = handBackResponseSchema.safeParse(input);
       if (!parsed.success) return { success: false };
@@ -166,10 +189,7 @@ export function createHandBackOperation(options: {
   const mint = ports.newId ?? (() => globalThis.crypto.randomUUID());
   const entries = new Map<string, Entry>();
 
-  const running = new Map<
-    string,
-    { kind: HandBackCommand["kind"]; idsKey?: string; done: Promise<HandBackOutcome> }
-  >();
+  const running = new Map<string, { target: string; done: Promise<HandBackOutcome> }>();
   let cancelledByStop: string | null = null;
   const listeners = new Set<() => void>();
   const changed = () => {
@@ -219,9 +239,7 @@ export function createHandBackOperation(options: {
       running.delete(requestId);
       changed();
     });
-    const idsKey =
-      held.command.kind === "queue" ? [...held.command.ids].sort().join(",") : undefined;
-    running.set(requestId, { kind: held.command.kind, idsKey, done });
+    running.set(requestId, { target: targetOf(held.command), done });
     changed();
     return done;
   }
@@ -233,7 +251,7 @@ export function createHandBackOperation(options: {
     const request = wire(threadId, command);
     const verdict = classifyAnswer(
       await postFrozen(ports.http, request),
-      answerSchemas[command.kind],
+      answerSchemas[command.kind === "stop" ? "stop" : "handBack"],
     );
 
     if (verdict.kind === "refused") {
@@ -293,22 +311,21 @@ export function createHandBackOperation(options: {
 
   return {
     async press(input) {
+      const target = targetOf(input);
+      const flying = [...running.values()].find((entry) => entry.target === target);
+      if (flying) return flying.done;
       if (input.kind === "stop") {
-        const flying = [...running.values()].find((a) => a.kind === "stop");
-        if (flying) return flying.done;
         for (const [id, e] of entries)
           if (e.command.kind === "stop" && failedStopIsMoot(input.view, failedStopOf(e))) {
             retire(id, "moot");
             store.drop(id);
           }
+      }
+      if (input.kind !== "queue") {
         const owed = [...entries.values()].find(
-          (e) => e.command.kind === "stop" && e.status !== "refused",
+          (e) => targetOf(e.command) === target && e.status !== "refused",
         );
         if (owed) return replay(owed);
-      } else {
-        const idsKey = [...input.ids].sort().join(",");
-        const flying = [...running.values()].find((a) => a.kind === "queue" && a.idsKey === idsKey);
-        if (flying) return flying.done;
       }
       const requestId = mint();
       const occurrence = nextOccurrence(0, requestId);
@@ -319,11 +336,13 @@ export function createHandBackOperation(options: {
           command: { kind: "stop", requestId, body, occurrence },
           candidates: handBackCandidates(input.view, body),
         };
-      } else {
+      } else if (input.kind === "queue") {
         held = {
           command: { kind: "queue", requestId, ids: [...input.ids], occurrence },
           candidates: [...input.ids],
         };
+      } else {
+        held = { command: { ...input, requestId, occurrence }, candidates: [] };
       }
       const { command } = held;
       for (const [id, entry] of entries)
@@ -395,7 +414,7 @@ export function createHandBackOperation(options: {
     },
 
     stopFacts() {
-      const pending = [...running.values()].some((a) => a.kind === "stop");
+      const pending = [...running.values()].some((a) => a.target === "stop");
       return {
         request: pending ? "pending" : "idle",
         cancelledExecutionId: cancelledByStop,

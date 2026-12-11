@@ -380,7 +380,7 @@ module run_lease {
 
   // 7c. Model call fails before producing any output; settle as error and record retractable failed attempt
   // (execution-settlement.ts: settleTerminal + acknowledgeFailedReply)
-  action failAndClose(s: int): bool = {
+  action failAndClose(s: int, providerDeclined: bool): bool = {
     val ackReceipt = lease.receipt
     all {
       lease.present,
@@ -410,7 +410,7 @@ module run_lease {
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
       checkPassedAfterCancel' = checkPassedAfterCancel,
-      failedAttemptExecId' = lease.execId,
+      failedAttemptExecId' = if (providerDeclined) lease.execId else 0,
     }
   }
 
@@ -557,20 +557,24 @@ module run_lease {
     failedAttemptExecId' = failedAttemptExecId,
   }
 
-  // 12. Cancel queue / Edit failed message (handBack by message ids, never cancels execution)
+  // 12. Hand back queued IDs, or the complete receipt of the seen provider decline.
   // (thread-commands.ts: handBack -> stop-rule.ts: decideHandBack(..., cancels=false))
-  action cancelQueue(p: int, target: int): bool = {
-    val covered = if (msgs.get(target).admitted) Set(target) else Set()
+  action handBack(p: int, queueTarget: int, seenFailedExec: int): bool = {
+    val editing = seenFailedExec != 0
+    val canRetractFailed = editing and seenFailedExec == failedAttemptExecId
+      and not(isCarried(lease)) and pendingMsgs(msgs).size() == 0
+    val covered =
+      if (editing) {
+        if (canRetractFailed) MSGS.filter(m =>
+          msgs.get(m).delivered and msgs.get(m).deliveredByExec == seenFailedExec)
+        else Set()
+      } else if (msgs.get(queueTarget).admitted) Set(queueTarget)
+      else Set()
     val gone = covered.filter(m => msgs.get(m).handedBackBy != 0)
-    val canRetractFailed = not(isCarried(lease)) and pendingMsgs(msgs).size() == 0 and failedAttemptExecId != 0
     val handBack = covered.filter(m =>
       msgs.get(m).handedBackBy == 0
-        and (
-          (not(msgs.get(m).delivered) and not(lease.receipt.contains(m)))
-          or (canRetractFailed and msgs.get(m).delivered and msgs.get(m).deliveredByExec == failedAttemptExecId)
-        )
-    )
-    val retractedFailed = handBack.exists(m => msgs.get(m).delivered)
+        and (editing or (not(msgs.get(m).delivered) and not(lease.receipt.contains(m)))))
+    val retractedFailed = editing and handBack.size() > 0
     val answered = covered.exclude(gone).exclude(handBack)
     all {
       not(presses.get(p).recorded),
@@ -757,7 +761,8 @@ module run_lease {
       dispatchModelCall(s),
       completeResponse(s),
       closeExecution(s),
-      failAndClose(s),
+      failAndClose(s, true),
+      failAndClose(s, false),
       cancelAndClose(s),
       compactionCommit(s),
       leaseRenew(s),
@@ -774,7 +779,11 @@ module run_lease {
 
     nondet p = PRESSES.oneOf()
     nondet m = MSGS.oneOf()
-    cancelQueue(p, m),
+    handBack(p, m, 0),
+
+    nondet p = PRESSES.oneOf()
+    nondet seenFailedExec = 1.to(nextExecId).oneOf()
+    handBack(p, 0, seenFailedExec),
 
     nondet seenThrough = 0.to(MSGS.size()).oneOf()
     nondet seenExecId = 1.to(nextExecId).oneOf()

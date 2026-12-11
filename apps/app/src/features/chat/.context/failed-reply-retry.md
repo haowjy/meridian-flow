@@ -25,8 +25,8 @@ Retry away, and the server refuses a Retry that races a run with a 409.
 
 Provider classification never reads `turn.error` text. A decline is
 `metadata.retryable === false` with `metadata.providerError` (`isProviderDeclined`).
-When the failed turn drew nothing, called no tools, and follows a local writer message,
-its card offers Edit message (taking that message back via hand-back and forgetting
+When the failed turn drew nothing, called no tools, and reserved a local writer message,
+its card offers Edit message (taking back the writer batch reserved for the reply and forgetting
 the failed turn) instead of Retry, and shows the provider's message as a note. Otherwise
 it falls back to Retry, which may succeed once the cause is fixed.
 

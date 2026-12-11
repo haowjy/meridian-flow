@@ -76,7 +76,8 @@ export const threadQueueHandBackCommand: CommandSpec = {
     let input: Parameters<typeof runHandBack>[0]["input"];
     if (replay !== undefined) {
       const parsed = handBackRequestSchema.safeParse(readJsonArg(replay, "--replay"));
-      if (!parsed.success) throw usageError("--replay is not a printed hand-back request");
+      if (!parsed.success || !("ids" in parsed.data))
+        throw usageError("--replay is not a printed queue hand-back request");
       requested = parsed.data.ids;
       input = {
         replay: { kind: "queue", requestId: parsed.data.requestId, ids: parsed.data.ids },

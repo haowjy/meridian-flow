@@ -28,8 +28,8 @@ export function chatCardText(card: ChatCard): string {
       return t`Couldn't send now.`;
     case "hand-back-failed":
       return plural(card.count, {
-        one: "Couldn't move your queued message.",
-        other: "Couldn't move your queued messages.",
+        one: "Couldn't move your message.",
+        other: "Couldn't move your messages.",
       });
     case "usage-blocked":
       return t`Out of credits`;

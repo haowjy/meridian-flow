@@ -36,7 +36,7 @@ export type ThreadCommandPorts = {
     threadId: ThreadId,
     event: { type: "messages.handed_back"; userTurnIds: string[]; requestId: string },
   ): Promise<unknown>;
-  forgetTurns?(threadId: ThreadId, turnIds: readonly TurnId[], byTurnId: TurnId): Promise<void>;
+  forgetTurns(threadId: ThreadId, turnIds: readonly TurnId[], byTurnId: TurnId): Promise<void>;
 };
 
 export function createThreadCommands(ports: ThreadCommandPorts) {
@@ -94,13 +94,12 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
           userTurnIds: decision.handBack,
           requestId: input.requestId,
         });
-        if (decision.forgetTurnIds && decision.forgetTurnIds.length > 0 && facts.failedAttempt) {
-          await ports.forgetTurns?.(
+        if (decision.forgetAttempt)
+          await ports.forgetTurns(
             threadId,
-            decision.forgetTurnIds as TurnId[],
-            facts.failedAttempt.latestTurnId as TurnId,
+            decision.forgetAttempt.forgetTurnIds,
+            decision.forgetAttempt.latestTurnId,
           );
-        }
       }
       if (decision.cancelExecutionId)
         await store.cancelExecution(threadId, decision.cancelExecutionId);
@@ -117,7 +116,10 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
 
   return {
     async handBack(threadId: ThreadId, request: HandBackRequest): Promise<HandBackResponse> {
-      const scope: HandBackScopeFacts = { kind: "ids", ids: request.ids };
+      const scope: HandBackScopeFacts =
+        "failedTurnId" in request
+          ? { kind: "failed", turnId: request.failedTurnId }
+          : { kind: "ids", ids: request.ids };
       const { handedBack, answered, gone, runState } = await handBackRequest(threadId, {
         requestId: request.requestId,
         fingerprint: handBackFingerprint({ kind: "hand_back", scope }),

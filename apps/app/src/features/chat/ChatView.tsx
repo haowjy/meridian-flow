@@ -19,7 +19,6 @@ import {
   isAwaitingExecution,
   isBusy,
   normalizeTurns,
-  retractableWriterTurnIds,
   switchState,
   type TurnFacts,
   usageBlockedMessages,
@@ -442,14 +441,8 @@ export function ChatView({
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
   const editMessageCard = useCommittedEvent((turnId: string) => {
-    const turn = turns.find((candidate) => candidate.id === turnId);
-    if (!turn) return;
-    const ids = retractableWriterTurnIds(turns, turn);
-    if (ids.length === 0) return;
-    void handBackOperation.press({ kind: "queue", ids }).then((outcome) => {
+    void handBackOperation.press({ kind: "failed", turnId }).then((outcome) => {
       if (outcome.kind !== "confirmed") return;
-      if (outcome.result.handedBack.length > 0 || outcome.result.gone.length > 0)
-        actions.markForgotten(threadId, [turnId], turnId);
       if (outcome.result.handedBack.length > 0) {
         announce(t`Moved to the message box`);
         requestAnimationFrame(() => composerRef.current?.focus());

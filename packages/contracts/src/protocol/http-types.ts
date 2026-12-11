@@ -304,10 +304,10 @@ export const stopRequestSchema = z.strictObject({
   mine: z.array(z.uuid()).max(500),
 });
 
-export const handBackRequestSchema = z.strictObject({
-  requestId: z.uuid(),
-  ids: z.array(z.uuid()).min(1).max(500),
-});
+export const handBackRequestSchema = z.union([
+  z.strictObject({ requestId: z.uuid(), ids: z.array(z.uuid()).min(1).max(500) }),
+  z.strictObject({ requestId: z.uuid(), failedTurnId: z.uuid() }),
+]);
 
 export const sendNowRequestSchema = z.strictObject({
   seenThrough: z.number().int().min(0),

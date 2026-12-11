@@ -49,6 +49,7 @@ function isPendingHandBack(value: unknown): value is PendingHandBack {
     return false;
   if (value.kind === "queue")
     return Array.isArray(value.ids) && value.ids.every((id) => typeof id === "string");
+  if (value.kind === "failed") return typeof value.turnId === "string";
   if (value.kind !== "stop") return false;
   const body = value.body;
   return (

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import type { HandBackRequest, StopResponse } from "@meridian/contracts/threads";
+import type { StopResponse } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import type { GenerateRequest, ModelInfo, StreamEvent } from "@meridian-flow/runtime/gateway";
@@ -482,7 +482,7 @@ else
       expect(rig.gateway.requests).toHaveLength(0);
       expect(await rig.delivery.selectPending(rig.threadId as never)).toEqual([]);
     });
-    const handBack = (rig: Rig, requestId: string, ids: HandBackRequest["ids"]) =>
+    const handBack = (rig: Rig, requestId: string, ids: string[]) =>
       rig.delivery.handBack(rig.threadId as never, { requestId, ids });
     const content = (response: { handedBack: StopResponse["handedBack"] }) =>
       response.handedBack.map(({ userTurnId, blocks }) => [userTurnId, blocks] as const);
