@@ -34,8 +34,7 @@ import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
-import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
-import { AddMarkStep } from "@tiptap/pm/transform";
+import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
@@ -53,6 +52,7 @@ import {
 import { JsxContainerNodeView, JsxLeafNodeView } from "../JsxNodeViews";
 import { tablePressPlugin } from "../landing/table-press";
 import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboard";
+import { addExternalLinkMark } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
 import { exitFence, objectSelectedInDecorations } from "../objects";
@@ -625,8 +625,69 @@ export const MeridianLink = Link.extend({
       ref: LINK_MARK_REF_ATTRIBUTE,
     };
   },
+
+  addCommands() {
+    const parent = this.parent?.();
+    return {
+      ...parent,
+      setLink:
+        (attributes) =>
+        ({ state, tr, dispatch }) => {
+          const target = classifyLinkTarget(String(attributes.href ?? ""));
+          if (target?.kind !== "external") return false;
+          tr.setMeta("preventAutolink", true);
+          addExternalLinkMark(
+            tr,
+            state.selection.from,
+            state.selection.to,
+            this.type.create({ ...attributes, href: target.url }),
+          );
+          if (dispatch && tr.docChanged) dispatch(tr);
+          return tr.docChanged;
+        },
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const parent = this.parent?.() ?? [];
+    const linkType = this.type;
+    return [
+      ...parent,
+      new Plugin({
+        key: new PluginKey("meridianLinkPaste"),
+        props: {
+          handlePaste: (view, _event, slice) => {
+            const { state } = view;
+            const { selection } = state;
+            if (selection.empty) return false;
+            let textContent = "";
+            slice.content.forEach((node) => {
+              textContent += node.textContent;
+            });
+            if (!textContent || /\s/.test(textContent)) return false;
+            const candidate = /^www\./i.test(textContent)
+              ? (normalizeLinkHref(textContent) ?? "")
+              : textContent;
+            const target = classifyLinkTarget(candidate);
+            if (target?.kind !== "external") return false;
+            const tr = state.tr.setMeta("preventAutolink", true);
+            addExternalLinkMark(
+              tr,
+              selection.from,
+              selection.to,
+              linkType.create({ href: target.url }),
+            );
+            if (!tr.docChanged) return false;
+            view.dispatch(tr);
+            return true;
+          },
+        },
+      }),
+    ];
+  },
 }).configure({
   openOnClick: false,
+  linkOnPaste: false,
 
   /**
    * External links stay on the `link` mark; internal links parse into `reference`
@@ -760,44 +821,6 @@ export const MeridianReference = Node.create({
   addProseMirrorPlugins() {
     const type = this.type;
     return [
-      new Plugin({
-        /**
-         * A pill is already a link: an external `link` mark on it serializes as a link inside a
-         * link, which Markdown cannot hold. ProseMirror lets only the parent refuse a mark, so
-         * marking a range that holds a pill (TipTap's paste-a-URL over a selection) marks it too,
-         * and so does pasting HTML whose external `<a>` wraps an internal one. Every step's touched
-         * range is checked; an AddMarkStep's step map is empty, so it reports its own range.
-         */
-        appendTransaction(transactions, _old, state) {
-          const link = state.schema.marks.link;
-          if (!link || !transactions.some((tr) => tr.docChanged)) return null;
-          const touched: Array<{ from: number; to: number }> = [];
-          transactions.forEach((tr, at) => {
-            tr.steps.forEach((step, index) => {
-              const rest = tr.mapping.slice(index + 1);
-              for (const later of transactions.slice(at + 1)) rest.appendMapping(later.mapping);
-              const add = (from: number, to: number) => {
-                touched.push({ from: rest.map(from, 1), to: rest.map(to, -1) });
-              };
-              if (step instanceof AddMarkStep) {
-                if (step.mark.type === link) add(step.from, step.to);
-              } else
-                step.getMap().forEach((_from, _to, from, to) => {
-                  add(from, to);
-                });
-            });
-          });
-          const tr = state.tr;
-          for (const { from, to } of touched) {
-            if (from >= to) continue;
-            state.doc.nodesBetween(from, to, (node, pos) => {
-              if (node.type === type && link.isInSet(node.marks))
-                tr.removeMark(pos, pos + node.nodeSize, link);
-            });
-          }
-          return tr.docChanged ? tr : null;
-        },
-      }),
       new Plugin({
         /** A pill inside a text selection reads as selected: ProseMirror marks only a NodeSelection. */
         props: {

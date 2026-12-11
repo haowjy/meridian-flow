@@ -472,6 +472,13 @@
   cursor: text;
 }
 
+.meridian-editor-shell[data-hide-internal-links="true"]
+  .ProseMirror
+  :is([data-link-chip][data-selected], .ProseMirror-selectednode[data-link-chip]) {
+  background-color: Highlight;
+  color: HighlightText;
+}
+
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::after {
   display: none;

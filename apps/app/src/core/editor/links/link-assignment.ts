@@ -129,15 +129,20 @@ export function assignPastedSlice(slice: Slice, scope: LinkAssignmentScope): Sli
     if (node.isText) return node.mark(node.marks.map(assignMark));
     const marks = node.marks.map(assignMark);
     if (node.type.name === "reference") {
-      if (storedLinkRef(node.attrs.ref) !== null) return node.mark(marks);
+      // A pill is already a link; strip any external `link` mark carried in from
+      // pasted HTML (e.g. an external <a> wrapping an internal link) before it lands.
+      const referenceMarks = marks.filter((mark) => mark.type.name !== "link");
+      const strippedLink = referenceMarks.length !== marks.length;
+      if (strippedLink) changed = true;
+      if (storedLinkRef(node.attrs.ref) !== null) return node.mark(referenceMarks);
       const href = String(node.attrs.href ?? "");
       const assignment = assigned("link", href);
-      if (assignment.ref === null && assignment.href === href) return node.mark(marks);
+      if (assignment.ref === null && assignment.href === href) return node.mark(referenceMarks);
       changed = true;
       return node.type.create(
         { ...node.attrs, href: assignment.href, ref: assignment.ref },
         node.content,
-        marks,
+        referenceMarks,
       );
     }
     if (node.type.name === "image" || node.type.name === "figure") {

@@ -246,7 +246,12 @@ function sharedInlineMarks(state: EditorState, from: number, to: number): readon
   return marks ?? state.storedMarks ?? state.doc.resolve(from).marks();
 }
 
-function addExternalLinkMark(tr: Transaction, from: number, to: number, linkMark: Mark): void {
+export function addExternalLinkMark(
+  tr: Transaction,
+  from: number,
+  to: number,
+  linkMark: Mark,
+): void {
   tr.doc.nodesBetween(from, to, (node, pos) => {
     if (node.type.name === "reference") return false;
     if (!node.isText) return;
@@ -256,7 +261,7 @@ function addExternalLinkMark(tr: Transaction, from: number, to: number, linkMark
   });
 }
 
-function insertTrailingSpaceIfNeeded(
+export function insertTrailingSpaceIfNeeded(
   tr: Transaction,
   pos: number,
   plainMarks: readonly Mark[],

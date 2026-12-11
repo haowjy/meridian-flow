@@ -9,6 +9,7 @@ import {
 } from "@meridian/contracts";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
+import { insertTrailingSpaceIfNeeded } from "../../links/link-commands";
 
 export type DocumentLinkRange = { from: number; to: number };
 
@@ -64,5 +65,15 @@ export function insertDocumentLink(
   link: PMNode,
 ): boolean {
   if (!editor.isEditable) return false;
-  return editor.chain().focus().insertContentAt(range, link).run();
+  const { state } = editor;
+  const linkType = state.schema.marks.link;
+  const plainMarks = (state.storedMarks ?? state.doc.resolve(range.from).marks()).filter(
+    (mark) => mark.type !== linkType,
+  );
+  const inserted = link.type.name === "reference" ? link.mark(plainMarks) : link;
+  const tr = state.tr.replaceWith(range.from, range.to, inserted);
+  insertTrailingSpaceIfNeeded(tr, range.from + inserted.nodeSize, plainMarks);
+  editor.view.dispatch(tr);
+  editor.commands.focus();
+  return true;
 }
