@@ -2,7 +2,7 @@ import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import { encodeEnvelope } from "./envelope.js";
 import { inMap, inText } from "./handles.js";
-import { insertKeysBetween, orderKeys, type Random } from "./order-key.js";
+import { orderKeys, type Random } from "./order-key.js";
 import {
   emptyParagraphOf,
   isLowSurrogate,
@@ -297,60 +297,6 @@ function indexOf(previous: readonly ShapeBlock[]) {
 
 const sameIds = (a: readonly BlockId[], b: readonly BlockId[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
-
-/** Writes `block` (and any children) under `parent` at order `key`, as a block new to the docs. */
-export function insertBlock(
-  writer: StructureWriter,
-  block: ShapeBlock,
-  parent: BlockId | null,
-  key: string,
-  options: WriteOptions,
-  record: (change: DocChange | null) => void,
-): void {
-  const { docs } = writer;
-  writer.set("order", block.id, key);
-  writer.block(block.id, parent, block.node, block.attrs, true);
-  if (block.kind === "container") {
-    const keys = orderKeys(
-      block.children.map((child) => child.id),
-      new Map(),
-      options.random ?? Math.random,
-    );
-    for (const child of block.children)
-      insertBlock(writer, child, block.id, keys.get(child.id) as string, options, record);
-    return;
-  }
-  const rule = docs.shape.node(block.node);
-  if (!rule) throw new Error(`unknown node ${block.node}`);
-  record(writeText(docs, block.id, block.inline, { rule, shape: docs.shape }, options));
-}
-
-const SEED_BATCH = 1000;
-
-/**
- * Writes `blocks` into empty docs in one structure commit, the way an insert at the start would.
- * A caller on a shared event loop passes `pause` to be awaited between batches of blocks.
- */
-export async function seedDocument(
-  docs: RoomDocs,
-  blocks: readonly ShapeBlock[],
-  options: WriteOptions & { pause?: () => Promise<void> } = {},
-): Promise<void> {
-  const before = docs.structure.frontiers();
-  const writer = new StructureWriter(docs, new StructureView(docs));
-  const keys = insertKeysBetween(
-    null,
-    null,
-    blocks.length,
-    docs.peer,
-    options.random ?? Math.random,
-  );
-  for (let i = 0; i < blocks.length; i++) {
-    if (i > 0 && i % SEED_BATCH === 0) await options.pause?.();
-    insertBlock(writer, blocks[i], null, keys[i], options, () => {});
-  }
-  commitStructure(docs, before, options);
-}
 
 export function commitStructure(
   docs: RoomDocs,

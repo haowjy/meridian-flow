@@ -13,25 +13,19 @@ import {
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import {
   COMMENT_STYLE_PREFIX,
-  type DocKey,
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
   RoomDocs,
   type ShapeBlock,
-  seedDocument,
   type WriteOptions,
 } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
-import {
-  blocksOf as shapeBlocksOf,
-  shapeSchemaOf,
-  writeCodeBlock,
-} from "@meridian/loro-prosemirror";
+import { shapeSchemaOf, writeCodeBlock } from "@meridian/loro-prosemirror";
 import type { DocumentLinkScope, MarkupCodec, PMNode } from "@meridian/markup";
 import { type PassageQuote, passageQuote } from "@meridian/markup/comments";
 import { firstBodyParagraphLink } from "@meridian/markup/links";
-import { isEmptyDocument, withBlockIds } from "@meridian/prosemirror-schema";
+import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type {
@@ -119,7 +113,7 @@ export type MarkdownDocumentEngine = {
     content: BoundWrite,
     origin: DocumentSeedOrigin,
   ): Promise<Result<void, SyncError>>;
-  encodeSeed(content: BoundWrite, origin: DocumentSeedOrigin): Promise<Uint8Array>;
+  encodeSeed(content: BoundWrite, origin: DocumentSeedOrigin): Uint8Array;
   /**
    * Installs the first states of documents the caller's transaction just created, from
    * `encodeSeed` (null for a document with no text, which needs no row). Rooms hear of it after
@@ -148,10 +142,6 @@ export type MarkdownDocumentEngine = {
     origin: DocumentWriteOrigin;
   }): Promise<Result<{ text: string; clashes: number; changed: boolean }, SyncError>>;
 };
-
-const SEED_EXPORT_BATCH = 1000;
-// Seeding a large note takes seconds; yielding lets the server answer other requests meanwhile.
-const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 export function createMarkdownDocumentEngine<Tx>(
   deps: MarkdownDocumentEngineDeps<Tx>,
@@ -340,27 +330,18 @@ export function createMarkdownDocumentEngine<Tx>(
     );
   }
 
-  async function seedOf(content: BoundWrite, origin: DocumentSeedOrigin): Promise<Uint8Array> {
+  function seedOf(content: BoundWrite, origin: DocumentSeedOrigin): Uint8Array {
     const docs = RoomDocs.create(shape, freshServerPeerId());
     try {
       const write = writeOptionsOf(origin);
       if (content.schemaType === "code") {
         writeCodeBlock(docs, content.markdown, content.blocks[0]?.attrs.language ?? null, write);
-      } else {
-        const blocks = shapeBlocksOf(
-          deps.schema.topNodeType.create(
-            null,
-            content.blocks.map((block) => withBlockIds(block)),
-          ),
-        );
-        await seedDocument(docs, blocks, { ...write, pause: yieldToEventLoop });
+      } else if (content.blocks.length > 0) {
+        new LoroDocument(docs, deps.schema, write).insertBlocks(null, {
+          blocks: [...content.blocks],
+        });
       }
-      const snapshots = new Map<DocKey, Uint8Array>();
-      for (const [key, doc] of docs.owned()) {
-        snapshots.set(key, doc.export({ mode: "snapshot" }));
-        if (snapshots.size % SEED_EXPORT_BATCH === 0) await yieldToEventLoop();
-      }
-      return encodeEnvelope(snapshots);
+      return encodeEnvelope(docs.snapshots());
     } finally {
       docs.free();
     }
@@ -430,7 +411,7 @@ export function createMarkdownDocumentEngine<Tx>(
         const held = hasState(docs);
         docs.free();
         if (held) return false;
-        await deps.rooms.seed(tx, room, await seedOf(bound.value, origin));
+        await deps.rooms.seed(tx, room, seedOf(bound.value, origin));
         return true;
       });
       if (seeded) await deps.afterWrite?.({ documentId: id });

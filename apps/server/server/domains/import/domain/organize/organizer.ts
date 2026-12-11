@@ -193,7 +193,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       let ahead: EntryAhead;
       if (node.kind === "code") {
         const content = deps.binder.bindPlannedCode(node.id as DocumentId, node.filetype, text);
-        state = await deps.documents.encodeSeed(content, origin);
+        state = deps.documents.encodeSeed(content, origin);
         ahead = { aheadMints: [] };
       } else {
         const source = selectedById.get(node.id);
@@ -217,7 +217,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           hrefs: respell(converted, uris),
           planned,
         });
-        state = await deps.documents.encodeSeed(bound.content, origin);
+        state = deps.documents.encodeSeed(bound.content, origin);
         ahead = { aheadMints: [...bound.aheadMints] };
       }
       const stagedBytes = state.byteLength + Buffer.byteLength(JSON.stringify(ahead), "utf8");

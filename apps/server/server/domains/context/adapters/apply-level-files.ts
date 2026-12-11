@@ -88,8 +88,8 @@ export async function prepareLevelFiles(
     for (const [dir, roots] of groups) {
       const plan = planCopyTree(copy, { dir: dir.split("/"), roots });
       bound.push(
-        await bindTree(plan, async (file) => ({
-          state: await documentSync.encodeSeed(
+        await bindTree(plan, (file) => ({
+          state: documentSync.encodeSeed(
             documentSync.bindStatic(targets.get(file.source.path) as string, "source"),
             { type: "system" },
           ),

@@ -70,6 +70,7 @@ export class ImportCoordinator {
   private others = new Set<string>();
   private lifetime = new AbortController();
   private polling: AbortSignal | null = null;
+  private disconnected = false;
   private mutations = 0;
   private rootMemory = new Map<string, PendingRootMemory>();
   observeRoot(summary: ImportSummary, treeHolds: boolean, reading: boolean) {
@@ -195,23 +196,33 @@ export class ImportCoordinator {
   }
   start() {
     this.lifetime = new AbortController();
+    this.disconnected = false;
     this.channel = new BroadcastChannel("meridian-imports");
     this.channel.onmessage = () => {
       void this.refresh();
     };
-    const wake = () => {
+    const focus = () => {
       void this.refresh();
     };
-    window.addEventListener("focus", wake);
-    window.addEventListener("online", wake);
+    const offline = () => {
+      this.disconnected = true;
+    };
+    const online = () => {
+      this.disconnected = true;
+      void this.refresh();
+    };
+    window.addEventListener("focus", focus);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
     void this.refresh();
     return () => {
       this.lifetime.abort();
       clearTimeout(this.timer);
       this.channel?.close();
       this.channel = undefined;
-      window.removeEventListener("focus", wake);
-      window.removeEventListener("online", wake);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
       for (const record of this.records.values()) this.retire(record);
       this.records.clear();
       this.publish();
@@ -266,8 +277,12 @@ export class ImportCoordinator {
         this.records.delete(id);
       }
       this.publish();
-      this.resumeStalled();
+      if (this.disconnected) {
+        this.disconnected = false;
+        this.resumeStalled();
+      }
     } catch {
+      if (!signal.aborted) this.disconnected = true;
     } finally {
       if (this.polling === signal) this.polling = null;
       if (!signal.aborted) {
