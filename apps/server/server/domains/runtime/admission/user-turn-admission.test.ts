@@ -315,7 +315,10 @@ describe("UserTurnAdmission", () => {
     );
 
     const folderUri = "manuscript/Act 1";
-    const folderText = "[Act 1](/manuscript/Act%201/)";
+    const folderText = formatMarkdownLink(
+      "Act 1",
+      spellDocumentHref(null, { kind: "folder", uri: folderUri }),
+    );
     const folderEntry = {
       entry: {
         kind: "folder" as const,
@@ -355,8 +358,18 @@ describe("UserTurnAdmission", () => {
     });
     await moved.service.admit(folderInput);
     expect(moved.captured()).toMatchObject({
-      blocks: [{ type: "text", text: "Act 1" }],
-      references: [],
+      blocks: [
+        {
+          kind: "folder",
+          folderId,
+          uri: "manuscript/Act 2",
+          text: formatMarkdownLink(
+            "Act 1",
+            spellDocumentHref(null, { kind: "folder", uri: "manuscript/Act 2" }),
+          ),
+        },
+      ],
+      references: [{ kind: "folder", folderId, uri: "manuscript/Act 2", relationship: "reading" }],
     });
   });
 
@@ -448,6 +461,47 @@ describe("UserTurnAdmission", () => {
         uri: ".meridian/chats/c1/uploads/moved.png",
       },
       { type: "image", documentId, uri: ".meridian/chats/c1/uploads/moved.png", ...IMAGE_FACTS },
+    ]);
+
+    const refOnly = harness(null, [availableResolution("manuscript/renamed.png")]);
+    await expect(
+      refOnly.service.admit(
+        input({
+          blocks: [
+            { type: "text", text: "see " },
+            {
+              type: "reference",
+              kind: "document",
+              text: "[map](/manuscript/old.png)",
+              documentId,
+              uri: "manuscript/old.png",
+            },
+          ],
+          references: [
+            { kind: "document", documentId, uri: "manuscript/old.png", purpose: "reference" },
+          ],
+        }),
+      ),
+    ).resolves.toMatchObject({ kind: "accepted" });
+    expect(refOnly.captured()?.blocks).toEqual([
+      { type: "text", text: "see " },
+      {
+        type: "reference",
+        kind: "document",
+        text: "[map](/manuscript/renamed.png)",
+        documentId,
+        uri: "manuscript/renamed.png",
+      },
+      { type: "image", documentId, uri: "manuscript/renamed.png", ...IMAGE_FACTS },
+    ]);
+    expect(refOnly.captured()?.references).toEqual([
+      {
+        kind: "document",
+        documentId,
+        uri: "manuscript/renamed.png",
+        purpose: "reference",
+        relationship: "reading",
+      },
     ]);
     expect(h.captured()?.text).toBe(`see ${moved}${moved}`);
     expect(h.captured()?.references).toEqual([

@@ -414,18 +414,19 @@ export function createUserTurnAdmission(deps: {
       );
       const admittedReferences: AuthorizedReference[] = [];
       const admittedUris = new Map<string, string>();
+      const admittedImages = new Set<string>();
       for (const reference of references) {
         if (reference.kind === "folder") {
           const identity = availableFolders.get(reference.folderId);
-          if (!identity || identity.entry.uri !== reference.uri) continue;
-          admittedUris.set(referenceIdentity(reference), reference.uri);
-          admittedReferences.push({ ...reference, relationship: "reading" });
+          if (!identity) continue;
+          const admittedUri = identity.entry.uri;
+          admittedUris.set(referenceIdentity(reference), admittedUri);
+          admittedReferences.push({ ...reference, uri: admittedUri, relationship: "reading" });
           continue;
         }
         const identity = available.get(reference.documentId);
         if (!identity) continue;
         const chatUpload = reference.purpose === "upload";
-        if (!chatUpload && identity.entry.uri !== reference.uri) continue;
         if (
           chatUpload &&
           deps.verifyChatUpload &&
@@ -438,8 +439,15 @@ export function createUserTurnAdmission(deps: {
         ) {
           continue;
         }
-        const admittedUri = chatUpload ? identity.entry.uri : reference.uri;
+        const admittedUri = identity.entry.uri;
         admittedUris.set(referenceIdentity(reference), admittedUri);
+        if (
+          !identity.entry.editable &&
+          identity.entry.disposition === "binary" &&
+          identity.entry.fileType === "image"
+        ) {
+          admittedImages.add(reference.documentId);
+        }
         admittedReferences.push({
           ...reference,
           uri: admittedUri,
@@ -482,8 +490,14 @@ export function createUserTurnAdmission(deps: {
       const media = new Map<string, Awaited<ReturnType<ChatMediaPort["admit"]>>>();
       const unadmittedMedia = new Set<string>();
       for (const block of admittedBlocks) {
-        if (block.type !== "image") {
-          storedBlocks.push(block);
+        if (block.type === "image") continue;
+        storedBlocks.push(block);
+        if (
+          block.type !== "reference" ||
+          block.kind !== "document" ||
+          ("unavailable" in block && block.unavailable) ||
+          !admittedImages.has(block.documentId)
+        ) {
           continue;
         }
         if (!media.has(block.documentId))
@@ -491,18 +505,15 @@ export function createUserTurnAdmission(deps: {
         const sent = media.get(block.documentId);
         if (!sent) {
           unadmittedMedia.add(block.documentId);
-          const previous = storedBlocks.at(-1);
-          if (
-            previous?.type === "reference" &&
-            previous.kind === "document" &&
-            previous.documentId === block.documentId &&
-            previous.uri === block.uri
-          ) {
-            storedBlocks[storedBlocks.length - 1] = { ...previous, unavailable: true };
-          }
+          storedBlocks[storedBlocks.length - 1] = { ...block, unavailable: true };
           continue;
         }
-        storedBlocks.push({ ...block, ...sent });
+        storedBlocks.push({
+          type: "image",
+          documentId: block.documentId,
+          uri: block.uri,
+          ...sent,
+        });
       }
       const liveDocumentRefs = new Set(
         storedBlocks.flatMap((block) =>
