@@ -11,7 +11,6 @@ export function hashPromptBakeContent(input: {
   workBinding?: ThreadWorkBinding | null;
   agent?: PromptBakeAgent | null;
   staticSystemPrompt: string;
-  dynamicSystemPrompt?: string | null;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: PromptBake["bakedToolAccess"];
@@ -21,7 +20,6 @@ export function hashPromptBakeContent(input: {
     .update(
       JSON.stringify([
         input.staticSystemPrompt,
-        input.dynamicSystemPrompt ?? null,
         input.bakedSkillSlugs,
         input.bakedTools,
         input.bakedConnections,

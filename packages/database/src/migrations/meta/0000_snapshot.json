@@ -919,12 +919,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "dynamic_system_prompt": {
-          "name": "dynamic_system_prompt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "baked_skill_slugs": {
           "name": "baked_skill_slugs",
           "type": "jsonb",

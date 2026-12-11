@@ -105,7 +105,6 @@ CREATE TABLE "prompt_bakes" (
 	"agent" jsonb,
 	"work_binding" jsonb,
 	"static_system_prompt" text NOT NULL,
-	"dynamic_system_prompt" text,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
 	"baked_tool_access" jsonb,

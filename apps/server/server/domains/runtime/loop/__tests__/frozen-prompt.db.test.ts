@@ -563,7 +563,7 @@ describe("frozen prompt provider requests", () => {
     expect(rendered[1]).toContain("Request-only reminder.");
     expect(rendered[1]).toContain("Use distinctive dialogue.");
     expect(rendered[2]).toContain(`Subagent ${child.ref} finished`);
-    expect(rendered[2]).toContain("Revision");
+    expect(rendered[2]).toContain("Your workspace changed: run standing for current details.");
     expect(rendered[2]).not.toContain("Private report body");
     expect(new Set(rig.requests.map((request) => systemHash(request.messages))).size).toBe(1);
   });
@@ -601,7 +601,9 @@ describe("frozen prompt provider requests", () => {
           (message) =>
             message.role === "user" &&
             message.content.some(
-              (part) => part.type === "text" && part.text.includes('current: w1 "Later Work"'),
+              (part) =>
+                part.type === "text" &&
+                part.text.includes("Your workspace changed: run standing for current details."),
             ),
         ),
       ).toBe(true);

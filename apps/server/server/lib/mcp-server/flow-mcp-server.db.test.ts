@@ -178,7 +178,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           edits: [{ oldText: "Kael ran.", newText: "Kael fled." }],
         });
         expect(edit.isError, edit.text).toBe(false);
-        const handle = edit.text.match(/^Edited manuscript\/Chapter 1 \(1 edit, (e\d+)\)/)?.[1];
+        const handle = edit.text.match(
+          /^Edited manuscript\/Chapter 1 \(1 edit, (e\d+), live\)/,
+        )?.[1];
         expect(handle, edit.text).toBeDefined();
         expect((await call("read", { path: CHAPTER })).text).toContain("2: Kael fled.");
         expect(

@@ -124,20 +124,6 @@ export function createEffectiveDocumentReader(input: {
         command.destination === "draft" ? command.draft : null,
       );
     },
-    async readEffectiveSearchBlocks(command) {
-      const read = (await readEffectiveSearchBlocksMany([command])).get(command.documentId);
-      if (!read) {
-        return {
-          ok: false,
-          error: {
-            code: "corrupt_state",
-            documentId: command.documentId,
-            message: `Document room missing for ${command.documentId}`,
-          },
-        };
-      }
-      return read;
-    },
     readEffectiveSearchBlocksMany,
   };
 

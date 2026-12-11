@@ -743,7 +743,10 @@ export async function createProductionApp(input: {
       void sandboxHost?.reclaimDestination(`draft:${draftId}`);
     },
   });
-  const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
+  let notifySpaceChanged: ((spaceId: ProjectId) => Promise<void>) | undefined;
+  const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges, (spaceId) =>
+    notifySpaceChanged ? notifySpaceChanged(spaceId) : Promise.resolve(),
+  );
   const extractToSpace = createExtractToSpace({
     db,
     projects: projectRepo,
@@ -1101,8 +1104,6 @@ export async function createProductionApp(input: {
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
       works: workRepo,
-      threadWorks: threadRepos.threadWorks,
-      readChainPermission: readPermission,
     }),
     async publishFinalizedReports(reports) {
       if (!publishReport) throw new Error("Report publisher is not initialized");
@@ -1112,6 +1113,7 @@ export async function createProductionApp(input: {
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
   const workContextNotices = delivery;
+  notifySpaceChanged = (spaceId) => delivery.spaceChanged(spaceId);
   const chatMedia = createChatMedia({
     identities: uploadIdentity,
     objects: objectStore,
@@ -1142,9 +1144,11 @@ export async function createProductionApp(input: {
     threadWorks: threadRepos.threadWorks,
     works: workRepo,
     workAuthorityResolver,
+    workContext,
+    listSpaceMounts: spaceMounts.list,
+    connections,
     drafts: documentSync,
     workContextNotices,
-    notices,
     controls: delivery,
     transaction: threadRepos.transaction,
     stopThreads,
@@ -1428,7 +1432,6 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     workContext,
-    listSpaceMounts: spaceMounts.list,
     connections,
     childRunCoordinator,
     billingUsage,

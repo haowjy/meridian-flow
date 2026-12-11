@@ -1,6 +1,7 @@
 import { formatAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadWorkBinding } from "@meridian/contracts/threads";
 import {
   type AiWriteMode,
   isWorkArchived,
@@ -15,18 +16,30 @@ import {
   threadExecutionContext,
 } from "../../threads/index.js";
 import { mayChangeWorks } from "./permissions/action-policy.js";
+import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
+
+export const WORKSPACE_CHANGED_NOTICE = "Your workspace changed: run standing for current details.";
+
+export interface CurrentWorkBinding {
+  projectId: ProjectId;
+  execution: ThreadExecutionContext;
+}
 
 export interface RenderedWorkContext {
   text: string;
-  current: { projectId: ProjectId; execution: ThreadExecutionContext };
+  current: CurrentWorkBinding;
+}
+
+export interface RenderStandingInput {
+  threadId: ThreadId;
+  workBinding?: ThreadWorkBinding;
+  attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
+  connectionsCatalogue?: string | null;
 }
 
 export interface WorkContextReader {
-  renderForThread(threadId: ThreadId): Promise<RenderedWorkContext>;
-}
-
-function promptText(value: string): string {
-  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  readBinding(threadId: ThreadId): Promise<CurrentWorkBinding>;
+  renderStanding(input: RenderStandingInput): Promise<RenderedWorkContext>;
 }
 
 function normalizedGoal(value: string | null): string | null {
@@ -34,13 +47,8 @@ function normalizedGoal(value: string | null): string | null {
   return normalized || null;
 }
 
-function renderedGoal(value: string | null): string | null {
-  const normalized = normalizedGoal(value);
-  return normalized ? promptText(normalized) : null;
-}
-
 function workIdentity(work: Pick<Work, "handle" | "name">): string {
-  return `${promptText(work.handle ?? "none")} ${JSON.stringify(promptText(work.name))}`;
+  return `${work.handle ?? "none"} ${JSON.stringify(work.name)}`;
 }
 
 function currentWorkLines(
@@ -48,7 +56,7 @@ function currentWorkLines(
 ): string[] {
   const identity = workIdentity(work);
   const status = work.status;
-  const goal = renderedGoal(work.goal);
+  const goal = normalizedGoal(work.goal);
   if (status === null && goal === null && !isWorkArchived(work))
     return [`${identity} (goal: none)`];
   const lines = [identity];
@@ -113,17 +121,19 @@ function writeModeLines(input: Parameters<typeof describeWriteMode>[0]): string[
 type ContextWork = Pick<Work, "handle" | "name" | "goal" | "status" | "archivedAt" | "isNoWork">;
 
 function currentLines(work: ContextWork, writes: string[]): string[] {
-  if (work.isNoWork) return ["current: none", ...writes];
+  if (work.isNoWork) return ["Work: none", ...writes];
   const [identity, ...detailLines] = currentWorkLines(work);
-  return [`current: ${identity}`, ...writes, ...detailLines];
+  return [`Work: ${identity}`, ...writes, ...detailLines];
 }
 
-export function renderWorkContext(input: {
+export function renderStandingText(input: {
   current: ContextWork;
   aiWriteMode: AiWriteMode;
   mayUnarchive: boolean;
   rootThreadRef?: string;
   chatRef?: string;
+  attachedSpaces?: readonly { alias: string; mode: "read" | "edit" }[];
+  connectionsCatalogue?: string | null;
 }): string {
   const lineage = input.rootThreadRef
     ? formatAddress({
@@ -143,8 +153,7 @@ export function renderWorkContext(input: {
     mayUnarchive: input.mayUnarchive,
     noWork: input.current.isNoWork,
   });
-  return [
-    "<work_context>",
+  const workSection = [
     ...currentLines(input.current, writes),
     ...(lineage
       ? [
@@ -159,8 +168,13 @@ export function renderWorkContext(input: {
           `  .meridian/uploads/ = ${formatAddress({ mount: { kind: "uploads", chatRef: input.chatRef }, path: "" })} (this chat).`,
         ]
       : []),
-    "</work_context>",
   ].join("\n");
+  const spacesSection = input.attachedSpaces?.length
+    ? attachedSpacesInstruction(input.attachedSpaces)
+    : undefined;
+  return [workSection, spacesSection, input.connectionsCatalogue || undefined]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function createWorkContextReader(deps: {
@@ -169,33 +183,45 @@ export function createWorkContextReader(deps: {
   topPrimaryChats: TopPrimaryChatResolver;
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
 }): WorkContextReader {
+  async function loadThreadAndWork(threadId: ThreadId, workBinding?: ThreadWorkBinding) {
+    const thread = await deps.threads.findById(threadId);
+    if (!thread || thread.deletedAt) throw new Error(`Thread unavailable: ${threadId}`);
+    const workId = workBinding?.workId ?? thread.workId;
+    if (!workId) throw new Error(`Thread primary Work is missing: ${threadId}`);
+    const work = await deps.works.findById(workId);
+    if (!work || workLifecycleState(work) === "deleted") {
+      throw new Error(`Thread primary Work is unavailable: ${threadId}`);
+    }
+    const execution: ThreadExecutionContext = threadExecutionContext(
+      work,
+      workBinding ? { ...thread, draftId: workBinding.draftId } : thread,
+    );
+    return { thread, work, current: { projectId: thread.projectId, execution } };
+  }
+
   return {
-    async renderForThread(threadId) {
-      const thread = await deps.threads.findById(threadId);
-      if (!thread || thread.deletedAt) throw new Error(`Thread unavailable: ${threadId}`);
-      const [current, chat, root, permission] = await Promise.all([
-        (async () => {
-          if (!thread.workId) throw new Error(`Thread primary Work is missing: ${threadId}`);
-          const work = await deps.works.findById(thread.workId);
-          if (!work || workLifecycleState(work) === "deleted") {
-            throw new Error(`Thread primary Work is unavailable: ${threadId}`);
-          }
-          return work;
-        })(),
-        deps.topPrimaryChats.resolveTopPrimaryChat(threadId),
-        deps.threads.findByIdIncludingDeleted(thread.rootThreadId),
-        deps.readChainPermission(threadId),
+    async readBinding(threadId) {
+      const { current } = await loadThreadAndWork(threadId);
+      return current;
+    },
+    async renderStanding(input) {
+      const [{ thread, work, current }, chat, permission] = await Promise.all([
+        loadThreadAndWork(input.threadId, input.workBinding),
+        deps.topPrimaryChats.resolveTopPrimaryChat(input.threadId),
+        deps.readChainPermission(input.threadId),
       ]);
-      const execution: ThreadExecutionContext = threadExecutionContext(current, thread);
+      const root = await deps.threads.findByIdIncludingDeleted(thread.rootThreadId);
       return {
-        text: renderWorkContext({
-          current,
+        text: renderStandingText({
+          current: work,
           aiWriteMode: thread.aiWriteMode,
           rootThreadRef: root?.ref ?? undefined,
           chatRef: chat?.chatRef,
           mayUnarchive: mayChangeWorks(permission),
+          attachedSpaces: input.attachedSpaces,
+          connectionsCatalogue: input.connectionsCatalogue,
         }),
-        current: { projectId: thread.projectId, execution },
+        current,
       };
     },
   };

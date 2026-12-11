@@ -353,12 +353,6 @@ export type EffectiveDocumentReader = {
    * Each searchable block carries its view label and the ref-bearing links it spells,
    * computed with the same scope in the same synchronous block.
    */
-  readEffectiveSearchBlocks(
-    input: {
-      documentId: DocumentId;
-      threadId?: ThreadId | null;
-    } & EffectiveReadVersion,
-  ): Promise<Result<SearchBlocksRead, SyncError>>;
   readEffectiveSearchBlocksMany(
     inputs: readonly ({
       documentId: DocumentId;

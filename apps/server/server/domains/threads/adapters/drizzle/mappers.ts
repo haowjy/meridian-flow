@@ -120,7 +120,6 @@ export function mapPromptBake(row: typeof schema.promptBakes.$inferSelect): Prom
     agent: row.agent,
     workBinding: row.workBinding,
     staticSystemPrompt: row.staticSystemPrompt,
-    dynamicSystemPrompt: row.dynamicSystemPrompt,
     bakedSkillSlugs: row.bakedSkillSlugs,
     bakedTools: row.bakedTools as PromptBake["bakedTools"],
     bakedConnections: row.bakedConnections,

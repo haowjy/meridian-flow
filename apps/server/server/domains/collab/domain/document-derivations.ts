@@ -70,7 +70,9 @@ export function createDocumentDerivationService(input: {
       const slice = unique.slice(offset, offset + DERIVE_BATCH_SIZE);
       let cuts: DocumentDerivationCut[];
       try {
-        cuts = await input.store.captureBatch(slice);
+        const captured = await input.store.captureBatch(slice);
+        for (const { documentId, cause } of captured.failed) input.failed(documentId, cause);
+        cuts = captured.cuts;
       } catch (cause) {
         for (const id of slice) input.failed(id, cause);
         continue;

@@ -59,7 +59,7 @@ else {
       await expect(
         db
           .update(schema.promptBakes)
-          .set({ dynamicSystemPrompt: "changed" })
+          .set({ staticSystemPrompt: "changed" })
           .where(eq(schema.promptBakes.id, first.bake.id)),
       ).rejects.toMatchObject({ cause: { message: "Prompt bakes are insert-only" } });
       await expect(

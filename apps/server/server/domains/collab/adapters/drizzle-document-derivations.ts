@@ -23,6 +23,7 @@ import { livingDocumentSql } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
   DOCUMENT_EXTRACTOR_VERSION,
+  type DocumentCaptureBatch,
   type DocumentDerivationCut,
   type DocumentDerivationOutputs,
   type DocumentDerivationStore,
@@ -214,10 +215,8 @@ export function createDrizzleDocumentDerivationStore(
     } while (after);
     return registered;
   };
-  async function captureBatch(
-    documentIds: readonly DocumentId[],
-  ): Promise<DocumentDerivationCut[]> {
-    if (documentIds.length === 0) return [];
+  async function captureBatch(documentIds: readonly DocumentId[]): Promise<DocumentCaptureBatch> {
+    if (documentIds.length === 0) return { cuts: [], failed: [] };
     return runInDrizzleTransaction(db, async () => {
       const tx = currentDrizzleDb(db);
       const rows = await tx
@@ -232,47 +231,44 @@ export function createDrizzleDocumentDerivationStore(
         .from(documents)
         .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
         .where(inArray(documents.id, [...documentIds]));
-      const loadedDocs: LoroDocument[] = [];
-      try {
-        const settled = await Promise.allSettled(
-          rows.map(async (row) => {
-            const documentId = row.id as DocumentId;
-            // Settle both so a doc that loads after the address lookup fails is still freed.
-            const [addressResult, docResult] = await Promise.allSettled([
-              lastAddress(documentId),
-              readLive(documentId),
-            ]);
-            if (docResult.status === "fulfilled") loadedDocs.push(docResult.value);
-            if (addressResult.status === "rejected") throw addressResult.reason;
-            if (docResult.status === "rejected") throw docResult.reason;
-            const address = addressResult.value;
-            const doc = docResult.value;
-            if (row.inLive && !address) {
-              throw new Error(`Missing canonical URI for live document ${documentId}`);
-            }
-            const holderUri = address && !address.deleted ? address.uri : null;
-            return {
-              documentId,
-              holderUri,
-              owner: { projectId: row.projectId, userId: row.userId },
-              doc,
-              watermark: {
-                contentSeq: row.contentSeq,
-                locationVersion: row.locationVersion,
-                extractorVersion: DOCUMENT_EXTRACTOR_VERSION,
-              },
-            } satisfies DocumentDerivationCut;
-          }),
-        );
-        const failed = settled.find((result) => result.status === "rejected");
-        if (failed?.status === "rejected") throw failed.reason;
-        return settled.map(
-          (result) => (result as PromiseFulfilledResult<DocumentDerivationCut>).value,
-        );
-      } catch (error) {
-        for (const doc of loadedDocs) doc.docs.free();
-        throw error;
-      }
+      const batch: DocumentCaptureBatch = { cuts: [], failed: [] };
+      await Promise.all(
+        rows.map(async (row) => {
+          const documentId = row.id as DocumentId;
+          // Settle both so a doc that loads after the address lookup fails is still freed.
+          const [addressResult, docResult] = await Promise.allSettled([
+            lastAddress(documentId),
+            readLive(documentId),
+          ]);
+          const doc = docResult.status === "fulfilled" ? docResult.value : null;
+          const address = addressResult.status === "fulfilled" ? addressResult.value : undefined;
+          const cause =
+            addressResult.status === "rejected"
+              ? addressResult.reason
+              : docResult.status === "rejected"
+                ? docResult.reason
+                : row.inLive && !address
+                  ? new Error(`Missing canonical URI for live document ${documentId}`)
+                  : null;
+          if (cause !== null || !doc) {
+            doc?.docs.free();
+            batch.failed.push({ documentId, cause });
+            return;
+          }
+          batch.cuts.push({
+            documentId,
+            holderUri: address && !address.deleted ? address.uri : null,
+            owner: { projectId: row.projectId, userId: row.userId },
+            doc,
+            watermark: {
+              contentSeq: row.contentSeq,
+              locationVersion: row.locationVersion,
+              extractorVersion: DOCUMENT_EXTRACTOR_VERSION,
+            },
+          });
+        }),
+      );
+      return batch;
     });
   }
 
@@ -329,7 +325,9 @@ export function createDrizzleDocumentDerivationStore(
     },
     recoverAheads: (after) => page(undefined, after),
     async capture(documentId) {
-      return (await captureBatch([documentId]))[0] ?? null;
+      const { cuts, failed } = await captureBatch([documentId]);
+      if (failed[0]) throw failed[0].cause;
+      return cuts[0] ?? null;
     },
     captureBatch,
     async certify(cut, outputs, at) {

@@ -245,7 +245,6 @@ export interface PromptBakeContent {
   agent?: PromptBake["agent"];
   workBinding?: ThreadWorkBinding | null;
   staticSystemPrompt: string;
-  dynamicSystemPrompt?: string | null;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: PromptBake["bakedToolAccess"];

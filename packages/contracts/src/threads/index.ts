@@ -237,7 +237,6 @@ export interface PromptBake {
   ownerThreadId: ThreadId;
   workBinding?: ThreadWorkBinding | null;
   staticSystemPrompt: string;
-  dynamicSystemPrompt?: string | null;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: BakedToolAccess | null;
