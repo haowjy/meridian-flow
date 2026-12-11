@@ -165,6 +165,7 @@ export type UserTurnAdmissionInput = {
   blocks: unknown;
   references: readonly SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
+  editOfTurnId?: TurnId;
 };
 
 export const admissionReceiptShape = {

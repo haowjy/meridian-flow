@@ -99,3 +99,13 @@ confirmed cancellation with the execution still named by the shared record.
 
 The pattern:
 [a command that may have landed](../../../.context/state-machines/command-that-may-have-landed.md).
+
+## Branch switch command
+
+Switching to another version (`createBranchSwitchOperation` in
+[`src/branch/switch-operation.ts`](../src/branch/switch-operation.ts)) follows the same
+command-that-may-have-landed machine as hand-back (`posting`, `confirmed`, `refused`,
+`ambiguous`, `unsaved`, `unwritten`). On `confirmed`, it applies the returned active-branch
+snapshot and writes any `handedBack` messages to the host's store under the same `requestId`,
+replaying the exact `requestId` on retry, resume, or re-selecting the same target while
+`ambiguous` or `unwritten`.

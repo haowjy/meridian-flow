@@ -16,7 +16,7 @@ import {
   type UserTurnAdmissionResult,
 } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { markdownLinkDestination } from "@meridian/markup/links";
 import type { ProjectContextAvailabilityPort } from "../../context/index.js";
@@ -268,12 +268,20 @@ export function parseActivatedSkillSlugs(value: unknown): string[] {
   return slugs;
 }
 
+export function parseEditOfTurnId(value: unknown): TurnId | undefined {
+  if (value == null) return undefined;
+  const parsed = parseRequestId(value);
+  if (!parsed) throw new InvalidAdmissionError("editOfTurnId must be a valid turn id");
+  return parsed as TurnId;
+}
+
 export function canonicalAdmissionFingerprint(input: {
   actorUserId: string;
   threadId: string;
   blocks: readonly UserMessageBlock[];
   references: readonly SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
+  editOfTurnId?: string | null;
 }): AdmissionFingerprint {
   const canonical = JSON.stringify({
     actorUserId: input.actorUserId,
@@ -282,6 +290,7 @@ export function canonicalAdmissionFingerprint(input: {
     blocks: input.blocks,
     references: input.references,
     activatedSkillSlugs: [...(input.activatedSkillSlugs ?? [])].sort(),
+    editOfTurnId: input.editOfTurnId ?? null,
   });
   return createHash("sha256").update(canonical).digest("hex");
 }
@@ -350,11 +359,13 @@ export function createUserTurnAdmission(deps: {
       const references = parseSubmittedReferences(input.references);
       validateReferenceMembership(blocks, references);
       const activatedSkillSlugs = parseActivatedSkillSlugs(input.activatedSkillSlugs);
+      const editOfTurnId = parseEditOfTurnId(input.editOfTurnId);
       const fingerprint = canonicalAdmissionFingerprint({
         ...input,
         blocks,
         references,
         activatedSkillSlugs,
+        editOfTurnId,
       });
       const existing = await deps.records.lookup(input.threadId, input.submissionId);
       if (existing) return replayAdmission(existing, input.submissionId, fingerprint);
@@ -522,7 +533,11 @@ export function createUserTurnAdmission(deps: {
             );
       const admittedText = userMessageText(storedBlocks);
       return deps.producer.enqueue({
-        admission: { ...input, activatedSkillSlugs: admittedSkillSlugs },
+        admission: {
+          ...input,
+          activatedSkillSlugs: admittedSkillSlugs,
+          ...(editOfTurnId ? { editOfTurnId } : {}),
+        },
         text: admittedText,
         fingerprint,
         blocks: storedBlocks,

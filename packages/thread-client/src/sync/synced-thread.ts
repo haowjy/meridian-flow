@@ -25,6 +25,7 @@ import {
   removeTurnsIn,
   type Tombstones,
   type TurnStatusPatch,
+  trimTurnsAfterParent,
   upsertBlockIn,
 } from "../turns/turn-ops";
 import { isOptimisticTurnId } from "../view/optimistic-turn-id";
@@ -95,6 +96,7 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     turns,
     tombstones: awaitingAdmission ? synced.tombstones : applied.tombstones,
     dividers: applied.dividers,
+    forgotten: applied.forgotten,
     floor: nextSeq,
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
@@ -138,6 +140,53 @@ export function appendLocalUserTurn(synced: SyncedThread, turn: Turn): SyncedThr
   return { ...synced, turns: [...synced.turns, turn] };
 }
 
+export function appendLocalEditTurn(
+  synced: SyncedThread,
+  targetTurnId: string,
+  turn: Turn,
+): SyncedThread {
+  const targetIndex = synced.turns.findIndex((candidate) => candidate.id === targetTurnId);
+  if (targetIndex < 0) return appendLocalUserTurn(synced, turn);
+  const target = synced.turns[targetIndex];
+  if (!target) return appendLocalUserTurn(synced, turn);
+  const prevTurnId =
+    target.prevTurnId !== undefined
+      ? target.prevTurnId
+      : targetIndex > 0
+        ? (synced.turns[targetIndex - 1]?.id ?? null)
+        : null;
+  const baseSiblings = target.siblingIds.length > 0 ? target.siblingIds : [target.id];
+  const siblingIds = baseSiblings.includes(turn.id) ? baseSiblings : [...baseSiblings, turn.id];
+  const editedTurn: Turn = { ...turn, prevTurnId, siblingIds };
+  return {
+    ...synced,
+    turns: [...synced.turns.slice(0, targetIndex), editedTurn],
+    dividers: new Map(),
+    forgotten: new Map(),
+  };
+}
+
+export function applyBranchTrim(
+  synced: SyncedThread,
+  branchParentTurnId: string | null,
+  seq: string,
+): SyncedThread {
+  // Ignore branch trim when an already-applied snapshot covers this seq.
+  if (synced.floor !== null && parseSeq(seq) !== null && compareSeq(seq, synced.floor) < 0) {
+    return synced;
+  }
+  const turns = trimTurnsAfterParent(synced.turns, branchParentTurnId);
+  if (turns === synced.turns && synced.dividers.size === 0 && synced.forgotten.size === 0) {
+    return synced;
+  }
+  return {
+    ...synced,
+    turns,
+    dividers: synced.dividers.size === 0 ? synced.dividers : new Map(),
+    forgotten: synced.forgotten.size === 0 ? synced.forgotten : new Map(),
+  };
+}
+
 export function acknowledgeAdmission(
   synced: SyncedThread,
   optimisticTurnId: string,
@@ -166,6 +215,7 @@ export function acknowledgeAdmission(
           status: "complete" as const,
           completedAt: turn.completedAt ?? completedAt,
           blocks: turn.blocks.map((block) => ({ ...block, turnId: serverTurnId })),
+          siblingIds: turn.siblingIds.map((id) => (id === optimisticTurnId ? serverTurnId : id)),
         };
       }
       if (turn.prevTurnId === optimisticTurnId) return { ...turn, prevTurnId: serverTurnId };
@@ -202,8 +252,9 @@ export function markForgotten(
   synced: SyncedThread,
   ids: readonly string[],
   byTurnId: string,
+  seq = "0",
 ): SyncedThread {
-  const next = markForgottenIn(synced, ids, byTurnId);
+  const next = markForgottenIn(synced, ids, byTurnId, seq);
   return { ...synced, turns: next.turns, forgotten: next.forgotten };
 }
 
@@ -272,8 +323,12 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
       write(threadId, removeTurns(read(threadId), ids, seq));
     },
 
-    markForgotten(threadId, ids, byTurnId) {
-      write(threadId, markForgotten(read(threadId), ids, byTurnId));
+    markForgotten(threadId, ids, byTurnId, seq) {
+      write(threadId, markForgotten(read(threadId), ids, byTurnId, seq));
+    },
+
+    branchTo(threadId, branchParentTurnId, seq) {
+      write(threadId, applyBranchTrim(read(threadId), branchParentTurnId, seq));
     },
 
     receiveAsk(threadId, ask) {
