@@ -42,7 +42,7 @@ export function TabHistoryButtons({
       documentId: target.documentId,
       ...(target.workId ? { workId: target.workId } : {}),
       ...(target.mount ? { mount: target.mount } : {}),
-      in: "main",
+      to: "main",
       replace: true,
     });
   };

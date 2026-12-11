@@ -48,7 +48,7 @@ export function DraftFileRow({
   onPicked?: () => void;
 }) {
   const { openReviewFile } = useItemLauncher(
-    fromSidebar ? { in: "main", fromSidebar: true } : undefined,
+    fromSidebar ? { to: "main", clearPageVersion: true } : undefined,
   );
   const [previewing, setPreviewing] = useState(false);
   const discard = () => {

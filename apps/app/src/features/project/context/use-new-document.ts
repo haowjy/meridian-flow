@@ -25,7 +25,7 @@ export function useNewDocument(
   const version = useTreeVersion();
   const openCreated = useOpenCreatedDocument(
     undefined,
-    typeof opener === "function" ? { in: "main" } : undefined,
+    typeof opener === "function" ? { to: "main" } : undefined,
   );
   const { tree } = useProjectTreeView(projectId, "space", { version });
   const create = useCallback(async () => {

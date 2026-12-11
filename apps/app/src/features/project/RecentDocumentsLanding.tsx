@@ -39,7 +39,7 @@ export function RecentDocumentsLanding({
             void openDocument({
               documentId,
               workId: editorWorkId ?? undefined,
-              in: "main",
+              to: "main",
             });
           }}
         />

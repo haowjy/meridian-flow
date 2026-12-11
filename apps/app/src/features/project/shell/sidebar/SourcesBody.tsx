@@ -622,7 +622,7 @@ export function SourcesBody({
   );
   const body = useRef<HTMLDivElement>(null);
   useFocusSuccession(body, true, (container) => container);
-  const { openDraftFile } = useItemLauncher({ in: "main", fromSidebar: true });
+  const { openDraftFile } = useItemLauncher({ to: "main", clearPageVersion: true });
   const openDocument = useOpenInEditor(projectId);
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
@@ -636,8 +636,8 @@ export function SourcesBody({
         documentId: file.documentId,
         known: { scheme, file, workId: editorWorkId },
         workId: editorWorkId ?? undefined,
-        in: "main",
-        fromSidebar: true,
+        to: "main",
+        clearPageVersion: true,
         ...options,
       }).then((result) => {
         if (result.kind === "committed") onPicked?.();

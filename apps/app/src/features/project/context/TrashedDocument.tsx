@@ -181,7 +181,7 @@ function useOpenOnceLiving(projectId: string, documentId: string, living: boolea
   useEffect(() => {
     if (leaving.current || !living) return;
     leaving.current = true;
-    void openDocument({ documentId, in: "main", replace: true });
+    void openDocument({ documentId, to: "main", replace: true });
   }, [living, documentId, openDocument]);
 }
 

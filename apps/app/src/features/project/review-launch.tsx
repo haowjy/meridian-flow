@@ -26,8 +26,8 @@ export type ItemLaunchTarget = {
 };
 
 export type ItemLauncherOptions = {
-  in?: "main";
-  fromSidebar?: true;
+  to?: "main" | "editor";
+  clearPageVersion?: true;
 };
 
 function fileTarget(row: ReviewFileTarget, draftId: string): ItemLaunchTarget | null {
@@ -45,8 +45,8 @@ function fileTarget(row: ReviewFileTarget, draftId: string): ItemLaunchTarget | 
 export function useItemLauncher(options?: ItemLauncherOptions) {
   const projectId = useProjectDocumentNavigationProjectId();
   const openInEditor = useOpenInEditor(projectId ?? undefined);
-  const targetPane = options?.in;
-  const fromSidebar = options?.fromSidebar;
+  const to = options?.to;
+  const clearPageVersion = options?.clearPageVersion;
   const open = useCallback(
     (target: ItemLaunchTarget) =>
       openInEditor({
@@ -64,10 +64,10 @@ export function useItemLauncher(options?: ItemLauncherOptions) {
         ...(target.replace ? { replace: true as const } : {}),
         ...(target.background ? { background: true as const } : {}),
         ...(target.opener ? { opener: target.opener } : {}),
-        ...(targetPane ? { in: targetPane } : {}),
-        ...(fromSidebar ? { fromSidebar: true as const } : {}),
+        ...(to ? { to } : {}),
+        ...(clearPageVersion ? { clearPageVersion: true as const } : {}),
       }),
-    [openInEditor, targetPane, fromSidebar],
+    [openInEditor, to, clearPageVersion],
   );
   const openDraft = useCallback(
     (target: ItemLaunchTarget) => {

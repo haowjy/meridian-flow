@@ -107,9 +107,8 @@ export type OpenInEditorRequest = {
   draft?: DraftItemRef;
   workId?: string;
   focus?: true;
-  in?: "main";
-  fromSidebar?: true;
-  destination?: "editor";
+  to?: "main" | "editor";
+  clearPageVersion?: true;
   fromDocumentId?: string;
   title?: string;
   replace?: true;
@@ -140,8 +139,6 @@ type NavigationAdapterDependencies = {
   viewUpload(tab: ServerOpenDocument): void;
   refused(outcome: Extract<OpenDocumentOutcome, { kind: "refused" }>, retry: () => void): void;
 };
-
-type CommitResult = { kind: "applied" } | { kind: "cancelled" } | { kind: "failed" };
 
 function reportDraftRouteSettlement(
   projectId: string,
@@ -206,9 +203,8 @@ export class ProjectDocumentNavigationAdapter {
       draft: explicitDraft,
       workId,
       focus,
-      in: targetPane,
-      fromSidebar,
-      destination,
+      to,
+      clearPageVersion,
       fromDocumentId,
       title,
       replace,
@@ -235,9 +231,8 @@ export class ProjectDocumentNavigationAdapter {
       !controller.signal.aborted && (background ? true : token === this.attempt);
     const isCurrent = () => canCommit() && navigationIsCurrent?.() !== false;
 
-    const mayPopout =
-      !fromSidebar && targetPane !== "main" && !background && destination !== "editor";
-    const mayPlaceSide = !background && targetPane !== "main";
+    const mayPopout = to === undefined && !background;
+    const mayPlaceSide = to !== "main" && !background;
 
     try {
       // 1. Identify the document.
@@ -270,53 +265,36 @@ export class ProjectDocumentNavigationAdapter {
           title: mount.title ?? title,
           file: mount.file,
         });
-        if (!isCurrent()) return { kind: "cancelled" };
-
         const tab = openDocumentFromFile("space", file);
-        if (mayPopout && classifyDocumentKind(path) === "note") {
-          const openNote = this.dependencies.openNote();
-          if (openNote) {
-            openNote({
-              documentId,
-              title: title ?? file.name,
-              from: fromDocumentId,
-              document: tab,
-            });
-            return { kind: "committed", documentId };
-          }
-        }
-
-        if (mayPlaceSide) {
-          const place = this.dependencies.place();
-          if (
-            place?.({
-              kind: "document",
-              documentId,
-              mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
-            }) === "side"
-          ) {
-            return { kind: "committed", documentId };
-          }
-        }
-
-        const committed = await this.commitFile({
-          projectId,
-          scheme: "space",
-          file,
-          workId: undefined,
-          focus,
-          fromSidebar,
-          replace,
-          background,
-          opener,
+        return await this.land({
+          documentId,
+          title: title ?? file.name,
+          isNote: classifyDocumentKind(path) === "note",
+          mayPopout,
+          mayPlaceSide,
+          fromDocumentId,
+          tab,
+          placement: {
+            kind: "document",
+            documentId,
+            mount: { alias: mount.alias, path, ...(file.name ? { title: file.name } : {}) },
+          },
           isCurrent,
-          canCommit,
+          commitMain: () =>
+            this.commitFile({
+              projectId,
+              scheme: "space",
+              file,
+              workId: undefined,
+              focus,
+              clearPageVersion,
+              replace,
+              background,
+              opener,
+              isCurrent,
+              canCommit,
+            }),
         });
-        if (committed.kind === "failed")
-          return { kind: "refused", reason: "lookup-failed", name: file.name };
-        return committed.kind === "applied"
-          ? { kind: "committed", documentId }
-          : { kind: "cancelled" };
       }
 
       const identified = await this.identify(projectId, {
@@ -372,7 +350,7 @@ export class ProjectDocumentNavigationAdapter {
         return { kind: "committed", documentId };
       }
 
-      // 3 & 4. Resolve draft if scoped, and route notes to the popout when eligible.
+      // 3. Resolve draft if scoped, then land at popout, side, or main.
       const drafted =
         draftId && identity.scheme === "space"
           ? await this.dependencies.findDraftFile(draftId, documentId)
@@ -389,91 +367,117 @@ export class ProjectDocumentNavigationAdapter {
             }
           : null;
 
-      const resolvedPath = resolvedDraft?.contextLocation.path ?? identity.file.path;
-      if (mayPopout && classifyDocumentKind(resolvedPath) === "note") {
-        const openNote = this.dependencies.openNote();
-        if (openNote) {
-          if (resolvedDraft) {
-            this.dependencies.pinDraft(documentId, {
-              draftId: resolvedDraft.draftId,
-              itemKey: resolvedDraft.itemKey,
-            });
-          }
-          const owner: ContextOwner = identity.rootThreadId
-            ? { rootThreadId: identity.rootThreadId }
-            : { workId: identity.workId ?? workId ?? null };
-          const tab =
-            (resolvedDraft ? openDocumentFromDraftGroup({ documentId, ...resolvedDraft }) : null) ??
-            openDocumentFromFile(identity.scheme, identity.file, owner);
-          openNote({
-            documentId,
-            title: title ?? identity.file.name,
-            from: fromDocumentId,
-            document: tab,
-          });
-          return { kind: "committed", documentId };
-        }
-      }
+      const effectiveWorkId = identity.workId ?? workId;
+      const owner: ContextOwner = identity.rootThreadId
+        ? { rootThreadId: identity.rootThreadId }
+        : { workId: effectiveWorkId ?? null };
+      const tab = openDocumentFromFile(identity.scheme, identity.file, owner);
 
       if (resolvedDraft) {
         return await this.openDraftItem({
           projectId,
           documentId,
           draft: resolvedDraft,
-          workId: identity.workId ?? workId,
+          workId: effectiveWorkId,
           focus,
           replace,
           background,
           opener,
           title: title ?? identity.file.name,
           fromDocumentId,
-          mayPopout: false,
+          fallbackTab: tab,
+          mayPopout,
           mayPlaceSide,
           isCurrent,
           canCommit,
         });
       }
 
-      // 5. Pane: placeIn, or main when requested.
-      if (mayPlaceSide) {
-        const place = this.dependencies.place();
-        const effectiveWorkId = identity.workId ?? workId;
-        if (
-          place?.({
-            kind: "document",
-            documentId,
-            ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
-          }) === "side"
-        ) {
-          return { kind: "committed", documentId };
-        }
-      }
-
-      // 6. Route main.
-      const committed = await this.commitFile({
-        projectId,
-        scheme: identity.scheme,
-        file: identity.file,
-        workId: identity.workId ?? workId,
-        rootThreadId: identity.rootThreadId,
-        focus,
-        fromSidebar,
-        replace,
-        background,
-        opener,
+      const fileMount = parseToolAddress(identity.file.uri)?.mount;
+      const liveMount: ShownMount | undefined =
+        fileMount?.kind === "mount"
+          ? {
+              alias: fileMount.alias,
+              path: identity.file.path.replace(/^\/+/, ""),
+              ...(identity.file.name ? { title: identity.file.name } : {}),
+            }
+          : undefined;
+      return await this.land({
+        documentId,
+        title: title ?? identity.file.name,
+        isNote: classifyDocumentKind(identity.file.path) === "note",
+        mayPopout,
+        mayPlaceSide,
+        fromDocumentId,
+        tab,
+        placement: {
+          kind: "document",
+          documentId,
+          ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
+          ...(liveMount ? { mount: liveMount } : {}),
+        },
         isCurrent,
-        canCommit,
+        commitMain: () =>
+          this.commitFile({
+            projectId,
+            scheme: identity.scheme,
+            file: identity.file,
+            workId: effectiveWorkId,
+            rootThreadId: identity.rootThreadId,
+            focus,
+            clearPageVersion,
+            replace,
+            background,
+            opener,
+            isCurrent,
+            canCommit,
+          }),
       });
-      if (committed.kind === "failed")
-        return { kind: "refused", reason: "lookup-failed", name: identity.file.name };
-      return committed.kind === "applied"
-        ? { kind: "committed", documentId }
-        : { kind: "cancelled" };
     } finally {
       signal?.removeEventListener("abort", abort);
       this.pending.delete(controller);
       if (this.current === controller) this.current = null;
     }
+  }
+
+  private async land(input: {
+    documentId: string;
+    title?: string;
+    isNote: boolean;
+    mayPopout: boolean;
+    mayPlaceSide: boolean;
+    fromDocumentId?: string;
+    tab?: OpenDocument;
+    pin?: DraftPin;
+    placement: { kind: "document"; documentId: string; workId?: string; mount?: ShownMount };
+    placementDraft?: DraftPin & { review?: ReviewTarget; changeId?: string };
+    isCurrent: () => boolean;
+    commitMain: () => Promise<OpenDocumentOutcome>;
+  }): Promise<OpenDocumentOutcome> {
+    if (!input.isCurrent()) return { kind: "cancelled" };
+
+    if (input.mayPopout && input.isNote) {
+      const openNote = this.dependencies.openNote();
+      if (openNote) {
+        if (input.pin) this.dependencies.pinDraft(input.documentId, input.pin);
+        openNote({
+          documentId: input.documentId,
+          title: input.title,
+          from: input.fromDocumentId,
+          document: input.tab,
+        });
+        return { kind: "committed", documentId: input.documentId };
+      }
+    }
+
+    if (input.mayPlaceSide) {
+      const place = this.dependencies.place();
+      if (place?.(input.placement, input.placementDraft) === "side") {
+        return { kind: "committed", documentId: input.documentId };
+      }
+    }
+
+    return input.commitMain();
   }
 
   private async openDraftItem(input: {
@@ -487,6 +491,7 @@ export class ProjectDocumentNavigationAdapter {
     opener?: string;
     title?: string;
     fromDocumentId?: string;
+    fallbackTab?: OpenDocument;
     mayPopout: boolean;
     mayPlaceSide: boolean;
     isCurrent: () => boolean;
@@ -503,60 +508,55 @@ export class ProjectDocumentNavigationAdapter {
       opener,
       title,
       fromDocumentId,
+      fallbackTab,
       mayPopout,
       mayPlaceSide,
       isCurrent,
       canCommit,
     } = input;
-    if (!isCurrent()) return { kind: "cancelled" };
-
-    // Review items always open in the editor pane so the review bar and diff UI render.
-    if (mayPopout && !draft.review && classifyDocumentKind(draft.contextLocation.path) === "note") {
-      const openNote = this.dependencies.openNote();
-      if (openNote) {
-        this.dependencies.pinDraft(documentId, {
-          draftId: draft.draftId,
-          itemKey: draft.itemKey,
-        });
-        const tab = openDocumentFromDraftGroup({ documentId, ...draft }) ?? undefined;
-        openNote({
-          documentId,
-          title: title ?? draft.documentName,
-          from: fromDocumentId,
-          document: tab,
-        });
-        return { kind: "committed", documentId };
-      }
-    }
-
-    if (mayPlaceSide) {
-      const place = this.dependencies.place();
-      if (
-        place?.(
-          { kind: "document", documentId, ...(workId ? { workId } : {}) },
-          {
-            draftId: draft.draftId,
-            itemKey: draft.itemKey,
-            ...(draft.review
-              ? { review: draft.review, ...(draft.changeId ? { changeId: draft.changeId } : {}) }
-              : {}),
-          },
-        ) === "side"
-      ) {
-        return { kind: "committed", documentId };
-      }
-    }
-
-    return this.commitDraft({
-      projectId,
+    const draftMount: ShownMount | undefined = draft.contextLocation.mountAlias
+      ? {
+          alias: draft.contextLocation.mountAlias,
+          path: draft.contextLocation.path.replace(/^\/+/, ""),
+          ...((title ?? draft.documentName) ? { title: title ?? draft.documentName } : {}),
+        }
+      : undefined;
+    const pin: DraftPin = { draftId: draft.draftId, itemKey: draft.itemKey };
+    return this.land({
       documentId,
-      draft,
-      focus,
-      replace,
-      background,
-      opener,
+      title: title ?? draft.documentName,
+      // Review items always open in the editor pane so the review bar and diff UI render.
+      isNote: !draft.review && classifyDocumentKind(draft.contextLocation.path) === "note",
+      mayPopout,
+      mayPlaceSide,
+      fromDocumentId,
+      tab: openDocumentFromDraftGroup({ documentId, ...draft }) ?? fallbackTab,
+      pin,
+      placement: {
+        kind: "document",
+        documentId,
+        ...(workId ? { workId } : {}),
+        ...(draftMount ? { mount: draftMount } : {}),
+      },
+      placementDraft: {
+        ...pin,
+        ...(draft.review
+          ? { review: draft.review, ...(draft.changeId ? { changeId: draft.changeId } : {}) }
+          : {}),
+      },
       isCurrent,
-      canCommit,
+      commitMain: () =>
+        this.commitDraft({
+          projectId,
+          documentId,
+          draft,
+          focus,
+          replace,
+          background,
+          opener,
+          isCurrent,
+          canCommit,
+        }),
     });
   }
 
@@ -724,13 +724,13 @@ export class ProjectDocumentNavigationAdapter {
     workId: string | undefined;
     rootThreadId?: string;
     focus?: true;
-    fromSidebar?: true;
+    clearPageVersion?: true;
     replace?: true;
     background?: true;
     opener?: string;
     isCurrent: () => boolean;
     canCommit: () => boolean;
-  }): Promise<CommitResult> {
+  }): Promise<OpenDocumentOutcome> {
     if (!input.isCurrent()) return { kind: "cancelled" };
     const owner: ContextOwner = input.rootThreadId
       ? { rootThreadId: input.rootThreadId }
@@ -752,7 +752,7 @@ export class ProjectDocumentNavigationAdapter {
       }),
       {
         document: tab,
-        ...(input.fromSidebar
+        ...(input.clearPageVersion
           ? {
               itemKey: null,
               afterCommit: () => this.dependencies.clearPageVersion(input.file.documentId),
@@ -766,11 +766,11 @@ export class ProjectDocumentNavigationAdapter {
         canCommit: input.canCommit,
       },
     );
-    return settlement.kind === "failed"
-      ? { kind: "failed" }
-      : settlement.kind === "applied"
-        ? { kind: "applied" }
-        : { kind: "cancelled" };
+    if (settlement.kind === "failed")
+      return { kind: "refused", reason: "lookup-failed", name: input.file.name };
+    return settlement.kind === "applied"
+      ? { kind: "committed", documentId: input.file.documentId }
+      : { kind: "cancelled" };
   }
 }
 

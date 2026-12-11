@@ -256,7 +256,7 @@ export function NotePopoutHost({
     popout.closeNote(id);
     void openInEditor({
       documentId: id,
-      destination: "editor",
+      to: "editor",
       ...(mount ? { mount } : {}),
     });
   }, [activeDocument, activeId, openInEditor, popout]);

@@ -53,7 +53,7 @@ export function ProjectContextRemovalController({
               .openDocument({
                 documentId: before.documentId,
                 workId: ports.editorWorkId ?? undefined,
-                in: "main",
+                to: "main",
                 replace: true,
                 fallsBack: true,
               })
