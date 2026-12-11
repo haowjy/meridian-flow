@@ -2,18 +2,24 @@ import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
 import { Plus } from "lucide-react";
 import { useMemo } from "react";
+import { documentTabKey } from "@/client/project-shell/main-tabs";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { Button } from "@/components/ui/button";
 import { followLinkFrom } from "@/core/editor/links";
-import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
+import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
 import { armEditorFocus } from "@/features/editor/focus-on-open";
 import { ReferenceCard } from "@/features/editor/references/ReferenceCard";
-import type { ChapterReferenceItem } from "@/features/editor/references/useChapterReferences";
 import { linkKindIcon } from "@/features/editor/surfaces/link/link-helpers";
-import { owningFolderOfPath } from "@/features/editor/surfaces/link/link-location";
+import {
+  noteFolderForHolder,
+  noteFolderOf,
+  owningFolderOfPath,
+} from "@/features/editor/surfaces/link/link-location";
 import { useCreateLinkedDocument } from "@/features/links/use-create-linked-document";
-import { useOptionalNotePopout } from "./note-popout-context";
+import { useOpenInEditor } from "../context/open-project-document";
+import { useOpenCreatedDocument } from "../review-launch";
+import { type NoteReference, useOptionalNotePopout } from "./note-popout-context";
 
 const NoteIcon = linkKindIcon("note");
 
@@ -21,10 +27,6 @@ function folderLabelOf(folderPath: string): string | null {
   if (!folderPath) return null;
   const slash = folderPath.lastIndexOf("/");
   return slash >= 0 ? folderPath.slice(slash + 1) : folderPath;
-}
-
-function notesFolderFor(folderPath: string): string {
-  return folderPath ? `${folderPath}/.context` : ".context";
 }
 
 /**
@@ -40,21 +42,29 @@ export function NotePopoutHome({
   visibleDocumentId: string | null;
 }) {
   const popout = useOptionalNotePopout();
+  const shownVersion = useTreeVersion();
   const page = visibleDocumentId && popout ? (popout.pages[visibleDocumentId] ?? null) : null;
-  const version = page?.draftId ? draftTreeVersion(page.draftId) : LIVE_VERSION;
+  const version = page?.draftId ? draftTreeVersion(page.draftId) : shownVersion;
   const trees = useProjectTrees(projectId, { version });
   const { create } = useCreateLinkedDocument(projectId, version);
+  const openInEditor = useOpenInEditor(projectId);
+  const openCreated = useOpenCreatedDocument(page?.draftId ?? undefined);
 
   const pagePlace = visibleDocumentId ? trees.find(visibleDocumentId) : null;
   const pageName = pagePlace?.file.name ?? t`this page`;
-  const owningFolder = pagePlace ? owningFolderOfPath(pagePlace.file.path) : "";
+  const holderTarget = visibleDocumentId ? noteFolderForHolder(page?.holderUri ?? null) : null;
+  const createTarget = holderTarget ?? { scheme: "space" as const, folderPath: ".context" };
+  const owningFolder = holderTarget
+    ? owningFolderOfPath(`${holderTarget.folderPath}/_`)
+    : pagePlace
+      ? owningFolderOfPath(pagePlace.file.path)
+      : "";
   const folderLabel = folderLabelOf(owningFolder);
-  const notesFolderPath = notesFolderFor(owningFolder);
-  const targetScheme = pagePlace?.source.scheme === "home" ? "home" : "space";
+  const notesFolderPath = pagePlace ? noteFolderOf(pagePlace.file.path) : createTarget.folderPath;
 
   const referenced = page?.references ?? [];
   const referencedIds = useMemo(
-    () => new Set(referenced.map((item) => item.documentId).filter(Boolean)),
+    () => new Set(referenced.map((item) => item.documentId)),
     [referenced],
   );
 
@@ -97,52 +107,64 @@ export function NotePopoutHome({
 
   if (!popout) return null;
 
-  const folderOfNote = (documentId: string | null): string | null => {
-    if (!documentId) return null;
+  const nameOf = (documentId: string, fallback?: string) =>
+    trees.find(documentId)?.file.name ?? fallback ?? t`Note`;
+
+  const folderOfNote = (documentId: string): string | null => {
     const found = trees.find(documentId);
     if (!found) return null;
     return owningFolderOfPath(found.file.path) || null;
   };
 
-  const openReferenced = (item: ChapterReferenceItem) => {
+  const openNoteViaAdapter = (documentId: string, title?: string) => {
+    void openInEditor({
+      documentId,
+      ...(page?.draftId ? { draftId: page.draftId } : {}),
+      ...(visibleDocumentId ? { fromDocumentId: visibleDocumentId } : {}),
+      ...(title ? { title } : {}),
+    });
+  };
+
+  const openReferenced = (item: NoteReference) => {
     if (page?.editor && !page.editor.isDestroyed) {
       followLinkFrom(page.editor, { ref: item.ref, href: item.href });
       return;
     }
-    if (item.documentId) {
-      popout.openNote({
-        documentId: item.documentId,
-        title: item.title,
-        from: visibleDocumentId ?? undefined,
-      });
-    }
-  };
-
-  const openTreeNote = (file: TreeFile) => {
-    popout.openNote({
-      documentId: file.documentId,
-      title: file.name,
-      from: visibleDocumentId ?? undefined,
-    });
+    openNoteViaAdapter(item.documentId, nameOf(item.documentId, item.title));
   };
 
   const handleNewNote = () => {
     const name = t`Untitled note`;
-    const folderPath = visibleDocumentId ? notesFolderPath : ".context";
-    const scheme = visibleDocumentId ? targetScheme : "space";
-    const made = create({ scheme, folderPath, name, provisional: true });
+    const made = create({
+      scheme: createTarget.scheme,
+      folderPath: createTarget.folderPath,
+      name,
+      provisional: true,
+    });
     if (!made) return;
     armEditorFocus(made.node);
-    popout.openNote({
-      documentId: made.node,
-      title: name,
-      from: visibleDocumentId ?? undefined,
-      document: { kind: "new", documentId: made.node, name },
-    });
+    void openCreated(
+      {
+        documentId: made.node,
+        contextLocation: { scheme: createTarget.scheme, path: made.path },
+        documentName: name,
+        ...(visibleDocumentId ? { opener: documentTabKey(visibleDocumentId) } : {}),
+      },
+      async () => {
+        await openInEditor({
+          documentId: made.node,
+          title: name,
+          ...(visibleDocumentId ? { fromDocumentId: visibleDocumentId } : {}),
+        });
+      },
+    );
   };
 
+  const createFolderLabel = holderTarget
+    ? folderLabelOf(owningFolderOfPath(`${holderTarget.folderPath}/_`))
+    : null;
   const newButtonLabel =
-    visibleDocumentId && folderLabel ? t`New note in ${folderLabel}` : t`New note`;
+    visibleDocumentId && createFolderLabel ? t`New note in ${createFolderLabel}` : t`New note`;
 
   return (
     <div
@@ -157,23 +179,22 @@ export function NotePopoutHome({
                 {t`Referenced in ${pageName}`}
               </h3>
               <div className="flex flex-col gap-2">
-                {referenced.map((item) => (
-                  <ReferenceCard
-                    key={item.key}
-                    projectId={projectId}
-                    documentId={item.documentId}
-                    title={
-                      item.documentId
-                        ? (trees.find(item.documentId)?.file.name ?? item.title)
-                        : item.title
-                    }
-                    subtitle={item.subtitle ?? folderOfNote(item.documentId)}
-                    icon={NoteIcon}
-                    ariaLabel={t`Open note ${item.title}`}
-                    onClick={() => openReferenced(item)}
-                    dataKind="note"
-                  />
-                ))}
+                {referenced.map((item) => {
+                  const title = nameOf(item.documentId, item.title);
+                  return (
+                    <ReferenceCard
+                      key={item.key}
+                      projectId={projectId}
+                      documentId={item.documentId}
+                      title={title}
+                      subtitle={item.subtitle ?? folderOfNote(item.documentId)}
+                      icon={NoteIcon}
+                      ariaLabel={t`Open note ${title}`}
+                      onClick={() => openReferenced(item)}
+                      dataKind="note"
+                    />
+                  );
+                })}
               </div>
             </section>
           ) : null}
@@ -192,7 +213,7 @@ export function NotePopoutHome({
                     title={file.name}
                     icon={NoteIcon}
                     ariaLabel={t`Open note ${file.name}`}
-                    onClick={() => openTreeNote(file)}
+                    onClick={() => openNoteViaAdapter(file.documentId, file.name)}
                     dataKind="note"
                   />
                 ))}
@@ -215,7 +236,7 @@ export function NotePopoutHome({
               </h3>
               <div className="flex flex-col gap-2">
                 {popout.recentNotes.map((note) => {
-                  const title = trees.find(note.documentId)?.file.name ?? note.title ?? t`Note`;
+                  const title = nameOf(note.documentId, note.title);
                   return (
                     <ReferenceCard
                       key={note.documentId}
@@ -225,7 +246,7 @@ export function NotePopoutHome({
                       subtitle={folderOfNote(note.documentId)}
                       icon={NoteIcon}
                       ariaLabel={t`Open note ${title}`}
-                      onClick={() => popout.openNote(note)}
+                      onClick={() => openNoteViaAdapter(note.documentId, title)}
                       dataKind="note"
                     />
                   );
@@ -250,7 +271,7 @@ export function NotePopoutHome({
                       title={file.name}
                       icon={NoteIcon}
                       ariaLabel={t`Open note ${file.name}`}
-                      onClick={() => openTreeNote(file)}
+                      onClick={() => openNoteViaAdapter(file.documentId, file.name)}
                       dataKind="note"
                     />
                   ))}

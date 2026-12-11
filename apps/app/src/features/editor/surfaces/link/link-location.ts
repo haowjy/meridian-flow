@@ -31,14 +31,13 @@ export function currentFolderForHolder(holderUri: string | null): NoteFolderLoca
 }
 
 export function noteFolderForHolder(holderUri: string | null): NoteFolderLocation | null {
-  const current = currentFolderForHolder(holderUri);
-  if (!current) return null;
+  if (!holderUri) return null;
+  const parsed = parseToolAddress(holderUri);
+  const location = parsed && sourcePathOf(parsed);
+  if (!location || !isCreatableLinkScheme(location.scheme)) return null;
   return {
-    scheme: current.scheme,
-    folderPath:
-      current.folderPath && !hiddenEntry(current.folderPath)
-        ? `${current.folderPath}/.context`
-        : ".context",
+    scheme: location.scheme,
+    folderPath: noteFolderOf(location.path),
   };
 }
 
@@ -60,6 +59,12 @@ export function owningFolderOfPath(filePath: string): string {
   const folder = slash > 0 ? clean.slice(0, slash) : "";
   const owning = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
   return owning && !hiddenEntry(owning) ? owning : "";
+}
+
+/** `.context` folder path where notes for `filePath` live. */
+export function noteFolderOf(filePath: string): string {
+  const owning = owningFolderOfPath(filePath);
+  return owning ? `${owning}/.context` : ".context";
 }
 
 export function formatLocationLabel(

@@ -11,15 +11,18 @@ import {
 import type { OpenDocument } from "@/client/stores";
 import type { ChapterReferenceItem } from "@/features/editor/references/useChapterReferences";
 
+export type NoteReference = ChapterReferenceItem & {
+  kind: "note";
+  documentId: string;
+};
+
 export type ActivePageNotes = {
   pageId: string;
   holderUri: string | null;
   draftId: string | null;
   editor: Editor;
-  references: readonly ChapterReferenceItem[];
+  references: readonly NoteReference[];
 };
-
-const MAX_RECENT_NOTES = 10;
 
 export type PopoutNote = {
   documentId: string;
@@ -29,6 +32,8 @@ export type PopoutNote = {
   /** Pre-resolved descriptor for mounted-Space or draft-only notes not in the live tree. */
   document?: OpenDocument;
 };
+
+export type NotePopoutMode = "closed" | "floating" | "minimized" | "window";
 
 export type NotePopoutGeometry = {
   x: number;
@@ -49,6 +54,7 @@ export const NOTE_POPOUT_MIN_HEIGHT = 240;
 export const NOTE_POPOUT_INSET = 12;
 /** Clear of the tab row. */
 const NOTE_POPOUT_DEFAULT_TOP = 48;
+const MAX_RECENT_NOTES = 10;
 
 function storageKeyFor(accountId: string | null): string {
   return accountId ? `meridian:note-popout-geometry:${accountId}` : "meridian:note-popout-geometry";
@@ -142,8 +148,41 @@ export function defaultGeometry(
   );
 }
 
+type PopoutState = {
+  mode: NotePopoutMode;
+  openIds: readonly string[];
+  /** Active note document id, or `null` when the popout is showing its home tab. */
+  activeId: string | null;
+  recentIds: readonly string[];
+  /** Last note document id opened from each page; the page's pill names it. */
+  lastFromPage: Readonly<Record<string, string>>;
+  /** Single descriptor cache for every open, recent, or last-opened note. */
+  known: Readonly<Record<string, PopoutNote>>;
+  returnTo: string | null;
+};
+
+const INITIAL_STATE: PopoutState = {
+  mode: "closed",
+  openIds: [],
+  activeId: null,
+  recentIds: [],
+  lastFromPage: {},
+  known: {},
+  returnTo: null,
+};
+
+function mergeNote(existing: PopoutNote | undefined, incoming: PopoutNote): PopoutNote {
+  if (!existing) return incoming;
+  return {
+    documentId: incoming.documentId,
+    title: incoming.title ?? existing.title,
+    from: incoming.from ?? existing.from,
+    document: incoming.document ?? existing.document,
+  };
+}
+
 export type NotePopoutContextValue = {
-  open: boolean;
+  mode: NotePopoutMode;
   returnTo: string | null;
   notes: readonly PopoutNote[];
   /** Active note document id, or `null` when the popout is showing its home tab. */
@@ -152,15 +191,12 @@ export type NotePopoutContextValue = {
   recentNotes: readonly PopoutNote[];
   /** Live page snapshots registered by active editors, keyed by page document id. */
   pages: Readonly<Record<string, ActivePageNotes>>;
-  registerPage: (page: ActivePageNotes) => () => void;
   /** The last note opened from each page, by page document id; the page's pill names it. */
   lastFromPage: Readonly<Record<string, PopoutNote>>;
-  /** Collapsed into a status pill; opening a note or home shows it again. */
-  minimized: boolean;
-  setMinimized: (minimized: boolean) => void;
-  /** Un-minimizes the popout and brings its window forward when it has one. */
+  setMode: (mode: NotePopoutMode) => void;
+  /** Un-minimizes the popout and brings its window forward when detached. */
   show: () => void;
-  /** The notes window, while the popout is detached into one; `show` and `openNote` focus it. */
+  /** The notes window, while detached; `show`, `openHome` and `openNote` focus it. */
   registerWindow: (window: Window | null) => void;
   openHome: () => void;
   selectHome: () => void;
@@ -170,24 +206,21 @@ export type NotePopoutContextValue = {
   closeAll: () => void;
 };
 
+type RegisterPageFn = (page: ActivePageNotes) => () => void;
+
 const NotePopoutContext = createContext<NotePopoutContextValue | null>(null);
+const NotePopoutRegisterContext = createContext<RegisterPageFn | null>(null);
 
 export function NotePopoutProvider({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [notes, setNotes] = useState<readonly PopoutNote[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
-  const [recentNotes, setRecentNotes] = useState<readonly PopoutNote[]>([]);
+  const [state, setState] = useState<PopoutState>(INITIAL_STATE);
   const [pages, setPages] = useState<Readonly<Record<string, ActivePageNotes>>>({});
-  const [returnTo, setReturnTo] = useState<string | null>(null);
-  const [minimized, setMinimized] = useState(false);
-  const [lastFromPage, setLastFromPage] = useState<Readonly<Record<string, PopoutNote>>>({});
   const windowRef = useRef<Window | null>(null);
 
   const registerWindow = useCallback((window: Window | null) => {
     windowRef.current = window;
   }, []);
 
-  const registerPage = useCallback((page: ActivePageNotes) => {
+  const registerPage = useCallback<RegisterPageFn>((page) => {
     setPages((current) =>
       current[page.pageId] === page ? current : { ...current, [page.pageId]: page },
     );
@@ -201,101 +234,115 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  const setMode = useCallback((mode: NotePopoutMode) => {
+    setState((current) => (current.mode === mode ? current : { ...current, mode }));
+  }, []);
+
   const show = useCallback(() => {
-    setMinimized(false);
+    setState((current) => (current.mode === "window" ? current : { ...current, mode: "floating" }));
     windowRef.current?.focus();
   }, []);
 
   const openHome = useCallback(() => {
-    setOpen(true);
-    setActiveId(null);
-    show();
-  }, [show]);
-
-  const selectHome = useCallback(() => {
-    setActiveId(null);
+    setState((current) => ({
+      ...current,
+      mode: current.mode === "window" ? "window" : "floating",
+      activeId: null,
+    }));
+    windowRef.current?.focus();
   }, []);
 
-  const openNote = useCallback(
-    (note: PopoutNote) => {
-      const from = note.from;
-      if (from) {
-        setReturnTo(from);
-        setLastFromPage((current) => ({ ...current, [from]: note }));
-      }
-      setOpen(true);
-      show();
-      setNotes((current) => {
-        const exists = current.some((item) => item.documentId === note.documentId);
-        if (exists) {
-          return current.map((item) =>
-            item.documentId === note.documentId
-              ? {
-                  ...item,
-                  title: item.title ?? note.title,
-                  document: note.document ?? item.document,
-                }
-              : item,
-          );
-        }
-        return [...current, note];
-      });
-      setRecentNotes((current) => {
-        const existing = current.find((item) => item.documentId === note.documentId);
-        const merged: PopoutNote = existing
-          ? {
-              ...existing,
-              title: note.title ?? existing.title,
-              document: note.document ?? existing.document,
-            }
-          : note;
-        return [merged, ...current.filter((item) => item.documentId !== note.documentId)].slice(
-          0,
-          MAX_RECENT_NOTES,
-        );
-      });
-      setActiveId(note.documentId);
-    },
-    [show],
-  );
+  const selectHome = useCallback(() => {
+    setState((current) => (current.activeId === null ? current : { ...current, activeId: null }));
+  }, []);
+
+  const openNote = useCallback((note: PopoutNote) => {
+    setState((current) => {
+      const id = note.documentId;
+      const merged = mergeNote(current.known[id], note);
+      const openIds = current.openIds.includes(id) ? current.openIds : [...current.openIds, id];
+      const recentIds = [id, ...current.recentIds.filter((item) => item !== id)].slice(
+        0,
+        MAX_RECENT_NOTES,
+      );
+      return {
+        mode: current.mode === "window" ? "window" : "floating",
+        openIds,
+        activeId: id,
+        recentIds,
+        lastFromPage: note.from
+          ? { ...current.lastFromPage, [note.from]: id }
+          : current.lastFromPage,
+        known: { ...current.known, [id]: merged },
+        returnTo: note.from ?? current.returnTo,
+      };
+    });
+    windowRef.current?.focus();
+  }, []);
 
   const selectNote = useCallback((documentId: string) => {
-    setActiveId(documentId);
+    setState((current) =>
+      current.activeId === documentId ? current : { ...current, activeId: documentId },
+    );
   }, []);
 
   const closeNote = useCallback((documentId: string) => {
-    setNotes((current) => {
-      const index = current.findIndex((item) => item.documentId === documentId);
+    setState((current) => {
+      const index = current.openIds.indexOf(documentId);
       if (index === -1) return current;
-      const next = current.filter((item) => item.documentId !== documentId);
-      setActiveId((showing) => {
-        if (showing !== documentId) return showing;
-        const neighbor = next[index] ?? next[index - 1] ?? null;
-        return neighbor?.documentId ?? null;
-      });
-      return next;
+      const openIds = current.openIds.filter((id) => id !== documentId);
+      const activeId =
+        current.activeId === documentId
+          ? (openIds[index] ?? openIds[index - 1] ?? null)
+          : current.activeId;
+      return { ...current, openIds, activeId };
     });
   }, []);
 
   const closeAll = useCallback(() => {
-    setOpen(false);
-    setNotes([]);
-    setActiveId(null);
-    setMinimized(false);
+    setState((current) => ({
+      ...current,
+      mode: "closed",
+      openIds: [],
+      activeId: null,
+    }));
   }, []);
+
+  const notes = useMemo<readonly PopoutNote[]>(
+    () =>
+      state.openIds
+        .map((id) => state.known[id])
+        .filter((item): item is PopoutNote => item !== undefined),
+    [state.known, state.openIds],
+  );
+
+  const recentNotes = useMemo<readonly PopoutNote[]>(
+    () =>
+      state.recentIds
+        .map((id) => state.known[id])
+        .filter((item): item is PopoutNote => item !== undefined),
+    [state.known, state.recentIds],
+  );
+
+  const lastFromPage = useMemo<Readonly<Record<string, PopoutNote>>>(() => {
+    const out: Record<string, PopoutNote> = {};
+    for (const [pageId, noteId] of Object.entries(state.lastFromPage)) {
+      const note = state.known[noteId];
+      if (note) out[pageId] = note;
+    }
+    return out;
+  }, [state.known, state.lastFromPage]);
 
   const value = useMemo<NotePopoutContextValue>(
     () => ({
-      open,
-      returnTo,
+      mode: state.mode,
+      returnTo: state.returnTo,
       notes,
-      activeId,
+      activeId: state.activeId,
       recentNotes,
       pages,
-      registerPage,
       lastFromPage,
-      minimized,
-      setMinimized,
+      setMode,
       show,
       registerWindow,
       openHome,
@@ -306,15 +353,14 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
       closeAll,
     }),
     [
-      open,
-      returnTo,
+      state.mode,
+      state.returnTo,
+      state.activeId,
       notes,
-      activeId,
       recentNotes,
       pages,
-      registerPage,
       lastFromPage,
-      minimized,
+      setMode,
       show,
       registerWindow,
       openHome,
@@ -326,9 +372,18 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <NotePopoutContext.Provider value={value}>{children}</NotePopoutContext.Provider>;
+  return (
+    <NotePopoutRegisterContext.Provider value={registerPage}>
+      <NotePopoutContext.Provider value={value}>{children}</NotePopoutContext.Provider>
+    </NotePopoutRegisterContext.Provider>
+  );
 }
 
 export function useOptionalNotePopout(): NotePopoutContextValue | null {
   return useContext(NotePopoutContext);
+}
+
+/** Stable page-registration callback; does not subscribe the caller to popout state changes. */
+export function useRegisterPageNotes(): RegisterPageFn | null {
+  return useContext(NotePopoutRegisterContext);
 }

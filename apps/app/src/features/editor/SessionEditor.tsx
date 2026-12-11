@@ -40,7 +40,10 @@ import { referenceDropOptions } from "@/features/project/context/entry-drag/refe
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
 import { NotesPill } from "@/features/project/note-popout/NotesPill";
-import { useOptionalNotePopout } from "@/features/project/note-popout/note-popout-context";
+import {
+  type NoteReference,
+  useRegisterPageNotes,
+} from "@/features/project/note-popout/note-popout-context";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -446,12 +449,14 @@ function ActiveSessionEditorView({
     editor,
     active && identity.schemaType === "document",
   );
-  const noteReferences = useMemo(
-    () => chapterReferences.references.filter((item) => item.kind === "note" && item.documentId),
+  const noteReferences = useMemo<readonly NoteReference[]>(
+    () =>
+      chapterReferences.references.filter(
+        (item): item is NoteReference => item.kind === "note" && item.documentId !== null,
+      ),
     [chapterReferences.references],
   );
-  const popout = useOptionalNotePopout();
-  const registerPage = popout?.registerPage;
+  const registerPage = useRegisterPageNotes();
   useEffect(() => {
     if (!registerPage || !active || !projectId || !editor || !showWordCount) return;
     return registerPage({
@@ -676,10 +681,7 @@ function ActiveSessionEditorView({
               <>
                 <WordCount editor={editor} />
                 {projectId && active ? (
-                  <NotesPill
-                    projectId={projectId}
-                    page={{ pageId: documentId, draftId, editor, references: noteReferences }}
-                  />
+                  <NotesPill projectId={projectId} pageId={documentId} />
                 ) : null}
               </>
             ) : null}

@@ -36,10 +36,13 @@ Update the rules and diagrams with placement code.
 - **mode** (Write | Chat) is not stored: it is the kind of main's item. Main keeps tabs per kind
   (two lanes); the band draws the mode's lane.
 - **note popout**: one floating desktop overlay per project for `.context/` notes (`place="popout"`),
-  portaled to `document.body` so it can be dragged over either sidebar and resized, minimized into
-  the visible document's status pill, whose notes half names the page's last opened note (with no document on screen, nothing shows until one is), or detached into a bare window (Document Picture-in-Picture
-  with popup fallback). Notes stay out of the editor margin and open in the popout instead of as
-  tabs, unless the caller asks for `to: "main"` (sidebar), `background` (Cmd-click), `to: "editor"`
+  with lifecycle `closed | floating | minimized | window`. Portaled to `document.body` so it can be
+  dragged over either sidebar and resized, minimized into the visible document's always-visible
+  status pill (whose notes half names the page's last opened note, or "Notes" to open the popout's
+  home tab; when minimized with no document on screen, no stand-in pill is shown), or detached into
+  a bare window (Document Picture-in-Picture with popup fallback). Its first tab is the home tab
+  (closing the last open note tab lands on home; closing all closes the popout). Notes stay out of
+  the editor margin and open in the popout instead of as tabs, unless the caller asks for `to: "main"` (sidebar), `background` (Cmd-click), `to: "editor"`
   ("Open in editor" from the popout), or a review target (an open carrying `draft.review`, such as
   from the draft change-review bar, which skips the popout so the review bar and diff UI can render
   in the editor pane: main in Write, side in Chat, or main when `to: "main"` is set).

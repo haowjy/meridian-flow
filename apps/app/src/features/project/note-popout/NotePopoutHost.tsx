@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
-import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
+import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { escapeCssIdent } from "@/lib/css-selector";
 import { cn } from "@/lib/utils";
@@ -154,9 +154,10 @@ export function NotePopoutHost({
   const popout = useOptionalNotePopout();
   useRegisterNotePopout(popout?.openNote ?? null);
   const accountId = useAccountId();
+  const shownVersion = useTreeVersion();
   const visiblePage =
     visibleDocumentId && popout ? (popout.pages[visibleDocumentId] ?? null) : null;
-  const activeVersion = visiblePage?.draftId ? draftTreeVersion(visiblePage.draftId) : LIVE_VERSION;
+  const activeVersion = visiblePage?.draftId ? draftTreeVersion(visiblePage.draftId) : shownVersion;
   const trees = useProjectTrees(projectId, { version: activeVersion });
   const describeDocument = useDescribeProjectDocument(projectId);
   const openInEditor = useOpenInEditor(projectId);
@@ -180,12 +181,9 @@ export function NotePopoutHost({
 
   useEffect(() => () => dragCleanupRef.current?.(), []);
 
-  const open = Boolean(popout?.open);
-  const [windowed, setWindowed] = useState(false);
-
-  useEffect(() => {
-    if (!open) setWindowed(false);
-  }, [open]);
+  const mode = popout?.mode ?? "closed";
+  const open = mode !== "closed";
+  const windowed = mode === "window";
 
   useLayoutEffect(() => {
     const node = containerRef.current;
@@ -349,7 +347,6 @@ export function NotePopoutHost({
   const handleCloseAll = useCallback(() => {
     if (!popout) return;
     closeWithFocusReturn(() => {
-      setWindowed(false);
       popout.closeAll();
     }, true);
   }, [closeWithFocusReturn, popout]);
@@ -516,9 +513,9 @@ export function NotePopoutHost({
 
   const activeTitle = activeId ? resolveNoteTitle(activeId, activeNote?.title) : t`Notes`;
   const windowMount = useNoteWindow(
-    windowed && open && projectId ? `flow-notes-${projectId}` : null,
+    windowed && projectId ? `flow-notes-${projectId}` : null,
     activeTitle,
-    () => setWindowed(false),
+    () => popout?.setMode("floating"),
   );
   const registerWindow = popout?.registerWindow;
   useEffect(() => {
@@ -543,7 +540,11 @@ export function NotePopoutHost({
   const actions = (
     <div data-note-popout-actions className="flex shrink-0 items-center gap-0.5 px-1">
       {windowed ? (
-        <IconButton size="xs" label={t`Back into the app`} onClick={() => setWindowed(false)}>
+        <IconButton
+          size="xs"
+          label={t`Back into the app`}
+          onClick={() => popout?.setMode("floating")}
+        >
           <PictureInPicture2 className="size-3.5" aria-hidden />
         </IconButton>
       ) : (
@@ -551,11 +552,11 @@ export function NotePopoutHost({
           <IconButton
             size="xs"
             label={t`Minimize notes`}
-            onClick={() => popout?.setMinimized(true)}
+            onClick={() => popout?.setMode("minimized")}
           >
             <Minus className="size-3.5" aria-hidden />
           </IconButton>
-          <IconButton size="xs" label={t`Open in window`} onClick={() => setWindowed(true)}>
+          <IconButton size="xs" label={t`Open in window`} onClick={() => popout?.setMode("window")}>
             <AppWindow className="size-3.5" aria-hidden />
           </IconButton>
         </>
@@ -598,7 +599,7 @@ export function NotePopoutHost({
   );
 
   const windowPortal =
-    windowed && open && windowMount
+    windowed && windowMount
       ? createPortal(
           <PortalContainerProvider value={windowMount}>
             <section
@@ -621,7 +622,7 @@ export function NotePopoutHost({
   // On the body so the writer can park it over either sidebar.
   const overlayPortal = createPortal(
     <div ref={containerRef} className="pointer-events-none fixed inset-0 z-40">
-      {open && !windowed && !popout?.minimized && effectiveGeometry ? (
+      {mode === "floating" && effectiveGeometry ? (
         <section
           ref={panelRef}
           data-note-popout
@@ -767,12 +768,12 @@ function NotePopoutTabStrip({
         })}
       </div>
       {hasOverflow ? (
-        <div data-note-popout-actions className="flex shrink-0 items-center pl-0.5">
+        <div data-note-popout-actions className="flex shrink-0 items-stretch">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <IconButton size="xs" label={t`All open notes`}>
-                <ChevronDown className="size-3.5" aria-hidden />
-              </IconButton>
+              <BandIconButton label={t`All open notes`}>
+                <ChevronDown aria-hidden />
+              </BandIconButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 max-w-[calc(100vw-1rem)]">
               {notes.map((note) => {
