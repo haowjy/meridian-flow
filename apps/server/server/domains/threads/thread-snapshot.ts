@@ -327,22 +327,36 @@ export async function buildThreadSnapshot(
     let olderCursor: string | null | undefined;
     let inherited: ThreadSnapshotResponse["inherited"];
     if (turnLimit !== undefined) {
+      const firstUnsettled = turns.find(
+        (turn) =>
+          turn.status === "pending" ||
+          turn.status === "streaming" ||
+          turn.status === "awaiting_answer",
+      );
+      // Transcript cursors require anchor < firstUnsettled.position; anchoring on an unsettled
+      // turn causes readTranscriptPage to reject the cursor with InvalidTranscriptCursorError.
+      const settledAnchorPosition = firstUnsettled
+        ? firstUnsettled.position - 1
+        : turns.at(-1)?.position;
+      const oldestWindowPosition = windowTurns[0]?.position;
+      const canPageBeforeLocal =
+        settledAnchorPosition !== undefined &&
+        oldestWindowPosition !== undefined &&
+        settledAnchorPosition >= oldestWindowPosition;
+
       if (thread.originType === "fork" && !hasOlderLocal && windowTurns.length < turnLimit) {
         const remaining = turnLimit - windowTurns.length;
         try {
-          const anchorPosition = turns.at(-1)?.position;
-          const oldestWindowPosition = windowTurns[0]?.position;
-          const beforeLocalCursor =
-            anchorPosition !== undefined && oldestWindowPosition !== undefined
-              ? encodeHistoryBeforeCursor({
-                  threadId,
-                  anchorPosition,
-                  beforePosition: oldestWindowPosition,
-                  range: "effective",
-                })
-              : undefined;
+          const beforeLocalCursor = canPageBeforeLocal
+            ? encodeHistoryBeforeCursor({
+                threadId,
+                anchorPosition: settledAnchorPosition,
+                beforePosition: oldestWindowPosition,
+                range: "effective",
+              })
+            : undefined;
           const inheritedPage = await readTranscriptPage(repos, thread, {
-            range: "effective",
+            range: beforeLocalCursor ? "effective" : "inherited",
             order: "newest_first",
             unit: "turn",
             limit: remaining,
@@ -367,13 +381,10 @@ export async function buildThreadSnapshot(
           hasOlderTurns = inheritedPage.hasMore;
           olderCursor = inheritedPage.hasMore ? (inheritedPage.nextCursor ?? null) : null;
         } catch {
-          // If fork lineage resolution fails, let the client surface retry via older-turns load.
           hasOlderTurns = false;
           olderCursor = null;
         }
       } else if (hasOlderLocal || thread.originType === "fork") {
-        const anchorPosition = turns.at(-1)?.position;
-        const oldestWindowPosition = windowTurns[0]?.position;
         if (thread.originType === "fork") {
           try {
             const resolution = await resolveTranscriptSpans(repos, thread);
@@ -382,11 +393,11 @@ export async function buildThreadSnapshot(
             // ignore
           }
         }
-        if (anchorPosition !== undefined && oldestWindowPosition !== undefined) {
+        if (canPageBeforeLocal) {
           hasOlderTurns = true;
           olderCursor = encodeHistoryBeforeCursor({
             threadId,
-            anchorPosition,
+            anchorPosition: settledAnchorPosition,
             beforePosition: oldestWindowPosition,
             range: "effective",
           });
