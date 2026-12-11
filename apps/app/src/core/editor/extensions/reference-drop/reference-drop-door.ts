@@ -4,12 +4,7 @@ import type { EditorView } from "@tiptap/pm/view";
 import { endUndoStep } from "../../editor-history";
 
 import type { DropDoor, DropPlan } from "../../landing/drop-plan";
-import {
-  pillNeedsSpaceAfter,
-  pillNeedsSpaceBefore,
-  snapOutOfUnits,
-  snapToWordEdge,
-} from "../../landing/inline-snap";
+import { pillLanding, pillNeedsSpaceAfter, pillNeedsSpaceBefore } from "../../landing/inline-snap";
 import type { Landing } from "../../landing/point-landing";
 
 export type ReferenceDropEntry = Readonly<{
@@ -67,7 +62,7 @@ export function placeNodes(
     };
   }
   const { doc } = view.state;
-  const pos = snapToWordEdge(doc, snapOutOfUnits(doc, landing.pos));
+  const pos = pillLanding(doc, landing.pos);
   const content = spaced(view, pos, nodes);
   if (!content) return null;
   return { pos, commit: (target) => insert(target, pos, content, (end) => end) };

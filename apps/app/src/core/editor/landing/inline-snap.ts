@@ -94,8 +94,12 @@ export function snapOutOfAtom(
   return pos;
 }
 
+// Chinese and Japanese write without spaces between words: each character
+// stands alone, so nothing snaps across them and no space is added beside them.
+const unspaced = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]\p{M}*$/u;
+
 function isWordCharacter(character: string): boolean {
-  return /[\p{L}\p{M}\p{N}_]/u.test(character);
+  return /[\p{L}\p{M}\p{N}_]/u.test(character) && !unspaced.test(character);
 }
 
 export function snapToWordEdge(doc: PMNode, pos: number): number {
@@ -148,16 +152,31 @@ export function loneReference(slice: Slice | null | undefined): PMNode | null {
 // against a word, another pill, or the punctuation that ends a phrase, and
 // none inside brackets or quotes or before the punctuation that follows it.
 // A straight quote closes after text and opens before it.
-function wordLike(node: PMNode | null | undefined, pattern: RegExp): boolean {
+function wordLike(
+  node: PMNode | null | undefined,
+  pattern: RegExp,
+  edge: (text: string) => string,
+): boolean {
   if (!node) return false;
   if (!node.isText) return node.isInline && node.isLeaf && !node.type.spec.linebreakReplacement;
-  return pattern.test(node.text ?? "");
+  const text = node.text ?? "";
+  return pattern.test(text) && !unspaced.test(edge(text));
 }
 
 export function pillNeedsSpaceBefore($pos: ResolvedPos): boolean {
-  return wordLike($pos.nodeBefore, /(?:[\p{L}\p{M}\p{N}_.,;:!?)\]}”’]|\S["'])$/u);
+  return wordLike($pos.nodeBefore, /(?:[\p{L}\p{M}\p{N}_.,;:!?)\]}”’]|\S["'])$/u, (text) =>
+    text.replace(/["']$/u, ""),
+  );
 }
 
 export function pillNeedsSpaceAfter($pos: ResolvedPos): boolean {
-  return wordLike($pos.nodeAfter, /^(?:[\p{L}\p{M}\p{N}_([{“‘]|["']\S)/u);
+  return wordLike(
+    $pos.nodeAfter,
+    /^(?:[\p{L}\p{M}\p{N}_([{“‘]|["']\S)/u,
+    (text) => /^["']?.\p{M}*/u.exec(text)?.[0] ?? "",
+  );
+}
+
+export function pillLanding(doc: PMNode, pos: number): number {
+  return snapToWordEdge(doc, snapOutOfUnits(doc, pos));
 }

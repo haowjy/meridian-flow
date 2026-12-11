@@ -17,6 +17,7 @@ import type { DropDoor, DropPlan } from "./drop-plan";
 import {
   inlineLanding,
   loneReference,
+  pillLanding,
   pillNeedsSpaceAfter,
   pillNeedsSpaceBefore,
 } from "./inline-snap";
@@ -121,7 +122,12 @@ function slicePlan(
     };
   }
 
-  const inline = landing.kind === "inline" ? inlineLanding(state.doc, landing.pos, slice) : null;
+  const inline =
+    landing.kind !== "inline"
+      ? null
+      : pill
+        ? { pos: pillLanding(state.doc, landing.pos), slice }
+        : inlineLanding(state.doc, landing.pos, slice);
   const pos = inline
     ? (dropPoint(state.doc, inline.pos, inline.slice) ?? landing.pos)
     : landing.pos;
