@@ -1,10 +1,8 @@
-import type { CopyContextEntryView } from "@meridian/contracts/protocol";
 import type { DragEvent } from "react";
+import type { ReferenceSubject } from "@/core/editor/landing/drag-payload";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { startEntryDrag } from "./drag-session";
-import { type DragEntry, LIVE_VIEW } from "./entry";
-
-export type ReferenceSubject = Omit<DragEntry, "view"> & { view?: CopyContextEntryView };
+import { LIVE_VIEW } from "./entry";
 
 const NOT_A_DRAG = {};
 

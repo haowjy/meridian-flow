@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { AlertCircle, Image as ImageIcon, RotateCw, X } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { attachmentHoverProps, setLinkedHover } from "@/core/uploads/attachments";
 import { type UploadState, uploads } from "@/core/uploads/upload-store";
 import { fileKindIcon } from "@/features/project/context/context-file-icon";
 import { fileBadge } from "@/lib/file-type-label";
 import { cn } from "@/lib/utils";
-import { type AttachmentTileItem, attachmentHoverProps, setLinkedHover } from "./attachment-model";
+import type { AttachmentTileItem } from "./attachment-model";
 import { useUploadThumbnailUrl } from "./upload-preview-cache";
 
 export type AttachmentTileRowProps = {

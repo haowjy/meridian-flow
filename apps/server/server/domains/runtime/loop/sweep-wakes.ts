@@ -1,4 +1,5 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
+import { chunks } from "../../../shared/chunks.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { TurnStartConflictError } from "../../threads/index.js";
 import type { InboxReader, RunClaim, RunStarter } from "./ports.js";
@@ -16,9 +17,9 @@ export async function sweepWakes(input: {
     threadIds = await input.delivery.pendingMessageThreads(input.limit);
   }
   const live = await input.authority.readMany(threadIds);
-  for (let offset = 0; offset < threadIds.length; offset += 4) {
+  for (const batch of chunks(threadIds, 4)) {
     await Promise.all(
-      threadIds.slice(offset, offset + 4).map(async (threadId) => {
+      batch.map(async (threadId) => {
         if (live.has(threadId)) return;
         try {
           await input.runStarter.start(threadId);

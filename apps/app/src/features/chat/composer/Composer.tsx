@@ -22,6 +22,7 @@ import {
   type ComposerSubmitEnvelope,
   composerReferenceContent,
   composerSkillContent,
+  isUploadUri,
   pickedReference,
   plainComposerDoc,
   serializeComposerDraft,
@@ -46,7 +47,7 @@ import { skillDragOf } from "@/features/project/context/entry-drag/drag-session"
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
-import { ComposerAttachmentTray, isUploadUri, registerLocalUploadPreview } from "../attachments";
+import { ComposerAttachmentTray, registerLocalUploadPreview } from "../attachments";
 import { ComposerSkillAtom } from "./ComposerSkillAtom";
 import { ConnectionLine } from "./ConnectionLine";
 import {
