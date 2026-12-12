@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { linkTargetHref, parseLinkRef } from "@meridian/contracts";
 
+import { attachmentKeyForDocument } from "@/core/uploads/attachments";
 import { uploads } from "@/core/uploads/upload-store";
 
 import { chipLinkTarget, linkChip, linkChipAttributes, linkChipDetail } from "./link-chip";
@@ -19,7 +20,7 @@ export function drawReferenceAnswer(
   const key: LinkKey = { ref: stored.ref, href: linkTargetHref(target) };
   const ref = parseLinkRef(stored.ref);
   const uploadOf = ref?.kind === "doc" ? ref.documentId : null;
-  draw(element, "data-attachment-key", uploadOf ? `doc:${uploadOf}` : null);
+  draw(element, "data-attachment-key", uploadOf ? attachmentKeyForDocument(uploadOf) : null);
 
   const sync = () => {
     const upload = uploadOf === null ? null : uploads.of(uploadOf);

@@ -2,6 +2,7 @@ import { IMPORT_AREAS, importAreaPath } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import { chunks } from "../../../../shared/chunks.js";
 import type {
   DocumentProjectionRefresher,
   ImportLinkBinder,
@@ -372,11 +373,9 @@ export function createImportOrganizer(deps: OrganizerDeps) {
     const documentIds = revealedNodes.flatMap((node) =>
       node.kind === "document" ? [node.id as DocumentId] : [],
     );
-    for (let offset = 0; offset < documentIds.length; offset += 8)
+    for (const batch of chunks(documentIds, 8))
       await Promise.all(
-        documentIds
-          .slice(offset, offset + 8)
-          .map((documentId) => deps.documents.refreshDocumentProjection({ documentId })),
+        batch.map((documentId) => deps.documents.refreshDocumentProjection({ documentId })),
       );
     if (deps.attachImportedComments) {
       const pathById = new Map(tree.nodes.map((node) => [node.id, node.path]));
