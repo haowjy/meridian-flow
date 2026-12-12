@@ -1,10 +1,17 @@
-import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
+import type {
+  ReferenceOccurrence,
+  SkillOccurrence,
+  SubmittedReference,
+  UserMessageBlock,
+} from "@meridian/contracts/protocol";
+import { type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import {
-  type NestedNode,
-  type NestingAttrs,
-  nestNodes,
-  nestTree,
-} from "@meridian/prosemirror-schema";
+  COMPOSER_MARKS,
+  createSentinel,
+  isPlainParagraph,
+  messageDocumentSchema,
+  messageMarkdownCodec,
+} from "./codec";
 import { parseReferenceNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
 
@@ -22,6 +29,12 @@ function longestBacktickRun(value: string): number {
   return max;
 }
 
+function collectRawText(node: MessageDoc): string {
+  let out = node.type === "text" && typeof node.text === "string" ? node.text : "";
+  for (const child of node.content ?? []) out += collectRawText(child);
+  return out;
+}
+
 function hasAuthoredContent(node: MessageDoc): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.length > 0);
   if (node.type === "reference" || node.type === "composerSkill") return true;
@@ -29,63 +42,43 @@ function hasAuthoredContent(node: MessageDoc): boolean {
   return (node.content ?? []).some(hasAuthoredContent);
 }
 
-function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (!node || node.type !== "paragraph") return false;
-  if (node.attrs?.level != null) return false;
-  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
-}
-
-function linkHrefOf(marks?: readonly MessageMark[]): string | null {
-  const href = marks?.find((mark) => mark.type === "link")?.attrs?.href;
-  return typeof href === "string" && href.length > 0 ? href : null;
-}
-
-function hasMark(marks: readonly MessageMark[] | undefined, type: string): boolean {
-  return Boolean(marks?.some((mark) => mark.type === type));
-}
-
-function withoutMark(
+function normalizeMarks(
   marks: readonly MessageMark[] | undefined,
-  type: string,
-): readonly MessageMark[] | undefined {
+  options: { allowLink?: boolean } = {},
+): MessageMark[] | undefined {
   if (!marks?.length) return undefined;
-  const next = marks.filter((mark) => mark.type !== type);
-  return next.length > 0 ? next : undefined;
-}
-
-function stripMark(nodes: readonly MessageDoc[], type: string): MessageDoc[] {
-  return nodes.map((node) => ({ ...node, marks: withoutMark(node.marks, type) }));
-}
-
-const STYLE_MARKS: readonly { type: string; fence: string }[] = [
-  { type: "strong", fence: "**" },
-  { type: "em", fence: "*" },
-  { type: "strike", fence: "~~" },
-];
-
-function rawInlineText(node: MessageDoc, linePrefix: string): string {
-  if (node.type === "text") return node.text ?? "";
-  if (node.type === "hard_break") return `\n${linePrefix}`;
-  if (node.type === "composerSkill") {
-    const slug = node.attrs?.slug;
-    return typeof slug === "string" && slug ? `/${slug}` : "";
+  const allowLink = options.allowLink ?? true;
+  const out: MessageMark[] = [];
+  for (const mark of marks) {
+    if (!COMPOSER_MARKS.has(mark.type)) continue;
+    if (mark.type === "link") {
+      if (!allowLink) continue;
+      const href = mark.attrs?.href;
+      if (typeof href !== "string" || href.length === 0) continue;
+      const title = typeof mark.attrs?.title === "string" ? mark.attrs.title : null;
+      out.push({ type: "link", attrs: { href, title } });
+      continue;
+    }
+    out.push({ type: mark.type });
   }
-  if (node.type === "reference") {
-    const value = parseReferenceNodeAttrs(node.attrs);
-    return value ? referenceOccurrence(value).text : "";
-  }
-  return (node.content ?? []).map((child) => rawInlineText(child, linePrefix)).join("");
+  return out.length > 0 ? out : undefined;
 }
 
 export function serializeMessageDoc(
   doc: MessageDoc,
   options: { onReference?: (reference: ParsedReferenceNode) => void } = {},
 ): SerializedMessage {
+  const schema = messageDocumentSchema();
+  const codec = messageMarkdownCodec();
+  const sentinel = createSentinel(collectRawText(doc));
+
   const blocks: UserMessageBlock[] = [];
+  const occurrences: (ReferenceOccurrence | SkillOccurrence)[] = [];
   const references = new Map<string, SubmittedReference>();
   const activatedSkillSlugs: string[] = [];
   const seenSkillSlugs = new Set<string>();
   let text = "";
+
   const emitText = (value: string) => {
     if (!value) return;
     text += value;
@@ -94,211 +87,164 @@ export function serializeMessageDoc(
     else blocks.push({ type: "text", text: value });
   };
 
-  const emitUnmarkedInline = (node: MessageDoc, linePrefix: string) => {
-    if (node.type === "text") return emitText(node.text ?? "");
-    if (node.type === "hard_break") return emitText(`\n${linePrefix}`);
-    if (node.type === "composerSkill") {
-      const slug = node.attrs?.slug;
-      if (typeof slug === "string" && slug) {
-        if (!seenSkillSlugs.has(slug)) {
-          seenSkillSlugs.add(slug);
-          activatedSkillSlugs.push(slug);
+  const prepareInlines = (nodes: readonly MessageDoc[], inHeading: boolean): MessageDoc[] => {
+    const out: MessageDoc[] = [];
+    for (const node of nodes) {
+      if (node.type === "text") {
+        if (typeof node.text === "string" && node.text.length > 0) {
+          const marks = normalizeMarks(node.marks);
+          out.push(
+            marks ? { type: "text", text: node.text, marks } : { type: "text", text: node.text },
+          );
         }
-        const occurrence = skillOccurrence({
-          slug,
-          name: typeof node.attrs?.name === "string" ? node.attrs.name : "",
-          description: typeof node.attrs?.description === "string" ? node.attrs.description : "",
-        });
-        blocks.push(occurrence);
-        text += occurrence.text;
-      }
-      return;
-    }
-    if (node.type === "reference") {
-      const value = parseReferenceNodeAttrs(node.attrs);
-      if (!value) return;
-      options.onReference?.(value);
-      const occurrence = referenceOccurrence(value);
-      blocks.push(occurrence);
-      text += occurrence.text;
-      if (value.kind === "folder") {
-        const key = `folder:${value.folderId}\0${value.uri}`;
-        references.set(key, { kind: "folder", folderId: value.folderId, uri: value.uri });
-        return;
-      }
-      const key = `document:${value.documentId}\0${value.uri}`;
-      if (!references.has(key)) {
-        references.set(key, { kind: "document", documentId: value.documentId, uri: value.uri });
-      }
-      return;
-    }
-    walkInlineList(node.content ?? [], linePrefix);
-  };
-
-  const walkInlineList = (nodes: readonly MessageDoc[], linePrefix: string) => {
-    let i = 0;
-    while (i < nodes.length) {
-      const first = nodes[i] as MessageDoc;
-      const href = linkHrefOf(first.marks);
-      if (href) {
-        let j = i + 1;
-        while (j < nodes.length && linkHrefOf(nodes[j]?.marks) === href) j += 1;
-        emitText("[");
-        walkInlineList(stripMark(nodes.slice(i, j), "link"), linePrefix);
-        emitText(`](${href})`);
-        i = j;
         continue;
       }
-      if (hasMark(first.marks, "code")) {
-        let j = i + 1;
-        while (j < nodes.length && hasMark(nodes[j]?.marks, "code")) j += 1;
-        const run = nodes.slice(i, j);
-        const raw = run.map((child) => rawInlineText(child, linePrefix)).join("");
-        const fence = "`".repeat(longestBacktickRun(raw) + 1);
-        const pad = raw.startsWith("`") || raw.endsWith("`") ? " " : "";
-        emitText(`${fence}${pad}`);
-        for (const child of run) emitUnmarkedInline(child, linePrefix);
-        emitText(`${pad}${fence}`);
-        i = j;
+      if (node.type === "hard_break") {
+        const marks = normalizeMarks(node.marks);
+        // Inside a heading, keep `hard_break` so the codec emits `<br/>` inside an ATX heading
+        // rather than a setext underline. In paragraphs, `\n` lets the codec escape line-start
+        // syntax and trailing `\` without emitting `\` hard breaks.
+        if (inHeading) {
+          out.push(marks ? { type: "hard_break", marks } : { type: "hard_break" });
+        } else {
+          out.push(marks ? { type: "text", text: "\n", marks } : { type: "text", text: "\n" });
+        }
         continue;
       }
-      const style = STYLE_MARKS.find(({ type }) => hasMark(first.marks, type));
-      if (style) {
-        let j = i + 1;
-        while (j < nodes.length && hasMark(nodes[j]?.marks, style.type)) j += 1;
-        const run = stripMark(nodes.slice(i, j), style.type);
-        let leading = "";
-        let trailing = "";
-        const firstNode = run[0];
-        if (firstNode?.type === "text" && typeof firstNode.text === "string") {
-          leading = firstNode.text.match(/^\s*/)?.[0] ?? "";
-          if (leading) run[0] = { ...firstNode, text: firstNode.text.slice(leading.length) };
+      if (node.type === "composerSkill") {
+        const slug = node.attrs?.slug;
+        if (typeof slug === "string" && slug) {
+          if (!seenSkillSlugs.has(slug)) {
+            seenSkillSlugs.add(slug);
+            activatedSkillSlugs.push(slug);
+          }
+          const occurrence = skillOccurrence({
+            slug,
+            name: typeof node.attrs?.name === "string" ? node.attrs.name : "",
+            description: typeof node.attrs?.description === "string" ? node.attrs.description : "",
+          });
+          const id = occurrences.length;
+          occurrences.push(occurrence);
+          const marks = normalizeMarks(node.marks);
+          const placeholder = sentinel.formatSkill(id);
+          out.push(
+            marks
+              ? { type: "text", text: placeholder, marks }
+              : { type: "text", text: placeholder },
+          );
         }
-        const lastNode = run.at(-1);
-        if (lastNode?.type === "text" && typeof lastNode.text === "string") {
-          trailing = lastNode.text.match(/\s*$/)?.[0] ?? "";
-          if (trailing) {
-            run[run.length - 1] = {
-              ...lastNode,
-              text: lastNode.text.slice(0, lastNode.text.length - trailing.length),
-            };
+        continue;
+      }
+      if (node.type === "reference") {
+        const value = parseReferenceNodeAttrs(node.attrs);
+        if (!value) continue;
+        options.onReference?.(value);
+        const occurrence = referenceOccurrence(value);
+        const id = occurrences.length;
+        occurrences.push(occurrence);
+        if (value.kind === "folder") {
+          const key = `folder:${value.folderId}\0${value.uri}`;
+          references.set(key, { kind: "folder", folderId: value.folderId, uri: value.uri });
+        } else {
+          const key = `document:${value.documentId}\0${value.uri}`;
+          if (!references.has(key)) {
+            references.set(key, { kind: "document", documentId: value.documentId, uri: value.uri });
           }
         }
-        const hasCore = run.some((child) => child.type !== "text" || Boolean(child.text));
-        if (!hasCore) {
-          emitText(leading + trailing);
+        const marks = normalizeMarks(node.marks, { allowLink: false });
+        if (marks?.some((mark) => mark.type === "code")) {
+          out.push({
+            type: "text",
+            text: sentinel.formatCodePill(id, longestBacktickRun(occurrence.text)),
+            marks,
+          });
         } else {
-          if (leading) emitText(leading);
-          emitText(style.fence);
-          walkInlineList(run, linePrefix);
-          emitText(style.fence);
-          if (trailing) emitText(trailing);
+          const token = sentinel.format(id);
+          // Using a `reference` node lets the codec see `[...](...)` boundaries and escape
+          // adjacent `\`, `!`, `*`, `_`, `[` the same way it does around document links.
+          out.push({
+            type: "reference",
+            attrs: { href: token, ref: null, title: null, label: token },
+            ...(marks ? { marks } : {}),
+          });
         }
-        i = j;
         continue;
       }
-      emitUnmarkedInline(first, linePrefix);
-      i += 1;
+      if (node.content?.length) out.push(...prepareInlines(node.content, inHeading));
     }
+    return out;
   };
 
-  const walkBlock = (node: MessageDoc, linePrefix: string) => {
-    if (node.type === "horizontal_rule") return emitText("---");
+  const prepareBlock = (node: MessageDoc): PMNode | null => {
+    if (node.type === "horizontal_rule") {
+      return schema.nodeFromJSON({
+        type: "horizontal_rule",
+        ...(node.attrs ? { attrs: node.attrs } : {}),
+      });
+    }
     if (node.type === "code_block") {
       const body = (node.content ?? []).map((child) => child.text ?? "").join("");
-      if (!body) return;
-      const language = typeof node.attrs?.language === "string" ? node.attrs.language : "";
-      const fence = "`".repeat(Math.max(3, longestBacktickRun(body) + 1));
-      const indentedBody = linePrefix ? body.replaceAll("\n", `\n${linePrefix}`) : body;
-      emitText(`${fence}${language}\n${linePrefix}${indentedBody}\n${linePrefix}${fence}`);
-      return;
+      if (!body) return null;
+      const language = typeof node.attrs?.language === "string" ? node.attrs.language : null;
+      return schema.nodeFromJSON({
+        type: "code_block",
+        attrs: { ...node.attrs, language },
+        content: [{ type: "text", text: body }],
+      });
     }
     if (node.type === "paragraph") {
       const rawLevel = typeof node.attrs?.level === "number" ? node.attrs.level : null;
-      if (rawLevel !== null) {
-        if (!hasAuthoredContent(node)) return;
-        const level = Math.max(1, Math.min(6, Math.round(rawLevel)));
-        emitText(`${"#".repeat(level)} `);
-      }
-      walkInlineList(node.content ?? [], linePrefix);
-      return;
-    }
-    walkInlineList([node], linePrefix);
-  };
-
-  const rawChildren = (doc.content ?? []).filter(
-    (child) => isPlainParagraph(child) || hasAuthoredContent(child),
-  );
-  const nestedHasContent = (node: NestedNode): boolean => {
-    if (node.type === "block") {
-      const block = rawChildren[node.index];
-      return block ? isPlainParagraph(block) || hasAuthoredContent(block) : false;
-    }
-    if (node.type === "quote") return node.children.some(nestedHasContent);
-    return node.items.some((item) => item.children.some(nestedHasContent));
-  };
-
-  const walkNested = (node: NestedNode, linePrefix: string) => {
-    if (node.type === "block") {
-      const block = rawChildren[node.index];
-      if (block) walkBlock(block, linePrefix);
-      return;
-    }
-    if (node.type === "quote") {
-      const quotePrefix = `${linePrefix}> `;
-      node.children.forEach((child, index) => {
-        emitText("> ");
-        walkNested(child, quotePrefix);
-        if (index < node.children.length - 1) emitText(`\n${linePrefix}>\n${linePrefix}`);
+      const level = rawLevel !== null ? Math.max(1, Math.min(6, Math.round(rawLevel))) : null;
+      const content = prepareInlines(node.content ?? [], level !== null);
+      if (level !== null && content.length === 0) return null;
+      return schema.nodeFromJSON({
+        type: "paragraph",
+        attrs: { ...node.attrs, level },
+        ...(content.length > 0 ? { content } : {}),
       });
-      return;
     }
-    node.items.forEach((item, index) => {
-      const marker =
-        item.marker === "todo"
-          ? "- [ ] "
-          : item.marker === "done"
-            ? "- [x] "
-            : node.list.kind === "ordered"
-              ? `${node.list.start + index}. `
-              : "- ";
-      const contPrefix = `${linePrefix}${" ".repeat(marker.length)}`;
-      emitText(marker);
-      item.children.forEach((child, childIndex) => {
-        if (childIndex > 0) {
-          emitText(
-            child.type === "list" || child.type === "quote"
-              ? `\n${contPrefix}`
-              : `\n${linePrefix.trimEnd()}\n${contPrefix}`,
-          );
-        }
-        walkNested(child, contPrefix);
-      });
-      if (index < node.items.length - 1) emitText(`\n${linePrefix}`);
-    });
+    const content = prepareInlines([node], false);
+    return content.length > 0 ? schema.nodeFromJSON({ type: "paragraph", content }) : null;
   };
 
-  const tree = nestTree(
-    nestNodes(
-      rawChildren.map((child) => ({
-        type: { name: child.type ?? "" },
-        attrs: (child.attrs ?? {}) as NestingAttrs,
-      })),
-    ),
-  ).filter(nestedHasContent);
+  const keptRawChildren: MessageDoc[] = [];
+  const pmBlocks: PMNode[] = [];
+  for (const child of doc.content ?? []) {
+    if (!isPlainParagraph(child) && !hasAuthoredContent(child)) continue;
+    const converted = prepareBlock(child);
+    if (!converted) continue;
+    keptRawChildren.push(child);
+    pmBlocks.push(converted);
+  }
 
-  tree.forEach((node, index) => {
-    walkNested(node, "");
-    if (index < tree.length - 1) {
-      const next = tree[index + 1];
+  if (pmBlocks.length === 0) {
+    return { text: "", blocks: [], references: [], activatedSkillSlugs: [] };
+  }
+
+  const serialized = codec.serializeBlocks(pmBlocks, UNSCOPED_DOCUMENT_LINKS);
+  let rawMarkdown = "";
+  serialized.forEach((entry, index) => {
+    if (index > 0) {
       const bothPlainParagraphs =
-        node.type === "block" &&
-        next?.type === "block" &&
-        isPlainParagraph(rawChildren[node.index]) &&
-        isPlainParagraph(rawChildren[next.index]);
-      emitText(bothPlainParagraphs ? "\n" : "\n\n");
+        isPlainParagraph(keptRawChildren[index - 1]) && isPlainParagraph(keptRawChildren[index]);
+      rawMarkdown += bothPlainParagraphs ? "\n" : entry.gap;
     }
+    rawMarkdown += entry.body;
   });
+
+  let cursor = 0;
+  for (const match of rawMarkdown.matchAll(sentinel.occurrenceRe)) {
+    const index = match.index;
+    if (index > cursor) emitText(rawMarkdown.slice(cursor, index));
+    const id = Number(match[1] ?? match[2] ?? match[3]);
+    const occurrence = occurrences[id];
+    if (occurrence) {
+      blocks.push(occurrence);
+      text += occurrence.text;
+    }
+    cursor = index + match[0].length;
+  }
+  if (cursor < rawMarkdown.length) emitText(rawMarkdown.slice(cursor));
 
   return { text, blocks, references: [...references.values()], activatedSkillSlugs };
 }
