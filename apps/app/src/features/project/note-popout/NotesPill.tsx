@@ -40,12 +40,11 @@ export function NotesPill({ projectId, pageId }: { projectId: string; pageId: st
   const last = popout.lastFromPage[pageId];
 
   const showingId = popout.mode === "floating" || popout.mode === "window" ? popout.activeId : null;
-  const dismissHover = () => {
-    suppressHoverRef.current = true;
+  const closeHover = () => {
     setHoverOpen(false);
   };
   const openLinked = (item: NoteReference) => {
-    dismissHover();
+    closeHover();
     if (page && !page.editor.isDestroyed) {
       followLinkFrom(page.editor, { ref: item.ref, href: item.href });
     } else {
@@ -53,7 +52,8 @@ export function NotesPill({ projectId, pageId }: { projectId: string; pageId: st
     }
   };
   const onClick = () => {
-    dismissHover();
+    suppressHoverRef.current = true;
+    closeHover();
     if (last) popout.openNote(last);
     else popout.openHome();
   };
@@ -118,7 +118,7 @@ export function NotesPill({ projectId, pageId }: { projectId: string; pageId: st
                     key={note.documentId}
                     type="button"
                     onClick={() => {
-                      dismissHover();
+                      closeHover();
                       popout.openNote(note);
                     }}
                     className={dropdownRowVariants({ selected: note.documentId === showingId })}

@@ -86,6 +86,7 @@ import "./editor.css";
 export type EditorSurfaceOptions = {
   editable?: boolean;
   showToolbar?: boolean;
+  showCommentsBar?: boolean;
   showWordCount?: boolean;
   active?: boolean;
   ariaLabel?: string;
@@ -199,6 +200,7 @@ function ActiveSessionEditorView({
   const {
     editable = true,
     showToolbar = true,
+    showCommentsBar = true,
     showWordCount = true,
     active: hostActive = true,
     ariaLabel,
@@ -612,7 +614,7 @@ function ActiveSessionEditorView({
               ) : undefined
             }
             commentsBar={
-              showToolbar && showRightColumnBar ? (
+              showCommentsBar && showRightColumnBar ? (
                 <EditorCommentsBar
                   showComments={showCommentsToggle}
                   showReferences={showReferencesToggle}
