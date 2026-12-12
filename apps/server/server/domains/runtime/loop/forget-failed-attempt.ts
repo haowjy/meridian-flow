@@ -1,9 +1,12 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import { isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/threads";
 import { deliveriesUnder, replyDrawsNothing } from "@meridian/thread-client/view";
-import { type BlockRepository, toClientSafeBlock } from "../../threads/index.js";
-import { turnGraph } from "../../threads/ports/turn-graph.js";
-import { latestRowAt } from "./latest-row.js";
+import {
+  type BlockRepository,
+  loadLocalActivePath,
+  toClientSafeBlock,
+} from "../../threads/index.js";
+import { type LatestRowTurns, latestRowAt } from "./latest-row.js";
 
 export interface AppendedTurns {
   closes: boolean;
@@ -107,13 +110,13 @@ export function decideForgetting(
 }
 
 export interface ForgettingDeps {
-  turns: Parameters<typeof turnGraph>[0];
+  turns: LatestRowTurns;
   blocks: Pick<BlockRepository, "listByTurnIds">;
 }
 
 export async function loadForgettingFacts(
   deps: ForgettingDeps,
-  threadId: ThreadId,
+  _threadId: ThreadId,
   leaf: TurnId | null,
 ): Promise<ForgettingFacts> {
   const { latest, walkedOver } = await latestRowAt(deps.turns, leaf);
@@ -126,7 +129,7 @@ export async function loadForgettingFacts(
   };
   if (!latest || !isFailedAttemptTurn(latest)) return none;
 
-  const graph = await turnGraph(deps.turns).listByThread(threadId);
+  const graph = await loadLocalActivePath(deps.turns, leaf);
   const byId = new Map(graph.map((turn) => [turn.id as string, turn]));
   const nextByPrev = new Map<string, Turn>();
   for (const turn of graph)

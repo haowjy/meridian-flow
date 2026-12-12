@@ -25,10 +25,11 @@ function instance(now = () => TURN_FIXTURE_NOW) {
     hydrate(_threadId: string, turns: readonly Turn[], nextSeq: string): boolean {
       if (synced.floor !== null && BigInt(nextSeq) < BigInt(synced.floor)) return false;
       const applied = applySnapshotTo(synced, turns, nextSeq);
-      synced = { ...synced, ...applied, floor: nextSeq };
+      synced = { ...synced, ...applied, serverTurns: applied.turns, floor: nextSeq };
       return true;
     },
-    dividersAwaitingAnchor: (_threadId: string) => dividersAwaitingAnchorIn(synced),
+    dividersAwaitingAnchor: (_threadId: string) =>
+      dividersAwaitingAnchorIn({ turns: synced.serverTurns, dividers: synced.dividers }),
   };
   return { store, reducer: createTurnReducer({ store, now }) };
 }

@@ -7,6 +7,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [Work binding](../ComposerWorkControl.tsx)
 - [queued controls](../thread-controls/thread-controls.ts)
 - [derived chats](../derivation/derive-conversation.ts)
+- [message edit](../useMessageEdit.ts)
+- [hand-back and branch switch](../useHandBack.ts)
 
 The chat feature's own machines. Product words are in the
 [glossary](../../../../../../.context/glossary.md). The states a turn and a run go through are
@@ -79,3 +81,55 @@ stateDiagram-v2
 `created` is kept until the tab forgets the chat so the destination never flashes empty
 between the optimistic view and the server's. A failure is shown on the destination, where
 the writer already is.
+
+## Message edit
+
+Editing an earlier writer message or terminal compaction divider reuses the single bottom
+Composer in Edit mode ([`useMessageEdit`](../useMessageEdit.ts)). Message submission follows
+[A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md)
+through the chat-submission journal, whose
+[draft and recovery contract](../../../client/chat-submissions/.context/CONTEXT.md) owns
+keeping the normal unsent draft separate from the active edit.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> editing: Edit on a settled writer message, refusal card, failed-edit card (target on branch), or compaction divider
+  editing --> editing: Edit another turn, or recover a rejected edit whose target is still on branch
+  editing --> idle: Cancel or Escape with no picker or transient layer open (discards edit)
+  editing --> idle: Target leaves active branch, or recover a rejected edit whose target left
+  editing --> submitting: send edited draft
+  submitting --> idle: accepted into submission journal or control queue
+```
+
+Cancel, Escape (only when no `@`/`/` picker or transient chrome layer is open), and Send close
+the edit on purpose and leave the writer's normal unsent draft untouched. Any involuntary close
+(the target leaves the active branch, another edit opens, or a rejected edit recovers) must
+rescue modified edit text by prepending it ahead of the normal draft so the writer never loses
+typed words.
+
+When an edit is rejected by the server, the active branch never changed, so the failed edit
+must stop truncating the transcript and must not hide later turns; see
+[Turn reduction](../../../../../../packages/thread-client/.context/CONTEXT.md#turn-reduction)
+for the projection contract.
+
+## Branch switch
+
+One `<` / `>` version switch on a branched turn ([`useHandBack`](../useHandBack.ts)). Follows
+[A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> switching: pick sibling version (mint requestId, POST /branch)
+  switching --> idle: active-branch snapshot applied (prepends any handed-back queue)
+  switching --> uncertain: no usable answer
+  uncertain --> switching: replay with same requestId
+  switching --> idle: structured refusal
+```
+
+Switching is allowed while a reply is streaming; see
+[Stop and hand-back](../../../../../server/server/domains/runtime/.context/delivery.md#stop-and-hand-back)
+for the server's departure rules. After an unanswered response, replay the same `requestId` so
+the server returns its stored outcome without moving the active branch again or cancelling a
+newer run.

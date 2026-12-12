@@ -216,7 +216,7 @@ export const SteerMetadataCodec = z.object({ delivery: z.literal("steer") }).pas
 export const WriteModeSwitchMetadataCodec = z.object({
   kind: z.literal("write_mode_switch"),
   mode: aiWriteModeSchema,
-  controlMessageId: z.string().min(1),
+  controlMessageId: z.string().min(1).optional(),
 });
 export type WriteModeSwitchMetadata = z.infer<typeof WriteModeSwitchMetadataCodec>;
 
@@ -295,14 +295,26 @@ export function childCompletionMetadata(input: {
 export const WorkUpdateMetadataCodec = SystemUpdateMetadataCodec.extend({
   section: z.literal("work_context"),
   binding: threadWorkBindingSchema,
+  workContextHash: z.string().min(1).optional(),
 });
 
-export function workUpdateMetadata(binding: ThreadWorkBinding): JsonObject {
-  return { ...systemUpdateMetadata("work_context"), binding };
+export function workUpdateMetadata(
+  binding: ThreadWorkBinding,
+  workContextHash?: string,
+): JsonObject {
+  return {
+    ...systemUpdateMetadata("work_context"),
+    binding,
+    ...(workContextHash ? { workContextHash } : {}),
+  };
 }
 
 export function writeModeSwitchMetadata(input: Omit<WriteModeSwitchMetadata, "kind">): JsonObject {
-  return { kind: "write_mode_switch", mode: input.mode, controlMessageId: input.controlMessageId };
+  return {
+    kind: "write_mode_switch",
+    mode: input.mode,
+    ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
+  };
 }
 
 export function isWriteModeSwitchTurn(turn: Pick<Turn, "role" | "metadata">): boolean {

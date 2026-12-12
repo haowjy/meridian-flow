@@ -69,6 +69,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         await db.insert(schema.turns).values(batch as never);
       }
+      await db
+        .update(schema.threads)
+        .set({ activeLeafTurnId: ids.at(-1) as TurnId })
+        .where(sql`${schema.threads.id} = ${THREAD_ID}`);
       await db.insert(schema.turnBlocks).values(
         Array.from({ length: 500 }, (_, sequence) => ({
           id: crypto.randomUUID(),
@@ -150,7 +154,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it.each(["newest_first", "oldest_first"] as const)(
       "uses bounded unique-index plans for %s reads on 5,000 turns with a 500-block turn",
       async (order) => {
-        const span = { threadId: THREAD_ID, afterPosition: 0, throughPosition: 5000 };
+        const span = {
+          threadId: THREAD_ID,
+          leafTurnId: ids.at(-1) as TurnId,
+          afterPosition: 0,
+          throughPosition: 5000,
+        };
         const query = transcriptItemKeysSql({
           spans: [span],
           order,
@@ -168,7 +177,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             (node) => node["Node Type"] === "Seq Scan" && node["Relation Name"] === "turns",
           ),
         ).toBe(false);
-        expect(plan.text).toContain("turns_thread_position_unique");
+        expect(plan.text).toContain("turns_pkey");
         expect(plan.text).toContain("turn_blocks_turn_sequence");
         expect(
           plan.nodes.some(
@@ -207,8 +216,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .update(schema.turns)
         .set({ promptBakeId: bake.id })
         .where(sql`${schema.turns.id} = ${ids.at(-1)}::uuid`);
+      const streamingId = crypto.randomUUID() as TurnId;
       await db.insert(schema.turns).values({
-        id: crypto.randomUUID(),
+        id: streamingId,
         threadId: THREAD_ID,
         parentTurnId: ids.at(-1),
         position: 5001,
@@ -221,7 +231,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         responseCount: 0,
       } as never);
       await db.execute(sql`ANALYZE turns`);
-      const spans = [{ threadId: THREAD_ID, afterPosition: 0, throughPosition: 5001 }];
+      const spans = [
+        {
+          threadId: THREAD_ID,
+          leafTurnId: streamingId,
+          afterPosition: 0,
+          throughPosition: 5001,
+        },
+      ];
       const unsettled = await explain(transcriptUnsettledTurnsSql(spans) as never);
       const boundaries = await explain(transcriptBoundariesSql(spans) as never);
       if (process.env.REPORT_TRANSCRIPT_EXPLAIN === "1") {
@@ -230,8 +247,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           `transcript EXPLAIN turns_epoch_boundaries: ${JSON.stringify(boundaries.root)}`,
         );
       }
-      expect(unsettled.text).toContain("turns_unsettled");
-      expect(boundaries.text).toContain("turns_epoch_boundaries");
+      expect(
+        unsettled.nodes.some(
+          (node) => node["Node Type"] === "Seq Scan" && node["Relation Name"] === "turns",
+        ),
+      ).toBe(false);
+      expect(
+        boundaries.nodes.some(
+          (node) => node["Node Type"] === "Seq Scan" && node["Relation Name"] === "turns",
+        ),
+      ).toBe(false);
+      expect(unsettled.text).toContain("turns_pkey");
+      expect(boundaries.text).toContain("turns_pkey");
     });
 
     it("walks newest-first through the 500-block turn by item cursor", async () => {

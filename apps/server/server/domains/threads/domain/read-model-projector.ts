@@ -68,7 +68,7 @@ function turnToCreateInput(turn: Turn): CreateTurnInput {
     id: turn.id,
     threadId: turn.threadId,
     createdAt: turn.createdAt,
-    prevTurnId: turn.prevTurnId ?? turn.parentTurnId ?? null,
+    prevTurnId: turn.prevTurnId ?? null,
     promptBakeId: turn.promptBakeId ?? null,
     compactionModel: turn.compactionModel ?? null,
     role: turn.role,

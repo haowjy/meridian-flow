@@ -31,7 +31,12 @@ import type { RemovalIdentity } from "../tree-change.js";
 import type { AiWriteMode, Work, WorksSnapshot } from "../works/index.js";
 import type { DocumentRemovalRecord } from "./document-removal.js";
 import { type Filetype, filetypeSchema, type TrackedSchemaType } from "./filetype.js";
-import { admissionReceiptShape, type SubmittedReference } from "./user-turn-admission.js";
+import { threadSnapshotSchema } from "./thread-snapshot.js";
+import {
+  admissionReceiptShape,
+  type SubmittedReference,
+  type UserMessageBlock,
+} from "./user-turn-admission.js";
 import { runStateSchema } from "./ws-protocol.js";
 
 export type { JsonValue } from "../threads/index.js";
@@ -315,6 +320,12 @@ export const sendNowRequestSchema = z.strictObject({
   waiting: z.array(z.uuid()).min(1).max(500),
 });
 
+export const branchThreadRequestSchema = z.strictObject({
+  requestId: z.uuid(),
+  targetTurnId: z.uuid(),
+});
+export type BranchThreadRequest = z.infer<typeof branchThreadRequestSchema>;
+
 const userMessageBlockSchema = z.union([
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({
@@ -352,6 +363,7 @@ export const enqueueThreadControlResponseSchema = z.object({
   id: z.string().min(1),
   turnId: z.string().min(1).nullable(),
   runState: runStateSchema,
+  handedBack: handBackResultShape.handedBack.optional(),
 }) satisfies z.ZodType<EnqueueThreadControlResponse>;
 
 export const stopResponseSchema = z.object({
@@ -372,6 +384,12 @@ export const sendNowResponseSchema = z.object({
   runState: runStateSchema,
 });
 
+export const branchThreadResponseSchema = z.object({
+  snapshot: threadSnapshotSchema,
+  handedBack: handBackResultShape.handedBack,
+});
+export type BranchThreadResponse = z.infer<typeof branchThreadResponseSchema>;
+
 export type ReplyRetryResponse = {
   executionId: string | null;
   turn: Turn | null;
@@ -387,6 +405,7 @@ export type SendMessageRequest = {
   blocks: unknown;
   references: SubmittedReference[];
   activatedSkillSlugs?: string[];
+  editOfTurnId?: string;
 };
 
 export type ThreadAvailableSkill = {
@@ -403,6 +422,7 @@ export type ThreadAvailableSkillsResponse = z.infer<typeof threadAvailableSkills
 export const sendMessageResponseSchema = z.object({
   ...admissionReceiptShape,
   status: z.literal("accepted"),
+  handedBack: handBackResultShape.handedBack.optional(),
 }) satisfies z.ZodType<SendMessageResponse>;
 
 export type SendMessageResponse = {
@@ -412,6 +432,7 @@ export type SendMessageResponse = {
   resumeAfterSeq: string;
   snapshotFloorNextSeq: string;
   status: "accepted";
+  handedBack?: { userTurnId: string; blocks: UserMessageBlock[] }[];
 };
 
 export const cancelTurnResponseSchema = z.object({

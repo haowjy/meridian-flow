@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { UploadIntakeResult } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
+import type { JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   isUploadUri,
   pickedReference,
   plainComposerDoc,
+  referencedDocumentIds,
   serializeComposerDraft,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
@@ -33,6 +35,7 @@ import { FailureCard } from "@/components/app/FailureCard";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference } from "@/core/completion";
+import { getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { placeNodes } from "@/core/editor/extensions/reference-drop";
 import { dropFiles, fileDropDoor, registerFileDropHost } from "@/core/editor/file-drop";
@@ -79,9 +82,16 @@ export type ComposerUploadPort = Readonly<{
   }) => Promise<UploadIntakeResult>;
 }>;
 
+export type ComposerDraftUploadSlots = Readonly<{
+  hiddenDocumentIds: () => ReadonlySet<string>;
+  discardSentUploads: (holder: string, sentDoc: JSONContent) => void;
+  subscribe: (listener: () => void) => () => void;
+}>;
+
 export type ComposerProps = {
   initialDraft?: ComposerDraftSnapshot | null;
   externalChange?: { seq: number; draft: ComposerDraftSnapshot | null };
+  draftSlots?: ComposerDraftUploadSlots;
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onOpenReference?: (reference: { documentId: string; uri: string }) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
@@ -102,10 +112,12 @@ export type ComposerProps = {
   attached?: ReactNode;
   takeover?: ReactNode;
   askOpen?: boolean;
+  editing?: boolean;
+  onCancelEdit?: () => void;
   onComposerMutate?: () => void;
 };
 export type ComposerHandle = {
-  focus: () => void;
+  focus: (position?: "start" | "end") => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
   dropAtCaret: (event: globalThis.DragEvent, phase: "drag" | "drop") => boolean;
   getDraft: () => string;
@@ -128,6 +140,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     busy = false,
     submitDisabledReason,
     uploads: uploadConfig,
+    draftSlots,
     referenceCatalog = null,
     availableSkills = null,
     commands = null,
@@ -135,10 +148,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     attached,
     takeover,
     askOpen = false,
+    editing = false,
+    onCancelEdit,
     onComposerMutate,
   } = props;
   const onComposerMutateRef = useRef(onComposerMutate);
   onComposerMutateRef.current = onComposerMutate;
+  const onCancelEditRef = useRef(onCancelEdit);
+  onCancelEditRef.current = onCancelEdit;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const regionRef = useRef<HTMLDivElement>(null);
   const appliedChange = useRef(props.externalChange?.seq);
@@ -297,9 +314,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => {
+      focus: (position?: "start" | "end") => {
         if (!editor || editor.isDestroyed) return;
-        editor.commands.focus(undefined, { scrollIntoView: false });
+        editor.commands.focus(position, { scrollIntoView: false });
       },
       insertReference: (reference) => {
         if (!editor || editor.isDestroyed) return;
@@ -359,6 +376,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }),
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
+  useEffect(() => {
+    if (!draftSlots) return;
+    const watch = uploads.watch(holder, draftSlots.hiddenDocumentIds);
+    const unsubscribe = draftSlots.subscribe(watch.changed);
+    return () => {
+      unsubscribe();
+      watch.release();
+    };
+  }, [draftSlots, holder]);
   useEffect(() => {
     if (!editor || !uploadPort) return;
     const initialScope = scopeRef.current;
@@ -426,15 +452,34 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded) {
-      uploads.discardHeld(holder);
+      if (draftSlots) draftSlots.discardSentUploads(holder, envelope.draft.doc);
+      else uploads.discardHeld(holder, referencedDocumentIds(envelope.draft.doc));
       clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });
   }
 
-  const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
+  // Edit mode is composer state, not a transient chrome layer: registering a
+  // retreat keeps it out of replaceOpenTransients() (so @ and / pickers never
+  // close it) while still participating in the Escape chain below any open
+  // transient layer or suggestion menu.
+  useEffect(() => {
+    if (!editing || !editor || editor.isDestroyed) return;
+    const chrome = getEditorChrome(editor);
+    if (!chrome) return;
+    return chrome.registerLayerRetreat({
+      ownerId: "composer-edit",
+      canDismiss: () => {
+        const active = document.activeElement;
+        return Boolean(active && regionRef.current?.contains(active));
+      },
+      dismiss: () => onCancelEditRef.current?.(),
+    });
+  }, [editing, editor]);
+
+  const showStop = !editing && !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
-  const keyDown = (event: React.KeyboardEvent) => {
+  const keyDownCapture = (event: React.KeyboardEvent) => {
     if (
       event.target instanceof Element &&
       event.target.closest("[data-meridian-link], [data-composer-skill]")
@@ -512,7 +557,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   : undefined
               }
               className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
-              onKeyDownCapture={keyDown}
+              onKeyDownCapture={keyDownCapture}
             />
           </div>
           {editor ? <AtReferenceMenu editor={editor} /> : null}
@@ -587,7 +632,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                 size="sm"
                 onClick={() => void submit()}
                 disabled={!hasContent || submitDisabled}
-                label={t`Send message`}
+                label={editing ? t`Send edited message` : t`Send message`}
                 aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
                 className={running ? "relative rounded-full" : "rounded-lg"}
               >

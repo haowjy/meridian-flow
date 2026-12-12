@@ -112,7 +112,7 @@ async function fixture() {
       origin,
       status,
       metadata,
-      prevTurnId: (await turnGraph(repos.turns).latest(threadId))?.id,
+      prevTurnId: (await turnGraph(repos.turns).listByThread(threadId)).at(-1)?.id,
     });
   }
   async function child() {

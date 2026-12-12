@@ -5,6 +5,10 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createInMemoryLevelFiles } from "../../../test-support/in-memory-level-files.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { waitForWrite } from "../../../test-support/lock-interleave.js";
+import {
+  findThreadMediaInclusions,
+  listLocalConversationTurns,
+} from "../../../test-support/thread-repositories.js";
 import { createProjectRepositoryForTest } from "../../projects/test-support/project-repository.js";
 import { keepOpenInstructions } from "../../runtime/index.js";
 import { turnGraph } from "../ports/turn-graph.js";
@@ -340,7 +344,7 @@ else
         ].sort((left, right) => left.decisionTurnId.localeCompare(right.decisionTurnId)),
       );
       expect(
-        (await repos.mediaInclusions.findByThread(afterCompaction.thread.id)).find(
+        (await findThreadMediaInclusions(repos, afterCompaction.thread.id)).find(
           (row) => row.blockId === image.id,
         )?.included,
       ).toBe(true);
@@ -546,7 +550,7 @@ else
         role: "user",
         origin: "writer",
         status: "complete",
-        prevTurnId: (await turnGraph(repos.turns).latest(firstFork.thread.id as never))
+        prevTurnId: (await turnGraph(repos.turns).listByThread(firstFork.thread.id as never)).at(-1)
           ?.id as never,
         createdAt: "2026-01-01T00:05:00.000Z",
       });
@@ -567,7 +571,7 @@ else
         origin: "system",
         status: "complete",
         promptBakeId: forkEpoch.id,
-        prevTurnId: (await turnGraph(repos.turns).latest(firstFork.thread.id as never))
+        prevTurnId: (await turnGraph(repos.turns).listByThread(firstFork.thread.id as never)).at(-1)
           ?.id as never,
       });
       const inheritedFork = await createFork(firstFork.thread, fixture.deps, {
@@ -758,7 +762,7 @@ else
           agentSelection: fixture.agent.selection,
         },
       );
-      const seed = (await repos.turns.listByThread(handoff.id))[0];
+      const seed = (await listLocalConversationTurns(repos, handoff.id))[0];
 
       expect(assistant.status).toBe("streaming");
       expect(handoff.originTurnId).toBe(selected.id);
@@ -951,7 +955,7 @@ else
 
         expect(result.created).toBe(true);
         expect(racingLease).toBeNull();
-        expect(await repos.turns.listByThread(result.thread.id)).toMatchObject([
+        expect(await listLocalConversationTurns(repos, result.thread.id)).toMatchObject([
           { role: "system", status: "pending" },
         ]);
         expect(

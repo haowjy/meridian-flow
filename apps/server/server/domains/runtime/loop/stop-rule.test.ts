@@ -17,6 +17,7 @@ const row = (id: string, seq: number, extra: Partial<WriterRow> = {}): WriterRow
   delivered: false,
   byExecution: false,
   handedBackBy: null,
+  hasSiblings: false,
   ...extra,
 });
 const open = (id: string, holder: "assistant" | "compaction" | null = "assistant") => ({
@@ -30,9 +31,11 @@ const decision = (
   handBack: string[],
   answered: string[],
   gone: string[] = [],
+  suspend: string[] = [],
 ) => ({
   cancelExecutionId,
   handBack,
+  suspend,
   answered,
   gone,
 });
@@ -40,7 +43,7 @@ const decision = (
 const stop = (pressed: StopPress) => (facts: StopFacts) => decideStop(facts, pressed);
 const sendNow = (pressed: SendNowPress) => (facts: StopFacts) => decideSendNow(facts, pressed);
 
-const rows: [string, StopFacts, (facts: StopFacts) => unknown, unknown][] = [
+const rows: [string, Omit<StopFacts, "liveLease">, (facts: StopFacts) => unknown, unknown][] = [
   [
     "10 a steer before adoption: E1 cancelled, M2 handed back",
     {
@@ -181,7 +184,13 @@ const rows: [string, StopFacts, (facts: StopFacts) => unknown, unknown][] = [
 ];
 
 describe("decideStop and decideSendNow", () => {
-  it.each(rows)("%s", (_name, facts, decide, expected) => {
+  it.each(rows)("%s", (_name, baseFacts, decide, expected) => {
+    const facts: StopFacts = {
+      ...baseFacts,
+      liveLease: baseFacts.execution
+        ? { executionId: baseFacts.execution.id, holder: baseFacts.execution.holder }
+        : null,
+    };
     expect(decide(facts)).toEqual(expected);
   });
 });

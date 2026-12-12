@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import type { Turn } from "@meridian/contracts/protocol";
-import type { WriterText } from "@meridian/thread-client";
+import type { BranchControls, WriterText } from "@meridian/thread-client";
 import { Loader2, Pencil, X } from "lucide-react";
 import { memo } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
@@ -15,6 +16,7 @@ import { AnchoredCards } from "./ChatCards";
 import { HandoffTurnAction, useTurnDerivation } from "./derivation/DeriveTurnActions";
 import type { TurnQueueControls } from "./TurnList";
 import { TURN_ACTION_TOOLTIP_SIDE } from "./turn-action-tooltip";
+import { VersionSwitcher } from "./VersionSwitcher";
 
 export type UserTurnProps = {
   threadId: string;
@@ -26,6 +28,10 @@ export type UserTurnProps = {
   queuedCount?: number;
   submissionRecovery?: UserTurnRecovery | null;
   onEdit?: ((turnId: string) => void) | null;
+  editing?: boolean;
+  branchControls?: BranchControls | null;
+  switchingBranch?: boolean;
+  onSwitchBranch?: ((targetTurnId: string) => void) | null;
 };
 
 export const UserTurn = memo(function UserTurn({
@@ -38,6 +44,10 @@ export const UserTurn = memo(function UserTurn({
   lastQueued = false,
   queuedCount = 0,
   onEdit = null,
+  editing = false,
+  branchControls = null,
+  switchingBranch = false,
+  onSwitchBranch = null,
 }: UserTurnProps) {
   const handoff = useTurnDerivation() !== null && !queued && turn.status === "complete";
   const projectId = useProjectDocumentNavigationProjectId();
@@ -67,6 +77,8 @@ export const UserTurn = memo(function UserTurn({
     </Markdown>
   );
 
+  const hasFooter = Boolean(handoff || onEdit || (branchControls && onSwitchBranch) || editing);
+
   return (
     <article
       className="user-turn"
@@ -75,6 +87,7 @@ export const UserTurn = memo(function UserTurn({
       data-turn-role="user"
       aria-label={queuedRow ? t`Your message, queued` : t`Your message`}
       data-queued={queuedRow ? "" : undefined}
+      data-editing={editing ? "" : undefined}
     >
       <SentAttachmentTray
         projectId={projectId}
@@ -164,23 +177,40 @@ export const UserTurn = memo(function UserTurn({
           wrapClassName="mt-[var(--chat-space-block)] flex w-0 min-w-full justify-end"
         />
       ) : null}
-      {handoff || onEdit ? (
+      {hasFooter ? (
         <div
-          className="user-turn-actions mt-[var(--chat-space-inline)] flex min-h-6 items-center justify-end gap-[var(--chat-space-inline)] transition-opacity"
+          className="mt-[var(--chat-space-inline)] flex min-h-6 items-center justify-end gap-[var(--chat-space-inline)]"
           data-user-turn-actions
         >
-          {onEdit ? (
-            <IconButton
-              type="button"
-              label={t`Edit in the message box`}
-              tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
-              data-user-turn-action="edit"
-              onClick={() => onEdit(turn.id)}
-            >
-              <Pencil aria-hidden />
-            </IconButton>
+          {handoff || onEdit ? (
+            <div className="user-turn-actions flex items-center gap-[var(--chat-space-inline)] transition-opacity">
+              {onEdit ? (
+                <IconButton
+                  type="button"
+                  label={t`Edit message`}
+                  tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
+                  data-user-turn-action="edit"
+                  aria-pressed={editing || undefined}
+                  onClick={() => onEdit(turn.id)}
+                >
+                  <Pencil aria-hidden />
+                </IconButton>
+              ) : null}
+              {handoff ? <HandoffTurnAction turnId={turn.id} /> : null}
+            </div>
           ) : null}
-          {handoff ? <HandoffTurnAction turnId={turn.id} /> : null}
+          {editing ? (
+            <Chip kind="label" data-editing-indicator="">
+              {t`Editing`}
+            </Chip>
+          ) : null}
+          {branchControls && onSwitchBranch ? (
+            <VersionSwitcher
+              controls={branchControls}
+              switching={switchingBranch}
+              onSwitch={onSwitchBranch}
+            />
+          ) : null}
         </div>
       ) : null}
     </article>

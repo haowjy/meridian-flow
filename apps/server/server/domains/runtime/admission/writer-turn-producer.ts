@@ -11,13 +11,14 @@ import { activatedSkillMetadata } from "../loop/activated-skills.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { queuedWriteModeSwitch } from "../loop/next-inbox-work.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
-import type { InboxReader } from "../loop/ports.js";
+import type { InboxMessage, InboxReader } from "../loop/ports.js";
 import type { RunningTurnView } from "../loop/run-session.js";
 import { persistWriterTurn } from "../loop/writer-enqueue.js";
 import type { GivenAddresses } from "../ports/web.js";
 import {
   type AdmissionPersistencePort,
   type AdmissionWriterProducer,
+  InvalidAdmissionError,
   replayAdmission,
 } from "./user-turn-admission.js";
 
@@ -28,7 +29,9 @@ export function createWriterTurnProducer(deps: {
   turns: Pick<TurnRepository, "findRunningAssistantId">;
   delivery: Pick<DeliveryProducer, "withThreadLock">;
   asks: Pick<AskService, "repliedInChat">;
-  inbox: Pick<InboxReader, "selectPending">;
+  inbox: Pick<InboxReader, "selectPending" | "readPendingProjection"> & {
+    findMessage(id: string): Promise<InboxMessage | null>;
+  };
   records: AdmissionPersistencePort;
   givenAddresses: Pick<GivenAddresses, "add">;
   threadHasLiveWork(threadId: ThreadId): Promise<boolean>;
@@ -62,17 +65,48 @@ export function createWriterTurnProducer(deps: {
             }
 
             const persist = async () => {
-              await deps.asks.repliedInChat(threadId);
-              const live = deps.runner.getRunningTurn(threadId);
-              const replyId =
-                live && live.kind !== "compaction"
-                  ? (live.turnId ??
-                    (await deps.turns.findRunningAssistantId(threadId, {
-                      createdAfter: live.startedAt,
-                    })))
-                  : null;
-              const joined =
-                replyId && !queuedWriteModeSwitch(await deps.inbox.selectPending(threadId));
+              const editOfTurnId = admission.editOfTurnId;
+              let handedBack: AcceptedAdmission["handedBack"];
+              let sendKind: "send" | "steer" = "send";
+              let editPrevTurnId: TurnId | null | undefined;
+              if (editOfTurnId) {
+                const target = await deps.persistence.repos.turns.findById(editOfTurnId);
+                if (
+                  !target ||
+                  target.threadId !== threadId ||
+                  target.role !== "user" ||
+                  target.origin !== "writer"
+                ) {
+                  throw new InvalidAdmissionError("editOfTurnId must reference a writer turn");
+                }
+                const targetInbox = await deps.inbox.findMessage(editOfTurnId);
+                if (targetInbox && targetInbox.deliveredAt === null) {
+                  const projection = await deps.inbox.readPendingProjection(threadId);
+                  const holderTurn =
+                    projection.run?.turnId && projection.run.messageIds.includes(editOfTurnId)
+                      ? await deps.persistence.repos.turns.findById(projection.run.turnId)
+                      : null;
+                  if (holderTurn?.role !== "assistant") {
+                    throw new InvalidAdmissionError(
+                      "editOfTurnId cannot target an undelivered queued message",
+                    );
+                  }
+                }
+                editPrevTurnId = (target.prevTurnId ?? null) as TurnId | null;
+              } else {
+                await deps.asks.repliedInChat(threadId);
+                const live = deps.runner.getRunningTurn(threadId);
+                const replyId =
+                  live && live.kind !== "compaction"
+                    ? (live.turnId ??
+                      (await deps.turns.findRunningAssistantId(threadId, {
+                        createdAfter: live.startedAt,
+                      })))
+                    : null;
+                const joined =
+                  replyId && !queuedWriteModeSwitch(await deps.inbox.selectPending(threadId));
+                sendKind = joined ? "steer" : "send";
+              }
 
               await deps.givenAddresses.add(
                 threadId,
@@ -80,23 +114,39 @@ export function createWriterTurnProducer(deps: {
                   block.type === "text" ? addressesInText(block.text) : [],
                 ),
               );
-              await persistWriterTurn({
-                persistence: deps.persistence,
-                threadId,
-                userTurnId,
-                userBlocks: input.blocks,
-                userTurnMetadata: writerSendMetadata(turnMetadata, joined ? "steer" : "send"),
-                origin: "writer",
-                producer,
-                draft: {
-                  id: userTurnId,
+              const writeTurn = (
+                editBranch?: Parameters<typeof persistWriterTurn>[0]["editBranch"],
+              ) =>
+                persistWriterTurn({
+                  persistence: deps.persistence,
                   threadId,
-                  intent: "message",
-                  provenance: { kind: "writer", actorId: admission.actorUserId },
-                  body: { kind: "text", text: input.text },
-                  idempotencyKey: submissionId,
-                },
-              });
+                  userTurnId,
+                  userBlocks: input.blocks,
+                  userTurnMetadata: writerSendMetadata(turnMetadata, sendKind),
+                  origin: "writer",
+                  producer,
+                  editBranch,
+                  draft: {
+                    id: userTurnId,
+                    threadId,
+                    intent: "message",
+                    provenance: { kind: "writer", actorId: admission.actorUserId },
+                    body: { kind: "text", text: input.text },
+                    idempotencyKey: submissionId,
+                  },
+                });
+              if (editOfTurnId && editPrevTurnId !== undefined) {
+                const prevTurnId = editPrevTurnId;
+                const departed = await producer.departAndBranch({
+                  requestId: submissionId,
+                  targetTurnId: editOfTurnId,
+                  branchParentTurnId: prevTurnId,
+                  enter: (branchedEvent) => writeTurn({ prevTurnId, branchedEvent }),
+                });
+                if (departed.handedBack.length > 0) handedBack = departed.handedBack;
+              } else {
+                await writeTurn();
+              }
               const response: AcceptedAdmission = {
                 kind: "accepted",
                 threadId,
@@ -105,6 +155,7 @@ export function createWriterTurnProducer(deps: {
                 runStateVersion: await producer.publishRunState(),
                 resumeAfterSeq,
                 snapshotFloorNextSeq: ((await deps.hub.headSeq(threadId)) + 1n).toString(),
+                ...(handedBack ? { handedBack } : {}),
               };
               await deps.records.insert(admission, { state: "accepted", fingerprint, response });
               for (const reference of input.references) {

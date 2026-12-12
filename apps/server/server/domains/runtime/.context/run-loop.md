@@ -23,7 +23,9 @@ more from the gateway. Drain model deltas before terminal state; a tool's
 optional output-write failure never changes its outcome or skips cleanup.
 
 **Failure records.** Classify at the append seam, not in the projection.
-A failure ends once, at its first eligible boundary, not the latest row.
+A failure has one current end—its first eligible boundary, not the latest row.
+If a hand-back removes that boundary, the failure reopens and can end again at
+a later boundary.
 Forgetting controls history, not whether a failure ended. The transition
 owner supplies the occurrence and end; the recorder has no cross-transaction
 memory. Emit diagnostics only after outer commit. The journal is authoritative

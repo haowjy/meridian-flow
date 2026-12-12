@@ -2,6 +2,7 @@ import { appendFileSync } from "node:fs";
 import { createDb } from "@meridian/database";
 import type { Gateway, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { runtimeScenario } from "../../domains/runtime/loop/__tests__/runtime-harness.js";
+import { listLocalConversationTurns } from "../../test-support/thread-repositories.js";
 import { getOrBindProcessObservability } from "../observability.js";
 import {
   installProcessSignalHandlers,
@@ -70,7 +71,7 @@ registerProcessShutdownCallback(async () => {
   runtime.orchestrator.beginShutdown();
   record("drain-start");
   const drained = await runtime.backgroundTasks.drain(5_000);
-  const turns = await runtime.repos.turns.listByThread(runtime.thread.id);
+  const turns = await listLocalConversationTurns(runtime.repos, runtime.thread.id);
   const reply = turns.find((turn) => turn.role === "assistant");
   const responses = reply ? await runtime.repos.modelResponses.listByTurn(reply.id) : [];
   const pending = await runtime.delivery.selectPending(runtime.thread.id);

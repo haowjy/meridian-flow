@@ -154,7 +154,12 @@ export function userMessageTurnBlock(block: AdmittedMessageBlock): {
 }
 
 export function userMessageBlocksFromTurn(
-  blocks: readonly { blockType: string; content: unknown; sequence?: number }[],
+  blocks: readonly {
+    blockType: string;
+    content: unknown;
+    textContent?: string | null;
+    sequence?: number;
+  }[],
 ): UserMessageBlock[] {
   const ordered = [...blocks].sort((left, right) => (left.sequence ?? 0) - (right.sequence ?? 0));
   return ordered.flatMap((block): UserMessageBlock[] => {
@@ -169,7 +174,10 @@ export function userMessageBlocksFromTurn(
       return [document];
     }
     const skill = skillOccurrenceContent(block);
-    return skill ? [skill] : [];
+    if (skill) return [skill];
+    return typeof block.textContent === "string" && block.textContent.length > 0
+      ? [{ type: "text", text: block.textContent }]
+      : [];
   });
 }
 
@@ -186,6 +194,7 @@ export type UserTurnAdmissionInput = {
   blocks: unknown;
   references: readonly SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
+  editOfTurnId?: TurnId;
 };
 
 export const admissionReceiptShape = {
@@ -220,6 +229,7 @@ export type AcceptedAdmission = {
   runStateVersion: string | null;
   resumeAfterSeq: string;
   snapshotFloorNextSeq: string;
+  handedBack?: { userTurnId: string; blocks: UserMessageBlock[] }[];
 };
 
 export type AdmissionLookup =

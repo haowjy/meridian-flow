@@ -3,7 +3,7 @@ import {
   type SendMessageRequest,
   type SendMessageResponse,
 } from "@meridian/contracts/protocol";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import {
   createError,
   defineEventHandler,
@@ -32,6 +32,7 @@ export default defineEventHandler(async (event): Promise<SendMessageResponse> =>
       blocks: body.blocks,
       references: body.references,
       activatedSkillSlugs: body.activatedSkillSlugs,
+      editOfTurnId: body.editOfTurnId as TurnId | undefined,
     });
     if (result.kind === "retired") {
       throw createError({ statusCode: 409, message: "retired" });
@@ -53,6 +54,7 @@ export default defineEventHandler(async (event): Promise<SendMessageResponse> =>
       resumeAfterSeq: result.resumeAfterSeq,
       snapshotFloorNextSeq: result.snapshotFloorNextSeq,
       status: "accepted",
+      ...(result.handedBack ? { handedBack: result.handedBack } : {}),
     };
   } catch (error) {
     if (error instanceof InvalidAdmissionError)

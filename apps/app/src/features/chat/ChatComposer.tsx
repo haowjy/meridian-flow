@@ -33,6 +33,9 @@ type ChatComposerProps = {
   writeMode: AiWriteMode;
   onWriteModeChange: (mode: AiWriteMode) => void;
   composerStrip?: ReactNode;
+  editStrip?: ReactNode;
+  editing?: boolean;
+  onCancelEdit?: () => void;
   swapBanner?: ReactNode;
   availableSkills: ReturnType<typeof useThreadAvailableSkills>["skills"];
   referenceCatalog: ReturnType<typeof useReferenceBrowserCatalog>;
@@ -57,6 +60,9 @@ function ChatComposerComponent({
   writeMode,
   onWriteModeChange,
   composerStrip,
+  editStrip,
+  editing = false,
+  onCancelEdit,
   swapBanner,
   availableSkills,
   referenceCatalog,
@@ -79,6 +85,10 @@ function ChatComposerComponent({
     [ref],
   );
   const ask = useAskTakeover(accountId, threadId, composer);
+  const { holdOff } = ask;
+  useEffect(() => {
+    if (editing) holdOff();
+  }, [editing, holdOff]);
   const dock = useDraftDock({ threadId, generating, active });
   const openReferenceDocument = useOpenPlacedDocument(projectId);
   const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
@@ -91,19 +101,23 @@ function ChatComposerComponent({
         cards={hasComposerCards ? <AnchoredCards anchor="composer" /> : undefined}
         key={draft.key}
         autoFocus={place === "main" && !mainTabStripHasFocus()}
-        initialDraft={draft.initialDraft}
+        initialDraft={draft.editorDraft}
         externalChange={draft.externalChange}
+        draftSlots={draft.session}
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}
         takeover={ask.takeover}
         askOpen={ask.open}
+        editing={editing}
+        onCancelEdit={onCancelEdit}
         onComposerMutate={ask.takeover ? ask.holdOff : undefined}
         attached={
           <>
-            {ask.askStrip || composerStrip ? (
+            {ask.askStrip || editStrip || composerStrip ? (
               <div className="mx-[var(--chat-space-block)] rounded-t-xl border border-b-0 border-border bg-card">
                 {ask.askStrip}
+                {editStrip}
                 {composerStrip}
               </div>
             ) : null}

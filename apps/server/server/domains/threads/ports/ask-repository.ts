@@ -40,6 +40,7 @@ export interface AskRepository {
     threadIds: readonly ThreadId[];
     owner: { threadId: ThreadId; turnId: TurnId | null; execution: string | null } | null;
   }): Promise<ClaimedAsk[]>;
+  cancelLiveAndOwedForThread(threadId: ThreadId): Promise<ClaimedAsk[]>;
   admitContinuation(input: { id: string; turnId: TurnId }): Promise<StoredAsk | null>;
   listByThread(threadId: ThreadId): Promise<StoredAsk[]>;
   listByTurnIds(turnIds: readonly TurnId[]): Promise<StoredAsk[]>;
@@ -49,7 +50,6 @@ export interface AskRepository {
     questions: QuestionAskPayload["questions"];
   }): Promise<StoredAsk | null>;
   openPending(id: string, turnId: TurnId): Promise<StoredAsk | null>;
-  cancelPendingByTurn(turnId: TurnId): Promise<StoredAsk[]>;
   resolveOpen(input: {
     id: string;
     status: Extract<AskStatus, "answered" | "cancelled">;

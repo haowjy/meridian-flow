@@ -68,10 +68,9 @@
       "includes": [
         "apps/server/server/domains/threads/ports/**",
         "apps/server/server/domains/threads/adapters/drizzle/turn-repository.ts",
-        "apps/server/server/domains/threads/domain/thread-conversation-context.ts",
+        "apps/server/server/domains/threads/domain/active-lineage.ts",
         "apps/server/server/domains/threads/domain/transcript-page.ts",
         "apps/server/server/domains/threads/thread-snapshot.ts",
-        "apps/server/server/domains/runtime/loop/run-start.ts",
         "apps/server/server/domains/runtime/loop/failure-detection.ts",
         "apps/server/server/domains/runtime/loop/latest-row.ts",
         "apps/server/server/domains/runtime/loop/forget-failed-attempt.ts",

@@ -11,6 +11,7 @@ const ANTHROPIC_CONSOLE_BILLING_URL = "https://console.anthropic.com/settings/bi
 
 export type ChatCardHandlers = {
   retryReply: (turnId: string) => void;
+  editMessage: (turnId: string) => void;
   tryAgainCompaction: (turnId: string) => void;
   retryLost: (turnId: string) => void;
   retryBriefStop: (turnId: string) => void;
@@ -194,6 +195,8 @@ function CardView({
       note={
         card.copy === "updates-disconnected" ? (
           <p>{t`Reload to see the latest replies.`}</p>
+        ) : card.copy === "reply-declined" && card.text ? (
+          <p className="text-xs text-muted-foreground break-words">{card.text}</p>
         ) : undefined
       }
     >
@@ -224,7 +227,8 @@ function CardView({
 function dismissOf(card: ChatCard, handlers: ChatCardHandlers): (() => void) | undefined {
   if (card.copy === "send-now-failed") return handlers.sendNow.dismiss;
   const requestId = card.requestId;
-  return requestId ? () => handlers.handBack.dismiss(requestId) : undefined;
+  if (!requestId) return undefined;
+  return () => handlers.handBack.dismiss(requestId);
 }
 
 function CardAction({
@@ -307,6 +311,12 @@ function CardAction({
         return button(t`Retry`, () => handlers.control.retry(controlId));
       }
       return null;
+    case "edit_message":
+      if (typeof anchor !== "string" && "turn" in anchor) {
+        const turnId = anchor.turn;
+        return button(t`Edit message`, () => handlers.editMessage(turnId));
+      }
+      return null;
     case "try_again":
       return tryAgain(card, handlers, button);
     case "copy": {
@@ -348,5 +358,6 @@ function tryAgain(
   }
   if (card.copy === "send-now-failed") return button(label, handlers.sendNow.retry);
   const requestId = card.requestId;
-  return requestId ? button(label, () => handlers.handBack.retry(requestId)) : null;
+  if (!requestId) return null;
+  return button(label, () => handlers.handBack.retry(requestId));
 }

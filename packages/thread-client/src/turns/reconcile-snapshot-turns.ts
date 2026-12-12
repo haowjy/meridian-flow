@@ -1,7 +1,6 @@
 import type { Block, Turn, TurnStatus } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
 
-import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 import { sameBlock, sameTurn } from "./same-turn";
 
 export type ReconcileSnapshotTurnsOptions = {
@@ -64,8 +63,6 @@ export function reconcileSnapshotTurns(
     if (!localTurn) return serverTurn;
     const nextTurn = {
       ...serverTurn,
-      // Forgetting is write-once; an older snapshot must not clear a stamp the store already holds
-      forgottenBy: localTurn.forgottenBy ?? serverTurn.forgottenBy,
       blocks: reconcileBlocks(localTurn.blocks, serverTurn.blocks, serverTurn.status),
     };
     return sameTurn(localTurn, nextTurn) ? localTurn : nextTurn;
@@ -99,9 +96,11 @@ export function reconcileSnapshotTurns(
 
   localTurns.forEach((localTurn, localIndex) => {
     if (reconciledIds.has(localTurn.id)) return;
-    if (!isOptimisticTurnId(localTurn.id) && localTurn.id !== runningTurnId) {
-      return;
-    }
+    if (localTurn.id !== runningTurnId) return;
+    // Fence abandoned streaming turns: only keep a local-only running turn anchored on this branch
+    const prev = localTurn.prevTurnId ?? null;
+    const anchoredOnBranch = prev === null ? reconciled.length === 0 : reconciledIds.has(prev);
+    if (!anchoredOnBranch) return;
     insertLocalOnlyTurn(localTurn, localIndex);
   });
 

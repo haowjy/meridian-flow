@@ -12,7 +12,7 @@ export function goldenAssistantTurn(
     id,
     threadId,
     position: 1,
-    parentTurnId: null,
+    prevTurnId: null,
     role: "assistant",
     origin: "assistant",
     writeMode: null,

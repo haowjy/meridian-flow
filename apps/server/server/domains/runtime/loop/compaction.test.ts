@@ -24,7 +24,6 @@ function turn(id: string, position: number, role: Turn["role"], extra: Partial<T
     threadId: THREAD_ID,
     position,
     prevTurnId: null,
-    parentTurnId: null,
     role,
     origin: role === "user" ? "writer" : role === "assistant" ? "assistant" : "system",
     writeMode: null,

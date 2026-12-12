@@ -7,27 +7,32 @@ import {
   type StopFacts,
   type UnresolvedHandBack,
 } from "@meridian/thread-client";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { postCommand } from "@/client/api/threads-api";
+import { deserializeThreadSnapshot, postCommand } from "@/client/api/threads-api";
 import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
 import { useFailureLog } from "@/client/failures/failure-log";
+import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { useRunState, useThreadActions } from "@/client/stores";
 
 export type ChatHandBack = {
   operation: HandBackOperation;
   unresolved: readonly UnresolvedHandBack[];
   stopFacts: StopFacts;
+  pendingBranchTargetTurnId: string | null;
+  switchTo: (targetTurnId: string) => void;
 };
 
 export function useHandBack(input: { threadId: string; accountId: string }): ChatHandBack {
   const { threadId, accountId } = input;
   const actions = useThreadActions();
   const failureLog = useFailureLog();
+  const queryClient = useQueryClient();
   const view = useRunState(threadId);
-  const latest = useRef({ actions });
+  const latest = useRef({ actions, queryClient });
   useLayoutEffect(() => {
-    latest.current = { actions };
-  }, [actions]);
+    latest.current = { actions, queryClient };
+  }, [actions, queryClient]);
   const [revision, setRevision] = useState(0);
   const redraw = useCallback(() => setRevision((n) => n + 1), []);
 
@@ -70,6 +75,13 @@ export function useHandBack(input: { threadId: string; accountId: string }): Cha
         http: postCommand,
         runState,
         removeTurns: (ids, version) => latest.current.actions.removeTurns(threadId, ids, version),
+        applySnapshot: (snapshot) => {
+          latest.current.actions.applyThreadSnapshot(threadId, snapshot);
+          latest.current.queryClient.setQueryData(
+            threadQueryKeys.snapshot(threadId),
+            deserializeThreadSnapshot(snapshot),
+          );
+        },
         store,
       },
     });
@@ -89,7 +101,18 @@ export function useHandBack(input: { threadId: string; accountId: string }): Cha
 
   useEffect(() => operation.reconcile(view), [operation, view]);
 
+  const switchTo = useCallback(
+    (targetTurnId: string) => {
+      void operation.press({ kind: "branch", targetTurnId });
+    },
+    [operation],
+  );
+
   const unresolved = useMemo(() => operation.unresolved(), [operation, revision]);
   const stopFacts = useMemo(() => operation.stopFacts(), [operation, revision]);
-  return { operation, unresolved, stopFacts };
+  const pendingBranchTargetTurnId = useMemo(
+    () => operation.pendingBranchTargetTurnId(),
+    [operation, revision],
+  );
+  return { operation, unresolved, stopFacts, pendingBranchTargetTurnId, switchTo };
 }

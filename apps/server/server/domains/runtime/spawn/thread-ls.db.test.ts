@@ -66,7 +66,8 @@ async function fixture() {
     text: string,
     options: { origin?: "writer" | "system"; metadata?: Record<string, string> } = {},
   ) {
-    const previous = await turnGraph(repos.turns).latest(thread.id as ThreadId);
+    const previous =
+      (await turnGraph(repos.turns).listByThread(thread.id as ThreadId)).at(-1) ?? null;
     const turn = await repos.turns.create({
       threadId: thread.id,
       prevTurnId: previous?.id ?? null,

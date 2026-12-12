@@ -163,6 +163,7 @@ const messageProvenanceSchema: z.ZodType<import("../threads/index.js").MessagePr
       handle: z.string().min(1),
       outcome: z.enum(["succeeded", "failed", "cancelled"]),
       agentName: z.string().min(1),
+      callerTurnId: z.string().min(1).optional(),
     }),
     z.object({ kind: z.literal("system"), source: z.string().min(1) }),
   ],

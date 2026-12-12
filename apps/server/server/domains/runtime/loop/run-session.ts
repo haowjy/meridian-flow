@@ -371,12 +371,14 @@ export function createRunSessions(deps: {
         throw refusal;
       };
 
-      const [failedTurn, leafThread, latestTurn, runState] = await Promise.all([
+      const [failedTurn, leafThread, runState] = await Promise.all([
         deps.repos.turns.findById(input.failedTurnId),
         deps.repos.threads.findById(input.threadId),
-        turnGraph(deps.repos.turns).latest(input.threadId),
         authority.read(input.threadId),
       ]);
+      const activeLeafTurn = leafThread?.activeLeafTurnId
+        ? await turnGraph(deps.repos.turns).findById(leafThread.activeLeafTurnId)
+        : null;
       if (shutdown.started) return refuse(new RuntimeShuttingDownError(input.threadId));
       if (running.has(input.threadId) || runState.kind === "awake") {
         if ((await authority.readOpenExecutionId(input.threadId)) === null)
@@ -388,7 +390,7 @@ export function createRunSessions(deps: {
         failedTurn.threadId !== input.threadId ||
         failedTurn.role !== "assistant" ||
         failedTurn.status !== "error" ||
-        !latestTurn ||
+        !activeLeafTurn ||
         (await latestRowAt(deps.repos.turns, leafThread?.activeLeafTurnId ?? null)).latest?.id !==
           failedTurn.id
       )
@@ -423,9 +425,9 @@ export function createRunSessions(deps: {
           createLocalTurn({
             id: input.replyTurnId,
             threadId: input.threadId,
-            prevTurnId: firstTurn?.role === "compaction" ? firstTurn.id : latestTurn.id,
+            prevTurnId: firstTurn?.role === "compaction" ? firstTurn.id : activeLeafTurn.id,
             position:
-              (firstTurn?.role === "compaction" ? firstTurn.position : latestTurn.position) + 1,
+              (firstTurn?.role === "compaction" ? firstTurn.position : activeLeafTurn.position) + 1,
             role: "assistant",
             origin: "assistant",
             status: "pending",
@@ -453,6 +455,9 @@ export function createRunSessions(deps: {
     },
     getRunningTurnId: (threadId: ThreadId) => running.get(threadId)?.currentTurn?.id ?? null,
     isThreadRunning: (threadId: ThreadId) => running.has(threadId),
+    abortExecution(threadId: ThreadId, executionId: string | null) {
+      confirmedSession(threadId, executionId)?.controller.abort();
+    },
     beginShutdown() {
       shutdown.started = true;
       for (const session of running.values()) session.controller.abort("shutdown");

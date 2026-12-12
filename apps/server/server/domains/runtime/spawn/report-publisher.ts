@@ -4,7 +4,11 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import type { OrchestratorEvent } from "@meridian/contracts/threads";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import type { LiveEventWriter, ThreadRepositories } from "../../threads/index.js";
+import {
+  isOnActiveLineage,
+  type LiveEventWriter,
+  type ThreadRepositories,
+} from "../../threads/index.js";
 import { contentForBlockInput } from "../loop/block-helpers.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
@@ -115,7 +119,19 @@ export function createReportPublisher(deps: {
           result: null,
           events,
         }));
-        if (report.deliveryMode === "background_notification" && !report.noticeWithdrawn) {
+        const onActivePath =
+          !report.callerTurnId ||
+          (await isOnActiveLineage(
+            { threads: deps.repos.threads, turns: deps.repos.turns },
+            callerRow,
+            report.callerTurnId,
+          ));
+        const withdrawOffPath = !onActivePath;
+        if (
+          report.deliveryMode === "background_notification" &&
+          !report.noticeWithdrawn &&
+          !withdrawOffPath
+        ) {
           await producer.enqueue({
             threadId: callerThreadId,
             intent: "message",
@@ -126,6 +142,7 @@ export function createReportPublisher(deps: {
               handle: report.handle,
               outcome: report.outcome,
               agentName,
+              ...(report.callerTurnId ? { callerTurnId: report.callerTurnId } : {}),
             },
             body: { kind: "text", text: notificationText(report) },
             idempotencyKey: `child-report:${report.executionTurnId}`,
@@ -135,6 +152,7 @@ export function createReportPublisher(deps: {
           childThreadId,
           executionTurnId,
           "published",
+          withdrawOffPath ? { noticeWithdrawn: true } : undefined,
         );
         return "published";
       }),

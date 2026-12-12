@@ -6,8 +6,10 @@ import {
   RUN_STATE_EVENT,
   readMessagesHandedBack,
   readRunStartedMeta,
+  readThreadBranched,
   readTurnsForgotten,
   readWriteModeSwitched,
+  THREAD_BRANCHED_EVENT,
   TURNS_FORGOTTEN_EVENT,
   WRITE_MODE_SWITCHED_EVENT,
 } from "@meridian/contracts/protocol";
@@ -46,11 +48,10 @@ export type TurnStore = {
   ensureAssistantTurn(
     threadId: string,
     turnId: string,
-    opts?: { createdAt?: string; writeMode?: Turn["writeMode"] },
+    opts?: { createdAt?: string; prevTurnId?: string | null; writeMode?: Turn["writeMode"] },
   ): void;
   ensureDividerTurn(threadId: string, turn: Turn, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
-  invalidateThreadSnapshot?(threadId: string): void;
   patchTurnStatus(
     threadId: string,
     turnId: string,
@@ -58,7 +59,8 @@ export type TurnStore = {
     patch?: Partial<Pick<Turn, "completedAt" | "error" | "finishReason">>,
   ): void;
   removeTurns(threadId: string, ids: readonly string[], seq: string): void;
-  markForgotten(threadId: string, ids: readonly string[], byTurnId: string): void;
+  markForgotten(threadId: string, ids: readonly string[], byTurnId: string, seq?: string): void;
+  branchTo(threadId: string, branchParentTurnId: string | null, seq: string): void;
   receiveAsk(threadId: string, ask: ThreadAsk): void;
   bumpEventsApplied(threadId: string): number;
 };
@@ -457,15 +459,27 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
     threadId: string,
     payload: CustomBlockUpsertPayload,
   ): void {
-    if (!turnById(store, threadId, payload.block.turnId)) {
-      store.invalidateThreadSnapshot?.(threadId);
-      return;
-    }
+    // Branch stream fence: ignore block upserts for turns not on the active branch.
+    if (!turnById(store, threadId, payload.block.turnId)) return;
     store.upsertAssistantBlock(
       threadId,
       payload.block.turnId,
       blockFromCustomUpsertPayload(payload),
     );
+  }
+
+  function matchesPositionalTurn(messageId: unknown, turnId: string): boolean {
+    if (typeof messageId !== "string") return true;
+    const parts = messageId.split("::");
+    if (parts.length !== 2 || !parts[0] || !/^(0|[1-9]\d*)$/.test(parts[1] ?? "")) return true;
+    return parts[0] === turnId;
+  }
+
+  function readRunStartedPrevTurnId(rawEvent: unknown): string | null | undefined {
+    if (!rawEvent || typeof rawEvent !== "object" || Array.isArray(rawEvent)) return undefined;
+    if (!("prevTurnId" in rawEvent)) return undefined;
+    const value = (rawEvent as Record<string, unknown>).prevTurnId;
+    return typeof value === "string" ? value : value === null ? null : undefined;
   }
 
   function toolNameFromBlock(block: Block | null): string {
@@ -505,16 +519,27 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
     const eventsApplied = store.bumpEventsApplied(threadId);
 
     switch (event.type) {
-      case EventType.RUN_STARTED:
+      case EventType.RUN_STARTED: {
+        const prevTurnId = readRunStartedPrevTurnId(event.rawEvent);
+        if (prevTurnId !== undefined) {
+          const existing = store.turns(threadId) ?? [];
+          const anchored =
+            prevTurnId === null
+              ? existing.length === 0
+              : existing.some((turn) => turn.id === prevTurnId);
+          if (!anchored) return;
+        }
         store.ensureAssistantTurn(threadId, event.runId, {
           createdAt: now(),
+          ...(prevTurnId !== undefined ? { prevTurnId } : {}),
           writeMode: readRunStartedMeta(event.rawEvent).writeMode,
         });
         return;
+      }
 
       case EventType.TEXT_MESSAGE_START: {
         const turn = activeAssistantTurn(store, threadId);
-        if (!turn) return;
+        if (!turn || !matchesPositionalTurn(event.messageId, turn.id)) return;
         completePartialBlocks(store, threadId, turn);
         const refreshedTurn = turnById(store, threadId, turn.id) ?? turn;
         store.upsertAssistantBlock(
@@ -534,7 +559,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
 
       case EventType.TEXT_MESSAGE_CONTENT: {
         const turn = activeAssistantTurn(store, threadId);
-        if (!turn) return;
+        if (!turn || !matchesPositionalTurn(event.messageId, turn.id)) return;
         applyTextDelta({
           store,
           threadId,
@@ -548,7 +573,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
 
       case EventType.TEXT_MESSAGE_CHUNK: {
         const turn = activeAssistantTurn(store, threadId);
-        if (!turn) return;
+        if (!turn || !matchesPositionalTurn(event.messageId, turn.id)) return;
         const delta = typeof event.delta === "string" ? event.delta : "";
         if (!delta) return;
         const fallbackBlock = lastPartialBlock(turn, "text");
@@ -559,7 +584,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
 
       case EventType.TEXT_MESSAGE_END: {
         const turn = activeAssistantTurn(store, threadId);
-        if (!turn) return;
+        if (!turn || !matchesPositionalTurn(event.messageId, turn.id)) return;
         const block = lastBlockById(turn, event.messageId) ?? lastPartialBlock(turn, "text");
         if (block) completeBlock(store, threadId, turn.id, block);
         return;
@@ -572,9 +597,8 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
           (event as Record<string, unknown>).messageId,
         );
         if (!identity) return;
-        store.ensureAssistantTurn(threadId, identity.turnId, { createdAt: now() });
         const turn = turnById(store, threadId, identity.turnId);
-        if (!turn) return;
+        if (turn?.role !== "assistant" || isTerminalTurnStatus(turn.status)) return;
         completePartialBlocks(store, threadId, turn);
         store.upsertAssistantBlock(
           threadId,
@@ -598,9 +622,8 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
           (event as Record<string, unknown>).messageId,
         );
         if (!identity) return;
-        store.ensureAssistantTurn(threadId, identity.turnId, { createdAt: now() });
         const turn = turnById(store, threadId, identity.turnId);
-        if (!turn) return;
+        if (turn?.role !== "assistant" || isTerminalTurnStatus(turn.status)) return;
         applyTextDelta({
           store,
           threadId,
@@ -619,9 +642,8 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
         if (!identity) return;
         const delta = typeof event.delta === "string" ? event.delta : "";
         if (!delta) return;
-        store.ensureAssistantTurn(threadId, identity.turnId, { createdAt: now() });
         const turn = turnById(store, threadId, identity.turnId);
-        if (!turn) return;
+        if (turn?.role !== "assistant" || isTerminalTurnStatus(turn.status)) return;
         applyTextDelta({
           store,
           threadId,
@@ -815,7 +837,6 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
         const snapshot = event.snapshot as Record<string, unknown>;
         const runningTurnId =
           typeof snapshot.runningTurnId === "string" ? snapshot.runningTurnId : null;
-        if (runningTurnId) store.ensureAssistantTurn(threadId, runningTurnId, { createdAt: now() });
         const turn = runningTurnId
           ? turnById(store, threadId, runningTurnId)
           : activeAssistantTurn(store, threadId);
@@ -968,9 +989,15 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
             });
           return;
         }
+        if (event.name === THREAD_BRANCHED_EVENT) {
+          const branched = readThreadBranched(event.value);
+          if (branched) store.branchTo(threadId, branched.branchParentTurnId, seq ?? "0");
+          return;
+        }
         if (event.name === TURNS_FORGOTTEN_EVENT) {
           const forgotten = readTurnsForgotten(event.value);
-          if (forgotten) store.markForgotten(threadId, forgotten.turnIds, forgotten.byTurnId);
+          if (forgotten)
+            store.markForgotten(threadId, forgotten.turnIds, forgotten.byTurnId, seq ?? "0");
           return;
         }
         if (event.name === WRITE_MODE_SWITCHED_EVENT) {
@@ -1018,7 +1045,9 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_FINISHED: {
-        const turn = turnById(store, threadId, event.runId) ?? activeAssistantTurn(store, threadId);
+        const turn = event.runId
+          ? turnById(store, threadId, event.runId)
+          : activeAssistantTurn(store, threadId);
         if (!turn) return;
         completePartialBlocks(store, threadId, turn);
         const stopReason =
@@ -1044,7 +1073,10 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_ERROR: {
-        const turn = activeAssistantTurn(store, threadId);
+        const runId = "runId" in event ? readString(event.runId) : undefined;
+        const turn = runId
+          ? turnById(store, threadId, runId)
+          : activeAssistantTurn(store, threadId);
         if (!turn) return;
         store.patchTurnStatus(threadId, turn.id, "error", {
           completedAt: now(),

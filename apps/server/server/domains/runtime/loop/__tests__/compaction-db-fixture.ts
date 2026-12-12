@@ -3,6 +3,7 @@ import type { CompactionPolicy } from "@meridian-flow/runtime/gateway";
 import { processDetachedWork } from "../../../../shared/detached-work.js";
 import { executionScenario } from "../../../../test-support/execution-scenario.js";
 import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
+import { listLocalConversationTurns } from "../../../../test-support/thread-repositories.js";
 import { createDrizzleNoticePort } from "../../../notices/adapters/drizzle-notice-port.js";
 import type { NoticePort } from "../../../notices/index.js";
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
@@ -97,7 +98,7 @@ export function createCompactionFixture(db: Database) {
       reason: "fixture",
     });
     if (!options.empty) {
-      const previous = (await repos.turns.listByThread(threadId)).at(-1);
+      const previous = (await listLocalConversationTurns(repos, threadId)).at(-1);
       const history = await repos.turns.create({
         threadId,
         prevTurnId: previous?.id,

@@ -1,3 +1,4 @@
+import { visibleTurns } from "@meridian/thread-client/sync";
 import { expect, it } from "vitest";
 import { createThreadStore } from "./thread-store";
 
@@ -11,9 +12,10 @@ it("keeps a failed optimistic writer row local instead of invalidating server tr
   const row = store
     .getState()
     .ensureOptimisticUserTurn("thread-1", "record", [{ type: "text", text: "Keep it" }]);
-  store.getState().patchTurnStatus("thread-1", row.id, "error");
+  store.getState().patchOptimisticTurnStatus("thread-1", row.id, "error");
   await Promise.resolve();
-  expect(store.getState().turns("thread-1")?.[0]?.status).toBe("error");
+  const cell = store.getState().syncedByThread["thread-1"];
+  expect(cell ? visibleTurns(cell)[0]?.status : undefined).toBe("error");
   expect(client.getQueryState(key)?.isInvalidated).toBe(false);
 });
 

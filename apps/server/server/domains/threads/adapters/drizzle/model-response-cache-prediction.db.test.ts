@@ -73,17 +73,17 @@ else
         predictedCacheState: "warm",
         predictedCacheReason: "reusable_prefix",
       });
-      await expect(repos.modelResponses.findLatestByThread(ids.threadId as never)).resolves.toEqual(
-        {
-          turnId: lastTurn.id,
-          sequence: 2,
-          inputTokens: 200,
-          requestMessageCount: 1,
-          model: "test-model",
-          provider: "test-provider",
-          requestStartedAt: newest.row.requestStartedAt,
-        },
-      );
+      await expect(
+        repos.modelResponses.findLatestForTurns([firstTurn.id, lastTurn.id]),
+      ).resolves.toEqual({
+        turnId: lastTurn.id,
+        sequence: 2,
+        inputTokens: 200,
+        requestMessageCount: 1,
+        model: "test-model",
+        provider: "test-provider",
+        requestStartedAt: newest.row.requestStartedAt,
+      });
     });
 
     it("selects a cutoff response only from the supplied ancestor chain", async () => {

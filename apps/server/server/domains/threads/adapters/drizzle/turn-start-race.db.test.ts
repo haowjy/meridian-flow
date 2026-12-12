@@ -1,5 +1,6 @@
 import type { TurnId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { turnGraph } from "../../ports/turn-graph.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -63,7 +64,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db.close();
     });
 
-    it("returns a domain conflict instead of leaking the single-root unique violation", async () => {
+    it("allows concurrent root sibling turns without unique violation", async () => {
       const results = await Promise.allSettled([
         firstInstance.turns.create({
           id: FIRST_ROOT_ID,
@@ -82,16 +83,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       ]);
 
       const fulfilled = results.filter((result) => result.status === "fulfilled");
-      const rejected = results.filter((result) => result.status === "rejected");
-      expect(fulfilled).toHaveLength(1);
-      expect(rejected).toHaveLength(1);
-      expect(postgresErrorCode(rejected[0]?.reason)).not.toBe("23505");
-      expect(rejected[0]?.reason).toBeInstanceOf(TurnStartConflictError);
+      expect(fulfilled).toHaveLength(2);
 
-      const turns = await firstInstance.turns.listByThread(THREAD_ID);
+      const turns = await turnGraph(firstInstance.turns).listByThread(THREAD_ID);
       const thread = await firstInstance.threads.findById(THREAD_ID);
-      expect(turns).toHaveLength(1);
-      expect(thread?.activeLeafTurnId).toBe(turns[0]?.id);
+      expect(turns).toHaveLength(2);
+      expect(turns.every((turn) => turn.prevTurnId === null)).toBe(true);
+      expect(thread?.activeLeafTurnId).toBe(turns[1]?.id);
     });
 
     it("admits only one cross-instance turn-start transition", async () => {
@@ -132,7 +130,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(rejected[0]?.reason).toMatchObject({ reason: "already_running" });
       expect(postgresErrorCode(rejected[0]?.reason)).toBeNull();
 
-      const turns = await firstInstance.turns.listByThread(THREAD_ID);
+      const turns = await turnGraph(firstInstance.turns).listByThread(THREAD_ID);
       const thread = await firstInstance.threads.findById(THREAD_ID);
       expect(turns).toHaveLength(2);
       expect(thread?.activeLeafTurnId).toBe(fulfilled[0]?.value.id);

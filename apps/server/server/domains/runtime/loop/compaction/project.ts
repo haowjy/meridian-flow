@@ -72,7 +72,6 @@ function summaryTurn(
       threadId: compaction.threadId,
       position: -1,
       prevTurnId: null,
-      parentTurnId: null,
       role: "user",
       origin: "system",
       writeMode: null,

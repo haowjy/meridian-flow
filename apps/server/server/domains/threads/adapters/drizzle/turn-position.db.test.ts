@@ -1,6 +1,7 @@
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { noFailureRecorder } from "../../ports/event-journal.js";
+import { turnGraph } from "../../ports/turn-graph.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -109,11 +110,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
         SOURCE_THREAD_ID,
         newerWriterTurn.id,
+        newerWriterTurn.id,
         async () => ({ result: undefined, events: plan.events }),
       );
       expect(persisted.createdTurns.map((turn) => turn.position)).toEqual([3]);
 
-      const turns = await repos.turns.listByThread(SOURCE_THREAD_ID);
+      const turns = await turnGraph(repos.turns).listByThread(SOURCE_THREAD_ID);
       expect(turns.map((turn) => turn.id)).toEqual([first.id, newerWriterTurn.id, inboxId]);
       expect(turns.map((turn) => turn.position)).toEqual([1, 2, 3]);
       expect(turns[2]?.createdAt).not.toBe(queuedAt);

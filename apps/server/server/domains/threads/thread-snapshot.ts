@@ -1,5 +1,6 @@
 import type { Block, JsonValue, ThreadSnapshotResponse, Turn } from "@meridian/contracts/protocol";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import { forgottenIdsOnPath, walkLocalAncestors } from "./domain/active-lineage.js";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
 import type {
@@ -86,8 +87,6 @@ export async function buildThreadSnapshot(
       graph,
       handedBack,
       deliveries,
-      blocks,
-      responses,
       projectionWatermark,
       activity,
       runState,
@@ -99,8 +98,6 @@ export async function buildThreadSnapshot(
       turnGraph(repos.turns).listByThread(threadId),
       repos.turns.listHandedBackIds(threadId),
       repos.turns.listMessageDeliveries(threadId),
-      repos.blocks.listByThread(threadId),
-      repos.modelResponses.listByThread(threadId),
       hub.readModelProjectionWatermark(threadId),
       readThreadActivity(
         { threads: repos.threads, statusReader, executionReports: repos.executionReports },
@@ -112,26 +109,50 @@ export async function buildThreadSnapshot(
       repos.chatStates.read(threadId),
     ]);
     // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
-    const turns = graph.filter((turn) => !handedBack.has(turn.id));
-    const blocksByTurn = groupBy(blocks.map(toClientSafeBlock), (block) => block.turnId);
-    const responsesByTurn = groupBy(responses, (response) => response.turnId);
-    const siblings = groupBy(turns, (turn) => turn.prevTurnId);
+    const nonHandedBack = graph.filter((turn) => !handedBack.has(turn.id));
+    const siblings = groupBy(nonHandedBack, (turn) => turn.prevTurnId);
     const siblingIds = new Map(
       [...siblings].map(([parent, children]) => [parent, children.map((turn) => turn.id)]),
     );
-    const threadTurns = turns.map(
-      (turn): Turn => ({
+    const byId = new Map(graph.map((turn) => [turn.id as string, turn]));
+    const activeTurns = walkLocalAncestors(byId, thread.activeLeafTurnId ?? null).filter(
+      (turn) => !handedBack.has(turn.id),
+    );
+    const activeTurnIds = activeTurns.map((turn) => turn.id as TurnId);
+    const activeTurnIdSet = new Set<string>(activeTurnIds);
+    const forgottenIds = forgottenIdsOnPath(activeTurns);
+    const [blocks, responses, threadAsks] =
+      activeTurnIds.length === 0
+        ? [[], [], []]
+        : await Promise.all([
+            repos.blocks.listByTurnIds(activeTurnIds),
+            repos.modelResponses.listByTurnIds(activeTurnIds),
+            repos.asks.listByTurnIds(activeTurnIds),
+          ]);
+    const blocksByTurn = groupBy(blocks.map(toClientSafeBlock), (block) => block.turnId);
+    const responsesByTurn = groupBy(responses, (response) => response.turnId);
+    const threadTurns = activeTurns.map((turn): Turn => {
+      const rawDelivery = turn.role === "user" ? (deliveries.get(turn.id) ?? null) : null;
+      const delivery = rawDelivery
+        ? {
+            byTurnId:
+              rawDelivery.byTurnId && activeTurnIdSet.has(rawDelivery.byTurnId)
+                ? rawDelivery.byTurnId
+                : null,
+          }
+        : null;
+      return {
         ...turn,
+        forgottenBy: forgottenIds.has(turn.id) ? turn.forgottenBy : null,
         blocks: blocksByTurn.get(turn.id) ?? [],
         responses: responsesByTurn.get(turn.id) ?? [],
-        siblingIds: siblingIds.get(turn.prevTurnId) as string[],
-        delivery: turn.role === "user" ? (deliveries.get(turn.id) ?? null) : null,
-      }),
-    );
+        siblingIds: siblingIds.get(turn.prevTurnId) ?? [turn.id],
+        delivery,
+      };
+    });
 
     const nextSeq = (headSeq + 1n).toString();
     const resumeAfterSeq = projectionWatermark.toString();
-    const threadAsks = await repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id));
 
     return {
       threadId,

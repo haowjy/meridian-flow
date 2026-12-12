@@ -46,13 +46,20 @@ declare module "@tiptap/core" {
   }
 }
 
+export function referenceDocumentId(
+  nodeType: string | undefined,
+  attrs: Record<string, unknown> | undefined,
+): string | null {
+  if (nodeType !== "reference") return null;
+  const ref = attrs?.ref;
+  return typeof ref === "string" && ref.startsWith("doc:") ? ref.slice(4) || null : null;
+}
+
 function linkedDocuments(doc: PMNode): Set<string> {
   const ids = new Set<string>();
   doc.descendants((node) => {
-    if (node.type.name === "reference") {
-      const ref = node.attrs.ref;
-      if (typeof ref === "string" && ref.startsWith("doc:")) ids.add(ref.slice(4));
-    }
+    const id = referenceDocumentId(node.type.name, node.attrs);
+    if (id) ids.add(id);
   });
   return ids;
 }

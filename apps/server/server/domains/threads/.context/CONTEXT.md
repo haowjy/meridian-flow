@@ -41,8 +41,12 @@ Agent identity in a bake is immutable and may differ from the selected
 Agent. The declared tool array can't reconstruct held access: deferred
 definitions and connection grants are separate. Tool updates replace held
 access, not the bake; failed and stopped replies don't carry announcements
-forward. Keep requested and resolved model setup separate so previews can
-describe the request actually sent.
+forward. Setup sync compares the active branch's effective bake and later
+update turns against current Work and write mode so switching branches stays in
+sync without rebaking; older rows written before context hashes exist fall back
+to Work and draft identity. Keep requested
+and resolved model setup separate so previews can describe the request
+actually sent.
 
 ## Durable state and event spine
 
@@ -90,8 +94,11 @@ Visibility keys on `metadata.kind`, not origin ([why][kb-system-updates]).
 Keep the domain, SQL, database projections and client classifier in sync.
 Database triggers are the sole writers of last activity and conversational
 leaf so a new mutation cannot skip recomputation. Handed-back and forgotten
-turns cannot anchor those projections. Apply forgetting only if the stamp
-owner is in the requested span; snapshots preserve stamped turns for the client
+turns cannot anchor those projections. Forgetting is evaluated per active path:
+a turn is forgotten only when it carries a non-null `forgottenBy` stamp and
+either is self-forgotten, has its stamper on the path, or is followed on the
+path by a same-thread closing turn. Snapshots project `forgottenBy` relative to
+the active path and clear it for turns not forgotten on that path
 ([forgetting](../../runtime/.context/delivery.md#forgetting-a-failed-attempt)).
 
 Only the owner-aware trash boundary can attest deletion to the owner;

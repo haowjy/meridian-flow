@@ -75,6 +75,8 @@ have it:
 | Composer Work binding | One chat’s optimistic Work change while its request runs | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding) |
 | Queued control | One compaction or write-mode switch waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Fork and handoff creation | A chat created from another, before the server has it | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
+| Message edit | Whether the composer is editing an earlier writer message or compaction divider (`idle`, `editing`, `submitting`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#message-edit) |
+| Branch switch | One version switch request (`idle`, `switching`, `uncertain`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#branch-switch) |
 | Import creation, local upload phase | This tab's part in an import | [features/import](../../apps/app/src/features/import/.context/state-machines.md) |
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |

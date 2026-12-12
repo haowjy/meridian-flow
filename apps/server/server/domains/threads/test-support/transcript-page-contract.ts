@@ -62,7 +62,7 @@ export function defineTranscriptPageContract(
       role: Turn["role"] = "user",
       extra: Partial<Parameters<typeof repos.turns.create>[0]> = {},
     ) {
-      const prior = await turnGraph(repos.turns).latest(threadId);
+      const prior = (await turnGraph(repos.turns).listByThread(threadId)).at(-1) ?? null;
       return repos.turns.create({
         id: id(label) as TurnId,
         threadId,
@@ -184,7 +184,9 @@ export function defineTranscriptPageContract(
         origin: "assistant",
         status: "complete",
       });
-      const context = await loadThreadConversationContext(repos, fork2);
+      const freshFork2 =
+        (await repos.threads.findByIdIncludingDeleted(fork2.id as ThreadId)) ?? fork2;
+      const context = await loadThreadConversationContext(repos, freshFork2);
       const pages = await readAll(repos, fork2, order, unit);
       const entries = pages.flatMap((page) => page.entries);
       const expectedTurns = context.turns.map((entry) => entry.id);
@@ -237,7 +239,9 @@ export function defineTranscriptPageContract(
     ) {
       const label = (turnId: string) => names.get(turnId) ?? turnId;
       const pages = await readAll(repos, thread, "oldest_first", "turn", 10);
-      const context = await loadThreadConversationContext(repos, thread);
+      const freshThread =
+        (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
+      const context = await loadThreadConversationContext(repos, freshThread);
       return {
         pages: pages.flatMap((page) => page.entries.map((entry) => label(entry.turn.id))),
         context: context.turns.map((entry) => label(entry.id)),
@@ -378,7 +382,9 @@ export function defineTranscriptPageContract(
         status: "complete",
       });
 
-      const context = await loadThreadConversationContext(repos, child);
+      const freshChild =
+        (await repos.threads.findByIdIncludingDeleted(child.id as ThreadId)) ?? child;
+      const context = await loadThreadConversationContext(repos, freshChild);
       const pages = await readAll(repos, child, "oldest_first", "turn");
       const actual = pages.flatMap((page) => page.entries.map((entry) => entry.turn.id));
       expect(actual).toEqual(context.turns.map((entry) => entry.id));

@@ -16,6 +16,7 @@ import {
   CompactionFailureOutcomeCodec,
   CompactionFailureReasonCodec,
   compactionFailureMetadata,
+  isOnActiveLineage,
   type LiveEventWriter,
   replyFailureMetadata,
   type ThreadRepositories,
@@ -156,6 +157,7 @@ export async function finalizeExecution(
     turnId: TurnId;
     reportContent?: "empty";
     hasWriterReply?: boolean;
+    leaseCancelRequested?: boolean;
     cause: TerminalCause;
   },
 ): Promise<FinalizedExecution> {
@@ -179,9 +181,9 @@ export async function finalizeExecution(
       );
       const existingReport =
         turn.role === "compaction" && ancestorReport?.outcome !== null ? null : ancestorReport;
-      // Lock asks before threads everywhere; deletion and archive settlement use the same order
-      const liveAsk = await deps.repos.asks.findLiveByTurnForUpdate(input.turnId);
+      // Lock thread before asks everywhere, matching lockThreadAsRuntime's lock order
       const thread = await deps.repos.threads.lockByIdIncludingDeleted(input.threadId);
+      const liveAsk = await deps.repos.asks.findLiveByTurnForUpdate(input.turnId);
       if (thread?.kind === "subagent" && !existingReport && turn.role === "assistant") {
         throw new Error("Subagent execution was not admitted");
       }
@@ -189,14 +191,38 @@ export async function finalizeExecution(
         if (existingReport && existingReport.outcome === null)
           throw new Error("Terminal child turn is missing its report outcome");
         report = existingReport;
+        if (liveAsk) {
+          const cancelled = await deps.repos.asks.resolveLive({
+            id: liveAsk.id,
+            status: "cancelled",
+            resolution: { kind: "cancelled" },
+            resolvedAt: new Date(),
+          });
+          return {
+            result: turn,
+            events: cancelled ? [{ type: "ask.updated" as const, ask: threadAsk(cancelled) }] : [],
+          };
+        }
         return { result: turn, events: [] };
       }
       if (turn.role === "assistant") await deps.recoverCommands(input.threadId, turn);
       const askedCause = input.cause.kind === "asked" ? input.cause : null;
-      const publishAsk = askedCause !== null && thread && !thread.deletedAt;
+      const publishAsk =
+        askedCause !== null &&
+        thread !== null &&
+        !thread.deletedAt &&
+        !input.leaseCancelRequested &&
+        (await isOnActiveLineage(
+          { threads: deps.repos.threads, turns: deps.repos.turns },
+          thread,
+          input.turnId,
+        ));
       const effectiveCause: TerminalCause =
         input.cause.kind === "asked" && !publishAsk
-          ? { kind: "cancelled", reason: "thread_unavailable" }
+          ? {
+              kind: "cancelled",
+              reason: input.leaseCancelRequested ? "cancelled" : "thread_unavailable",
+            }
           : input.cause;
       const completedAt = toIsoString(new Date());
       const error = effectiveCause.kind === "failed" ? turnFailedCopy(turn) : null;
@@ -306,8 +332,8 @@ export async function finalizeExecution(
         let cost = responses.reduce((sum, row) => sum + BigInt(row.millicredits ?? "0"), 0n);
         let ancestor = turn;
         while (ancestor.id !== admitted.executionTurnId) {
-          const parent = ancestor.parentTurnId
-            ? await deps.repos.turns.findById(ancestor.parentTurnId)
+          const parent = ancestor.prevTurnId
+            ? await deps.repos.turns.findById(ancestor.prevTurnId)
             : null;
           if (!parent || parent.threadId !== input.threadId)
             throw new Error("Execution terminal is outside its admitted turn chain");

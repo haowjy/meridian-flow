@@ -3,7 +3,11 @@ import { expect, it, vi } from "vitest";
 import { MeridianApiError } from "@/client/api/meridian-error";
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import { MemorySubmissionLock } from "./adapters/memory-lock";
-import { plainComposerDoc, serializeComposerDraft } from "./composer-document";
+import {
+  plainComposerDoc,
+  serializeComposerDraft,
+  snapshotComposerDraft,
+} from "./composer-document";
 import { ComposerSessionDraft } from "./composer-drafts";
 import {
   cleanDeletedChat,
@@ -423,4 +427,72 @@ it("Undo of an own delete moves the words back, unless New chat was typed in sin
   const kept = g.target.initialDraft;
   await cleanDeletedChat("owner", "chat", "project", "own-delete", g.ports);
   expect(g.target.initialDraft).toEqual(kept);
+});
+
+it("rescues both normal and edit drafts on chat deletion and restores them separately on Undo", async () => {
+  const f = fixture();
+  f.source.startEdit(
+    { kind: "message", turnId: "u2", preview: "Original u2" },
+    snapshotComposerDraft(plainComposerDoc("Original u2")),
+  );
+  const loadedRev = f.source.editorDraft?.revision ?? 0;
+  f.source.updateDraft({
+    hasContent: true,
+    snapshot: snapshotComposerDraft(plainComposerDoc("Unsent edit"), loadedRev + 1),
+  });
+
+  await cleanDeletedChat(
+    "owner",
+    "chat",
+    "project",
+    "own-delete",
+    f.ports,
+    false,
+    undefined,
+    "Arc 2",
+  );
+
+  expect(serializeComposerDraft(f.target.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Make the elder colder\n\nAnd quieter\n\nUnsent edit\n\nExisting writing",
+  );
+  expect(f.source.initialDraft).toBeNull();
+  expect(f.source.editSession).toBeNull();
+
+  await restoreOwnDeletedChatWords("owner", "chat", async () => true, f.ports.draft);
+  expect(serializeComposerDraft(f.target.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Existing writing",
+  );
+  expect(serializeComposerDraft(f.source.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Make the elder colder\n\nAnd quieter",
+  );
+  expect(f.source.editSession?.target).toEqual({
+    kind: "message",
+    turnId: "u2",
+    preview: "Original u2",
+  });
+  expect(serializeComposerDraft(f.source.editorDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Unsent edit",
+  );
+  // Pre-deletion edit changes stay marked dirty so leaving the branch preserves them atop normal draft.
+  expect(f.source.exitEdit({ preserveChanges: true })).toBe(true);
+  expect(serializeComposerDraft(f.source.initialDraft?.doc ?? plainComposerDoc("")).text).toBe(
+    "Unsent edit\n\nMake the elder colder\n\nAnd quieter",
+  );
+});
+
+it("does not leave normal text in both chats when restoring the edit slot fails on Undo", () => {
+  const draft = new ComposerSessionDraft("owner", { kind: "chat", id: "atomic-restore" });
+  const normal = snapshotComposerDraft(plainComposerDoc("Normal text"), 1);
+  const corruptEdit = {
+    target: { kind: "message" as const, turnId: "u2", preview: "Original u2" },
+    draft: {
+      revision: 2,
+      selection: { anchor: 1, head: 1 },
+      doc: { type: "not_a_doc" },
+    },
+    loadedRevision: 1,
+  };
+  expect(draft.restoreSlots([normal], corruptEdit)).toBe(false);
+  expect(draft.initialDraft).toBeNull();
+  expect(draft.editSession).toBeNull();
 });

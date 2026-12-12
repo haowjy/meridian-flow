@@ -38,7 +38,10 @@ import type { PathResolution } from "../../domains/tree/tree-view.js";
 import type { ResultEvidence } from "../../shared/model-evidence.js";
 import { useCommittedThreadDatabase } from "../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../test-support/thread-fixtures.js";
-import { createDrizzleRepositoriesForTest } from "../../test-support/thread-repositories.js";
+import {
+  createDrizzleRepositoriesForTest,
+  listLocalConversationTurns,
+} from "../../test-support/thread-repositories.js";
 import { treeSeeder } from "../../test-support/tree-seed.js";
 import { createModelToolRegistrations, createReferenceReader } from "./index.js";
 import { showingOf } from "./shown-link-capture.js";
@@ -381,7 +384,7 @@ async function runTurn(
     .map((entry) => entry.payload)
     .filter((event) => event.type === "tool.result");
   const blocks = await rig.repos.blocks.listByThread(rig.thread.id as ThreadId);
-  const turns = await rig.repos.turns.listByThread(rig.thread.id as ThreadId);
+  const turns = await listLocalConversationTurns(rig.repos, rig.thread.id as ThreadId);
   return {
     threadId: rig.thread.id,
     results,

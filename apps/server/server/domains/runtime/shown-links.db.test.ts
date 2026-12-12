@@ -4,6 +4,7 @@ import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
+import { listLocalConversationTurns } from "../../test-support/thread-repositories.js";
 import {
   type ShownLinksCheck,
   shownLink,
@@ -90,7 +91,7 @@ if (!RUN_DB_TESTS || !url) {
         scene === "compaction" ? await compactionScene() : await storeScene();
       const store = createDrizzleModelEvidence(db);
       const transaction = <T>(operation: () => Promise<T>) => repos.transaction(operation);
-      const turns = await repos.turns.listByThread(threadId as ThreadId);
+      const turns = await listLocalConversationTurns(repos, threadId as ThreadId);
       const answer = turns.at(-1) as Turn;
       const source = (await repos.threads.findById(threadId as ThreadId)) as Thread;
       const show = (threadId: string, turn: Turn, links: SpelledLinkFact[]) =>

@@ -13,6 +13,7 @@ import {
 import {
   type AskReceipt,
   askReceipt,
+  branchControlsFor,
   type ChatAsks,
   type ChatCard,
   type ChatCards,
@@ -118,6 +119,7 @@ export type ChatRow = {
   inheritedFrom: string | null;
   queued: boolean;
   continuing: boolean;
+  branch?: { index: number; total: number; siblingIds: readonly string[] };
   text?: string;
   occurrences?: { references: WriterReferenceOccurrence[]; skills: unknown[] };
   error?: string;
@@ -277,6 +279,14 @@ function chatRow(
     queued: row.queued,
     continuing: row.continuing,
   };
+  const branch = branchControlsFor(turn);
+  if (branch) {
+    out.branch = {
+      index: branch.index + 1,
+      total: branch.total,
+      siblingIds: turn.siblingIds,
+    };
+  }
   if (turn.error) out.error = turn.error;
   if (turn.role === "assistant" && turn.status === "error") {
     const reason = asRecord(turn.metadata).reason;
@@ -470,6 +480,7 @@ function rowLines(row: ChatRow): string[] {
     row.status === "complete" ? "" : row.status,
   ].filter(Boolean);
   const tag = flags.length ? ` (${flags.join(", ")})` : "";
+  const version = row.branch ? ` [${row.branch.index}/${row.branch.total}]` : "";
   const id = `[${row.identity.turnId ?? "local"} ${row.identity.kind}#${row.identity.occurrence}]`;
   const lines: string[] = [];
   switch (row.kind) {
@@ -479,7 +490,7 @@ function rowLines(row: ChatRow): string[] {
         facts?.tokensBefore != null && facts.tokensAfter != null
           ? `, ${facts.tokensBefore} to ${facts.tokensAfter} tokens`
           : "";
-      lines.push(`compaction: ${facts?.trigger ?? "auto"}${tokens}${tag} ${id}`);
+      lines.push(`compaction: ${facts?.trigger ?? "auto"}${tokens}${version}${tag} ${id}`);
       if (facts?.instructions) lines.push(...indent(`instructions: ${facts.instructions}`));
       break;
     }
@@ -505,7 +516,7 @@ function rowLines(row: ChatRow): string[] {
         );
       } else {
         const text = oneLine(setApartReferences(row.text ?? "", row.occurrences?.references ?? []));
-        lines.push(`you: ${text}${tag} ${id}`);
+        lines.push(`you: ${text}${version}${tag} ${id}`);
       }
       break;
   }

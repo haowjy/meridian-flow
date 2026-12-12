@@ -18,9 +18,11 @@ import {
   ForkCutoffOwnerNotFoundError,
   findCutoffOwnerThreadId,
   isPromptEpochMetadata,
+  loadLocalActivePath,
   type ModelResponseRepository,
   type ThreadRepository,
   type TurnRepository,
+  walkLocalAncestors,
 } from "../../threads/index.js";
 import { linkWindowAt } from "./media-link-window.js";
 import { FLOW_CACHE_PARTITION } from "./thread-setup.js";
@@ -35,7 +37,7 @@ function readCachePartition(requestParams: ModelResponse["requestParams"]): stri
 
 type CacheHistoryThread = Pick<
   Thread,
-  "id" | "kind" | "initialPromptBakeId" | "originType" | "originTurnId"
+  "id" | "kind" | "initialPromptBakeId" | "originType" | "originTurnId" | "activeLeafTurnId"
 >;
 
 export function promptCacheRetentionFor(threadKind: Thread["kind"]): PromptCacheRetention {
@@ -166,8 +168,7 @@ function responseBakeChanged(history: PrefixCacheHistory, response: LastResponse
 }
 
 function isForkCutoffCurrent(history: PrefixCacheHistory, cutoffTurnId: string): boolean {
-  const latest = [...history.turns].sort((a, b) => a.position - b.position).at(-1);
-  return latest?.id === cutoffTurnId && latest.threadId === history.thread.id;
+  return history.thread.activeLeafTurnId === cutoffTurnId;
 }
 
 function forkBoundary(history: PrefixCacheHistory): PrefixCacheStateReason | null {
@@ -265,8 +266,8 @@ export function derivePrefixCacheState(input: DerivePrefixCacheStateInput): Pref
 export interface PrefixCacheStateServiceDeps {
   repos: {
     threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
-    turns: Pick<TurnRepository, "findById" | "listByThread">;
-    modelResponses: Pick<ModelResponseRepository, "findLatestByThread" | "findLatestForTurns">;
+    turns: Parameters<typeof loadLocalActivePath>[0] & Pick<TurnRepository, "findById">;
+    modelResponses: Pick<ModelResponseRepository, "findLatestForTurns">;
   };
 }
 
@@ -287,20 +288,31 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
     const thread = await deps.repos.threads.findByIdIncludingDeleted(input.threadId);
     if (!thread) return cold("facts_unavailable");
 
-    const [listedTurns, unboundedResponse] = await Promise.all([
-      input.knownLocalTurns ?? deps.repos.turns.listByThread(input.threadId),
-      input.throughTurnId ? null : deps.repos.modelResponses.findLatestByThread(input.threadId),
-    ]);
-    let turns = listedTurns;
-    let latestResponse = unboundedResponse;
-    if (input.throughTurnId) {
-      const cutoffIndex = turns.findIndex((turn) => turn.id === input.throughTurnId);
-      if (cutoffIndex < 0) return cold("fork_cutoff");
-      turns = turns.slice(0, cutoffIndex + 1);
-      latestResponse = await deps.repos.modelResponses.findLatestForTurns(
-        turns.map((turn) => turn.id),
-      );
+    let turns: readonly Turn[];
+    if (input.knownLocalTurns) {
+      const byId = new Map(input.knownLocalTurns.map((turn) => [turn.id as string, turn]));
+      if (input.throughTurnId) {
+        if (!byId.has(input.throughTurnId)) return cold("fork_cutoff");
+        turns = walkLocalAncestors(byId, input.throughTurnId);
+      } else {
+        turns =
+          thread.activeLeafTurnId && byId.has(thread.activeLeafTurnId)
+            ? walkLocalAncestors(byId, thread.activeLeafTurnId)
+            : input.knownLocalTurns;
+      }
+    } else {
+      const targetLeaf = input.throughTurnId ?? thread.activeLeafTurnId ?? null;
+      turns = targetLeaf ? await loadLocalActivePath(deps.repos.turns, targetLeaf) : [];
+      if (input.throughTurnId && !turns.some((turn) => turn.id === input.throughTurnId)) {
+        return cold("fork_cutoff");
+      }
     }
+    const latestResponse =
+      turns.length === 0
+        ? null
+        : await deps.repos.modelResponses.findLatestForTurns(
+            turns.map((turn) => turn.id as TurnId),
+          );
     const history: PrefixCacheHistory = {
       thread,
       turns,
@@ -320,10 +332,15 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
       }
       const owner = await deps.repos.threads.findByIdIncludingDeleted(ownerThreadId);
       if (!owner) return cold("facts_unavailable");
-      const [ownerTurns, ownerResponse] = await Promise.all([
-        deps.repos.turns.listByThread(ownerThreadId),
-        deps.repos.modelResponses.findLatestByThread(ownerThreadId),
-      ]);
+      const ownerTurns = owner.activeLeafTurnId
+        ? await loadLocalActivePath(deps.repos.turns, owner.activeLeafTurnId)
+        : [];
+      const ownerResponse =
+        ownerTurns.length === 0
+          ? null
+          : await deps.repos.modelResponses.findLatestForTurns(
+              ownerTurns.map((turn) => turn.id as TurnId),
+            );
       forkOwner = {
         thread: owner,
         turns: ownerTurns,

@@ -1,4 +1,5 @@
 export * from "./asks";
+export * from "./branch";
 export * from "./cards";
 export * from "./commands";
 export { createBatchedFailureLog } from "./failure-log";
@@ -44,6 +45,7 @@ export {
   type EnsureAssistantTurnOptions,
   ensureAssistantTurnIn,
   ensureDividerTurnIn,
+  type ForgottenStamp,
   type ForgottenStamps,
   type HeldDividers,
   markForgottenIn,
@@ -55,10 +57,12 @@ export {
   type TurnStatusPatch,
   type TurnsWithForgotten,
   type TurnsWithTombstones,
+  trimTurnsAfterParent,
   upsertBlockIn,
 } from "./turns/turn-ops";
 export type { AssistantView, ViewItem, ViewRun } from "./view/assistant-view";
 export { isToolDeliveryBlock } from "./view/block-kind";
+export { type BranchControls, branchControlsFor } from "./view/branch-controls";
 export { componentBlockContent } from "./view/component-block-content";
 export type { DeliveryGroup } from "./view/delivery-groups";
 export {

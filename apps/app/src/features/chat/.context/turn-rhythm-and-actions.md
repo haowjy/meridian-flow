@@ -40,13 +40,18 @@ copy, and Hand off is already on the writer's message above it. Fork is not avai
 that spot, an accepted cost. It carries no "Stopped" label and no Retry: a stop is deliberate, and Retry would
 resend the same words.
 
-## Edit after Stop
+## Message edit and version switcher
 
-Only the latest stopped reply's writer message offers Edit (the steer if it has
-one). A later closing turn makes it history. Restore through the same draft
-builder as hand-back and rejected sends: chips remain chips, returned words go
-above typed ones, and the caret follows those words. Edit doesn't retract the
-original message or reply.
+Local settled, non-queued writer messages offer Edit in their hover/focus action row, and
+local terminal compaction dividers offer Edit summary instructions. Edit reuses the bottom
+composer with an attached `Editing message` strip above it while keeping the writer's
+normal unsent draft untouched; if an open edit closes involuntarily (its target leaves the
+active branch or another Edit opens), any modified text is prepended to the normal draft
+instead of dropped (see [Message edit](state-machines.md#message-edit)).
+
+When a local turn has two or more versions, `< k / N >` stays always visible on its action
+row (never hidden behind hover) and remains clickable while a reply streams. Read-only
+shared chats hide Edit and `< k / N >`.
 
 ## The action row
 

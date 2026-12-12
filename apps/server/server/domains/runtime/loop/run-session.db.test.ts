@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { useCommittedThreadDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
-import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
+import {
+  createDrizzleRepositoriesForTest,
+  listLocalConversationTurns,
+} from "../../../test-support/thread-repositories.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { createDrizzleEventJournalReader } from "../../threads/adapters/drizzle/event-reader.js";
 import { createConversationSummarizer } from "../summary/conversation-summarizer.js";
@@ -210,9 +213,9 @@ describe("RunSession", () => {
   it("abandons, leaving its row open, an execution whose terminal fallback failed; the next start settles it", async () => {
     const f = await fixture();
     const run = await f.prepare();
-    const listBlocks = f.deps.repos.blocks.listByThread;
+    const listBlocks = f.deps.repos.blocks.listByTurnIds;
     const transaction = f.deps.repos.transaction;
-    f.deps.repos.blocks.listByThread = async () => {
+    f.deps.repos.blocks.listByTurnIds = async () => {
       throw new Error("history unavailable");
     };
     f.deps.repos.transaction = async () => {
@@ -229,7 +232,7 @@ describe("RunSession", () => {
     const abandoned = await f.deps.runClaim.readOpenExecutionId(f.thread.id);
     expect(abandoned).toEqual(expect.any(String));
 
-    f.deps.repos.blocks.listByThread = listBlocks;
+    f.deps.repos.blocks.listByTurnIds = listBlocks;
     f.deps.repos.transaction = transaction;
     await (await f.prepare()).execute();
     expect(await f.repos.turns.findById(run.executionTurnId)).toMatchObject({ status: "error" });
@@ -249,7 +252,7 @@ describe("RunSession", () => {
       };
     });
     await expect(f.prepare()).rejects.toThrow("cursor unavailable");
-    const turns = await f.deps.repos.turns.listByThread(f.thread.id);
+    const turns = await listLocalConversationTurns(f.deps.repos, f.thread.id);
     expect(turns.find((turn) => turn.role === "assistant")?.status).toBe("error");
     expect(f.calls()).toBe(0);
     expect(await f.deps.runClaim.holder(f.thread.id)).toBeNull();
@@ -302,7 +305,7 @@ describe("RunSession", () => {
       prevTurnId: run.executionTurnId,
     });
     f.deps.runClaim.readRunningTurnId = async () => other.id;
-    f.deps.repos.blocks.listByThread = async () => {
+    f.deps.repos.blocks.listByTurnIds = async () => {
       throw new Error("history unavailable");
     };
     const outcome = await run.execute();

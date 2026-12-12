@@ -1274,7 +1274,7 @@ CREATE INDEX "turns_unsettled" ON "turns" USING btree ("thread_id","position") W
 CREATE INDEX "turns_execution" ON "turns" USING btree ("thread_id","execution_id") WHERE "turns"."execution_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_parent_position" ON "turns" USING btree ("parent_turn_id","position" DESC NULLS LAST) WHERE "turns"."parent_turn_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_pending_placeholders" ON "turns" USING btree ("id") WHERE "turns"."status" = 'pending' AND "turns"."role" IN ('compaction', 'system');--> statement-breakpoint
-CREATE UNIQUE INDEX "turns_thread_single_root" ON "turns" USING btree ("thread_id") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
+CREATE INDEX "turns_thread_roots" ON "turns" USING btree ("thread_id","position") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_stripe_grant" ON "credit_lots" USING btree ("stripe_grant_id") WHERE "credit_lots"."stripe_grant_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_free_tier_grant" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'grant' AND "credit_lots"."grant_reason" LIKE 'free_tier_%';--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_subscription_reason" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'subscription' AND "credit_lots"."grant_reason" IS NOT NULL;--> statement-breakpoint
@@ -1605,7 +1605,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.recompute_thread_chat_activity(p_thread_id uuid) RETURNS void
+CREATE FUNCTION public.recompute_thread_chat_activity(p_thread_id uuid, p_preserve_activity boolean DEFAULT false) RETURNS void
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -1620,27 +1620,59 @@ BEGIN
   -- never anchor the head; every other assistant/user turn does, and a system
   -- turn otherwise needs a custom block.
   UPDATE threads t SET (conversational_leaf_turn_id, last_activity_at) = (
-    SELECT conversational_head.turn_id, COALESCE(conversational_head.activity_at, t.created_at)
+    SELECT conversational_head.turn_id,
+      CASE WHEN p_preserve_activity
+        THEN GREATEST(t.last_activity_at, COALESCE(conversational_head.activity_at, t.created_at))
+        ELSE COALESCE(conversational_head.activity_at, t.created_at)
+      END
     FROM (SELECT 1) AS anchor
     LEFT JOIN LATERAL (
       WITH RECURSIVE lineage AS (
-        SELECT tr.id, tr.parent_turn_id, tr.role, tr.metadata, tr.created_at, tr.completed_at,
-          tr.forgotten_by_turn_id, 0 AS depth
+        SELECT tr.id, tr.thread_id, tr.parent_turn_id, tr.role, tr.origin, tr.metadata,
+          tr.created_at, tr.completed_at, tr.forgotten_by_turn_id, 0 AS depth
         FROM turns tr WHERE tr.id = t.active_leaf_turn_id
         UNION ALL
-        SELECT parent.id, parent.parent_turn_id, parent.role, parent.metadata,
-          parent.created_at, parent.completed_at, parent.forgotten_by_turn_id, l.depth + 1
+        SELECT parent.id, parent.thread_id, parent.parent_turn_id, parent.role, parent.origin,
+          parent.metadata, parent.created_at, parent.completed_at, parent.forgotten_by_turn_id,
+          l.depth + 1
         FROM lineage l JOIN turns parent ON parent.id = l.parent_turn_id
         -- Every assistant is visible; this also caps malformed/cyclic lineage.
-        -- A forgotten assistant is walked through, not stopped at: it is no longer a visible head.
+        -- A forgotten assistant is walked through, not stopped at: it may be forgotten on this path.
         WHERE (l.role <> 'assistant' OR l.forgotten_by_turn_id IS NOT NULL) AND l.depth < 10000
+      ),
+      live_lineage AS (
+        SELECT l.*
+        FROM lineage l
+        WHERE NOT EXISTS (
+          -- A handed-back writer message left the chat: it never anchors the head or closes a failed attempt.
+          SELECT 1 FROM thread_inbox_messages handed_back
+          WHERE handed_back.id = l.id AND handed_back.handed_back_by IS NOT NULL
+        )
       )
       SELECT l.id AS turn_id, COALESCE(l.completed_at, l.created_at) AS activity_at
-      FROM lineage l
-      WHERE l.forgotten_by_turn_id IS NULL AND NOT EXISTS (
-        -- A handed-back writer message left the chat: it never anchors the head or its preview.
-        SELECT 1 FROM thread_inbox_messages handed_back
-        WHERE handed_back.id = l.id AND handed_back.handed_back_by IS NOT NULL
+      FROM live_lineage l
+      WHERE NOT (
+        l.forgotten_by_turn_id IS NOT NULL AND (
+          l.forgotten_by_turn_id = l.id
+          OR EXISTS (
+            SELECT 1 FROM live_lineage x WHERE x.id = l.forgotten_by_turn_id
+          )
+          OR EXISTS (
+            SELECT 1 FROM live_lineage x
+            WHERE x.thread_id = l.thread_id
+              AND x.depth < l.depth
+              AND (
+                x.role = 'compaction'
+                OR (
+                  COALESCE(x.metadata->>'kind', '') NOT IN ('system_update', 'derivation_seed', 'subagent_update')
+                  AND (
+                    (x.role = 'user' AND (x.origin = 'writer' OR (x.origin = 'system' AND COALESCE(x.metadata->>'kind', '') = 'inbox_message')))
+                    OR (x.role = 'assistant' AND x.origin = 'assistant')
+                  )
+                )
+              )
+          )
+        )
       ) AND (
         l.role = 'assistant'
         OR (l.role = 'user' AND NOT (
@@ -1724,7 +1756,7 @@ CREATE FUNCTION public.recompute_thread_chat_activity_from_thread() RETURNS trig
     LANGUAGE plpgsql
     AS $$
 BEGIN
-  PERFORM recompute_thread_chat_activity(NEW.id);
+  PERFORM recompute_thread_chat_activity(NEW.id, true);
   RETURN NULL;
 END;
 $$;

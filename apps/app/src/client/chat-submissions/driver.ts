@@ -1,6 +1,6 @@
 import { WRONG_ACCOUNT_CODE } from "@meridian/contracts/commands";
 import type { Thread } from "@meridian/contracts/protocol";
-import type { EnqueueThreadControlResponse } from "@meridian/contracts/threads";
+import type { EnqueueThreadControlResponse, HandBackResult } from "@meridian/contracts/threads";
 import { nextOccurrence } from "@meridian/thread-client";
 import { httpErrorStatus, isMeridianApiError, retryAfterMs } from "@/client/api/http-client";
 import type { SubmissionOutcome, ThreadRunController } from "@/client/copilot/ThreadRunController";
@@ -43,6 +43,7 @@ export type SubmissionDriverOptions = {
   transferForEdit(entry: ChatSubmission, cohort: ChatSubmission[]): boolean;
   edited(entry: ChatSubmission): void;
   transferReceived(entry: ChatSubmission): boolean;
+  handedBack?(submissionId: string, handedBack: HandBackResult["handedBack"]): void;
   deleted?(entry: ChatSubmission, reason: "deleted" | "project-deleted"): Promise<boolean>;
   timeoutMs?: number;
 };
@@ -464,6 +465,8 @@ export class ChatSubmissionDriver {
       if (!this.current()) return;
       if (await this.deleted(entry, outcome)) return;
       if (outcome.kind === "accepted") {
+        if (outcome.handedBack?.length)
+          this.options.handedBack?.(entry.submissionId, outcome.handedBack);
         this.settle(entry, "accepted");
         return;
       }
@@ -493,8 +496,11 @@ export class ChatSubmissionDriver {
     );
     if (!this.current()) return;
     if (await this.deleted(entry, outcome)) return;
-    if (outcome.kind === "accepted") this.settle(entry, "accepted");
-    else return unanswered(outcome);
+    if (outcome.kind === "accepted") {
+      if (outcome.handedBack?.length)
+        this.options.handedBack?.(entry.submissionId, outcome.handedBack);
+      this.settle(entry, "accepted");
+    } else return unanswered(outcome);
   }
 
   private async postControl(original: ChatSubmission): Promise<Unanswered | undefined> {
@@ -632,6 +638,8 @@ export class ChatSubmissionDriver {
           if (!this.current()) return;
           if (await this.deleted(entry, outcome)) return;
           if (outcome.kind === "accepted") {
+            if (outcome.handedBack?.length)
+              this.options.handedBack?.(entry.submissionId, outcome.handedBack);
             this.settle(entry, "accepted");
             return;
           }

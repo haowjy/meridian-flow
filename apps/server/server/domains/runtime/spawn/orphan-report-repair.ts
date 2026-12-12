@@ -2,7 +2,11 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import type { LiveEventWriter, ThreadRepositories } from "../../threads/index.js";
+import {
+  type LiveEventWriter,
+  loadLocalActivePath,
+  type ThreadRepositories,
+} from "../../threads/index.js";
 import type { DeliveryRecovery } from "../loop/delivery/runtime-delivery.js";
 import { finalizeExecution } from "../loop/execution-finalizer.js";
 import { finalizeOrphanedTurns } from "../loop/orphaned-placeholder.js";
@@ -46,11 +50,24 @@ export function createOrphanReportRepair(
         for (const report of orphanReports) reportsToPublish.set(report.executionTurnId, report);
         if (orphanReports.some((report) => report.executionTurnId === executionTurnId)) return;
 
-        const turns = await deps.repos.turns.listByThread(childThreadId);
+        const childThread = await deps.repos.threads.findByIdIncludingDeleted(childThreadId);
+        const activeTurns = childThread?.activeLeafTurnId
+          ? await loadLocalActivePath(deps.repos.turns, childThread.activeLeafTurnId)
+          : [];
+        let turns = activeTurns;
         let terminal = turns.find((candidate) => candidate.id === executionTurnId);
+        if (!terminal) {
+          const direct = await deps.repos.turns.findById(executionTurnId);
+          if (direct) {
+            turns = direct.executionId
+              ? await deps.repos.turns.listByExecution(childThreadId, direct.executionId)
+              : [direct];
+            terminal = turns.find((candidate) => candidate.id === executionTurnId) ?? direct;
+          }
+        }
         let leaf = terminal;
         while (leaf) {
-          const next = turns.find((candidate) => candidate.parentTurnId === leaf?.id);
+          const next = turns.find((candidate) => candidate.prevTurnId === leaf?.id);
           if (!next) break;
           if (await deps.repos.executionReports.findByExecution(childThreadId, next.id)) break;
           leaf = next;

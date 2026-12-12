@@ -1,4 +1,5 @@
 import { type FailureEnd, type FailureLog, noFailureLog } from "@meridian/contracts/failures";
+import type { HandBackResult } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
   type CommandFailure,
@@ -7,6 +8,7 @@ import {
   nextOccurrence,
   type Occurrence,
   occurrenceKey,
+  projectWriterText,
 } from "@meridian/thread-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
@@ -28,7 +30,7 @@ import type { ThreadStoreActions } from "@/client/stores";
 import { whenDerived } from "@/features/chat/derivation/derive-conversation";
 import { browserSubmissionLock } from "./adapters/browser-lock";
 import type { ComposerSubmitEnvelope } from "./composer-document";
-import { type ComposerDraftScope, composerSessionDraft } from "./composer-drafts";
+import { type ComposerDraftScope, composerSessionDraft, oneLinePreview } from "./composer-drafts";
 import { cleanDeletedChat } from "./deleted-chat";
 import { ChatSubmissionDriver } from "./driver";
 import {
@@ -98,7 +100,12 @@ const key = (accountId: string, recordId: string) => `${accountId}:${recordId}`;
 function projectRow(accountId: string, entry: NewChatSubmission, actions: ThreadStoreActions): Row {
   const rows = threadModel(accountId, entry.threadId).rows;
   const id = key(accountId, entry.recordId);
-  const turn = actions.ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks);
+  const turn = actions.ensureOptimisticUserTurn(
+    entry.threadId,
+    entry.recordId,
+    entry.blocks,
+    entry.editOfTurnId,
+  );
   let row = rows.get(id);
   if (!row) {
     row = { threadId: entry.threadId, turnId: turn.id, fresh: false };
@@ -114,7 +121,10 @@ export function recordAndProjectSubmission(
   scope: ComposerDraftScope,
 ): boolean {
   if (!recordChatSubmission(accountId, entry)) return false;
-  if (entry.draft) composerSessionDraft(accountId, scope).handoffSubmitted(entry.draft);
+  if (entry.draft)
+    composerSessionDraft(accountId, scope).handoffSubmitted(entry.draft, {
+      isEdit: Boolean(entry.editOfTurnId),
+    });
   try {
     if (entry.creation && entry.projectId)
       actions.ensureThread(
@@ -168,6 +178,7 @@ type OwnerOptions = {
   changed(): void;
   focusComposer(): void;
   dissolveChat(): void;
+  onHandedBack?(requestId: string, handedBack: HandBackResult["handedBack"]): void;
 };
 
 export class ChatSubmissionOwner {
@@ -338,7 +349,7 @@ export class ChatSubmissionOwner {
         } else {
           row.failed = false;
         }
-        actions.patchTurnStatus(threadId, row.turnId, status);
+        actions.patchOptimisticTurnStatus(threadId, row.turnId, status);
         this.rebuild();
       },
       delivery: (state) => {
@@ -353,18 +364,38 @@ export class ChatSubmissionOwner {
         this.rebuild();
       },
       transferReceived: (entry) => this.transferDestination(entry).hasReceived(entry.recordId),
+      handedBack: (submissionId, handedBack) => options.onHandedBack?.(submissionId, handedBack),
       transferForEdit: (entry, cohort) => {
+        const dismissCohort = () => {
+          for (const record of cohort) {
+            const row = rows.get(key(accountId, record.recordId));
+            this.log(row?.failure, "dismissed", row?.turnId);
+            this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
+          }
+        };
+        if (entry.editOfTurnId) {
+          if (!entry.draft) return false;
+          const target = this.transferDestination(entry);
+          const targetTurn = actions.findServerTurn(threadId, entry.editOfTurnId);
+          const editTarget =
+            targetTurn?.role === "user"
+              ? {
+                  kind: "message" as const,
+                  turnId: targetTurn.id,
+                  preview: oneLinePreview(projectWriterText(targetTurn).text),
+                }
+              : null;
+          if (!target.recoverEdit(editTarget, entry.draft, entry.recordId)) return false;
+          dismissCohort();
+          return true;
+        }
         const messages = cohort.filter((record) => !record.control);
         const snapshots = messages.flatMap((record) => (record.draft ? [record.draft] : []));
         if (snapshots.length !== messages.length) return false;
         const source = composerSessionDraft(accountId, { kind: "chat", id: threadId });
         const target = this.transferDestination(entry);
-        if (
-          entry.creation &&
-          source.initialDraft &&
-          !cohort.some((record) => target.hasReceived(record.recordId))
-        )
-          snapshots.push(source.initialDraft);
+        if (entry.creation && !cohort.some((record) => target.hasReceived(record.recordId)))
+          snapshots.push(...source.unsentSnapshots());
         const recordIds = messages.map((record) => record.recordId);
         if (
           !(entry.creation
@@ -372,11 +403,7 @@ export class ChatSubmissionOwner {
             : target.prependSnapshots(snapshots, recordIds))
         )
           return false;
-        for (const record of cohort) {
-          const row = rows.get(key(accountId, record.recordId));
-          this.log(row?.failure, "dismissed", row?.turnId);
-          this.log(this.model.failedSwitches.get(record.recordId), "dismissed");
-        }
+        dismissCohort();
         if (entry.creation) {
           this.destination = "editing";
           source.handoff();
@@ -387,10 +414,11 @@ export class ChatSubmissionOwner {
         if (entry.creation) {
           removeChatRow(queryClient, projectId, threadId);
           options.dissolveChat();
-        } else
+        } else {
           requestAnimationFrame(() => {
             if (current()) options.focusComposer();
           });
+        }
       },
     });
   }
@@ -513,7 +541,7 @@ export class ChatSubmissionOwner {
       const moving = this.transferDestination(entry).hasReceived(entry.recordId);
       const failure = moving || (!pending && (row.status === "error" || row.failed || entry.state));
       const delivery = failure ? undefined : this.model.delivery;
-      actions.patchTurnStatus(
+      actions.patchOptimisticTurnStatus(
         threadId,
         row.turnId,
         failure || delivery === "unavailable" ? "error" : "pending",
@@ -675,7 +703,8 @@ export class ChatSubmissionOwner {
       if (!records || records.some((entry) => entry.threadId === threadId)) return;
       const source = composerSessionDraft(accountId, { kind: "chat", id: threadId });
       const target = composerSessionDraft(accountId, { kind: "new-chat", id: projectId });
-      if (source.initialDraft && !target.recoverCreation(threadId, [source.initialDraft])) return;
+      const unsent = source.unsentSnapshots();
+      if (unsent.length && !target.recoverCreation(threadId, unsent)) return;
       source.handoff();
       this.destination = "editing";
       this.rebuild();
@@ -689,7 +718,10 @@ export class ChatSubmissionOwner {
     }
   }
 
-  submit = async (envelope: ComposerSubmitEnvelope): Promise<boolean> => {
+  submit = async (
+    envelope: ComposerSubmitEnvelope,
+    options?: { editOfTurnId?: string },
+  ): Promise<boolean> => {
     const { accountId, threadId, projectId, actions, current } = this.options;
     if (!current()) return false;
     const creation = this.entries().find((entry) => entry.creation)?.creation;
@@ -703,6 +735,7 @@ export class ChatSubmissionOwner {
       blocks: [...envelope.blocks],
       references: [...envelope.references],
       activatedSkillSlugs: [...envelope.activatedSkillSlugs],
+      ...(options?.editOfTurnId ? { editOfTurnId: options.editOfTurnId } : {}),
       draft: envelope.draft,
       creation,
     };

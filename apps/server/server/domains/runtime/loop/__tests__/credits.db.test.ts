@@ -1,6 +1,7 @@
 import type { Gateway, GenerateResult, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it } from "vitest";
 import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
+import { listLocalConversationTurns } from "../../../../test-support/thread-repositories.js";
 import { runtimeScenario } from "./runtime-harness.js";
 import { gatewayStubDefaults, scriptedGateway } from "./test-gateway.js";
 
@@ -46,7 +47,7 @@ describe("runtime credits", () => {
       reason: "credits_exhausted",
     });
     expect(
-      (await rig.repos.turns.listByThread(rig.thread.id)).filter(
+      (await listLocalConversationTurns(rig.repos, rig.thread.id)).filter(
         (turn) => turn.role === "assistant",
       ),
     ).toHaveLength(0);

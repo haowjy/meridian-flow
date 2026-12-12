@@ -25,7 +25,14 @@ Retry away, and the server refuses a Retry that races a run with a 409.
 
 Provider classification never reads `turn.error` text. A decline is
 `metadata.retryable === false` with `metadata.providerError` (`isProviderDeclined`).
-It still offers Retry, which may succeed once the cause is fixed.
+When the declined reply is local and answered one or more local writer messages
+(`reservedForUserTurnIds`), the card shows the provider's message as a note and offers
+**Edit message**, opening Composer Edit on the first writer message in the batch
+(preloading the full batch in order so sending creates sibling version `2 / 2` on the
+clean prefix while the refused attempt remains reachable as `1 / 2`). This works even
+when tools ran before the refusal or on older turns. Otherwise (no local writer message,
+such as a handoff or system run) it falls back to Retry, which may succeed once the
+cause is fixed.
 
 An inherited failed reply stays read-only. An unadmitted message's "Couldn't send."
 Retry belongs to the writer row, not here.
