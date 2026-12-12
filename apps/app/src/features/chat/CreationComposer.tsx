@@ -199,8 +199,10 @@ export function CreationComposer({
         onOpenReference={(reference) => {
           void openDocument(reference.documentId, { uri: reference.uri });
         }}
-        uploadPort={chatUploadPort}
-        uploadScope={{ kind: "chat", projectId, chatId: creation.draft.chatId }}
+        uploads={{
+          port: chatUploadPort,
+          scope: { kind: "chat", projectId, chatId: creation.draft.chatId },
+        }}
         submitDisabled={!choicesReady}
         submitDisabledReason={
           unavailableMessage ??
