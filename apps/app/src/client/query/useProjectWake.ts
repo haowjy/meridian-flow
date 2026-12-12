@@ -6,7 +6,7 @@ import { singleFlight } from "@/lib/single-flight";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
 import { threadSetupQueryKeys } from "./thread-query-keys";
-import { invalidateAgentReads } from "./useAgentFiles";
+import { hasPendingAgentWrite, invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
 import { invalidateAfterWrite } from "./when-read";
@@ -68,7 +68,7 @@ export function useProjectWake(projectId: string): void {
       } else if (hint.type === "comments-hint") {
         refreshComments();
       } else if (hint.type === "agent-files-hint") {
-        refreshAgents();
+        if (!hasPendingAgentWrite(projectId)) refreshAgents();
       } else if (hint.type === "mcp-connections-hint") {
         void invalidateMcpConnections(queryClient, accountId);
       }

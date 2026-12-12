@@ -13,6 +13,7 @@ import { createDrizzleLineageScratchLifecycle } from "../../context/adapters/lin
 import { createDrizzleThreadRepository } from "../../threads/adapters/drizzle/thread-repository.js";
 import { hashPromptBakeContent } from "../../threads/domain/prompt-bake-hash.js";
 import { createDrizzleAgentRevisionStore } from "../adapters/drizzle-agent-revision-store.js";
+import { compilePackage } from "../domain/compile-package.js";
 
 const USER = "00000000-0000-4000-8000-000000000871";
 const PROJECT = "00000000-0000-4000-8000-000000000873";
@@ -96,7 +97,8 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
     it("retains exact source bytes and definitions across independent connections", async () => {
       const original = source();
-      const installed = await store.installSource(original);
+      const compiled = compilePackage(original);
+      const installed = await store.installSource(compiled);
       const reopenedDb = createDb(url, { max: 1 });
       try {
         const reopened = createDrizzleAgentRevisionStore(reopenedDb);
@@ -104,7 +106,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         expect(await reopened.readCatalogRevision(installed.definitions[0].id)).toEqual(
           installed.definitions[0],
         );
-        expect(await reopened.installSource(original)).toEqual(installed);
+        expect(await reopened.installSource(compiled)).toEqual(installed);
       } finally {
         await reopenedDb.close();
       }
@@ -112,15 +114,16 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
     it("deduplicates concurrent installs", async () => {
       const installs = await Promise.all([
-        store.installSource(source()),
-        store.installSource(source()),
+        store.installSource(compilePackage(source())),
+        store.installSource(compilePackage(source())),
       ]);
       expect(installs[0]).toEqual(installs[1]);
     });
 
     it("keeps a binding on its revision when the files move on", async () => {
-      const first = (await store.installSource(source())).definitions[0];
-      const second = (await store.installSource(source("New prompt."))).definitions[0];
+      const first = (await store.installSource(compilePackage(source()))).definitions[0];
+      const second = (await store.installSource(compilePackage(source("New prompt."))))
+        .definitions[0];
       expect(await store.bindThread(THREAD, first.id, bindingConfiguration, null)).toBe(true);
       expect(await store.bindThread(THREAD, first.id, bindingConfiguration, null)).toBe(true);
       expect(await store.bindThread(THREAD, second.id, bindingConfiguration, null)).toBe(false);
@@ -170,7 +173,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
     it("rolls source and binding back with the owning transaction", async () => {
       await expect(
         runInDrizzleTransaction(db, async () => {
-          const installed = await store.installSource(source());
+          const installed = await store.installSource(compilePackage(source()));
           await store.bindThread(THREAD, installed.definitions[0].id, bindingConfiguration, null);
           throw new Error("Injected admission failure");
         }),
@@ -181,7 +184,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
 
     it("replaces a binding with the owning transaction, keeping the overlay and later pins", async () => {
       const [first, second] = [source("One."), source("Two.")].map(
-        async (files) => (await store.installSource(files)).definitions[0],
+        async (files) => (await store.installSource(compilePackage(files))).definitions[0],
       );
       const [one, two] = [await first, await second];
       const overlay = { appendSystemPrompt: "Be brief." };
@@ -213,7 +216,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
     describe("Saves", () => {
       const owner = { userId: USER };
       const retain = async (body: string) =>
-        (await store.installSource(source(body))).packageRevisionId;
+        (await store.installSource(compilePackage(source(body)))).packageRevisionId;
 
       it("reads a package's newest Save, and Undo adds the row before it", async () => {
         const [a, b] = [await retain("A"), await retain("B")];

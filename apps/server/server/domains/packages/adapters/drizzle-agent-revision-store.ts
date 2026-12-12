@@ -6,16 +6,15 @@ import {
   agentPackageSaves,
   threadAgentBindings,
 } from "@meridian/database/schema";
-import { and, asc, desc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import {
+  AgentSourceError,
   type CompiledAgentDefinition,
-  compilePackage,
   type PackageDiagnostic,
   sourceDigest,
 } from "../domain/compile-package.js";
 import { agentRevisionId } from "../domain/helpers.js";
-import { GRAMMAR_VERSION } from "../domain/mars.js";
 import type { SkillFiles } from "../domain/types.js";
 import type {
   AgentRevision,
@@ -121,47 +120,47 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
       const row = await sourceByDigest(coordinate, digest);
       return row && snapshotOf(row);
     },
-    async installSource(input, grammarVersion = GRAMMAR_VERSION) {
-      const compiled = compilePackage(input, grammarVersion);
-      const { coordinate, contentDigest, files } = compiled;
+    async installSource(compiled) {
+      if (Object.keys(compiled.problems).length > 0) {
+        throw new AgentSourceError(
+          `Cannot install compiled package ${compiled.coordinate} with unreadable files`,
+        );
+      }
+      const { coordinate, contentDigest, files, grammarVersion } = compiled;
       return runInDrizzleTransaction(database, async () => {
-        await keep(coordinate, contentDigest, files);
-        const source = await sourceByDigest(coordinate, contentDigest);
-        if (compiled.agents.length) {
-          await db()
-            .insert(agentDefinitionRevisions)
-            .values(
-              compiled.agents.map((agent) => ({
-                id: agentRevisionId(compiled, agent.slug, grammarVersion),
-                packageRevisionId: source.id,
-                slug: agent.slug,
-                grammarVersion,
-                name: agent.name,
-                description: agent.description,
-                definition: agent.definition,
-                diagnostics: agent.diagnostics,
-              })),
-            )
-            .onConflictDoNothing();
+        const [inserted] = await keep(coordinate, contentDigest, files).returning({
+          id: agentPackageRevisions.id,
+        });
+        const packageRevisionId =
+          inserted?.id ??
+          (
+            await db()
+              .select({ id: agentPackageRevisions.id })
+              .from(agentPackageRevisions)
+              .where(
+                and(
+                  eq(agentPackageRevisions.coordinate, coordinate),
+                  eq(agentPackageRevisions.contentDigest, contentDigest),
+                ),
+              )
+          )[0].id;
+        const definitions: CatalogRevision[] = [...compiled.agents]
+          .sort((a, b) => a.slug.localeCompare(b.slug))
+          .map((agent) => ({
+            id: agentRevisionId(compiled, agent.slug, grammarVersion),
+            packageRevisionId,
+            slug: agent.slug,
+            grammarVersion,
+            name: agent.name,
+            description: agent.description,
+            definition: agent.definition,
+            diagnostics: agent.diagnostics,
+          }));
+        if (definitions.length) {
+          await db().insert(agentDefinitionRevisions).values(definitions).onConflictDoNothing();
         }
-        return {
-          packageRevisionId: source.id,
-          definitions: await store.readPackageCatalogRevisions(source.id, grammarVersion),
-        };
+        return { packageRevisionId, definitions };
       });
-    },
-    async readPackageCatalogRevisions(packageRevisionId, grammarVersion) {
-      const rows = await db()
-        .select()
-        .from(agentDefinitionRevisions)
-        .where(
-          and(
-            eq(agentDefinitionRevisions.packageRevisionId, packageRevisionId),
-            eq(agentDefinitionRevisions.grammarVersion, grammarVersion),
-          ),
-        )
-        .orderBy(asc(agentDefinitionRevisions.slug));
-      return rows.map(catalogRevision);
     },
     async settleSave(owner, folder, decide) {
       return runInDrizzleTransaction(
@@ -187,7 +186,13 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
             .returning();
           return {
             value,
-            row: saveOf(row, await digestOf(row.packageRevisionId), Boolean(latest)),
+            row: saveOf(
+              row,
+              publish.contentDigest !== undefined
+                ? publish.contentDigest
+                : await digestOf(row.packageRevisionId),
+              Boolean(latest),
+            ),
           };
         },
       );

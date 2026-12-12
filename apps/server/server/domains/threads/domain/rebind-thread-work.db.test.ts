@@ -110,14 +110,18 @@ else
     });
 
     it("rolls back child, retained binding, and inherited Work in one transaction", async () => {
-      const { createDrizzleAgentRevisionStore } = await import("../../packages/index.js");
+      const { compilePackage, createDrizzleAgentRevisionStore } = await import(
+        "../../packages/index.js"
+      );
       const revisions = createDrizzleAgentRevisionStore(db);
-      const installed = await revisions.installSource({
-        coordinate: "fixture/child-atomicity",
-        files: {
-          "agents/worker.md": "---\nmodel: fixture-model\n---\nWorker",
-        },
-      });
+      const installed = await revisions.installSource(
+        compilePackage({
+          coordinate: "fixture/child-atomicity",
+          files: {
+            "agents/worker.md": "---\nmodel: fixture-model\n---\nWorker",
+          },
+        }),
+      );
       let childId = "";
       await expect(
         repos.transaction(
