@@ -1,4 +1,3 @@
-import { defaultHandlers } from "mdast-util-to-markdown";
 import type { Node as PMNode, Schema } from "prosemirror-model";
 import remarkGfm from "remark-gfm";
 import remarkStringify from "remark-stringify";
@@ -11,11 +10,6 @@ import { EMPTY_PARAGRAPH_SENTINEL, flattenMdast, parseFlatBlock } from "./helper
 import { blockOccurrenceSpans } from "./link-occurrences.js";
 import { attentionHandlers } from "./markdown/attention.js";
 import { exportText } from "./markdown/export-text.js";
-import {
-  stripGfmAutolinkEscapes,
-  withBlockEscapeFacts,
-  withMinimalTextEscaping,
-} from "./markdown/minimal-text.js";
 import { markdownParser } from "./markdown-parse.js";
 import { originalOffset, originalSource, type PreparedSource } from "./prepared-source.js";
 import { blockSourceMap, sourceRange } from "./presentation-source-map.js";
@@ -106,11 +100,10 @@ function buildMarkupCodec(
       ...MARKDOWN_STRINGIFY_OPTIONS,
       handlers: {
         ...attentionHandlers,
-        text: options.export ? exportText : withMinimalTextEscaping(defaultHandlers.text),
+        ...(options.export ? { text: exportText } : {}),
       },
     })
     .use(remarkGfm)
-    .use(stripGfmAutolinkEscapes)
     .use(remarkPlugins);
 
   const preprocess = (content: string): PreparedSource =>
@@ -139,9 +132,7 @@ function buildMarkupCodec(
   const parseMarkdown = (content: string): MdastRoot =>
     parsePreparedMarkdown(preprocess(content).value);
   const stringifyMarkdown = (root: MdastRoot): string =>
-    withBlockEscapeFacts(root.children.length === 1 ? root.children[0] : undefined, () =>
-      stringifyProcessor.stringify(root as Parameters<typeof stringifyProcessor.stringify>[0]),
-    );
+    stringifyProcessor.stringify(root as Parameters<typeof stringifyProcessor.stringify>[0]);
 
   const parseBlocks = (content: string, baseCtx: ParseContext): PMNode[] =>
     parseTopLevel(content, baseCtx, false).blocks;

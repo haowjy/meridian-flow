@@ -213,7 +213,7 @@ describe("markdown codec round-trip corpus", () => {
     const prose = 'Brackets [] and [[]], parens (), and "quotes".';
     const wire = codec.serialize([paragraph(t(prose))], UNSCOPED_DOCUMENT_LINKS);
 
-    expect(wire).toBe('Brackets [] and [[]], parens (), and "quotes".\n');
+    expect(wire).toBe('Brackets \\[] and \\[\\[]], parens (), and "quotes".\n');
     expect(codec.parse(wire).blocks[0]?.textContent).toBe(prose);
     expect(codec.parse(wire).blocks[0]?.child(0).marks).toEqual([]);
     expectStable(codec, wire);
