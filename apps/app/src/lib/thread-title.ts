@@ -16,9 +16,19 @@ export function displayThreadTitle(title: string | null | undefined): string {
 const DERIVED_TITLE_MAX = 40;
 
 const MARKDOWN_LINK = /!?\[([^\]]*)\]\((?:<[^>]*>|[^)\s]*)\)/g;
+// A pill reads as its own word, so a Latin letter or digit touching it gets a space;
+// CJK text and punctuation join it directly.
+const WORD_CHAR = /[\p{Script=Latin}\d]/u;
 
 export function deriveTitleFromMessage(text: string): string {
-  const normalized = text.replace(MARKDOWN_LINK, "$1").replace(/\s+/g, " ").trim();
+  const normalized = text
+    .replace(MARKDOWN_LINK, (link: string, label: string, offset: number, source: string) => {
+      const before = WORD_CHAR.test(source[offset - 1] ?? "") ? " " : "";
+      const after = WORD_CHAR.test(source[offset + link.length] ?? "") ? " " : "";
+      return `${before}${label}${after}`;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
   if (!normalized) return defaultThreadTitle();
   if (normalized.length <= DERIVED_TITLE_MAX) return normalized;
 
