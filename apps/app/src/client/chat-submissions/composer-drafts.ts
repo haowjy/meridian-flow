@@ -1,3 +1,4 @@
+import { markdownParser, markdownPlainText } from "@meridian/markup";
 import { type HandBackCommand, type MessageDoc, prependMessageDoc } from "@meridian/thread-client";
 import type { JSONContent } from "@tiptap/core";
 import { browserRecord, isRecord, type StorageSource } from "@/client/storage/browser-record";
@@ -24,17 +25,10 @@ export type StoredEditSession = {
   loadedRevision: number;
 };
 
+const previewParser = markdownParser().freeze();
+
 export function oneLinePreview(text: string): string {
-  return text
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, (match, label: string, offset: number, source: string) => {
-      const before = offset > 0 ? source[offset - 1] : "";
-      const after = source[offset + match.length] ?? "";
-      const padBefore = before && !/[\s([{"']/.test(before) ? " " : "";
-      const padAfter = after && !/[\s.,!?;:)\]}"']/.test(after) ? " " : "";
-      return `${padBefore}${label}${padAfter}`;
-    })
-    .replace(/\s+/g, " ")
-    .trim();
+  return markdownPlainText(previewParser.parse(text)).replace(/\s+/g, " ").trim();
 }
 
 export type DeletedChatCard = {

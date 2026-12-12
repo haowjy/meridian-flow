@@ -61,7 +61,7 @@ export function useMessageEdit(input: {
       ) as ComposerDraftSnapshot["doc"];
       const end = composerDocEnd(doc);
       const preview = oneLinePreview(
-        turnsToLoad.map((item) => projectWriterText(item).text).join(" "),
+        turnsToLoad.map((item) => projectWriterText(item).text).join("\n\n"),
       );
       const batchTurnIds = turnsToLoad.length > 1 ? turnsToLoad.map((item) => item.id) : undefined;
       draft.startEdit(
