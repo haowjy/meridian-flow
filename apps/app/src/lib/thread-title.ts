@@ -17,20 +17,23 @@ export function displayThreadTitle(title: string | null | undefined): string {
 const DERIVED_TITLE_MAX = 40;
 
 const MARKDOWN_LINK = /!?\[([^\]]*)\]\((?:<[^>]*>|[^)\s]*)\)/g;
-// A pill reads as its own word, so a Latin letter or digit touching it gets a space;
-// CJK text and punctuation join it directly.
-const WORD_CHAR = /[\p{Script=Latin}\d]/u;
+// A pill reads as its own word: where it meets a letter or digit of a script that spaces its
+// words, a space goes between them. CJK, Thai and Korean particles join it directly.
+const PILL_EDGE = "\uE000";
+const PILL_EDGES = new RegExp(`${PILL_EDGE}+`, "g");
+const SPACED_CHAR =
+  /(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Hangul}])[\p{L}\p{N}]/u;
 const parser = markdownParser().freeze();
 
 export function deriveTitleFromMessage(text: string): string {
-  const spaced = text.replace(
-    MARKDOWN_LINK,
-    (link: string, label: string, offset: number, source: string) => {
-      const before = WORD_CHAR.test(source[offset - 1] ?? "") ? " " : "";
-      const after = WORD_CHAR.test(source[offset + link.length] ?? "") ? " " : "";
-      return `${before}${label}${after}`;
-    },
-  );
+  const spaced = text
+    .replace(MARKDOWN_LINK, `${PILL_EDGE}$1${PILL_EDGE}`)
+    .replace(PILL_EDGES, (edge: string, offset: number, source: string) =>
+      SPACED_CHAR.test(source[offset - 1] ?? "") &&
+      SPACED_CHAR.test(source[offset + edge.length] ?? "")
+        ? " "
+        : "",
+    );
   // The message is markdown: read it as the writer sees it, without escapes or emphasis markers.
   const normalized = markdownPlainText(parser.parse(spaced)).replace(/\s+/g, " ").trim();
   if (!normalized) return defaultThreadTitle();
