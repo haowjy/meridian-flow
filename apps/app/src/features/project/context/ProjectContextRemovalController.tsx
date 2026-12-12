@@ -12,7 +12,7 @@ import { logInAgain } from "@/components/app/AppStatus";
 import { dismissFailure, notifyFailure } from "@/components/app/failure-toast";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
 import { type ListRemovalObserver, observeListRemovals } from "./list-removal-observer";
-import { useOpenProjectDocument } from "./open-project-document";
+import { useOpenInEditor } from "./open-project-document";
 
 const SIGN_IN_EXPIRED = "sign-in-expired";
 
@@ -31,7 +31,7 @@ export function ProjectContextRemovalController({
   const standings = useProjectStandings();
   const registry = useDocumentSessionRegistry();
   const recent = useRecentDocuments(projectId);
-  const openDocument = useOpenProjectDocument(projectId);
+  const openDocument = useOpenInEditor(projectId);
   const openRoute = useOpenContextRoute();
   const latest = useRef({ route, recent: recent.documents, openDocument, openRoute, editorWorkId });
   latest.current = { route, recent: recent.documents, openDocument, openRoute, editorWorkId };
@@ -53,6 +53,7 @@ export function ProjectContextRemovalController({
               .openDocument({
                 documentId: before.documentId,
                 workId: ports.editorWorkId ?? undefined,
+                to: "main",
                 replace: true,
                 fallsBack: true,
               })

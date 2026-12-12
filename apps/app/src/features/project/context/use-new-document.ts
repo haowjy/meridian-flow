@@ -23,7 +23,10 @@ export function useNewDocument(
   const captureNavigation = useCaptureProjectNavigation();
   const actions = useTreeActions({ kind: "project", projectId });
   const version = useTreeVersion();
-  const openCreated = useOpenCreatedDocument();
+  const openCreated = useOpenCreatedDocument(
+    undefined,
+    typeof opener === "function" ? { to: "main" } : undefined,
+  );
   const { tree } = useProjectTreeView(projectId, "space", { version });
   const create = useCallback(async () => {
     if (!opener || !tree) return;

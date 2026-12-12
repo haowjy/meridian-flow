@@ -50,7 +50,7 @@ import {
 import { useOpenInMain } from "../routing/use-open-document-in-editor";
 import { useDocumentPaint } from "../views";
 import { BandIconButton } from "./BandIconButton";
-import { tabChipClass } from "./tab-chip";
+import { tabChipClass, tabStripScrollerClass } from "./tab-chip";
 
 export function useMainTabCommands({
   projectId,
@@ -168,7 +168,7 @@ export function MainTabStrip({
         onWheel={scrollStripWithWheel}
         data-more-start={more.start || undefined}
         data-more-end={more.end || undefined}
-        className="-mx-1.5 flex min-w-0 scroll-fade-x items-stretch overflow-x-auto overflow-y-hidden px-1.5 [--scroll-fade:1.5rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={tabStripScrollerClass}
       >
         {tabs.map((tab, index) => {
           const active = mainTabKey(tab) === mainKey;
@@ -510,7 +510,7 @@ export function UntabbedChip({
   );
 }
 
-function TabCloseButton({
+export function TabCloseButton({
   name,
   active,
   onClose,
@@ -615,13 +615,13 @@ function selectedTabFor(key: string): HTMLElement | null {
   return [...tabs].find((tab) => tab.checkVisibility()) ?? null;
 }
 
-function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
+export function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
   const stops = [
     ...event.currentTarget.querySelectorAll<HTMLElement>(
       "[data-main-current] > button, [role=tab]",
     ),
   ];
-  const at = stops.indexOf(document.activeElement as HTMLElement);
+  const at = stops.indexOf(event.currentTarget.ownerDocument.activeElement as HTMLElement);
   if (at < 0) return;
   const to =
     event.key === "ArrowRight"
@@ -641,13 +641,13 @@ function moveAlongStrip(event: KeyboardEvent<HTMLDivElement>) {
 }
 
 /** A plain mouse wheel only scrolls vertically; the strip turns that into its own scroll. */
-function scrollStripWithWheel(event: WheelEvent<HTMLDivElement>) {
+export function scrollStripWithWheel(event: WheelEvent<HTMLDivElement>) {
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
   const linePx = event.deltaMode === event.nativeEvent.DOM_DELTA_LINE ? 16 : 1;
   event.currentTarget.scrollBy({ left: event.deltaY * linePx });
 }
 
-function TabChipFrame({
+export function TabChipFrame({
   active,
   surface = "page",
   divider,

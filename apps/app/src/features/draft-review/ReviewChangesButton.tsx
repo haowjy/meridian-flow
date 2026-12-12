@@ -28,7 +28,11 @@ export function ReviewChangesButton({ document }: { document: OpenDocument }) {
           draftId: page.draftId,
           documentId: page.documentId,
           itemKey: page.itemKey,
-          contextLocation: { scheme: document.scheme, path: document.path },
+          contextLocation: {
+            scheme: document.scheme,
+            path: document.path,
+            ...(document.mountAlias ? { mountAlias: document.mountAlias } : {}),
+          },
           documentName: document.name,
         })
       }

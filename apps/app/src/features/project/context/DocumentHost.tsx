@@ -38,7 +38,11 @@ import { ContextDocumentHost, type EditableOpenDocument } from "./ContextDocumen
 import { ContextViewerHost } from "./ContextViewerHost";
 import { DocumentIdentityBar } from "./DocumentIdentityBar";
 import { DocumentPaneChrome } from "./DocumentPaneChrome";
-import { PHONE_DOCUMENT_PRESENTATION } from "./document-presentation";
+import {
+  DESKTOP_DOCUMENT_PRESENTATION,
+  PHONE_DOCUMENT_PRESENTATION,
+  POPOUT_DOCUMENT_PRESENTATION,
+} from "./document-presentation";
 import { recentOpening } from "./recent-opening";
 import { useDocumentLiveness } from "./use-draft-only-presentation";
 import {
@@ -49,7 +53,7 @@ import {
 } from "./use-identity-commit";
 import { useRecordOpenedDocument } from "./use-record-opened-document";
 
-export type DocumentPlace = MountedPlace;
+export type DocumentPlace = MountedPlace | "popout";
 
 export type DocumentHostProps = {
   projectId: string;
@@ -68,7 +72,9 @@ export function DocumentHost(props: DocumentHostProps) {
   const onScreen = place !== "kept" && props.visible;
   useMountDocument(projectId, tab, place);
   return (
-    <PanePlaceContext.Provider value={place === "side" ? "side" : "main"}>
+    <PanePlaceContext.Provider
+      value={place === "popout" ? null : place === "side" ? "side" : "main"}
+    >
       <DocumentReviewProvider projectId={projectId} document={tab} showing={onScreen}>
         <ReviewEscapeScope>
           {place === "main" && props.main ? (
@@ -113,6 +119,7 @@ function useMountDocument(projectId: string, tab: OpenDocument, place: DocumentP
   const presented = useOptionalPresentedDocuments();
   const [token] = useState(() => crypto.randomUUID());
   useLayoutEffect(() => {
+    if (place === "popout") return;
     presented?.mount(token, projectId, tab, place);
   }, [presented, token, projectId, tab, place]);
   useLayoutEffect(() => () => presented?.unmount(token), [presented, token]);
@@ -163,7 +170,10 @@ function DesktopDocumentFrame({
       <PaintScope active={onScreen}>
         <PaintHold
           status={t`Opening ${document.name}`}
-          className={cn(pageSheetClass(place === "side"), "relative flex min-h-0 flex-1 flex-col")}
+          className={cn(
+            place !== "popout" && pageSheetClass(place === "side"),
+            "relative flex min-h-0 flex-1 flex-col",
+          )}
         >
           <PaintCapture surface={document.documentId} />
           {blocked ? (
@@ -196,7 +206,7 @@ function DesktopDocumentFrame({
                     document={document}
                     mounted={mounted}
                     active={onScreen}
-                    inMain={place === "main"}
+                    place={place}
                   />
                 </div>
               )}
@@ -213,13 +223,13 @@ function EditableDocument({
   document,
   mounted,
   active,
-  inMain,
+  place,
 }: {
   projectId: string;
   document: EditableOpenDocument;
   mounted: SpaceMountSummary | null;
   active: boolean;
-  inMain: boolean;
+  place: DocumentPlace;
 }) {
   const freeze = useEndedWork(projectId, document);
   const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
@@ -230,7 +240,10 @@ function EditableDocument({
       document={document}
       active={active}
       readOnly={freeze !== null || spaceReadOnly}
-      inMain={inMain}
+      inMain={place === "main"}
+      presentation={
+        place === "popout" ? POPOUT_DOCUMENT_PRESENTATION : DESKTOP_DOCUMENT_PRESENTATION
+      }
     />
   );
 }

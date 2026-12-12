@@ -17,6 +17,9 @@ export function titleChipClass(variant: "quiet" | "tab") {
   );
 }
 
+export const tabStripScrollerClass =
+  "-mx-1.5 flex min-w-0 scroll-fade-x items-stretch overflow-x-auto overflow-y-hidden px-1.5 [--scroll-fade:1.5rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
+
 export function pageSheetClass(side: boolean, flushStart = false) {
   return cn("page-sheet", side && "ml-2", flushStart && "rounded-tl-none");
 }

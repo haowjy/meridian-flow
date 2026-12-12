@@ -16,8 +16,13 @@ import {
   useDocumentView,
 } from "@/client/project-shell/document-views";
 import {
+  openDocumentFromFile,
+  treeFileFromMountedLink,
+} from "@/client/project-shell/open-document-from-file";
+import {
   hideSideDocument,
   navigateDocument,
+  type ShownMount,
   useLastShownChat,
   useLastShownDocument,
   writeLastShownChat,
@@ -26,11 +31,14 @@ import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
 import { useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
 import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
-import { useDescribeProjectDocument } from "../context/open-project-document";
+import {
+  useDescribeProjectDocument,
+  useRegisterDocumentPlacement,
+} from "../context/open-project-document";
 import { recentOpening } from "../context/recent-opening";
 import { revealFolderInSidebar } from "../context/tree-reveal";
 import { useRecordOpenedDocument } from "../context/use-record-opened-document";
-import { type PanePlace, useOptionalPanePlace } from "../pane-place";
+import type { PanePlace } from "../pane-place";
 import { useChatNavigation } from "../routing/chat-navigation";
 import type { ReviewTarget } from "../routing/project-address";
 import { type Item, useShownDraft } from "../views";
@@ -70,8 +78,8 @@ type SideView = {
 
 const SideViewContext = createContext<SideView | null>(null);
 
-const describeKey = ({ documentId, workId }: Describing, pin: DraftPin | undefined) =>
-  `${documentId}|${workId ?? ""}|${pin ? `${pin.draftId}:${pin.itemKey}` : ""}`;
+const describeKey = ({ documentId, workId, mount }: Describing, pin: DraftPin | undefined) =>
+  `${documentId}|${workId ?? ""}|${mount ? `${mount.alias}:${mount.path}` : ""}|${pin ? `${pin.draftId}:${pin.itemKey}` : ""}`;
 
 type Descriptions = {
   pinOf: (documentId: string) => DraftPin | undefined;
@@ -90,18 +98,29 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
   // shownOf reads the store without subscribing: this keeps a foreign pin's change re-rendering.
   const storedPin = useDocumentView(accountId, projectId, documentId)?.pin;
   const describeDocument = useCallback(
-    async (documentId: string, workId?: string) => {
-      const pin = shownOf(documentId);
+    async (document: Describing) => {
+      if (document.mount) {
+        return openDocumentFromFile(
+          "space",
+          treeFileFromMountedLink({
+            documentId: document.documentId,
+            mountAlias: document.mount.alias,
+            path: document.mount.path,
+            title: document.mount.title,
+          }),
+        );
+      }
+      const pin = shownOf(document.documentId);
       if (pin) {
         const drafts = await queryClient
           .fetchQuery(ownerDraftsQueryOptions(projectId, pin.draftId))
           .catch(() => null);
         const row = drafts?.items.find(
-          (item) => item.itemKey === pin.itemKey && item.documentId === documentId,
+          (item) => item.itemKey === pin.itemKey && item.documentId === document.documentId,
         );
         if (row?.isNew) return openDocumentFromDraftGroup(row);
       }
-      return describeLive(documentId, workId);
+      return describeLive(document.documentId, document.workId);
     },
     [describeLive, shownOf, projectId, queryClient],
   );
@@ -174,7 +193,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
         const key = describeKey(document, shownOf(document.documentId));
         if (asked.current.has(key)) continue;
         asked.current.add(key);
-        void describeDocument(document.documentId, document.workId).then(
+        void describeDocument(document).then(
           (tab) => store(key, tab),
           () => store(key, "failed"),
         );
@@ -189,6 +208,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
         const mounted = shown.find((tab) => tab.documentId === document.documentId);
         const opens = (tab: OpenDocument | null): Described => {
           if (!tab) return { status: "ready", document: null };
+          if (tab.kind !== "new" && tab.mountAlias) return { status: "ready", document: tab };
           const gone = stateOf(tab.documentId) === "gone";
           return { status: "ready", document: gone ? null : tab };
         };
@@ -313,6 +333,7 @@ export function SideViewProvider({
         navigateDocument(accountId, projectId, {
           documentId: item.documentId,
           ...(item.workId ? { workId: item.workId } : {}),
+          ...(item.mount ? { mount: item.mount } : {}),
           ...(draft?.review ? { review: draft.review } : {}),
           ...(draft?.review && draft.changeId ? { changeId: draft.changeId } : {}),
         });
@@ -322,6 +343,7 @@ export function SideViewProvider({
     },
     [accountId, projectId],
   );
+  useRegisterDocumentPlacement(phone ? null : place);
 
   const value = useMemo<SideView>(
     () => ({
@@ -396,7 +418,7 @@ export function useHostChatId(): string | null {
 }
 
 export type PlacedItem =
-  | { kind: "document"; documentId: string; workId?: string }
+  | { kind: "document"; documentId: string; workId?: string; mount?: ShownMount }
   | { kind: "chat"; chatId: string | null };
 
 export type Place = (
@@ -406,12 +428,6 @@ export type Place = (
 
 export function usePlace(): Place {
   return useSideView().place;
-}
-
-export function useOptionalPlaceHere(): Place | null {
-  const place = useContext(SideViewContext)?.place;
-  const inPane = useOptionalPanePlace() !== null;
-  return place ? (inPane ? place : () => "main") : null;
 }
 
 export function usePlaceChat(): (threadId: string, from: PanePlace | undefined) => void {

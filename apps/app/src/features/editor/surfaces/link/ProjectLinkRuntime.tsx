@@ -1,7 +1,7 @@
+import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo } from "react";
 import { documentTabKey } from "@/client/project-shell/main-tabs";
-import type { OpenDocumentOutcome } from "@/client/stores";
 import {
   getLinkAnswerCache,
   getLinkSurface,
@@ -11,44 +11,38 @@ import {
   type FollowReporter,
   type LinkableDocumentIndex,
   type LinkDestination,
-  type LinkDocumentRef,
   type LinkResolutionScope,
   useLinkFollower,
 } from "@/features/links";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import {
-  useOpenProjectDocument,
+  openRequestFromLink,
+  useOpenInEditor,
   useProjectDocumentNavigationProjectId,
 } from "@/features/project/context/open-project-document";
-import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
 import { useEditorScope } from "../../editor-scope";
 
 export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, documentId, workId, draftId, mountAlias } = useEditorScope();
+  const { projectId, documentId, workId, draftId, mountAlias, holderUri } = useEditorScope();
   const consumingProject = useProjectDocumentNavigationProjectId();
-  const openDocument = useOpenProjectDocument(
-    (mountAlias ? consumingProject : projectId) ?? undefined,
-  );
-  const openLive = useCallback(
-    (document: LinkDocumentRef, placeBeside?: () => boolean): Promise<OpenDocumentOutcome> =>
-      openDocument({
-        documentId: document.documentId,
-        placeBeside,
-        ...(document.trashed ? { trashed: true as const } : {}),
-        ...(document.focus ? { focus: true as const } : {}),
-        ...(document.background ? { background: true as const } : {}),
-        ...(document.opener ? { opener: document.opener } : {}),
-        workId: workId ?? undefined,
-      }),
-    [openDocument, workId],
-  );
-  const place = useLinkPlacement(projectId, draftId ?? null, mountAlias);
+  const openInEditor = useOpenInEditor((mountAlias ? consumingProject : projectId) ?? undefined);
   const opener = documentId ? documentTabKey(documentId) : undefined;
+  const fromDocumentId =
+    holderUri && classifyDocumentKind(holderUri) === "note" ? undefined : (documentId ?? undefined);
   return useCallback<LinkDestination>(
-    (document) => place(opener ? { ...document, opener } : document, openLive, workId),
-    [place, openLive, workId, opener],
+    (document) =>
+      openInEditor(
+        openRequestFromLink(document, {
+          workId,
+          draftId,
+          mountAlias,
+          opener,
+          fromDocumentId,
+        }),
+      ),
+    [openInEditor, workId, draftId, mountAlias, opener, fromDocumentId],
   );
 }
 

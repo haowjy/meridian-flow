@@ -12,7 +12,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { toolbarControlClass } from "@/features/editor/surfaces/toolbar/ToolbarButton";
 import { onApplePlatform, shortcutLabel } from "@/lib/shortcut-label";
-import { useOpenProjectDocument } from "../context/open-project-document";
+import { useOpenInEditor } from "../context/open-project-document";
 import type { OpenContextRoute } from "../routing/ProjectNavigationContext";
 import { useOpenInMain } from "../routing/use-open-document-in-editor";
 
@@ -29,7 +29,7 @@ export function TabHistoryButtons({
   const { tabs } = useLiveTabs().lanes.document;
   const { canGoBack, canGoForward } = useDocumentHistory(accountId, projectId);
   const openInMain = useOpenInMain(projectId, open);
-  const openProjectDocument = useOpenProjectDocument(projectId);
+  const openProjectDocument = useOpenInEditor(projectId);
 
   const openTarget = (target: ShownDocument | null) => {
     if (!target) return;
@@ -41,6 +41,8 @@ export function TabHistoryButtons({
     void openProjectDocument({
       documentId: target.documentId,
       ...(target.workId ? { workId: target.workId } : {}),
+      ...(target.mount ? { mount: target.mount } : {}),
+      to: "main",
       replace: true,
     });
   };

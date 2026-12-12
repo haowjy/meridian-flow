@@ -97,7 +97,7 @@ function RemovedDestination({ documentId }: { documentId: string }) {
 }
 
 function OnlyInDraft({ file, draftId }: { file: ReviewFileTarget; draftId: string }) {
-  const { openDraftFile } = useItemLauncher();
+  const { openDraftFile } = useItemLauncher({ to: "main" });
   return (
     <div className="flex flex-col items-center gap-3">
       <p>

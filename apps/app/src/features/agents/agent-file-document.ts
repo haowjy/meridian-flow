@@ -3,7 +3,7 @@ import { useCallback } from "react";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
+import { useOpenInEditor } from "@/features/project/context/open-project-document";
 
 export function makeLevelFile(
   list: TreeActions,
@@ -34,7 +34,7 @@ export function useAgentFileDocument(projectId: string) {
 
 export function useOpenAgentFile(projectId: string) {
   const documentOf = useAgentFileDocument(projectId);
-  const open = useOpenProjectDocument(projectId);
+  const open = useOpenInEditor(projectId);
   return (level: AgentsLevel, path: string) => {
     const documentId = documentOf(level, path);
     if (documentId) void open({ documentId, focus: true });

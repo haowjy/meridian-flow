@@ -229,6 +229,6 @@ const editorProse = (documentId: string) =>
     ),
   ].find((prose) => !prose.closest("[inert]")) ?? null;
 
-function focusEditorProse(documentId: string) {
-  editorProse(documentId)?.focus();
+export function focusEditorProse(documentId: string, options?: FocusOptions): void {
+  editorProse(documentId)?.focus(options);
 }
