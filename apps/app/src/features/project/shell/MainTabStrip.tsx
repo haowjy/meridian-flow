@@ -50,7 +50,7 @@ import {
 import { useOpenInMain } from "../routing/use-open-document-in-editor";
 import { useDocumentPaint } from "../views";
 import { BandIconButton } from "./BandIconButton";
-import { tabChipClass } from "./tab-chip";
+import { tabChipClass, tabStripScrollerClass } from "./tab-chip";
 
 export function useMainTabCommands({
   projectId,
@@ -168,7 +168,7 @@ export function MainTabStrip({
         onWheel={scrollStripWithWheel}
         data-more-start={more.start || undefined}
         data-more-end={more.end || undefined}
-        className="-mx-1.5 flex min-w-0 scroll-fade-x items-stretch overflow-x-auto overflow-y-hidden px-1.5 [--scroll-fade:1.5rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={tabStripScrollerClass}
       >
         {tabs.map((tab, index) => {
           const active = mainTabKey(tab) === mainKey;

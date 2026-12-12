@@ -51,6 +51,7 @@ import {
   TabChipFrame,
   TabCloseButton,
 } from "../shell/MainTabStrip";
+import { tabStripScrollerClass } from "../shell/tab-chip";
 import { useDocumentPaint } from "../views";
 import { NotePopoutHome } from "./NotePopoutHome";
 import {
@@ -540,34 +541,26 @@ export function NotePopoutHost({
   const actions = (
     <div data-note-popout-actions className="flex shrink-0 items-center gap-0.5 px-1">
       {windowed ? (
-        <IconButton
-          size="xs"
-          label={t`Back into the app`}
-          onClick={() => popout?.setMode("floating")}
-        >
-          <PictureInPicture2 className="size-3.5" aria-hidden />
+        <IconButton label={t`Back into the app`} onClick={() => popout?.setMode("floating")}>
+          <PictureInPicture2 aria-hidden />
         </IconButton>
       ) : (
         <>
-          <IconButton
-            size="xs"
-            label={t`Minimize notes`}
-            onClick={() => popout?.setMode("minimized")}
-          >
-            <Minus className="size-3.5" aria-hidden />
+          <IconButton label={t`Minimize notes`} onClick={() => popout?.setMode("minimized")}>
+            <Minus aria-hidden />
           </IconButton>
-          <IconButton size="xs" label={t`Open in window`} onClick={() => popout?.setMode("window")}>
-            <AppWindow className="size-3.5" aria-hidden />
+          <IconButton label={t`Open in window`} onClick={() => popout?.setMode("window")}>
+            <AppWindow aria-hidden />
           </IconButton>
         </>
       )}
       {activeId ? (
-        <IconButton size="xs" label={t`Open in editor`} onClick={handleOpenInEditor}>
-          <Maximize2 className="size-3.5" aria-hidden />
+        <IconButton label={t`Open in editor`} onClick={handleOpenInEditor}>
+          <Maximize2 aria-hidden />
         </IconButton>
       ) : null}
-      <IconButton size="xs" label={t`Close notes`} onClick={handleCloseAll}>
-        <X className="size-3.5" aria-hidden />
+      <IconButton label={t`Close notes`} onClick={handleCloseAll}>
+        <X aria-hidden />
       </IconButton>
     </div>
   );
@@ -726,7 +719,7 @@ function NotePopoutTabStrip({
         onWheel={scrollStripWithWheel}
         data-more-start={more.start || undefined}
         data-more-end={more.end || undefined}
-        className="-mx-1.5 flex min-w-0 flex-1 scroll-fade-x items-stretch overflow-x-auto overflow-y-hidden px-1.5 [--scroll-fade:1rem] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className={cn(tabStripScrollerClass, "flex-1 [--scroll-fade:1rem]")}
       >
         {notes.map((note, index) => {
           const isActive = note.documentId === activeId;

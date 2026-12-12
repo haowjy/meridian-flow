@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
 import { Plus } from "lucide-react";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { documentTabKey } from "@/client/project-shell/main-tabs";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { Button } from "@/components/ui/button";
+import { role } from "@/components/ui/roles";
 import { followLinkFrom } from "@/core/editor/links";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
@@ -17,6 +18,7 @@ import {
   owningFolderOfPath,
 } from "@/features/editor/surfaces/link/link-location";
 import { useCreateLinkedDocument } from "@/features/links/use-create-linked-document";
+import { cn } from "@/lib/utils";
 import { useOpenInEditor } from "../context/open-project-document";
 import { useOpenCreatedDocument } from "../review-launch";
 import { type NoteReference, useOptionalNotePopout } from "./note-popout-context";
@@ -174,95 +176,75 @@ export function NotePopoutHome({
       {visibleDocumentId ? (
         <>
           {referenced.length > 0 ? (
-            <section className="flex flex-col gap-2">
-              <h3 className="px-1 text-[11px] font-medium text-muted-foreground">
-                {t`Referenced in ${pageName}`}
-              </h3>
-              <div className="flex flex-col gap-2">
-                {referenced.map((item) => {
-                  const title = nameOf(item.documentId, item.title);
-                  return (
-                    <ReferenceCard
-                      key={item.key}
-                      projectId={projectId}
-                      documentId={item.documentId}
-                      title={title}
-                      subtitle={item.subtitle ?? folderOfNote(item.documentId)}
-                      icon={NoteIcon}
-                      ariaLabel={t`Open note ${title}`}
-                      onClick={() => openReferenced(item)}
-                      dataKind="note"
-                    />
-                  );
-                })}
-              </div>
-            </section>
+            <NoteGroup label={t`Referenced in ${pageName}`}>
+              {referenced.map((item) => {
+                const title = nameOf(item.documentId, item.title);
+                return (
+                  <ReferenceCard
+                    key={item.key}
+                    projectId={projectId}
+                    documentId={item.documentId}
+                    title={title}
+                    subtitle={item.subtitle ?? folderOfNote(item.documentId)}
+                    icon={NoteIcon}
+                    ariaLabel={t`Open note ${title}`}
+                    onClick={() => openReferenced(item)}
+                    dataKind="note"
+                  />
+                );
+              })}
+            </NoteGroup>
           ) : null}
 
           {folderNotes.length > 0 ? (
-            <section className="flex flex-col gap-2">
-              <h3 className="px-1 text-[11px] font-medium text-muted-foreground">
-                {folderLabel ? t`In ${folderLabel}` : t`In this space`}
-              </h3>
-              <div className="flex flex-col gap-2">
-                {folderNotes.map((file) => (
-                  <ReferenceCard
-                    key={file.documentId}
-                    projectId={projectId}
-                    documentId={file.documentId}
-                    title={file.name}
-                    icon={NoteIcon}
-                    ariaLabel={t`Open note ${file.name}`}
-                    onClick={() => openNoteViaAdapter(file.documentId, file.name)}
-                    dataKind="note"
-                  />
-                ))}
-              </div>
-            </section>
+            <NoteGroup label={folderLabel ? t`In ${folderLabel}` : t`In this space`}>
+              {folderNotes.map((file) => (
+                <ReferenceCard
+                  key={file.documentId}
+                  projectId={projectId}
+                  documentId={file.documentId}
+                  title={file.name}
+                  icon={NoteIcon}
+                  ariaLabel={t`Open note ${file.name}`}
+                  onClick={() => openNoteViaAdapter(file.documentId, file.name)}
+                  dataKind="note"
+                />
+              ))}
+            </NoteGroup>
           ) : null}
 
           {referenced.length === 0 && folderNotes.length === 0 ? (
-            <p className="px-1 py-4 text-xs text-muted-foreground">
-              {t`No notes for ${pageName} yet.`}
-            </p>
+            <p className={cn(role.emptyLine, "px-1")}>{t`No notes for ${pageName} yet.`}</p>
           ) : null}
         </>
       ) : (
         <>
           {popout.recentNotes.length > 0 ? (
-            <section className="flex flex-col gap-2">
-              <h3 className="px-1 text-[11px] font-medium text-muted-foreground">
-                {t`Recently opened`}
-              </h3>
-              <div className="flex flex-col gap-2">
-                {popout.recentNotes.map((note) => {
-                  const title = nameOf(note.documentId, note.title);
-                  return (
-                    <ReferenceCard
-                      key={note.documentId}
-                      projectId={projectId}
-                      documentId={note.documentId}
-                      title={title}
-                      subtitle={folderOfNote(note.documentId)}
-                      icon={NoteIcon}
-                      ariaLabel={t`Open note ${title}`}
-                      onClick={() => openNoteViaAdapter(note.documentId, title)}
-                      dataKind="note"
-                    />
-                  );
-                })}
-              </div>
-            </section>
+            <NoteGroup label={t`Recently opened`}>
+              {popout.recentNotes.map((note) => {
+                const title = nameOf(note.documentId, note.title);
+                return (
+                  <ReferenceCard
+                    key={note.documentId}
+                    projectId={projectId}
+                    documentId={note.documentId}
+                    title={title}
+                    subtitle={folderOfNote(note.documentId)}
+                    icon={NoteIcon}
+                    ariaLabel={t`Open note ${title}`}
+                    onClick={() => openNoteViaAdapter(note.documentId, title)}
+                    dataKind="note"
+                  />
+                );
+              })}
+            </NoteGroup>
           ) : null}
 
           {allNotesByFolder.length > 0 ? (
-            <section className="flex flex-col gap-3">
-              <h3 className="px-1 text-[11px] font-medium text-muted-foreground">{t`All notes`}</h3>
+            <NoteGroup label={t`All notes`} className="gap-3">
               {allNotesByFolder.map(({ folder, notes }) => (
                 <div key={folder || "__root__"} className="flex flex-col gap-2">
-                  <div className="px-1 text-[11px] text-muted-foreground">
-                    {folder || t`Top level`}
-                  </div>
+                  <div className={cn(role.rowSecondary, "px-1")}>{folder || t`Top level`}</div>
                   {notes.map((file) => (
                     <ReferenceCard
                       key={file.documentId}
@@ -277,21 +259,36 @@ export function NotePopoutHome({
                   ))}
                 </div>
               ))}
-            </section>
+            </NoteGroup>
           ) : popout.recentNotes.length === 0 ? (
-            <p className="px-1 py-4 text-xs text-muted-foreground">
-              {t`No notes in this space yet.`}
-            </p>
+            <p className={cn(role.emptyLine, "px-1")}>{t`No notes in this space yet.`}</p>
           ) : null}
         </>
       )}
 
       <div className="pt-1">
         <Button type="button" variant="outline" size="xs" onClick={handleNewNote}>
-          <Plus className="size-3.5" aria-hidden />
+          <Plus aria-hidden />
           {newButtonLabel}
         </Button>
       </div>
     </div>
+  );
+}
+
+function NoteGroup({
+  label,
+  className,
+  children,
+}: {
+  label: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn("flex flex-col gap-2", className)}>
+      <h3 className={cn(role.subgroupLabel, "px-1")}>{label}</h3>
+      {children}
+    </section>
   );
 }
