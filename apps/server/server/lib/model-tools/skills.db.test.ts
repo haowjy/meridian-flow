@@ -10,6 +10,7 @@ import * as schema from "@meridian/database/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import {
+  compilePackage,
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
   noLevelFiles,
@@ -75,13 +76,16 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
         modelUnavailable: () => [],
       });
       const generalRow = (
-        await agentRevisions.installSource({
-          coordinate: "meridian/general",
-          files: {
-            "mars.toml": '[package]\nname = "general"\nversion = "0.1.0"\nschema = 1\n',
-            "agents/general.md": "---\nname: General\nmode: primary\nmodel: fixture-model\n---\n\n",
-          },
-        })
+        await agentRevisions.installSource(
+          compilePackage({
+            coordinate: "meridian/general",
+            files: {
+              "mars.toml": '[package]\nname = "general"\nversion = "0.1.0"\nschema = 1\n',
+              "agents/general.md":
+                "---\nname: General\nmode: primary\nmodel: fixture-model\n---\n\n",
+            },
+          }),
+        )
       ).definitions[0];
       const general = generalRow && (await agentRevisions.readRevision(generalRow.id));
       if (!general) throw new Error("General definition missing");

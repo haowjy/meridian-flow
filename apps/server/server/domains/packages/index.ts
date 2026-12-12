@@ -22,6 +22,8 @@ export {
   AgentSourceError,
   type AgentSourceSnapshot,
   type CompiledAgentDefinition,
+  type CompiledPackage,
+  compilePackage,
   type PackageDiagnostic,
 } from "./domain/compile-package.js";
 export { generalAgentSource, readBuiltinPackages } from "./domain/default-package-seeding.js";

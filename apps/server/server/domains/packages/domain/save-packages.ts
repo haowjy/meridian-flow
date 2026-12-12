@@ -20,7 +20,6 @@ import {
   manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
-import { baselineReader } from "./import/import-baseline.js";
 import { IMPORT_RECORD_PATH } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { hasPrevious, updateHistory } from "./import/update-history.js";
@@ -295,7 +294,7 @@ export function createPackageSaver(input: {
     saves: Saves,
     models: AgentModels = input.models,
   ) {
-    const load = baselineReader(store);
+    const load = levels.baseline;
     const baselines = new Map<string, Record<string, string>>();
     const result: AgentPackageStatus[] = [];
     for (const current of all) {
@@ -397,8 +396,10 @@ export function createPackageSaver(input: {
       userId: string,
       { projectId, packages, by = "writer" }: Parameters<PackageSaver["savePackages"]>[1],
     ): Promise<PackageSaveOutcome[]> {
+      const targetLevels: readonly AgentsLevel[] =
+        packages === "all" ? WRITER_LEVELS : [...new Set(packages.map(({ level }) => level))];
       const [all, saves, writerModels] = await Promise.all([
-        levels.fromFiles(userId, projectId),
+        levels.fromFiles(userId, projectId, targetLevels),
         levels.readSaves(userId, projectId),
         resolveModels(userId),
       ]);
@@ -465,15 +466,14 @@ export function createPackageSaver(input: {
               };
             }
             // The install must not be cached before this transaction commits.
-            const revision = effective
-              ? await store.installSource({
-                  coordinate: effective.coordinate,
-                  files: effective.files,
-                })
-              : undefined;
+            const revision = effective ? await store.installSource(effective) : undefined;
             return {
               value: { ...base, outcome: "saved" as const },
-              publish: { packageRevisionId: revision?.packageRevisionId ?? null, savedBy: by },
+              publish: {
+                packageRevisionId: revision?.packageRevisionId ?? null,
+                contentDigest: effective?.contentDigest ?? null,
+                savedBy: by,
+              },
             };
           },
         );
