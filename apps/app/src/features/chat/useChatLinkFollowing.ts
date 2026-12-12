@@ -58,6 +58,7 @@ import {
   useLinkableDocuments,
   useLinkFollower,
 } from "@/features/links";
+import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
@@ -200,6 +201,8 @@ export function useChatLinkFollowing({
     [follower, shellDoors],
   );
 
+  const startDrag = useReferenceDragStart();
+
   const navigation = useMemo<TranscriptLinkNavigation>(
     () => ({
       follow: (target, options) => {
@@ -210,8 +213,9 @@ export function useChatLinkFollowing({
       canFollow: follower.canFollow,
       resolution,
       watch: requester.watch,
+      startDrag: startDrag ?? undefined,
     }),
-    [follower, openFolder, requester, resolution, shellDoors],
+    [follower, openFolder, requester, resolution, shellDoors, startDrag],
   );
 
   return {
