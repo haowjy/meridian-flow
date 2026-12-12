@@ -13,6 +13,7 @@ import {
 import { splitFrontmatter } from "@meridian/markup/frontmatter";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createError } from "nitro/h3";
+import { chunks } from "../../shared/chunks.js";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
@@ -176,8 +177,7 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
             },
           })
           .returning();
-        for (let start = 0; start < items.length; start += 1000)
-          await tx.insert(spaceSnapshotItems).values(items.slice(start, start + 1000));
+        for (const batch of chunks(items, 1000)) await tx.insert(spaceSnapshotItems).values(batch);
         await tx
           .update(outputTargets)
           .set({ publishedSnapshotId: id, updatedAt: new Date() })

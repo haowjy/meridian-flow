@@ -4,6 +4,7 @@ import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { type CreateInput, childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
+import { chunks } from "../../../shared/chunks.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { AheadRegistration, LinkAheadRegistry, TreeListStore } from "../../tree/index.js";
 import type { ContextImportReveal, ImportRevealNode } from "../ports/context-import-reveal.js";
@@ -84,13 +85,11 @@ export function createDrizzleContextImportReveal(deps: {
             ]
           : [],
       );
-      for (let offset = 0; offset < filePatches.length; offset += BATCH) {
-        const rows = filePatches
-          .slice(offset, offset + BATCH)
-          .map(
-            (row) =>
-              sql`(${row.id}::uuid, ${row.hasPreview}::boolean, ${row.imageWidth}::integer, ${row.imageHeight}::integer, ${row.previewWidth}::integer, ${row.previewHeight}::integer)`,
-          );
+      for (const batch of chunks(filePatches, BATCH)) {
+        const rows = batch.map(
+          (row) =>
+            sql`(${row.id}::uuid, ${row.hasPreview}::boolean, ${row.imageWidth}::integer, ${row.imageHeight}::integer, ${row.previewWidth}::integer, ${row.previewHeight}::integer)`,
+        );
         await tx.execute(sql`
           UPDATE documents AS d
           SET has_preview = v.has_preview,

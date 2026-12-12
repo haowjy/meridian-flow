@@ -1,6 +1,6 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import { folderOf } from "../package-levels.js";
-import type { baselineReader } from "./import-baseline.js";
+import type { BaselineLoader } from "./import-baseline.js";
 import { IMPORT_RECORD_PATH, type ImportPrevious, type ImportRecord } from "./import-record.js";
 import type { LevelImport } from "./level-imports.js";
 import { fileAt } from "./plan-update.js";
@@ -13,7 +13,7 @@ export function hasPrevious(record: ImportRecord | undefined): record is WithPre
 
 export function updateHistory(
   { held, occupied }: { held: ReadonlyMap<string, LevelImport>; occupied: ReadonlySet<string> },
-  load: ReturnType<typeof baselineReader>,
+  load: BaselineLoader,
 ) {
   const groups = new Map<string, Set<string>>();
   const reads = new Map<string, ReturnType<typeof read>>();

@@ -3,6 +3,7 @@ import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { threadGivenAddresses, threads } from "@meridian/database/schema";
 import { and, eq } from "drizzle-orm";
+import { chunks } from "../../../shared/chunks.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { canonicalWebAddress } from "../../../shared/web-address.js";
 import type { GivenAddresses } from "../ports/web.js";
@@ -27,11 +28,8 @@ export function createDrizzleGivenAddresses(db: Database): GivenAddresses {
         addressHash: hash(url),
         url,
       }));
-      for (let offset = 0; offset < values.length; offset += 1_000) {
-        await currentDrizzleDb(db)
-          .insert(threadGivenAddresses)
-          .values(values.slice(offset, offset + 1_000))
-          .onConflictDoNothing();
+      for (const batch of chunks(values, 1_000)) {
+        await currentDrizzleDb(db).insert(threadGivenAddresses).values(batch).onConflictDoNothing();
       }
     },
     async find(threadId, url) {
