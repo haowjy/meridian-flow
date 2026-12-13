@@ -5,7 +5,6 @@ import path from "node:path";
 import { MIGRATION_ADVISORY_LOCK_ID, runMigrations } from "@meridian/database/migration-runner";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { disposableTestDatabaseTarget } from "./test-db-lifecycle";
 
 const databaseUrl = process.env.DATABASE_URL;
 const enabled = process.env.RUN_DB_TESTS === "1" && Boolean(databaseUrl);
@@ -41,14 +40,12 @@ async function waitForAdvisoryLockWaiters(
 }
 
 describe.skipIf(!enabled)("migration runner (postgres)", () => {
-  const scratchTarget = disposableTestDatabaseTarget(
-    databaseUrl ?? "",
-    `migration_runner_test_${process.pid}_${Date.now()}`,
-  );
-  const scratchName = scratchTarget.databaseName;
+  const scratchName = `migration_runner_test_${process.pid}_${Date.now()}`;
   const adminUrl = new URL(databaseUrl ?? "");
   adminUrl.pathname = "/postgres";
-  const scratchUrl = scratchTarget.databaseUrl;
+  const scratchUrlObj = new URL(databaseUrl ?? "");
+  scratchUrlObj.pathname = `/${scratchName}`;
+  const scratchUrl = scratchUrlObj.toString();
   const admin = postgres(adminUrl.toString(), { max: 1 });
   let sql: postgres.Sql;
   let temporaryRoot: string;
@@ -68,8 +65,7 @@ describe.skipIf(!enabled)("migration runner (postgres)", () => {
   afterAll(async () => {
     try {
       await sql?.end();
-      if (!scratchTarget.managedTemplate)
-        await admin.unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`);
+      await admin.unsafe(`DROP DATABASE IF EXISTS "${scratchName}" WITH (FORCE)`);
     } finally {
       await admin.end();
       if (temporaryRoot) await rm(temporaryRoot, { recursive: true, force: true });

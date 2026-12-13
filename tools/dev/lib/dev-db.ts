@@ -137,23 +137,6 @@ export async function listWorktreeDatabasesForUrl(
   }
 }
 
-// A prefix match, not a LIKE pattern: `_` in a database name is literal
-export async function listDatabasesWithPrefixForUrl(
-  databaseUrl: string,
-  prefix: string,
-): Promise<string[]> {
-  assertLocalPostgresEndpoint(databaseUrl, "list databases");
-  const { adminConnString } = parseTargetDatabase(databaseUrl);
-  const adminSql = postgres(adminConnString, { max: 1 });
-  try {
-    const rows = await adminSql<{ datname: string }[]>`
-      SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname`;
-    return rows.map((row) => row.datname).filter((name) => name.startsWith(prefix));
-  } finally {
-    await adminSql.end();
-  }
-}
-
 export async function ensureDatabaseForUrl(
   databaseUrl: string,
 ): Promise<{ targetDb: string; created: boolean }> {

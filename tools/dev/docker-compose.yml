@@ -14,9 +14,7 @@ services:
     image: meridian-postgres:19.0-pg_bigm-1.2-20261118
     # Come back after a reboot: every dev stack and DB test run needs this server.
     restart: unless-stopped
-    # Every worktree's dev stack and managed DB test run share this server. One full
-    # `pnpm test:db` holds about 20 connections at peak, so the default of 100 runs out
-    # with a fifth concurrent run. Host memory, not connections, should be the limit.
+    # Every worktree's dev stack shares this server (DB tests run on postgres19-test).
     # Repeats the image's shared_preload_libraries flag, which `command` replaces.
     command: ["postgres", "-c", "shared_preload_libraries=pg_bigm", "-c", "max_connections=300"]
     environment:
