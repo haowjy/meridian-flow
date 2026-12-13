@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { validateDbName } from "./dev-env";
 
@@ -86,43 +85,6 @@ export function isProcessAlive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
-}
-
-function parentProcessId(pid: number): number | undefined {
-  try {
-    const value = execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const parentPid = Number(value);
-    return Number.isSafeInteger(parentPid) && parentPid >= 0 ? parentPid : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function isProcessAncestor(
-  ancestorPid: number,
-  descendantPid = process.pid,
-  resolveParent = parentProcessId,
-): boolean {
-  if (
-    !Number.isSafeInteger(ancestorPid) ||
-    ancestorPid <= 1 ||
-    !Number.isSafeInteger(descendantPid) ||
-    descendantPid <= 1
-  ) {
-    return false;
-  }
-
-  const seen = new Set<number>();
-  let currentPid: number | undefined = resolveParent(descendantPid);
-  while (currentPid !== undefined && currentPid > 1 && !seen.has(currentPid)) {
-    if (currentPid === ancestorPid) return true;
-    seen.add(currentPid);
-    currentPid = resolveParent(currentPid);
-  }
-  return false;
 }
 
 export interface TestDatabaseCleanupClassification {

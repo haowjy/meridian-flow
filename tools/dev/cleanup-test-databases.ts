@@ -25,7 +25,6 @@ process.once("message", async (message: { databaseUrl: string; workerCount: numb
           return url.toString();
         }),
       ]),
-      message.databaseUrl,
     ];
     process.send?.("ready");
     process.disconnect?.();
