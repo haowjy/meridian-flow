@@ -5,6 +5,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [run lease Quint model](../spec/run-lease.qnt) (`pnpm check:specs`, `pnpm spec:approve run-lease`)
+- [report publication Quint model](../spec/report-publication.qnt) (`pnpm spec:approve report-publication`)
+- [brief lifecycle Quint model](../spec/brief-lifecycle.qnt) (`pnpm spec:approve brief-lifecycle`)
 - [run lease](../adapters/drizzle-run-claim.ts)
 - [agent loop](../loop/execute-loop.ts)
 - [swap preview](../loop/preview-thread-swap.ts)

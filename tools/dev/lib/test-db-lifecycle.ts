@@ -1,30 +1,7 @@
-import { randomInt } from "node:crypto";
 import { validateDbName } from "./dev-env";
 
 const MANAGED_TEST_SLUG_PREFIX = "test-run-";
 const MANUAL_TEST_SLUG_PREFIX = "test-manual-";
-const MANAGED_WORKER_PATTERN = /^(.*_test-run-\d+-\d+)-worker-\d+$/;
-
-export interface DisposableTestDatabaseTarget {
-  databaseName: string;
-  databaseUrl: string;
-  managedTemplate: string | undefined;
-}
-
-export function disposableTestDatabaseTarget(
-  ownerDatabaseUrl: string,
-  unmanagedDatabaseName: string,
-): DisposableTestDatabaseTarget {
-  const url = new URL(ownerDatabaseUrl);
-  const ownerName = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  const managedTemplate = ownerName.match(MANAGED_WORKER_PATTERN)?.[1];
-  const databaseName = managedTemplate
-    ? `${managedTemplate}-worker-${randomInt(1000, 1_000_000)}`
-    : unmanagedDatabaseName;
-  validateDbName(databaseName);
-  url.pathname = `/${databaseName}`;
-  return { databaseName, databaseUrl: url.toString(), managedTemplate };
-}
 
 export function managedTestDatabaseUrl(
   sourceDatabaseUrl: string,

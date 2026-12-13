@@ -20,26 +20,50 @@
       "main": "report_publication_deleted_caller_mutant",
       "invariant": "invNeverPublishedToDeletedCaller",
       "description": "ignoring callerRow.deletedAt publishes a report onto a deleted caller thread"
+    },
+    {
+      "main": "report_publication_live_repair_mutant",
+      "invariant": "invNoRepairOfLiveChild",
+      "description": "inferring orphan death from lease expiry without acquiring withExclusiveThread repairs a live child"
+    },
+    {
+      "main": "report_publication_outcome_overwrite_mutant",
+      "invariant": "invTerminalOutcomeOnce",
+      "description": "skipping the outcome == null re-check under lock lets orphan repair overwrite a completed report"
     }
   ],
   "targets": [
     {
       "file": "apps/server/server/domains/runtime/spawn/report-publisher.ts",
-      "symbols": ["createReportPublisher.publish", "createReportPublisher.sweep"]
+      "symbols": ["createReportPublisher.publish"]
     },
     {
       "file": "apps/server/server/domains/runtime/spawn/orphan-report-repair.ts",
-      "symbols": ["createOrphanReportRepair.repairReport", "createOrphanReportRepair.sweep"]
+      "symbols": ["createOrphanReportRepair.repairReport"]
+    },
+    {
+      "file": "apps/server/server/domains/threads/adapters/drizzle/execution-report-repository.ts",
+      "symbols": [
+        "createDrizzleExecutionReportRepository.finalizeOnce",
+        "createDrizzleExecutionReportRepository.lockPendingPublication",
+        "createDrizzleExecutionReportRepository.markPublished"
+      ]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts",
+      "symbols": ["createDrizzleRunClaim.withExclusiveThread"]
     }
   ],
   "approval": {
-    "fingerprint": "495a5f7f3c8f29069a429b960e553215ced78f6a1b75fec7d46febecce7b43fc",
-    "specFingerprint": "9d33d4b0694b96db4aeba9fffa1d782aa1e624b3d5d9f33285c59db747460e6f",
+    "fingerprint": "acd52073b8059bee26509edbef8c281dfbaaac8741dcad737f7c8c1b3a938730",
+    "specFingerprint": "a4eeef478a17fc5ae517d770b3bc6e9a8a571f46fb64c61fd295c998e41dae01",
     "symbols": {
       "apps/server/server/domains/runtime/spawn/report-publisher.ts#createReportPublisher.publish": "28dcb6f5c8f978328f92a281a744963c4768784328f2dbfe21702c4145a223de",
-      "apps/server/server/domains/runtime/spawn/report-publisher.ts#createReportPublisher.sweep": "9d8e05757a1c526a9e260256a2111b18e9e57ceb9d012bee0c8191a84a585deb",
       "apps/server/server/domains/runtime/spawn/orphan-report-repair.ts#createOrphanReportRepair.repairReport": "f12a2467c97b05c30dccebacec7f5968a3623b10ae3721e98f775633ded7a5a8",
-      "apps/server/server/domains/runtime/spawn/orphan-report-repair.ts#createOrphanReportRepair.sweep": "738c7753700a36f30238f1b9ca2020b44252fb1e2ed7af82d03988e01fcb54bd"
+      "apps/server/server/domains/threads/adapters/drizzle/execution-report-repository.ts#createDrizzleExecutionReportRepository.finalizeOnce": "1bde762c1b21e12afd8cb55d302e10c0f30ce037eacb1247aecd47a422c6cf97",
+      "apps/server/server/domains/threads/adapters/drizzle/execution-report-repository.ts#createDrizzleExecutionReportRepository.lockPendingPublication": "23d61336e70a5ebcb14d4a0c1170bf91b0d7a65e0e4a0739cce8fdf2ee72792f",
+      "apps/server/server/domains/threads/adapters/drizzle/execution-report-repository.ts#createDrizzleExecutionReportRepository.markPublished": "1d4d035e2f9eb6d1b37edde62aed323ec6c7660e4d1d117d2ecc34f669c2ac7d",
+      "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.withExclusiveThread": "03364a0c95b1edbacbfa466c036b82a59962ccbc7d35138bf55e0fc77ddb935d"
     }
   }
 }

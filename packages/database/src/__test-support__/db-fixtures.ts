@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import postgres from "postgres";
 
 export const DB_TEST_FIXTURE_USER_ID_PRIMARY = "00000000-0000-4000-8000-000000000111";
@@ -92,30 +91,6 @@ export async function resolveDbTestFixtureUserId(
   } finally {
     await client.end();
   }
-}
-
-type ExecutableDb = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> };
-
-export async function seedUser(db: ExecutableDb, id: string, email: string): Promise<void> {
-  const externalId = `fixture-external-${id}`;
-  await db.execute(sql`
-    INSERT INTO public.users (
-      id,
-      external_id,
-      email,
-      created_at,
-      updated_at
-    )
-    VALUES (
-      ${id}::uuid,
-      ${externalId},
-      ${email},
-      now(),
-      now()
-    )
-    ON CONFLICT (id) DO UPDATE
-    SET email = EXCLUDED.email, external_id = EXCLUDED.external_id, updated_at = now()
-  `);
 }
 
 export function conformanceUserValues(id: string, suite: string) {

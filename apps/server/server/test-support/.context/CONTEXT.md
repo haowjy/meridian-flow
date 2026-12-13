@@ -10,7 +10,5 @@ Use [agentFixture](../agent-fixture.ts) instead of assuming what the shipped
 writing pack contains; don't make its two Agents' skills identical or let the
 reviewer edit, because tests rely on the difference.
 
-Keep one draft-tree world per case. Use the composed command verbs and assert
-on their visible outcomes; seed only states the product cannot reach. In a
-lock-interleave order table, name outcomes after the runs, not whichever
+In a lock-interleave order table, name outcomes after the runs, not whichever
 arrived first.
