@@ -18,8 +18,7 @@ the stack record. Do not run the env loader at build time.
 
 Migration installs a missing baseline; a changed hash takes an explicit
 reset, except in [opted-in staging deployment](../../../docs/deploy/runbook.md#3-service-variables).
-The managed-test bypass must prove an owned disposable database; normal
-admin tools use checkout resolution and protect main. Schema reset is not
+Admin tools use checkout resolution and protect main. Schema reset is not
 an infrastructure wipe.
 
 Managed DB tests run on the dedicated RAM-backed (`tmpfs`) `postgres19-test`

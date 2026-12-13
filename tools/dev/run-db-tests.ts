@@ -5,8 +5,7 @@ import {
   cloneDatabaseForUrl,
   ensureMigratedTemplateDatabase,
   isCiRunnerPostgres,
-  isLocalDevPostgres,
-  isLocalTestPostgres,
+  isLocalManagedPostgres,
 } from "./lib/dev-db";
 import {
   applyDevEnvToProcess,
@@ -51,7 +50,7 @@ async function main(): Promise<void> {
   if (!sourceDatabaseUrl) throw new Error("DB tests require DATABASE_URL.");
 
   const mainDatabaseNames = resolveMainDatabaseNames(repoRoot);
-  const local = isLocalDevPostgres(sourceDatabaseUrl) || isLocalTestPostgres(sourceDatabaseUrl);
+  const local = isLocalManagedPostgres(sourceDatabaseUrl);
   const mainDatabaseName = mainDatabaseNames[0];
   if (local && !mainDatabaseName) {
     throw new Error("Local DB tests require a registered main database in .env.");
@@ -163,7 +162,7 @@ async function main(): Promise<void> {
         cleanup.on("message", (message) => {
           if (message === "ready") resolve();
         });
-        cleanup.send({ databaseUrl, workerCount: workerDatabaseUrls.length, dropRoot: false });
+        cleanup.send({ databaseUrl, workerCount: workerDatabaseUrls.length });
       });
       cleanup.unref();
       console.log(`DB tests: cleanup continues in PID ${cleanup.pid}; log: ${logPath}.`);

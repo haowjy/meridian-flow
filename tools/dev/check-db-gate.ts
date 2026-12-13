@@ -1,11 +1,6 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
-import {
-  isLocalDevPostgres,
-  isLocalTestPostgres,
-  parseTargetDatabase,
-  pingDatabaseForUrl,
-} from "./lib/dev-db";
+import { isLocalManagedPostgres, parseTargetDatabase, pingDatabaseForUrl } from "./lib/dev-db";
 import {
   applyDevEnvToProcess,
   resolveCurrentRepoRoot,
@@ -187,12 +182,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  const targetDatabaseUrl =
-    isLocalDevPostgres(databaseUrl) || isLocalTestPostgres(databaseUrl)
-      ? toLocalTestPostgresUrl(databaseUrl)
-      : databaseUrl;
+  const local = isLocalManagedPostgres(databaseUrl);
+  const targetDatabaseUrl = local ? toLocalTestPostgresUrl(databaseUrl) : databaseUrl;
 
-  if (isLocalTestPostgres(targetDatabaseUrl)) {
+  if (local) {
     try {
       ensureTestInfraUp(repoRoot);
     } catch (error) {

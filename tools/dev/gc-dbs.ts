@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { stdin as input, stdout as output } from "node:process";
 import { createInterface } from "node:readline/promises";
 import {
@@ -8,6 +9,7 @@ import {
   listWorktreeDatabasesForUrl,
   parseTargetDatabase,
   pingDatabaseForUrl,
+  testTemplateDatabaseName,
 } from "./lib/dev-db";
 import {
   applyDevEnvToProcess,
@@ -60,10 +62,12 @@ async function collectServer(
   repoRoot: string,
   mainDbNames: readonly string[],
   yes: boolean,
+  keep: readonly string[] = [],
 ): Promise<void> {
   const found = await listWorktreeDatabasesForUrl(databaseUrl, mainDbNames);
   const connected = await listConnectedDatabasesForUrl(databaseUrl);
   const live = new Set([
+    ...keep,
     ...resolveLiveWorktreeDatabaseNames(repoRoot, mainDbNames),
     ...found.filter((dbName) => connected.has(dbName)),
   ]);
@@ -75,7 +79,7 @@ async function collectServer(
   printList("Found project databases", found);
   printList("Live databases (a worktree's, or connected)", [...live].sort());
   printList("Active managed test databases", activeManaged);
-  printList("Manual/template test databases (not dropped)", manual);
+  printList("Manual test databases (not dropped)", manual);
   printList("Orphaned databases", orphaned);
   if (reserved.length > 0) printList("Reserved orphaned databases (not dropped)", reserved);
 
@@ -131,7 +135,18 @@ async function main(): Promise<void> {
       .then(() => true)
       .catch(() => false);
     if (testReachable) {
-      await collectServer("Test Postgres (tmpfs)", testDatabaseUrl, repoRoot, mainDbNames, yes);
+      // Other checkouts' templates are rebuilt on their next run; keeping them would fill the tmpfs.
+      const currentTemplates = mainDbNames.map((name) =>
+        testTemplateDatabaseName(name, join(repoRoot, "packages/database/src/migrations")),
+      );
+      await collectServer(
+        "Test Postgres (tmpfs)",
+        testDatabaseUrl,
+        repoRoot,
+        mainDbNames,
+        yes,
+        currentTemplates,
+      );
     }
   }
 }

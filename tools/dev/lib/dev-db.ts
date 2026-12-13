@@ -58,7 +58,7 @@ export function isLocalDevPostgres(databaseUrl: string): boolean {
   }
 }
 
-export function isLocalTestPostgres(databaseUrl: string): boolean {
+function isLocalTestPostgres(databaseUrl: string): boolean {
   try {
     const url = new URL(databaseUrl);
     if (!isLocalHostname(url.hostname)) return false;
@@ -78,7 +78,7 @@ export function devBaselineHint(databaseUrl: string): string | undefined {
     : undefined;
 }
 
-function assertLocalDevPostgresEndpoint(databaseUrl: string, action: string): void {
+function assertLocalPostgresEndpoint(databaseUrl: string, action: string): void {
   if (isLocalManagedPostgres(databaseUrl)) return;
   const url = new URL(databaseUrl);
   const port = parsePostgresPort(databaseUrl);
@@ -99,7 +99,7 @@ export async function pingDatabaseForUrl(databaseUrl: string): Promise<void> {
 }
 
 export async function listConnectedDatabasesForUrl(databaseUrl: string): Promise<Set<string>> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "list connected databases");
+  assertLocalPostgresEndpoint(databaseUrl, "list connected databases");
   const { adminConnString } = parseTargetDatabase(databaseUrl);
   const adminSql = postgres(adminConnString, { max: 1 });
   try {
@@ -117,7 +117,7 @@ export async function listWorktreeDatabasesForUrl(
   databaseUrl: string,
   baseDbNames: readonly string[],
 ): Promise<string[]> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "list databases");
+  assertLocalPostgresEndpoint(databaseUrl, "list databases");
   if (baseDbNames.length === 0) return [];
 
   const prefixes = baseDbNames.map((baseDbName) => `${baseDbName}_`);
@@ -142,7 +142,7 @@ export async function listDatabasesWithPrefixForUrl(
   databaseUrl: string,
   prefix: string,
 ): Promise<string[]> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "list databases");
+  assertLocalPostgresEndpoint(databaseUrl, "list databases");
   const { adminConnString } = parseTargetDatabase(databaseUrl);
   const adminSql = postgres(adminConnString, { max: 1 });
   try {
@@ -207,7 +207,7 @@ export async function cloneDatabaseForUrl(
   targetDatabaseUrl: string,
 ): Promise<{ targetDb: string }> {
   for (const url of [templateDatabaseUrl, targetDatabaseUrl])
-    if (!isCiRunnerPostgres(url)) assertLocalDevPostgresEndpoint(url, "clone test database");
+    if (!isCiRunnerPostgres(url)) assertLocalPostgresEndpoint(url, "clone test database");
   const template = parseTargetDatabase(templateDatabaseUrl);
   const target = parseTargetDatabase(targetDatabaseUrl);
   validateDbName(template.targetDb);
@@ -227,7 +227,7 @@ export async function cloneDatabaseForUrl(
   }
 }
 
-export function computeMigrationsHash(migrationsDir: string): string {
+function computeMigrationsHash(migrationsDir: string): string {
   const hash = createHash("sha256");
   const files = readdirSync(migrationsDir)
     .filter((entry) => entry.endsWith(".sql"))
@@ -241,6 +241,15 @@ export function computeMigrationsHash(migrationsDir: string): string {
   return hash.digest("hex");
 }
 
+// Template builds are rare, so one lock serializes them all.
+const TEST_TEMPLATE_LOCK_ID = 4_884_217_039_118;
+
+export function testTemplateDatabaseName(baseDatabaseName: string, migrationsDir: string): string {
+  const name = `${baseDatabaseName}_test-tpl-${computeMigrationsHash(migrationsDir).slice(0, 12)}`;
+  validateDbName(name);
+  return name;
+}
+
 // Builds the migrated template under a staging name and atomically renames it into place so
 // concurrent `CREATE DATABASE ... WITH TEMPLATE` callers never connect to or see a half-built DB.
 export async function ensureMigratedTemplateDatabase(input: {
@@ -248,19 +257,14 @@ export async function ensureMigratedTemplateDatabase(input: {
   baseDatabaseName: string;
   migrationsDir: string;
 }): Promise<{ templateName: string; templateUrl: string; created: boolean }> {
-  if (!isCiRunnerPostgres(input.sourceDatabaseUrl)) {
-    assertLocalDevPostgresEndpoint(input.sourceDatabaseUrl, "prepare test template database");
-  }
-  const migrationsHash = computeMigrationsHash(input.migrationsDir).slice(0, 12);
-  const templateName = `${input.baseDatabaseName}_test-tpl-${migrationsHash}`;
-  validateDbName(templateName);
+  assertLocalPostgresEndpoint(input.sourceDatabaseUrl, "prepare test template database");
+  const templateName = testTemplateDatabaseName(input.baseDatabaseName, input.migrationsDir);
 
   const templateUrlObj = new URL(input.sourceDatabaseUrl);
   templateUrlObj.pathname = `/${templateName}`;
   const templateUrl = templateUrlObj.toString();
 
   const { adminConnString } = parseTargetDatabase(templateUrl);
-  const lockId = Number.parseInt(migrationsHash.slice(0, 8), 16) | 0;
   const adminSql = postgres(adminConnString, { max: 1, onnotice: () => {} });
   try {
     const exists = async () => {
@@ -270,7 +274,7 @@ export async function ensureMigratedTemplateDatabase(input: {
     };
     if (await exists()) return { templateName, templateUrl, created: false };
 
-    await adminSql`SELECT pg_advisory_lock(${lockId})`;
+    await adminSql`SELECT pg_advisory_lock(${TEST_TEMPLATE_LOCK_ID})`;
     try {
       if (await exists()) return { templateName, templateUrl, created: false };
 
@@ -296,7 +300,7 @@ export async function ensureMigratedTemplateDatabase(input: {
         throw error;
       }
     } finally {
-      await adminSql`SELECT pg_advisory_unlock(${lockId})`.catch(() => {});
+      await adminSql`SELECT pg_advisory_unlock(${TEST_TEMPLATE_LOCK_ID})`.catch(() => {});
     }
   } finally {
     await adminSql.end();
@@ -319,7 +323,7 @@ export function formatPgError(error: unknown): string {
 }
 
 export async function resetSchemaForUrl(databaseUrl: string): Promise<{ targetDb: string }> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "reset schema");
+  assertLocalPostgresEndpoint(databaseUrl, "reset schema");
   const { targetDb } = parseTargetDatabase(databaseUrl);
   validateDbName(targetDb);
   const sql = postgres(databaseUrl, { max: 1 });
@@ -335,8 +339,7 @@ export async function dropDatabaseForUrl(
   databaseUrl: string,
   mainDbNames: Iterable<string>,
 ): Promise<{ targetDb: string; dropped: boolean }> {
-  if (!isCiRunnerPostgres(databaseUrl))
-    assertLocalDevPostgresEndpoint(databaseUrl, "drop database");
+  if (!isCiRunnerPostgres(databaseUrl)) assertLocalPostgresEndpoint(databaseUrl, "drop database");
   const { targetDb, adminConnString } = parseTargetDatabase(databaseUrl);
   validateDbName(targetDb);
   if (isReservedDatabase(targetDb, mainDbNames)) {

@@ -1,10 +1,8 @@
-import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { validateDbName } from "./dev-env";
 
 const MANAGED_TEST_SLUG_PREFIX = "test-run-";
 const MANUAL_TEST_SLUG_PREFIX = "test-manual-";
-const TEMPLATE_TEST_SLUG_PREFIX = "test-tpl-";
 const MANAGED_WORKER_PATTERN = /^(.*_test-run-\d+-\d+)-worker-\d+$/;
 
 export interface DisposableTestDatabaseTarget {
@@ -80,15 +78,6 @@ export function isManualTestDatabase(
   );
 }
 
-export function isTemplateTestDatabase(
-  databaseName: string,
-  baseDatabaseNames: readonly string[],
-): boolean {
-  return baseDatabaseNames.some((baseDatabaseName) =>
-    databaseName.startsWith(`${baseDatabaseName}_${TEMPLATE_TEST_SLUG_PREFIX}`),
-  );
-}
-
 export function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -96,43 +85,6 @@ export function isProcessAlive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
-}
-
-function parentProcessId(pid: number): number | undefined {
-  try {
-    const value = execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const parentPid = Number(value);
-    return Number.isSafeInteger(parentPid) && parentPid >= 0 ? parentPid : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function isProcessAncestor(
-  ancestorPid: number,
-  descendantPid = process.pid,
-  resolveParent = parentProcessId,
-): boolean {
-  if (
-    !Number.isSafeInteger(ancestorPid) ||
-    ancestorPid <= 1 ||
-    !Number.isSafeInteger(descendantPid) ||
-    descendantPid <= 1
-  ) {
-    return false;
-  }
-
-  const seen = new Set<number>();
-  let currentPid: number | undefined = resolveParent(descendantPid);
-  while (currentPid !== undefined && currentPid > 1 && !seen.has(currentPid)) {
-    if (currentPid === ancestorPid) return true;
-    seen.add(currentPid);
-    currentPid = resolveParent(currentPid);
-  }
-  return false;
 }
 
 export interface TestDatabaseCleanupClassification {
@@ -154,8 +106,7 @@ export function classifyTestDatabaseCleanup(
   const manual = found.filter(
     (databaseName) =>
       managedTestDatabaseOwnerPid(databaseName, baseDatabaseNames) === undefined &&
-      (isManualTestDatabase(databaseName, baseDatabaseNames) ||
-        isTemplateTestDatabase(databaseName, baseDatabaseNames)),
+      isManualTestDatabase(databaseName, baseDatabaseNames),
   );
   const protectedDatabases = new Set([...liveWorktreeDatabases, ...activeManaged, ...manual]);
   return {
