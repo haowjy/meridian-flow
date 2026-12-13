@@ -199,8 +199,9 @@ async function main(): Promise<void> {
 
   if (!(await isReachable(targetDatabaseUrl))) {
     console.error(
-      "db-gate: failed — Postgres is not reachable at the configured DATABASE_URL, so the " +
-        "related DB tests cannot run. Run `pnpm dev:infra` to start it, then run `pnpm check` again.",
+      local
+        ? "db-gate: failed — local test Postgres (postgres19-test) is not reachable, so the related DB tests cannot run. Check `docker ps` and `docker logs meridian-dev-postgres19-test-1`, then run `pnpm check` again."
+        : "db-gate: failed — Postgres is not reachable at the configured DATABASE_URL, so the related DB tests cannot run. Check the configured Postgres server, then run `pnpm check` again.",
     );
     process.exitCode = 1;
     return;

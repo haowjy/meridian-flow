@@ -63,6 +63,8 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: meridian
+      POSTGRES_INITDB_ARGS: "--nosync"
+    shm_size: 256m
     ports:
       - "127.0.0.1:54424:5432"
     tmpfs:
