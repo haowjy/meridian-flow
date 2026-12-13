@@ -1,0 +1,45 @@
+{
+  "name": "report-publication",
+  "spec": "report-publication.qnt",
+  "main": "report_publication_bounded",
+  "invariant": "allInvariants",
+  "simulation": {
+    "maxSamples": 5000,
+    "maxSteps": 15
+  },
+  "verify": {
+    "maxSteps": 6
+  },
+  "mutants": [
+    {
+      "main": "report_publication_double_publish_mutant",
+      "invariant": "invPublishedAtMostOnce",
+      "description": "skipping lockPendingPublication lets two concurrent publishers double-publish a report"
+    },
+    {
+      "main": "report_publication_deleted_caller_mutant",
+      "invariant": "invNeverPublishedToDeletedCaller",
+      "description": "ignoring callerRow.deletedAt publishes a report onto a deleted caller thread"
+    }
+  ],
+  "targets": [
+    {
+      "file": "apps/server/server/domains/runtime/spawn/report-publisher.ts",
+      "symbols": ["createReportPublisher.publish", "createReportPublisher.sweep"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/spawn/orphan-report-repair.ts",
+      "symbols": ["createOrphanReportRepair.repairReport", "createOrphanReportRepair.sweep"]
+    }
+  ],
+  "approval": {
+    "fingerprint": "495a5f7f3c8f29069a429b960e553215ced78f6a1b75fec7d46febecce7b43fc",
+    "specFingerprint": "9d33d4b0694b96db4aeba9fffa1d782aa1e624b3d5d9f33285c59db747460e6f",
+    "symbols": {
+      "apps/server/server/domains/runtime/spawn/report-publisher.ts#createReportPublisher.publish": "28dcb6f5c8f978328f92a281a744963c4768784328f2dbfe21702c4145a223de",
+      "apps/server/server/domains/runtime/spawn/report-publisher.ts#createReportPublisher.sweep": "9d8e05757a1c526a9e260256a2111b18e9e57ceb9d012bee0c8191a84a585deb",
+      "apps/server/server/domains/runtime/spawn/orphan-report-repair.ts#createOrphanReportRepair.repairReport": "f12a2467c97b05c30dccebacec7f5968a3623b10ae3721e98f775633ded7a5a8",
+      "apps/server/server/domains/runtime/spawn/orphan-report-repair.ts#createOrphanReportRepair.sweep": "738c7753700a36f30238f1b9ca2020b44252fb1e2ed7af82d03988e01fcb54bd"
+    }
+  }
+}

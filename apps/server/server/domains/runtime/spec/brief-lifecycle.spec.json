@@ -1,0 +1,50 @@
+{
+  "name": "brief-lifecycle",
+  "spec": "brief-lifecycle.qnt",
+  "main": "brief_lifecycle_bounded",
+  "invariant": "allInvariants",
+  "simulation": {
+    "maxSamples": 5000,
+    "maxSteps": 15
+  },
+  "verify": {
+    "maxSteps": 6
+  },
+  "mutants": [
+    {
+      "main": "brief_lifecycle_shutdown_publish_mutant",
+      "invariant": "invNoPublishOnLostClaimOrShutdown",
+      "description": "ignoring abortReason lets a lost_claim or shutdown abort overwrite a pending seed"
+    },
+    {
+      "main": "brief_lifecycle_retry_pending_mutant",
+      "invariant": "invAtMostOnePendingSeed",
+      "description": "allowing retry while latest seed is pending creates two concurrent pending seeds"
+    }
+  ],
+  "targets": [
+    {
+      "file": "apps/server/server/domains/runtime/handoff/brief-service.ts",
+      "symbols": [
+        "createHandoffBriefs.holdDestination",
+        "createHandoffBriefs.finish",
+        "createHandoffBriefs.launch",
+        "createHandoffBriefs.stop",
+        "createHandoffBriefs.retry",
+        "createHandoffBriefs.beginShutdown"
+      ]
+    }
+  ],
+  "approval": {
+    "fingerprint": "0bb8c2d4b3e78bc8185de0777197323c26ed366cff566e2cd2e4384f9074fa68",
+    "specFingerprint": "f1a07d9f7a07aa4a8c2821f14ba78f161d45a4db8f64bd839be4f8fd0c7a17a0",
+    "symbols": {
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.holdDestination": "8ca616b0cff6b39f686950ca04b16dfcf17f8b49affc8ade038d58729219aaaa",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.finish": "0d128ebbfb03814e43beac38a6f6d1bc3e3f7984a991d35c97bf1762f7651000",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.launch": "e2e74d5fc06b9713a27c4774fe627aece92ee31ffcd31e3ff658f6e4e2e04b94",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.stop": "469a1eabf7db94097040251a7e3a95f92c22ee839ac08d8b81dbaf92a3eeac4e",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.retry": "ce344a3af8c8bcdb69b074f74a2020dee498bbd2a96c499360ba86979b3f6d7a",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.beginShutdown": "7631208dd4c3e352793d425d9c004291289bdf08d2f754c517c45712302300b1"
+    }
+  }
+}
