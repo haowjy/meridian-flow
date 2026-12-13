@@ -3,15 +3,18 @@ import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import {
   cloneDatabaseForUrl,
-  ensureDatabaseForUrl,
+  ensureMigratedTemplateDatabase,
   isCiRunnerPostgres,
   isLocalDevPostgres,
+  isLocalTestPostgres,
 } from "./lib/dev-db";
 import {
   applyDevEnvToProcess,
   resolveCurrentRepoRoot,
   resolveMainDatabaseNames,
+  toLocalTestPostgresUrl,
 } from "./lib/dev-env";
+import { ensureTestInfraUp } from "./lib/dev-infra";
 import { managedTestDatabaseUrl, managedTestDatabaseWorkerUrl } from "./lib/test-db-lifecycle";
 
 function run(
@@ -48,14 +51,18 @@ async function main(): Promise<void> {
   if (!sourceDatabaseUrl) throw new Error("DB tests require DATABASE_URL.");
 
   const mainDatabaseNames = resolveMainDatabaseNames(repoRoot);
-  const local = isLocalDevPostgres(sourceDatabaseUrl);
+  const local = isLocalDevPostgres(sourceDatabaseUrl) || isLocalTestPostgres(sourceDatabaseUrl);
   const mainDatabaseName = mainDatabaseNames[0];
   if (local && !mainDatabaseName) {
     throw new Error("Local DB tests require a registered main database in .env.");
   }
   let databaseUrl = sourceDatabaseUrl;
   if (local && mainDatabaseName) {
-    databaseUrl = managedTestDatabaseUrl(sourceDatabaseUrl, mainDatabaseName);
+    ensureTestInfraUp(repoRoot);
+    databaseUrl = managedTestDatabaseUrl(
+      toLocalTestPostgresUrl(sourceDatabaseUrl),
+      mainDatabaseName,
+    );
   }
   const testArgs = process.argv
     .slice(2)
@@ -86,20 +93,16 @@ async function main(): Promise<void> {
       : [];
 
   try {
-    if (local) {
-      const { targetDb } = await ensureDatabaseForUrl(databaseUrl);
-      console.log(`DB tests: created owned database ${targetDb}.`);
-      const migrationExit = await run(
-        process.execPath,
-        ["--import", "tsx", "tools/dev/migrate-db.ts", "--managed-test-database"],
-        repoRoot,
-        databaseUrl,
-      );
-      if (migrationExit !== 0)
-        throw new Error(`DB migrations exited with status ${migrationExit}.`);
+    if (local && mainDatabaseName) {
+      const { templateName, templateUrl, created } = await ensureMigratedTemplateDatabase({
+        sourceDatabaseUrl: databaseUrl,
+        baseDatabaseName: mainDatabaseName,
+        migrationsDir: join(repoRoot, "packages/database/src/migrations"),
+      });
+      console.log(`DB tests: ${created ? "created" : "reused"} template database ${templateName}.`);
       await Promise.all(
         workerDatabaseUrls.map(async (workerDatabaseUrl) => {
-          const { targetDb: workerDb } = await cloneDatabaseForUrl(databaseUrl, workerDatabaseUrl);
+          const { targetDb: workerDb } = await cloneDatabaseForUrl(templateUrl, workerDatabaseUrl);
           console.log(`DB tests: cloned worker database ${workerDb}.`);
         }),
       );
@@ -160,7 +163,7 @@ async function main(): Promise<void> {
         cleanup.on("message", (message) => {
           if (message === "ready") resolve();
         });
-        cleanup.send({ databaseUrl, workerCount: workerDatabaseUrls.length });
+        cleanup.send({ databaseUrl, workerCount: workerDatabaseUrls.length, dropRoot: false });
       });
       cleanup.unref();
       console.log(`DB tests: cleanup continues in PID ${cleanup.pid}; log: ${logPath}.`);

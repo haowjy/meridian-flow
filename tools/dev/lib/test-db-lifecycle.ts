@@ -4,6 +4,7 @@ import { validateDbName } from "./dev-env";
 
 const MANAGED_TEST_SLUG_PREFIX = "test-run-";
 const MANUAL_TEST_SLUG_PREFIX = "test-manual-";
+const TEMPLATE_TEST_SLUG_PREFIX = "test-tpl-";
 const MANAGED_WORKER_PATTERN = /^(.*_test-run-\d+-\d+)-worker-\d+$/;
 
 export interface DisposableTestDatabaseTarget {
@@ -79,6 +80,15 @@ export function isManualTestDatabase(
   );
 }
 
+export function isTemplateTestDatabase(
+  databaseName: string,
+  baseDatabaseNames: readonly string[],
+): boolean {
+  return baseDatabaseNames.some((baseDatabaseName) =>
+    databaseName.startsWith(`${baseDatabaseName}_${TEMPLATE_TEST_SLUG_PREFIX}`),
+  );
+}
+
 export function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -144,7 +154,8 @@ export function classifyTestDatabaseCleanup(
   const manual = found.filter(
     (databaseName) =>
       managedTestDatabaseOwnerPid(databaseName, baseDatabaseNames) === undefined &&
-      isManualTestDatabase(databaseName, baseDatabaseNames),
+      (isManualTestDatabase(databaseName, baseDatabaseNames) ||
+        isTemplateTestDatabase(databaseName, baseDatabaseNames)),
   );
   const protectedDatabases = new Set([...liveWorktreeDatabases, ...activeManaged, ...manual]);
   return {

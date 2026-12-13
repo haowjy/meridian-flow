@@ -2,12 +2,16 @@ import { isDeepStrictEqual } from "node:util";
 import { createDb, type Database } from "@meridian/database";
 import * as schema from "@meridian/database/schema";
 import { sql } from "drizzle-orm";
-import postgres from "postgres";
-import { disposableTestDatabaseTarget } from "../../../../tools/dev/lib/test-db-lifecycle.js";
 import { readRunState } from "../domains/runtime/adapters/drizzle-run-state.js";
 
-const DROP_TIMEOUT_MS = 12_000;
-const POOL_CLOSE_TIMEOUT_MS = 3_000;
+const CLEANUP_TIMEOUT_MS = 3_000;
+
+const AUDIT_TRIGGERS: Array<[string, string, string, string]> = [
+  ["run_state_audit_inbox", "thread_inbox_messages", "INSERT OR UPDATE", "run_state_audit_input"],
+  ["run_state_audit_lease", "thread_run_leases", "UPDATE OR DELETE", "run_state_audit_input"],
+  ["run_state_audit_threads", "threads", "UPDATE", "run_state_audit_input"],
+  ["run_state_audit_journal", "event_journal", "INSERT", "run_state_audit_record"],
+];
 
 async function within(ms: number, step: string, work: Promise<unknown> | undefined) {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -36,37 +40,16 @@ export async function openAuditedDatabase(
   workerUrl: string,
   options: { max: number },
 ): Promise<AuditedDatabase> {
-  const workerName = decodeURIComponent(new URL(workerUrl).pathname.slice(1));
-  const target = disposableTestDatabaseTarget(
-    workerUrl,
-    `${workerName}_audit_${process.pid}_${Date.now()}`,
-  );
-  const cloneName = target.databaseName;
-  const templateName = target.managedTemplate ?? workerName;
-  const urlFor = (name: string) => {
-    const url = new URL(workerUrl);
-    url.pathname = `/${name}`;
-    return url.toString();
-  };
-  const admin = postgres(urlFor("postgres"), { max: 1 });
-  let db: Database | undefined;
+  const db = createDb(workerUrl, { max: options.max });
   const close = async () => {
-    await within(POOL_CLOSE_TIMEOUT_MS, `closing the pool of ${cloneName}`, db?.close());
-    if (!target.managedTemplate)
-      await within(
-        DROP_TIMEOUT_MS,
-        `dropping ${cloneName}`,
-        admin.unsafe(`DROP DATABASE IF EXISTS "${cloneName}" WITH (FORCE)`),
-      );
     await within(
-      POOL_CLOSE_TIMEOUT_MS,
-      `closing the admin connection for ${cloneName}`,
-      admin.end({ timeout: 1 }),
+      CLEANUP_TIMEOUT_MS,
+      "removing publication audit triggers",
+      uninstallPublicationAudit(db),
     );
+    await within(CLEANUP_TIMEOUT_MS, "closing the audited pool", db.close());
   };
   try {
-    await admin.unsafe(`CREATE DATABASE "${cloneName}" WITH TEMPLATE "${templateName}"`);
-    db = createDb(urlFor(cloneName), { max: options.max });
     await installPublicationAudit(db);
     return { db, close };
   } catch (error) {
@@ -78,6 +61,7 @@ export async function openAuditedDatabase(
 async function installPublicationAudit(db: Database) {
   await db.execute(sql`CREATE UNLOGGED TABLE IF NOT EXISTS run_state_audit (
     txid bigint NOT NULL, thread_id uuid NOT NULL, kind text NOT NULL)`);
+  await db.execute(sql`TRUNCATE run_state_audit`);
   await db.execute(sql`CREATE OR REPLACE FUNCTION run_state_audit_input() RETURNS trigger AS $$
     DECLARE tid uuid; BEGIN
       IF TG_TABLE_NAME = 'thread_inbox_messages' THEN
@@ -108,18 +92,21 @@ async function installPublicationAudit(db: Database) {
       END IF;
       RETURN NEW;
     END $$ LANGUAGE plpgsql`);
-  const triggers: Array<[string, string, string, string]> = [
-    ["run_state_audit_inbox", "thread_inbox_messages", "INSERT OR UPDATE", "run_state_audit_input"],
-    ["run_state_audit_lease", "thread_run_leases", "UPDATE OR DELETE", "run_state_audit_input"],
-    ["run_state_audit_threads", "threads", "UPDATE", "run_state_audit_input"],
-    ["run_state_audit_journal", "event_journal", "INSERT", "run_state_audit_record"],
-  ];
-  for (const [name, table, events, fn] of triggers) {
+  for (const [name, table, events, fn] of AUDIT_TRIGGERS) {
     await db.execute(
       sql.raw(`DROP TRIGGER IF EXISTS ${name} ON ${table}; CREATE TRIGGER ${name} AFTER ${events}
         ON ${table} FOR EACH ROW EXECUTE FUNCTION ${fn}()`),
     );
   }
+}
+
+async function uninstallPublicationAudit(db: Database) {
+  for (const [name, table] of AUDIT_TRIGGERS) {
+    await db.execute(sql.raw(`DROP TRIGGER IF EXISTS ${name} ON ${table}`));
+  }
+  await db.execute(sql`DROP FUNCTION IF EXISTS run_state_audit_input()`);
+  await db.execute(sql`DROP FUNCTION IF EXISTS run_state_audit_record()`);
+  await db.execute(sql`DROP TABLE IF EXISTS run_state_audit`);
 }
 
 export async function assertPublicationHooks(db: Database) {

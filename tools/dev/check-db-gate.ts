@@ -1,7 +1,17 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
-import { parseTargetDatabase, pingDatabaseForUrl } from "./lib/dev-db";
-import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
+import {
+  isLocalDevPostgres,
+  isLocalTestPostgres,
+  parseTargetDatabase,
+  pingDatabaseForUrl,
+} from "./lib/dev-db";
+import {
+  applyDevEnvToProcess,
+  resolveCurrentRepoRoot,
+  toLocalTestPostgresUrl,
+} from "./lib/dev-env";
+import { ensureTestInfraUp } from "./lib/dev-infra";
 
 const CHANGE_BASE = "origin/main";
 const DB_TEST_CONFIG = "apps/server/vitest.db.config.ts";
@@ -177,7 +187,24 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (!(await isReachable(databaseUrl))) {
+  const targetDatabaseUrl =
+    isLocalDevPostgres(databaseUrl) || isLocalTestPostgres(databaseUrl)
+      ? toLocalTestPostgresUrl(databaseUrl)
+      : databaseUrl;
+
+  if (isLocalTestPostgres(targetDatabaseUrl)) {
+    try {
+      ensureTestInfraUp(repoRoot);
+    } catch (error) {
+      console.error(
+        `db-gate: failed — could not start local test Postgres: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+  }
+
+  if (!(await isReachable(targetDatabaseUrl))) {
     console.error(
       "db-gate: failed — Postgres is not reachable at the configured DATABASE_URL, so the " +
         "related DB tests cannot run. Run `pnpm dev:infra` to start it, then run `pnpm check` again.",

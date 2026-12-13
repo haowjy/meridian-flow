@@ -1,4 +1,4 @@
-import { isLocalDevPostgres, parseTargetDatabase } from "./dev-db";
+import { isLocalManagedPostgres, parseTargetDatabase } from "./dev-db";
 import { applyDevEnvToProcess, resolveMainDatabaseNames } from "./dev-env";
 import { isProcessAncestor, managedTestDatabaseOwnerPid } from "./test-db-lifecycle";
 
@@ -35,7 +35,7 @@ export function resolveDatabaseAdminTarget(input: {
       resolveMainDatabaseNames(input.repoRoot),
     );
     if (
-      !isLocalDevPostgres(databaseUrl) ||
+      !isLocalManagedPostgres(databaseUrl) ||
       ownerPid === undefined ||
       !isProcessAncestor(ownerPid)
     ) {

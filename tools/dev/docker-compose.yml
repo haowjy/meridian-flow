@@ -34,5 +34,44 @@ services:
       timeout: 5s
       retries: 10
 
+  postgres19-test:
+    # Ephemeral RAM-backed Postgres for local DB test runs (`pnpm test:db`, `pnpm check:db`).
+    # Keeping disposable test databases on tmpfs avoids SSD write amplification from template
+    # cloning and DROP DATABASE checkpoints, while leaving dev databases on postgres19 crash-safe.
+    build: ../postgres
+    image: meridian-postgres:19.0-pg_bigm-1.2-20261118
+    restart: unless-stopped
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_preload_libraries=pg_bigm"
+      - "-c"
+      - "max_connections=300"
+      - "-c"
+      - "fsync=off"
+      - "-c"
+      - "synchronous_commit=off"
+      - "-c"
+      - "full_page_writes=off"
+      - "-c"
+      - "shared_buffers=64MB"
+      - "-c"
+      - "max_wal_size=256MB"
+      - "-c"
+      - "min_wal_size=32MB"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: meridian
+    ports:
+      - "127.0.0.1:54424:5432"
+    tmpfs:
+      - /var/lib/postgresql:size=2g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d meridian"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+
 volumes:
   meridian-postgres19-data:

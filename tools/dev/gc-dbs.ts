@@ -2,16 +2,19 @@ import { stdin as input, stdout as output } from "node:process";
 import { createInterface } from "node:readline/promises";
 import {
   dropDatabaseForUrl,
+  isLocalDevPostgres,
   isReservedDatabase,
   listConnectedDatabasesForUrl,
   listWorktreeDatabasesForUrl,
   parseTargetDatabase,
+  pingDatabaseForUrl,
 } from "./lib/dev-db";
 import {
   applyDevEnvToProcess,
   resolveCurrentRepoRoot,
   resolveLiveWorktreeDatabaseNames,
   resolveMainDatabaseNames,
+  toLocalTestPostgresUrl,
 } from "./lib/dev-env";
 import { classifyTestDatabaseCleanup } from "./lib/test-db-lifecycle";
 
@@ -51,23 +54,13 @@ function printList(label: string, values: readonly string[]): void {
   for (const value of values) console.log(`  ${value}`);
 }
 
-async function main(): Promise<void> {
-  const { yes } = parseArgs(process.argv.slice(2));
-  const repoRoot = resolveCurrentRepoRoot();
-  applyDevEnvToProcess(repoRoot);
-
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    throw new Error("Missing DATABASE_URL. Copy .env.example to .env and run pnpm dev:infra.");
-  }
-
-  const mainDbNames = resolveMainDatabaseNames(repoRoot);
-  if (mainDbNames.length === 0) {
-    throw new Error(
-      "No main-checkout dev database names found in .env; refusing to infer GC targets.",
-    );
-  }
-
+async function collectServer(
+  label: string,
+  databaseUrl: string,
+  repoRoot: string,
+  mainDbNames: readonly string[],
+  yes: boolean,
+): Promise<void> {
   const found = await listWorktreeDatabasesForUrl(databaseUrl, mainDbNames);
   const connected = await listConnectedDatabasesForUrl(databaseUrl);
   const live = new Set([
@@ -78,10 +71,11 @@ async function main(): Promise<void> {
   const reserved = orphaned.filter((dbName) => isReservedDatabase(dbName, mainDbNames));
   const droppable = orphaned.filter((dbName) => !isReservedDatabase(dbName, mainDbNames));
 
+  console.log(`\n=== ${label} ===`);
   printList("Found project databases", found);
   printList("Live databases (a worktree's, or connected)", [...live].sort());
   printList("Active managed test databases", activeManaged);
-  printList("Manual test databases (not dropped)", manual);
+  printList("Manual/template test databases (not dropped)", manual);
   printList("Orphaned databases", orphaned);
   if (reserved.length > 0) printList("Reserved orphaned databases (not dropped)", reserved);
 
@@ -107,6 +101,38 @@ async function main(): Promise<void> {
       mainDbNames,
     );
     console.log(`Dropped ${result.targetDb}.`);
+  }
+}
+
+async function main(): Promise<void> {
+  const { yes } = parseArgs(process.argv.slice(2));
+  const repoRoot = resolveCurrentRepoRoot();
+  applyDevEnvToProcess(repoRoot);
+
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error("Missing DATABASE_URL. Copy .env.example to .env and run pnpm dev:infra.");
+  }
+
+  const mainDbNames = resolveMainDatabaseNames(repoRoot);
+  if (mainDbNames.length === 0) {
+    throw new Error(
+      "No main-checkout dev database names found in .env; refusing to infer GC targets.",
+    );
+  }
+
+  await collectServer("Dev Postgres", databaseUrl, repoRoot, mainDbNames, yes);
+
+  if (isLocalDevPostgres(databaseUrl)) {
+    const testDatabaseUrl = toLocalTestPostgresUrl(databaseUrl);
+    const testReachable = await pingDatabaseForUrl(
+      parseTargetDatabase(testDatabaseUrl).adminConnString,
+    )
+      .then(() => true)
+      .catch(() => false);
+    if (testReachable) {
+      await collectServer("Test Postgres (tmpfs)", testDatabaseUrl, repoRoot, mainDbNames, yes);
+    }
   }
 }
 
