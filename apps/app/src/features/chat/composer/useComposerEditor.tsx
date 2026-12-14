@@ -378,11 +378,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   });
 
   useLayoutEffect(() => {
-    if (!editor || editor.isDestroyed) return;
-    const nextHasContent = composerDocHasContent(editor.getJSON());
-    hasContentRef.current = nextHasContent;
-    setHasContent(nextHasContent);
-    if (initialDraft) restoreComposerSelection(editor, initialDraft.selection);
+    if (editor && initialDraft) restoreComposerSelection(editor, initialDraft.selection);
   }, [editor, initialDraft]);
 
   useEffect(() => {
