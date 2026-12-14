@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import {
   isTerminalTurnStatus,
   type Thread,
+  type ToolContentPart,
   toolContentPartText,
 } from "@meridian/contracts/threads";
+import { inlineMediaBytes, mediaKind } from "@meridian-flow/runtime/gateway";
 import {
   type CallToolResult,
   createMcpHandler,
@@ -15,6 +17,11 @@ import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packag
 import { type ProjectRepository, requireSpaceRole } from "../../domains/projects/index.js";
 import {
   CORE_TOOL_NAMES,
+  INLINE_MEDIA_BYTES,
+  type LinkWindow,
+  MediaResolutionError,
+  type MediaResolverPort,
+  type ResolvedMedia,
   resolveAgentThreadTurnContext,
   type ToolExecutor,
   type ToolRegistry,
@@ -31,6 +38,26 @@ const MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   CORE_TOOL_NAMES.filter((name) => name !== "ask_user"),
 );
 
+const BYTES_ONLY_WINDOW: LinkWindow = { startMs: 0, lengthSeconds: 0 };
+
+type McpContentBlock = CallToolResult["content"][number];
+
+function selectInlineVariant(
+  resolved: ResolvedMedia,
+): { variant: "preview" | "original"; mimeType: string } | null {
+  const fits = (sizeBytes: number) =>
+    Number.isFinite(sizeBytes) &&
+    sizeBytes >= 0 &&
+    inlineMediaBytes(sizeBytes) <= INLINE_MEDIA_BYTES;
+  if (resolved.preview && fits(resolved.preview.sizeBytes)) {
+    return { variant: "preview", mimeType: resolved.preview.mediaType };
+  }
+  if (fits(resolved.sizeBytes)) {
+    return { variant: "original", mimeType: resolved.mediaType };
+  }
+  return null;
+}
+
 export interface FlowMcpServerDeps {
   tokens: FlowMcpTokens;
   projects: ProjectRepository;
@@ -39,6 +66,7 @@ export interface FlowMcpServerDeps {
   agentCatalog: Pick<BoundAgentCatalog, "followRemovedModel">;
   toolRegistry: ToolRegistry;
   toolExecutor: ToolExecutor;
+  mediaResolver: MediaResolverPort;
 }
 
 type Authorized = { scope: FlowMcpScope; thread: Thread };
@@ -64,6 +92,31 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       MCP_TOOL_NAMES.has(name),
     );
     return { agentSlug: agent.agentSlug, tools: new Map(tools.map((tool) => [tool.name, tool])) };
+  }
+
+  async function toMcpContentBlock(
+    part: ToolContentPart,
+    scope: FlowMcpScope,
+  ): Promise<McpContentBlock> {
+    const fallback = (): McpContentBlock => ({ type: "text", text: toolContentPartText(part) });
+    // Only images forward over MCP as real model media blocks; PDFs stay text placeholders.
+    if (part.type !== "media" || mediaKind(part.mediaType) !== "image") return fallback();
+    try {
+      const resolved = await deps.mediaResolver.resolve(
+        { projectId: scope.projectId, threadId: scope.threadId, actorUserId: scope.userId },
+        part,
+        BYTES_ONLY_WINDOW,
+      );
+      if (!resolved || mediaKind(resolved.mediaType) !== "image") return fallback();
+      const chosen = selectInlineVariant(resolved);
+      if (!chosen) return fallback();
+      const source = await resolved.source(chosen.variant, "bytes");
+      if (!source || !("data" in source)) return fallback();
+      return { type: "image", data: source.data, mimeType: chosen.mimeType };
+    } catch (error) {
+      if (error instanceof MediaResolutionError) return fallback();
+      throw error;
+    }
   }
 
   function serverFor({ scope, thread }: Authorized): Server {
@@ -107,7 +160,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       if (result.metadata !== undefined) toolResultMeta.metadata = result.metadata;
       if (result.blockId !== undefined) toolResultMeta.blockId = result.blockId;
       return {
-        content: result.content.map((part) => ({ type: "text", text: toolContentPartText(part) })),
+        content: await Promise.all(result.content.map((part) => toMcpContentBlock(part, scope))),
         isError: result.isError ?? false,
         _meta: { "meridian.flow/toolResult": toolResultMeta },
       };

@@ -47,8 +47,14 @@ tools that aren't listed fail as not found.
 
 The tools run with the chat's current Work binding, so `work switch` changes later calls.
 MCP calls record no read evidence (there are no tool-result blocks to key it to), so an
-edit plans against the document as it is when the call arrives. Media parts become their
-text placeholder; nothing serves their bytes over MCP yet.
+edit plans against the document as it is when the call arrives.
+
+An image media part goes back as an MCP `image` block (its preview when it has one), and
+falls back to its text placeholder when it is gone, over `INLINE_MEDIA_BYTES`, or storage
+fails. Flow applies no model media limits here: the `claude` CLI (2.1.347, probed) shrinks
+an oversized image to a JPEG itself, and turns a type the API refuses (SVG, TIFF, HEIC) into
+a note, so neither can fail the turn. PDFs stay text placeholders: no MCP content type
+reaches Anthropic as a `document` block through the CLI.
 
 The handler is stateless: one MCP `Server` per HTTP request, and `GET`/`DELETE` answer
 405 for 2025-era clients.

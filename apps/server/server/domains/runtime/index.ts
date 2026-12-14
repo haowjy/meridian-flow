@@ -66,6 +66,7 @@ export {
 } from "./loop/delivery/runtime-delivery.js";
 export { type ClaudeHarnessDeps, executeClaudeHarness } from "./loop/execute-claude-harness.js";
 export type { HostedHarness, HostedHarnessExecuteInput } from "./loop/hosted-harness.js";
+export { INLINE_MEDIA_BYTES } from "./loop/media-context.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
