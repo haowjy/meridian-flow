@@ -50,32 +50,16 @@ export function AttachmentTileRow({
 }
 
 function usePendingUploadState(intakeId: string | null): UploadState | null {
-  const local = useSyncExternalStore(
+  return useSyncExternalStore(
     (listener) => {
       if (!intakeId) return () => {};
       return uploads.subscribe((changed) => {
         if (changed.has(intakeId)) listener();
       });
     },
-    () => (intakeId ? uploads.read(intakeId) : null),
+    () => (intakeId ? uploads.of(intakeId) : null),
     () => null,
   );
-  const remoteKind = useSyncExternalStore(
-    (listener) => {
-      if (!intakeId) return () => {};
-      return uploads.subscribe((changed) => {
-        if (changed.has(intakeId)) listener();
-      });
-    },
-    () => (intakeId ? (uploads.remote(intakeId)?.kind ?? null) : null),
-    () => null,
-  );
-  if (local) return local;
-  if (remoteKind === "uploading") return { kind: "uploading", percent: null };
-  if (remoteKind === "abandoned") {
-    return { kind: "failed", message: t`The upload didn't finish.`, retryable: false };
-  }
-  return null;
 }
 
 function ProgressRing({ percent, label }: { percent: number | null; label: string }) {

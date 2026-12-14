@@ -46,8 +46,8 @@ stateDiagram-v2
   polling --> abandoned: server says expired (>UPLOAD_STALE_MS) or missing twice
   polling --> [*]: peer presence arrives, token leaves doc, or check unregistered
   stopped --> [*]: peer presence arrives, token leaves doc, or check unregistered
-  finalized --> [*]: peer presence arrives, token leaves doc, or check unregistered
-  abandoned --> [*]: peer presence arrives, token leaves doc, or check unregistered
+  finalized --> [*]: peer presence arrives, or no watched text holds the token
+  abandoned --> [*]: peer presence arrives, or no watched text holds the token
 ```
 
 For inline images, only an editable editor lands a finalized token, without a
@@ -55,4 +55,6 @@ new Undo step; a read-only viewer waits until the document carries that write.
 For chat uploads, `uploads.of` and composer attachment tiles surface `polling`
 as uploading and `abandoned` as a non-retryable failed upload so a reloaded
 unfinished pill never looks ready. A failed permission or lookup response can
-stop polling without proving abandonment.
+stop polling without proving abandonment. A decided outcome, including a local
+send that finished, outlives its check while any watched text holds the token,
+so a remounted composer doesn't poll a finished file again.

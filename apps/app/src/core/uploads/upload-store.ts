@@ -118,25 +118,40 @@ function runRemoteCheck(id: string, check: UploadStatusCheck, attempt: number): 
     });
 }
 
+const REMOTE_UPLOADING: UploadState = { kind: "uploading", percent: null };
+let abandonedState: UploadState | null = null;
+
+/** One object per locale, so `uploads.of` can be a `useSyncExternalStore` snapshot. */
+function abandoned(): UploadState {
+  const message = t`The upload didn't finish.`;
+  if (abandonedState?.kind !== "failed" || abandonedState.message !== message) {
+    abandonedState = { kind: "failed", message, retryable: false };
+  }
+  return abandonedState;
+}
+
 function statusCheckFor(holder: string): UploadStatusCheck | undefined {
   const checks = statusCheckers.get(holder);
   return checks ? checks.values().next().value : undefined;
 }
 
 function syncRemoteChecks(): void {
+  const held = new Set<string>();
   const needed = new Map<string, UploadStatusCheck>();
   for (const watcher of watchers) {
     const check = statusCheckFor(watcher.holder);
-    if (!check) continue;
     for (const id of watcher.last) {
-      if (!needed.has(id)) needed.set(id, check);
+      held.add(id);
+      if (check && !needed.has(id)) needed.set(id, check);
     }
   }
 
   const changed: string[] = [];
 
+  // A decided outcome is final, so it outlives the check that found it while any text holds the id:
+  // a remounted composer shows a finished file as ready instead of polling it again.
   for (const id of [...remoteStatus.keys()]) {
-    if (!needed.has(id) || entries.has(id) || uploads.peerSending(id) !== undefined) {
+    if (!held.has(id) || entries.has(id) || uploads.peerSending(id) !== undefined) {
       remoteStatus.delete(id);
       changed.push(id);
     }
@@ -247,9 +262,7 @@ async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
     if (!current()) return;
     if (entry.timer !== null) clearTimeout(entry.timer);
     entries.delete(id);
-    if (statusCheckers.has(entry.holder)) {
-      remoteStatus.set(id, { kind: "finalized", documentId: id });
-    }
+    remoteStatus.set(id, { kind: "finalized", documentId: id });
     syncRemoteChecks();
     publish(id);
   } catch (error) {
@@ -264,7 +277,7 @@ async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
 }
 
 function settle(watcher: Watcher): void {
-  if (entries.size === 0 && !statusCheckers.has(watcher.holder)) {
+  if (entries.size === 0 && remoteStatus.size === 0 && !statusCheckers.has(watcher.holder)) {
     watcher.last = NOTHING;
     return;
   }
@@ -298,13 +311,8 @@ export const uploads = {
   of(id: string): UploadState | null {
     const local = uploads.read(id);
     if (local) return local;
-    if (uploads.peerSending(id) !== undefined || remoteChecks.has(id)) {
-      return { kind: "uploading", percent: null };
-    }
-    if (remoteStatus.get(id)?.kind === "abandoned") {
-      return { kind: "failed", message: t`The upload didn't finish.`, retryable: false };
-    }
-    return null;
+    if (uploads.peerSending(id) !== undefined || remoteChecks.has(id)) return REMOTE_UPLOADING;
+    return remoteStatus.get(id)?.kind === "abandoned" ? abandoned() : null;
   },
 
   anyPeerSending: (): boolean => peers.size > 0,
