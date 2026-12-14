@@ -10,6 +10,7 @@ import {
 } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import {
+  hashWorkContext,
   type ThreadRepository,
   type TopPrimaryChatResolver,
   threadExecutionContext,
@@ -18,7 +19,42 @@ import { mayChangeWorks } from "./permissions/action-policy.js";
 
 export interface RenderedWorkContext {
   text: string;
+  hash?: string;
+  writeModeNotice?: string;
   current: { projectId: ProjectId; execution: ThreadExecutionContext };
+}
+
+export { hashWorkContext };
+
+export function workContextHashOf(workContext: RenderedWorkContext): string {
+  return workContext.hash ?? hashWorkContext(workContext.text);
+}
+
+export function writeModeSwitchNotice(
+  work: Pick<Work, "archivedAt" | "isNoWork">,
+  mode: AiWriteMode,
+  mayUnarchive: boolean,
+): string {
+  const modeText = describeWriteMode({
+    mode,
+    archived: isWorkArchived(work),
+    mayUnarchive,
+    noWork: work.isNoWork,
+  }).instructions.join(" ");
+  return mode === "direct"
+    ? `The writer switched this chat to auto-apply. ${modeText} Drafts you already wrote stay for the writer to review.`
+    : `The writer switched this chat to draft mode. ${modeText}`;
+}
+
+export function writeModeNoticeOf(workContext: RenderedWorkContext): string {
+  return (
+    workContext.writeModeNotice ??
+    writeModeSwitchNotice(
+      { archivedAt: null, isNoWork: false },
+      workContext.current.execution.aiWriteMode,
+      false,
+    )
+  );
 }
 
 export interface WorkContextReader {
@@ -187,14 +223,20 @@ export function createWorkContextReader(deps: {
         deps.readChainPermission(threadId),
       ]);
       const execution: ThreadExecutionContext = threadExecutionContext(current, thread);
+      const mayUnarchive = mayChangeWorks(permission);
+      const common = {
+        current,
+        rootThreadRef: root?.ref ?? undefined,
+        chatRef: chat?.chatRef,
+        mayUnarchive,
+      };
+      // Normalize aiWriteMode out of the hash so a plain write-mode switch doesn't
+      // also emit a redundant work_context turn; archive/permission/goal/binding still change it.
+      const hash = hashWorkContext(renderWorkContext({ ...common, aiWriteMode: "direct" }));
       return {
-        text: renderWorkContext({
-          current,
-          aiWriteMode: thread.aiWriteMode,
-          rootThreadRef: root?.ref ?? undefined,
-          chatRef: chat?.chatRef,
-          mayUnarchive: mayChangeWorks(permission),
-        }),
+        text: renderWorkContext({ ...common, aiWriteMode: thread.aiWriteMode }),
+        hash,
+        writeModeNotice: writeModeSwitchNotice(current, thread.aiWriteMode, mayUnarchive),
         current: { projectId: thread.projectId, execution },
       };
     },

@@ -1,15 +1,24 @@
 import { t } from "@lingui/core/macro";
 import { isTerminalTurnStatus } from "@meridian/contracts/protocol";
-import type {
-  AssistantView,
-  InheritedMark,
-  TranscriptView,
-  ViewRow,
-  WriterText,
+import {
+  type AssistantView,
+  type BranchControls,
+  branchControlsFor,
+  type InheritedMark,
+  isOptimisticTurnId,
+  type TranscriptView,
+  type ViewRow,
+  type WriterText,
 } from "@meridian/thread-client";
-import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  type Range,
+  useVirtualizer,
+  type VirtualItem,
+} from "@tanstack/react-virtual";
 import { ArrowDownIcon } from "lucide-react";
 import {
+  type MutableRefObject,
   memo,
   type ReactNode,
   useCallback,
@@ -19,6 +28,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { EditTarget } from "@/client/chat-submissions/composer-drafts";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
@@ -49,6 +59,11 @@ export type TurnQueueControls = {
   sendNow: { available: boolean; busy: boolean; send: () => void };
 };
 
+export type TurnListInlineEdit = {
+  target: EditTarget;
+  renderEditor: () => ReactNode;
+};
+
 export type TurnListProps = {
   threadId: string;
   view: TranscriptView;
@@ -60,7 +75,12 @@ export type TurnListProps = {
   chatStop?: ChatStop | null;
   queue?: TurnQueueControls | null;
   brief?: HandoffBrief | null;
-  onEditStopped?: ((turnId: string) => void) | null;
+  inlineEdit?: TurnListInlineEdit | null;
+  onEditMessage?: ((turnId: string) => void) | null;
+  onEditCompaction?: ((turnId: string) => void) | null;
+  onSwitchBranch?: ((targetTurnId: string) => void) | null;
+  switchingBranch?: boolean;
+  scrollToTurnRef?: MutableRefObject<((turnId: string) => void) | null>;
   isStandIn?: ((turnId: string) => boolean) | null;
   busy?: boolean;
   inherited?: InheritedView | null;
@@ -100,7 +120,12 @@ export function TurnList({
   chatStop = null,
   queue = null,
   brief = null,
-  onEditStopped = null,
+  inlineEdit = null,
+  onEditMessage = null,
+  onEditCompaction = null,
+  onSwitchBranch = null,
+  switchingBranch = false,
+  scrollToTurnRef,
   isStandIn = null,
   busy = false,
   inherited = null,
@@ -112,7 +137,6 @@ export function TurnList({
   const { rows } = view;
   const visibleTurns = useMemo(() => rows.map((row) => row.turn), [rows]);
   const lastAssistantIdx = findLastLocalAssistantIndex(rows);
-  const stoppedMessageId = useMemo(() => findStoppedMessageId(rows), [rows]);
   const usageAssistantIdx = busy ? findLatestLocalLiveAssistantIndex(rows) : lastAssistantIdx;
   const { lastQueuedTurnId, queuedCount } = useMemo(() => {
     const queued = rows.filter((row) => row.queued);
@@ -157,6 +181,19 @@ export function TurnList({
     [rowOffset, noticeAt],
   );
   const [restored] = useState(() => readChatViewRecord(threadId));
+  const editTurnId = inlineEdit?.target.turnId;
+  const editRowIdx = editTurnId ? rows.findIndex((row) => row.turn.id === editTurnId) : -1;
+  const editListIdx = editRowIdx >= 0 ? listIndexOf(editRowIdx) : -1;
+  // The inline edit Composer owns its in-flight uploads and focus; unmounting it on
+  // scroll-out would abort them, so its row stays rendered wherever the viewport is.
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const indexes = defaultRangeExtractor(range);
+      if (editListIdx < 0 || indexes.includes(editListIdx)) return indexes;
+      return [...indexes, editListIdx].sort((a, b) => a - b);
+    },
+    [editListIdx],
+  );
   const virtualizer = useVirtualizer({
     count: listRows.length,
     getScrollElement: () => viewportRef.current,
@@ -168,6 +205,7 @@ export function TurnList({
       return row.kind === "queued-controls" ? row.key : row.renderKey;
     },
     overscan: 8,
+    rangeExtractor,
     paddingStart: TOP_INSET,
     paddingEnd: bottomInset,
     initialMeasurementsCache: restored?.measurements,
@@ -217,6 +255,19 @@ export function TurnList({
     enterFollow();
   }, [tailFollowRevision, enterFollow]);
 
+  useLayoutEffect(() => {
+    if (!scrollToTurnRef) return;
+    scrollToTurnRef.current = (turnId: string) => {
+      const index = rows.findIndex((row) => row.turn.id === turnId);
+      if (index < 0) return;
+      releaseFollow();
+      virtualizer.scrollToIndex(listIndexOf(index), { align: "center" });
+    };
+    return () => {
+      scrollToTurnRef.current = null;
+    };
+  }, [listIndexOf, releaseFollow, rows, scrollToTurnRef, virtualizer]);
+
   const renderRow = useCallback(
     (row: ListRow, idx: number) => {
       if (row.kind === "inherited-failed") {
@@ -254,6 +305,33 @@ export function TurnList({
       const compaction = row.kind === "compaction" && local;
       const handoff = row.kind === "handoff-seed" && local;
       const assistant = Boolean(items && row.response);
+      const settledLocalWriter = Boolean(
+        writer &&
+          local &&
+          !row.queued &&
+          row.turn.role === "user" &&
+          row.turn.origin === "writer" &&
+          row.turn.status === "complete" &&
+          !isOptimisticTurnId(row.turn.id),
+      );
+      const editableCompaction = Boolean(
+        compaction && isTerminalTurnStatus(row.turn.status) && !isOptimisticTurnId(row.turn.id),
+      );
+      const branchControls =
+        local &&
+        onSwitchBranch &&
+        !row.queued &&
+        !isOptimisticTurnId(row.turn.id) &&
+        (writer || compaction)
+          ? branchControlsFor(row.turn)
+          : null;
+      const isEditAnchor = inlineEdit?.target.turnId === row.turn.id;
+      const dimmedForEdit = Boolean(
+        inlineEdit &&
+          !isEditAnchor &&
+          inlineEdit.target.kind === "message" &&
+          inlineEdit.target.batchTurnIds?.includes(row.turn.id),
+      );
       return (
         <TranscriptRow
           row={row}
@@ -263,7 +341,12 @@ export function TurnList({
           submissionRecovery={local ? submissionRecoveryByTurnId?.get(row.turn.id) : undefined}
           queue={queuedWriter ? queue : null}
           lastQueued={queuedWriter && row.turn.id === lastQueuedTurnId}
-          onEdit={row.turn.id === stoppedMessageId ? onEditStopped : null}
+          onEdit={settledLocalWriter ? onEditMessage : editableCompaction ? onEditCompaction : null}
+          inlineEditor={isEditAnchor ? inlineEdit.renderEditor() : null}
+          dimmedForEdit={dimmedForEdit}
+          branchControls={branchControls}
+          switchingBranch={switchingBranch}
+          onSwitchBranch={branchControls ? onSwitchBranch : null}
           queuedCount={queuedWriter ? queuedCount : 0}
           isLatestAssistant={rowIndex === lastAssistantIdx}
           standIn={local && (isStandIn?.(row.turn.id) ?? false)}
@@ -289,17 +372,20 @@ export function TurnList({
       busy,
       chatStop,
       controls,
+      inlineEdit,
       inherited?.owners,
       isStandIn,
       lastAssistantIdx,
       lastQueuedTurnId,
-      onEditStopped,
+      onEditCompaction,
+      onEditMessage,
       onRetryInherited,
+      onSwitchBranch,
       queue,
       queuedCount,
       rowIndexOf,
-      stoppedMessageId,
       submissionRecoveryByTurnId,
+      switchingBranch,
       threadId,
       threadUsage,
       view.items,
@@ -408,6 +494,11 @@ const TranscriptRow = memo(function TranscriptRow({
   lastQueued,
   queuedCount,
   onEdit,
+  inlineEditor,
+  dimmedForEdit,
+  branchControls,
+  switchingBranch,
+  onSwitchBranch,
   isLatestAssistant,
   standIn,
   stopping,
@@ -426,6 +517,11 @@ const TranscriptRow = memo(function TranscriptRow({
   lastQueued: boolean;
   queuedCount: number;
   onEdit: ((turnId: string) => void) | null;
+  inlineEditor: ReactNode;
+  dimmedForEdit: boolean;
+  branchControls: BranchControls | null;
+  switchingBranch: boolean;
+  onSwitchBranch: ((targetTurnId: string) => void) | null;
   isLatestAssistant: boolean;
   standIn: boolean;
   stopping: boolean;
@@ -438,7 +534,18 @@ const TranscriptRow = memo(function TranscriptRow({
   const { turn } = row;
   let content: ReactNode;
   if (row.kind === "compaction") {
-    content = <CompactionDivider turn={turn} stopping={stopping} onStop={onStop} />;
+    content = (
+      <CompactionDivider
+        turn={turn}
+        stopping={stopping}
+        onStop={onStop}
+        onEdit={onEdit}
+        inlineEditor={inlineEditor}
+        branchControls={branchControls}
+        switchingBranch={switchingBranch}
+        onSwitchBranch={onSwitchBranch}
+      />
+    );
   } else if (row.kind === "write-mode") {
     content = <AppliedWriteModeNotice turn={turn} />;
   } else if (row.kind === "thread-reference") {
@@ -474,6 +581,11 @@ const TranscriptRow = memo(function TranscriptRow({
         lastQueued={lastQueued}
         queuedCount={queuedCount}
         onEdit={onEdit}
+        inlineEditor={inlineEditor}
+        dimmedForEdit={dimmedForEdit}
+        branchControls={branchControls}
+        switchingBranch={switchingBranch}
+        onSwitchBranch={onSwitchBranch}
       />
     );
   } else if (items && row.response) {
@@ -525,20 +637,6 @@ function InheritedRow({
       {mark.endsInherited ? <ForkPointRule /> : null}
     </div>
   );
-}
-
-function findStoppedMessageId(rows: readonly ViewRow[]): string | null {
-  const replyAt = rows.findLastIndex((row) => row.kind === "turn" && row.turn.role === "assistant");
-  const reply = rows[replyAt];
-  if (!reply || reply.inherited || reply.turn.status !== "cancelled" || reply.movedPast)
-    return null;
-  for (let i = replyAt - 1; i >= 0; i--) {
-    const row = rows[i];
-    if (!row || row.inherited) return null;
-    if (row.kind === "turn" && row.turn.role === "user" && row.turn.origin === "writer")
-      return row.queued ? null : row.turn.id;
-  }
-  return null;
 }
 
 function findLastLocalAssistantIndex(rows: readonly ViewRow[]): number {

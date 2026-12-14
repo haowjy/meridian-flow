@@ -5,6 +5,7 @@ export const MESSAGES_HANDED_BACK_EVENT = "meridian.messages.handed_back" as con
 export const TURNS_FORGOTTEN_EVENT = "meridian.turns.forgotten" as const;
 export const WRITE_MODE_SWITCHED_EVENT = "meridian.write_mode.switched" as const;
 export const RUN_STATE_EVENT = "meridian.run_state" as const;
+export const THREAD_BRANCHED_EVENT = "meridian.thread.branched" as const;
 
 export type RunStartedMeta = {
   writeMode: AiWriteMode | null;
@@ -67,5 +68,17 @@ export type TurnsForgottenValue = z.infer<typeof turnsForgottenSchema>;
 
 export function readTurnsForgotten(value: unknown): TurnsForgottenValue | null {
   const parsed = turnsForgottenSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+const threadBranchedSchema = z.object({
+  activeLeafTurnId: z.string().nullable(),
+  branchParentTurnId: z.string().nullable(),
+});
+
+export type ThreadBranchedValue = z.infer<typeof threadBranchedSchema>;
+
+export function readThreadBranched(value: unknown): ThreadBranchedValue | null {
+  const parsed = threadBranchedSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }

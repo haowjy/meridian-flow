@@ -605,6 +605,14 @@ export function createDrizzleThreadRepository(
         .returning({ id: schema.threads.id });
       if (rows.length === 0) throw new Error(`Thread not found: ${id}`);
     },
+    async setActiveLeaf(id, leafTurnId) {
+      const rows = await currentDrizzleDb(db)
+        .update(schema.threads)
+        .set({ activeLeafTurnId: leafTurnId })
+        .where(eq(schema.threads.id, id))
+        .returning({ id: schema.threads.id });
+      if (rows.length === 0) throw new Error(`Thread not found: ${id}`);
+    },
     async bakeInitialPrompt(
       id,
       input: PromptBakeContent,

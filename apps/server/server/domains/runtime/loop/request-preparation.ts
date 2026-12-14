@@ -18,6 +18,7 @@ import {
 import { projectActiveHistory } from "./compaction/index.js";
 import { hasUncompactedCompactionNotes, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
+import { workContextUpdateTurn } from "./inbox-context.js";
 import { createLocalTurn } from "./local-turn.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
 import type { ControlMessage } from "./next-inbox-work.js";
@@ -36,6 +37,8 @@ import {
   prepareNextTurnContext,
   renderPreparedTurnContext,
 } from "./turn-context-assembly.js";
+import { type RenderedWorkContext, writeModeNoticeOf } from "./work-context.js";
+import { writeModeSwitchTurn } from "./write-mode-switch.js";
 
 export type PrepareRequestInput = {
   inRunContinuation?: boolean;
@@ -58,6 +61,8 @@ export type PrepareRequestInput = {
   control?: ControlMessage | null;
   pinnedRequestTurnIds?: ReadonlySet<string>;
   promptBakes?: OrchestratorRepositories["promptBakes"];
+  currentWork?: RenderedWorkContext;
+  syncSetup?: boolean;
   signal?: AbortSignal;
 };
 export type PreparedRequest = {
@@ -122,6 +127,8 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     allowPromptRebake: input.allowPromptRebake,
     bakeInitialPrompt: input.deps.repos.threads.bakeInitialPrompt.bind(input.deps.repos.threads),
     workContext: input.deps.workContext,
+    currentWork: input.currentWork,
+    syncSetup: input.syncSetup,
     listSpaceMounts: input.deps.listSpaceMounts,
     connections: input.deps.connections,
     eventSink: input.deps.eventSink,
@@ -231,6 +238,52 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     }
   }
 
+  const setupSync = assembled.pendingSetupSync;
+  if (setupSync && compaction.kind === "generate") {
+    let anchor = assembled.preparationUpdates.turns.at(-1) ?? input.turns.at(-1) ?? null;
+    const addedTurns: Turn[] = [];
+    const addedBlocks: Block[] = [];
+    if (setupSync.needsWorkContext) {
+      const workTurn = workContextUpdateTurn({
+        threadId: input.threadId,
+        prevTurnId: (anchor?.id as TurnId | undefined) ?? null,
+        position: nextTurnPosition(anchor),
+        workContext: setupSync.currentWork,
+      });
+      addedTurns.push(workTurn.turn);
+      addedBlocks.push(localBlockFromEvent(workTurn.block));
+      events.push(...workTurn.events);
+      anchor = workTurn.turn;
+    }
+    if (setupSync.needsWriteMode) {
+      const modeTurn = writeModeSwitchTurn({
+        threadId: input.threadId,
+        prevTurnId: (anchor?.id as TurnId | undefined) ?? null,
+        position: nextTurnPosition(anchor),
+        mode: setupSync.aiWriteMode,
+        notice: writeModeNoticeOf(setupSync.currentWork),
+      });
+      addedTurns.push(modeTurn.turn);
+      addedBlocks.push(localBlockFromEvent(modeTurn.block));
+      events.push(
+        { type: "turn.created", turn: modeTurn.turn },
+        { type: "block.upserted", block: modeTurn.block },
+      );
+    }
+    assembled = renderPreparedTurnContext({
+      ...prepared,
+      pendingSetupSync: undefined,
+      activeHistory: {
+        turns: [...assembled.activeHistory.turns, ...addedTurns],
+        blocks: [...assembled.activeHistory.blocks, ...addedBlocks],
+      },
+      preparationUpdates: {
+        turns: [...assembled.preparationUpdates.turns, ...addedTurns],
+        blocks: [...assembled.preparationUpdates.blocks, ...addedBlocks],
+      },
+    });
+  }
+
   const update = assembled.pendingToolUpdate;
   if (update && compaction.kind === "generate") {
     const { turn, block } = toolUpdateTurn(
@@ -243,6 +296,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     assembled = renderPreparedTurnContext({
       ...prepared,
       held: update.surface,
+      pendingSetupSync: undefined,
       pendingToolUpdate: undefined,
       activeHistory: {
         turns: [...assembled.activeHistory.turns, turn],

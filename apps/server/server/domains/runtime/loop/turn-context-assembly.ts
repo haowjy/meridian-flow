@@ -3,6 +3,7 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   Block,
   PromptBake,
+  PromptBakeWorkBinding,
   Thread,
   ThreadWorkBinding,
   Turn,
@@ -17,7 +18,7 @@ import type {
 } from "../../threads/index.js";
 import {
   bakedToolSurface,
-  bakeInEffect,
+  bakeIdInEffect,
   declaredTools,
   findCutoffOwnerThreadId,
   type HeldToolSurface,
@@ -26,6 +27,7 @@ import {
   type MediaContextBreak,
   toolDefinitionHashes,
   WorkUpdateMetadataCodec,
+  WriteModeSwitchMetadataCodec,
 } from "../../threads/index.js";
 import type { ConnectionBake, ConnectionsPort } from "../ports/connections.js";
 import { type MediaResolverPort, unavailableMediaResolver } from "../ports/media-resolver.js";
@@ -68,7 +70,11 @@ import type { PromptHintName } from "./prompt-hint-catalog.js";
 import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
 import { reasoningBeforeAgentSwap } from "./thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "./tool-updates.js";
-import type { WorkContextReader } from "./work-context.js";
+import {
+  type RenderedWorkContext,
+  type WorkContextReader,
+  workContextHashOf,
+} from "./work-context.js";
 
 export interface AssembleNextTurnContextInput {
   thread: Thread;
@@ -84,7 +90,7 @@ export interface AssembleNextTurnContextInput {
   compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
-  mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
+  mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findForTurns">;
   mediaProjectionMode?: CompactionMediaProjectionMode;
   signal?: AbortSignal;
   persistMediaProjection?: (input: {
@@ -103,6 +109,8 @@ export interface AssembleNextTurnContextInput {
     input: PromptBakeContent,
   ) => Promise<{ thread: Thread; bake: PromptBake }>;
   workContext: WorkContextReader;
+  currentWork?: RenderedWorkContext;
+  syncSetup?: boolean;
   listSpaceMounts?: (scope: {
     spaceId: string;
     userId: string;
@@ -125,6 +133,7 @@ export interface AssembledNextTurnContext {
   baked: boolean;
   held: HeldToolSurface;
   pendingToolUpdate?: PendingToolUpdate;
+  pendingSetupSync?: PendingSetupSync;
   compactionTrigger: CompactionTrigger | null;
   pendingBake?: {
     kind: "initial" | "swap";
@@ -140,10 +149,25 @@ export interface AssembledNextTurnContext {
   preparationUpdates: { turns: Turn[]; blocks: Block[] };
 }
 
+export interface PendingSetupSync {
+  needsWorkContext: boolean;
+  needsWriteMode: boolean;
+  workBinding: ThreadWorkBinding;
+  workContextHash: string;
+  aiWriteMode: Thread["aiWriteMode"];
+  currentWork: RenderedWorkContext;
+}
+
+export interface ShownPathSetup {
+  workBinding: ThreadWorkBinding | null;
+  workContextHash: string | null;
+  aiWriteMode: Thread["aiWriteMode"] | null;
+}
+
 export async function composeLivePromptBake(
   input: Pick<
     AssembleNextTurnContextInput,
-    "thread" | "agentRevisions" | "workContext" | "connections"
+    "thread" | "agentRevisions" | "workContext" | "currentWork" | "connections"
   >,
   agentContext: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>,
 ) {
@@ -160,9 +184,9 @@ export async function composeLivePromptBake(
     thread,
     agentRevisions: input.agentRevisions,
   });
-  const { text: workContext, current } = await input.workContext.renderForThread(
-    thread.id as ThreadId,
-  );
+  const renderedWorkContext =
+    input.currentWork ?? (await input.workContext.renderForThread(thread.id as ThreadId));
+  const { text: workContext, current } = renderedWorkContext;
   const { connectionGrant } = agentContext;
   const connections: ConnectionBake =
     (connectionGrant.call || connectionGrant.describe) && input.connections
@@ -184,9 +208,15 @@ export async function composeLivePromptBake(
     subagentGuidance: agentContext.subagentGuidance,
   });
 
+  const workBinding: PromptBakeWorkBinding = {
+    workId: current.execution.scope.workId,
+    draftId: current.execution.draftId,
+    aiWriteMode: thread.aiWriteMode,
+    workContextHash: workContextHashOf(renderedWorkContext),
+  };
   const content = {
     agent: agentContext.agent,
-    workBinding: { workId: current.execution.scope.workId, draftId: current.execution.draftId },
+    workBinding,
     composedSystemPrompt,
     bakedSkillSlugs: availableSkills.map((skill) => skill.slug),
     bakedTools: tools as unknown as PromptBake["bakedTools"],
@@ -280,22 +310,16 @@ export async function prepareNextTurnContext(
 
   let tools = agentContext.tools;
   let systemPrompt: string;
-  let bakedWorkBinding: ThreadWorkBinding | null | undefined;
+  let bakedWorkBinding: PromptBakeWorkBinding | null | undefined;
+  let activeBake: PromptBake | null = null;
   let pendingBake: AssembledNextTurnContext["pendingBake"];
   let held: HeldToolSurface;
   let pendingToolUpdate: PendingToolUpdate | undefined;
   const baked = thread.initialPromptBakeId != null;
 
   if (isThreadPromptFrozen(thread)) {
-    const bake = await bakeInEffect(
-      {
-        threads: { findByIdIncludingDeleted: async () => ({ ...thread, project: null }) },
-        turns: { listByThread: async () => input.turns },
-        promptBakes: input.promptBakes,
-      },
-      thread,
-      input.turns,
-    );
+    const bakeId = bakeIdInEffect(thread, input.turns);
+    const bake = bakeId ? await input.promptBakes.findById(bakeId) : null;
     if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
     if (input.allowPromptRebake && !sameAgent(bake.agent, agentContext.agent)) {
       const { bakeContent, tools: liveTools } = await composeLivePromptBake(input, agentContext);
@@ -305,6 +329,7 @@ export async function prepareNextTurnContext(
       bakedWorkBinding = bakeContent.workBinding;
       held = bakedToolSurface(bakeContent);
     } else {
+      activeBake = bake;
       systemPrompt = bake.composedSystemPrompt;
       bakedWorkBinding = bake.workBinding;
       tools = declaredTools(bake);
@@ -364,7 +389,11 @@ export async function prepareNextTurnContext(
       (block) => block.blockType !== "reasoning" || !beforeSwap.has(block.turnId),
     );
   }
-  const savedInclusions = (await input.mediaInclusions?.findByThread(thread.id as ThreadId)) ?? [];
+  const savedInclusions =
+    (await input.mediaInclusions?.findForTurns(
+      thread.id as ThreadId,
+      input.turns.map((turn) => turn.id as TurnId),
+    )) ?? [];
   const mediaProjection = await projectMediaBlocksForModel({
     thread,
     blocks: activeHistory.blocks,
@@ -406,8 +435,17 @@ export async function prepareNextTurnContext(
       ...preparationUpdates.blocks.filter((block) => imageTurnIds.has(block.turnId)),
     ],
   };
-  const localTurns = input.turns.filter((turn) => turn.threadId === thread.id);
-  const refreshedWorkBinding = latestShownWorkBinding(localTurns, modelHistory.blocks);
+  const shownSetup = shownSetupOnPath(modelHistory.turns, activeBake, modelHistory.blocks);
+  const pendingSetupSync =
+    input.syncSetup && input.currentWork && activeBake && !pendingBake
+      ? buildPendingSetupSync(shownSetup, thread, input.currentWork)
+      : undefined;
+  const refreshedWorkBinding = input.currentWork
+    ? {
+        workId: input.currentWork.current.execution.scope.workId,
+        draftId: input.currentWork.current.execution.draftId,
+      }
+    : (shownSetup.workBinding ?? undefined);
   const cacheKeyOwner = await findCutoffOwnerThreadId(
     thread,
     async (turnId) => input.turns.find((turn) => turn.id === turnId) ?? null,
@@ -437,6 +475,7 @@ export async function prepareNextTurnContext(
     baked,
     held,
     pendingToolUpdate,
+    pendingSetupSync,
     compactionTrigger,
     ...(pendingBake ? { pendingBake: { ...pendingBake, refreshedWorkBinding } } : {}),
     activeHistory: modelHistory,
@@ -449,32 +488,92 @@ function withLivePaths(prompt: string, paths?: string): string {
   return paths ? `${prompt}\n\n${paths}` : prompt;
 }
 
+function toToolWorkBinding(
+  binding: ThreadWorkBinding | null | undefined,
+): ThreadWorkBinding | undefined {
+  return binding ? { workId: binding.workId, draftId: binding.draftId } : undefined;
+}
+
 function workBindingForRequest(
   thread: Thread,
   baked: ThreadWorkBinding | null | undefined,
   refresh: ThreadWorkBinding | undefined,
 ): ThreadWorkBinding | undefined {
   return (
-    refresh ??
-    baked ??
+    toToolWorkBinding(refresh) ??
+    toToolWorkBinding(baked) ??
     (thread.workId ? { workId: thread.workId, draftId: thread.draftId } : undefined)
   );
 }
 
-function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]) {
-  const shownTurnIds = new Set(blocks.map((block) => block.turnId));
-  const bakePosition = turns.reduce(
-    (latest, turn) =>
-      turn.promptBakeId && turn.status === "complete" ? Math.max(latest, turn.position) : latest,
-    -1,
-  );
-  let latest: { position: number; binding: ThreadWorkBinding } | undefined;
-  for (const turn of turns) {
-    if (turn.position <= (latest?.position ?? bakePosition) || !shownTurnIds.has(turn.id)) continue;
-    const parsed = WorkUpdateMetadataCodec.safeParse(turn.metadata);
-    if (parsed.success) latest = { position: turn.position, binding: parsed.data.binding };
+export function shownSetupOnPath(
+  activeTurns: readonly Turn[],
+  bake: Pick<PromptBake, "workBinding"> | null,
+  blocks?: readonly Block[],
+): ShownPathSetup {
+  const shownTurnIds = blocks ? new Set(blocks.map((block) => block.turnId)) : null;
+  let latestWork: { binding: ThreadWorkBinding; workContextHash?: string } | undefined;
+  let latestMode: Thread["aiWriteMode"] | undefined;
+  for (let i = activeTurns.length - 1; i >= 0; i -= 1) {
+    const turn = activeTurns[i];
+    if (!turn) continue;
+    if (turn.status === "complete" && turn.promptBakeId) break;
+    if (turn.status !== "complete") continue;
+    if (!latestWork && (!shownTurnIds || shownTurnIds.has(turn.id))) {
+      const parsed = WorkUpdateMetadataCodec.safeParse(turn.metadata);
+      if (parsed.success) {
+        latestWork = {
+          binding: parsed.data.binding,
+          workContextHash: parsed.data.workContextHash,
+        };
+      }
+    }
+    if (!latestMode) {
+      const parsed = WriteModeSwitchMetadataCodec.safeParse(turn.metadata);
+      if (parsed.success) latestMode = parsed.data.mode;
+    }
+    if (latestWork && latestMode) break;
   }
-  return latest?.binding;
+  const baked = bake?.workBinding ?? null;
+  return {
+    workBinding:
+      latestWork?.binding ?? (baked ? { workId: baked.workId, draftId: baked.draftId } : null),
+    workContextHash: latestWork
+      ? (latestWork.workContextHash ?? null)
+      : (baked?.workContextHash ?? null),
+    aiWriteMode: latestMode ?? baked?.aiWriteMode ?? null,
+  };
+}
+
+function buildPendingSetupSync(
+  shown: ShownPathSetup,
+  thread: Pick<Thread, "aiWriteMode">,
+  currentWork: RenderedWorkContext,
+): PendingSetupSync | undefined {
+  const workBinding: ThreadWorkBinding = {
+    workId: currentWork.current.execution.scope.workId,
+    draftId: currentWork.current.execution.draftId,
+  };
+  const workContextHash = workContextHashOf(currentWork);
+  const aiWriteMode = thread.aiWriteMode;
+  const bindingMatches =
+    shown.workBinding !== null &&
+    shown.workBinding.workId === workBinding.workId &&
+    shown.workBinding.draftId === workBinding.draftId;
+  const needsWorkContext =
+    shown.workContextHash !== null
+      ? !bindingMatches || shown.workContextHash !== workContextHash
+      : shown.workBinding !== null && !bindingMatches;
+  const needsWriteMode = shown.aiWriteMode !== null && shown.aiWriteMode !== aiWriteMode;
+  if (!needsWorkContext && !needsWriteMode) return undefined;
+  return {
+    needsWorkContext,
+    needsWriteMode,
+    workBinding,
+    workContextHash,
+    aiWriteMode,
+    currentWork,
+  };
 }
 
 export function renderPreparedTurnContext(

@@ -1,9 +1,10 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type {
-  AskAnswer,
-  QuestionAnswer,
-  QuestionAskPayload,
-  ThreadAsk,
+import {
+  type AskAnswer,
+  isTerminalTurnStatus,
+  type QuestionAnswer,
+  type QuestionAskPayload,
+  type ThreadAsk,
 } from "@meridian/contracts/threads";
 import { testHook } from "../../../shared/test-hooks.js";
 import type {
@@ -12,9 +13,10 @@ import type {
   StoredAsk,
   ThreadRepositories,
 } from "../../threads/index.js";
-import { threadAsk } from "../../threads/index.js";
+import { isOnActiveLineage, threadAsk } from "../../threads/index.js";
 import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
+import type { Lease } from "../loop/ports.js";
 import { askSettlement, resolveAskReply } from "./ask-settlement.js";
 
 export type AskAnswerResult =
@@ -26,7 +28,7 @@ export type AskAnswerResult =
       questionIndex?: number;
     };
 
-export type AskRequestOutcome = { kind: "deferred"; askId: string };
+export type AskRequestOutcome = { kind: "deferred"; askId: string } | { kind: "cancelled" };
 
 type AskClaim = { kind: "claimed"; ask: StoredAsk } | { kind: "finished"; result: AskAnswerResult };
 
@@ -36,9 +38,8 @@ export interface AskService {
    * still gets its own answers as its tool result.
    */
   request(input: {
-    threadId: ThreadId;
+    lease: Lease;
     askingTurnId: TurnId;
-    executionId: string;
     toolCallId: string;
     payload: QuestionAskPayload;
   }): Promise<AskRequestOutcome>;
@@ -158,29 +159,47 @@ export function createAskService(deps: {
 
   return {
     async request(input) {
+      const threadId = input.lease.threadId;
       const call = { toolCallId: input.toolCallId, questions: input.payload.questions.length };
-      const live = await deps.repos.asks.findLiveByThread(input.threadId);
-      if (live?.askingTurnId === input.askingTurnId && live.status === "pending") {
-        const extended = await deps.repos.asks.extendPending({
-          id: live.id,
-          toolCall: call,
-          questions: input.payload.questions,
+      const outcome = await deps.delivery.withThreadLock(threadId, async (tx) => {
+        const receipt = await tx.lockOwnedLease(input.lease);
+        if (!receipt || receipt.cancelRequested) return { kind: "cancelled" as const };
+        const thread = await deps.repos.threads.findById(threadId);
+        if (!thread || thread.deletedAt) return { kind: "cancelled" as const };
+        const turn = await deps.repos.turns.findById(input.askingTurnId);
+        if (!turn || turn.threadId !== threadId || isTerminalTurnStatus(turn.status)) {
+          return { kind: "cancelled" as const };
+        }
+        const onActive = await isOnActiveLineage(
+          { threads: deps.repos.threads, turns: deps.repos.turns },
+          thread,
+          input.askingTurnId,
+        );
+        if (!onActive) return { kind: "cancelled" as const };
+        const live = await deps.repos.asks.findLiveByThread(threadId);
+        if (live?.askingTurnId === input.askingTurnId && live.status === "pending") {
+          const extended = await deps.repos.asks.extendPending({
+            id: live.id,
+            toolCall: call,
+            questions: input.payload.questions,
+          });
+          if (!extended) throw new Error(`Pending ask disappeared while extending: ${live.id}`);
+          return { kind: "deferred" as const, askId: extended.id };
+        }
+        const ask = await deps.repos.asks.create({
+          threadId,
+          askingTurnId: input.askingTurnId,
+          executionId: input.lease.executionId,
+          toolCalls: [call],
+          payload: input.payload,
+          status: "pending",
+          resolution: null,
+          submissionId: null,
         });
-        if (!extended) throw new Error(`Pending ask disappeared while extending: ${live.id}`);
-        return { kind: "deferred", askId: extended.id };
-      }
-      const ask = await deps.repos.asks.create({
-        threadId: input.threadId,
-        askingTurnId: input.askingTurnId,
-        executionId: input.executionId,
-        toolCalls: [call],
-        payload: input.payload,
-        status: "pending",
-        resolution: null,
-        submissionId: null,
+        return { kind: "deferred" as const, askId: ask.id };
       });
-      await testHook("ask.pending");
-      return { kind: "deferred", askId: ask.id };
+      if (outcome.kind === "deferred") await testHook("ask.pending");
+      return outcome;
     },
     async answer(input) {
       const thread = await deps.repos.threads.findById(input.threadId);

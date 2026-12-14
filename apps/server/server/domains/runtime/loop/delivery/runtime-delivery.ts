@@ -1,5 +1,5 @@
 import type { TurnId } from "@meridian/contracts/runtime";
-import type { Block, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
+import type { Block, HandBackResponse, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import type { TerminalCause } from "../execution-finalizer.js";
@@ -21,6 +21,14 @@ export class HandBackConflictError extends Error {
   }
 }
 
+export class InvalidBranchTargetError extends Error {
+  readonly code = "invalid_branch_target" as const;
+  constructor(readonly targetTurnId: string) {
+    super(`Branch target turn is unavailable: ${targetTurnId}`);
+    this.name = "InvalidBranchTargetError";
+  }
+}
+
 export class LostRunError extends Error {
   constructor(readonly lease: Lease) {
     super(`Run ${lease.executionId} lost its lease`);
@@ -31,8 +39,19 @@ export class LostRunError extends Error {
 export type DeliveryTransaction = {
   enqueue(draft: MessageDraft): Promise<InboxMessage>;
   acknowledge(ids: readonly string[]): Promise<void>;
+  lockOwnedLease(lease: Lease): Promise<{ cancelRequested: boolean } | null>;
   materializePrefix(): Promise<void>;
   publishRunState(): Promise<string | null>;
+  departAndBranch<T>(input: {
+    requestId: string;
+    targetTurnId: TurnId;
+    branchParentTurnId: TurnId | null;
+    enter: (branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent) => Promise<T>;
+  }): Promise<{
+    handedBack: HandBackResponse["handedBack"];
+    cancelledExecutionId: string | null;
+    result: T;
+  }>;
 };
 type DeliveryService = ReturnType<typeof createRuntimeDelivery>;
 
@@ -77,6 +96,7 @@ export type RunStartBoundary<T> = {
         expectedForgetting?: ForgettingDecision;
         setupStillCurrent?: () => Promise<boolean>;
         persistPromptBake?: () => Promise<void>;
+        claimExistingTurn?: () => Promise<void>;
         admit?: () => Promise<void>;
       })
     | { retire: readonly string[] }
@@ -125,7 +145,6 @@ export type DeliverySelectionFields = {
   deferred: InboxMessage[];
   continueTask?: boolean;
   outstanding: InboxMessage[];
-  workContext?: RenderedWorkContext;
   notices: Notice[];
   activeLeafTurnId: TurnId | null;
 };
@@ -133,6 +152,7 @@ export type DeliverySelection = DeliverySelectionFields & {
   next: InboxWorkSelection;
 };
 export type DeliveryBoundarySelection = DeliverySelectionFields & {
+  workContext?: RenderedWorkContext;
   yieldReply: boolean;
 };
 export type AdoptedBatch<TCurrent = undefined> = {

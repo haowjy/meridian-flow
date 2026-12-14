@@ -1,4 +1,10 @@
-import type { Thread, Turn, TurnStatus, UserMessageBlock } from "@meridian/contracts/protocol";
+import type {
+  Thread,
+  ThreadSnapshotResponse,
+  Turn,
+  TurnStatus,
+  UserMessageBlock,
+} from "@meridian/contracts/protocol";
 import type {
   ChatAsks,
   RunStateAction,
@@ -16,7 +22,7 @@ export type ThreadStoreState = {
 };
 
 export type ThreadStoreActions = {
-  turns(id: string): Turn[] | undefined;
+  findServerTurn(id: string, turnId: string): Turn | undefined;
   runState(id: string): RunStateView;
   syncPorts(threadId: string): Pick<ThreadSyncPorts, "state" | "observe">;
   setStreamingThreadId(id: string | null, projectId?: string | null): void;
@@ -25,7 +31,9 @@ export type ThreadStoreActions = {
     threadId: string,
     recordId: string,
     blocks: readonly UserMessageBlock[],
+    editOfTurnId?: string,
   ): Turn;
+  applyThreadSnapshot(threadId: string, snapshot: ThreadSnapshotResponse): void;
   acknowledgeUserTurn(
     threadId: string,
     optimisticTurnId: string,
@@ -34,7 +42,7 @@ export type ThreadStoreActions = {
   ): void;
   removeOptimisticUserTurn(threadId: string, optimisticTurnId: string): void;
   invalidateThreadSnapshot(threadId: string): void;
-  patchTurnStatus(
+  patchOptimisticTurnStatus(
     threadId: string,
     turnId: string,
     status: TurnStatus,

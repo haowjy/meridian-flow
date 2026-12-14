@@ -196,13 +196,18 @@ export async function executeLoop({
   }
   const allTurns: Turn[] = [...initialTurns, reservedTurn];
   const credited = new CreditedBlocks(initialContext?.creditedBlockIds);
-  const requestTurnIds = new Set(allTurns.map((turn) => turn.id));
-  const allBlocks: Block[] = [
-    ...inheritedBlocks,
-    ...(await repos.blocks.listByThread(input.threadId)).filter((block) =>
-      requestTurnIds.has(block.turnId),
-    ),
-  ];
+  const localTurnIds = allTurns
+    .filter((turn) => turn.threadId === input.threadId)
+    .map((turn) => turn.id as TurnId);
+  const localBlocks =
+    localTurnIds.length === 0 ? [] : await repos.blocks.listByTurnIds(localTurnIds);
+  const localTurnOrder = new Map(localTurnIds.map((id, index) => [id as string, index]));
+  localBlocks.sort(
+    (left, right) =>
+      (localTurnOrder.get(left.turnId) ?? 0) - (localTurnOrder.get(right.turnId) ?? 0) ||
+      left.sequence - right.sequence,
+  );
+  const allBlocks: Block[] = [...inheritedBlocks, ...localBlocks];
   let queuedDrain: Awaited<ReturnType<typeof drainInbox>> | undefined = {
     turns: [],
     blocks: [],

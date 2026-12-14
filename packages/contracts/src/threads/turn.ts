@@ -109,7 +109,6 @@ export const turnSchema = z.object({
   threadId: z.string(),
   position: z.number(),
   prevTurnId: z.string().nullable().optional(),
-  parentTurnId: z.string().nullable().optional(),
   role: turnRoleSchema,
   origin: turnOriginSchema,
   writeMode: aiWriteModeSchema.nullable(),

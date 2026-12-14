@@ -139,8 +139,8 @@ describe("ThreadRunController write outcomes", () => {
     ).resolves.toMatchObject({ kind: "accepted" });
 
     expect(scenario.turns()).toEqual([
-      expect.objectContaining({ id: endedRow.id, status: "pending" }),
       expect.objectContaining({ id: "turn-sub-sibling", status: "complete" }),
+      expect.objectContaining({ id: endedRow.id, status: "pending" }),
     ]);
   });
 });

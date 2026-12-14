@@ -226,7 +226,8 @@ export function removeTurnsIn(
   return { turns, tombstones: tombstones ?? state.tombstones };
 }
 
-export type ForgottenStamps = ReadonlyMap<string, string>;
+export type ForgottenStamp = { byTurnId: string; seq: string };
+export type ForgottenStamps = ReadonlyMap<string, ForgottenStamp>;
 
 export type TurnsWithForgotten = { turns: Turn[]; forgotten: ForgottenStamps };
 
@@ -234,36 +235,65 @@ export function markForgottenIn(
   state: TurnsWithForgotten,
   ids: readonly string[],
   byTurnId: string,
+  seq = "0",
 ): TurnsWithForgotten {
-  let forgotten: Map<string, string> | null = null;
+  let forgotten: Map<string, ForgottenStamp> | null = null;
   for (const id of ids) {
-    if (state.forgotten.has(id)) continue;
+    const held = state.forgotten.get(id);
+    if (held) {
+      if (held.byTurnId === byTurnId && compareSeq(seq, held.seq) > 0) {
+        forgotten ??= new Map(state.forgotten);
+        forgotten.set(id, { byTurnId, seq });
+      }
+      continue;
+    }
     forgotten ??= new Map(state.forgotten);
-    forgotten.set(id, byTurnId);
+    forgotten.set(id, { byTurnId, seq });
   }
+  const active = forgotten ?? state.forgotten;
   const turns = state.turns.map((turn) => {
-    const by = (forgotten ?? state.forgotten).get(turn.id);
-    return by !== undefined && ids.includes(turn.id) && turn.forgottenBy == null
-      ? { ...turn, forgottenBy: by }
+    const stamp = active.get(turn.id);
+    return stamp !== undefined && ids.includes(turn.id) && turn.forgottenBy == null
+      ? { ...turn, forgottenBy: stamp.byTurnId }
       : turn;
   });
   const changed = turns.some((turn, index) => turn !== state.turns[index]);
   if (!changed && !forgotten) return state;
-  return { turns: changed ? turns : state.turns, forgotten: forgotten ?? state.forgotten };
+  return { turns: changed ? turns : state.turns, forgotten: active };
+}
+
+export function trimTurnsAfterParent(turns: Turn[], branchParentTurnId: string | null): Turn[] {
+  if (branchParentTurnId === null) {
+    return turns.length === 0 ? turns : [];
+  }
+  const parentIndex = turns.findIndex((turn) => turn.id === branchParentTurnId);
+  if (parentIndex < 0) {
+    return turns.length === 0 ? turns : [];
+  }
+  const prefix = turns.slice(0, parentIndex + 1);
+  return prefix.length === turns.length ? turns : prefix;
 }
 
 export function applySnapshotTo(
   fences: { tombstones: Tombstones; dividers: HeldDividers; forgotten?: ForgottenStamps },
   serverTurns: readonly Turn[],
   nextSeq: string,
-): { turns: Turn[]; tombstones: Tombstones; dividers: HeldDividers } {
+): {
+  turns: Turn[];
+  tombstones: Tombstones;
+  dividers: HeldDividers;
+  forgotten: ForgottenStamps;
+} {
   const { tombstones, dividers, forgotten } = fences;
   const live = new Map([...tombstones].filter(([, seq]) => compareSeq(seq, nextSeq) >= 0));
   const held = new Map([...dividers].filter(([, { seq }]) => compareSeq(seq, nextSeq) >= 0));
-  const stamped = forgotten?.size
+  const liveForgotten = forgotten
+    ? new Map([...forgotten].filter(([, { seq }]) => compareSeq(seq, nextSeq) >= 0))
+    : new Map<string, ForgottenStamp>();
+  const stamped = liveForgotten.size
     ? serverTurns.map((turn) =>
-        turn.forgottenBy == null && forgotten.has(turn.id)
-          ? { ...turn, forgottenBy: forgotten.get(turn.id) ?? null }
+        turn.forgottenBy == null && liveForgotten.has(turn.id)
+          ? { ...turn, forgottenBy: liveForgotten.get(turn.id)?.byTurnId ?? null }
           : turn,
       )
     : serverTurns;
@@ -276,5 +306,6 @@ export function applySnapshotTo(
     turns,
     tombstones: live.size === tombstones.size ? tombstones : live,
     dividers: held.size === dividers.size ? dividers : held,
+    forgotten: forgotten && liveForgotten.size === forgotten.size ? forgotten : liveForgotten,
   };
 }

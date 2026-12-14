@@ -30,9 +30,11 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - A reference atom's label tracks renames while it still matches the previous default
   name, outside Undo. Server admission re-addresses every reference by ID and derives
   image parts for admitted picture files, so the client never rewrites `href`.
-- An upload is a `reference` atom from the moment it is reserved (`ref: "doc:<intakeId>"`).
-  Send never waits on uploads: once the send is recorded, it cancels any upload still in
-  flight (an abort racing the finish request can still finalize, and the 24-hour intake
+- An upload is a `reference` atom from the moment it is reserved (`ref: "doc:<intakeId>"`),
+  and stays alive while either the visible editor or the composer's hidden draft slot
+  references it. Send never waits on uploads: once the send is recorded, it cancels only
+  the in-flight uploads that the sent message referenced and no remaining draft slot still
+  holds (an abort racing the finish request can still finalize, and the 24-hour intake
   sweep drops abandoned `reserved` or `object_stored` rows), and server admission marks any
   unadmitted reference `unavailable: true` so the sent pill shows "Image wasn't sent" /
   "File wasn't sent" / "No longer available" and the writer can re-attach. Unmounting also

@@ -32,6 +32,7 @@ import type {
   PriceSource,
   ProjectChatItem,
   PromptBake,
+  PromptBakeWorkBinding,
   RunState,
   SpawnStatus,
   Thread,
@@ -40,7 +41,6 @@ import type {
   ThreadListItem,
   ThreadOverrides,
   ThreadStatus,
-  ThreadWorkBinding,
   Turn,
   TurnDelivery,
   TurnOrigin,
@@ -93,7 +93,7 @@ export interface ThreadMediaInclusion {
 }
 
 export interface ThreadMediaInclusionRepository {
-  findByThread(threadId: ThreadId): Promise<ThreadMediaInclusion[]>;
+  findForTurns(threadId: ThreadId, turnIds: readonly TurnId[]): Promise<ThreadMediaInclusion[]>;
   listByThread(threadId: ThreadId): Promise<ThreadMediaInclusion[]>;
   set(input: ThreadMediaInclusion): Promise<void>;
 }
@@ -146,9 +146,9 @@ export interface CreateModelResponseResult {
 export interface ModelResponseRepository {
   create(input: CreateModelResponseInput): Promise<CreateModelResponseResult>;
   findById(id: string): Promise<ModelResponse | null>;
-  findLatestByThread(threadId: ThreadId): Promise<LatestModelResponse | null>;
   findLatestForTurns(turnIds: readonly TurnId[]): Promise<LatestModelResponse | null>;
   listByTurn(turnId: TurnId): Promise<ModelResponse[]>;
+  listByTurnIds(turnIds: readonly TurnId[]): Promise<ModelResponse[]>;
   listByThread(threadId: ThreadId): Promise<ModelResponse[]>;
   sumUsageByThread(threadId: ThreadId): Promise<{
     inputTokens: number;
@@ -222,6 +222,7 @@ export interface ExecutionReportRepository {
     childThreadId: ThreadId,
     executionTurnId: TurnId,
     publication: "published",
+    options?: { noticeWithdrawn?: boolean },
   ): Promise<void>;
 }
 
@@ -251,7 +252,7 @@ export interface UpdateSpawnLifecycleInput {
 
 export interface PromptBakeContent {
   agent?: PromptBake["agent"];
-  workBinding?: ThreadWorkBinding | null;
+  workBinding?: PromptBakeWorkBinding | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
@@ -307,6 +308,7 @@ export interface ThreadRepository {
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;
   setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<void>;
+  setActiveLeaf(id: ThreadId, leafTurnId: TurnId | null): Promise<void>;
   bakeInitialPrompt(
     id: ThreadId,
     input: PromptBakeContent,
@@ -408,6 +410,7 @@ export interface UpdateTurnStatusInput {
 
 export interface TranscriptSpan {
   threadId: ThreadId;
+  leafTurnId: TurnId | null;
   afterPosition: number;
   throughPosition: number | null;
 }
@@ -438,7 +441,6 @@ export interface TurnRepository {
   findById(id: TurnId): Promise<Turn | null>;
   findByControlId(threadId: ThreadId, controlId: string): Promise<Turn | null>;
   findLatestHandoffSeed(threadId: ThreadId): Promise<Turn | null>;
-  listByThread(threadId: ThreadId): Promise<Turn[]>;
   listLatestLocalRequesterText(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, string>>;
   listPendingPlaceholders(
     limit: number,
@@ -451,6 +453,7 @@ export interface TurnRepository {
     ordinal: number,
   ): Promise<Turn | null>;
   findFirstUnsettledTranscriptTurn(spans: readonly TranscriptSpan[]): Promise<Turn | null>;
+  hasTranscriptPosition(spans: readonly TranscriptSpan[], position: number): Promise<boolean>;
   listUnsettledForThread(threadId: ThreadId): Promise<Turn[]>;
   listByExecution(threadId: ThreadId, executionId: string): Promise<Turn[]>;
   findRetryReservation(threadId: ThreadId, replyTurnId: TurnId): Promise<Turn | null>;
@@ -472,6 +475,17 @@ export interface TurnRepository {
     options?: { createdAfter?: Date },
   ): Promise<TurnId | null>;
   updateStatus(id: TurnId, input: UpdateTurnStatusInput): Promise<Turn>;
+  resolveSubtreeLeaf(threadId: ThreadId, targetTurnId: TurnId): Promise<TurnId | null>;
+  claimQueuedCompaction(
+    turnId: TurnId,
+    input: {
+      executionId: string;
+      runnerKind?: Turn["runnerKind"];
+      writeMode?: Turn["writeMode"];
+      metadata?: Turn["metadata"];
+    },
+  ): Promise<Turn | null>;
+  listUnclaimedQueuedCompactions(threadId: ThreadId): Promise<Turn[]>;
   recomputeRollups(id: TurnId): Promise<Turn>;
 }
 

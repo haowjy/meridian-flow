@@ -6,7 +6,7 @@ import type {
   ShownBlock,
 } from "@meridian/agent-edit/integration";
 import type { LinkView, ProjectId } from "@meridian/contracts";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 
 export type { FrontierLookup, ObservationFrontier, ReplyMutations, ShownBlock };
@@ -59,33 +59,39 @@ export function linkViewKey(view: LinkView): string {
 
 export interface LineageSegment {
   threadId: ThreadId;
-  maxPosition: number | null;
+  leafTurnId: TurnId | null;
 }
 
 export interface ThreadLineageLookup {
-  thread(
-    threadId: ThreadId,
-  ): Promise<{ originType: string | null; originTurnId: string | null } | null>;
-  turn(turnId: string): Promise<{ threadId: string; position: number } | null>;
+  thread(threadId: ThreadId): Promise<{
+    originType: string | null;
+    originTurnId: string | null;
+    activeLeafTurnId: string | null;
+  } | null>;
+  turn(turnId: string): Promise<{ threadId: string } | null>;
 }
 
 export async function shownLinkLineage(
   threadId: ThreadId,
   lookup: ThreadLineageLookup,
 ): Promise<LineageSegment[]> {
-  const segments: LineageSegment[] = [{ threadId, maxPosition: null }];
+  const first = await lookup.thread(threadId);
+  if (!first) return [];
+  const segments: LineageSegment[] = [
+    { threadId, leafTurnId: (first.activeLeafTurnId as TurnId | null) ?? null },
+  ];
   const visited = new Set<string>([threadId]);
-  let current: ThreadId = threadId;
-  let cap: number | null = null;
+  let current = first;
   for (;;) {
-    const thread = await lookup.thread(current);
-    if (thread?.originType !== "fork" || !thread.originTurnId) return segments;
-    const cutoff = await lookup.turn(thread.originTurnId);
+    if (current.originType !== "fork" || !current.originTurnId) return segments;
+    const cutoff = await lookup.turn(current.originTurnId);
     if (!cutoff || visited.has(cutoff.threadId)) return segments;
-    cap = cap === null ? cutoff.position : Math.min(cap, cutoff.position);
-    current = cutoff.threadId as ThreadId;
-    visited.add(current);
-    segments.push({ threadId: current, maxPosition: cap });
+    const nextThreadId = cutoff.threadId as ThreadId;
+    visited.add(nextThreadId);
+    segments.push({ threadId: nextThreadId, leafTurnId: current.originTurnId as TurnId });
+    const nextThread = await lookup.thread(nextThreadId);
+    if (!nextThread) return segments;
+    current = nextThread;
   }
 }
 

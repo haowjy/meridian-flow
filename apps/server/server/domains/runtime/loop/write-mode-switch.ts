@@ -1,38 +1,19 @@
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { BlockUpsertedRow, Turn } from "@meridian/contracts/threads";
-import {
-  type AiWriteMode,
-  isWorkArchived,
-  type Work,
-  workLifecycleState,
-} from "@meridian/contracts/works";
+import { type AiWriteMode, workLifecycleState } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import { type ThreadWorksRepository, writeModeSwitchMetadata } from "../../threads/index.js";
 import { contentForBlockInput } from "./block-helpers.js";
 import { createLocalTurn } from "./local-turn.js";
 import { mayChangeWorks } from "./permissions/action-policy.js";
-import { describeWriteMode } from "./work-context.js";
+import { writeModeSwitchNotice } from "./work-context.js";
+
+export { writeModeSwitchNotice };
 
 export interface WriteModeSwitchPort {
   renderNotice(threadId: ThreadId, mode: AiWriteMode): Promise<string>;
   setWorkDefault(workId: WorkId, mode: AiWriteMode, projectId: string): Promise<void>;
-}
-
-export function writeModeSwitchNotice(
-  work: Pick<Work, "archivedAt" | "isNoWork">,
-  mode: AiWriteMode,
-  mayUnarchive: boolean,
-): string {
-  const modeText = describeWriteMode({
-    mode,
-    archived: isWorkArchived(work),
-    mayUnarchive,
-    noWork: work.isNoWork,
-  }).instructions.join(" ");
-  return mode === "direct"
-    ? `The writer switched this chat to auto-apply. ${modeText} Drafts you already wrote stay for the writer to review.`
-    : `The writer switched this chat to draft mode. ${modeText}`;
 }
 
 export function createWriteModeSwitchPort(deps: {
@@ -62,7 +43,7 @@ export function writeModeSwitchTurn(input: {
   prevTurnId: TurnId | null;
   position: number;
   mode: AiWriteMode;
-  controlMessageId: string;
+  controlMessageId?: string;
   notice: string;
 }): { turn: Turn; block: BlockUpsertedRow } {
   const turn = {

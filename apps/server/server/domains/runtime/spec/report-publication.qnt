@@ -10,6 +10,7 @@ module report_publication {
   const SERVERS: Set[int]
   const PUBLISH_SKIPS_PENDING_LOCK: bool
   const PUBLISH_IGNORES_DELETED_CALLER: bool
+  const PUBLISH_IGNORES_OFF_PATH: bool
   const REPAIR_IGNORES_CHILD_LOCK: bool
   const REPAIR_SKIPS_OUTCOME_RECHECK: bool
 
@@ -19,10 +20,14 @@ module report_publication {
   var reportOutcome: str      // "none" | "complete" | "failed_orphaned"
   var publication: str        // "none" | "pending" | "published"
   var callerDeleted: bool
+  var callerOnActiveLineage: bool
+  var noticeWithdrawn: bool
   var pendingReadBy: Set[int] // servers that saw publication == "pending" outside the lock
   var outcomeTransitions: int
   var publishedCount: int
+  var notificationEnqueued: int
   var publishedWhileCallerDeleted: bool
+  var notifiedWhileOffPath: bool
   var repairedWhileLive: bool
 
   action init = all {
@@ -32,10 +37,14 @@ module report_publication {
     reportOutcome' = "none",
     publication' = "none",
     callerDeleted' = false,
+    callerOnActiveLineage' = true,
+    noticeWithdrawn' = false,
     pendingReadBy' = Set(),
     outcomeTransitions' = 0,
     publishedCount' = 0,
+    notificationEnqueued' = 0,
     publishedWhileCallerDeleted' = false,
+    notifiedWhileOffPath' = false,
     repairedWhileLive' = false,
   }
 
@@ -49,10 +58,14 @@ module report_publication {
     reportOutcome' = reportOutcome,
     publication' = publication,
     callerDeleted' = callerDeleted,
+    callerOnActiveLineage' = callerOnActiveLineage,
+    noticeWithdrawn' = noticeWithdrawn,
     pendingReadBy' = pendingReadBy,
     outcomeTransitions' = outcomeTransitions,
     publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
     publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
     repairedWhileLive' = repairedWhileLive,
   }
 
@@ -68,9 +81,13 @@ module report_publication {
     outcomeTransitions' = outcomeTransitions + 1,
     leaseExpired' = leaseExpired,
     callerDeleted' = callerDeleted,
+    callerOnActiveLineage' = callerOnActiveLineage,
+    noticeWithdrawn' = noticeWithdrawn,
     pendingReadBy' = pendingReadBy,
     publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
     publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
     repairedWhileLive' = repairedWhileLive,
   }
 
@@ -85,9 +102,13 @@ module report_publication {
     publication' = publication,
     outcomeTransitions' = outcomeTransitions,
     callerDeleted' = callerDeleted,
+    callerOnActiveLineage' = callerOnActiveLineage,
+    noticeWithdrawn' = noticeWithdrawn,
     pendingReadBy' = pendingReadBy,
     publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
     publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
     repairedWhileLive' = repairedWhileLive,
   }
 
@@ -107,9 +128,13 @@ module report_publication {
       outcomeTransitions' = outcomeTransitions + 1,
       repairedWhileLive' = (repairedWhileLive or (childState == "running" and childLockHolder != 0)),
       callerDeleted' = callerDeleted,
+      callerOnActiveLineage' = callerOnActiveLineage,
+      noticeWithdrawn' = noticeWithdrawn,
       pendingReadBy' = pendingReadBy,
       publishedCount' = publishedCount,
+      notificationEnqueued' = notificationEnqueued,
       publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+      notifiedWhileOffPath' = notifiedWhileOffPath,
     }
   }
 
@@ -126,24 +151,34 @@ module report_publication {
     publication' = publication,
     outcomeTransitions' = outcomeTransitions,
     callerDeleted' = callerDeleted,
+    callerOnActiveLineage' = callerOnActiveLineage,
+    noticeWithdrawn' = noticeWithdrawn,
     publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
     publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
     repairedWhileLive' = repairedWhileLive,
   }
 
   // 6. Publisher commits under caller thread lock + lockPendingPublication.
+  // Checks active lineage before enqueuing background notification; withdraws notice if off-path.
   // (report-publisher.ts: publish + execution-report-repository.ts: lockPendingPublication, markPublished)
   action publisherCommit(s: int): bool = {
     val stillPending = if (PUBLISH_SKIPS_PENDING_LOCK) true else (publication == "pending")
     val callerAlive = if (PUBLISH_IGNORES_DELETED_CALLER) true else not(callerDeleted)
+    val withdrawOffPath = if (PUBLISH_IGNORES_OFF_PATH) false else not(callerOnActiveLineage)
+    val willNotify = not(noticeWithdrawn) and not(withdrawOffPath)
     all {
       pendingReadBy.contains(s),
       stillPending,
       callerAlive,
       reportOutcome != "none",
       publication' = "published",
+      noticeWithdrawn' = (noticeWithdrawn or withdrawOffPath),
       publishedCount' = publishedCount + 1,
+      notificationEnqueued' = if (willNotify) notificationEnqueued + 1 else notificationEnqueued,
       publishedWhileCallerDeleted' = (publishedWhileCallerDeleted or callerDeleted),
+      notifiedWhileOffPath' = (notifiedWhileOffPath or (willNotify and not(callerOnActiveLineage))),
       pendingReadBy' = pendingReadBy.exclude(Set(s)),
       childState' = childState,
       childLockHolder' = childLockHolder,
@@ -151,6 +186,7 @@ module report_publication {
       reportOutcome' = reportOutcome,
       outcomeTransitions' = outcomeTransitions,
       callerDeleted' = callerDeleted,
+      callerOnActiveLineage' = callerOnActiveLineage,
       repairedWhileLive' = repairedWhileLive,
     }
   }
@@ -168,14 +204,20 @@ module report_publication {
     publication' = publication,
     outcomeTransitions' = outcomeTransitions,
     callerDeleted' = callerDeleted,
+    callerOnActiveLineage' = callerOnActiveLineage,
+    noticeWithdrawn' = noticeWithdrawn,
     publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
     publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
     repairedWhileLive' = repairedWhileLive,
   }
 
   // 8. Caller thread deleted or restored.
   action toggleCallerDeleted: bool = all {
     callerDeleted' = not(callerDeleted),
+    callerOnActiveLineage' = callerOnActiveLineage,
+    noticeWithdrawn' = noticeWithdrawn,
     childState' = childState,
     childLockHolder' = childLockHolder,
     leaseExpired' = leaseExpired,
@@ -184,7 +226,28 @@ module report_publication {
     outcomeTransitions' = outcomeTransitions,
     pendingReadBy' = pendingReadBy,
     publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
     publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
+    repairedWhileLive' = repairedWhileLive,
+  }
+
+  // 9. Caller switches branch off or back onto the spawn's callerTurnId lineage.
+  action toggleCallerBranch: bool = all {
+    callerOnActiveLineage' = not(callerOnActiveLineage),
+    callerDeleted' = callerDeleted,
+    noticeWithdrawn' = noticeWithdrawn,
+    childState' = childState,
+    childLockHolder' = childLockHolder,
+    leaseExpired' = leaseExpired,
+    reportOutcome' = reportOutcome,
+    publication' = publication,
+    outcomeTransitions' = outcomeTransitions,
+    pendingReadBy' = pendingReadBy,
+    publishedCount' = publishedCount,
+    notificationEnqueued' = notificationEnqueued,
+    publishedWhileCallerDeleted' = publishedWhileCallerDeleted,
+    notifiedWhileOffPath' = notifiedWhileOffPath,
     repairedWhileLive' = repairedWhileLive,
   }
 
@@ -200,6 +263,7 @@ module report_publication {
     },
     leaseExpire,
     toggleCallerDeleted,
+    toggleCallerBranch,
   }
 
   // ---- Invariants ----
@@ -220,11 +284,21 @@ module report_publication {
   val invNeverPublishedToDeletedCaller: bool =
     not(publishedWhileCallerDeleted)
 
+  // 5. Background notification is never enqueued while the caller's active branch is off the spawn's lineage.
+  val invNoNotificationOffPath: bool =
+    not(notifiedWhileOffPath)
+
+  // 6. Publishing without enqueuing a notification records noticeWithdrawn = true.
+  val invOffPathPublicationWithdrawsNotice: bool =
+    (publication == "published" and notificationEnqueued == 0) implies noticeWithdrawn
+
   val allInvariants: bool = all {
     invPublishedAtMostOnce,
     invTerminalOutcomeOnce,
     invNoRepairOfLiveChild,
     invNeverPublishedToDeletedCaller,
+    invNoNotificationOffPath,
+    invOffPathPublicationWithdrawsNotice,
   }
 }
 
@@ -233,6 +307,7 @@ module report_publication_bounded {
     SERVERS = Set(1, 2),
     PUBLISH_SKIPS_PENDING_LOCK = false,
     PUBLISH_IGNORES_DELETED_CALLER = false,
+    PUBLISH_IGNORES_OFF_PATH = false,
     REPAIR_IGNORES_CHILD_LOCK = false,
     REPAIR_SKIPS_OUTCOME_RECHECK = false,
   ).*
@@ -243,6 +318,7 @@ module report_publication_double_publish_mutant {
     SERVERS = Set(1, 2),
     PUBLISH_SKIPS_PENDING_LOCK = true,
     PUBLISH_IGNORES_DELETED_CALLER = false,
+    PUBLISH_IGNORES_OFF_PATH = false,
     REPAIR_IGNORES_CHILD_LOCK = false,
     REPAIR_SKIPS_OUTCOME_RECHECK = false,
   ).*
@@ -253,6 +329,18 @@ module report_publication_deleted_caller_mutant {
     SERVERS = Set(1, 2),
     PUBLISH_SKIPS_PENDING_LOCK = false,
     PUBLISH_IGNORES_DELETED_CALLER = true,
+    PUBLISH_IGNORES_OFF_PATH = false,
+    REPAIR_IGNORES_CHILD_LOCK = false,
+    REPAIR_SKIPS_OUTCOME_RECHECK = false,
+  ).*
+}
+
+module report_publication_off_path_notify_mutant {
+  import report_publication(
+    SERVERS = Set(1, 2),
+    PUBLISH_SKIPS_PENDING_LOCK = false,
+    PUBLISH_IGNORES_DELETED_CALLER = false,
+    PUBLISH_IGNORES_OFF_PATH = true,
     REPAIR_IGNORES_CHILD_LOCK = false,
     REPAIR_SKIPS_OUTCOME_RECHECK = false,
   ).*
@@ -263,6 +351,7 @@ module report_publication_live_repair_mutant {
     SERVERS = Set(1, 2),
     PUBLISH_SKIPS_PENDING_LOCK = false,
     PUBLISH_IGNORES_DELETED_CALLER = false,
+    PUBLISH_IGNORES_OFF_PATH = false,
     REPAIR_IGNORES_CHILD_LOCK = true,
     REPAIR_SKIPS_OUTCOME_RECHECK = false,
   ).*
@@ -273,6 +362,7 @@ module report_publication_outcome_overwrite_mutant {
     SERVERS = Set(1, 2),
     PUBLISH_SKIPS_PENDING_LOCK = false,
     PUBLISH_IGNORES_DELETED_CALLER = false,
+    PUBLISH_IGNORES_OFF_PATH = false,
     REPAIR_IGNORES_CHILD_LOCK = false,
     REPAIR_SKIPS_OUTCOME_RECHECK = true,
   ).*

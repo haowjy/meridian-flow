@@ -63,7 +63,7 @@
 
 [data-chat-turn-row] { padding-bottom: var(--chat-space-exchange); }
 [data-chat-turn-row][data-chat-turn-role="user"] { padding-bottom: var(--chat-space-turn); }
-[data-chat-turn-row][data-chat-turn-role="user"]:has([data-user-turn-actions]) { padding-bottom: var(--chat-space-exchange); }
+[data-chat-turn-row][data-chat-turn-role="user"]:has([data-user-turn-actions], [data-editing]) { padding-bottom: var(--chat-space-exchange); }
 [data-chat-turn-row][data-chat-turn-kind="handoff-seed"] { padding-bottom: var(--chat-space-turn); }
 [data-chat-turn-row][data-chat-turn-continues] { padding-bottom: var(--chat-space-block); }
 

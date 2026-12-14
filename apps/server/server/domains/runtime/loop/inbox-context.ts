@@ -20,7 +20,7 @@ import {
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
 } from "./reference-context.js";
-import type { RenderedWorkContext } from "./work-context.js";
+import { type RenderedWorkContext, workContextHashOf } from "./work-context.js";
 
 export interface AdoptedTurnPreparation {
   blocks: Block[];
@@ -245,6 +245,55 @@ function workBindingOf(workContext: RenderedWorkContext | undefined) {
   return { workId: scope.workId, draftId };
 }
 
+export function workContextUpdateTurn(input: {
+  id?: TurnId;
+  threadId: ThreadId;
+  prevTurnId: TurnId | null;
+  position: number;
+  workContext: RenderedWorkContext;
+}): {
+  turn: Turn;
+  block: BlockUpsertedRow;
+  events: OrchestratorEvent[];
+} {
+  const binding = workBindingOf(input.workContext);
+  const turn = createLocalTurn({
+    ...(input.id ? { id: input.id } : {}),
+    threadId: input.threadId,
+    position: input.position,
+    prevTurnId: input.prevTurnId,
+    role: "user",
+    origin: "system",
+    status: "complete",
+    metadata: workUpdateMetadata(binding, workContextHashOf(input.workContext)),
+  });
+  const block = contentForBlockInput({
+    id: turn.id,
+    turnId: turn.id,
+    blockType: "text",
+    textContent: input.workContext.text,
+    sequence: 0,
+    status: "complete",
+  });
+  const { current } = input.workContext;
+  const { scope } = current.execution;
+  return {
+    turn,
+    block,
+    events: [
+      { type: "turn.created", turn },
+      { type: "block.upserted", block },
+      {
+        type: "work_context.changed",
+        turnId: turn.id,
+        threadId: input.threadId,
+        projectId: current.projectId,
+        scope: { workId: scope.workId, workHandle: scope.workHandle },
+      },
+    ],
+  };
+}
+
 export function messageTurnFor(
   message: InboxMessage,
   prevTurnId: TurnId | null,
@@ -270,7 +319,10 @@ export function messageTurnFor(
             agentName: message.provenance.agentName,
           })
         : message.body.kind === "work_context_refresh"
-          ? workUpdateMetadata(workBindingOf(workContext))
+          ? workUpdateMetadata(
+              workBindingOf(workContext),
+              workContext ? workContextHashOf(workContext) : undefined,
+            )
           : message.provenance.kind === "writer"
             ? null
             : inboxMessageMetadata(

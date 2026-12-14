@@ -1,9 +1,12 @@
 import { type FailureEnd, type FailureLog, noFailureLog } from "@meridian/contracts/failures";
 import {
+  apiThreadBranchPath,
   apiThreadHandBackPath,
   apiThreadStopPath,
+  branchThreadResponseSchema,
   handBackResponseSchema,
   stopResponseSchema,
+  type ThreadSnapshotResponse,
 } from "@meridian/contracts/protocol";
 import type { HandBackResult, RunState, StopRequest } from "@meridian/contracts/threads";
 import {
@@ -35,13 +38,15 @@ import {
 
 export type HandBackReplay =
   | { kind: "stop"; requestId: string; body: StopRequest }
-  | { kind: "queue"; requestId: string; ids: readonly string[] };
+  | { kind: "queue"; requestId: string; ids: readonly string[] }
+  | { kind: "branch"; requestId: string; targetTurnId: string };
 
 export type HandBackCommand = HandBackReplay & { occurrence: Occurrence };
 
 export type HandBackPressInput =
   | { kind: "stop"; view: RunStateView }
-  | { kind: "queue"; ids: readonly string[] };
+  | { kind: "queue"; ids: readonly string[] }
+  | { kind: "branch"; targetTurnId: string };
 
 export type RunStatePort = {
   receive(record: RunState): void;
@@ -63,6 +68,7 @@ export type HandBackPorts = {
   http: HttpPort;
   runState: RunStatePort;
   removeTurns(ids: readonly string[], version: string): void;
+  applySnapshot?(snapshot: ThreadSnapshotResponse): void;
   store: HandBackStore;
   newId?: () => string;
 };
@@ -73,6 +79,7 @@ export type HandBackOutcome =
       command: HandBackCommand;
       result: HandBackResult;
       cancelledExecutionId: string | null;
+      snapshot?: ThreadSnapshotResponse;
     }
   | { kind: "refused"; command: HandBackCommand; status: number }
   | { kind: "ambiguous"; command: HandBackCommand; request: FrozenRequest }
@@ -107,6 +114,7 @@ export type HandBackOperation = {
   open(): void;
   unresolved(): readonly UnresolvedHandBack[];
   stopFacts(): StopFacts;
+  pendingBranchTargetTurnId(): string | null;
   subscribe(listener: () => void): () => void;
 };
 
@@ -119,18 +127,28 @@ const failedStopOf = (e: Held): FailedStop => ({
 });
 
 const idsOf = (command: HandBackCommand): readonly string[] =>
-  command.kind === "queue" ? command.ids : command.body.mine;
+  command.kind === "queue" ? command.ids : command.kind === "stop" ? command.body.mine : [];
 
 function wire(threadId: string, command: HandBackCommand): FrozenRequest {
-  return command.kind === "stop"
-    ? { path: apiThreadStopPath(threadId), body: command.body }
-    : {
-        path: apiThreadHandBackPath(threadId),
-        body: { requestId: command.requestId, ids: [...command.ids] },
-      };
+  if (command.kind === "stop") return { path: apiThreadStopPath(threadId), body: command.body };
+  if (command.kind === "branch") {
+    return {
+      path: apiThreadBranchPath(threadId),
+      body: { requestId: command.requestId, targetTurnId: command.targetTurnId },
+    };
+  }
+  return {
+    path: apiThreadHandBackPath(threadId),
+    body: { requestId: command.requestId, ids: [...command.ids] },
+  };
 }
 
-type Answer = { result: HandBackResult; runState: RunState; cancelledExecutionId: string | null };
+type Answer = {
+  result: HandBackResult;
+  runState: RunState | null;
+  cancelledExecutionId: string | null;
+  snapshot?: ThreadSnapshotResponse;
+};
 
 const answerSchemas: Record<HandBackCommand["kind"], ResponseSchema<Answer>> = {
   stop: {
@@ -155,6 +173,22 @@ const answerSchemas: Record<HandBackCommand["kind"], ResponseSchema<Answer>> = {
       };
     },
   },
+  branch: {
+    safeParse(input) {
+      const parsed = branchThreadResponseSchema.safeParse(input);
+      if (!parsed.success) return { success: false };
+      const { snapshot, handedBack } = parsed.data;
+      return {
+        success: true,
+        data: {
+          result: { handedBack, answered: [], gone: [] },
+          runState: null,
+          cancelledExecutionId: null,
+          snapshot,
+        },
+      };
+    },
+  },
 };
 
 export function createHandBackOperation(options: {
@@ -168,7 +202,7 @@ export function createHandBackOperation(options: {
 
   const running = new Map<
     string,
-    { kind: HandBackCommand["kind"]; done: Promise<HandBackOutcome> }
+    { kind: HandBackCommand["kind"]; targetTurnId?: string; done: Promise<HandBackOutcome> }
   >();
   let cancelledByStop: string | null = null;
   const listeners = new Set<() => void>();
@@ -219,7 +253,11 @@ export function createHandBackOperation(options: {
       running.delete(requestId);
       changed();
     });
-    running.set(requestId, { kind: held.command.kind, done });
+    running.set(requestId, {
+      kind: held.command.kind,
+      ...(held.command.kind === "branch" ? { targetTurnId: held.command.targetTurnId } : {}),
+      done,
+    });
     changed();
     return done;
   }
@@ -227,7 +265,8 @@ export function createHandBackOperation(options: {
   async function post(held: Held): Promise<HandBackOutcome> {
     const { command, candidates } = held;
     const requestId = command.requestId;
-    runState.addIntent(requestId, candidates);
+    const tracksRunState = command.kind !== "branch";
+    if (tracksRunState) runState.addIntent(requestId, candidates);
     const request = wire(threadId, command);
     const verdict = classifyAnswer(
       await postFrozen(ports.http, request),
@@ -236,39 +275,48 @@ export function createHandBackOperation(options: {
 
     if (verdict.kind === "refused") {
       store.drop(requestId);
-      runState.dropIntent(requestId);
+      if (tracksRunState) runState.dropIntent(requestId);
       fail(held, "refused", verdict.status);
       return { kind: "refused", command, status: verdict.status };
     }
     if (verdict.kind === "ambiguous") {
       // A remount may confirm the command while this owner posts; drop the intent when its store entry is gone
       if (!store.pending().some((pending) => pending.requestId === requestId)) {
-        runState.dropIntent(requestId);
+        if (tracksRunState) runState.dropIntent(requestId);
         retire(requestId, "resolved");
         return { kind: "ambiguous", command, request };
       }
-      runState.failIntent(requestId);
+      if (tracksRunState) runState.failIntent(requestId);
       fail(held, "ambiguous");
       return { kind: "ambiguous", command, request };
     }
 
-    const { result, runState: record, cancelledExecutionId } = verdict.answer;
-    runState.receive(record);
-    const taken = [...result.handedBack.map((m) => m.userTurnId), ...result.gone];
-    if (taken.length > 0) ports.removeTurns(taken, record.version);
+    const { result, runState: record, cancelledExecutionId, snapshot } = verdict.answer;
+    if (snapshot) ports.applySnapshot?.(snapshot);
+    if (record) {
+      runState.receive(record);
+      const taken = [...result.handedBack.map((m) => m.userTurnId), ...result.gone];
+      if (taken.length > 0) ports.removeTurns(taken, record.version);
+    }
     const written =
       result.handedBack.length > 0
         ? store.accept(requestId, result.handedBack)
         : store.drop(requestId);
     if (result.handedBack.length > 0 && !written) {
-      runState.failIntent(requestId);
+      if (tracksRunState) runState.failIntent(requestId);
       fail(held, "unwritten");
       return { kind: "unwritten", command };
     }
-    runState.answerIntent(requestId, record.version);
+    if (tracksRunState && record) runState.answerIntent(requestId, record.version);
     retire(requestId, "resolved");
     if (command.kind === "stop") cancelledByStop = cancelledExecutionId;
-    return { kind: "confirmed", command, result, cancelledExecutionId };
+    return {
+      kind: "confirmed",
+      command,
+      result,
+      cancelledExecutionId,
+      ...(snapshot ? { snapshot } : {}),
+    };
   }
 
   async function replay(entry: Entry): Promise<HandBackOutcome> {
@@ -303,6 +351,18 @@ export function createHandBackOperation(options: {
           (e) => e.command.kind === "stop" && e.status !== "refused",
         );
         if (owed) return replay(owed);
+      } else if (input.kind === "branch") {
+        const flying = [...running.values()].find(
+          (a) => a.kind === "branch" && a.targetTurnId === input.targetTurnId,
+        );
+        if (flying) return flying.done;
+        const owed = [...entries.values()].find(
+          (e) =>
+            e.command.kind === "branch" &&
+            e.command.targetTurnId === input.targetTurnId &&
+            e.status !== "refused",
+        );
+        if (owed) return replay(owed);
       }
       const requestId = mint();
       const occurrence = nextOccurrence(0, requestId);
@@ -312,6 +372,11 @@ export function createHandBackOperation(options: {
         held = {
           command: { kind: "stop", requestId, body, occurrence },
           candidates: handBackCandidates(input.view, body),
+        };
+      } else if (input.kind === "branch") {
+        held = {
+          command: { kind: "branch", requestId, targetTurnId: input.targetTurnId, occurrence },
+          candidates: [],
         };
       } else {
         held = {
@@ -397,6 +462,14 @@ export function createHandBackOperation(options: {
           .filter((e) => e.command.kind === "stop")
           .map(failedStopOf),
       };
+    },
+
+    pendingBranchTargetTurnId() {
+      let last: string | null = null;
+      for (const item of running.values()) {
+        if (item.kind === "branch" && item.targetTurnId) last = item.targetTurnId;
+      }
+      return last;
     },
 
     subscribe(listener) {

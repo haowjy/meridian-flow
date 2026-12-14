@@ -67,6 +67,7 @@ export type AppendUserMessageInput = {
   blocks: readonly import("@meridian/contracts/protocol").UserMessageBlock[];
   references: readonly import("@meridian/contracts/protocol").SubmittedReference[];
   activatedSkillSlugs?: readonly string[];
+  editOfTurnId?: string;
 };
 
 type CancelTurnInput = {

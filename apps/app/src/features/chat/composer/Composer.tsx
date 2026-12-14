@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { UploadIntakeResult } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
+import type { JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
@@ -25,14 +26,17 @@ import {
   isUploadUri,
   pickedReference,
   plainComposerDoc,
+  referencedDocumentIds,
   serializeComposerDraft,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { FailureCard } from "@/components/app/FailureCard";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference } from "@/core/completion";
+import { getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { placeNodes } from "@/core/editor/extensions/reference-drop";
 import { dropFiles, fileDropDoor, registerFileDropHost } from "@/core/editor/file-drop";
@@ -79,9 +83,16 @@ export type ComposerUploadPort = Readonly<{
   }) => Promise<UploadIntakeResult>;
 }>;
 
+export type ComposerDraftUploadSlots = Readonly<{
+  hiddenDocumentIds: () => ReadonlySet<string>;
+  discardSentUploads: (holder: string, sentDoc: JSONContent) => void;
+  subscribe: (listener: () => void) => () => void;
+}>;
+
 export type ComposerProps = {
   initialDraft?: ComposerDraftSnapshot | null;
   externalChange?: { seq: number; draft: ComposerDraftSnapshot | null };
+  draftSlots?: ComposerDraftUploadSlots;
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onOpenReference?: (reference: { documentId: string; uri: string }) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
@@ -89,9 +100,12 @@ export type ComposerProps = {
   running?: boolean;
   stopStatus?: "idle" | "pending" | "stopping" | "failed";
   placeholder?: string;
+  ariaLabel?: string;
   autoFocus?: boolean;
   toolbarLeft?: ReactNode;
   submitDisabled?: boolean;
+  allowEmptySubmit?: boolean;
+  submitLabel?: string;
   busy?: boolean;
   submitDisabledReason?: string;
   uploads?: { port: ComposerUploadPort; scope: ComposerUploadScope };
@@ -102,10 +116,12 @@ export type ComposerProps = {
   attached?: ReactNode;
   takeover?: ReactNode;
   askOpen?: boolean;
+  editing?: boolean;
+  onCancelEdit?: () => void;
   onComposerMutate?: () => void;
 };
 export type ComposerHandle = {
-  focus: () => void;
+  focus: (position?: "start" | "end") => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
   dropAtCaret: (event: globalThis.DragEvent, phase: "drag" | "drop") => boolean;
   getDraft: () => string;
@@ -122,12 +138,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     running = false,
     stopStatus = "idle",
     placeholder,
+    ariaLabel,
     autoFocus = true,
     toolbarLeft,
     submitDisabled = false,
+    allowEmptySubmit = false,
+    submitLabel,
     busy = false,
     submitDisabledReason,
     uploads: uploadConfig,
+    draftSlots,
     referenceCatalog = null,
     availableSkills = null,
     commands = null,
@@ -135,10 +155,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     attached,
     takeover,
     askOpen = false,
+    editing = false,
+    onCancelEdit,
     onComposerMutate,
   } = props;
   const onComposerMutateRef = useRef(onComposerMutate);
   onComposerMutateRef.current = onComposerMutate;
+  const onCancelEditRef = useRef(onCancelEdit);
+  onCancelEditRef.current = onCancelEdit;
   const rotatingPlaceholder = useComposerPlaceholder(running);
   const regionRef = useRef<HTMLDivElement>(null);
   const appliedChange = useRef(props.externalChange?.seq);
@@ -255,7 +279,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
     onSubmit: () => void submit(),
-    ariaLabel: t`Message`,
+    ariaLabel: ariaLabel ?? t`Message`,
     editorClassName:
       "prose-tokens composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
@@ -266,8 +290,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   });
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
-    if (inMain && editor && !editor.isDestroyed) return joinMain(editor.view.dom, { text: true });
-  }, [editor, inMain]);
+    if (!editing && inMain && editor && !editor.isDestroyed)
+      return joinMain(editor.view.dom, { text: true });
+  }, [editing, editor, inMain]);
+  useEffect(() => {
+    if (!editing || !autoFocus || !editor || editor.isDestroyed) return;
+    const frame = requestAnimationFrame(() => {
+      if (editor.isDestroyed) return;
+      const active = document.activeElement;
+      if (active?.closest("[data-composer]") && !regionRef.current?.contains(active)) return;
+      editor.commands.focus(undefined, { scrollIntoView: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [autoFocus, editing, editor]);
   const external = props.externalChange;
   useLayoutEffect(() => {
     if (!editor || !external || external.seq === appliedChange.current) return;
@@ -298,9 +333,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   useImperativeHandle(
     ref,
     () => ({
-      focus: () => {
+      focus: (position?: "start" | "end") => {
         if (!editor || editor.isDestroyed) return;
-        editor.commands.focus(undefined, { scrollIntoView: false });
+        editor.commands.focus(position, { scrollIntoView: false });
       },
       insertReference: (reference) => {
         if (!editor || editor.isDestroyed) return;
@@ -361,6 +396,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
   useEffect(() => {
+    if (!draftSlots) return;
+    const watch = uploads.watch(holder, draftSlots.hiddenDocumentIds);
+    const unsubscribe = draftSlots.subscribe(watch.changed);
+    return () => {
+      unsubscribe();
+      watch.release();
+    };
+  }, [draftSlots, holder]);
+  useEffect(() => {
     if (!editor || !uploadPort) return;
     const initialScope = scopeRef.current;
     if (!initialScope) return;
@@ -410,7 +454,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, []);
 
   async function submit() {
-    if (!editor || submitDisabled || inFlight.current || !readHasContent()) return;
+    if (!editor || submitDisabled || inFlight.current || (!allowEmptySubmit && !readHasContent()))
+      return;
     const draft = snapshot();
     const envelope = serializeComposerDraft(draft.doc, draft.revision, draft.selection);
     const verb = matchComposerChatCommand(envelope.text, commandsRef.current ?? []);
@@ -427,15 +472,34 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded) {
-      uploads.discardHeld(holder);
+      if (draftSlots) draftSlots.discardSentUploads(holder, envelope.draft.doc);
+      else uploads.discardHeld(holder, referencedDocumentIds(envelope.draft.doc));
       clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });
   }
 
-  const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
+  // Edit mode is composer state, not a transient chrome layer: registering a
+  // retreat keeps it out of replaceOpenTransients() (so @ and / pickers never
+  // close it) while still participating in the Escape chain below any open
+  // transient layer or suggestion menu.
+  useEffect(() => {
+    if (!editing || !editor || editor.isDestroyed) return;
+    const chrome = getEditorChrome(editor);
+    if (!chrome) return;
+    return chrome.registerLayerRetreat({
+      ownerId: "composer-edit",
+      canDismiss: () => {
+        const active = document.activeElement;
+        return Boolean(active && regionRef.current?.contains(active));
+      },
+      dismiss: () => onCancelEditRef.current?.(),
+    });
+  }, [editing, editor]);
+
+  const showStop = !editing && !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
-  const keyDown = (event: React.KeyboardEvent) => {
+  const keyDownCapture = (event: React.KeyboardEvent) => {
     if (
       event.target instanceof Element &&
       event.target.closest("[data-meridian-link], [data-composer-skill]")
@@ -514,13 +578,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
                   : undefined
               }
               className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
-              onKeyDownCapture={keyDown}
+              onKeyDownCapture={keyDownCapture}
             />
           </div>
           {editor ? <AtReferenceMenu editor={editor} /> : null}
           {editor ? <LinkSurfaces editor={editor} catalog={referenceCatalog} /> : null}
           {editor ? <ComposerCommandMenu editor={editor} /> : null}
-          <ConnectionLine />
+          {!editing ? <ConnectionLine /> : null}
           <div className="mt-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-inline)]">
             <div className="min-w-0 flex-1">{toolbarLeft}</div>
             {uploadPort ? (
@@ -553,55 +617,82 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               </>
             ) : null}
 
-            {showStop ? (
-              <IconButton
-                type="button"
-                variant="default"
-                size="sm"
-                data-composer-stop=""
-                onClick={() => {
-                  editor?.commands.focus("end", { scrollIntoView: false });
-                  onStop?.();
-                }}
-                disabled={stopInProgress}
-                label={
-                  stopInProgress
-                    ? t`Stopping`
-                    : stopStatus === "failed"
-                      ? t`Couldn't stop`
-                      : t`Stop`
-                }
-                className="relative rounded-full"
-              >
-                <span className="size-2.5 rounded-sm bg-primary-foreground" />
-                {stopInProgress ? (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                  />
+            {editing ? (
+              <>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  data-editing-cancel=""
+                  onClick={() => onCancelEditRef.current?.()}
+                >
+                  {t`Cancel`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  data-editing-submit=""
+                  onClick={() => void submit()}
+                  disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
+                  aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                >
+                  {submitLabel ?? t`Send`}
+                </Button>
+              </>
+            ) : (
+              <>
+                {showStop ? (
+                  <IconButton
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    data-composer-stop=""
+                    onClick={() => {
+                      editor?.commands.focus("end", { scrollIntoView: false });
+                      onStop?.();
+                    }}
+                    disabled={stopInProgress}
+                    label={
+                      stopInProgress
+                        ? t`Stopping`
+                        : stopStatus === "failed"
+                          ? t`Couldn't stop`
+                          : t`Stop`
+                    }
+                    className="relative rounded-full"
+                  >
+                    <span className="size-2.5 rounded-sm bg-primary-foreground" />
+                    {stopInProgress ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                      />
+                    ) : null}
+                  </IconButton>
                 ) : null}
-              </IconButton>
-            ) : null}
-            {!showStop ? (
-              <IconButton
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => void submit()}
-                disabled={!hasContent || submitDisabled}
-                label={t`Send message`}
-                aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
-                className={running ? "relative rounded-full" : "rounded-lg"}
-              >
-                <ArrowUp />
-                {running ? (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                  />
+                {!showStop ? (
+                  <IconButton
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => void submit()}
+                    disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
+                    label={t`Send message`}
+                    aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                    className={running ? "relative rounded-full" : "rounded-lg"}
+                  >
+                    <ArrowUp />
+                    {running ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                      />
+                    ) : null}
+                  </IconButton>
                 ) : null}
-              </IconButton>
-            ) : null}
+              </>
+            )}
             {submitDisabledReason ? (
               <span id={disabledReasonId} className="sr-only">
                 {submitDisabledReason}

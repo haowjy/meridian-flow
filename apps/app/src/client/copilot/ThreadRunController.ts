@@ -1,4 +1,5 @@
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
+import type { HandBackResult } from "@meridian/contracts/threads";
 import { isBusy, type ThreadTransport } from "@meridian/thread-client";
 import { retryAfterMs } from "@/client/api/http-client";
 import {
@@ -25,6 +26,7 @@ export type SubmissionPayload = {
   blocks: readonly UserMessageBlock[];
   references: readonly SubmittedReference[];
   activatedSkillSlugs: readonly string[];
+  editOfTurnId?: string;
 };
 
 export type SubmissionOutcome = {
@@ -39,6 +41,7 @@ export type SubmissionOutcome = {
     | "project-deleted";
   submissionId: string;
   retryAfterMs?: number;
+  handedBack?: HandBackResult["handedBack"];
 };
 
 type SessionFence = () => boolean;
@@ -145,6 +148,7 @@ export class ThreadRunController {
             blocks: envelope.blocks,
             references: envelope.references,
             activatedSkillSlugs: envelope.activatedSkillSlugs,
+            ...(envelope.editOfTurnId ? { editOfTurnId: envelope.editOfTurnId } : {}),
           },
           signal,
         }),
@@ -164,7 +168,10 @@ export class ThreadRunController {
       result.snapshotFloorNextSeq,
     );
     this.attachAcceptedRun(threadId, result);
-    return outcome("accepted");
+    return {
+      ...outcome("accepted"),
+      ...(result.handedBack?.length ? { handedBack: result.handedBack } : {}),
+    };
   }
 
   lookupSubmission(
@@ -225,7 +232,10 @@ export class ThreadRunController {
           result.snapshotFloorNextSeq,
         );
         this.attachAcceptedRun(threadId, result);
-        return outcome("accepted");
+        return {
+          ...outcome("accepted"),
+          ...(result.handedBack?.length ? { handedBack: result.handedBack } : {}),
+        };
       case "rejected":
       case "retired":
         return outcome("rejected");

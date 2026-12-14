@@ -25,13 +25,20 @@ import {
   removeTurnsIn,
   type Tombstones,
   type TurnStatusPatch,
+  trimTurnsAfterParent,
   upsertBlockIn,
 } from "../turns/turn-ops";
 import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 
+export type OptimisticTurnEntry = {
+  turn: Turn;
+  editOfTurnId?: string;
+};
+
 export type SyncedThread = {
   unavailable: FailureOccurrence | null;
-  turns: Turn[];
+  serverTurns: Turn[];
+  optimisticTurns: readonly OptimisticTurnEntry[];
   tombstones: Tombstones;
   dividers: HeldDividers;
   forgotten: ForgottenStamps;
@@ -45,7 +52,8 @@ export type SyncedThread = {
 
 export const EMPTY_SYNCED_THREAD: SyncedThread = {
   unavailable: null,
-  turns: [],
+  serverTurns: [],
+  optimisticTurns: [],
   tombstones: new Map(),
   dividers: new Map(),
   forgotten: new Map(),
@@ -56,6 +64,65 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   runState: INITIAL_RUN_STATE_SLICE,
   asks: EMPTY_CHAT_ASKS,
 };
+
+function editOverlay(visible: readonly Turn[], targetIndex: number, turn: Turn): Turn {
+  const target = visible[targetIndex];
+  if (!target) return turn;
+  const prevTurnId =
+    target.prevTurnId !== undefined
+      ? target.prevTurnId
+      : targetIndex > 0
+        ? (visible[targetIndex - 1]?.id ?? null)
+        : null;
+  const baseSiblings = target.siblingIds.length > 0 ? target.siblingIds : [target.id];
+  const siblingIds = baseSiblings.includes(turn.id) ? baseSiblings : [...baseSiblings, turn.id];
+  return { ...turn, prevTurnId, siblingIds };
+}
+
+export function projectVisibleTurns(
+  serverTurns: Turn[],
+  optimisticTurns: readonly OptimisticTurnEntry[],
+): Turn[] {
+  if (optimisticTurns.length === 0) return serverTurns;
+  let visible = [...serverTurns];
+  for (const { turn, editOfTurnId } of optimisticTurns) {
+    // Only in-flight edits truncate the active branch; a rejected ("error") edit
+    // leaves the authoritative branch intact so later messages and server turns
+    // are never hidden while its send-failed card remains visible.
+    if (editOfTurnId && turn.status !== "error") {
+      const targetIndex = visible.findIndex((candidate) => candidate.id === editOfTurnId);
+      if (targetIndex >= 0) {
+        visible = [...visible.slice(0, targetIndex), editOverlay(visible, targetIndex, turn)];
+      } else {
+        visible.push(turn);
+      }
+    } else {
+      visible.push(turn);
+    }
+  }
+  return visible;
+}
+
+const visibleTurnsCache = new WeakMap<Turn[], WeakMap<readonly OptimisticTurnEntry[], Turn[]>>();
+
+export function visibleTurns(synced: SyncedThread): Turn[] {
+  if (synced.optimisticTurns.length === 0) return synced.serverTurns;
+  let byOptimistic = visibleTurnsCache.get(synced.serverTurns);
+  if (!byOptimistic) {
+    byOptimistic = new WeakMap();
+    visibleTurnsCache.set(synced.serverTurns, byOptimistic);
+  }
+  let cached = byOptimistic.get(synced.optimisticTurns);
+  if (!cached) {
+    cached = projectVisibleTurns(synced.serverTurns, synced.optimisticTurns);
+    byOptimistic.set(synced.optimisticTurns, cached);
+  }
+  return cached;
+}
+
+export function findServerTurn(synced: SyncedThread, turnId: string): Turn | undefined {
+  return synced.serverTurns.find((turn) => turn.id === turnId);
+}
 
 export type ReadFacts = {
   turns: Turn[];
@@ -80,10 +147,10 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
   const { nextSeq } = read;
   if (!acceptsSnapshot(synced, nextSeq)) return null;
   const applied = applySnapshotTo(synced, read.turns, nextSeq);
-  const turns = reconcileSnapshotTurns(synced.turns, applied.turns, {
+  const serverTurns = reconcileSnapshotTurns(synced.serverTurns, applied.turns, {
     runningTurnId: read.runningTurnId,
   });
-  const awaitingAdmission = synced.turns.some((turn) => isOptimisticTurnId(turn.id));
+  const awaitingAdmission = synced.optimisticTurns.length > 0;
   const coveredSeq = (BigInt(nextSeq) - 1n).toString();
   const durableCursor =
     BigInt(nextSeq) > 0n &&
@@ -92,9 +159,10 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
       : synced.durableCursor;
   return {
     ...synced,
-    turns,
+    serverTurns,
     tombstones: awaitingAdmission ? synced.tombstones : applied.tombstones,
     dividers: applied.dividers,
+    forgotten: applied.forgotten,
     floor: nextSeq,
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
@@ -103,10 +171,11 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
 }
 
 export function missing(synced: SyncedThread): boolean {
-  if (dividersAwaitingAnchorIn(synced).length > 0) return true;
+  if (dividersAwaitingAnchorIn({ turns: synced.serverTurns, dividers: synced.dividers }).length > 0)
+    return true;
   const { record } = synced.runState.view;
   if (!record) return false;
-  const held = new Set(synced.turns.map((turn) => turn.id));
+  const held = new Set(synced.serverTurns.map((turn) => turn.id));
   return unheldWriterMessages(record, (id) => held.has(id)).length > 0;
 }
 
@@ -135,7 +204,45 @@ export function receiveRunState(synced: SyncedThread, action: RunStateAction): S
 }
 
 export function appendLocalUserTurn(synced: SyncedThread, turn: Turn): SyncedThread {
-  return { ...synced, turns: [...synced.turns, turn] };
+  if (synced.optimisticTurns.some((entry) => entry.turn.id === turn.id)) return synced;
+  return { ...synced, optimisticTurns: [...synced.optimisticTurns, { turn }] };
+}
+
+export function appendLocalEditTurn(
+  synced: SyncedThread,
+  targetTurnId: string,
+  turn: Turn,
+): SyncedThread {
+  if (synced.optimisticTurns.some((entry) => entry.turn.id === turn.id)) return synced;
+  return {
+    ...synced,
+    optimisticTurns: [...synced.optimisticTurns, { turn, editOfTurnId: targetTurnId }],
+  };
+}
+
+export function applyBranchTrim(
+  synced: SyncedThread,
+  branchParentTurnId: string | null,
+  seq: string,
+): SyncedThread {
+  // Ignore branch trim when an already-applied snapshot covers this seq.
+  if (synced.floor !== null && parseSeq(seq) !== null && compareSeq(seq, synced.floor) < 0) {
+    return synced;
+  }
+  const serverTurns = trimTurnsAfterParent(synced.serverTurns, branchParentTurnId);
+  if (
+    serverTurns === synced.serverTurns &&
+    synced.dividers.size === 0 &&
+    synced.forgotten.size === 0
+  ) {
+    return synced;
+  }
+  return {
+    ...synced,
+    serverTurns,
+    dividers: synced.dividers.size === 0 ? synced.dividers : new Map(),
+    forgotten: synced.forgotten.size === 0 ? synced.forgotten : new Map(),
+  };
 }
 
 export function acknowledgeAdmission(
@@ -150,33 +257,73 @@ export function acknowledgeAdmission(
       ? { ...synced, floor: BigInt(snapshotFloorNextSeq).toString() }
       : synced;
   if (optimisticTurnId === serverTurnId || !isOptimisticTurnId(optimisticTurnId)) return raised;
-  const { turns } = raised;
-  const optimisticTurn = turns.find((turn) => turn.id === optimisticTurnId);
-  if (optimisticTurn?.role !== "user") return raised;
+  const entryIndex = raised.optimisticTurns.findIndex(
+    (candidate) => candidate.turn.id === optimisticTurnId,
+  );
+  if (entryIndex < 0) return raised;
+  const entry = raised.optimisticTurns[entryIndex];
+  if (entry?.turn.role !== "user") return raised;
+
+  const nextOptimistic = raised.optimisticTurns
+    .filter((_, index) => index !== entryIndex)
+    .map((candidate) =>
+      candidate.turn.prevTurnId === optimisticTurnId
+        ? { ...candidate, turn: { ...candidate.turn, prevTurnId: serverTurnId } }
+        : candidate,
+    );
 
   const handedBack = raised.tombstones.has(serverTurnId);
-  const hasServerTurn = handedBack || turns.some((turn) => turn.id === serverTurnId);
-  const nextTurns = turns
-    .filter((turn) => !(hasServerTurn && turn.id === optimisticTurnId))
-    .map((turn) => {
-      if (turn.id === optimisticTurnId) {
-        return {
-          ...turn,
-          id: serverTurnId,
-          status: "complete" as const,
-          completedAt: turn.completedAt ?? completedAt,
-          blocks: turn.blocks.map((block) => ({ ...block, turnId: serverTurnId })),
-        };
-      }
-      if (turn.prevTurnId === optimisticTurnId) return { ...turn, prevTurnId: serverTurnId };
-      return turn;
-    });
-  return { ...raised, turns: nextTurns };
+  const hasServerTurn = handedBack || raised.serverTurns.some((turn) => turn.id === serverTurnId);
+  let nextServerTurns = raised.serverTurns;
+  if (!hasServerTurn) {
+    const targetIndex = entry.editOfTurnId
+      ? nextServerTurns.findIndex((turn) => turn.id === entry.editOfTurnId)
+      : -1;
+    const baseTurn =
+      targetIndex >= 0 ? editOverlay(nextServerTurns, targetIndex, entry.turn) : entry.turn;
+    const promoted: Turn = {
+      ...baseTurn,
+      id: serverTurnId,
+      status: "complete",
+      completedAt: baseTurn.completedAt ?? completedAt,
+      blocks: baseTurn.blocks.map((block) => ({ ...block, turnId: serverTurnId })),
+      siblingIds: baseTurn.siblingIds.map((id) => (id === optimisticTurnId ? serverTurnId : id)),
+    };
+    nextServerTurns =
+      targetIndex >= 0
+        ? [...nextServerTurns.slice(0, targetIndex), promoted]
+        : [...nextServerTurns, promoted];
+  }
+
+  return {
+    ...raised,
+    serverTurns: nextServerTurns,
+    optimisticTurns: nextOptimistic,
+  };
 }
 
 export function removeLocalUserTurn(synced: SyncedThread, turnId: string): SyncedThread {
-  const turns = synced.turns.filter((turn) => turn.id !== turnId);
-  return turns.length === synced.turns.length ? synced : { ...synced, turns };
+  const optimisticTurns = synced.optimisticTurns.filter((entry) => entry.turn.id !== turnId);
+  if (optimisticTurns.length === synced.optimisticTurns.length) return synced;
+  return { ...synced, optimisticTurns };
+}
+
+export function patchOptimisticTurnStatus(
+  synced: SyncedThread,
+  turnId: string,
+  status: TurnStatus,
+  patch?: TurnStatusPatch,
+): SyncedThread {
+  const index = synced.optimisticTurns.findIndex((entry) => entry.turn.id === turnId);
+  if (index < 0) return synced;
+  const entry = synced.optimisticTurns[index];
+  if (!entry) return synced;
+  const patched = patchTurnStatusIn([entry.turn], turnId, status, patch);
+  if (!patched?.[0]) return synced;
+  const optimisticTurns = synced.optimisticTurns.map((candidate, candidateIndex) =>
+    candidateIndex === index ? { ...candidate, turn: patched[0] } : candidate,
+  );
+  return { ...synced, optimisticTurns };
 }
 
 export function patchTurnStatus(
@@ -185,8 +332,8 @@ export function patchTurnStatus(
   status: TurnStatus,
   patch?: TurnStatusPatch,
 ): SyncedThread {
-  const turns = patchTurnStatusIn(synced.turns, turnId, status, patch);
-  return turns ? { ...synced, turns } : synced;
+  const serverTurns = patchTurnStatusIn(synced.serverTurns, turnId, status, patch);
+  return serverTurns ? { ...synced, serverTurns } : synced;
 }
 
 export function removeTurns(
@@ -194,24 +341,36 @@ export function removeTurns(
   ids: readonly string[],
   seq: string,
 ): SyncedThread {
-  const next = removeTurnsIn(synced, ids, seq);
-  return { ...synced, turns: next.turns, tombstones: next.tombstones };
+  const next = removeTurnsIn(
+    { turns: synced.serverTurns, tombstones: synced.tombstones },
+    ids,
+    seq,
+  );
+  if (next.turns === synced.serverTurns && next.tombstones === synced.tombstones) return synced;
+  return { ...synced, serverTurns: next.turns, tombstones: next.tombstones };
 }
 
 export function markForgotten(
   synced: SyncedThread,
   ids: readonly string[],
   byTurnId: string,
+  seq = "0",
 ): SyncedThread {
-  const next = markForgottenIn(synced, ids, byTurnId);
-  return { ...synced, turns: next.turns, forgotten: next.forgotten };
+  const next = markForgottenIn(
+    { turns: synced.serverTurns, forgotten: synced.forgotten },
+    ids,
+    byTurnId,
+    seq,
+  );
+  if (next.turns === synced.serverTurns && next.forgotten === synced.forgotten) return synced;
+  return { ...synced, serverTurns: next.turns, forgotten: next.forgotten };
 }
 
 export function pruneStreamingTail(synced: SyncedThread): SyncedThread {
-  const turns = synced.turns.filter(
+  const serverTurns = synced.serverTurns.filter(
     (turn) => !(turn.role === "assistant" && turn.status === "streaming"),
   );
-  return turns.length === synced.turns.length ? synced : { ...synced, turns };
+  return serverTurns.length === synced.serverTurns.length ? synced : { ...synced, serverTurns };
 }
 
 export type SyncedCell = {
@@ -224,7 +383,6 @@ export type SyncedTurnStoreOptions = {
   now: () => string;
   onTurnEnsured?(threadId: string, turnId: string): void;
   onStatusPatched?(threadId: string, turnId: string, status: TurnStatus, before: Turn): void;
-  invalidateThreadSnapshot?(threadId: string): void;
 };
 
 export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
@@ -234,35 +392,35 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
     if (next !== read(threadId)) cell.set(threadId, next);
   };
   return {
-    turns: (threadId) => cell.get(threadId)?.turns,
+    turns: (threadId) => cell.get(threadId)?.serverTurns,
 
     ensureAssistantTurn(threadId: string, turnId: string, opts?: EnsureAssistantTurnOptions) {
       const synced = read(threadId);
-      const result = ensureAssistantTurnIn(synced.turns, threadId, turnId, now(), opts);
+      const result = ensureAssistantTurnIn(synced.serverTurns, threadId, turnId, now(), opts);
       if (result.kind === "rejected") return;
-      if (result.turns !== synced.turns) write(threadId, { ...synced, turns: result.turns });
+      if (result.turns !== synced.serverTurns) {
+        write(threadId, { ...synced, serverTurns: result.turns });
+      }
       options.onTurnEnsured?.(threadId, turnId);
     },
 
     ensureDividerTurn(threadId: string, turn: Turn, seq: string) {
       const synced = read(threadId);
-      const held = { turns: synced.turns, dividers: synced.dividers };
+      const held = { turns: synced.serverTurns, dividers: synced.dividers };
       const next = ensureDividerTurnIn(held, turn, seq);
       if (next === held) return;
-      write(threadId, { ...synced, turns: next.turns, dividers: next.dividers });
+      write(threadId, { ...synced, serverTurns: next.turns, dividers: next.dividers });
     },
 
     upsertAssistantBlock(threadId: string, turnId: string, block: Block) {
       const synced = read(threadId);
-      const turns = upsertBlockIn(synced.turns, turnId, block);
-      if (turns) write(threadId, { ...synced, turns });
+      const serverTurns = upsertBlockIn(synced.serverTurns, turnId, block);
+      if (serverTurns) write(threadId, { ...synced, serverTurns });
     },
-
-    invalidateThreadSnapshot: options.invalidateThreadSnapshot,
 
     patchTurnStatus(threadId, turnId, status, patch) {
       const synced = read(threadId);
-      const before = synced.turns.find((turn) => turn.id === turnId);
+      const before = findServerTurn(synced, turnId);
       if (!before) return;
       write(threadId, patchTurnStatus(synced, turnId, status, patch));
       options.onStatusPatched?.(threadId, turnId, status, before);
@@ -272,8 +430,12 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
       write(threadId, removeTurns(read(threadId), ids, seq));
     },
 
-    markForgotten(threadId, ids, byTurnId) {
-      write(threadId, markForgotten(read(threadId), ids, byTurnId));
+    markForgotten(threadId, ids, byTurnId, seq) {
+      write(threadId, markForgotten(read(threadId), ids, byTurnId, seq));
+    },
+
+    branchTo(threadId, branchParentTurnId, seq) {
+      write(threadId, applyBranchTrim(read(threadId), branchParentTurnId, seq));
     },
 
     receiveAsk(threadId, ask) {

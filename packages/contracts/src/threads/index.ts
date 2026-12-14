@@ -3,10 +3,10 @@ import type { McpBakedConnection, McpConnectionGrant } from "../mcp/index.js";
 import type { PromptBakeId, ThreadId } from "../runtime/ids.js";
 
 import type { ControlBody } from "./control-body.js";
-import type { RunState } from "./run-state.js";
+import type { HandBackResult, RunState } from "./run-state.js";
 import type { Thread } from "./thread.js";
 import type { Block, ModelResponse, Turn } from "./turn.js";
-import type { ThreadWorkBinding } from "./work-binding.js";
+import type { PromptBakeWorkBinding } from "./work-binding.js";
 
 export type {
   ArtifactId,
@@ -18,7 +18,12 @@ export type {
   UserId,
   WorkId,
 } from "../runtime/ids.js";
-export { type ThreadWorkBinding, threadWorkBindingSchema } from "./work-binding.js";
+export {
+  type PromptBakeWorkBinding,
+  promptBakeWorkBindingSchema,
+  type ThreadWorkBinding,
+  threadWorkBindingSchema,
+} from "./work-binding.js";
 
 export type { JsonValue };
 
@@ -110,6 +115,7 @@ export type EnqueueThreadControlResponse = {
   id: string;
   turnId: string | null;
   runState: RunState;
+  handedBack?: HandBackResult["handedBack"];
 };
 export type WithdrawThreadControlResponse = {
   outcome: "withdrawn" | "already_started";
@@ -131,6 +137,7 @@ export type MessageProvenance =
       handle: string;
       outcome: string;
       agentName: string;
+      callerTurnId?: string;
     }
   | { kind: "system"; source: string };
 
@@ -235,7 +242,7 @@ export interface PromptBake {
   agent?: PromptBakeAgent | null;
   id: PromptBakeId;
   ownerThreadId: ThreadId;
-  workBinding?: ThreadWorkBinding | null;
+  workBinding?: PromptBakeWorkBinding | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;

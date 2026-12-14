@@ -49,6 +49,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: THREAD_ID,
         projectId: PROJECT_ID,
         createdByUserId: USER_ID,
+        activeLeafTurnId: SECOND_TURN_ID,
       });
       await db.insert(schema.turns).values([
         {

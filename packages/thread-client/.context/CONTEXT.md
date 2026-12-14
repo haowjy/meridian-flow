@@ -32,14 +32,18 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 Preserve authored whitespace and every chip occurrence; deduplicate submitted
 identities, not rendered occurrences. A document upload's metadata takes
 precedence. Hand-back restores literal Markdown so resending yields the same
-blocks. Failed Send Edit and Edit after Stop use the same prepend operation.
+blocks. Failed Send Edit, hand-back, and message Edit use the same composer document builder.
 Return a link instead of guessing a document chip's owner or authority.
 
 ## Turn reduction
 
 - One reducer per store with an injected clock. For a new CUSTOM name decide
   whether it applies, requires a read, or is intentionally ignored.
-- The delivery cursor advances only on frames. A snapshot preserves optimistic
+- The delivery cursor advances only on frames. Keep optimistic turns separate
+  from authoritative server turns and project them over the server transcript
+  rather than mutating it: a snapshot arriving mid-edit must not splice a stale
+  cut tail back onto the branch, and a rejected edit must stop truncating
+  without losing the server turns behind it. A snapshot preserves optimistic
   rows and a running turn but is authoritative on terminal state. Admission
   advances the floor even when its local row is gone.
 - Apply a read before subscribing. Initially it must meet the admission floor
@@ -48,9 +52,16 @@ Return a link instead of guessing a document chip's owner or authority.
 - A turn's end-of-stream check compares status and own text with the first
   covering read. A turn seeded or rewritten by a read cannot later pass as
   independent stream evidence, even if replay opens and ends it again.
-- Tombstones and held dividers are covered only by a snapshot with a
-  `nextSeq` past their frame. Don't guess a divider's anchor: hold it and
-  request a read when the stream did not carry its writer turn.
+- Tombstones, held dividers, and forgotten stamps are covered only by a snapshot
+  with a `nextSeq` past their frame. `forgottenBy` is path-relative: a covering
+  snapshot is authoritative and may clear a stamp when switching branches. Don't
+  guess a divider's anchor: hold it and request a read when the stream did not
+  carry its writer turn.
+- On `meridian.thread.branched`, trim turns after `branchParentTurnId` (keeping
+  optimistic edits anchored there) and request a fresh snapshot when `seq` is
+  newer than the last applied snapshot. Fence turn-scoped stream frames and
+  local-only running turns against the active branch so a dying run on an
+  abandoned branch never revives rows on the active branch.
 
 ## Run state
 

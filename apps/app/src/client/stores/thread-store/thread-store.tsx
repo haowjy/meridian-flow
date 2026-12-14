@@ -6,7 +6,6 @@ import {
   type ChatAsks,
   EMPTY_CHAT_ASKS,
   INITIAL_RUN_STATE_SLICE,
-  isOptimisticTurnId,
   OPTIMISTIC_TURN_ID_PREFIX,
   type OpenAsk,
   openAsk,
@@ -74,16 +73,17 @@ function liveThreadListPatchForTurnStatus(status: TurnStatus) {
 
 function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
   return {
-    turns: state.turns,
+    findServerTurn: state.findServerTurn,
     runState: state.runState,
     syncPorts: state.syncPorts,
     setStreamingThreadId: state.setStreamingThreadId,
     ensureThread: state.ensureThread,
     ensureOptimisticUserTurn: state.ensureOptimisticUserTurn,
+    applyThreadSnapshot: state.applyThreadSnapshot,
     acknowledgeUserTurn: state.acknowledgeUserTurn,
     removeOptimisticUserTurn: state.removeOptimisticUserTurn,
     invalidateThreadSnapshot: state.invalidateThreadSnapshot,
-    patchTurnStatus: state.patchTurnStatus,
+    patchOptimisticTurnStatus: state.patchOptimisticTurnStatus,
     pruneStaleAssistantTurns: state.pruneStaleAssistantTurns,
     removeTurns: state.removeTurns,
     dispatchRunState: state.dispatchRunState,
@@ -110,12 +110,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           if (next !== current) writeCell(threadId, next);
         };
 
-        const turnChanged = (
-          threadId: string,
-          _turnId: string,
-          status: TurnStatus,
-          options: { snapshot: boolean },
-        ) => {
+        const turnChanged = (threadId: string, status: TurnStatus) => {
           const patch = liveThreadListPatchForTurnStatus(status);
           if (patch) threadCache.patchThread(threadId, patch);
           if (!isTerminalTurnStatus(status)) return;
@@ -123,7 +118,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           threadCache.invalidateThread(
             threadId,
             state.streamingThreadId === threadId ? state.streamingProjectId : null,
-            { snapshot: options.snapshot },
+            { snapshot: false },
           );
         };
         const readApplied = (_threadId: string, read: ThreadSnapshotResponse) => {
@@ -134,7 +129,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
         const observe = (threadId: string, observation: SyncObservation) => {
           switch (observation.kind) {
             case "turn":
-              turnChanged(threadId, observation.turnId, observation.status, { snapshot: false });
+              turnChanged(threadId, observation.status);
               break;
             case "read":
               if (observation.applied && !observation.cached)
@@ -154,8 +149,9 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           streamingThreadId: null,
           streamingProjectId: null,
 
-          turns(id: string) {
-            return readCell(id)?.turns;
+          findServerTurn(id: string, turnId: string) {
+            const cell = readCell(id);
+            return cell ? sync.findServerTurn(cell, turnId) : undefined;
           },
 
           runState(id: string) {
@@ -178,20 +174,43 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
             if (!readCell(thread.id)) writeCell(thread.id, EMPTY_SYNCED_THREAD);
           },
 
-          ensureOptimisticUserTurn(threadId, recordId, blocks) {
+          ensureOptimisticUserTurn(threadId, recordId, blocks, editOfTurnId) {
             const id = `${OPTIMISTIC_TURN_ID_PREFIX}${recordId}`;
             const synced = cellOf(threadId);
-            const existing = synced.turns.find((turn) => turn.id === id);
+            const existing = synced.optimisticTurns.find((entry) => entry.turn.id === id)?.turn;
             if (existing) return existing;
             const turn = buildOptimisticUserTurn({
               id,
               threadId,
               blocks,
               now: Date.now(),
-              prevTurnId: synced.turns.at(-1)?.id ?? null,
+              prevTurnId: sync.visibleTurns(synced).at(-1)?.id ?? null,
             });
-            writeCell(threadId, sync.appendLocalUserTurn(synced, turn));
+            writeCell(
+              threadId,
+              editOfTurnId
+                ? sync.appendLocalEditTurn(synced, editOfTurnId, turn)
+                : sync.appendLocalUserTurn(synced, turn),
+            );
             return turn;
+          },
+
+          applyThreadSnapshot(threadId, snapshot) {
+            const runState = snapshot.liveState.runState;
+            let applied = false;
+            update(threadId, (synced) => {
+              const next = sync.applyRead(synced, {
+                turns: snapshot.turns,
+                asks: snapshot.asks,
+                nextSeq: snapshot.nextSeq,
+                runningTurnId: runState.execution?.currentTurnId ?? null,
+                runState,
+              });
+              if (!next) return synced;
+              applied = true;
+              return next;
+            });
+            if (applied) readApplied(threadId, snapshot);
           },
 
           acknowledgeUserTurn(threadId, optimisticTurnId, serverTurnId, snapshotFloorNextSeq) {
@@ -214,12 +233,10 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
             threadCache.invalidateThreadSnapshot(threadId);
           },
 
-          patchTurnStatus(threadId, turnId, status, patch) {
-            const before = readCell(threadId)?.turns.find((turn) => turn.id === turnId);
-            if (!before) return;
-            update(threadId, (synced) => sync.patchTurnStatus(synced, turnId, status, patch));
-            if (before.role === "user" && isOptimisticTurnId(turnId)) return;
-            turnChanged(threadId, turnId, status, { snapshot: true });
+          patchOptimisticTurnStatus(threadId, turnId, status, patch) {
+            update(threadId, (synced) =>
+              sync.patchOptimisticTurnStatus(synced, turnId, status, patch),
+            );
           },
 
           dispatchRunState(threadId, action) {
@@ -328,7 +345,10 @@ export function useThreadAsks(threadId: string): ChatAsks {
 
 export function useOpenAsk(threadId: string): OpenAsk | null {
   const asks = useThreadAsks(threadId);
-  const turns = useThreadStore((state) => state.syncedByThread[threadId]?.turns ?? NO_TURNS);
+  const turns = useThreadStore((state) => {
+    const cell = state.syncedByThread[threadId];
+    return cell ? sync.visibleTurns(cell) : NO_TURNS;
+  });
   return useMemo(() => openAsk(asks, turns), [asks, turns]);
 }
 

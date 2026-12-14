@@ -56,7 +56,13 @@ uses. Wire cache breakpoints belong to the adapter, not the loop.
 
 The Work and draft a request shows bind every tool in the response,
 including a spawn. Switches do not move notes or rebake the prompt:
-a refresh takes effect when shown. Attached Space inventory is live
-request context for the acting account, not frozen in the bake.
+a refresh takes effect when shown. `prompt_bakes.work_binding` records
+`aiWriteMode` and `workContextHash` (with `aiWriteMode` normalized out
+of the hash so plain write-mode switches do not trigger redundant
+`work_context` turns), and `work_context` turns carry `workContextHash`,
+so run-start setup sync emits updates only when the active path differs
+from current setup (falling back to `workId`/`draftId` on older rows).
+Attached Space inventory is live request context for the acting account,
+not frozen in the bake.
 
 [prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md

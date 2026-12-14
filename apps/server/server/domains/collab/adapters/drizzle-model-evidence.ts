@@ -15,6 +15,7 @@ import {
   shownLinkLineage,
 } from "../../../shared/model-evidence.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
+import { activeLineageCteBodySql, activeLineageSeedsSql } from "../../threads/index.js";
 import type { ModelEvidence } from "../domain/model-evidence.js";
 
 export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
@@ -27,6 +28,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
         .select({
           originType: schema.threads.originType,
           originTurnId: schema.threads.originTurnId,
+          activeLeafTurnId: schema.threads.activeLeafTurnId,
         })
         .from(schema.threads)
         .where(eq(schema.threads.id, threadId));
@@ -34,7 +36,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
     },
     async turn(turnId: string) {
       const [row] = await db_()
-        .select({ threadId: schema.turns.threadId, position: schema.turns.position })
+        .select({ threadId: schema.turns.threadId })
         .from(schema.turns)
         .where(eq(schema.turns.id, turnId as TurnId));
       return row ?? null;
@@ -126,21 +128,20 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
     },
 
     async forDocument(threadId, documentId) {
-      const segments = (await shownLinkLineage(threadId as ThreadId, lineage)).map((segment) =>
-        segment.maxPosition === null
-          ? sql`SELECT l.ref, l.address, l.holder_uri, l.view, l.seq
-              FROM ${links} l
-              WHERE l.thread_id = ${segment.threadId} AND l.document_id = ${documentId}`
-          : sql`SELECT l.ref, l.address, l.holder_uri, l.view, l.seq
-              FROM ${links} l JOIN ${schema.turns} t ON t.id = l.turn_id
-              WHERE l.thread_id = ${segment.threadId} AND l.document_id = ${documentId}
-                AND t.position <= ${segment.maxPosition}`,
-      );
+      const segments = await shownLinkLineage(threadId as ThreadId, lineage);
+      const leafIds = segments
+        .map((segment) => segment.leafTurnId)
+        .filter((id): id is TurnId => id !== null);
+      if (leafIds.length === 0) return [];
       const rows = (await db_().execute(sql`
+        WITH RECURSIVE ${activeLineageCteBodySql(activeLineageSeedsSql(leafIds))}
         SELECT ref, address, holder_uri, view, seq FROM (
-          SELECT DISTINCT ON (ref, address, holder_uri, view) ref, address, holder_uri, view, seq
-          FROM (${sql.join(segments, sql` UNION ALL `)}) eligible
-          ORDER BY ref, address, holder_uri, view, seq DESC
+          SELECT DISTINCT ON (l.ref, l.address, l.holder_uri, l.view)
+            l.ref, l.address, l.holder_uri, l.view, l.seq
+          FROM ${links} l
+          JOIN active_lineage al ON al.id = l.turn_id
+          WHERE l.document_id = ${documentId}
+          ORDER BY l.ref, l.address, l.holder_uri, l.view, l.seq DESC
         ) latest
         ORDER BY seq`)) as unknown as Array<{
         ref: string;

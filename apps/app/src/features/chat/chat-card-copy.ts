@@ -9,7 +9,7 @@ export function chatCardText(card: ChatCard): string {
     case "reply-failed":
       return t`Reply failed`;
     case "reply-declined":
-      return t`Reply declined`;
+      return t`The model provider refused this message`;
     case "byo-auth-failed":
       return t`Your Anthropic API key wasn't accepted.`;
     case "byo-limit-reached":
@@ -34,6 +34,8 @@ export function chatCardText(card: ChatCard): string {
       return t`Couldn't stop the reply.`;
     case "send-now-failed":
       return t`Couldn't send now.`;
+    case "branch-switch-failed":
+      return t`Couldn't switch versions.`;
     case "hand-back-failed":
       return plural(card.count, {
         one: "Couldn't move your queued message.",

@@ -223,7 +223,11 @@ export function viewTranscript(input: TranscriptViewInput): TranscriptView {
         continuing: model.continuing[index] ?? false,
         movedPast: model.movedPast(turn),
         response: row.kind === "turn" && turn.role !== "user" ? responseOf(parts ?? [turn]) : null,
-        queued: row.kind === "turn" && !row.inherited && (input.queued?.has(turn.id) ?? false),
+        queued:
+          row.kind === "turn" &&
+          !row.inherited &&
+          (turn.siblingIds?.length ?? 0) < 2 &&
+          (input.queued?.has(turn.id) ?? false),
       }),
     ];
   });

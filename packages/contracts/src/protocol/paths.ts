@@ -167,6 +167,10 @@ export function apiThreadSendNowPath(threadId: string): string {
   return `${API_THREADS_PATH}/${threadId}/send-now`;
 }
 
+export function apiThreadBranchPath(threadId: string): string {
+  return `${API_THREADS_PATH}/${threadId}/branch`;
+}
+
 export function apiThreadControlsPath(threadId: string): string {
   return `${API_THREADS_PATH}/${threadId}/controls`;
 }

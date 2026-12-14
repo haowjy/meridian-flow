@@ -91,8 +91,9 @@ function ChatComposerComponent({
         cards={hasComposerCards ? <AnchoredCards anchor="composer" /> : undefined}
         key={draft.key}
         autoFocus={place === "main" && !mainTabStripHasFocus()}
-        initialDraft={draft.initialDraft}
+        initialDraft={draft.normalDraft}
         externalChange={draft.externalChange}
+        draftSlots={draft.uploadSlots}
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}

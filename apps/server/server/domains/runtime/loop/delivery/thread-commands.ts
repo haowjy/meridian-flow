@@ -1,13 +1,24 @@
-import type { ThreadId } from "@meridian/contracts/runtime";
-import type {
-  HandBackRequest,
-  HandBackResponse,
-  SendNowRequest,
-  SendNowResponse,
-  StopRequest,
-  StopResponse,
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import {
+  type HandBackRequest,
+  type HandBackResponse,
+  isTerminalTurnStatus,
+  type OrchestratorEvent,
+  type SendNowRequest,
+  type SendNowResponse,
+  type StopRequest,
+  type StopResponse,
 } from "@meridian/contracts/threads";
 import {
+  CompactionMetadataCodec,
+  isOnActiveLineage,
+  type ThreadRepositories,
+  threadAsk,
+  toIsoString,
+} from "../../../threads/index.js";
+import { branchBoundCallerTurnId } from "../next-inbox-work.js";
+import {
+  decideDeparture,
   decideHandBack,
   decideSendNow,
   decideStop,
@@ -24,22 +35,24 @@ import type {
   StoredHandBack,
 } from "./delivery-ports.js";
 import type { ExecutionSettlement } from "./execution-settlement.js";
-import { HandBackConflictError } from "./runtime-delivery.js";
+import { HandBackConflictError, InvalidBranchTargetError } from "./runtime-delivery.js";
 
 export type ThreadCommandPorts = {
   threadLock: ThreadLock;
   handBacks?: HandBackStore;
-  inbox: Pick<DeliveryStore, "answerRunState">;
+  inbox: Pick<
+    DeliveryStore,
+    "answerRunState" | "selectPending" | "publishRunState" | "markRunStateChanged"
+  >;
   ack: ExecutionSettlement["ack"];
   leaseStore: Pick<DeliveryLeaseStore, "lockThreadReceipt" | "setAdoptedMessageIds">;
-  appendEvent(
-    threadId: ThreadId,
-    event: { type: "messages.handed_back"; userTurnIds: string[]; requestId: string },
-  ): Promise<unknown>;
+  repos: Pick<ThreadRepositories, "threads" | "turns" | "asks">;
+  appendEvents(threadId: ThreadId, events: OrchestratorEvent[]): Promise<unknown>;
+  onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
 };
 
 export function createThreadCommands(ports: ThreadCommandPorts) {
-  const { threadLock, inbox, leaseStore } = ports;
+  const { threadLock, inbox, leaseStore, repos } = ports;
   const requireHandBacks = () => {
     if (!ports.handBacks) throw new Error("Hand-back is not configured for this delivery service");
     return ports.handBacks;
@@ -54,6 +67,180 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       runState: await inbox.answerRunState(threadId),
     };
   }
+  async function stripFromReceipt(
+    threadId: ThreadId,
+    retiredIds: readonly string[],
+    receipt: readonly string[],
+  ) {
+    const taken = retiredIds.filter((id) => receipt.includes(id));
+    if (taken.length === 0) return;
+    const locked = await leaseStore.lockThreadReceipt(threadId);
+    if (locked) {
+      await leaseStore.setAdoptedMessageIds(
+        locked.lease,
+        locked.ids.filter((id) => !taken.includes(id)),
+      );
+    }
+  }
+  async function cancelUnclaimedQueuedCompactions(
+    threadId: ThreadId,
+    options?: { maxSeq?: number; ackAskResolved?: boolean },
+  ) {
+    const pending = await inbox.selectPending(threadId);
+    const compactControls = pending.filter(
+      (row) =>
+        row.intent === "control" &&
+        row.body.kind === "compact" &&
+        (options?.maxSeq === undefined || row.seq <= options.maxSeq),
+    );
+    const compactControlIds = compactControls.map((row) => row.id);
+    const askResolvedIds = options?.ackAskResolved
+      ? pending
+          .filter((row) => row.intent === "control" && row.body.kind === "ask_resolved")
+          .map((row) => row.id)
+      : [];
+    const controlIdsToAck = [...compactControlIds, ...askResolvedIds];
+    if (controlIdsToAck.length > 0) {
+      await ports.ack(threadId, controlIdsToAck, null);
+    }
+    const matchedControlIds = new Set(compactControlIds);
+    const laterControlIds = new Set(
+      pending
+        .filter(
+          (row) =>
+            row.intent === "control" &&
+            row.body.kind === "compact" &&
+            options?.maxSeq !== undefined &&
+            row.seq > options.maxSeq,
+        )
+        .map((row) => row.id),
+    );
+    const queued = await repos.turns.listUnclaimedQueuedCompactions(threadId);
+    if (queued.length === 0) return;
+    const now = toIsoString(new Date());
+    const events: OrchestratorEvent[] = [];
+    for (const turn of queued) {
+      const meta = CompactionMetadataCodec.safeParse(turn.metadata);
+      const controlId = meta.success ? meta.data.controlMessageId : undefined;
+      if (
+        options?.maxSeq !== undefined &&
+        controlId &&
+        laterControlIds.has(controlId) &&
+        !matchedControlIds.has(controlId)
+      ) {
+        continue;
+      }
+      const cancelled = await repos.turns.updateStatus(turn.id, {
+        status: "cancelled",
+        completedAt: now,
+      });
+      events.push({ type: "turn.cancelled", turn: cancelled });
+    }
+    if (events.length > 0) {
+      await ports.appendEvents(threadId, events);
+    }
+  }
+  async function departActiveBranch(
+    threadId: ThreadId,
+    input: {
+      requestId: string;
+      fingerprint: string;
+      recordAlways?: boolean;
+      survivingLeafTurnId: TurnId | null;
+    },
+  ): Promise<{
+    handedBackIds: string[];
+    suspendedIds: string[];
+    cancelledExecutionId: string | null;
+  }> {
+    const store = requireHandBacks();
+    const facts = await store.readFacts(threadId, { kind: "all_pending" });
+    const decision = decideDeparture(facts);
+    if (input.recordAlways || decision.handBack.length > 0) {
+      await store.record(threadId, input.requestId, input.fingerprint, {
+        handBack: decision.handBack,
+        answered: [],
+        gone: [],
+        cancelledExecutionId: decision.cancelExecutionId,
+      });
+    }
+    if (decision.suspend.length > 0) {
+      await ports.ack(threadId, decision.suspend, null);
+    }
+    if (decision.handBack.length > 0) {
+      await ports.ack(threadId, decision.handBack, { handedBackBy: input.requestId });
+      await ports.appendEvents(threadId, [
+        {
+          type: "messages.handed_back",
+          userTurnIds: decision.handBack,
+          requestId: input.requestId,
+        },
+      ]);
+    }
+    const offPathNotificationIds: string[] = [];
+    const pendingForNotifications = await inbox.selectPending(threadId);
+    const branchBound = pendingForNotifications.filter(
+      (row) => branchBoundCallerTurnId(row) !== null,
+    );
+    if (branchBound.length > 0) {
+      const thread = await repos.threads.findById(threadId);
+      if (thread) {
+        const survivingThread = { ...thread, activeLeafTurnId: input.survivingLeafTurnId };
+        for (const row of branchBound) {
+          const callerTurnId = branchBoundCallerTurnId(row);
+          if (!callerTurnId) continue;
+          const onSurvivingPath = await isOnActiveLineage(
+            { threads: repos.threads, turns: repos.turns },
+            survivingThread,
+            callerTurnId,
+          );
+          if (!onSurvivingPath) offPathNotificationIds.push(row.id);
+        }
+      }
+    }
+    if (offPathNotificationIds.length > 0) {
+      await ports.ack(threadId, offPathNotificationIds, null);
+    }
+    await stripFromReceipt(
+      threadId,
+      [...decision.handBack, ...decision.suspend, ...offPathNotificationIds],
+      facts.receipt,
+    );
+    if (decision.cancelExecutionId) {
+      await store.cancelExecution(threadId, decision.cancelExecutionId);
+      ports.onExecutionCancelled?.(threadId, decision.cancelExecutionId);
+    }
+    await cancelUnclaimedQueuedCompactions(threadId, { ackAskResolved: true });
+    const claimedAsks = await repos.asks.cancelLiveAndOwedForThread(threadId);
+    if (claimedAsks.length > 0) {
+      const now = toIsoString(new Date());
+      const askEvents: OrchestratorEvent[] = [];
+      for (const { ask, wasLive } of claimedAsks) {
+        if (!wasLive) continue;
+        const askingTurn = await repos.turns.findById(ask.askingTurnId);
+        if (
+          askingTurn &&
+          (!isTerminalTurnStatus(askingTurn.status) || askingTurn.status === "awaiting_answer")
+        ) {
+          const cancelledTurn = await repos.turns.updateStatus(askingTurn.id, {
+            status: "cancelled",
+            completedAt: now,
+          });
+          askEvents.push({ type: "turn.cancelled", turn: cancelledTurn });
+        }
+        askEvents.push({ type: "ask.updated", ask: threadAsk(ask) });
+      }
+      if (askEvents.length > 0) {
+        await ports.appendEvents(threadId, askEvents);
+      }
+    }
+    inbox.markRunStateChanged(threadId);
+    return {
+      handedBackIds: decision.handBack,
+      suspendedIds: decision.suspend,
+      cancelledExecutionId: decision.cancelExecutionId,
+    };
+  }
   function handBackRequest(
     threadId: ThreadId,
     input: {
@@ -61,6 +248,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
       fingerprint: string;
       scope: HandBackScopeFacts;
       decide(facts: StopFacts): StopDecision;
+      cancelQueuedCompactsThrough?: number;
     },
   ) {
     return threadLock.withThreadLock(threadId, async () => {
@@ -77,21 +265,23 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
         ...decision,
         cancelledExecutionId: decision.cancelExecutionId,
       });
+      if (decision.suspend.length > 0) {
+        await ports.ack(threadId, decision.suspend, null);
+      }
       if (decision.handBack.length > 0) {
         await ports.ack(threadId, decision.handBack, { handedBackBy: input.requestId });
-        const taken = decision.handBack.filter((id) => facts.receipt.includes(id));
-        if (taken.length > 0) {
-          const receipt = await leaseStore.lockThreadReceipt(threadId);
-          if (receipt)
-            await leaseStore.setAdoptedMessageIds(
-              receipt.lease,
-              receipt.ids.filter((id) => !taken.includes(id)),
-            );
-        }
-        await ports.appendEvent(threadId, {
-          type: "messages.handed_back",
-          userTurnIds: decision.handBack,
-          requestId: input.requestId,
+        await ports.appendEvents(threadId, [
+          {
+            type: "messages.handed_back",
+            userTurnIds: decision.handBack,
+            requestId: input.requestId,
+          },
+        ]);
+      }
+      await stripFromReceipt(threadId, [...decision.handBack, ...decision.suspend], facts.receipt);
+      if (input.cancelQueuedCompactsThrough !== undefined) {
+        await cancelUnclaimedQueuedCompactions(threadId, {
+          maxSeq: input.cancelQueuedCompactsThrough,
         });
       }
       if (decision.cancelExecutionId)
@@ -107,7 +297,98 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
     });
   }
 
+  async function departAndBranch<T>(
+    threadId: ThreadId,
+    input: {
+      requestId: string;
+      fingerprint: string;
+      recordAlways?: boolean;
+      branchParentTurnId: TurnId | null;
+      survivingLeafTurnId?: TurnId | null;
+      enter: (branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent) => Promise<T>;
+    },
+  ): Promise<{
+    handedBack: HandBackResponse["handedBack"];
+    cancelledExecutionId: string | null;
+    result: T;
+  }> {
+    const store = requireHandBacks();
+    const departed = await departActiveBranch(threadId, {
+      requestId: input.requestId,
+      fingerprint: input.fingerprint,
+      recordAlways: input.recordAlways,
+      survivingLeafTurnId:
+        input.survivingLeafTurnId !== undefined
+          ? input.survivingLeafTurnId
+          : input.branchParentTurnId,
+    });
+    const result = await input.enter((activeLeafTurnId) => ({
+      type: "thread.branched",
+      activeLeafTurnId,
+      branchParentTurnId: input.branchParentTurnId,
+    }));
+    return {
+      handedBack: await store.contentOf(departed.handedBackIds),
+      cancelledExecutionId: departed.cancelledExecutionId,
+      result,
+    };
+  }
+
   return {
+    departAndBranch,
+    async switchBranch(
+      threadId: ThreadId,
+      request: { requestId: string; targetTurnId: string },
+    ): Promise<{ handedBack: HandBackResponse["handedBack"]; applied: boolean }> {
+      return threadLock.withThreadLock(threadId, async () => {
+        const store = requireHandBacks();
+        const fingerprint = handBackFingerprint({
+          kind: "branch",
+          targetTurnId: request.targetTurnId,
+        });
+        const stored = await store.find(threadId, request.requestId);
+        if (stored) {
+          if (stored.fingerprint !== fingerprint)
+            throw new HandBackConflictError(request.requestId);
+          return {
+            handedBack: await store.contentOf(stored.handedBack),
+            applied: false,
+          };
+        }
+        const target = await repos.turns.findById(request.targetTurnId as TurnId);
+        if (!target || target.threadId !== threadId) {
+          throw new InvalidBranchTargetError(request.targetTurnId);
+        }
+        const resolvedLeafId = await repos.turns.resolveSubtreeLeaf(threadId, target.id);
+        if (!resolvedLeafId) {
+          throw new InvalidBranchTargetError(request.targetTurnId);
+        }
+        const thread = await repos.threads.findById(threadId);
+        if (!thread) throw new Error(`Thread not found: ${threadId}`);
+        if (resolvedLeafId !== thread.activeLeafTurnId) {
+          const { handedBack } = await departAndBranch(threadId, {
+            requestId: request.requestId,
+            fingerprint,
+            recordAlways: true,
+            branchParentTurnId: (target.prevTurnId ?? null) as TurnId | null,
+            survivingLeafTurnId: resolvedLeafId,
+            enter: async (branchedEvent) => {
+              await repos.threads.setActiveLeaf(threadId, resolvedLeafId);
+              await ports.appendEvents(threadId, [branchedEvent(resolvedLeafId)]);
+              await inbox.publishRunState(threadId);
+            },
+          });
+          return { handedBack, applied: true };
+        }
+        await store.record(threadId, request.requestId, fingerprint, {
+          handBack: [],
+          answered: [],
+          gone: [],
+          cancelledExecutionId: null,
+        });
+        return { handedBack: [], applied: false };
+      });
+    },
     async handBack(threadId: ThreadId, request: HandBackRequest): Promise<HandBackResponse> {
       const scope: HandBackScopeFacts = { kind: "ids", ids: request.ids };
       const { handedBack, answered, gone, runState } = await handBackRequest(threadId, {
@@ -141,6 +422,7 @@ export function createThreadCommands(ports: ThreadCommandPorts) {
             seenExecutionId: request.seenExecutionId,
             mine: request.mine,
           }),
+        cancelQueuedCompactsThrough: request.seenThrough,
       });
       return { applied, response: { threadId, ...result } };
     },
