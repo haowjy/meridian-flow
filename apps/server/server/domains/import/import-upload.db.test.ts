@@ -231,7 +231,7 @@ describe.runIf(enabled)("durable upload", () => {
     const time = old.toString(16).padStart(12, "0");
     for (let i = 0; i < 510; i++)
       await objects.put(
-        `${i < 255 ? "imports" : "incoming/imports"}/${input.importId}/${i}/${time.slice(0, 8)}-${time.slice(8)}-7000-8000-000000000000`,
+        `${i < 505 ? "imports" : "incoming/imports"}/${input.importId}/${i}/${time.slice(0, 8)}-${time.slice(8)}-7000-8000-000000000000`,
         Buffer.from("orphan"),
         "text/plain",
       );
