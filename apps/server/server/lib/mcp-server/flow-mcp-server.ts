@@ -19,6 +19,7 @@ import {
   CORE_TOOL_NAMES,
   INLINE_MEDIA_BYTES,
   type LinkWindow,
+  MediaResolutionError,
   type MediaResolverPort,
   type ResolvedMedia,
   resolveAgentThreadTurnContext,
@@ -110,17 +111,11 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       const chosen = selectInlineVariant(resolved);
       if (!chosen) return fallback();
       const source = await resolved.source(chosen.variant, "bytes");
-      if (
-        !source ||
-        !("data" in source) ||
-        source.data.length === 0 ||
-        source.data.length > INLINE_MEDIA_BYTES
-      ) {
-        return fallback();
-      }
+      if (!source || !("data" in source)) return fallback();
       return { type: "image", data: source.data, mimeType: chosen.mimeType };
-    } catch {
-      return fallback();
+    } catch (error) {
+      if (error instanceof MediaResolutionError) return fallback();
+      throw error;
     }
   }
 
