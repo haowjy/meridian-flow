@@ -294,7 +294,7 @@ export async function executeLoop({
             requiresSplit: false,
             context: preparedContext,
             payer,
-            route: deriveTurnRoute(payer, modelId, deps.runnerSelection.modelMaker),
+            route: deriveTurnRoute(payer, modelId, deps.modelMaker),
           };
         }
         const latestUserTurn =
@@ -331,7 +331,7 @@ export async function executeLoop({
           compaction: prepared.compaction,
           context: prepared.assembled,
           payer,
-          route: deriveTurnRoute(payer, nextModelId, deps.runnerSelection.modelMaker),
+          route: deriveTurnRoute(payer, nextModelId, deps.modelMaker),
         };
       },
     };
@@ -610,7 +610,7 @@ export async function executeLoop({
       const stepRoute = deriveTurnRoute(
         activePayer(),
         built.resolvedModel?.id ?? modelId ?? undefined,
-        deps.runnerSelection.modelMaker,
+        deps.modelMaker,
       );
       const requestParams = {
         mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,

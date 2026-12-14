@@ -27,7 +27,7 @@ import type { ToolExecutor, ToolRegistry } from "../tools/index.js";
 import { CompactionPreparationError } from "./compaction/decision.js";
 import type { CompactionPolicy } from "./compaction/index.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
-import type { ClaudeHarnessDeps } from "./execute-claude-harness.js";
+import type { HostedHarness } from "./hosted-harness.js";
 import type { RunClaim, TurnCreditAdmission } from "./ports.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { ReferenceReader } from "./reference-context.js";
@@ -38,7 +38,7 @@ import {
   type RunSessionReports,
 } from "./run-session.js";
 import { prepareLoop } from "./run-start.js";
-import type { TurnRunnerSelector } from "./runner-selection.js";
+import type { ModelMaker } from "./runner-selection.js";
 import type { WorkContextReader } from "./work-context.js";
 
 export interface OrchestratorRepositories {
@@ -105,9 +105,9 @@ export interface OrchestratorDeps {
   promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
   documentEvidence: DocumentEvidence;
-  runnerSelection: TurnRunnerSelector;
+  modelMaker: ModelMaker;
   providerCredentials: Pick<ProviderCredentialsService, "readActiveRoute">;
-  claudeHarness?: ClaudeHarnessDeps;
+  hostedHarness?: HostedHarness;
 }
 
 export function createOrchestrator(deps: OrchestratorDeps) {

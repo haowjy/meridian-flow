@@ -27,6 +27,7 @@ import { WORKSPACE_SYSTEM_INSTRUCTION } from "./composed-system-prompt.js";
 import { LostRunError } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
+import type { HostedHarnessExecuteInput } from "./hosted-harness.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import {
   createPrefixCacheStateService,
@@ -39,7 +40,6 @@ import {
   publishLeasePhase,
 } from "./request-settlement.js";
 import { abortTerminal, errorTerminal } from "./run-failure.js";
-import type { RunLoopInput } from "./run-turn-port.js";
 import {
   type EffectiveModelRoute,
   type ResolveClaudeModelEndpoint,
@@ -73,16 +73,6 @@ export interface ClaudeHarnessDeps {
   commands: CommandResolver;
   binary?: string;
   timeoutSeconds?: number;
-}
-
-export interface ExecuteClaudeHarnessInput {
-  deps: OrchestratorDeps;
-  input: RunLoopInput;
-  thread: Thread;
-  currentTurn: Turn;
-  allTurns: Turn[];
-  preparedContext: AssembledNextTurnContext;
-  inboxAckIds?: string[];
 }
 
 interface ClaudeAgentDelivery {
@@ -124,20 +114,18 @@ function claudePlanZeroCost(provider: string, model: string): ComputedModelCost 
   };
 }
 
-export async function executeClaudeHarness({
-  deps,
-  input,
-  thread,
-  currentTurn: initialTurn,
-  allTurns,
-  preparedContext,
-  inboxAckIds: initialInboxAckIds,
-}: ExecuteClaudeHarnessInput): Promise<Turn> {
-  const claudeDeps = deps.claudeHarness;
-  if (!claudeDeps) {
-    throw new Error("Claude harness runner is not configured");
-  }
-
+export async function executeClaudeHarness(
+  {
+    deps,
+    input,
+    thread,
+    currentTurn: initialTurn,
+    allTurns,
+    preparedContext,
+    inboxAckIds: initialInboxAckIds,
+  }: HostedHarnessExecuteInput,
+  claudeDeps: ClaudeHarnessDeps,
+): Promise<Turn> {
   let currentTurn = initialTurn;
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos: deps.repos });
 
@@ -226,7 +214,6 @@ export async function executeClaudeHarness({
     priorConversation: string | undefined;
     prompt: string;
   }> {
-    if (!claudeDeps) throw new Error("Claude harness runner is not configured");
     await publishLeasePhase(deps, input.lease, "waiting");
     const acquired = await claudeDeps.sandboxHost.openChat(
       thread.userId,

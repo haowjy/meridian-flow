@@ -1,7 +1,7 @@
 import type { UserId } from "@meridian/contracts";
 import type { AiProviderId, ProviderCredentialId } from "@meridian/contracts/providers";
 import type { TurnId } from "@meridian/contracts/runtime";
-import type { JsonObject, JsonValue, Thread, Turn } from "@meridian/contracts/threads";
+import type { JsonObject, JsonValue, Turn } from "@meridian/contracts/threads";
 import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { z } from "zod";
@@ -9,7 +9,7 @@ import type { ActiveProviderRoute } from "../../providers/index.js";
 import type { TurnRepository } from "../../threads/index.js";
 import type { ModelCallByoFunding } from "../model-call.js";
 import { sinceLastCompaction } from "./canonical-history.js";
-import { byoCachePartition, FLOW_CACHE_PARTITION, LOOP_RUNNER } from "./thread-setup.js";
+import { byoCachePartition, FLOW_CACHE_PARTITION } from "./thread-setup.js";
 
 export type ModelMaker = (modelId: string | undefined) => string | undefined;
 
@@ -24,17 +24,7 @@ export type TurnPayer = {
 
 export type TurnRoute =
   | { kind: "flow_credits" }
-  | ({ kind: "anthropic_api_key" } & PinnedAnthropicByo)
-  | { kind: "claude_plan" };
-
-export interface TurnRunnerSelector {
-  modelMaker: ModelMaker;
-  resolveRunner(input: {
-    threadKind: Thread["kind"];
-    turnRole: Turn["role"];
-    route: TurnRoute;
-  }): RunnerKind;
-}
+  | ({ kind: "anthropic_api_key" } & PinnedAnthropicByo);
 
 const pinnedAnthropicByoSchema = z.object({
   authMode: z.literal("api_key"),
@@ -189,7 +179,7 @@ export async function adoptTurnPayer(
 /** Resolve handoff brief funding once when the writer starts a handoff. */
 export async function resolveHandoffPayerFunding(
   deps: {
-    runnerSelection: Pick<TurnRunnerSelector, "modelMaker">;
+    modelMaker: ModelMaker;
     providerCredentials: {
       readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute>;
     };
@@ -200,7 +190,7 @@ export async function resolveHandoffPayerFunding(
   },
 ): Promise<"writer_credits" | "flow_sponsored"> {
   const touchesAnthropic = input.modelIds.some((modelId) =>
-    isAnthropicModel(modelId, deps.runnerSelection.modelMaker),
+    isAnthropicModel(modelId, deps.modelMaker),
   );
   if (!touchesAnthropic) return "writer_credits";
   const active = await deps.providerCredentials.readActiveRoute(input.userId, "anthropic");
@@ -230,18 +220,6 @@ export async function previewSwapTurnRoute(input: {
         ? byoCachePartition(active.credential.id, active.credential.version)
         : FLOW_CACHE_PARTITION,
   };
-}
-
-export function resolveTurnRunner(input: {
-  threadKind: Thread["kind"];
-  turnRole: Turn["role"];
-  route: TurnRoute;
-  devForceClaudeHarness?: boolean;
-}): RunnerKind {
-  if (input.turnRole !== "assistant" || input.threadKind === "subagent") return LOOP_RUNNER;
-  if (input.route.kind === "claude_plan") return "claude";
-  if (input.route.kind === "flow_credits" && input.devForceClaudeHarness) return "claude";
-  return LOOP_RUNNER;
 }
 
 export async function runnerStartFor(

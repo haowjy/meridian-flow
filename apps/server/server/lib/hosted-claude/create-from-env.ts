@@ -11,11 +11,9 @@ import {
   type ClaudeHarnessDeps,
   type CommandResolver,
   createSandboxHost,
-  type ModelMaker,
+  executeClaudeHarness,
+  type HostedHarness,
   type ResolveClaudeModelEndpoint,
-  resolveTurnRunner,
-  type SandboxHost,
-  type TurnRunnerSelector,
 } from "../../domains/runtime/index.js";
 
 export interface HostedClaudeEnvInput {
@@ -32,47 +30,38 @@ export interface HostedClaudeEnvInput {
 
 export interface CreateHostedClaudeFromEnvDeps {
   eventSink: EventSink;
-  modelMaker: ModelMaker;
   mintMcpToken: ClaudeHarnessDeps["mintMcpToken"];
   commands: CommandResolver;
-}
-
-export interface HostedClaudeFromEnv {
-  claudeHarness: ClaudeHarnessDeps | undefined;
-  runnerSelection: TurnRunnerSelector;
-  resolveModelEndpoint: ResolveClaudeModelEndpoint | undefined;
-  hasRunnerSession: ((writerId: UserId, sessionId: string) => Promise<boolean>) | undefined;
-  close(): Promise<void>;
 }
 
 export function createHostedClaudeFromEnv(
   environment: HostedClaudeEnvInput,
   deps: CreateHostedClaudeFromEnvDeps,
-): HostedClaudeFromEnv {
+): HostedHarness | undefined {
   const isProductionEnv =
     environment.NODE_ENV === "production" || environment.APP_ENV === "production";
   const useLocalSandbox = !isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local";
 
-  if (isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local") {
-    emitEvent(deps.eventSink, {
-      level: "warn",
-      source: "compose",
-      name: "sandbox.local_backend_ignored_in_production",
-      payload: {
-        message:
-          "Ignoring FLOW_SANDBOX_BACKEND=local in production; hosted Claude runner is disabled",
-      },
-    });
+  if (!useLocalSandbox) {
+    if (isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local") {
+      emitEvent(deps.eventSink, {
+        level: "warn",
+        source: "compose",
+        name: "sandbox.local_backend_ignored_in_production",
+        payload: {
+          message:
+            "Ignoring FLOW_SANDBOX_BACKEND=local in production; hosted Claude runner is disabled",
+        },
+      });
+    }
+    return undefined;
   }
 
-  const ownedLocalSandboxRoot =
-    useLocalSandbox && !environment.FLOW_SANDBOX_LOCAL_ROOT
-      ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
-      : null;
+  const ownedLocalSandboxRoot = !environment.FLOW_SANDBOX_LOCAL_ROOT
+    ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
+    : null;
   const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
-  if (useLocalSandbox) {
-    mkdirSync(localSandboxRoot, { recursive: true });
-  }
+  mkdirSync(localSandboxRoot, { recursive: true });
   const cleanupOwnedSandboxRoot = () => {
     if (!ownedLocalSandboxRoot) return;
     rmSync(ownedLocalSandboxRoot, { recursive: true, force: true });
@@ -81,74 +70,59 @@ export function createHostedClaudeFromEnv(
     process.once("exit", cleanupOwnedSandboxRoot);
   }
 
-  const sandboxHost: SandboxHost | undefined = useLocalSandbox
-    ? createSandboxHost({
-        backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
-        resolveExecPath: (sandbox, sandboxPath) =>
-          localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
-      })
-    : undefined;
+  const sandboxHost = createSandboxHost({
+    backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
+    resolveExecPath: (sandbox, sandboxPath) =>
+      localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
+  });
 
-  const devForceClaudeHarness =
-    sandboxHost !== undefined && !isProductionEnv && environment.FLOW_CLAUDE_HARNESS_FORCE === "1";
-
+  const devForceClaudeHarness = environment.FLOW_CLAUDE_HARNESS_FORCE === "1";
   const mcpInternalBaseUrl = (
     environment.FLOW_MCP_INTERNAL_URL || `http://127.0.0.1:${environment.PORT || "3000"}`
   ).replace(/\/+$/, "");
 
-  const resolveModelEndpoint: ResolveClaudeModelEndpoint | undefined = useLocalSandbox
-    ? () => {
-        const apiKey = environment.FLOW_DEEPSEEK_API_KEY;
-        if (!apiKey) {
-          throw new Error("FLOW_DEEPSEEK_API_KEY is required for local Claude harness runs");
-        }
-        return {
-          wireModel: "deepseek-chat",
-          wire: "anthropic",
-          canonicalProvider: "deepseek",
-          canonicalModel: "deepseek-chat",
-          promptCache: { kind: "automatic", shortTtlSeconds: 3600, longTtlSeconds: 3600 },
-          env: {
-            ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
-            ANTHROPIC_API_KEY: apiKey,
-            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-          },
-        };
-      }
-    : undefined;
-
-  const runnerSelection: TurnRunnerSelector = {
-    modelMaker: deps.modelMaker,
-    resolveRunner: (input) =>
-      resolveTurnRunner({
-        ...input,
-        devForceClaudeHarness,
-      }),
+  const resolveModelEndpoint: ResolveClaudeModelEndpoint = () => {
+    const apiKey = environment.FLOW_DEEPSEEK_API_KEY;
+    if (!apiKey) {
+      throw new Error("FLOW_DEEPSEEK_API_KEY is required for local Claude harness runs");
+    }
+    return {
+      wireModel: "deepseek-chat",
+      wire: "anthropic",
+      canonicalProvider: "deepseek",
+      canonicalModel: "deepseek-chat",
+      promptCache: { kind: "automatic", shortTtlSeconds: 3600, longTtlSeconds: 3600 },
+      env: {
+        ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
+        ANTHROPIC_API_KEY: apiKey,
+        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      },
+    };
   };
 
-  const claudeHarness: ClaudeHarnessDeps | undefined =
-    sandboxHost && resolveModelEndpoint
-      ? {
-          sandboxHost,
-          resolveModelEndpoint,
-          mintMcpToken: deps.mintMcpToken,
-          mcpUrlFor: (projectId: ProjectId) =>
-            `${mcpInternalBaseUrl}/api/projects/${projectId}/mcp`,
-          commands: deps.commands,
-          ...(environment.FLOW_CLAUDE_BINARY ? { binary: environment.FLOW_CLAUDE_BINARY } : {}),
-        }
-      : undefined;
+  const claudeDeps: ClaudeHarnessDeps = {
+    sandboxHost,
+    resolveModelEndpoint,
+    mintMcpToken: deps.mintMcpToken,
+    mcpUrlFor: (projectId: ProjectId) => `${mcpInternalBaseUrl}/api/projects/${projectId}/mcp`,
+    commands: deps.commands,
+    ...(environment.FLOW_CLAUDE_BINARY ? { binary: environment.FLOW_CLAUDE_BINARY } : {}),
+  };
 
   return {
-    claudeHarness,
-    runnerSelection,
+    resolveRunner({ threadKind, turnRole, route }) {
+      if (turnRole !== "assistant" || threadKind === "subagent") return "loop";
+      // Dev-only force switch; future hosted BYO harness UI/selection will sit behind a generic FLOW_BYO_HARNESS=1 feature flag.
+      if (route.kind === "flow_credits" && devForceClaudeHarness) return "claude";
+      return "loop";
+    },
+    execute: (input) => executeClaudeHarness(input, claudeDeps),
     resolveModelEndpoint,
-    hasRunnerSession: sandboxHost
-      ? (writerId: UserId, sessionId: string) => sandboxHost.hasSession(writerId, sessionId)
-      : undefined,
+    hasSession: (writerId: UserId, sessionId: string) =>
+      sandboxHost.hasSession(writerId, sessionId),
     async close() {
       try {
-        await sandboxHost?.close();
+        await sandboxHost.close();
       } finally {
         if (ownedLocalSandboxRoot) {
           process.off("exit", cleanupOwnedSandboxRoot);

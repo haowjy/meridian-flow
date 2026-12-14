@@ -70,8 +70,9 @@ Loop step transitions and runner-session rules live in
 through delivery.
 
 Runner choice (`'loop'` or `'claude'`) is decided at turn reservation (in
-`run-start.ts` and `delivery-service.ts`) via `resolveTurnRunner`. Compaction and
-subagent turns always run on `'loop'`; hosted Claude turns never bill Flow credits.
+`run-start.ts` and `delivery-service.ts`) via the optional `HostedHarness` port
+(defaulting to `'loop'` when disabled). Compaction and subagent turns always
+run on `'loop'`; hosted Claude turns never bill Flow credits.
 
 Payer pinning (`TurnPayer`: `{ anthropicByo }`) is resolved once per writer request
 and persisted on `turn.metadata.payer`; continuations, compaction, ask resumes, and

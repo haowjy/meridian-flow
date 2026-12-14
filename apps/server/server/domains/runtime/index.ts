@@ -64,7 +64,8 @@ export {
   HandBackConflictError,
   InvalidBranchTargetError,
 } from "./loop/delivery/runtime-delivery.js";
-export type { ClaudeHarnessDeps } from "./loop/execute-claude-harness.js";
+export { type ClaudeHarnessDeps, executeClaudeHarness } from "./loop/execute-claude-harness.js";
+export type { HostedHarness, HostedHarnessExecuteInput } from "./loop/hosted-harness.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
@@ -118,9 +119,7 @@ export {
 export {
   type ModelMaker,
   type ResolveClaudeModelEndpoint,
-  resolveTurnRunner,
   type TurnRoute,
-  type TurnRunnerSelector,
 } from "./loop/runner-selection.js";
 export {
   isSkillsUri,

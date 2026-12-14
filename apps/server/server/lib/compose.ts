@@ -194,6 +194,7 @@ import {
   findModelTokenRate,
   keepOpenInstructions,
   type ModelDiscovery,
+  type ModelMaker,
   previewThreadSwap,
   type RunClaim,
   type RunStarter,
@@ -1002,9 +1003,9 @@ export async function createProductionApp(input: {
     commands: commandResolver,
   });
   const flowMcpTokens = createFlowMcpTokens(mcpTokenKey);
-  const hostedClaude = createHostedClaudeFromEnv(environment, {
+  const modelMaker: ModelMaker = (id) => (id ? registeredModels.get(id)?.maker : undefined);
+  const hostedHarness = createHostedClaudeFromEnv(environment, {
     eventSink,
-    modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
     mintMcpToken: (scope, ttlMs) => flowMcpTokens.mint(scope, ttlMs),
     commands: commandResolver,
   });
@@ -1014,7 +1015,7 @@ export async function createProductionApp(input: {
     recoverCommands,
     repos: threadRepos,
     eventWriter: threadEventHub,
-    resolveTurnRunner: hostedClaude.runnerSelection.resolveRunner,
+    hostedHarness,
     runClaim,
     notices,
     runStarter,
@@ -1380,9 +1381,9 @@ export async function createProductionApp(input: {
     mediaResolver,
     promptHintsFor,
     compactionPolicyFor,
-    runnerSelection: hostedClaude.runnerSelection,
+    modelMaker,
     providerCredentials,
-    ...(hostedClaude.claudeHarness ? { claudeHarness: hostedClaude.claudeHarness } : {}),
+    hostedHarness,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1487,7 +1488,6 @@ export async function createProductionApp(input: {
       const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;
       const coldCacheWarningMinInputTokens =
         Number.isInteger(minTokensParsed) && minTokensParsed >= 0 ? minTokensParsed : undefined;
-      const hasRunnerSession = hostedClaude.hasRunnerSession;
       return previewThreadSwap(
         {
           repos: threadRepos,
@@ -1498,16 +1498,9 @@ export async function createProductionApp(input: {
           rateSource,
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
-          runnerSelection: hostedClaude.runnerSelection,
+          modelMaker,
           readActiveRoute: providerCredentials.readActiveRoute,
-          ...(hostedClaude.resolveModelEndpoint
-            ? { resolveClaudeModelEndpoint: hostedClaude.resolveModelEndpoint }
-            : {}),
-          ...(hasRunnerSession
-            ? {
-                hasRunnerSession: (sessionId: string) => hasRunnerSession(thread.userId, sessionId),
-              }
-            : {}),
+          hostedHarness,
         },
         thread,
         candidate,
@@ -1583,7 +1576,10 @@ export async function createProductionApp(input: {
           } finally {
             agentPresence.dispose();
             presence.dispose();
-            await settleCleanups([() => hostedClaude.close(), () => flowMcp.close()]);
+            await settleCleanups([
+              () => hostedHarness?.close() ?? Promise.resolve(),
+              () => flowMcp.close(),
+            ]);
           }
         },
       ]);

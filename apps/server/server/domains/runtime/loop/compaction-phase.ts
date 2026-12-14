@@ -66,7 +66,7 @@ export async function executeCompaction({
       gateway: deps.gateway,
     }),
   ]);
-  const compactionRoute = deriveTurnRoute(payer, modelId, deps.runnerSelection.modelMaker);
+  const compactionRoute = deriveTurnRoute(payer, modelId, deps.modelMaker);
   // Recheck the execution's owned lease after preparation; a remote Stop may have handed back a message
   const owned = await deps.runClaim.readOwned(input.lease);
   if (!owned || owned.cancelRequested) throw new CompactionCancelledError();
@@ -172,7 +172,7 @@ export async function executeCompaction({
         const successorRoute = deriveTurnRoute(
           payer,
           next.context.resolvedModel?.id ?? next.context.generateRequest.model,
-          deps.runnerSelection.modelMaker,
+          deps.modelMaker,
         );
         return { ...next, payer, route: successorRoute };
       }
@@ -197,7 +197,7 @@ export async function executeCompaction({
       const successorRoute = deriveTurnRoute(
         payer,
         next.assembled.resolvedModel?.id ?? next.assembled.generateRequest.model,
-        deps.runnerSelection.modelMaker,
+        deps.modelMaker,
       );
       return {
         events: next.events,

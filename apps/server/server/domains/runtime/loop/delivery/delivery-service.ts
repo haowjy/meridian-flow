@@ -15,6 +15,7 @@ import {
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { finalizeExecution } from "../execution-finalizer.js";
+import type { HostedHarness } from "../hosted-harness.js";
 import { drainInbox, planMessageTurns } from "../inbox-context.js";
 import { latestRowAt } from "../latest-row.js";
 import { createLocalTurn, currentTurnKind, reservationTurn } from "../local-turn.js";
@@ -35,14 +36,10 @@ import {
   ReplyRetryUnavailableError,
   WakeRefusedError,
 } from "../run-turn-port.js";
-import {
-  FLOW_CREDITS_ROUTE,
-  readTurnPayer,
-  type TurnRunnerSelector,
-  withTurnPayer,
-} from "../runner-selection.js";
+import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../runner-selection.js";
 import { handBackFingerprint } from "../stop-rule.js";
 import { createThreadControls } from "../thread-controls.js";
+import { LOOP_RUNNER } from "../thread-setup.js";
 import type { WorkContextReader } from "../work-context.js";
 import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../write-mode-switch.js";
 import type { HandBackStore } from "./delivery-ports.js";
@@ -77,7 +74,7 @@ export function createRuntimeDelivery(
     scheduleWake(task: () => Promise<void>): void;
     onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
     writeModeSwitch: WriteModeSwitchPort;
-    resolveTurnRunner: TurnRunnerSelector["resolveRunner"];
+    hostedHarness?: Pick<HostedHarness, "resolveRunner">;
   },
 ) {
   const { inbox, leaseStore, threadLock } = deps;
@@ -431,11 +428,12 @@ export function createRuntimeDelivery(
         continueTask: input.continueTask,
       });
       if (prepared.context) {
-        runnerKind = deps.resolveTurnRunner({
-          threadKind: prepared.context.thread.kind,
-          turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
-          route: prepared.route ?? FLOW_CREDITS_ROUTE,
-        });
+        runnerKind =
+          deps.hostedHarness?.resolveRunner({
+            threadKind: prepared.context.thread.kind,
+            turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
+            route: prepared.route ?? FLOW_CREDITS_ROUTE,
+          }) ?? LOOP_RUNNER;
       }
       preparationFailure = prepared.successorFailure;
     } catch (error) {

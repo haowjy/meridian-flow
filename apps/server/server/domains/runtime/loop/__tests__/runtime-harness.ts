@@ -40,7 +40,6 @@ import type { OrchestratorDeps } from "../orchestrator.js";
 import { createOrchestrator } from "../orchestrator.js";
 import type { TurnCreditAdmission } from "../ports.js";
 import { createRunStarter } from "../run-starter.js";
-import { resolveTurnRunner } from "../runner-selection.js";
 import { createWakeIfRunnable } from "../wake-if-runnable.js";
 import { admitted } from "./media-test-support.js";
 import { createTestAgentBinding } from "./runtime-fixtures.js";
@@ -227,10 +226,7 @@ export function createRuntimeHarness(
       },
     },
     documentEvidence: createDrizzleModelEvidence(db),
-    runnerSelection: {
-      modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
-      resolveRunner: (input) => resolveTurnRunner(input),
-    },
+    modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
     providerCredentials: {
       readActiveRoute: async () => ({ route: "flow" }),
     },

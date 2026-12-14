@@ -18,7 +18,6 @@ import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-ski
 import { rebakeThread } from "./begin-prompt-epoch.js";
 import { localBlockFromEvent } from "./block-helpers.js";
 import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
-import { executeClaudeHarness } from "./execute-claude-harness.js";
 import { executeLoop } from "./execute-loop.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
 import { planMessageTurns } from "./inbox-context.js";
@@ -41,6 +40,7 @@ import {
   type TurnPayer,
   withTurnPayer,
 } from "./runner-selection.js";
+import { LOOP_RUNNER } from "./thread-setup.js";
 import {
   applyPersistedBake,
   persistPreparedPromptBake,
@@ -139,11 +139,7 @@ export async function prepareLoop(
     }),
     resolveAdoptedPayer(deps, thread, input),
   ]);
-  const admissionRoute = deriveTurnRoute(
-    adoptedPayer,
-    admissionModelId,
-    deps.runnerSelection.modelMaker,
-  );
+  const admissionRoute = deriveTurnRoute(adoptedPayer, admissionModelId, deps.modelMaker);
   if (
     admissionRoute.kind === "flow_credits" &&
     !(await deps.billingUsage.canStartTurn(thread.userId))
@@ -426,16 +422,13 @@ async function runDrainTurn(
           agentCatalog: deps.agentCatalog,
           gateway: deps.gateway,
         }));
-      const preparedRoute = deriveTurnRoute(
-        adoptedPayer,
-        preparedModelId,
-        deps.runnerSelection.modelMaker,
-      );
-      const runnerKind = deps.runnerSelection.resolveRunner({
-        threadKind: setupThread.kind,
-        turnRole,
-        route: preparedRoute,
-      });
+      const preparedRoute = deriveTurnRoute(adoptedPayer, preparedModelId, deps.modelMaker);
+      const runnerKind =
+        deps.hostedHarness?.resolveRunner({
+          threadKind: setupThread.kind,
+          turnRole,
+          route: preparedRoute,
+        }) ?? LOOP_RUNNER;
       const anchoredMetadata: Turn["metadata"] =
         anchoredCompact && preflight?.compaction.kind === "compact"
           ? {
@@ -689,10 +682,13 @@ async function runDrainTurn(
 
       for (;;) {
         if (nextTurn.role === "assistant" && nextTurn.runnerKind === "claude") {
+          if (!deps.hostedHarness) {
+            throw new Error("Claude harness runner is not configured");
+          }
           if (!nextContext) {
             throw new Error("Request context is unavailable for Claude harness turn");
           }
-          return executeClaudeHarness({
+          return deps.hostedHarness.execute({
             deps,
             input,
             thread: nextThread,
