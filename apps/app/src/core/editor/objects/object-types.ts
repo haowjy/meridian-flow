@@ -88,12 +88,12 @@ export function objectSurfaceKind(node: PMNode): ObjectSurfaceKind | null {
   return isSourceBlock(node) ? "code" : null;
 }
 
+export function isFencedBlock(node: PMNode): boolean {
+  return node.type.spec.code === true && node.type.name !== "frontmatter";
+}
+
 export function isSourceBlock(node: PMNode): boolean {
-  return (
-    node.type.spec.code === true &&
-    node.type.name !== "frontmatter" &&
-    node.type.name !== "comment_block"
-  );
+  return isFencedBlock(node) && node.type.name !== "comment_block";
 }
 
 export function isCodeBlock(node: PMNode): boolean {

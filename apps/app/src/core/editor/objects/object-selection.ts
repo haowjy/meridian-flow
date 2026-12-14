@@ -10,7 +10,13 @@ import {
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 
 import { landAt } from "../extensions/nesting";
-import { isEditorObject, isOpaqueObject, isSourceBlock, objectBody } from "./object-types";
+import {
+  isEditorObject,
+  isFencedBlock,
+  isOpaqueObject,
+  isSourceBlock,
+  objectBody,
+} from "./object-types";
 
 export type ObjectAt = { node: PMNode; pos: number };
 
@@ -346,7 +352,7 @@ export function documentEndTransaction(state: EditorState): Transaction | null {
   const $end = doc.resolve(doc.content.size);
   if (gapCursorFits($end)) return state.tr.setSelection(new GapCursor($end)).scrollIntoView();
   const last = Selection.atEnd(doc);
-  if (!isSourceBlock(last.$head.parent)) return null;
+  if (!isFencedBlock(last.$head.parent)) return null;
   const transaction = state.tr.setSelection(last);
   return exitFence(transaction) ? transaction : null;
 }

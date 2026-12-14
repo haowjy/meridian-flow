@@ -373,8 +373,10 @@ export const InlineComment = Mark.create({
       ArrowLeft: () => {
         const { state, view } = this.editor;
         const { $from, empty } = state.selection;
-        if (!empty || $from.parentOffset === 0) return false;
-        if (isHidden()) return movePastHiddenInline(state, view, -1);
+        if (!empty) return false;
+        if (isHidden()) {
+          return $from.parentOffset === 0 ? false : movePastHiddenInline(state, view, -1);
+        }
         const run = activeInlineCommentRun(state);
         if (!run) return false;
         // Stop at offset 0 inside the comment so Backspace can uncomment; a second ArrowLeft exits.

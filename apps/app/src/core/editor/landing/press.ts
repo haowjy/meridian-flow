@@ -4,7 +4,13 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { type EditorState, type Selection, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { documentEndTransaction, gapCursorFits } from "../objects/object-selection";
-import { isCodeBlock, isObjectLike, isOpaqueObject, isSourceBlock } from "../objects/object-types";
+import {
+  isCodeBlock,
+  isFencedBlock,
+  isObjectLike,
+  isOpaqueObject,
+  isSourceBlock,
+} from "../objects/object-types";
 import {
   type Child,
   childrenOf,
@@ -86,7 +92,7 @@ function seamSelection(
 }
 
 function isProse(node: PMNode): boolean {
-  return !isTable(node) && !isObjectLike(node);
+  return !isTable(node) && !isObjectLike(node) && !isFencedBlock(node);
 }
 
 function lineIn(

@@ -69,7 +69,7 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: currentPos });
     if (selectionInside) {
       const afterPos = currentPos + node.nodeSize;
-      if (afterPos < state.doc.content.size) {
+      if (state.doc.nodeAt(afterPos)) {
         tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
       } else if (currentPos > 0) {
         tr.setSelection(Selection.near(state.doc.resolve(currentPos), -1));

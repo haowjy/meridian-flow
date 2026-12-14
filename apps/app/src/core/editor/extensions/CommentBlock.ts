@@ -69,16 +69,16 @@ export const CommentBlock = Node.create({
             if (!paragraph || !markType) return false;
             const mark = markType.create({ syntax });
             const commentText = body.length > 0 ? body : EMPTY_INLINE_COMMENT_PLACEHOLDER;
-            const trailing = suffix.length > 0 ? suffix : " ";
-            const paraNode = paragraph.create(null, [
-              state.schema.text(commentText, [mark]),
-              state.schema.text(trailing),
-            ]);
+            const children =
+              suffix.length > 0
+                ? [state.schema.text(commentText, [mark]), state.schema.text(suffix)]
+                : [state.schema.text(commentText, [mark])];
+            const paraNode = paragraph.create(null, children);
             const blockPos = $from.before();
             const tr = state.tr
               .replaceWith(blockPos, $from.after(), paraNode)
               .setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-            const caretPos = blockPos + 1 + commentText.length + (suffix.length > 0 ? 0 : 1);
+            const caretPos = blockPos + 1 + commentText.length;
             tr.setSelection(TextSelection.create(tr.doc, caretPos)).setStoredMarks([]);
             view.dispatch(tr);
             return true;
@@ -232,7 +232,7 @@ export const CommentBlock = Node.create({
         const blockPos = $from.before();
         const afterPos = $from.after();
         const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        if (afterPos < state.doc.content.size) {
+        if (state.doc.nodeAt(afterPos)) {
           tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
         } else if (!exitFence(tr)) {
           return false;
