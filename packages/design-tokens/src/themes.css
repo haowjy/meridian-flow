@@ -39,6 +39,12 @@
   --color-comment-bg: oklch(0.33 0.05 94);
   --color-comment-bg-active: oklch(0.4 0.08 92);
 
+  --color-inline-comment-ink: oklch(0.79 0.016 245);
+  --color-inline-comment-delim: oklch(0.69 0.018 245);
+  --color-inline-comment-bg: oklch(0.295 0.012 245);
+  --color-inline-comment-bg-hover: oklch(0.335 0.016 245);
+  --color-inline-comment-border: oklch(0.44 0.02 245);
+
   --color-syntax-keyword: oklch(0.72 0.1 175);
   --color-syntax-string: oklch(0.76 0.1 55);
   --color-syntax-comment: oklch(0.6 0.006 60);

@@ -11,6 +11,7 @@ import {
   List,
   ListOrdered,
   type LucideIcon,
+  MessageSquareDashed,
   Pilcrow,
   TextQuote,
 } from "lucide-react";
@@ -40,6 +41,8 @@ function blockTypeIcon(id: BlockTypeId): LucideIcon {
       return TextQuote;
     case "codeBlock":
       return Code;
+    case "commentBlock":
+      return MessageSquareDashed;
     default:
       return HEADING_ICONS[headingLevelOf(id)];
   }

@@ -188,7 +188,6 @@ const customNodes = {
     marks: "",
     code: true,
     defining: true,
-    isolating: true,
     attrs: {
       syntax: { default: "html" },
       ...blockAttrs,

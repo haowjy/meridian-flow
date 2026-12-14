@@ -40,11 +40,15 @@ import {
   EditorMenuItem,
   EditorMenuRadioGroup,
   EditorMenuRadioItem,
+  EditorMenuSeparator,
   EditorMenuSub,
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "@/features/editor/chrome";
-import type { EditorViewMode } from "@/features/editor/comments/useCommentMarginState";
+import type {
+  EditorViewMode,
+  InlineCommentDisplay,
+} from "@/features/editor/comments/useCommentMarginState";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
 import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
@@ -75,6 +79,8 @@ export type DocumentToolbarProps = {
   uploadAvailable?: boolean;
   viewMode?: EditorViewMode;
   onViewModeChange?: (mode: EditorViewMode) => void;
+  inlineCommentDisplay?: InlineCommentDisplay;
+  onInlineCommentDisplayChange?: (display: InlineCommentDisplay) => void;
 };
 
 const TOOLBAR_CONTROL_IDS: readonly ToolbarControlId[] = [
@@ -133,6 +139,8 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   uploadAvailable = true,
   viewMode,
   onViewModeChange,
+  inlineCommentDisplay,
+  onInlineCommentDisplayChange,
 }: DocumentToolbarProps) {
   useLingui();
   const selectToolbarState = useCallback(
@@ -570,6 +578,8 @@ export const DocumentToolbar = memo(function DocumentToolbar({
               editor={editor}
               viewMode={viewMode}
               onViewModeChange={onViewModeChange}
+              inlineCommentDisplay={inlineCommentDisplay}
+              onInlineCommentDisplayChange={onInlineCommentDisplayChange}
             />
           </span>
         ) : null}
@@ -582,10 +592,14 @@ function ToolbarViewModePicker({
   editor,
   viewMode,
   onViewModeChange,
+  inlineCommentDisplay,
+  onInlineCommentDisplayChange,
 }: {
   editor: Editor | null;
   viewMode: EditorViewMode;
   onViewModeChange: (mode: EditorViewMode) => void;
+  inlineCommentDisplay?: InlineCommentDisplay;
+  onInlineCommentDisplayChange?: (display: InlineCommentDisplay) => void;
 }) {
   const [open, setOpen] = useState(false);
   const label = viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
@@ -637,6 +651,44 @@ function ToolbarViewModePicker({
             </div>
           </EditorMenuRadioItem>
         </EditorMenuRadioGroup>
+        {inlineCommentDisplay && onInlineCommentDisplayChange ? (
+          <>
+            <EditorMenuSeparator />
+            <div className="px-2 py-1.5">
+              <div className="mb-1.5 text-xs font-medium text-foreground">{t`Inline comments`}</div>
+              <fieldset
+                aria-label={t`Inline comments`}
+                className="m-0 grid grid-cols-3 gap-0.5 rounded-md border-0 bg-ink-fill p-0.5"
+              >
+                {(
+                  [
+                    ["collapsed", t`Collapsed`],
+                    ["expanded", t`Expanded`],
+                    ["hidden", t`Hidden`],
+                  ] as const
+                ).map(([value, optionLabel]) => {
+                  const active = inlineCommentDisplay === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onInlineCommentDisplayChange(value)}
+                      className={cn(
+                        "rounded-[5px] px-2 py-1 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus",
+                        active
+                          ? "bg-card text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {optionLabel}
+                    </button>
+                  );
+                })}
+              </fieldset>
+            </div>
+          </>
+        ) : null}
       </EditorMenu>
     </div>
   );

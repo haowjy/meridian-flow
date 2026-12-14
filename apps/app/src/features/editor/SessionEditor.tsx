@@ -27,6 +27,10 @@ import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
 import { getCommentDisplay } from "@/core/editor/comments";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
+import {
+  setInlineCommentDisplay,
+  setInlineCommentRevealHandler,
+} from "@/core/editor/extensions/inline-comment-ui";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
@@ -510,6 +514,19 @@ function ActiveSessionEditorView({
     }
   }, [editor, showInternalLinksInProse]);
 
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    setInlineCommentDisplay(editor, editorComments.effectiveInlineComments);
+  }, [editor, editorComments.effectiveInlineComments]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    setInlineCommentRevealHandler(editor, editorComments.revealInlineComments);
+    return () => {
+      setInlineCommentRevealHandler(editor, null);
+    };
+  }, [editor, editorComments.revealInlineComments]);
+
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
       if (!editor) return;
@@ -585,6 +602,7 @@ function ActiveSessionEditorView({
           className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
           data-hide-internal-links={!showInternalLinksInProse || undefined}
           data-hide-comments={!showCommentsInProse || undefined}
+          data-inline-comments={editorComments.effectiveInlineComments}
         >
           <EditorCanvas
             editor={editor}
@@ -614,6 +632,16 @@ function ActiveSessionEditorView({
                   onViewModeChange={
                     showCommentsBar && identity.schemaType === "document"
                       ? editorComments.setViewMode
+                      : undefined
+                  }
+                  inlineCommentDisplay={
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.effectiveInlineComments
+                      : undefined
+                  }
+                  onInlineCommentDisplayChange={
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.setInlineCommentDisplay
                       : undefined
                   }
                 />

@@ -467,6 +467,10 @@
   background: var(--color-comment-bg-active);
 }
 
+.meridian-editor .ProseMirror .meridian-preserved-selection {
+  background: var(--color-selection);
+}
+
 /* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
   display: inline;
@@ -496,6 +500,259 @@
   .ProseMirror
   :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft) {
   background-color: transparent;
+}
+
+/* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
+.meridian-editor-shell:is([data-inline-comments="hidden"], [data-hide-comments="true"])
+  .ProseMirror
+  :is(.meridian-inline-comment, .meridian-comment-block) {
+  display: none;
+}
+
+.meridian-inline-comment {
+  display: inline;
+  vertical-align: baseline;
+}
+
+.meridian-inline-comment-delim {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.72em;
+  color: var(--color-inline-comment-delim);
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.meridian-inline-comment-pip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-inline: 0.15em;
+  padding: 0.06em 0.42em;
+  border: 1px dashed var(--color-inline-comment-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-inline-comment-bg);
+  color: var(--color-inline-comment-ink);
+  font-family: var(--font-sans);
+  font-size: 0.8em;
+  line-height: 1.35;
+  vertical-align: 0.06em;
+  cursor: pointer;
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-inline-comment-pip:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.meridian-inline-comment-pip:hover,
+.meridian-inline-comment.is-selected .meridian-inline-comment-pip {
+  background: var(--color-inline-comment-bg-hover);
+}
+
+.meridian-inline-comment-preview {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meridian-inline-comment-open {
+  display: inline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  margin-inline: 0.15em;
+  padding: 0.08em 0.35em 0.08em 0.42em;
+  border: 1px dashed var(--color-inline-comment-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-inline-comment-bg);
+  color: var(--color-inline-comment-ink);
+  font-family: var(--font-sans);
+  font-size: 0.88em;
+  line-height: 1.45;
+  vertical-align: baseline;
+}
+
+.meridian-inline-comment-open:focus-within {
+  border-color: var(--color-focus);
+}
+
+.meridian-inline-comment-editable {
+  display: inline;
+  color: var(--color-inline-comment-ink);
+  font: inherit;
+  line-height: inherit;
+  outline: none;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.meridian-inline-comment-editable:empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-inline-comment-delim);
+  pointer-events: none;
+}
+
+.meridian-inline-comment-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-inline-start: 0.15rem;
+  vertical-align: -0.15em;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-inline-comment-delim);
+  cursor: pointer;
+}
+
+.meridian-inline-comment-remove:hover {
+  background: var(--color-ink-fill-strong);
+  color: var(--color-foreground);
+}
+
+.meridian-comment-block {
+  margin-block: 0.35rem 0.65rem;
+}
+
+.meridian-comment-block-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.28rem 0.625rem;
+  border: 0;
+  border-left: 2px dashed var(--color-inline-comment-border);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: transparent;
+  color: var(--color-inline-comment-ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-comment-block-collapsed:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.meridian-comment-block-collapsed:hover,
+.meridian-comment-block.is-selected .meridian-comment-block-collapsed {
+  background: var(--color-inline-comment-bg);
+}
+
+.meridian-comment-block-preview {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.meridian-comment-block-lines {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--color-inline-comment-delim);
+}
+
+.meridian-comment-block-expanded {
+  position: relative;
+  border-left: 2px dashed var(--color-inline-comment-border);
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+  background: color-mix(in oklab, var(--color-inline-comment-bg) 55%, transparent);
+  color: var(--color-inline-comment-ink);
+  padding: 0.35rem 3.25rem 0.35rem 0.65rem;
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-comment-block-expanded:hover,
+.meridian-comment-block-expanded:focus-within {
+  background: var(--color-inline-comment-bg);
+}
+
+.meridian-comment-block-expanded:focus-within {
+  border-left-color: var(--color-focus);
+}
+
+.meridian-comment-block-content-hidden {
+  display: none;
+}
+
+.meridian-comment-block-live {
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.meridian-comment-block-live::before {
+  content: attr(data-open-delim);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.78em;
+  color: var(--color-inline-comment-delim);
+  user-select: none;
+  pointer-events: none;
+}
+
+.meridian-comment-block-live::after {
+  content: attr(data-close-delim);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.78em;
+  color: var(--color-inline-comment-delim);
+  user-select: none;
+  pointer-events: none;
+}
+
+.meridian-comment-block-actions {
+  position: absolute;
+  top: 0.25rem;
+  right: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  opacity: 0;
+  transition: opacity var(--default-transition-duration) ease;
+}
+
+.meridian-comment-block-expanded:hover .meridian-comment-block-actions,
+.meridian-comment-block-expanded:focus-within .meridian-comment-block-actions {
+  opacity: 1;
+}
+
+.meridian-comment-block-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-inline-comment-delim);
+  cursor: pointer;
+}
+
+.meridian-comment-block-icon-btn:hover {
+  background: var(--color-ink-fill-strong);
+  color: var(--color-foreground);
+}
+
+.meridian-comment-block-icon-btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.meridian-comment-block-body,
+.meridian-comment-block-body > div {
+  display: inline;
+  outline: none;
 }
 
 .meridian-collab-selection {

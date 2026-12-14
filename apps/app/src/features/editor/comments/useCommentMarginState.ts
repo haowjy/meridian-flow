@@ -6,15 +6,54 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { InlineCommentDisplay } from "@/core/editor/extensions/inline-comment-ui";
 import { COMMENT_MARGIN_FIT_WIDTH } from "../editor-column";
 
 export type EditorViewMode = "writing" | "review" | "clean";
 export type RightColumnMode = "comments" | "references" | null;
+export type { InlineCommentDisplay };
 
 type MarginPreference = "open" | "folded" | null;
 
 const STORAGE_KEY = "meridian.editor.comment-margin";
 const CHANGE_EVENT = "meridian:comment-margin-change";
+const INLINE_COMMENTS_STORAGE_KEY = "meridian.editor.inline-comments";
+const INLINE_COMMENTS_CHANGE_EVENT = "meridian:inline-comments-change";
+
+function readInlineCommentPreference(): InlineCommentDisplay {
+  if (typeof window === "undefined") return "collapsed";
+  try {
+    const stored = window.localStorage.getItem(INLINE_COMMENTS_STORAGE_KEY);
+    return stored === "collapsed" || stored === "expanded" || stored === "hidden"
+      ? stored
+      : "collapsed";
+  } catch {
+    return "collapsed";
+  }
+}
+
+function writeInlineCommentPreference(next: InlineCommentDisplay): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(INLINE_COMMENTS_STORAGE_KEY, next);
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+  window.dispatchEvent(new Event(INLINE_COMMENTS_CHANGE_EVENT));
+}
+
+function subscribeInlineComments(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === INLINE_COMMENTS_STORAGE_KEY || event.key === null) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(INLINE_COMMENTS_CHANGE_EVENT, listener);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(INLINE_COMMENTS_CHANGE_EVENT, listener);
+  };
+}
 
 function readPreference(): MarginPreference {
   if (typeof window === "undefined") return null;
@@ -55,6 +94,11 @@ export function useCommentMarginState(
   hasReferences: boolean,
 ) {
   const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
+  const inlineCommentPreference = useSyncExternalStore<InlineCommentDisplay>(
+    subscribeInlineComments,
+    readInlineCommentPreference,
+    () => "collapsed",
+  );
   const [viewMode, setViewModeState] = useState<EditorViewMode>("writing");
   const [paneWidth, setPaneWidth] = useState(0);
   const [wideOverride, setWideOverride] = useState<"references" | "folded" | null>(null);
@@ -178,9 +222,29 @@ export function useCommentMarginState(
     }
   }, [fits, foldRightColumn, hasReferences, rightColumnMode, setViewMode]);
 
+  const effectiveInlineComments: InlineCommentDisplay =
+    viewMode === "clean" ? "hidden" : inlineCommentPreference;
+
+  const setInlineCommentDisplay = useCallback((next: InlineCommentDisplay) => {
+    writeInlineCommentPreference(next);
+    if (next !== "hidden") {
+      setViewModeState((current) => (current === "clean" ? "writing" : current));
+    }
+  }, []);
+
+  const revealInlineComments = useCallback(() => {
+    setViewModeState((current) => (current === "clean" ? "writing" : current));
+    if (readInlineCommentPreference() === "hidden") {
+      writeInlineCommentPreference("collapsed");
+    }
+  }, []);
+
   return {
     viewMode,
     setViewMode,
+    effectiveInlineComments,
+    setInlineCommentDisplay,
+    revealInlineComments,
     commentsVisible,
     ensureCommentsVisible,
     rightColumnMode,

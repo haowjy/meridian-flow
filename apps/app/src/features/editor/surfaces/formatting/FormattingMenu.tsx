@@ -1,5 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import {
   Bold,
   ChevronRight,
@@ -10,7 +12,7 @@ import {
   Repeat,
   Strikethrough,
 } from "lucide-react";
-import { type ComponentType, useRef, useState } from "react";
+import { type ComponentType, useEffect, useRef, useState } from "react";
 
 import { openLinkForm } from "@/core/editor/links/editor";
 import { cn } from "@/lib/utils";
@@ -50,11 +52,36 @@ const MARK_ICONS: Record<FormattingMarkId, ComponentType<{ className?: string }>
   code: Code,
 };
 
+const menuSelectionKey = new PluginKey<DecorationSet>("formatting-menu-selection");
+
 export function FormattingMenu({ editor }: { editor: Editor }) {
   const [anchor, setAnchor] = useState<FormattingMenuPoint | null>(null);
   const commentActions = useEditorCommentActions();
 
   useFormattingMenuDoors(editor, setAnchor);
+
+  // Keep the selection highlight painted while the context menu holds focus.
+  useEffect(() => {
+    if (!anchor || editor.isDestroyed) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    editor.registerPlugin(
+      new Plugin({
+        key: menuSelectionKey,
+        state: {
+          init: (_, state) =>
+            DecorationSet.create(state.doc, [
+              Decoration.inline(from, to, { class: "meridian-preserved-selection" }),
+            ]),
+          apply: (tr, prior) => prior.map(tr.mapping, tr.doc),
+        },
+        props: { decorations: (state) => menuSelectionKey.getState(state) },
+      }),
+    );
+    return () => {
+      if (!editor.isDestroyed) editor.unregisterPlugin(menuSelectionKey);
+    };
+  }, [anchor, editor]);
 
   const lastModel = useRef<FormattingMenuModel | null>(null);
   if (anchor) lastModel.current = formattingMenuModel(editor);
