@@ -41,9 +41,9 @@ invalidates every outstanding Flow MCP token.
 
 The listed tools are the chat's Agent policy (`resolveAgentThreadTurnContext`), cut to
 the flat core tools: a read-only Agent sees no `edit`, `write`, `move`, `delete` or
-`undo`. `ask_user` and `spawn` are left out: they suspend or extend the run that owns the
-turn, which only exists once a Flow turn hosts the harness. Calls to tools that aren't
-listed fail as not found.
+`undo`. `ask_user` and `spawn` are left out: a hosted CLI cannot suspend mid-run for
+`ask_user`, and Claude-plan subagents run through native `.claude/agents`. Calls to tools
+that aren't listed fail as not found.
 
 The tools run with the chat's current Work binding, so `work switch` changes later calls.
 MCP calls record no read evidence (there are no tool-result blocks to key it to), so an

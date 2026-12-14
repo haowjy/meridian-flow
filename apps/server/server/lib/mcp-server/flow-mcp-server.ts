@@ -26,7 +26,7 @@ import type { FlowMcpScope, FlowMcpTokens } from "./token.js";
 
 export { flowMcpResponseId };
 
-// ask_user suspends the run that owns the turn; it joins once a Flow turn hosts the harness (M2 lane 2B)
+// ask_user cannot suspend a hosted CLI mid-run; subagents run via native .claude/agents.
 const MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   CORE_TOOL_NAMES.filter((name) => name !== "ask_user"),
 );
