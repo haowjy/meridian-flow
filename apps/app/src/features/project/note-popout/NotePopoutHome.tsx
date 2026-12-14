@@ -267,7 +267,7 @@ export function NotePopoutHome({
       )}
 
       <div className="pt-1">
-        <Button type="button" variant="outline" size="xs" onClick={handleNewNote}>
+        <Button type="button" variant="quiet" size="xs" onClick={handleNewNote}>
           <Plus aria-hidden />
           {newButtonLabel}
         </Button>
