@@ -1,5 +1,6 @@
 import {
   classifyDocumentKind,
+  classifyTreeEntry,
   formatAddress,
   hiddenEntry,
   type Mount,
@@ -24,6 +25,18 @@ it.each([
 ])("classifies the document path %s", (path, hidden, kind) => {
   expect(hiddenEntry(path)).toBe(hidden);
   expect(classifyDocumentKind(path)).toBe(kind);
+});
+
+it.each([
+  ["manuscript/Ch 1.md", "normal"],
+  ["manuscript/.context/Mo.md", "note"],
+  [".context~ab12/nested/Mo.md", "note"],
+  [".mars/skills/.context/Mo.md", "hidden"],
+  [".meridian/.context/Mo.md", "hidden"],
+  ["manuscript/.context/.private/Mo.md", "hidden"],
+  ["manuscript/.comments/a.md", "comment"],
+])("gives %s the tree kind %s", (path, kind) => {
+  expect(classifyTreeEntry(path)).toBe(kind);
 });
 
 it("treats only top-level control folders as inaccessible through a mount", () => {

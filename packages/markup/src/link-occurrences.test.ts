@@ -13,6 +13,7 @@ import { type DocumentLinkScope, mdxCodec } from "./index.js";
 import {
   assignFreshLink,
   createHolderLinkScope,
+  firstBodyParagraphLink,
   spelledLinks,
   walkLinkOccurrences,
   writtenAddresses,
@@ -300,4 +301,15 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       "preloaded source addresses",
     )
     .toEqual([{ kind: "document", uri: "assets/50%.png", suffix: "" }]);
+});
+
+it("takes the chapter link from the first paragraph after leading headings and blank lines", () => {
+  const codec = mdxCodec({ schema, components });
+  const first = (text: string) => firstBodyParagraphLink(codec.parse(text).blocks)?.attrs.href;
+  expect
+    .soft(first("# [Mo](mo.md)\n\n## Notes\n\nFor [Ch1](ch1.md) and [Ch2](ch2.md)"))
+    .toBe("ch1.md");
+  expect.soft(first("---\na: 1\n---\n\n# Mo\n\n\u00a0\n\nFor [Ch1](ch1.md)")).toBe("ch1.md");
+  expect.soft(first("# Mo\n\n- For [Ch1](ch1.md)")).toBeUndefined();
+  expect.soft(first("# Mo\n\nPlain.\n\nFor [Ch1](ch1.md)")).toBeUndefined();
 });

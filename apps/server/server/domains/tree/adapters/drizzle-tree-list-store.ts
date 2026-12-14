@@ -29,7 +29,7 @@ import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
-import type { CommentChapterReaderDeps } from "../comment-chapters.js";
+import type { ChapterLinkReaderDeps } from "../chapter-links.js";
 import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
 import type {
   CommittedTreeUpdate,
@@ -92,7 +92,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
-  commentReader?: CommentChapterReaderDeps;
+  commentReader?: ChapterLinkReaderDeps;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;

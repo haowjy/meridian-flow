@@ -74,8 +74,9 @@ mutation (`add`, `reply`, `setStatus`, `remove`, `undoRemove`)
 calls `refresh` (`derive()`) after commit in Live.
 
 Comment lists, and the comments a chapter delete or copy carries, come from one
-pipeline, so they can't disagree about which comments a chapter owns. The pipeline asks
-`BlockText.commentSummaries` first. That query leaves out a comment file whose saved
+pipeline (`tree/chapter-links.ts`, shared with notes by kind), so they can't disagree
+about which comments a chapter owns. The pipeline asks
+`BlockText.chapterLinkSummaries` first. That query leaves out a comment file whose saved
 summary is behind its text, missing, or from another extractor, and one the selected Draft
 has forked (the freshness rule is in [collab](../../collab/.context/CONTEXT.md)); the
 pipeline reads those from their rooms. The saved summary must answer the same owner as

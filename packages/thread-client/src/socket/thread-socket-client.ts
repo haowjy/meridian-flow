@@ -193,6 +193,7 @@ export class ThreadSocketClient implements ThreadTransport {
       message.type === "chat-uploads-hint" ||
       message.type === "agent-files-hint" ||
       message.type === "comments-hint" ||
+      message.type === "notes-hint" ||
       message.type === "mcp-connections-hint"
     ) {
       for (const listener of this.catalogSubscriptions.get(message.projectId) ?? [])

@@ -8,7 +8,7 @@ import {
   type TreeRecord,
   type TreeWriter,
 } from "@meridian/project-tree";
-import { type CommentChapterReaderDeps, createCommentChapters } from "../comment-chapters.js";
+import { type ChapterLinkReaderDeps, createChapterLinks } from "../chapter-links.js";
 import { LIVE_TREE } from "../tree-relations.js";
 
 function insideCommentFolder(view: ReturnType<TreeWriter["view"]>, parentId: string): boolean {
@@ -22,7 +22,7 @@ export async function attachOwnedComments(
   db: Database,
   writer: TreeWriter,
   listId: string,
-  commentReader: CommentChapterReaderDeps,
+  commentReader: ChapterLinkReaderDeps,
   records: readonly TreeRecord[],
 ) {
   const deletes = new Set(
@@ -42,7 +42,7 @@ export async function attachOwnedComments(
     }
   }
   if (!covered.size) return;
-  const chapters = createCommentChapters(db, commentReader);
+  const chapters = createChapterLinks(db, commentReader, "comment");
   const ownership = await chapters.ownedBy(
     LIVE_TREE,
     listId as TreeListId,

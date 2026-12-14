@@ -85,11 +85,13 @@ export function classifyDocumentKind(resolvedPath: string): "comment" | "note" |
   return note ? "note" : "document";
 }
 
-export type TreeEntryKind = "normal" | "hidden" | "comment";
+export type TreeEntryKind = "normal" | "hidden" | "comment" | "note";
 
+/** `note` follows `searchableProsePath`, so `.mars/x/.context/y.md` stays `hidden`. */
 export function classifyTreeEntry(path: string): TreeEntryKind {
   if (classifyDocumentKind(path) === "comment") return "comment";
-  return hiddenEntry(path) ? "hidden" : "normal";
+  if (!hiddenEntry(path)) return "normal";
+  return searchableProsePath(path) ? "note" : "hidden";
 }
 
 /** A note counts only when `.context` is its sole hidden folder, so notes inside dot folders such as `.mars/` stay out. */

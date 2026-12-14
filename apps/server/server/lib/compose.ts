@@ -63,6 +63,7 @@ import {
   createDrizzleUploadIntakeRepository,
   createExtractToSpace,
   createFigureAssetService,
+  createNoteLinks,
   createProductionUnifiedContextPortFactory,
   createProjectHints,
   createProjectWakeHub,
@@ -70,6 +71,7 @@ import {
   createUploadIntake,
   type DocumentLinkResolver,
   type FigureAssetService,
+  type NoteLinks,
   type ProjectContextAvailabilityPort,
   type ProjectWakeHub,
   type UnifiedContextPortFactory,
@@ -329,6 +331,7 @@ export type AppServices = {
   projectExport: ProjectExport;
   outputs: Outputs;
   comments: Comments;
+  noteLinks: NoteLinks;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -578,7 +581,7 @@ export async function createProductionApp(input: {
     arrivals: linkAheadRegistry,
     commentReader: {
       readRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
-      summaries: (input) => documentSync.readCommentSummaries(input),
+      summaries: (input) => documentSync.readChapterLinkSummaries(input),
     },
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
@@ -1503,6 +1506,12 @@ export async function createProductionApp(input: {
   const app: AppServices = {
     outputs,
     comments,
+    noteLinks: createNoteLinks({
+      db,
+      collab: documentSync,
+      files: fileAccess,
+      projects: projectRepo,
+    }),
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {

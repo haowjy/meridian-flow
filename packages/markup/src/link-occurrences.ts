@@ -28,21 +28,26 @@ export function walkLinkOccurrences(blocks: readonly PMNode[]): LinkOccurrence[]
 
 /**
  * Index in `occurrences` of the first `kind === "link"` occurrence in the first
- * non-`frontmatter` block when that block is a `paragraph`. Images and figures
- * do not take the slot; external URLs do.
+ * body paragraph: the first top-level block after front matter, leading headings
+ * and empty paragraphs, when that block is a `paragraph`. Images and figures do
+ * not take the slot; external URLs do.
  */
 export function firstBodyParagraphLinkIndex(
   blocks: readonly PMNode[],
   occurrences: readonly LinkOccurrence[],
 ): number {
-  const firstBodyIndex = blocks.findIndex((block) => block.type.name !== "frontmatter");
+  const firstBodyIndex = blocks.findIndex((block) => !isLeadingNonBody(block));
   const block = firstBodyIndex >= 0 ? blocks[firstBodyIndex] : undefined;
-  if (!block || block.type.name !== "paragraph" || block.attrs.level != null || block.attrs.path) {
-    return -1;
-  }
+  if (block?.type.name !== "paragraph" || block.attrs.path) return -1;
   return occurrences.findIndex(
     (occurrence) => occurrence.at.block === firstBodyIndex && occurrence.kind === "link",
   );
+}
+
+function isLeadingNonBody(block: PMNode): boolean {
+  if (block.type.name === "frontmatter") return true;
+  if (block.type.name !== "paragraph" || block.attrs.path) return false;
+  return block.attrs.level != null || block.childCount === 0;
 }
 
 export function firstBodyParagraphLink(blocks: readonly PMNode[]): LinkOccurrence | null {

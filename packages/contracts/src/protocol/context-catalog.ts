@@ -96,12 +96,21 @@ export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: Proj
 
 export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?: DraftId };
 
+/** A note's text changed in Live or in `draft`; its chapter link may have moved. */
+export type NotesHint = {
+  type: "notes-hint";
+  projectId: ProjectId;
+  note: DocumentId;
+  draft?: DraftId;
+};
+
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
   | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint
-  | CommentsHint;
+  | CommentsHint
+  | NotesHint;
 
 export type ChatUploadsHint = { type: "chat-uploads-hint"; projectId: string };

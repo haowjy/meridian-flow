@@ -37,6 +37,7 @@ export { createExtractToSpace } from "./extract-to-space.js";
 export * from "./figures/index.js";
 export { type AddressGlob, compileAddressGlob } from "./grep/address-glob.js";
 export { compileGrep, type GrepMatcher } from "./grep/matcher.js";
+export { createNoteLinks, type NoteLinks } from "./note-links.js";
 export {
   type ChatFileAddresses,
   createOwnerLookup,
