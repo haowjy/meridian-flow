@@ -78,7 +78,9 @@ export function useProjectTreesAt(
   const project = useTreeList(projectId ? { kind: "project", projectId } : null);
   const account = useTreeList({ kind: "account", userId: accountId });
   const { works, deleted } = useWorks(projectId, { enabled: Boolean(projectId) });
-  const { threads } = useProjectThreads(projectId, { enabled: Boolean(projectId) });
+  const { threads, isError: threadsError } = useProjectThreads(projectId, {
+    enabled: Boolean(projectId),
+  });
   const {
     mounts,
     personalMount,
@@ -105,6 +107,12 @@ export function useProjectTreesAt(
         return WAITING;
       const inProject = { snapshot: projectSnapshot, projection: projectSession.replay(view) };
       const inAccount = { snapshot: accountSnapshot, projection: accountSession.replay() };
+      const scratchSessions = registry?.scratchSessions() ?? [];
+      const scratchPending = scratchSessions.some(
+        (session) =>
+          (session.list.kind === "work-scratch" && works === null) ||
+          (session.list.kind === "lineage-scratch" && threads === null && !threadsError),
+      );
       const entries = [
         {
           session: projectSession,
@@ -142,7 +150,7 @@ export function useProjectTreesAt(
             },
           ];
         }),
-        ...(registry?.scratchSessions() ?? []).flatMap((session) => {
+        ...scratchSessions.flatMap((session) => {
           const list = session.list;
           if (
             list.kind === "work-scratch" &&
@@ -235,6 +243,8 @@ export function useProjectTreesAt(
         isComplete,
         isError,
         isCurrent: () =>
+          !scratchPending &&
+          (registry?.scratchRevision() ?? 0) === scratchRevision &&
           entries.every((entry) => entry.session.replay(entry.replayView) === entry.projection),
         sourceStatus: (sourceId) => {
           const entry = entries.find((candidate) => candidate.mount.id === sourceId);
@@ -278,6 +288,7 @@ export function useProjectTreesAt(
     works,
     deleted,
     threads,
+    threadsError,
     includeMounts,
     mountsResolved,
     allMounts,

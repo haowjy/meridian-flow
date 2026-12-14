@@ -9,7 +9,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAccountId, useShownDocuments } from "@/client/account/account-context";
+import {
+  useAccountId,
+  useProjectStandings,
+  useShownDocuments,
+} from "@/client/account/account-context";
 import {
   type DraftPin,
   setDocumentView,
@@ -28,8 +32,9 @@ import {
   writeLastShownChat,
 } from "@/client/project-shell/store";
 import { ownerDraftsQueryOptions } from "@/client/query/useOwnerDrafts";
-import { useTreeList } from "@/client/query/useProjectTree";
+import { scratchListOf, useTreeList } from "@/client/query/useProjectTree";
 import type { OpenDocument } from "@/client/stores";
+import type { DocumentStanding } from "@/core/tree-list/standing";
 import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
 import {
   useDescribeProjectDocument,
@@ -59,6 +64,7 @@ export type BrowseFolderTarget = { folderId: string; seq: number };
 export type SideItem = {
   item: Item | null;
   document: OpenDocument | null;
+  trashed: boolean;
   pending: boolean;
   failed: SideFailure | null;
 };
@@ -78,8 +84,11 @@ type SideView = {
 
 const SideViewContext = createContext<SideView | null>(null);
 
-const describeKey = ({ documentId, workId, mount }: Describing, pin: DraftPin | undefined) =>
-  `${documentId}|${workId ?? ""}|${mount ? `${mount.alias}:${mount.path}` : ""}|${pin ? `${pin.draftId}:${pin.itemKey}` : ""}`;
+const describeKey = (
+  { documentId, workId, rootThreadId, mount }: Describing,
+  pin: DraftPin | undefined,
+) =>
+  `${documentId}|${workId ?? ""}|${rootThreadId ?? ""}|${mount ? `${mount.alias}:${mount.path}` : ""}|${pin ? `${pin.draftId}:${pin.itemKey}` : ""}`;
 
 type Descriptions = {
   pinOf: (documentId: string) => DraftPin | undefined;
@@ -87,16 +96,29 @@ type Descriptions = {
   request: (documents: readonly Describing[]) => void;
 };
 
-type NodeState = "shown" | "gone" | "waiting";
-const SYNCED = new Set<string>(["synced", "offline", "broken"]);
-
-function useDescriptions(projectId: string, documentId: string | null): Descriptions {
+function useDescriptions(projectId: string, documentSlot: Describing | null): Descriptions {
   const describeLive = useDescribeProjectDocument(projectId);
   const accountId = useAccountId();
+  const standings = useProjectStandings();
   const queryClient = useQueryClient();
   const shownOf = useShownDraft(projectId);
+  const documentId = documentSlot?.documentId ?? null;
   // shownOf reads the store without subscribing: this keeps a foreign pin's change re-rendering.
   const storedPin = useDocumentView(accountId, projectId, documentId)?.pin;
+  const scratchRef = useMemo(
+    () =>
+      documentSlot
+        ? scratchListOf({ workId: documentSlot.workId, rootThreadId: documentSlot.rootThreadId })
+        : null,
+    [documentSlot?.workId, documentSlot?.rootThreadId],
+  );
+  const scratchList = useTreeList(scratchRef);
+  const scratchWaiting = Boolean(scratchRef && !scratchList.session);
+  const [standingVersion, setStandingVersion] = useState(0);
+  useEffect(
+    () => standings.watch(projectId, () => setStandingVersion((version) => version + 1)),
+    [standings, projectId],
+  );
   const describeDocument = useCallback(
     async (document: Describing) => {
       if (document.mount) {
@@ -129,24 +151,13 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
     () => new Map(),
   );
   const asked = useRef(new Set<string>());
-  const projectList = useTreeList({ kind: "project", projectId });
-  const accountList = useTreeList({ kind: "account", userId: accountId });
-  const stateOf = (documentId: string): NodeState => {
-    const pin = shownOf(documentId);
-    for (const list of [projectList, accountList]) {
-      const node = list.session
-        ?.replay(pin ? { draft: pin.draftId } : undefined)
-        .nodes.get(documentId);
-      if (node) return node.trashed || node.purged ? "gone" : "shown";
-    }
-    return [projectList, accountList].every(
-      (list) => list.snapshot && SYNCED.has(list.snapshot.status),
-    )
-      ? "gone"
-      : "waiting";
+  const standingOf = (targetId: string): DocumentStanding => {
+    if (scratchWaiting && targetId === documentId) return { kind: "waiting" };
+    const pin = shownOf(targetId);
+    return standings.standing(projectId, targetId, pin?.draftId);
   };
-  const lifecycle = useRef(stateOf);
-  lifecycle.current = stateOf;
+  const lifecycle = useRef((targetId: string) => standingOf(targetId).kind);
+  lifecycle.current = (targetId: string) => standingOf(targetId).kind;
   const refused = useRef(new Map<string, string | null>());
   const store = useCallback((key: string, value: OpenDocument | null | "failed" | undefined) => {
     if (value === null) refused.current.set(key, lifecycle.current(key.split("|")[0] ?? ""));
@@ -174,7 +185,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
   }, [shown]);
   useEffect(() => {
     const changed = [...refused.current].filter(
-      ([key, was]) => stateOf(key.split("|")[0] ?? "") !== was,
+      ([key, was]) => standingOf(key.split("|")[0] ?? "").kind !== was,
     );
     if (changed.length === 0) return;
     for (const [key] of changed) {
@@ -186,7 +197,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
       for (const [key] of changed) next.delete(key);
       return next;
     });
-  }, [projectList.snapshot?.version, accountList.snapshot?.version, shownOf, storedPin]);
+  }, [standingVersion, scratchWaiting, shownOf, storedPin]);
   const request = useCallback(
     (documents: readonly Describing[]) => {
       for (const document of documents) {
@@ -205,11 +216,15 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
     () => ({
       pinOf: shownOf,
       read: (document) => {
+        const standing = document.mount ? null : standingOf(document.documentId);
+        if (standing?.kind === "in-trash") {
+          return { status: "trashed", documentId: document.documentId };
+        }
         const mounted = shown.find((tab) => tab.documentId === document.documentId);
         const opens = (tab: OpenDocument | null): Described => {
           if (!tab) return { status: "ready", document: null };
-          if (tab.kind !== "new" && tab.mountAlias) return { status: "ready", document: tab };
-          const gone = stateOf(tab.documentId) === "gone";
+          if (tab.kind === "new" || tab.mountAlias) return { status: "ready", document: tab };
+          const gone = standing?.kind === "purged" || standing?.kind === "not-in-list";
           return { status: "ready", document: gone ? null : tab };
         };
         if (mounted) return opens(mounted);
@@ -233,10 +248,13 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
       answers,
       request,
       store,
-      projectList.snapshot?.version,
-      accountList.snapshot?.version,
+      standingVersion,
+      scratchWaiting,
       shownOf,
       storedPin,
+      standings,
+      projectId,
+      documentId,
     ],
   );
 }
@@ -255,7 +273,7 @@ export function SideViewProvider({
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
   const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(projectId, documentSlot?.documentId ?? null);
+  const descriptions = useDescriptions(projectId, documentSlot);
   const resolution = resolveSide({
     main,
     chatSlot: lastShownChatId,
@@ -285,11 +303,31 @@ export function SideViewProvider({
     () => ({
       item: settled?.item ?? null,
       document: settled?.document ?? null,
+      trashed: settled?.trashed ?? false,
       pending: resolution.kind === "pending",
       failed,
     }),
     [sideKey],
   );
+
+  // Persist a Scratch document's owner on the slot so reload opens its list even with no Work picked.
+  useEffect(() => {
+    if (side.item?.kind !== "document" || !side.document || !documentSlot) return;
+    if (side.document.documentId !== documentSlot.documentId) return;
+    if (side.document.kind === "new" || side.document.scheme !== "scratch") return;
+    const workId = side.document.workId;
+    const rootThreadId = side.document.rootThreadId;
+    if (
+      (workId && workId !== documentSlot.workId) ||
+      (rootThreadId && rootThreadId !== documentSlot.rootThreadId)
+    ) {
+      navigateDocument(accountId, projectId, {
+        ...documentSlot,
+        ...(workId ? { workId } : {}),
+        ...(rootThreadId ? { rootThreadId } : {}),
+      });
+    }
+  }, [accountId, projectId, side.item, side.document, documentSlot]);
 
   useRecordBesideDocument(projectId, side.item?.kind === "document" ? side.document : null);
 
@@ -333,6 +371,7 @@ export function SideViewProvider({
         navigateDocument(accountId, projectId, {
           documentId: item.documentId,
           ...(item.workId ? { workId: item.workId } : {}),
+          ...(item.rootThreadId ? { rootThreadId: item.rootThreadId } : {}),
           ...(item.mount ? { mount: item.mount } : {}),
           ...(draft?.review ? { review: draft.review } : {}),
           ...(draft?.review && draft.changeId ? { changeId: draft.changeId } : {}),
@@ -418,7 +457,13 @@ export function useHostChatId(): string | null {
 }
 
 export type PlacedItem =
-  | { kind: "document"; documentId: string; workId?: string; mount?: ShownMount }
+  | {
+      kind: "document";
+      documentId: string;
+      workId?: string;
+      rootThreadId?: string;
+      mount?: ShownMount;
+    }
   | { kind: "chat"; chatId: string | null };
 
 export type Place = (

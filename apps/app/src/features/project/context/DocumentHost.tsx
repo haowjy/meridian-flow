@@ -448,23 +448,39 @@ const LazyTrashedDocument = trashedDocumentLazy.Component;
 export function TrashedDocumentHost({
   projectId,
   documentId,
+  place = "main",
+  toolbarLeading,
 }: {
   projectId: string;
   documentId: string;
+  place?: "main" | "side";
+  toolbarLeading?: ReactNode;
 }) {
   return (
-    <SurfaceErrorBoundary
-      onReset={trashedDocumentLazy.reset}
-      fallback={(retry) => (
-        <MainSurface joined className="h-full">
-          <SurfaceLoadFailure title={<Trans>Couldn’t open this document</Trans>} onRetry={retry} />
-        </MainSurface>
-      )}
-    >
-      <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
-        <LazyTrashedDocument projectId={projectId} documentId={documentId} />
-      </Suspense>
-    </SurfaceErrorBoundary>
+    <div className="flex h-full min-h-0 flex-col">
+      {toolbarLeading ? (
+        <div className="flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11">
+          {toolbarLeading}
+        </div>
+      ) : null}
+      <div className="min-h-0 flex-1">
+        <SurfaceErrorBoundary
+          onReset={trashedDocumentLazy.reset}
+          fallback={(retry) => (
+            <MainSurface joined className="h-full">
+              <SurfaceLoadFailure
+                title={<Trans>Couldn’t open this document</Trans>}
+                onRetry={retry}
+              />
+            </MainSurface>
+          )}
+        >
+          <Suspense fallback={<DelayedContentSkeleton className="h-full" />}>
+            <LazyTrashedDocument projectId={projectId} documentId={documentId} place={place} />
+          </Suspense>
+        </SurfaceErrorBoundary>
+      </div>
+    </div>
   );
 }
 
