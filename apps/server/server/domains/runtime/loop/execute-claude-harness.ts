@@ -228,8 +228,11 @@ export async function executeClaudeHarness({
   }> {
     if (!claudeDeps) throw new Error("Claude harness runner is not configured");
     await publishLeasePhase(deps, input.lease, "waiting");
-    const writerSandbox = await claudeDeps.sandboxHost.acquire(thread.userId, input.signal);
-    const acquired = await writerSandbox.openChat(input.threadId, input.signal);
+    const acquired = await claudeDeps.sandboxHost.openChat(
+      thread.userId,
+      input.threadId,
+      input.signal,
+    );
     try {
       const useResume = Boolean(
         requestedResumeSessionId && acquired.hasSession(requestedResumeSessionId),

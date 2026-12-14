@@ -157,7 +157,6 @@ export {
   type CreateSandboxHostOptions,
   createSandboxHost,
   type SandboxHost,
-  type WriterSandbox,
 } from "./sandbox/sandbox-host.js";
 export {
   appendSubagentActivity,

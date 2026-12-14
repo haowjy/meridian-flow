@@ -26,7 +26,7 @@ import type { FlowMcpScope, FlowMcpTokens } from "./token.js";
 
 export { flowMcpResponseId };
 
-// ask_user cannot suspend a hosted CLI mid-run; subagents run via native .claude/agents.
+// ask_user would suspend the run mid-CLI-process, which a hosted CLI can't resume.
 const MCP_TOOL_NAMES: ReadonlySet<string> = new Set(
   CORE_TOOL_NAMES.filter((name) => name !== "ask_user"),
 );

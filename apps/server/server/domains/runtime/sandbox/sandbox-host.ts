@@ -27,14 +27,9 @@ export interface ChatLease {
   release(): Promise<void>;
 }
 
-export interface WriterSandbox {
-  readonly writerId: UserId;
-  readonly sandbox: Sandbox;
-  openChat(chatId: ThreadId, signal?: AbortSignal): Promise<ChatLease>;
-}
-
 export interface SandboxHost {
-  acquire(writerId: UserId, signal?: AbortSignal): Promise<WriterSandbox>;
+  /** Opens a chat lease on the writer's sandbox, creating the sandbox when none is live. */
+  openChat(writerId: UserId, chatId: ThreadId, signal?: AbortSignal): Promise<ChatLease>;
   /** True iff a live sandbox for this writer currently holds `sessionId`. */
   hasSession(writerId: UserId, sessionId: string): Promise<boolean>;
   /** Stops idle timers and destroys all live sandboxes. */
@@ -154,14 +149,15 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     if (closed) throw new Error("SandboxHost is closed");
     clearIdleTimer(entry);
 
-    if (entry.sandbox) {
-      const code = await entry.sandbox.exitCode();
-      if (code === null) return entry.sandbox;
-      const dead = entry.sandbox;
-      entry.sandbox = null;
-      entry.knownSessions.clear();
-      entry.preparedChats.clear();
-      await destroyBestEffort(dead);
+    const current = entry.sandbox;
+    if (current) {
+      if ((await current.exitCode()) === null) return current;
+      if (entry.sandbox === current) {
+        entry.sandbox = null;
+        entry.knownSessions.clear();
+        entry.preparedChats.clear();
+      }
+      await destroyBestEffort(current);
     }
 
     if (entry.creating) {
@@ -189,83 +185,71 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
   }
 
   return {
-    async acquire(writerId: UserId, signal?: AbortSignal): Promise<WriterSandbox> {
+    async openChat(writerId: UserId, chatId: ThreadId, signal?: AbortSignal): Promise<ChatLease> {
       if (closed) throw new Error("SandboxHost is closed");
       signal?.throwIfAborted();
       const entry = getOrCreateEntry(writerId);
-      const sandbox = await ensureSandbox(entry, signal);
+      // Count the lease before any await so a concurrent release can't idle out or drop this entry.
+      clearIdleTimer(entry);
+      entry.activeLeases += 1;
 
-      return {
-        writerId,
-        sandbox,
-        async openChat(chatId: ThreadId, chatSignal?: AbortSignal): Promise<ChatLease> {
-          if (closed) throw new Error("SandboxHost is closed");
-          chatSignal?.throwIfAborted();
-          clearIdleTimer(entry);
-          entry.activeLeases += 1;
+      try {
+        const activeSandbox = await ensureSandbox(entry, signal);
+        const cwdSandbox = `/workspaces/${chatId}/space`;
+        const mountHomeSandbox = `/workspaces/${chatId}/home`;
+        const mcpConfigSandboxPath = `/workspaces/${chatId}/mcp-config.json`;
 
-          try {
-            const activeSandbox =
-              entry.sandbox === sandbox ? sandbox : await ensureSandbox(entry, chatSignal);
-            const cwdSandbox = `/workspaces/${chatId}/space`;
-            const mountHomeSandbox = `/workspaces/${chatId}/home`;
-            const mcpConfigSandboxPath = `/workspaces/${chatId}/mcp-config.json`;
+        if (!entry.preparedChats.has(chatId)) {
+          await Promise.all([
+            activeSandbox.writeFile(`${cwdSandbox}/.keep`, EMPTY_BYTES, signal),
+            activeSandbox.writeFile(`${mountHomeSandbox}/.keep`, EMPTY_BYTES, signal),
+          ]);
+          entry.preparedChats.add(chatId);
+        }
 
-            if (!entry.preparedChats.has(chatId)) {
-              await Promise.all([
-                activeSandbox.writeFile(`${cwdSandbox}/.keep`, EMPTY_BYTES, chatSignal),
-                activeSandbox.writeFile(`${mountHomeSandbox}/.keep`, EMPTY_BYTES, chatSignal),
-              ]);
-              entry.preparedChats.add(chatId);
+        let invalidated = false;
+        let released = false;
+
+        return {
+          sandbox: activeSandbox,
+          paths: {
+            cwd: resolveExecPath(activeSandbox, cwdSandbox),
+            cliConfigDir: resolveExecPath(activeSandbox, CLI_CONFIG_DIR),
+            mountHomeDir: resolveExecPath(activeSandbox, mountHomeSandbox),
+            mcpConfigPath: resolveExecPath(activeSandbox, mcpConfigSandboxPath),
+          },
+          mcpConfigSandboxPath,
+          hasSession(sessionId: string) {
+            return (
+              !invalidated && entry.sandbox === activeSandbox && entry.knownSessions.has(sessionId)
+            );
+          },
+          recordSession(sessionId: string) {
+            if (invalidated || entry.sandbox !== activeSandbox) return;
+            entry.knownSessions.add(sessionId);
+          },
+          async invalidate() {
+            if (invalidated) return;
+            invalidated = true;
+            if (entry.sandbox === activeSandbox) {
+              entry.sandbox = null;
+              entry.knownSessions.clear();
+              entry.preparedChats.clear();
             }
-
-            let invalidated = false;
-            let released = false;
-
-            return {
-              sandbox: activeSandbox,
-              paths: {
-                cwd: resolveExecPath(activeSandbox, cwdSandbox),
-                cliConfigDir: resolveExecPath(activeSandbox, CLI_CONFIG_DIR),
-                mountHomeDir: resolveExecPath(activeSandbox, mountHomeSandbox),
-                mcpConfigPath: resolveExecPath(activeSandbox, mcpConfigSandboxPath),
-              },
-              mcpConfigSandboxPath,
-              hasSession(sessionId: string) {
-                return (
-                  !invalidated &&
-                  entry.sandbox === activeSandbox &&
-                  entry.knownSessions.has(sessionId)
-                );
-              },
-              recordSession(sessionId: string) {
-                if (invalidated || entry.sandbox !== activeSandbox) return;
-                entry.knownSessions.add(sessionId);
-              },
-              async invalidate() {
-                if (invalidated) return;
-                invalidated = true;
-                if (entry.sandbox === activeSandbox) {
-                  entry.sandbox = null;
-                  entry.knownSessions.clear();
-                  entry.preparedChats.clear();
-                }
-                await destroyBestEffort(activeSandbox);
-              },
-              async release() {
-                if (released) return;
-                released = true;
-                entry.activeLeases = Math.max(0, entry.activeLeases - 1);
-                armIdleTimerIfUnused(entry);
-              },
-            };
-          } catch (error) {
+            await destroyBestEffort(activeSandbox);
+          },
+          async release() {
+            if (released) return;
+            released = true;
             entry.activeLeases = Math.max(0, entry.activeLeases - 1);
             armIdleTimerIfUnused(entry);
-            throw error;
-          }
-        },
-      };
+          },
+        };
+      } catch (error) {
+        entry.activeLeases = Math.max(0, entry.activeLeases - 1);
+        armIdleTimerIfUnused(entry);
+        throw error;
+      }
     },
 
     async hasSession(writerId: UserId, sessionId: string) {
