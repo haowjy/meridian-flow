@@ -5,9 +5,16 @@ import { readRememberedId, writeRememberedId } from "../tab-first-remembered-id"
 export type ProjectScope = string;
 export const NO_SCOPE = "none";
 
+export type ShownMount = {
+  alias: string;
+  path: string;
+  title?: string;
+};
+
 export type ShownDocument = {
   documentId: string;
   workId?: string;
+  mount?: ShownMount;
   review?: string;
   changeId?: string;
 };
@@ -22,16 +29,27 @@ export type DocumentHistory = Readonly<{
 
 const EMPTY_DOCUMENT_HISTORY: DocumentHistory = { entries: [], index: -1, showing: false };
 
+function parseShownMount(value: unknown): ShownMount | undefined {
+  if (!isRecord(value)) return undefined;
+  const alias = typeof value.alias === "string" && value.alias ? value.alias : undefined;
+  const path = typeof value.path === "string" && value.path ? value.path : undefined;
+  if (!alias || !path) return undefined;
+  const title = typeof value.title === "string" && value.title ? value.title : undefined;
+  return { alias, path, ...(title ? { title } : {}) };
+}
+
 function parseShownDocument(value: unknown): ShownDocument | undefined {
   if (!isRecord(value) || typeof value.documentId !== "string" || !value.documentId)
     return undefined;
   const workId = typeof value.workId === "string" && value.workId ? value.workId : undefined;
+  const mount = parseShownMount(value.mount);
   const review = typeof value.review === "string" && value.review ? value.review : undefined;
   const changeId =
     review && typeof value.changeId === "string" && value.changeId ? value.changeId : undefined;
   return {
     documentId: value.documentId,
     ...(workId ? { workId } : {}),
+    ...(mount ? { mount } : {}),
     ...(review ? { review } : {}),
     ...(changeId ? { changeId } : {}),
   };
@@ -95,6 +113,9 @@ function sameShownDocument(a: ShownDocument | null, b: ShownDocument | null): bo
   return (
     a.documentId === b.documentId &&
     a.workId === b.workId &&
+    a.mount?.alias === b.mount?.alias &&
+    a.mount?.path === b.mount?.path &&
+    a.mount?.title === b.mount?.title &&
     a.review === b.review &&
     a.changeId === b.changeId
   );

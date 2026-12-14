@@ -19,7 +19,7 @@ import { useNewChatConnectionMarks } from "@/features/connections/NewChatConnect
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { NewThreadComposerToolbar } from "@/features/project/chat/NewThreadComposerToolbar";
 import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
+import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { useShellTreeVersion } from "@/features/project/tree-version";
 import { useWorkScope } from "@/features/project/use-work-scope";
 import { DeletedChatCard } from "./DeletedChatCard";
@@ -123,11 +123,11 @@ export function CreationComposer({
     label: t`Reference a file`,
     chatThreadId: creation.draft.chatId,
   });
-  const openDocument = useOpenPlacedDocument(projectId);
+  const openDocument = useOpenInEditor(projectId);
   const folders = useMemo<FolderMenuHost>(
     () => ({
       projectId,
-      openDocument: (documentId) => void openDocument(documentId),
+      openDocument: (documentId) => void openDocument({ documentId }),
     }),
     [openDocument, projectId],
   );
@@ -197,7 +197,7 @@ export function CreationComposer({
         referenceCatalog={references}
         availableSkills={availableSkills.skills}
         onOpenReference={(reference) => {
-          void openDocument(reference.documentId, { uri: reference.uri });
+          void openDocument({ documentId: reference.documentId, uri: reference.uri });
         }}
         uploads={{
           port: chatUploadPort,

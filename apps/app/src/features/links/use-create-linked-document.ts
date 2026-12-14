@@ -19,6 +19,7 @@ export type LinkCreationTarget = {
   scheme: CreatableLinkScheme;
   folderPath: string;
   name: string;
+  provisional?: boolean;
 };
 
 export function linkCreationTarget(address: string | null): LinkCreationTarget | null {
@@ -77,6 +78,11 @@ function createAt(
   target: LinkCreationTarget,
 ): { node: string; path: string } | null {
   const parentId = makeFolders(tree, actions, target.folderPath);
-  const { node, path } = actions.create({ parentId, name: target.name, kind: "document" });
+  const { node, path } = actions.create({
+    parentId,
+    name: target.name,
+    kind: "document",
+    ...(target.provisional ? { provisional: true } : {}),
+  });
   return path ? { node, path } : null;
 }

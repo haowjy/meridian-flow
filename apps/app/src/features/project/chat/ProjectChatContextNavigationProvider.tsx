@@ -21,8 +21,7 @@ import {
   contextRouteTargetFromUri,
   canOpenContextUri as isContextUriRoutable,
 } from "@/lib/context-route";
-import { useOpenProjectDocument } from "../context/open-project-document";
-import { useLinkPlacement } from "../review-launch";
+import { openRequestFromLink, useOpenInEditor } from "../context/open-project-document";
 import { canonicalDoorUri } from "./canonical-door-uri";
 import { usePassageDoors } from "./usePassageDoors";
 
@@ -81,48 +80,23 @@ export function ProjectChatContextNavigationProvider({
     [chat, threads],
   );
   const passages = usePassageDoors(projectId, activeWork?.id ?? null);
-  const openChatDocument = useOpenProjectDocument(projectId);
+  const openInEditor = useOpenInEditor(projectId);
   const route = useCallback(
     (target: RouteTarget) => onOpenContextTarget?.(contextRouteRequest(target)),
     [onOpenContextTarget],
   );
 
-  const openLive = useCallback(
-    (
-      door: Placement,
-      document: LinkDocumentRef,
-      placeBeside: (() => boolean) | undefined,
-      signal?: AbortSignal,
-    ) =>
-      openChatDocument({
-        documentId: document.documentId,
-        workId: door.workId ?? undefined,
-        placeBeside,
-        ...(document.background ? { background: true as const } : {}),
-        ...(signal ? { signal } : {}),
-      }),
-    [openChatDocument],
-  );
-  const place = useLinkPlacement(projectId, draftId);
   const openFound = useCallback(
     (door: Placement, document: LinkDocumentRef) => {
       const { passage } = door;
       if (!passage)
-        return place(
-          document,
-          (found, placeBeside) => openLive(door, found, placeBeside),
-          door.workId,
-        );
+        return openInEditor(openRequestFromLink(document, { workId: door.workId, draftId }));
       passages.land(passage, document.documentId, (signal) =>
-        place(
-          document,
-          (found, placeBeside) => openLive(door, found, placeBeside, signal),
-          door.workId,
-        ),
+        openInEditor(openRequestFromLink(document, { workId: door.workId, draftId, signal })),
       );
       return Promise.resolve();
     },
-    [openLive, passages, place],
+    [draftId, openInEditor, passages],
   );
   const openMissing = useCallback(
     (_door: Placement, target: RouteTarget) => {

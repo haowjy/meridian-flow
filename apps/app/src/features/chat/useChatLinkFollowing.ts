@@ -51,7 +51,6 @@ import { useWorks } from "@/client/query/useWorks";
 import { createLinkAnswerCache, createLinkRequester } from "@/core/editor/links";
 import {
   type LinkDestination,
-  type LinkDocumentRef,
   type LinkFollowDialog,
   type LinkResolutionScope,
   useFollowOutcomeState,
@@ -59,8 +58,10 @@ import {
   useLinkFollower,
 } from "@/features/links";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
-import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
-import { useLinkPlacement } from "@/features/project/review-launch";
+import {
+  openRequestFromLink,
+  useOpenInEditor,
+} from "@/features/project/context/open-project-document";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import type { TranscriptLinkNavigation } from "@/rich-content/TranscriptReference";
 import { type ChatDoors, type ContextPassageAnchor, useChatDoors } from "./ChatContextNavigation";
@@ -153,24 +154,11 @@ export function useChatLinkFollowing({
     scope === "pending" ? { projectId: null, workId: null } : scope,
   );
 
-  const openReferenceDocument = useOpenProjectDocument(projectId);
-  const openLive = useCallback(
-    (document: LinkDocumentRef, placeBeside?: () => boolean) =>
-      openReferenceDocument({
-        documentId: document.documentId,
-        placeBeside,
-        ...(document.trashed ? { trashed: true as const } : {}),
-        ...(document.focus ? { focus: true as const } : {}),
-        ...(document.background ? { background: true as const } : {}),
-        ...(document.opener ? { opener: document.opener } : {}),
-      }),
-    [openReferenceDocument],
-  );
-  const place = useLinkPlacement(projectId, draftId);
+  const openInEditor = useOpenInEditor(projectId);
   const linkWorkId = activeWork?.id ?? null;
   const open = useCallback<LinkDestination>(
-    (document) => place(document, openLive, linkWorkId),
-    [place, openLive, linkWorkId],
+    (document) => openInEditor(openRequestFromLink(document, { workId: linkWorkId, draftId })),
+    [openInEditor, linkWorkId, draftId],
   );
   const openFolder = useOptionalOpenProjectFolder();
   const { outcome, reporter } = useFollowOutcomeState();
