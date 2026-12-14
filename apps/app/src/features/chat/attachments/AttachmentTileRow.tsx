@@ -57,7 +57,7 @@ function usePendingUploadState(intakeId: string | null): UploadState | null {
         if (changed.has(intakeId)) listener();
       });
     },
-    () => (intakeId ? uploads.read(intakeId) : null),
+    () => (intakeId ? uploads.of(intakeId) : null),
     () => null,
   );
 }

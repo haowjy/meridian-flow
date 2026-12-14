@@ -9,6 +9,8 @@ export const FILE_DROP_NAME = "meridianFileDrop";
 
 export type FileDropHost = {
   hostDocumentId: string;
+  /** When false, the host owns the upload watcher for `hostDocumentId` externally. */
+  watch?: boolean;
   /** Canonical context URI for a newly reserved file chip before finish settles it. */
   uriFor(name: string): string | null;
   /** When false (composers), dropped images land as reference chips rather than inline image nodes. */
@@ -72,7 +74,10 @@ export function registerFileDropHost(editor: Editor, host: FileDropHost): () => 
   const storage = editor.storage[FILE_DROP_NAME];
   if (!storage) return () => {};
   storage.host = host;
-  if (storage.watch?.holder !== host.hostDocumentId) {
+  if (host.watch === false) {
+    storage.watch?.watch.release();
+    storage.watch = null;
+  } else if (storage.watch?.holder !== host.hostDocumentId) {
     storage.watch?.watch.release();
     storage.watch = {
       holder: host.hostDocumentId,

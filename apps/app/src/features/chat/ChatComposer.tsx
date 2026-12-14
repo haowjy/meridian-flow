@@ -93,7 +93,6 @@ function ChatComposerComponent({
         autoFocus={place === "main" && !mainTabStripHasFocus()}
         initialDraft={draft.normalDraft}
         externalChange={draft.externalChange}
-        draftSlots={draft.uploadSlots}
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}
@@ -117,7 +116,11 @@ function ChatComposerComponent({
         referenceCatalog={referenceCatalog}
         availableSkills={availableSkills}
         commands={chatCommands}
-        uploads={{ port: chatUploadPort, scope: { kind: "chat", projectId, chatId } }}
+        uploads={{
+          port: chatUploadPort,
+          scope: { kind: "chat", projectId, chatId },
+          holder: draft.key,
+        }}
         onSubmit={onSubmit}
         onStop={onStop}
         toolbarLeft={

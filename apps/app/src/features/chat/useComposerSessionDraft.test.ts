@@ -1,12 +1,10 @@
 // @vitest-environment jsdom
-import type { JSONContent } from "@tiptap/core";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   composerReferenceContent,
   plainComposerDoc,
-  referencedDocumentIds,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { ComposerSessionDraft } from "@/client/chat-submissions/composer-drafts";
@@ -332,13 +330,12 @@ describe("edit session draft isolation and recovery", () => {
     );
   });
 
-  it("keeps cross-slot uploads alive when bottom and inline composers run together and discards sent-only uploads", () => {
+  it("keeps uploads alive across all draft slots under the session key and stops unreferenced ones through the store grace path", () => {
     vi.useFakeTimers();
-    const normalHolder = "normal-composer-holder";
-    const editHolder = "edit-composer-holder";
     const draft = new ComposerSessionDraft(account, { kind: "chat", id: "upload-slots" }, () =>
       storage(),
     );
+    const holder = draft.key;
     const uploadDoc = (text: string, ids: string[]) => ({
       type: "doc",
       content: [
@@ -363,19 +360,8 @@ describe("edit session draft isolation and recovery", () => {
       snapshot: serializeComposerDraft(uploadDoc(text, ids), revision).draft,
     });
 
-    let normalDoc: JSONContent = uploadDoc("Normal with files ", ["u-normal", "u-failed"]);
-    let editDoc: JSONContent = plainComposerDoc("");
-    const normalVisibleWatch = uploads.watch(normalHolder, () => referencedDocumentIds(normalDoc));
-    const normalHiddenWatch = uploads.watch(
-      normalHolder,
-      draft.normalUploadSlots.hiddenDocumentIds,
-    );
-    const editVisibleWatch = uploads.watch(editHolder, () => referencedDocumentIds(editDoc));
-    const editHiddenWatch = uploads.watch(editHolder, draft.editUploadSlots.hiddenDocumentIds);
-    const unsubNormal = draft.normalUploadSlots.subscribe(normalHiddenWatch.changed);
-    const unsubEdit = draft.editUploadSlots.subscribe(editHiddenWatch.changed);
     const signals = new Map<string, AbortSignal>();
-    const startUpload = (id: string, holder: string) =>
+    const startUpload = (id: string) =>
       uploads.begin(
         id,
         holder,
@@ -386,31 +372,25 @@ describe("edit session draft isolation and recovery", () => {
       );
 
     try {
-      // Normal draft holds an in-flight upload and a failed upload.
+      // Normal draft holds an in-flight upload and a failed upload (even with no editor mounted).
       draft.updateDraft(uploadChange("Normal with files ", ["u-normal", "u-failed"], 1));
-      startUpload("u-normal", normalHolder);
-      uploads.refuse("u-failed", normalHolder, "Upload failed");
-      normalVisibleWatch.changed();
+      startUpload("u-normal");
+      uploads.refuse("u-failed", holder, "Upload failed");
 
-      // Open Edit on an earlier message -> inline composer mounts alongside bottom composer.
+      // Open Edit on an earlier message -> normal-slot uploads stay alive past GRACE_MS (10 s).
       const target = { kind: "message" as const, turnId: "u2", preview: "Original u2" };
       expect(draft.startEdit(target, change("Original u2", 0).snapshot)).toBe(true);
-      editDoc = draft.editDraft?.doc ?? plainComposerDoc("");
-      editVisibleWatch.changed();
 
-      // Advance past GRACE_MS (10 s): normal-slot uploads stay alive and unaborted.
       vi.advanceTimersByTime(15_000);
       expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
       expect(signals.get("u-normal")?.aborted).toBe(false);
       expect(uploads.read("u-failed")?.kind).toBe("failed");
 
-      // Attach a file in the inline edit composer, then send the edit while normal uploads remain.
+      // Attach a file in the edit slot, then send the edit while normal uploads remain.
       const editRev = (draft.editDraft?.revision ?? 0) + 1;
       const editWithUpload = uploadChange("Edited with file ", ["u-edit"], editRev);
       draft.updateEditDraft(editWithUpload);
-      editDoc = editWithUpload.snapshot.doc;
-      startUpload("u-edit", editHolder);
-      editVisibleWatch.changed();
+      startUpload("u-edit");
 
       const envelope = serializeComposerDraft(
         editWithUpload.snapshot.doc,
@@ -418,32 +398,23 @@ describe("edit session draft isolation and recovery", () => {
         editWithUpload.snapshot.selection,
       );
       draft.handoffSubmitted(envelope.draft, { isEdit: true });
-      draft.editUploadSlots.discardSentUploads(editHolder, envelope.draft.doc);
 
-      // Sent edit's upload is discarded; normal draft's uploading & failed entries survive.
-      expect(uploads.read("u-edit")).toBeNull();
+      // Sent edit's upload stops after GRACE_MS; normal draft's uploading & failed entries survive.
+      vi.advanceTimersByTime(10_000);
+      expect(uploads.read("u-edit")?.kind).toBe("failed");
       expect(signals.get("u-edit")?.aborted).toBe(true);
       expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
       expect(signals.get("u-normal")?.aborted).toBe(false);
       expect(uploads.read("u-failed")?.kind).toBe("failed");
 
-      // Removing u-normal from the normal draft still aborts after 10 s.
-      normalDoc = plainComposerDoc("Cleared");
+      // Removing u-normal from the normal draft aborts it after GRACE_MS.
       draft.updateDraft(change("Cleared", (draft.initialDraft?.revision ?? 0) + 1));
-      normalVisibleWatch.changed();
-      editHiddenWatch.changed();
       vi.advanceTimersByTime(10_000);
       expect(uploads.read("u-normal")?.kind).toBe("failed");
       expect(signals.get("u-normal")?.aborted).toBe(true);
     } finally {
-      unsubNormal();
-      unsubEdit();
-      normalVisibleWatch.release();
-      normalHiddenWatch.release();
-      editVisibleWatch.release();
-      editHiddenWatch.release();
-      uploads.discardHeld(normalHolder);
-      uploads.discardHeld(editHolder);
+      draft.dispose();
+      uploads.discardHeld(holder);
     }
   });
 });

@@ -54,7 +54,6 @@ export function InlineEditComposer({
         autoFocus
         initialDraft={session.editDraft}
         externalChange={session.editExternalChange()}
-        draftSlots={isCompaction ? undefined : session.editUploadSlots}
         onDraftChange={session.updateEditDraft}
         onSubmit={onSubmit}
         onCancelEdit={onCancel}
@@ -64,7 +63,11 @@ export function InlineEditComposer({
         uploads={
           isCompaction
             ? undefined
-            : { port: chatUploadPort, scope: { kind: "chat", projectId, chatId } }
+            : {
+                port: chatUploadPort,
+                scope: { kind: "chat", projectId, chatId },
+                holder: session.key,
+              }
         }
         allowEmptySubmit={isCompaction}
         submitLabel={isCompaction ? t`Summarize` : t`Send`}
