@@ -505,70 +505,93 @@
 /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
 .meridian-editor-shell[data-inline-comments="hidden"]
   .ProseMirror
-  :is([data-inline-comment], .meridian-inline-comment, .meridian-comment-block) {
+  :is([data-inline-comment], .meridian-comment-block) {
   display: none;
 }
 
-.meridian-inline-comment {
+.meridian-editor .ProseMirror [data-inline-comment] {
+  display: inline-block;
+  max-width: 24ch;
+  overflow: clip;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-inline: 0.125em;
+  padding: 0 0.35em;
   border: 1px dashed var(--color-inline-comment-border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--color-inline-comment-bg);
   color: var(--color-inline-comment-ink);
-  font-family: var(--font-sans);
-  margin-inline: 0.15em;
+  font: inherit;
+  line-height: 1.25;
+  vertical-align: baseline;
+  cursor: pointer;
   transition: background-color var(--default-transition-duration) ease;
 }
 
-.meridian-inline-comment::before,
-.meridian-inline-comment::after {
+.meridian-editor .ProseMirror [data-inline-comment]:hover {
+  background: var(--color-inline-comment-bg-hover);
+}
+
+.meridian-editor .ProseMirror [data-inline-comment]::before,
+.meridian-editor .ProseMirror [data-inline-comment]::after {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 0.82em;
+  font-size: 0.8em;
   color: var(--color-inline-comment-delim);
   user-select: none;
 }
 
-.meridian-inline-comment::before {
+.meridian-editor .ProseMirror [data-inline-comment]::before {
   content: "<!-- ";
 }
 
-.meridian-inline-comment[data-comment-syntax="obsidian"]::before {
+.meridian-editor .ProseMirror [data-inline-comment][data-comment-syntax="obsidian"]::before {
   content: "%% ";
 }
 
-.meridian-inline-comment[data-expanded="false"] {
-  display: inline-block;
-  max-width: 24ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0.06em 0.42em;
-  font-size: 0.8em;
-  line-height: 1.35;
-  vertical-align: -0.22em;
-  cursor: pointer;
-}
-
-.meridian-inline-comment[data-expanded="false"]:hover {
-  background: var(--color-inline-comment-bg-hover);
-}
-
-.meridian-inline-comment[data-expanded="true"] {
+.meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+.meridian-editor .ProseMirror [data-inline-comment-active] [data-inline-comment],
+.meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active]),
+.meridian-editor .ProseMirror [data-inline-comment][data-inline-comment-active] {
   display: inline;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  padding: 0.08em 0.38em;
-  font-size: 0.88em;
-  line-height: 1.45;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
   white-space: pre-wrap;
   word-break: break-word;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0.05em 0.35em;
+  line-height: inherit;
   cursor: text;
 }
 
-.meridian-inline-comment[data-expanded="true"]::after {
+.meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment]:hover,
+.meridian-editor .ProseMirror [data-inline-comment-active] [data-inline-comment]:hover,
+.meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active]):hover,
+.meridian-editor .ProseMirror [data-inline-comment][data-inline-comment-active]:hover {
+  background: var(--color-inline-comment-bg);
+}
+
+.meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment]::after,
+.meridian-editor .ProseMirror [data-inline-comment-active] [data-inline-comment]::after,
+.meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])::after,
+.meridian-editor .ProseMirror [data-inline-comment][data-inline-comment-active]::after {
   content: " -->";
 }
 
-.meridian-inline-comment[data-expanded="true"][data-comment-syntax="obsidian"]::after {
+.meridian-editor-shell[data-inline-comments="expanded"]
+  .ProseMirror
+  [data-inline-comment][data-comment-syntax="obsidian"]::after,
+.meridian-editor
+  .ProseMirror
+  [data-inline-comment-active]
+  [data-inline-comment][data-comment-syntax="obsidian"]::after,
+.meridian-editor
+  .ProseMirror
+  [data-inline-comment][data-comment-syntax="obsidian"]:has([data-inline-comment-active])::after,
+.meridian-editor
+  .ProseMirror
+  [data-inline-comment][data-comment-syntax="obsidian"][data-inline-comment-active]::after {
   content: " %%";
 }
 
