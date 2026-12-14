@@ -20,7 +20,6 @@ import {
   manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
-import { baselineReader } from "./import/import-baseline.js";
 import { IMPORT_RECORD_PATH } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { hasPrevious, updateHistory } from "./import/update-history.js";
@@ -50,6 +49,8 @@ export interface PackageSaver {
     input: { projectId?: string; level: AgentsLevel; saveId: string },
   ): Promise<UndoSaveResponse>;
 }
+
+type PackageSaveOutcome = SaveOutcome & { textFiles?: string[] };
 
 const WRITER_LEVELS = ["user", "project"] as const;
 
@@ -105,14 +106,31 @@ function packagesOf(level: PackageLevel | undefined): Map<string, CompiledPackag
 const byFolder = (a: string, b: string) =>
   a === b ? 0 : a === "" ? -1 : b === "" ? 1 : a < b ? -1 : 1;
 
+function isTextOnlyPackage(
+  pkg: CompiledPackage | undefined,
+  saved: CompiledPackage | undefined,
+): boolean {
+  return (
+    pkg?.importRecord !== undefined &&
+    saved === undefined &&
+    !Object.hasOwn(pkg.files, MANIFEST_PATH) &&
+    !Object.hasOwn(pkg.problems, MANIFEST_PATH) &&
+    pkg.agents.length === 0 &&
+    pkg.skills.length === 0
+  );
+}
+
 export function createPackageSaver(input: {
   store: AgentRevisionStore;
   levels: PackageLevels;
   levelFiles: AgentLevelFiles;
   models: AgentModels;
+  modelsForUser?: (userId: string) => Promise<AgentModels>;
   onSaved?: (userId: string, projectId: string | undefined, level: AgentsLevel) => void;
 }) {
-  const { store, levels, levelFiles, models } = input;
+  const { store, levels, levelFiles } = input;
+  const resolveModels = (userId: string) =>
+    input.modelsForUser ? input.modelsForUser(userId) : Promise.resolve(input.models);
   type Saves = Awaited<ReturnType<PackageLevels["readSaves"]>>;
 
   const savedPackageOf = async (save: PackageSave | null | undefined) =>
@@ -123,6 +141,7 @@ export function createPackageSaver(input: {
   function findingsOf(
     pkg: CompiledPackage | undefined,
     held: ReadonlySet<string>,
+    models: AgentModels = input.models,
   ): PackageDiagnostic[] {
     if (!pkg) return [];
     return [
@@ -162,11 +181,24 @@ export function createPackageSaver(input: {
     level: AgentsLevel,
     folder: string,
     dependencyNames: ReadonlySet<string>,
+    models: AgentModels = input.models,
   ) {
     const kept: string[] = [];
     const leftOut: string[] = [];
     const held: PackageDiagnostic[] = [];
     if (!pkg) return { effective: undefined, kept, leftOut, findings: held };
+    if (isTextOnlyPackage(pkg, saved)) {
+      const findings = findingsOf(pkg, dependencyNames, models).filter(
+        (item) => item.code !== "flow.manifest-missing",
+      );
+      return {
+        effective: undefined,
+        kept,
+        leftOut,
+        findings: orderedFindings(findings),
+        textFiles: Object.keys(pkg.files).filter((path) => path !== IMPORT_RECORD_PATH),
+      };
+    }
 
     let effective = pkg;
     const hold = (findings: PackageDiagnostic[]) => {
@@ -242,11 +274,11 @@ export function createPackageSaver(input: {
       };
     }
 
-    let findings = findingsOf(effective, dependencyNames);
+    let findings = findingsOf(effective, dependencyNames, models);
     const errors = findings.filter(isError);
     if (errors.length) {
       hold(errors);
-      findings = findingsOf(effective, dependencyNames);
+      findings = findingsOf(effective, dependencyNames, models);
     }
     const rejected = new Set([...kept, ...leftOut]);
     return {
@@ -257,8 +289,12 @@ export function createPackageSaver(input: {
     };
   }
 
-  async function statuses(all: LivePackageLevel[], saves: Saves) {
-    const load = baselineReader(store);
+  async function statuses(
+    all: LivePackageLevel[],
+    saves: Saves,
+    models: AgentModels = input.models,
+  ) {
+    const load = levels.baseline;
     const baselines = new Map<string, Record<string, string>>();
     const result: AgentPackageStatus[] = [];
     for (const current of all) {
@@ -293,8 +329,11 @@ export function createPackageSaver(input: {
             owns && hasPrevious(liveRecord) ? history(liveRecord.previous) : undefined,
           ]);
           if (baseline) baselines.set(`${level}:${folder}`, baseline);
-          const findings = findingsOf(pkg, held).filter(
-            ({ file }) => !current.unwritten?.has(`${folder}${file}`),
+          const textOnly = isTextOnlyPackage(pkg, savedPackage);
+          const findings = findingsOf(pkg, held, models).filter(
+            ({ file, code }) =>
+              !current.unwritten?.has(`${folder}${file}`) &&
+              (!textOnly || code !== "flow.manifest-missing"),
           );
           if (owner && !owns)
             findings.push({
@@ -304,7 +343,7 @@ export function createPackageSaver(input: {
               path: [],
               message: `Another folder already holds the "${liveRecord?.name}" import.`,
             });
-          const changes = changesOf(savedPackage?.files, pkg, level, folder);
+          const changes = textOnly ? [] : changesOf(savedPackage?.files, pkg, level, folder);
           const record = (pkg ?? savedPackage)?.importRecord;
           const unsaved = changes.length > 0 || findings.some(isError);
           const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
@@ -352,11 +391,17 @@ export function createPackageSaver(input: {
     return { packages: result, baselines };
   }
 
-  const saver: PackageSaver = {
-    async savePackages(userId, { projectId, packages, by = "writer" }) {
-      const [all, saves] = await Promise.all([
-        levels.fromFiles(userId, projectId),
+  const saver = {
+    async settlePackages(
+      userId: string,
+      { projectId, packages, by = "writer" }: Parameters<PackageSaver["savePackages"]>[1],
+    ): Promise<PackageSaveOutcome[]> {
+      const targetLevels: readonly AgentsLevel[] =
+        packages === "all" ? WRITER_LEVELS : [...new Set(packages.map(({ level }) => level))];
+      const [all, saves, writerModels] = await Promise.all([
+        levels.fromFiles(userId, projectId, targetLevels),
         levels.readSaves(userId, projectId),
+        resolveModels(userId),
       ]);
       const targets =
         packages === "all"
@@ -375,7 +420,7 @@ export function createPackageSaver(input: {
       const dependencyNames = new Map(
         all.map((level) => [level.level, new Set(level.held.keys())]),
       );
-      const outcomes: SaveOutcome[] = [];
+      const outcomes: PackageSaveOutcome[] = [];
       let savedLevels = await levels.fromSaves(saves);
       let before = namesOf(savedLevels);
       for (const { level, folder } of targets) {
@@ -383,19 +428,20 @@ export function createPackageSaver(input: {
         if (!owner) continue;
         const current = all.find((item) => item.level === level);
         const pkg = packagesOf(current).get(folder);
-        const { value: outcome, row } = await store.settleSave<SaveOutcome | undefined>(
+        const { value: outcome, row } = await store.settleSave<PackageSaveOutcome | undefined>(
           owner,
           folder,
           async (latest) => {
             const saved = latest?.packageRevisionId ? latest : undefined;
             if (!pkg && !saved) return { value: undefined };
             const savedPackage = await savedPackageOf(saved);
-            const { effective, kept, leftOut, findings } = keepLastGood(
+            const { effective, kept, leftOut, findings, textFiles } = keepLastGood(
               pkg,
               savedPackage,
               level,
               folder,
               dependencyNames.get(level) ?? new Set(),
+              writerModels,
             );
             const held = new Set([...kept, ...leftOut].map((path) => `${folder}${path}`));
             const changes = changesOf(savedPackage?.files, effective, level, folder).filter(
@@ -411,18 +457,23 @@ export function createPackageSaver(input: {
               findings: shownFindings(findings),
             };
             if (changes.length === 0 && pkg) {
-              return { value: { ...base, outcome: "unchanged" as const } };
+              return {
+                value: {
+                  ...base,
+                  outcome: "unchanged" as const,
+                  ...(textFiles ? { textFiles } : {}),
+                },
+              };
             }
             // The install must not be cached before this transaction commits.
-            const revision = effective
-              ? await store.installSource({
-                  coordinate: effective.coordinate,
-                  files: effective.files,
-                })
-              : undefined;
+            const revision = effective ? await store.installSource(effective) : undefined;
             return {
               value: { ...base, outcome: "saved" as const },
-              publish: { packageRevisionId: revision?.packageRevisionId ?? null, savedBy: by },
+              publish: {
+                packageRevisionId: revision?.packageRevisionId ?? null,
+                contentDigest: effective?.contentDigest ?? null,
+                savedBy: by,
+              },
             };
           },
         );
@@ -467,7 +518,10 @@ export function createPackageSaver(input: {
       return outcomes;
     },
 
-    async undoSave(userId, { projectId, level, saveId }) {
+    async undoSave(
+      userId: string,
+      { projectId, level, saveId }: Parameters<PackageSaver["undoSave"]>[1],
+    ): Promise<UndoSaveResponse> {
       const owner = levels.ownerOf(level, userId, projectId);
       const result =
         owner &&
@@ -497,7 +551,16 @@ export function createPackageSaver(input: {
       };
     },
   };
-  return { ...saver, keepLastGood, statuses };
+  return {
+    ...saver,
+    async savePackages(...args: Parameters<PackageSaver["savePackages"]>): Promise<SaveOutcome[]> {
+      return (await saver.settlePackages(...args)).map(
+        ({ textFiles: _textFiles, ...outcome }) => outcome,
+      );
+    },
+    keepLastGood,
+    statuses,
+  };
 }
 
 export type KeepLastGood = ReturnType<typeof createPackageSaver>["keepLastGood"];

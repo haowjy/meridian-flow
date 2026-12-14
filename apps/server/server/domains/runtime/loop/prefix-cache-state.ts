@@ -18,15 +18,26 @@ import {
   ForkCutoffOwnerNotFoundError,
   findCutoffOwnerThreadId,
   isPromptEpochMetadata,
+  loadLocalActivePath,
   type ModelResponseRepository,
   type ThreadRepository,
   type TurnRepository,
+  walkLocalAncestors,
 } from "../../threads/index.js";
 import { linkWindowAt } from "./media-link-window.js";
+import { FLOW_CACHE_PARTITION } from "./thread-setup.js";
+
+function readCachePartition(requestParams: ModelResponse["requestParams"]): string {
+  const value =
+    requestParams && typeof requestParams === "object" && "cachePartition" in requestParams
+      ? requestParams.cachePartition
+      : undefined;
+  return typeof value === "string" && value.length > 0 ? value : FLOW_CACHE_PARTITION;
+}
 
 type CacheHistoryThread = Pick<
   Thread,
-  "id" | "kind" | "initialPromptBakeId" | "originType" | "originTurnId"
+  "id" | "kind" | "initialPromptBakeId" | "originType" | "originTurnId" | "activeLeafTurnId"
 >;
 
 export function promptCacheRetentionFor(threadKind: Thread["kind"]): PromptCacheRetention {
@@ -87,6 +98,7 @@ export interface PrefixCacheState {
 export interface DerivePrefixCacheStateInput {
   model: string;
   provider: string;
+  cachePartition?: string;
   promptCache?: PromptCacheDescriptor;
   nowMs: number;
   history: PrefixCacheHistory;
@@ -156,8 +168,7 @@ function responseBakeChanged(history: PrefixCacheHistory, response: LastResponse
 }
 
 function isForkCutoffCurrent(history: PrefixCacheHistory, cutoffTurnId: string): boolean {
-  const latest = [...history.turns].sort((a, b) => a.position - b.position).at(-1);
-  return latest?.id === cutoffTurnId && latest.threadId === history.thread.id;
+  return history.thread.activeLeafTurnId === cutoffTurnId;
 }
 
 function forkBoundary(history: PrefixCacheHistory): PrefixCacheStateReason | null {
@@ -215,8 +226,12 @@ export function selectReusablePrefixResponse(input: DerivePrefixCacheStateInput)
   if (!response) return unavailable("no_response");
   const boundary = boundaryAtOrAfterResponse(history, response);
   if (boundary) return unavailable(boundary);
-  // A route switch keeps the model id and empties the cache: a response with no provider reads cold too.
-  if (response.model !== input.model || response.provider !== input.provider) {
+  // A route or credential-partition switch keeps the model id and empties the cache: a response with no provider reads cold too.
+  if (
+    response.model !== input.model ||
+    response.provider !== input.provider ||
+    readCachePartition(response.requestParams) !== (input.cachePartition ?? FLOW_CACHE_PARTITION)
+  ) {
     return unavailable("model_changed");
   }
   if (responseBakeChanged(history, response)) return unavailable("prompt_epoch");
@@ -251,8 +266,8 @@ export function derivePrefixCacheState(input: DerivePrefixCacheStateInput): Pref
 export interface PrefixCacheStateServiceDeps {
   repos: {
     threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
-    turns: Pick<TurnRepository, "findById" | "listByThread">;
-    modelResponses: Pick<ModelResponseRepository, "findLatestByThread" | "findLatestForTurns">;
+    turns: Parameters<typeof loadLocalActivePath>[0] & Pick<TurnRepository, "findById">;
+    modelResponses: Pick<ModelResponseRepository, "findLatestForTurns">;
   };
 }
 
@@ -260,6 +275,7 @@ export interface PrefixCacheStateRequest {
   threadId: ThreadId;
   throughTurnId?: TurnId;
   model: (Pick<ModelInfo, "id" | "provider"> & { promptCache?: PromptCacheDescriptor }) | null;
+  cachePartition?: string;
   now?: Date | number;
   knownLocalTurns?: readonly Turn[];
   mediaLinkWindowSeconds?: number;
@@ -272,20 +288,31 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
     const thread = await deps.repos.threads.findByIdIncludingDeleted(input.threadId);
     if (!thread) return cold("facts_unavailable");
 
-    const [listedTurns, unboundedResponse] = await Promise.all([
-      input.knownLocalTurns ?? deps.repos.turns.listByThread(input.threadId),
-      input.throughTurnId ? null : deps.repos.modelResponses.findLatestByThread(input.threadId),
-    ]);
-    let turns = listedTurns;
-    let latestResponse = unboundedResponse;
-    if (input.throughTurnId) {
-      const cutoffIndex = turns.findIndex((turn) => turn.id === input.throughTurnId);
-      if (cutoffIndex < 0) return cold("fork_cutoff");
-      turns = turns.slice(0, cutoffIndex + 1);
-      latestResponse = await deps.repos.modelResponses.findLatestForTurns(
-        turns.map((turn) => turn.id),
-      );
+    let turns: readonly Turn[];
+    if (input.knownLocalTurns) {
+      const byId = new Map(input.knownLocalTurns.map((turn) => [turn.id as string, turn]));
+      if (input.throughTurnId) {
+        if (!byId.has(input.throughTurnId)) return cold("fork_cutoff");
+        turns = walkLocalAncestors(byId, input.throughTurnId);
+      } else {
+        turns =
+          thread.activeLeafTurnId && byId.has(thread.activeLeafTurnId)
+            ? walkLocalAncestors(byId, thread.activeLeafTurnId)
+            : input.knownLocalTurns;
+      }
+    } else {
+      const targetLeaf = input.throughTurnId ?? thread.activeLeafTurnId ?? null;
+      turns = targetLeaf ? await loadLocalActivePath(deps.repos.turns, targetLeaf) : [];
+      if (input.throughTurnId && !turns.some((turn) => turn.id === input.throughTurnId)) {
+        return cold("fork_cutoff");
+      }
     }
+    const latestResponse =
+      turns.length === 0
+        ? null
+        : await deps.repos.modelResponses.findLatestForTurns(
+            turns.map((turn) => turn.id as TurnId),
+          );
     const history: PrefixCacheHistory = {
       thread,
       turns,
@@ -305,10 +332,15 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
       }
       const owner = await deps.repos.threads.findByIdIncludingDeleted(ownerThreadId);
       if (!owner) return cold("facts_unavailable");
-      const [ownerTurns, ownerResponse] = await Promise.all([
-        deps.repos.turns.listByThread(ownerThreadId),
-        deps.repos.modelResponses.findLatestByThread(ownerThreadId),
-      ]);
+      const ownerTurns = owner.activeLeafTurnId
+        ? await loadLocalActivePath(deps.repos.turns, owner.activeLeafTurnId)
+        : [];
+      const ownerResponse =
+        ownerTurns.length === 0
+          ? null
+          : await deps.repos.modelResponses.findLatestForTurns(
+              ownerTurns.map((turn) => turn.id as TurnId),
+            );
       forkOwner = {
         thread: owner,
         turns: ownerTurns,
@@ -329,6 +361,7 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
     return {
       model: input.model.id,
       provider: input.model.provider,
+      ...(input.cachePartition === undefined ? {} : { cachePartition: input.cachePartition }),
       promptCache: input.model.promptCache,
       nowMs,
       ...(input.mediaLinkWindowSeconds === undefined

@@ -1,4 +1,4 @@
-import type { PendingInboxItem } from "@meridian/contracts/threads";
+import type { HandBackResult, PendingInboxItem } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import { logCommandFailure, occurrenceKey } from "@meridian/thread-client";
 import { useQueryClient } from "@tanstack/react-query";
@@ -39,8 +39,13 @@ export function useThreadControls(input: {
   history: string | null;
   answeredControlIds: ReadonlySet<string>;
   switches: SwitchView;
+  onHandedBack?: (requestId: string, handedBack: HandBackResult["handedBack"]) => void;
 }): ThreadControls {
-  const { threadId, items, version, history, answeredControlIds, switches } = input;
+  const { threadId, items, version, history, answeredControlIds, switches, onHandedBack } = input;
+  const onHandedBackRef = useRef(onHandedBack);
+  useLayoutEffect(() => {
+    onHandedBackRef.current = onHandedBack;
+  }, [onHandedBack]);
   const facts = useRef<ControlFacts>({
     items,
     switches: switches.rows,
@@ -115,6 +120,7 @@ export function useThreadControls(input: {
       };
       const request = enqueueThreadControl(threadId, { id, control }).then(
         (response) => {
+          if (response.handedBack?.length) onHandedBackRef.current?.(id, response.handedBack);
           dispatchRunState(threadId, { type: "snapshot", runState: response.runState });
           dispatch({
             type: "enqueued",

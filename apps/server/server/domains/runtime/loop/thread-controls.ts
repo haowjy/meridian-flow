@@ -1,10 +1,12 @@
-import type { ThreadId } from "@meridian/contracts/runtime";
-import type {
-  ControlBody,
-  MessageProvenance,
-  RunState,
-  Turn,
-  WithdrawThreadControlResponse,
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import {
+  type ControlBody,
+  type HandBackResponse,
+  isTerminalTurnStatus,
+  type MessageProvenance,
+  type RunState,
+  type Turn,
+  type WithdrawThreadControlResponse,
 } from "@meridian/contracts/threads";
 import { type AiWriteMode, effectiveAiWriteMode } from "@meridian/contracts/works";
 import { queuedWriteModeSwitch } from "./next-inbox-work.js";
@@ -13,7 +15,7 @@ import type { ThreadLock } from "./thread-lock.js";
 
 export class ThreadControlError extends Error {
   constructor(
-    readonly statusCode: 404 | 409,
+    readonly statusCode: 400 | 404 | 409,
     message: string,
   ) {
     super(message);
@@ -30,6 +32,18 @@ export function createThreadControls(deps: {
   threadWriteMode(threadId: ThreadId): Promise<AiWriteMode>;
   setWorkDefault(threadId: ThreadId, mode: AiWriteMode): Promise<void>;
   findControlTurn(threadId: ThreadId, controlId: string): Promise<Turn | null>;
+  findTurn(turnId: TurnId): Promise<Turn | null>;
+  createAnchoredCompaction(input: {
+    threadId: ThreadId;
+    controlId: string;
+    targetTurn: Turn;
+    instructions?: string;
+  }): Promise<{ turn: Turn; handedBack: HandBackResponse["handedBack"] }>;
+  cancelQueuedCompaction(threadId: ThreadId, turn: Turn): Promise<void>;
+  handedBackForRequest(
+    threadId: ThreadId,
+    requestId: string,
+  ): Promise<HandBackResponse["handedBack"]>;
   answerRunState(threadId: ThreadId): Promise<RunState>;
   acknowledge(threadId: ThreadId, ids: readonly string[]): Promise<void>;
   hasCompletedReply(threadId: ThreadId): Promise<boolean>;
@@ -37,7 +51,7 @@ export function createThreadControls(deps: {
   async function enqueueRow(
     input: { threadId: ThreadId; id: string; control: ControlBody },
     draft: MessageDraft,
-  ): Promise<boolean> {
+  ): Promise<{ created: boolean; handedBack?: HandBackResponse["handedBack"] }> {
     const existing = await deps.findMessage(input.id);
     if (existing) {
       if (
@@ -46,13 +60,33 @@ export function createThreadControls(deps: {
         !sameControl(existing.body as ControlBody, input.control)
       )
         throw new ThreadControlError(409, "control_id_conflict");
-      return false;
+      const handedBack = await deps.handedBackForRequest(input.threadId, input.id);
+      return { created: false, ...(handedBack.length > 0 ? { handedBack } : {}) };
     }
     if (input.control.kind === "compact") {
+      if (input.control.editOfTurnId) {
+        const target = await deps.findTurn(input.control.editOfTurnId as TurnId);
+        if (
+          !target ||
+          target.threadId !== input.threadId ||
+          target.role !== "compaction" ||
+          !isTerminalTurnStatus(target.status)
+        ) {
+          throw new ThreadControlError(400, "invalid_control");
+        }
+        const { handedBack } = await deps.createAnchoredCompaction({
+          threadId: input.threadId,
+          controlId: input.id,
+          targetTurn: target,
+          instructions: input.control.instructions,
+        });
+        await deps.enqueue(draft);
+        return { created: true, ...(handedBack.length > 0 ? { handedBack } : {}) };
+      }
       if (!(await deps.hasCompletedReply(input.threadId)))
         throw new ThreadControlError(409, "compact_requires_completed_reply");
       await deps.enqueue(draft);
-      return true;
+      return { created: true };
     }
     const queued = queuedWriteModeSwitch(await deps.selectPending(input.threadId));
     const unchanged = queued
@@ -60,10 +94,10 @@ export function createThreadControls(deps: {
       : (await deps.threadWriteMode(input.threadId)) === input.control.mode;
     if (queued || unchanged) {
       await deps.enqueueSettled(draft, queued && !unchanged ? [queued.id] : []);
-      return true;
+      return { created: true };
     }
     await deps.enqueueWithoutWake(draft);
-    return true;
+    return { created: true };
   }
   return {
     async enqueueControl(input: {
@@ -84,12 +118,20 @@ export function createThreadControls(deps: {
       return deps.withThreadLock(
         input.threadId,
         async () => {
-          const created = await enqueueRow(input, draft);
+          const { created, handedBack } = await enqueueRow(input, draft);
           if (created && input.control.kind === "write_mode" && input.provenance.kind === "writer")
             await deps.setWorkDefault(input.threadId, input.control.mode);
           const turn = await deps.findControlTurn(input.threadId, input.id);
           const runState = await deps.answerRunState(input.threadId);
-          return { created, response: { id: input.id, turnId: turn?.id ?? null, runState } };
+          return {
+            created,
+            response: {
+              id: input.id,
+              turnId: turn?.id ?? null,
+              runState,
+              ...(handedBack && handedBack.length > 0 ? { handedBack } : {}),
+            },
+          };
         },
         {
           label: "thread.enqueue_control",
@@ -112,8 +154,19 @@ export function createThreadControls(deps: {
           if (row?.threadId !== threadId || row.intent !== "control")
             throw new ThreadControlError(404, "control_not_found");
           let outcome: WithdrawThreadControlResponse["outcome"] = "withdrawn";
-          if (await deps.findControlTurn(threadId, controlId)) outcome = "already_started";
-          else if (!row.deliveredAt) {
+          const turn = await deps.findControlTurn(threadId, controlId);
+          if (turn) {
+            if (
+              turn.role === "compaction" &&
+              turn.status === "pending" &&
+              turn.executionId === null
+            ) {
+              await deps.cancelQueuedCompaction(threadId, turn);
+              if (!row.deliveredAt) await deps.acknowledge(threadId, [controlId]);
+            } else {
+              outcome = "already_started";
+            }
+          } else if (!row.deliveredAt) {
             await deps.acknowledge(threadId, [controlId]);
             if (row.body.kind === "write_mode")
               await deps.setWorkDefault(threadId, await deps.threadWriteMode(threadId));
@@ -130,7 +183,11 @@ export function createThreadControls(deps: {
 
 function sameControl(left: ControlBody, right: ControlBody): boolean {
   if (left.kind === "compact")
-    return right.kind === "compact" && left.instructions === right.instructions;
+    return (
+      right.kind === "compact" &&
+      left.instructions === right.instructions &&
+      (left.editOfTurnId ?? null) === (right.editOfTurnId ?? null)
+    );
   return right.kind === "write_mode" && left.mode === right.mode;
 }
 

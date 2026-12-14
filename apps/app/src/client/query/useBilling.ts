@@ -8,6 +8,7 @@ import {
   createCheckoutSession,
   createPortalSession,
   getBillingBalance,
+  getBillingByoUsage,
   getBillingProducts,
   getBillingSubscription,
   getBillingTransactions,
@@ -16,6 +17,7 @@ import {
 export const billingQueryKeys = {
   balance: ["billing", "balance"] as const,
   transactions: ["billing", "transactions"] as const,
+  byoUsage: ["billing", "byo-usage"] as const,
   products: ["billing", "products"] as const,
   subscription: ["billing", "subscription"] as const,
 };
@@ -31,6 +33,14 @@ export function useBillingTransactions() {
   return useQuery({
     queryKey: billingQueryKeys.transactions,
     queryFn: getBillingTransactions,
+  });
+}
+
+export function useBillingByoUsage() {
+  return useQuery({
+    queryKey: billingQueryKeys.byoUsage,
+    queryFn: getBillingByoUsage,
+    staleTime: 30_000,
   });
 }
 

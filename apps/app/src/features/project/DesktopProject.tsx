@@ -27,6 +27,8 @@ import {
   useProjectSurfacePrefsActions,
 } from "./layout";
 import { pathLeafName } from "./mobile/context-location";
+import { NotePopoutHost } from "./note-popout/NotePopoutHost";
+import { NotePopoutProvider } from "./note-popout/note-popout-context";
 import type { ReviewScopedProjectProps } from "./ProjectView";
 import { RecentDocumentsLanding } from "./RecentDocumentsLanding";
 import { useChatNavigation } from "./routing/chat-navigation";
@@ -340,15 +342,24 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     });
 
   return (
-    <TreeCreationProvider expandSidebar={() => setSlotOpenHere("rail-l", true)}>
-      <ProjectShell
-        panels={panels}
-        hosts={hosts}
-        onSetSlotWidth={setSlotWidth}
-        onSetSlotOpen={setSlotOpenHere}
-        sidebarOver={sidebarOver}
-      />
-    </TreeCreationProvider>
+    <NotePopoutProvider key={projectId}>
+      <TreeCreationProvider expandSidebar={() => setSlotOpenHere("rail-l", true)}>
+        <ProjectShell
+          panels={panels}
+          hosts={hosts}
+          onSetSlotWidth={setSlotWidth}
+          onSetSlotOpen={setSlotOpenHere}
+          sidebarOver={sidebarOver}
+        />
+        <NotePopoutHost
+          projectId={projectId}
+          editorWorkId={props.editorWorkId}
+          visibleDocumentId={
+            mainTab?.documentId ?? (sideOpen ? (sideTab?.documentId ?? null) : null)
+          }
+        />
+      </TreeCreationProvider>
+    </NotePopoutProvider>
   );
 }
 

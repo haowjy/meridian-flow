@@ -1,5 +1,11 @@
 import type { TurnId } from "@meridian/contracts/runtime";
-import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
+import type {
+  Block,
+  HandBackResponse,
+  OrchestratorEvent,
+  Thread,
+  Turn,
+} from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import type { TerminalCause } from "../execution-finalizer.js";
@@ -8,8 +14,8 @@ import type { drainInbox, InboxDrain } from "../inbox-context.js";
 import type { InboxWorkSelection } from "../next-inbox-work.js";
 import type { InboxMessage, Lease, MessageDraft } from "../ports.js";
 import type { ReferenceEvidence } from "../reference-context.js";
+import type { TurnPayer } from "../runner-selection.js";
 import type { AssembledNextTurnContext } from "../turn-context-assembly.js";
-import type { CurrentWorkBinding } from "../work-context.js";
 import type { createRuntimeDelivery } from "./delivery-service.js";
 
 export class HandBackConflictError extends Error {
@@ -17,6 +23,14 @@ export class HandBackConflictError extends Error {
   constructor(readonly requestId: string) {
     super(`Hand-back request ${requestId} was already used with another body`);
     this.name = "HandBackConflictError";
+  }
+}
+
+export class InvalidBranchTargetError extends Error {
+  readonly code = "invalid_branch_target" as const;
+  constructor(readonly targetTurnId: string) {
+    super(`Branch target turn is unavailable: ${targetTurnId}`);
+    this.name = "InvalidBranchTargetError";
   }
 }
 
@@ -30,8 +44,19 @@ export class LostRunError extends Error {
 export type DeliveryTransaction = {
   enqueue(draft: MessageDraft): Promise<InboxMessage>;
   acknowledge(ids: readonly string[]): Promise<void>;
+  lockOwnedLease(lease: Lease): Promise<{ cancelRequested: boolean } | null>;
   materializePrefix(): Promise<void>;
   publishRunState(): Promise<string | null>;
+  departAndBranch<T>(input: {
+    requestId: string;
+    targetTurnId: TurnId;
+    branchParentTurnId: TurnId | null;
+    enter: (branchedEvent: (activeLeafTurnId: TurnId | null) => OrchestratorEvent) => Promise<T>;
+  }): Promise<{
+    handedBack: HandBackResponse["handedBack"];
+    cancelledExecutionId: string | null;
+    result: T;
+  }>;
 };
 type DeliveryService = ReturnType<typeof createRuntimeDelivery>;
 
@@ -76,6 +101,7 @@ export type RunStartBoundary<T> = {
         expectedForgetting?: ForgettingDecision;
         setupStillCurrent?: (currentThread: Thread) => Promise<boolean>;
         persistPromptBake?: () => Promise<void>;
+        claimExistingTurn?: () => Promise<void>;
         admit?: () => Promise<void>;
       })
     | { retire: readonly string[] }
@@ -115,6 +141,7 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
     requiresSplit: boolean;
     compaction?: CompactionDecision;
     context?: AssembledNextTurnContext;
+    payer?: TurnPayer;
     successorFailure?: unknown;
   }>;
 };
@@ -144,6 +171,7 @@ export type AdoptedBatch<TCurrent = undefined> = {
   preparationFailure?: unknown;
   preparedCurrent?: TCurrent;
   context?: AssembledNextTurnContext;
+  payer?: TurnPayer;
   yielded?: boolean;
   executionSelector?: TurnId;
 };

@@ -1,24 +1,16 @@
 import { resolveDocumentHref } from "@meridian/contracts";
 import { describe, expect, it } from "vitest";
+import { referenceNode } from "./occurrences";
 import { serializeMessageDoc } from "./serialize";
 
 describe("serializeMessageDoc reference occurrences", () => {
-  const reference = (uri: string, label: string, displayText?: string) => ({
-    type: "composerReference",
-    attrs: {
-      reference: {
-        kind: "document",
-        documentId: "01900000-0000-7000-8000-000000000001",
-        uri,
-        fileType: "markdown",
-        authority: { kind: "project", projectId: "01900000-0000-7000-8000-000000000002" },
-        label,
-        ...(displayText === undefined ? {} : { displayText }),
-        imageCapable: false,
-        upload: null,
-      },
-    },
-  });
+  const reference = (uri: string, label: string) =>
+    referenceNode({
+      kind: "document",
+      documentId: "01900000-0000-7000-8000-000000000001",
+      uri,
+      label,
+    });
 
   it("spells a reference as a standard link to its canonical URI, which the model reads", () => {
     const envelope = serializeMessageDoc({
@@ -30,7 +22,7 @@ describe("serializeMessageDoc reference occurrences", () => {
             { type: "text", text: "Compare " },
             reference("kb/characters/Lin Feng.md", "Lin Feng.md"),
             { type: "text", text: " with " },
-            reference("manuscript/volume-1/chapter-1.md", "chapter-1.md", "the [first] chapter"),
+            reference("manuscript/volume-1/chapter-1.md", "the [first] chapter"),
           ],
         },
       ],
@@ -87,8 +79,8 @@ describe("non-editor CLI-shaped message documents", () => {
   const documentId = "01900000-0000-7000-8000-000000000001" as const;
 
   it.each([
-    { label: "notes", uri: "kb/notes.md", imageCapable: false },
-    { label: "cover", uri: "kb/cover.png", imageCapable: true },
+    { label: "notes", uri: "kb/notes.md" },
+    { label: "cover", uri: "kb/cover.png" },
   ])("serializes skills, prose, and $label without invented spaces", (reference) => {
     const skill = { slug: "revise", name: "Revise", description: "Revise prose" };
     const message = serializeMessageDoc({
@@ -99,10 +91,7 @@ describe("non-editor CLI-shaped message documents", () => {
           content: [
             { type: "composerSkill", attrs: skill },
             { type: "text", text: "Compare this" },
-            {
-              type: "composerReference",
-              attrs: { reference: { kind: "document", documentId, ...reference } },
-            },
+            referenceNode({ kind: "document", documentId, ...reference }),
           ],
         },
       ],
@@ -112,11 +101,8 @@ describe("non-editor CLI-shaped message documents", () => {
       { type: "skill", text: "/revise", ...skill },
       { type: "text", text: "Compare this" },
       { type: "reference", kind: "document", text: spelling, documentId, uri: reference.uri },
-      ...(reference.imageCapable ? [{ type: "image", documentId, uri: reference.uri }] : []),
     ]);
-    expect(message.references).toEqual([
-      { kind: "document", documentId, uri: reference.uri, purpose: "reference" },
-    ]);
+    expect(message.references).toEqual([{ kind: "document", documentId, uri: reference.uri }]);
     expect(message.text).toBe(`/reviseCompare this${spelling}`);
     expect(message.activatedSkillSlugs).toEqual(["revise"]);
   });
@@ -128,7 +114,6 @@ describe("non-editor CLI-shaped message documents", () => {
       documentId,
       uri: "kb/notes.md",
       label: "notes",
-      imageCapable: false,
     };
     const folder = {
       kind: "folder" as const,
@@ -145,12 +130,9 @@ describe("non-editor CLI-shaped message documents", () => {
             { type: "composerSkill", attrs: skill },
             { type: "composerSkill", attrs: skill },
             { type: "text", text: "Compare\n" },
-            { type: "composerReference", attrs: { reference } },
-            {
-              type: "composerReference",
-              attrs: { reference: { ...reference, displayText: "again" } },
-            },
-            { type: "composerReference", attrs: { reference: folder } },
+            referenceNode(reference),
+            referenceNode({ ...reference, label: "again" }),
+            referenceNode(folder),
           ],
         },
       ],
@@ -182,52 +164,40 @@ describe("non-editor CLI-shaped message documents", () => {
       },
     ]);
     expect(message.references).toEqual([
-      { kind: "document", documentId, uri: reference.uri, purpose: "reference" },
+      { kind: "document", documentId, uri: reference.uri },
       { kind: "folder", folderId: folder.folderId, uri: folder.uri },
     ]);
     expect(message.activatedSkillSlugs).toEqual(["revise"]);
   });
 });
 
-it("visits every reference once while uploads win admission in either order", () => {
-  const reference = {
+it("visits every reference once and deduplicates submitted references", () => {
+  const uploaded = {
     kind: "document" as const,
     documentId: "01900000-0000-7000-8000-000000000001",
-    uri: "kb/notes.md",
+    uri: ".meridian/uploads/notes.md",
     label: "notes",
-    imageCapable: false,
   };
-  const uploaded = { ...reference, upload: { intakeId: "intake-1" } };
-  for (const occurrences of [
-    [reference, uploaded, reference],
-    [uploaded, reference, uploaded],
-  ]) {
-    const visited: unknown[] = [];
-    const message = serializeMessageDoc(
-      {
-        type: "doc",
-        content: [
-          {
-            type: "paragraph",
-            content: occurrences.map((value) => ({
-              type: "composerReference",
-              attrs: { reference: value },
-            })),
-          },
-        ],
-      },
-      { onReference: (value) => visited.push(value) },
-    );
-    expect(visited).toEqual(occurrences);
-    expect(message.blocks.filter((block) => block.type === "reference")).toHaveLength(3);
-    expect(message.references).toEqual([
-      {
-        kind: "document",
-        documentId: reference.documentId,
-        uri: reference.uri,
-        purpose: "upload",
-        intakeId: "intake-1",
-      },
-    ]);
-  }
+  const visited: unknown[] = [];
+  const message = serializeMessageDoc(
+    {
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          content: [referenceNode(uploaded), referenceNode(uploaded)],
+        },
+      ],
+    },
+    { onReference: (value) => visited.push(value) },
+  );
+  expect(visited).toEqual([uploaded, uploaded]);
+  expect(message.blocks.filter((block) => block.type === "reference")).toHaveLength(2);
+  expect(message.references).toEqual([
+    {
+      kind: "document",
+      documentId: uploaded.documentId,
+      uri: uploaded.uri,
+    },
+  ]);
 });

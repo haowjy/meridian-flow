@@ -8,12 +8,11 @@ import {
 } from "@meridian/contracts/agents";
 import { InMemoryTransactionOwner } from "../../../shared/in-memory-transaction.js";
 import {
+  AgentSourceError,
   type AgentSourceSnapshot,
-  compilePackage,
   sourceDigest,
 } from "../domain/compile-package.js";
 import { agentRevisionId } from "../domain/helpers.js";
-import { GRAMMAR_VERSION } from "../domain/mars.js";
 import type {
   AgentRevision,
   AgentRevisionStore,
@@ -100,25 +99,32 @@ export function createInMemoryAgentRevisionStore(input: {
     async readSourceByDigest(coordinate, digest) {
       return copy(sourceByDigest(coordinate, digest)?.[1].source);
     },
-    installSource(source, grammarVersion = GRAMMAR_VERSION) {
-      const compiled = compilePackage(source, grammarVersion);
+    async installSource(compiled) {
+      if (Object.keys(compiled.problems).length > 0) {
+        throw new AgentSourceError(
+          `Cannot install compiled package ${compiled.coordinate} with unreadable files`,
+        );
+      }
+      const { grammarVersion } = compiled;
       return store.transaction(async () => {
         const packageRevisionId = keep(
           { coordinate: compiled.coordinate, files: compiled.files },
           compiled.contentDigest,
         );
-        const rows = [...state().revisions.values()].filter(
-          (row) =>
-            row.packageRevisionId === packageRevisionId && row.grammarVersion === grammarVersion,
-        );
-        for (const agent of compiled.agents) {
-          if (rows.some((row) => row.slug === agent.slug)) continue;
-          const id = agentRevisionId(compiled, agent.slug, grammarVersion);
-          state().revisions.set(id, { id, packageRevisionId, grammarVersion, ...agent });
+        const definitions: CatalogRevision[] = [...compiled.agents]
+          .sort((a, b) => a.slug.localeCompare(b.slug))
+          .map((agent) => ({
+            id: agentRevisionId(compiled, agent.slug, grammarVersion),
+            packageRevisionId,
+            grammarVersion,
+            ...agent,
+          }));
+        for (const row of definitions) {
+          if (!state().revisions.has(row.id)) state().revisions.set(row.id, row);
         }
         return {
           packageRevisionId,
-          definitions: await store.readPackageCatalogRevisions(packageRevisionId, grammarVersion),
+          definitions: copy(definitions),
         };
       });
     },
@@ -203,13 +209,6 @@ export function createInMemoryAgentRevisionStore(input: {
     },
     async readRevision(id) {
       return copy(available(state().revisions.get(id)));
-    },
-    async readPackageCatalogRevisions(id, grammarVersion) {
-      return copy(
-        [...state().revisions.values()]
-          .filter((row) => row.packageRevisionId === id && row.grammarVersion === grammarVersion)
-          .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0)),
-      );
     },
     bindThread(threadId, revisionId, configuration, invocationOverlay) {
       return store.transaction(async () => {

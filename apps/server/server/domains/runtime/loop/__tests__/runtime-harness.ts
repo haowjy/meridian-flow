@@ -117,8 +117,20 @@ export function createRuntimeHarness(
     },
   };
   const workContext = overrides.workContext ?? {
-    async readBinding() {
-      return defaultBinding;
+    async readBinding(threadId) {
+      const thread = await repos.threads.findById(threadId);
+      if (!thread) return defaultBinding;
+      return {
+        projectId: thread.projectId,
+        execution: {
+          scope: {
+            workId: thread.workId ?? defaultBinding.execution.scope.workId,
+            workHandle: defaultBinding.execution.scope.workHandle,
+          },
+          aiWriteMode: thread.aiWriteMode,
+          draftId: thread.draftId ?? defaultBinding.execution.draftId,
+        },
+      };
     },
     async renderWorkspace() {
       return "Work: test";
@@ -256,7 +268,10 @@ export function createRuntimeHarness(
     async send(
       threadId: string,
       text: string,
-      options: { blocks?: UserMessageBlock[]; activatedSkillSlugs?: readonly string[] } = {},
+      options: {
+        blocks?: Parameters<typeof admitted>[0];
+        activatedSkillSlugs?: readonly string[];
+      } = {},
     ) {
       const thread = await repos.threads.findById(threadId);
       if (!thread) throw new Error("Missing fixture thread");

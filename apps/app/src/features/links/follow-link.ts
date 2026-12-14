@@ -15,7 +15,6 @@ export const CHECKING_DELAY_MS = 250;
 
 export type LinkDocumentRef = {
   documentId: string;
-  trashed?: true;
   focus?: true;
   background?: true;
   opener?: string;
@@ -95,7 +94,7 @@ export async function followProjectLink({
     settle();
     reporter.clear();
     const documentId = goneLinkDocumentId(known, link);
-    if (documentId) await open({ documentId, trashed: true });
+    if (documentId) await open({ documentId });
     return;
   }
   if (known?.state === "document") {
@@ -112,7 +111,7 @@ export async function followProjectLink({
   if (entry?.state === "gone") {
     reporter.clear();
     const documentId = goneLinkDocumentId(entry, link);
-    if (documentId) await open({ documentId, trashed: true });
+    if (documentId) await open({ documentId });
     return;
   }
   if (entry?.state === "document") {

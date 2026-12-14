@@ -63,6 +63,7 @@ export type ReferenceRow =
       suffix?: string;
       location: string;
       fileKind: "document" | "asset";
+      mimeType?: string | null;
       /** The note's alias the query matched; the inserted link reads as this. */
       alias?: string;
       action: ReferenceSelectAction;
@@ -94,14 +95,17 @@ export function referenceSourceOf(
     authority:
       | { workHandle?: import("@meridian/contracts/works").WorkHandle }
       | { rootThreadRef: string }
+      | { kind: "mount"; projectId: string; alias: string }
       | { kind: "contextual" };
   },
   context: { projectId: string; accountId: string; ownerLabel?: string },
 ): ReferenceSource {
   const { projectId, accountId } = context;
   const address = source.authority;
-  const authority: StableReferenceAuthority =
-    source.list.kind === "work-scratch"
+  const isMount = "kind" in address && address.kind === "mount";
+  const authority: StableReferenceAuthority = isMount
+    ? address
+    : source.list.kind === "work-scratch"
       ? {
           kind: "work",
           projectId,
@@ -122,7 +126,7 @@ export function referenceSourceOf(
     id: source.id,
     scheme: source.scheme,
     authority,
-    ownerLabel: source.list.kind === "work-scratch" ? (context.ownerLabel ?? "") : "",
+    ownerLabel: isMount || source.list.kind === "work-scratch" ? (context.ownerLabel ?? "") : "",
   };
 }
 
@@ -188,6 +192,7 @@ export function referenceRowForFile(
     ...(file.suffix ? { suffix: file.suffix } : {}),
     location: locationOf(file.path),
     fileKind: file.editable ? "document" : "asset",
+    mimeType: file.editable ? null : (file.mimeType ?? null),
     action: { type: "select", reference },
   };
 }
@@ -302,6 +307,8 @@ export function referenceUriForAuthority(
         : null;
     case "project":
       return mount.kind === "space" ? normalized : null;
+    case "mount":
+      return mount.kind === "mount" && mount.alias === authority.alias ? normalized : null;
     case "user":
       return mount.kind === "home" ? normalized : null;
   }

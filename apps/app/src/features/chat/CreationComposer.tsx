@@ -3,7 +3,7 @@ import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
@@ -19,7 +19,7 @@ import { useNewChatConnectionMarks } from "@/features/connections/NewChatConnect
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { NewThreadComposerToolbar } from "@/features/project/chat/NewThreadComposerToolbar";
 import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
+import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { useShellTreeVersion } from "@/features/project/tree-version";
 import { useWorkScope } from "@/features/project/use-work-scope";
 import { DeletedChatCard } from "./DeletedChatCard";
@@ -34,16 +34,26 @@ function newestPrimaryThread(threads: ThreadListItem[] | null): ThreadListItem |
 }
 
 export function CreationComposer({
+  ref,
   projectId,
   newChatFocusRequestId = null,
   onNewChatFocusHandled,
 }: {
+  ref?: Ref<ComposerHandle>;
   projectId: string;
   newChatFocusRequestId?: number | null;
   onNewChatFocusHandled?: (id: number) => void;
 }) {
   const creation = useCreationComposer(projectId);
-  const composerRef = useRef<ComposerHandle>(null);
+  const composerRef = useRef<ComposerHandle | null>(null);
+  const setComposerRef = useCallback(
+    (handle: ComposerHandle | null) => {
+      composerRef.current = handle;
+      if (typeof ref === "function") ref(handle);
+      else if (ref) ref.current = handle;
+    },
+    [ref],
+  );
   useEffect(() => {
     if (newChatFocusRequestId == null) return;
     requestAnimationFrame(() => composerRef.current?.focus());
@@ -108,16 +118,19 @@ export function CreationComposer({
     : null;
   const work = selected && (selected.isNoWork || !isWorkArchived(selected)) ? selected : null;
   const [uploadedDraftChatId, setUploadedDraftChatId] = useState<string | null>(null);
-  const draftUploadPort = useMemo(
+  const draftUploads = useMemo(
     () => ({
-      ...chatUploadPort,
-      intake: async (...args: Parameters<typeof chatUploadPort.intake>) => {
-        const result = await chatUploadPort.intake(...args);
-        setUploadedDraftChatId(creation.draft.chatId);
-        return result;
+      port: {
+        ...chatUploadPort,
+        intake: async (...args: Parameters<typeof chatUploadPort.intake>) => {
+          const result = await chatUploadPort.intake(...args);
+          setUploadedDraftChatId(creation.draft.chatId);
+          return result;
+        },
       },
+      scope: { kind: "chat" as const, projectId, chatId: creation.draft.chatId },
     }),
-    [creation.draft.chatId],
+    [creation.draft.chatId, projectId],
   );
   const references = useReferenceBrowserCatalog({
     projectId,
@@ -125,11 +138,11 @@ export function CreationComposer({
     label: t`Reference a file`,
     chatThreadId: uploadedDraftChatId === creation.draft.chatId ? creation.draft.chatId : null,
   });
-  const openDocument = useOpenPlacedDocument(projectId);
+  const openDocument = useOpenInEditor(projectId);
   const folders = useMemo<FolderMenuHost>(
     () => ({
       projectId,
-      openDocument: (documentId) => void openDocument(documentId),
+      openDocument: (documentId) => void openDocument({ documentId }),
     }),
     [openDocument, projectId],
   );
@@ -183,9 +196,10 @@ export function CreationComposer({
           ) : undefined
         }
         key={creation.draft.key}
-        initialDraft={creation.draft.initialDraft}
+        initialDraft={creation.draft.normalDraft}
         externalChange={creation.draft.externalChange}
-        ref={composerRef}
+        draftSlots={creation.draft.uploadSlots}
+        ref={setComposerRef}
         autoFocus={false}
         onSubmit={async (envelope) => {
           if (!choicesReady || !context) return false;
@@ -199,10 +213,9 @@ export function CreationComposer({
         referenceCatalog={references}
         availableSkills={availableSkills.skills}
         onOpenReference={(reference) => {
-          void openDocument(reference.documentId);
+          void openDocument({ documentId: reference.documentId, uri: reference.uri });
         }}
-        uploadPort={draftUploadPort}
-        uploadScope={{ kind: "chat", projectId, chatId: creation.draft.chatId }}
+        uploads={draftUploads}
         submitDisabled={!choicesReady}
         submitDisabledReason={
           unavailableMessage ??

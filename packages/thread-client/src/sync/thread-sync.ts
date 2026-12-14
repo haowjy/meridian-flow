@@ -6,10 +6,12 @@ import {
   parseSeq,
   RUN_STATE_EVENT,
   readRunState,
+  readThreadBranched,
   readTurnCreated,
   readUsageEvent,
   readWriteModeSwitched,
   type SequencedEvent,
+  THREAD_BRANCHED_EVENT,
   type ThreadLiveState,
   type ThreadSnapshotResponse,
   TURN_CREATED_EVENT,
@@ -29,7 +31,6 @@ import {
   type TurnStore,
 } from "../turns/reduce-turn-event";
 import { viewAssistantTurn } from "../view/assistant-view";
-import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 import { type ScheduleFlush, StreamDeltaCoalescer } from "./stream-delta-coalescer";
 import {
   acceptDurableBlockSeq,
@@ -111,7 +112,6 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     now,
     onTurnEnsured: (_id, turnId) => observe({ kind: "turn", turnId, status: "streaming" }),
     onStatusPatched(_id, turnId, status, before) {
-      if (before.role === "user" && isOptimisticTurnId(turnId)) return;
       if (
         before.role === "assistant" &&
         !isTerminalTurnStatus(before.status) &&
@@ -123,9 +123,8 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       }
       observe({ kind: "turn", turnId, status });
     },
-    invalidateThreadSnapshot: () => requestSnapshot("any"),
   });
-  const turnOf = (turnId: string) => state.get().turns.find((turn) => turn.id === turnId);
+  const turnOf = (turnId: string) => state.get().serverTurns.find((turn) => turn.id === turnId);
   const tracked = (turnId: string, write: () => void) => {
     const before = turnOf(turnId);
     write();
@@ -228,6 +227,18 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
             }
             return;
           }
+          if (event.type === EventType.CUSTOM && event.name === THREAD_BRANCHED_EVENT) {
+            const branched = readThreadBranched(event.value);
+            if (branched && parseSeq(seq) !== null) {
+              flush();
+              const floor = state.get().floor;
+              const needsSnapshot = floor === null || compareSeq(seq, floor) >= 0;
+              reducer.applyEvent(threadId, event, seq);
+              delivered(seq);
+              if (needsSnapshot) requestSnapshot("fresh");
+            }
+            return;
+          }
           if (event.type === EventType.CUSTOM && event.name === TURNS_FORGOTTEN_EVENT) {
             flush();
             reducer.applyEvent(threadId, event, seq);
@@ -308,7 +319,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   };
 
   const markHeldTurnsRewritten = () => {
-    for (const turn of state.get().turns) {
+    for (const turn of state.get().serverTurns) {
       if (turn.role !== "assistant" || endedOnce.has(turn.id) || written.has(turn.id)) continue;
       if (rewritten.has(turn.id)) continue;
       if (isTerminalTurnStatus(turn.status) || ownText(turn) !== "") rewritten.add(turn.id);
@@ -316,7 +327,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   };
 
   const checkRead = (read: ThreadSnapshotResponse): SyncObservation[] => {
-    const held = new Map(state.get().turns.map((turn) => [turn.id, turn]));
+    const held = new Map(state.get().serverTurns.map((turn) => [turn.id, turn]));
     const incoming = new Map(read.turns.map((turn) => [turn.id, turn]));
     const checks: SyncObservation[] = [];
     for (const turnId of [...unchecked]) {

@@ -2,7 +2,7 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Turn } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
 import { pendingPlaceholderPredicate } from "@meridian/database/schema/pending-placeholder";
-import { and, asc, desc, eq, gt, gte, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -14,14 +14,18 @@ import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { WorkProjectionMutation } from "../../../projects/index.js";
 import { toDate } from "../../domain/contract-serialization.js";
 import { turnCountsAsActivity } from "../../domain/turn-activity-policy.js";
-import { TurnStartConflictError } from "../../domain/turn-start-transition.js";
 import type {
   CreateTurnInput,
   TurnRepository,
   UpdateTurnStatusInput,
 } from "../../ports/repositories.js";
 import { TURN_GRAPH, type TurnGraph } from "../../ports/turn-graph.js";
-import { inConversationSql, notHandedBackSql } from "./handed-back.js";
+import {
+  activeLineageCteBodySql,
+  isForgottenOnLineageSql,
+  liveLineageCteBodySql,
+} from "./active-lineage-sql.js";
+import { notHandedBackSql } from "./handed-back.js";
 import { mapTurn } from "./mappers.js";
 import { createDrizzleTranscriptReader } from "./transcript-reader.js";
 
@@ -33,18 +37,20 @@ export function latestLocalRequesterTextSql(threadIds: readonly ThreadId[]) {
            block.model_text
       FROM ${schema.threads} AS listed
       JOIN LATERAL (
+        WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = listed.active_leaf_turn_id`)},
+        ${liveLineageCteBodySql()}
         SELECT candidate.id
-          FROM ${schema.turns} AS candidate
+          FROM live_lineage AS candidate
          WHERE candidate.thread_id = listed.id
            AND candidate.role = 'user'
-           AND ${inConversationSql("candidate")}
+           AND NOT ${isForgottenOnLineageSql("candidate", "live_lineage")}
            AND CASE
                  WHEN listed.kind = 'subagent'
                    THEN candidate.origin = 'system'
                     AND candidate.metadata->>'kind' = 'inbox_message'
                  ELSE candidate.origin = 'writer'
                END
-         ORDER BY candidate.position DESC
+         ORDER BY candidate.depth ASC
          LIMIT 1
       ) AS request ON TRUE
       JOIN ${schema.turnBlocks} AS block
@@ -130,14 +136,18 @@ export function createDrizzleTurnRepository(
       const [row] = await active().select().from(schema.turns).where(eq(schema.turns.id, id));
       return row ? mapTurn(row) : null;
     },
-    async latest(threadId) {
-      const [row] = await active()
+    async listAncestors(leafTurnId) {
+      const rows = await active()
         .select()
         .from(schema.turns)
-        .where(eq(schema.turns.threadId, threadId))
-        .orderBy(desc(schema.turns.position))
-        .limit(1);
-      return row ? mapTurn(row) : null;
+        .where(
+          sql`${schema.turns.id} IN (
+            WITH RECURSIVE ${activeLineageCteBodySql(sql`tr.id = ${leafTurnId}::uuid`)}
+            SELECT id FROM active_lineage
+          )`,
+        )
+        .orderBy(asc(schema.turns.position));
+      return rows.map(mapTurn);
     },
   };
   return {
@@ -154,22 +164,6 @@ export function createDrizzleTurnRepository(
             .from(schema.turns)
             .where(eq(schema.turns.id, input.id));
           if (existingById) return mapTurn(existingById);
-        }
-
-        if (!input.prevTurnId) {
-          const [existingRoot] = await activeDb
-            .select({ id: schema.turns.id })
-            .from(schema.turns)
-            .where(
-              and(
-                eq(schema.turns.threadId, input.threadId),
-                sql`${schema.turns.parentTurnId} IS NULL`,
-              ),
-            )
-            .limit(1);
-          if (existingRoot) {
-            throw new TurnStartConflictError(input.threadId, "already_exists");
-          }
         }
 
         const [threadContext] = await activeDb
@@ -397,14 +391,6 @@ export function createDrizzleTurnRepository(
         .limit(1);
       return row ? mapTurn(row) : null;
     },
-    async listByThread(threadId) {
-      const rows = await active()
-        .select()
-        .from(schema.turns)
-        .where(and(eq(schema.turns.threadId, threadId), inConversationSql("turns")))
-        .orderBy(asc(schema.turns.position));
-      return rows.map(mapTurn);
-    },
     async listLatestLocalRequesterText(threadIds) {
       if (threadIds.length === 0) return new Map();
       const result = await currentDrizzleDb(db).execute(latestLocalRequesterTextSql(threadIds));
@@ -426,6 +412,7 @@ export function createDrizzleTurnRepository(
         .where(
           and(
             pendingPlaceholderPredicate({ status: schema.turns.status, role: schema.turns.role }),
+            or(ne(schema.turns.role, "compaction"), isNotNull(schema.turns.executionId)),
             ...(afterTurnId ? [gt(schema.turns.id, afterTurnId)] : []),
           ),
         )
@@ -477,6 +464,68 @@ export function createDrizzleTurnRepository(
         .returning();
       if (!row) throw new Error(`Turn not found: ${id}`);
       return mapTurn(row);
+    },
+    async resolveSubtreeLeaf(threadId, targetTurnId) {
+      const result = await currentDrizzleDb(db).execute(sql`
+        WITH RECURSIVE subtree AS (
+          SELECT t.id, t.position
+            FROM ${schema.turns} AS t
+           WHERE t.id = ${targetTurnId}::uuid
+             AND t.thread_id = ${threadId}::uuid
+          UNION ALL
+          SELECT c.id, c.position
+            FROM ${schema.turns} AS c
+            JOIN subtree AS s ON c.parent_turn_id = s.id
+           WHERE c.thread_id = ${threadId}::uuid
+        )
+        SELECT s.id
+          FROM subtree AS s
+         WHERE NOT EXISTS (
+           SELECT 1
+             FROM ${schema.threadInboxMessages} AS hb
+            WHERE hb.id = s.id
+              AND hb.handed_back_by IS NOT NULL
+         )
+         ORDER BY s.position DESC
+         LIMIT 1
+      `);
+      const [row] = Array.from(result as unknown as Iterable<{ id: string }>);
+      return (row?.id as TurnId | undefined) ?? null;
+    },
+    async claimQueuedCompaction(turnId, input) {
+      const [row] = await currentDrizzleDb(db)
+        .update(schema.turns)
+        .set({
+          executionId: input.executionId,
+          ...(input.runnerKind ? { runnerKind: input.runnerKind } : {}),
+          ...(input.writeMode !== undefined ? { aiWriteMode: input.writeMode } : {}),
+          ...(input.metadata !== undefined ? { metadata: input.metadata } : {}),
+        })
+        .where(
+          and(
+            eq(schema.turns.id, turnId),
+            eq(schema.turns.role, "compaction"),
+            eq(schema.turns.status, "pending"),
+            isNull(schema.turns.executionId),
+          ),
+        )
+        .returning();
+      return row ? mapTurn(row) : null;
+    },
+    async listUnclaimedQueuedCompactions(threadId) {
+      const rows = await currentDrizzleDb(db)
+        .select()
+        .from(schema.turns)
+        .where(
+          and(
+            eq(schema.turns.threadId, threadId),
+            eq(schema.turns.role, "compaction"),
+            eq(schema.turns.status, "pending"),
+            isNull(schema.turns.executionId),
+          ),
+        )
+        .orderBy(asc(schema.turns.position));
+      return rows.map(mapTurn);
     },
     async recomputeRollups(id) {
       return writeTurnRollupRecompute(db, id);

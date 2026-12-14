@@ -38,8 +38,8 @@
  * and a transcript link cancel each other, and a hidden chat or a switched thread
  * cancels both.
  *
- * Exact `@` references in writer messages read the replay by identity
- * (`useReferenceAvailability`), so a deleted document turns its references
+ * Exact `@` references in writer messages share this same resolution cache and
+ * requester by `doc:`/`folder:` ref, so a deleted document turns its references
  * dashed at once.
  */
 
@@ -51,15 +51,17 @@ import { useWorks } from "@/client/query/useWorks";
 import { createLinkAnswerCache, createLinkRequester } from "@/core/editor/links";
 import {
   type LinkDestination,
-  type LinkDocumentRef,
   type LinkFollowDialog,
   type LinkResolutionScope,
   useFollowOutcomeState,
   useLinkableDocuments,
   useLinkFollower,
 } from "@/features/links";
-import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
-import { useLinkPlacement } from "@/features/project/review-launch";
+import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
+import {
+  openRequestFromLink,
+  useOpenInEditor,
+} from "@/features/project/context/open-project-document";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import type { TranscriptLinkNavigation } from "@/rich-content/TranscriptReference";
 import { type ChatDoors, type ContextPassageAnchor, useChatDoors } from "./ChatContextNavigation";
@@ -152,24 +154,11 @@ export function useChatLinkFollowing({
     scope === "pending" ? { projectId: null, workId: null } : scope,
   );
 
-  const openReferenceDocument = useOpenProjectDocument(projectId);
-  const openLive = useCallback(
-    (document: LinkDocumentRef, placeBeside?: () => boolean) =>
-      openReferenceDocument({
-        documentId: document.documentId,
-        placeBeside,
-        ...(document.trashed ? { trashed: true as const } : {}),
-        ...(document.focus ? { focus: true as const } : {}),
-        ...(document.background ? { background: true as const } : {}),
-        ...(document.opener ? { opener: document.opener } : {}),
-      }),
-    [openReferenceDocument],
-  );
-  const place = useLinkPlacement(projectId, draftId);
+  const openInEditor = useOpenInEditor(projectId);
   const linkWorkId = activeWork?.id ?? null;
   const open = useCallback<LinkDestination>(
-    (document) => place(document, openLive, linkWorkId),
-    [place, openLive, linkWorkId],
+    (document) => openInEditor(openRequestFromLink(document, { workId: linkWorkId, draftId })),
+    [openInEditor, linkWorkId, draftId],
   );
   const openFolder = useOptionalOpenProjectFolder();
   const { outcome, reporter } = useFollowOutcomeState();
@@ -200,6 +189,8 @@ export function useChatLinkFollowing({
     [follower, shellDoors],
   );
 
+  const startDrag = useReferenceDragStart();
+
   const navigation = useMemo<TranscriptLinkNavigation>(
     () => ({
       follow: (target, options) => {
@@ -210,8 +201,9 @@ export function useChatLinkFollowing({
       canFollow: follower.canFollow,
       resolution,
       watch: requester.watch,
+      startDrag: startDrag ?? undefined,
     }),
-    [follower, openFolder, requester, resolution, shellDoors],
+    [follower, openFolder, requester, resolution, shellDoors, startDrag],
   );
 
   return {

@@ -1,7 +1,11 @@
 # Billing contracts
 
 Runtime meters tokens; Billing owns the margin and the fixed web-search price.
-Calls and swap previews must use the same margin.
+Calls and swap previews must use the same margin. BYO Anthropic API-key model
+calls (`pricingSnapshot.billing = "byo"`) and Flow-sponsored compaction on BYO
+threads (`pricingSnapshot.billing = "flow_sponsored"`) bypass holds and credit
+debits (`millicredits: "0"`) while recording estimated list price in `costUsd`;
+`web_search` still debits Flow credits independently.
 
 ## Model-call holds
 

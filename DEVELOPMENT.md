@@ -109,16 +109,14 @@ Back up anything you need first. `pnpm db:migrate` cannot upgrade a database
 whose migration history predates `0000_baseline`; reset it instead. Never reset
 someone else's database or a shared deployment.
 
-Against local Postgres, `pnpm test:db` creates and migrates a uniquely named
-template owned by that invocation and clones eight isolated worker databases
-from it. Set `DB_TEST_WORKERS=1..8` to lower concurrency on a busy server. After
-Vitest exits, an ownership-validated detached child drops the workers and
-template without making the test command wait for PostgreSQL checkpoints.
-Cleanup logs live in `.meridian/db-test-cleanup/<owner-pid>.log`.
-`pnpm dev:gc-dbs -- --yes` recognizes managed names and can reclaim leftovers
-(or in-flight cleanup) only after the owning test process has stopped. Manually named test
-databases that must survive GC use `<base>_test-manual-<label>`; test lifecycle
-prefixes are reserved from worktree directory names.
+Against local Postgres, `pnpm test:db` runs on the RAM-backed (`tmpfs`)
+`postgres19-test` container (`127.0.0.1:54424`), reuses a schema-hashed
+template database (`<base>_test-tpl-<hash>`), and clones up to four isolated
+worker databases from it (`DB_TEST_WORKERS=1..8`). Worker databases are dropped
+inline when Vitest exits. `pnpm dev:gc-dbs -- --yes` reclaims stale templates
+and any leftovers from killed runs while preserving active runs and
+`<base>_test-manual-<label>` databases; test lifecycle prefixes are reserved
+from worktree directory names.
 
 ## Worktree cleanup
 

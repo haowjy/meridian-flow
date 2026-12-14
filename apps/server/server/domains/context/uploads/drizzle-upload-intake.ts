@@ -151,7 +151,7 @@ export function createDrizzleUploadIntakeRepository(
                 ? { chatRef: null }
                 : null;
           if (!placement) return { kind: "owner_unavailable" };
-          const documentId = requester.kind === "source" ? input.intakeId : crypto.randomUUID();
+          const documentId = input.intakeId;
           if (
             requester.kind === "source" &&
             (await createTreeReader(db).ownerOfDocument(documentId as never))
@@ -251,6 +251,7 @@ export function createDrizzleUploadIntakeRepository(
       if (!reservation) throw new Error("Upload reservation unavailable during finalize");
       return reservation;
     },
+    // Matches the upload_intakes_chat_path unique index, which spans all actors on (project_id, owner_thread_id, final_path).
     async chatPathTaken(projectId, chatId, path) {
       const [row] = await currentDrizzleDb(db)
         .select({ id: uploadIntakes.documentId })
@@ -286,11 +287,10 @@ export function createDrizzleUploadIntakeRepository(
           })
           .from(threads)
           .where(eq(threads.id, row.ownerThreadId));
-        if (thread)
-          hints.publishChatUploadsHint(
-            projectId,
-            thread.visibility === "private" ? thread.creator : undefined,
-          );
+        hints.publishChatUploadsHint(
+          projectId,
+          thread ? (thread.visibility === "private" ? thread.creator : undefined) : row.actorUserId,
+        );
       }
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },

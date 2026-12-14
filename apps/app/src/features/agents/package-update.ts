@@ -1,11 +1,11 @@
 import { t } from "@lingui/core/macro";
-import type { AgentPackageStatus, UpdateImportResponse } from "@meridian/contracts/agents";
+import type { UpdateImportResponse } from "@meridian/contracts/agents";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { undoAgentUpdate, updateAgentImport } from "@/client/api/agents-api";
-import { invalidateAgentReads, latestAgentFiles } from "@/client/query/useAgentFiles";
-import { type PackageRef, statusOf } from "./package-save";
+import { invalidateAgentReads, runAgentWrite } from "@/client/query/useAgentFiles";
+import type { PackageRef } from "./package-save";
 
 export type PackageUpdateEntry = Extract<
   UpdateImportResponse,
@@ -15,14 +15,10 @@ export type PackageUpdateEntry = Extract<
 export type PackageUpdateState =
   | { kind: "updating" }
   | { kind: "up-to-date" }
-  | { kind: "updated"; packages: PackageUpdateEntry[]; basis: string }
+  | { kind: "updated"; packages: PackageUpdateEntry[] }
   | { kind: "failed"; message: string }
   | { kind: "undoing" }
-  | { kind: "undone"; packages: string[] }
-  | { kind: "undo-failed"; message: string };
-
-const signature = (status: AgentPackageStatus | undefined) =>
-  JSON.stringify([status?.editDigest, status?.import?.commit, status?.saveId]);
+  | { kind: "undone"; packages: string[] };
 
 const states = new Map<string, PackageUpdateState>();
 const listeners = new Set<() => void>();
@@ -54,12 +50,19 @@ async function runUpdate(
   if (current?.kind === "updating" || current?.kind === "undoing") return;
   states.set(key, { kind: "updating" });
   publish();
-  try {
-    const response = await updateAgentImport({
-      level: ref.level,
-      folder: ref.folder,
-      ...(ref.level === "project" ? { projectId } : {}),
-    });
+  await runAgentWrite(projectId, async () => {
+    let response: Awaited<ReturnType<typeof updateAgentImport>>;
+    try {
+      response = await updateAgentImport({
+        level: ref.level,
+        folder: ref.folder,
+        ...(ref.level === "project" ? { projectId } : {}),
+      });
+    } catch {
+      states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
+      publish();
+      return;
+    }
     if (!response.ok) {
       states.set(key, { kind: "failed", message: response.error.message });
       publish();
@@ -70,14 +73,10 @@ async function runUpdate(
       publish();
       return;
     }
+    states.set(key, { kind: "updated", packages: response.packages });
+    publish();
     await invalidateAgentReads(queryClient, projectId, accountId);
-    const status = statusOf(latestAgentFiles(queryClient, projectId)?.packages, ref);
-    states.set(key, { kind: "updated", packages: response.packages, basis: signature(status) });
-    publish();
-  } catch {
-    states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
-    publish();
-  }
+  });
 }
 
 async function runUndo(
@@ -91,14 +90,21 @@ async function runUndo(
   if (current?.kind === "updating" || current?.kind === "undoing") return;
   states.set(key, { kind: "undoing" });
   publish();
-  try {
-    const response = await undoAgentUpdate({
-      level: ref.level,
-      folder: ref.folder,
-      ...(ref.level === "project" ? { projectId } : {}),
-    });
+  await runAgentWrite(projectId, async () => {
+    let response: Awaited<ReturnType<typeof undoAgentUpdate>>;
+    try {
+      response = await undoAgentUpdate({
+        level: ref.level,
+        folder: ref.folder,
+        ...(ref.level === "project" ? { projectId } : {}),
+      });
+    } catch {
+      states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
+      publish();
+      return;
+    }
     if (!response.ok) {
-      states.set(key, { kind: "undo-failed", message: response.error.message });
+      states.set(key, { kind: "failed", message: response.error.message });
       publish();
       return;
     }
@@ -109,29 +115,44 @@ async function runUndo(
     states.set(key, { kind: "undone", packages: response.packages });
     publish();
     await invalidateAgentReads(queryClient, projectId, accountId);
-  } catch {
-    states.set(key, { kind: "undo-failed", message: t`Couldn't reach the server. Try again.` });
-    publish();
-  }
+  });
+}
+
+const settled = (state: PackageUpdateState) =>
+  state.kind !== "updating" && state.kind !== "undoing";
+
+export function useScopePackageUpdates(projectId: string) {
+  useEffect(() => {
+    return () => {
+      let changed = false;
+      for (const [key, state] of states) {
+        if (settled(state)) {
+          states.delete(key);
+          changed = true;
+        }
+      }
+      if (changed) publish();
+    };
+  }, [projectId]);
 }
 
 export function usePackageUpdates(projectId: string) {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
-  const seen = useSyncExternalStore(
+  useSyncExternalStore(
     subscribe,
     () => revision,
     () => revision,
   );
   return {
-    revision: seen,
-    stateOf: (
-      ref: PackageRef,
-      status: AgentPackageStatus | undefined,
-    ): PackageUpdateState | null => {
-      const state = states.get(keyOf(projectId, ref));
-      if (state?.kind === "updated" && state.basis !== signature(status)) return null;
-      return state ?? null;
+    stateOf: (ref: PackageRef): PackageUpdateState | null =>
+      states.get(keyOf(projectId, ref)) ?? null,
+    dismiss: (ref: PackageRef) => {
+      const key = keyOf(projectId, ref);
+      const current = states.get(key);
+      if (!current || !settled(current)) return;
+      states.delete(key);
+      publish();
     },
     update: (ref: PackageRef) => runUpdate(queryClient, accountId, projectId, ref),
     undo: (ref: PackageRef) => runUndo(queryClient, accountId, projectId, ref),

@@ -1,6 +1,6 @@
 import { addressTitle } from "@meridian/contracts";
 import type { DraftItem, DraftListScope } from "@meridian/contracts/drafts";
-import { readSegment } from "@meridian/contracts/protocol";
+import { readSegment, type SpaceMountSummary } from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import type { TreeLocation } from "@/lib/tree-address";
 import { treeRouteLocation } from "@/lib/tree-address";
@@ -15,12 +15,30 @@ export type ReviewFileTarget = {
   canDiscard: boolean;
 };
 
+export type DraftMountSource = {
+  mounts: readonly Pick<SpaceMountSummary, "targetSpaceId" | "alias">[];
+  personalMount?: Pick<SpaceMountSummary, "targetSpaceId" | "alias"> | null;
+};
+
 export function projectWorkDraftFiles(
   items: readonly DraftItem[],
+  lists: readonly DraftListScope[] | undefined,
   tree: Pick<TreeView, "findDocument"> | null,
-  mountAliasByList?: ReadonlyMap<string, string>,
-  scopesByList?: ReadonlyMap<string, Pick<DraftListScope, "canApply" | "canDiscard">>,
+  mounts?: DraftMountSource | null,
 ): ReviewFileTarget[] {
+  const scopesByList = lists ? new Map(lists.map((scope) => [scope.listId, scope])) : undefined;
+  const mountAliasByList = new Map<string, string>();
+  if (lists?.length && mounts) {
+    const aliasBySpace = new Map(mounts.mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
+    if (mounts.personalMount) {
+      aliasBySpace.set(mounts.personalMount.targetSpaceId, mounts.personalMount.alias);
+    }
+    for (const scope of lists) {
+      if (scope.scope !== "attached" || !scope.targetSpaceId) continue;
+      const alias = aliasBySpace.get(scope.targetSpaceId);
+      if (alias) mountAliasByList.set(scope.listId, alias);
+    }
+  }
   return sortDraftFiles(
     items.map((item) => {
       const live = tree?.findDocument(item.documentId);
@@ -33,7 +51,7 @@ export function projectWorkDraftFiles(
             ...(location.mountAlias ? { mountAlias: location.mountAlias } : {}),
           }
         : (movedFrom ?? item.contextLocation);
-      const mountAlias = baseLocation?.mountAlias ?? mountAliasByList?.get(item.listId);
+      const mountAlias = baseLocation?.mountAlias ?? mountAliasByList.get(item.listId);
       const scope = scopesByList?.get(item.listId);
       return {
         documentId: item.documentId,

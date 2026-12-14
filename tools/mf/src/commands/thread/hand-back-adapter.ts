@@ -5,11 +5,11 @@ import {
   type HandBackCommand,
   type HandBackOperation,
   type HandBackOutcome,
+  type HandBackPressInput,
   type HandBackReplay,
   type HttpPort,
   INITIAL_RUN_STATE_VIEW,
   nextOccurrence,
-  type RunStateView,
   receiveRecord,
   viewRunStatePort,
 } from "@meridian/thread-client";
@@ -76,9 +76,7 @@ export function refusedError(
   });
 }
 
-type Input =
-  | { press: { kind: "stop"; view: RunStateView } | { kind: "queue"; ids: readonly string[] } }
-  | { replay: HandBackReplay };
+type Input = { press: HandBackPressInput } | { replay: HandBackReplay };
 
 export async function runHandBack(options: {
   out: Output;
@@ -97,7 +95,9 @@ export async function runHandBack(options: {
   const bodyOf = (command: HandBackCommand) =>
     command.kind === "stop"
       ? command.body
-      : { requestId: command.requestId, ids: [...command.ids] };
+      : command.kind === "branch"
+        ? { requestId: command.requestId, targetTurnId: command.targetTurnId }
+        : { requestId: command.requestId, ids: [...command.ids] };
   let failure: FailureOccurrence | undefined;
   const operation: HandBackOperation = createHandBackOperation({
     threadId,

@@ -71,7 +71,7 @@ export function createExecutionSettlement(deps: ExecutionSettlementDeps) {
     lease: Lease,
     turnId: TurnId,
     cause: TerminalCause,
-    receipt: { ids: string[] } | null,
+    receipt: { ids: string[]; cancelRequested?: boolean } | null,
   ): Promise<FinalizedExecution> {
     const hasWriterReply =
       cause.kind === "asked" &&
@@ -86,6 +86,7 @@ export function createExecutionSettlement(deps: ExecutionSettlementDeps) {
       turnId,
       cause,
       hasWriterReply,
+      leaseCancelRequested: receipt?.cancelRequested ?? false,
     });
     await acknowledgeFailedReply(lease, completion.turn, receipt?.ids ?? []);
     await endExecution(lease);

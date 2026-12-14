@@ -6,32 +6,26 @@ import type {
 } from "@meridian/contracts/protocol";
 import { sourceMount } from "@meridian/contracts/protocol";
 import type { TrashEntry } from "@/client/query/useDocumentTrash";
+import type { CopyPlace, EntryRef, ReferenceSubject } from "@/core/editor/landing/drag-payload";
 import type { TreeEntry } from "@/core/project-tree/tree-view";
 
-export type EntryRef = { kind: "file" | "folder"; id: string };
+export type { CopyPlace, EntryRef };
 
 export const entryKey = (ref: EntryRef): string => `${ref.kind}:${ref.id}`;
 
-export type CopyPlace = {
-  scheme: ProjectContextTreeScheme;
-  mountAlias?: string;
-  owner: ContextOwner;
-  path: string;
-};
-
-export type DragEntry = {
-  ref: EntryRef;
-  name: string;
-  view: CopyContextEntryView;
-  copyFrom?: CopyPlace;
-};
+export type DragEntry = ReferenceSubject & { view: CopyContextEntryView };
 
 export type DragSource = "list-row" | "reference" | "trash";
 
 export type EntryDrag = { entries: readonly DragEntry[]; source: DragSource };
 
 export function trashDragEntry(entry: Pick<TrashEntry, "nodeId" | "kind" | "name">): DragEntry {
-  return { ref: trashRef(entry), name: entry.name, view: LIVE_VIEW };
+  return {
+    ref: trashRef(entry),
+    name: entry.name,
+    kind: entry.kind === "folder" ? "folder" : "document",
+    view: LIVE_VIEW,
+  };
 }
 
 export function trashRef(entry: Pick<TrashEntry, "nodeId" | "kind">): EntryRef {
@@ -47,6 +41,7 @@ export function dragEntry(node: TreeEntry, draft?: string): DragEntry {
         ? { kind: "file", id: node.documentId }
         : { kind: "folder", id: node.entryId },
     name: node.name,
+    kind: node.kind === "dir" ? "folder" : node.editable ? "document" : "asset",
     view: draft === undefined ? LIVE_VIEW : { kind: "draft", draft },
   };
 }

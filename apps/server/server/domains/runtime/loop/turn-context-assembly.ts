@@ -3,6 +3,7 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   Block,
   PromptBake,
+  PromptBakeWorkBinding,
   Thread,
   ThreadWorkBinding,
   Turn,
@@ -17,7 +18,7 @@ import type {
 } from "../../threads/index.js";
 import {
   bakedToolSurface,
-  bakeInEffect,
+  bakeIdInEffect,
   declaredTools,
   findCutoffOwnerThreadId,
   type HeldToolSurface,
@@ -83,7 +84,7 @@ export interface AssembleNextTurnContextInput {
   compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
   mediaLinkWindowSeconds?: number;
-  mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findByThread">;
+  mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findForTurns">;
   mediaProjectionMode?: CompactionMediaProjectionMode;
   signal?: AbortSignal;
   persistMediaProjection?: (input: {
@@ -276,7 +277,7 @@ export async function prepareNextTurnContext(
 
   let tools = agentContext.tools;
   let staticSystemPrompt: string;
-  let bakedWorkBinding: ThreadWorkBinding | null | undefined;
+  let bakedWorkBinding: PromptBakeWorkBinding | null | undefined;
   let pendingBake: AssembledNextTurnContext["pendingBake"];
   let held: HeldToolSurface;
   let pendingToolUpdate: PendingToolUpdate | undefined;
@@ -284,15 +285,8 @@ export async function prepareNextTurnContext(
   const baked = thread.initialPromptBakeId != null;
 
   if (isThreadPromptFrozen(thread)) {
-    const bake = await bakeInEffect(
-      {
-        threads: { findByIdIncludingDeleted: async () => ({ ...thread, project: null }) },
-        turns: { listByThread: async () => input.turns },
-        promptBakes: input.promptBakes,
-      },
-      thread,
-      input.turns,
-    );
+    const bakeId = bakeIdInEffect(thread, input.turns);
+    const bake = bakeId ? await input.promptBakes.findById(bakeId) : null;
     if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
     if (input.allowPromptRebake && !sameAgent(bake.agent, agentContext.agent)) {
       const { bakeContent, tools: liveTools } = await composeLivePromptBake(input, agentContext);
@@ -364,7 +358,11 @@ export async function prepareNextTurnContext(
       (block) => block.blockType !== "reasoning" || !beforeSwap.has(block.turnId),
     );
   }
-  const savedInclusions = (await input.mediaInclusions?.findByThread(thread.id as ThreadId)) ?? [];
+  const savedInclusions =
+    (await input.mediaInclusions?.findForTurns(
+      thread.id as ThreadId,
+      input.turns.map((turn) => turn.id as TurnId),
+    )) ?? [];
   const mediaProjection = await projectMediaBlocksForModel({
     thread,
     blocks: activeHistory.blocks,
@@ -471,14 +469,20 @@ function workspaceChanged(
   return lastSeen.workId !== current.workId || lastSeen.draftId !== current.draftId;
 }
 
+function toToolWorkBinding(
+  binding: ThreadWorkBinding | null | undefined,
+): ThreadWorkBinding | undefined {
+  return binding ? { workId: binding.workId, draftId: binding.draftId } : undefined;
+}
+
 function workBindingForRequest(
   thread: Thread,
   baked: ThreadWorkBinding | null | undefined,
   refresh: ThreadWorkBinding | undefined,
 ): ThreadWorkBinding | undefined {
   return (
-    refresh ??
-    baked ??
+    toToolWorkBinding(refresh) ??
+    toToolWorkBinding(baked) ??
     (thread.workId ? { workId: thread.workId, draftId: thread.draftId } : undefined)
   );
 }

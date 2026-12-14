@@ -38,7 +38,7 @@ own row; expiry-filtered liveness might miss a valid Stop. A Send now
 answer confirms its action, not that any queued message was answered. Replay
 the exact original body after a lost answer.
 
-Replayed Stop returns the stored decision with a fresh RunState; it never reclassifies messages or cancels another execution.
+Replayed Stop or branch switch returns the stored decision with a fresh RunState; it never reclassifies messages, moves the active branch again, or cancels another execution. Switching branches while a reply is live cancels that reply, keeps its partial output on the departed branch, suspends any unanswered branch version, and hands back ordinary queued follow-ups. A plain queue hand-back leaves a sibling version alone (reporting it as answered) because a committed branch version is never retracted.
 
 ### Leaving the chat: the graph and the conversation
 
@@ -62,6 +62,15 @@ A structured answer has no writer message: its wake row only hints that
 a durable continuation is owed; claim the debt and acknowledge the hint
 with the reservation.
 
+Check active-lineage ownership atomically under the
+[chat lock order](spawn.md#lineage-cancellation) whenever background work
+attaches to a chat, so an abandoned branch can neither leave an open question
+blocking the active branch nor wake a reply on it: creating or extending a
+pending ask requires an owned, uncancelled lease whose asking turn is still on
+the active lineage (and finalization still settles any live ask even if its
+turn is already terminal), and branch-bound child notifications are retired
+whenever their caller leaves the active lineage.
+
 Check submission replay/retirement under the same chat lock as message
 and receipt insertion. Classify steer vs send there so a switch committed
 from another tab governs it. Archived Work does not freeze its chats.
@@ -81,7 +90,9 @@ sibling system turns, not blocks on the writer's turn.
 
 Workspace changes (Work edits or rebinds, draft changes, write-mode switches,
 and attached Space changes) are not fanned out on mutation; request preparation
-appends the workspace block when it changed (see
+appends the workspace block whenever the active branch has not been shown one or
+its fingerprint differs from the current workspace, so branch edits and linear
+sends follow one rule without rebaking the prompt (see
 [request assembly](request-assembly.md)). Tools keep the Work and draft shown in
 their request even if the writer or agent changes the binding mid-reply.
 

@@ -22,9 +22,9 @@ export function createDrizzleThreadLock(
         db,
         { label: options?.label ?? "thread.lock", writeKeys },
         async () => {
-          const { alreadyHeld, later } = noteThreadLock(threadId);
+          const { alreadyHeld } = noteThreadLock(threadId);
           if (!alreadyHeld) {
-            const thread = await lockThreadAsRuntime(db, threadId, { skipLockedAsks: later });
+            const thread = await lockThreadAsRuntime(db, threadId);
             if (projectId && thread) requireWriteKeys({ projects: [thread.projectId] });
           }
           noteThreadLocked(threadId, events && { db, events });

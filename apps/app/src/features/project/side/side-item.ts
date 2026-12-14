@@ -1,3 +1,4 @@
+import type { ShownMount } from "@/client/project-shell/store";
 import type { OpenDocument } from "@/client/stores";
 import type { PanePlace } from "../pane-place";
 import type { Item } from "../views";
@@ -20,7 +21,7 @@ export type Described =
   | { status: "failed"; retry: () => void }
   | { status: "ready"; document: OpenDocument | null };
 
-export type Describing = { documentId: string; workId?: string };
+export type Describing = { documentId: string; workId?: string; mount?: ShownMount };
 
 export type SideResolution =
   | { kind: "settled"; side: SettledSide }

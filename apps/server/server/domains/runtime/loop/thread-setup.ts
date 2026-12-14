@@ -6,6 +6,11 @@ import { z } from "zod";
 import { PromptEpochMetadataCodec } from "../../threads/index.js";
 
 export const LOOP_RUNNER = "loop";
+export const FLOW_CACHE_PARTITION = "flow";
+
+export function byoCachePartition(credentialId: string, credentialVersion: number): string {
+  return `byo:${credentialId}:v${credentialVersion}`;
+}
 
 export const sentModelSetupSchema = z.object({
   modelId: z.string(),
@@ -13,6 +18,7 @@ export const sentModelSetupSchema = z.object({
   wire: z.enum(["anthropic", "openai", "gemini", "openai-compatible"]).nullable(),
   effort: reasoningLevelSchema.nullable(),
   resolvedEffort: reasoningLevelSchema.nullable(),
+  cachePartition: z.string().nullish(),
 });
 
 export function resolvedEffort(model: ModelInfo | undefined, effort: string | undefined) {

@@ -366,8 +366,10 @@ export const uploads = {
     publish(id);
   },
 
-  discardHeld(holder: string): void {
-    for (const [id, entry] of entries) if (entry.holder === holder) uploads.discard(id);
+  discardHeld(holder: string, ids?: ReadonlySet<string>): void {
+    for (const [id, entry] of entries) {
+      if (entry.holder === holder && (!ids || ids.has(id))) uploads.discard(id);
+    }
   },
 
   sending(holder: string): string[] {

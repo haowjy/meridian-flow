@@ -2,9 +2,11 @@ import { i18n } from "@lingui/core";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Turn } from "@meridian/contracts/protocol";
-import { BookOpen, FoldVertical } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import type { BranchControls } from "@meridian/thread-client";
+import { BookOpen, FoldVertical, Pencil } from "lucide-react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { useStatsForNerds } from "@/hooks/use-stats-for-nerds";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
@@ -15,6 +17,8 @@ import { CommandTitle } from "../CommandTitle";
 import { DocumentName } from "../DocumentName";
 import { ForkTurnAction } from "../derivation/DeriveTurnActions";
 import { TurnInfoButton, TurnInfoRow } from "../TurnInfoButton";
+import { TURN_ACTION_TOOLTIP_SIDE } from "../turn-action-tooltip";
+import { VersionSwitcher } from "../VersionSwitcher";
 import { CompactionInstructions } from "./CompactionInstructions";
 import { type DividerDocument, type DividerView, dividerView } from "./compaction-model";
 import { useFocusWithinRow } from "./useFocusWithinRow";
@@ -23,6 +27,11 @@ export type CompactionDividerProps = {
   turn: Turn;
   stopping: boolean;
   onStop?: (turnId: string) => void;
+  onEdit?: ((turnId: string) => void) | null;
+  inlineEditor?: ReactNode;
+  branchControls?: BranchControls | null;
+  switchingBranch?: boolean;
+  onSwitchBranch?: ((targetTurnId: string) => void) | null;
 };
 
 type StateLabel = {
@@ -45,7 +54,16 @@ function stateLabel(view: DividerView, stopping: boolean): StateLabel {
   }
 }
 
-export function CompactionDivider({ turn, stopping, onStop }: CompactionDividerProps) {
+export function CompactionDivider({
+  turn,
+  stopping,
+  onStop,
+  onEdit = null,
+  inlineEditor = null,
+  branchControls = null,
+  switchingBranch = false,
+  onSwitchBranch = null,
+}: CompactionDividerProps) {
   const view = dividerView(turn);
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -62,6 +80,7 @@ export function CompactionDivider({ turn, stopping, onStop }: CompactionDividerP
       data-compaction-divider
       data-compaction-state={view.state}
       data-compaction-trigger={view.trigger}
+      data-editing={inlineEditor ? "" : undefined}
       aria-label={view.summary ? undefined : full}
       className="@container/divider flex flex-col gap-[var(--chat-space-inline)] py-[var(--chat-space-block)] outline-none"
     >
@@ -103,20 +122,47 @@ export function CompactionDivider({ turn, stopping, onStop }: CompactionDividerP
           </Button>
         ) : null}
 
-        {view.state === "complete" ? (
+        {branchControls && onSwitchBranch ? (
+          <VersionSwitcher
+            controls={branchControls}
+            switching={switchingBranch}
+            onSwitch={onSwitchBranch}
+          />
+        ) : null}
+
+        {!inlineEditor && (view.state === "complete" || onEdit) ? (
           <span
             data-compaction-actions
-            className="compaction-divider-actions flex shrink-0 transition-opacity"
+            className="compaction-divider-actions flex shrink-0 items-center gap-[var(--chat-space-inline)] transition-opacity"
           >
-            <ForkTurnAction turnId={turn.id} />
-            <CompactionInfo view={view} />
+            {onEdit ? (
+              <IconButton
+                type="button"
+                label={t`Edit summary instructions`}
+                tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
+                data-compaction-action="edit"
+                onClick={() => onEdit(turn.id)}
+              >
+                <Pencil aria-hidden />
+              </IconButton>
+            ) : null}
+            {view.state === "complete" ? (
+              <>
+                <ForkTurnAction turnId={turn.id} />
+                <CompactionInfo view={view} />
+              </>
+            ) : null}
           </span>
         ) : null}
 
         <DividerRule />
       </div>
 
-      {view.instructions ? <CompactionInstructions instructions={view.instructions} /> : null}
+      {inlineEditor ? (
+        inlineEditor
+      ) : view.instructions ? (
+        <CompactionInstructions instructions={view.instructions} />
+      ) : null}
 
       <AnchoredCards anchor={{ turn: turn.id }} />
 

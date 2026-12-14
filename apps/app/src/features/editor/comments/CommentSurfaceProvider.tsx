@@ -11,6 +11,7 @@ import {
   useFollowOutcomeState,
   useLinkFollower,
 } from "@/features/links";
+import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
 import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import {
@@ -22,7 +23,7 @@ import { useEditorLinkDestination } from "../surfaces/link";
 
 export type CommentComposerRuntime = {
   referenceCatalog: ReferenceBrowserCatalog | null;
-  onOpenReference?: (reference: DocumentReference) => void;
+  onOpenReference?: (reference: { documentId: string; uri: string }) => void;
 };
 
 const CommentComposerRuntimeContext = createContext<CommentComposerRuntime>({
@@ -78,6 +79,7 @@ export function CommentSurfaceProvider({
   );
   const open = useEditorLinkDestination();
   const openFolder = useOptionalOpenProjectFolder();
+  const startDrag = useReferenceDragStart();
   const { outcome, reporter } = useFollowOutcomeState();
   const [resolution] = useState(createLinkAnswerCache);
   const [requester] = useState(() => createLinkRequester(resolution));
@@ -99,8 +101,9 @@ export function CommentSurfaceProvider({
       canFollow: follower.canFollow,
       resolution,
       watch: requester.watch,
+      startDrag: startDrag ?? undefined,
     }),
-    [follower, openFolder, requester, resolution],
+    [follower, openFolder, requester, resolution, startDrag],
   );
 
   const composerRuntime = useMemo<CommentComposerRuntime>(

@@ -1,7 +1,11 @@
+import { Plural, Trans } from "@lingui/react/macro";
+import { BookOpen, FileText, Folder, Paperclip, UploadCloud } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { createContext, useContext, useLayoutEffect, useRef, useState } from "react";
+import { PaneDropOverlay } from "@/components/app/PaneDropOverlay";
 
 import { ChatColumn } from "./ChatColumn";
+import type { ChatPaneDropIntent, ChatPaneDropState } from "./use-chat-pane-drop";
 
 const ChatSurfaceBottomInsetContext = createContext(0);
 
@@ -15,9 +19,17 @@ export type ChatSurfaceProps = {
   children: ReactNode;
   footer?: ReactNode;
   header?: ReactNode;
+  drop?: ChatPaneDropState;
 };
 
-export function ChatSurface({ title, surfaceRef, children, footer, header }: ChatSurfaceProps) {
+export function ChatSurface({
+  title,
+  surfaceRef,
+  children,
+  footer,
+  header,
+  drop,
+}: ChatSurfaceProps) {
   const hasFooter = Boolean(footer);
   const footerRef = useRef<HTMLDivElement | null>(null);
   const [bottomInset, setBottomInset] = useState(0);
@@ -40,6 +52,7 @@ export function ChatSurface({ title, surfaceRef, children, footer, header }: Cha
     <div
       ref={surfaceRef}
       className="main-pane relative flex h-full w-full flex-col overflow-hidden"
+      {...drop?.dropProps}
     >
       <h1 className="visually-hidden">{title}</h1>
 
@@ -55,17 +68,51 @@ export function ChatSurface({ title, surfaceRef, children, footer, header }: Cha
         <div ref={footerRef} className="pointer-events-none absolute inset-x-0 bottom-0">
           <ChatColumn>
             <div
-              className="pointer-events-auto pt-3"
+              className="pt-3"
               style={{
                 paddingBottom:
                   "calc(var(--mobile-keyboard-height, 0px) + max(env(safe-area-inset-bottom), 1.25rem))",
               }}
             >
-              {footer}
+              <div className="pointer-events-auto">{footer}</div>
             </div>
           </ChatColumn>
         </div>
       ) : null}
+
+      {drop?.intent ? <ChatPaneDropOverlay intent={drop.intent} /> : null}
     </div>
   );
+}
+
+function ChatPaneDropOverlay({ intent }: { intent: ChatPaneDropIntent }) {
+  const entryKind = intent.kind === "entries" ? intent.summary.kind : null;
+  const count = intent.kind === "entries" ? intent.summary.count : 0;
+  const icon =
+    intent.kind === "files" ? (
+      <UploadCloud className="size-8" />
+    ) : intent.kind === "skill" ? (
+      <BookOpen className="size-8" />
+    ) : entryKind === "document" ? (
+      <FileText className="size-8" />
+    ) : entryKind === "folder" ? (
+      <Folder className="size-8" />
+    ) : (
+      <Paperclip className="size-8" />
+    );
+  const label =
+    intent.kind === "files" ? (
+      <Trans>Drop to attach</Trans>
+    ) : intent.kind === "skill" ? (
+      <Trans>Add skill</Trans>
+    ) : entryKind === "document" ? (
+      <Plural value={count} one="Link document" other="Link # documents" />
+    ) : entryKind === "folder" ? (
+      <Plural value={count} one="Link folder" other="Link # folders" />
+    ) : entryKind === "asset" ? (
+      <Plural value={count} one="Link file" other="Link # files" />
+    ) : (
+      <Plural value={count} one="Link item" other="Link # items" />
+    );
+  return <PaneDropOverlay icon={icon} label={label} overlayKind={entryKind ?? intent.kind} />;
 }

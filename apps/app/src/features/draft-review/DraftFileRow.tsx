@@ -31,6 +31,7 @@ export function DraftFileRow({
   canDiscard,
   controller,
   touch,
+  fromSidebar,
   onPicked,
 }: {
   projectId: string;
@@ -43,9 +44,12 @@ export function DraftFileRow({
   canDiscard: boolean;
   controller: WorkDraftCommands;
   touch: boolean;
+  fromSidebar?: boolean;
   onPicked?: () => void;
 }) {
-  const { openReviewFile } = useItemLauncher();
+  const { openReviewFile } = useItemLauncher(
+    fromSidebar ? { to: "main", clearPageVersion: true } : undefined,
+  );
   const [previewing, setPreviewing] = useState(false);
   const discard = () => {
     void controller.pressDocument("discard", {
@@ -61,7 +65,12 @@ export function DraftFileRow({
   const copyView = draftCopyView(file, draftId);
   const drag = useReferenceDrag(
     !comment && copyView
-      ? { ref: { kind: "file", id: file.documentId }, name, view: copyView }
+      ? {
+          ref: { kind: "file", id: file.documentId },
+          name,
+          kind: file.item.binary ? "asset" : "document",
+          view: copyView,
+        }
       : null,
   );
   const reviewable = opensAsDocument(file.item);

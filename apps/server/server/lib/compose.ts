@@ -2,6 +2,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { numberedView } from "@meridian/agent-edit";
+import type { UserId } from "@meridian/contracts";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -29,6 +30,7 @@ import {
   BILLING_MARGIN,
   type BillingService,
   createBillingDomain,
+  createDrizzleByoUsageReader,
   createDrizzleCreditLedger,
 } from "../domains/billing/index.js";
 import { createDrizzleWorkDraftPendingStore } from "../domains/collab/adapters/drizzle-work-draft-pending.js";
@@ -43,7 +45,6 @@ import { createDrizzleContextImportReveal } from "../domains/context/adapters/dr
 import {
   type ChatUploads,
   createAgentLevelFiles,
-  createChatUploadVerifier,
   createContextUploadContentPort,
   createDocumentAddressResolver,
   createDocumentLinkResolver,
@@ -144,12 +145,20 @@ import {
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
+  createDrizzleProviderCredentialsStore,
+  createProviderCredentialsService,
+  type ProviderCredentialsService,
+} from "../domains/providers/index.js";
+import {
   createDrizzleRecentDocumentsRepository,
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
 import type { ModelTokenRate } from "../domains/runtime/costing/pricing.js";
-import { generateHandoffBrief } from "../domains/runtime/handoff/brief-request.js";
+import {
+  generateHandoffBrief,
+  resolveHandoffBriefFunding,
+} from "../domains/runtime/handoff/brief-request.js";
 import {
   createHandoffBriefs,
   type HandoffBriefs,
@@ -234,6 +243,7 @@ import { readThreadActivity } from "../domains/threads/domain/thread-activity.js
 import {
   createDrizzleTopPrimaryChatResolver,
   requireThreadOwner,
+  TurnStartConflictError,
 } from "../domains/threads/index.js";
 import type {
   EventJournalReader,
@@ -270,6 +280,7 @@ import {
   runInDrizzleTransaction,
 } from "../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../shared/edit-confirmation.js";
+import { createSecretCipher, deriveSubkey } from "../shared/secret-cipher.js";
 import { addressesInReply } from "../shared/web-address.js";
 import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
@@ -279,11 +290,13 @@ import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/mod
 import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
+  createWriterModelAvailability,
   modelFor,
   offeredModelRows,
   registeredModels,
   promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
+  type WriterModelAvailability,
 } from "./gateway/registry.js";
 import { createPresenceRelay } from "./loro-presence.js";
 import { createTreeRooms } from "./loro-tree-rooms.js";
@@ -364,6 +377,8 @@ export type AppServices = {
   eventSink: EventSink;
   eventQuery?: EventQuery;
   accountSettings: AccountSettingsRepository;
+  providerCredentials: ProviderCredentialsService;
+  modelAvailability: WriterModelAvailability;
   mcpConnections: McpConnections;
   connections: ConnectionsPort;
   recentDocuments: RecentDocumentsRepository;
@@ -372,7 +387,7 @@ export type AppServices = {
   /** Ends deleted threads' runs and subagent subtrees; `threadIds` must be parents first (`parentsFirst`). */
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
   runStarter: RunStarter;
-  delivery: ThreadControls;
+  delivery: ThreadControls & Pick<ReturnType<typeof createDrizzleRuntimeDelivery>, "switchBranch">;
   asks: AskService;
   handoffBriefs: HandoffBriefs;
   shutdown(): Promise<void>;
@@ -516,6 +531,7 @@ export async function createProductionApp(input: {
     gateway: rawGateway,
     resolveDispatchModel,
     defaultModel,
+    flowBackedProviders,
     mockScript,
   } = await createGatewayFromEnv(environment, {
     onInfo: (info) => {
@@ -678,6 +694,44 @@ export async function createProductionApp(input: {
         payload: { connectionId: row.id, ...unknownToEventPayload(cause) },
       }),
   });
+  let wakeCreditBlockedForUser: ((userId: UserId) => void) | null = null;
+  const creditLedger = createDrizzleCreditLedger(db);
+  const stripeGateway = stripeReady(environment)
+    ? createStripeBillingGateway({
+        secretKey: environment.STRIPE_SECRET_KEY as string,
+        webhookSecret: environment.STRIPE_WEBHOOK_SECRET as string,
+      })
+    : null;
+  const billingDomain = createBillingDomain({
+    ledger: creditLedger,
+    byoUsageReader: createDrizzleByoUsageReader(db),
+    stripeGateway,
+    stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
+    env: environment,
+  });
+  const { service: billing, usagePolicy: billingUsage } = billingDomain;
+  const providerCredentials = createProviderCredentialsService({
+    store: createDrizzleProviderCredentialsStore(db),
+    cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
+    isSubscribed: billingUsage.isSubscribed,
+    backgroundTasks,
+    anthropicBaseUrl: isProductionEnv
+      ? undefined
+      : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
+    onApiKeyActivated: (userId) => wakeCreditBlockedForUser?.(userId),
+  });
+  const modelAvailability = createWriterModelAvailability({
+    gateway,
+    flowBackedProviders,
+    activeByoProvidersFor: async (userId) => {
+      const accounts = await providerCredentials.listProviders(userId);
+      return new Set(
+        accounts
+          .filter((account) => account.route === "api_key" && account.apiKey !== null)
+          .map((account) => account.provider),
+      );
+    },
+  });
   const connections = createConnections({
     service: mcpConnections,
     store: mcpStore,
@@ -802,8 +856,9 @@ export async function createProductionApp(input: {
       }),
     builtins,
     modelFor: modelFor(gateway),
-    offeredModels: offeredModelRows(gateway),
-    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
+    offeredModels: offeredModelRows(gateway, flowBackedProviders),
+    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
+    modelsForUser: (userId) => modelAvailability.forUser(userId as UserId),
   });
   const cachePackageFetches = createPackageFetchCache();
   const githubCredentialFor = (_userId: string) => ({
@@ -887,20 +942,7 @@ export async function createProductionApp(input: {
     hints: projectHints,
     arrivals: linkAheadRegistry,
   });
-  const creditLedger = createDrizzleCreditLedger(db);
-  const stripeGateway = stripeReady(environment)
-    ? createStripeBillingGateway({
-        secretKey: environment.STRIPE_SECRET_KEY as string,
-        webhookSecret: environment.STRIPE_WEBHOOK_SECRET as string,
-      })
-    : null;
   const summarizerModel = compactionSummarizerModel(environment.COMPACTION_SUMMARIZER_MODEL);
-  const billingDomain = createBillingDomain({
-    ledger: creditLedger,
-    stripeGateway,
-    stripeCustomers: createStripeCustomerProvisioner({ db, stripeGateway }),
-    env: environment,
-  });
 
   const documentTrash = createDrizzleDocumentTrash({
     db,
@@ -923,7 +965,6 @@ export async function createProductionApp(input: {
     chats: createDrizzleChatUploadsOwners(db),
     uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
-  const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const localClaudeOverrideRates: readonly ModelTokenRate[] = useLocalSandbox
     ? [
         {
@@ -937,6 +978,7 @@ export async function createProductionApp(input: {
   const rateSource = registryTokenRateSource(localClaudeOverrideRates);
   const modelCall = createModelCall({
     gateway,
+    flowBackedProviders,
     credits: billingUsage,
     rateSource,
     margin: BILLING_MARGIN,
@@ -1041,6 +1083,7 @@ export async function createProductionApp(input: {
   const runnerSelection: RunnerSelectionPolicy = {
     sandboxHostConfigured: sandboxHost !== undefined,
     ...(devForceRunner ? { devForceRunner } : {}),
+    modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
   };
   const delivery = createDrizzleRuntimeDelivery(db, {
     backgroundTasks,
@@ -1052,6 +1095,9 @@ export async function createProductionApp(input: {
     runClaim,
     notices,
     runStarter,
+    onExecutionCancelled(threadId, executionId) {
+      runner.abortExecution(threadId, executionId);
+    },
     workContext,
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
@@ -1221,6 +1267,34 @@ export async function createProductionApp(input: {
     publisher: reportPublisher,
     eventSink,
   });
+  wakeCreditBlockedForUser = (userId: UserId) => {
+    backgroundTasks.track(
+      (async () => {
+        const threadIds = await delivery.pendingCreditBlockedThreadsForUser?.(userId);
+        if (!threadIds || threadIds.length === 0) return;
+        const live = await runClaim.readMany(threadIds);
+        await Promise.all(
+          threadIds.map(async (threadId) => {
+            if (live.has(threadId)) return;
+            try {
+              await runStarter.start(threadId);
+            } catch (error) {
+              if (!(error instanceof TurnStartConflictError)) {
+                emitEvent(eventSink, {
+                  level: "warn",
+                  source: "runtime.wake",
+                  name: "wake.failed",
+                  correlation: { threadId },
+                  payload: unknownToEventPayload(error),
+                });
+              }
+            }
+          }),
+        );
+      })(),
+      "wake credit-blocked threads on payer activation",
+    );
+  };
   let wakeCursor: ThreadId | undefined;
   const recovery = {
     async scanWakes() {
@@ -1275,10 +1349,9 @@ export async function createProductionApp(input: {
       return (await requireThreadOwner(threadRepos, threadId, actorUserId, { send: true }))
         .projectId;
     },
-    verifyChatUpload: createChatUploadVerifier({
-      identities: uploadIdentity,
-      chats: contextPorts.topPrimaryChats,
-    }),
+    topPrimaryChatId: async (threadId) =>
+      (await contextPorts.topPrimaryChats.resolveTopPrimaryChat(threadId as ThreadId))?.chatId ??
+      null,
     authorizeActivatedSkills: activatedSkillAuthorizer({
       threads: threadRepos.threads,
       agentCatalog,
@@ -1301,7 +1374,8 @@ export async function createProductionApp(input: {
     driver: childRunDriver,
     delivery,
     wakes: runClaim,
-    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
+    modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model, flowBackedProviders),
+    modelsForByoProviders: (activeByo) => modelAvailability.forActiveByoProviders(activeByo),
     modelFor: modelFor(gateway),
     repos: {
       threads: threadRepos.threads,
@@ -1334,6 +1408,7 @@ export async function createProductionApp(input: {
       modelRequestDebug,
       toolRegistry,
       compactionPolicyFor,
+      flowBackedProviders,
       config: { model: summarizerModel },
     }),
     headSeq: (id: ThreadId) => threadEventHub.headSeq(id),
@@ -1390,6 +1465,7 @@ export async function createProductionApp(input: {
     promptHintsFor,
     compactionPolicyFor,
     runnerSelection,
+    providerCredentials,
     ...(sandboxHost && resolveClaudeModelEndpoint
       ? {
           claudeHarness: {
@@ -1418,9 +1494,11 @@ export async function createProductionApp(input: {
     shutdown,
     wakeIfRunnable,
     billingUsage,
+    resolveFunding: ({ destination, seed }) =>
+      resolveHandoffBriefFunding(orchestratorDeps, destination, seed),
     toolRegistry,
-    generate: ({ destination, seed, signal }) =>
-      generateHandoffBrief(orchestratorDeps, destination, seed, signal),
+    generate: ({ destination, seed, signal, funding }) =>
+      generateHandoffBrief(orchestratorDeps, destination, seed, signal, funding),
     publishStatus: publishThreadStatus,
     schedulePostCommit: runAfterDrizzleCommit,
   });
@@ -1512,6 +1590,7 @@ export async function createProductionApp(input: {
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
           ...runnerSelection,
+          readActiveRoute: providerCredentials.readActiveRoute,
           ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
           ...(sandboxHost
             ? {
@@ -1538,6 +1617,8 @@ export async function createProductionApp(input: {
     eventSink,
     eventQuery: input.eventQuery,
     accountSettings,
+    providerCredentials,
+    modelAvailability,
     mcpConnections,
     connections,
     recentDocuments,

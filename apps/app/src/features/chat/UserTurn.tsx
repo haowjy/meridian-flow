@@ -1,20 +1,23 @@
 import { t } from "@lingui/core/macro";
 import type { Turn } from "@meridian/contracts/protocol";
-import type { WriterText } from "@meridian/thread-client";
+import type { BranchControls, WriterText } from "@meridian/thread-client";
 import { Loader2, Pencil, X } from "lucide-react";
-import { memo, useMemo } from "react";
+import { memo, type ReactNode } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
+import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
-import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
+import {
+  useOpenInEditor,
+  useProjectDocumentNavigationProjectId,
+} from "@/features/project/context/open-project-document";
 import { Markdown } from "@/rich-content/Markdown";
-import { referenceKey } from "@/rich-content/TranscriptReference";
+import { SentAttachmentTray } from "./attachments";
 import { AnchoredCards } from "./ChatCards";
 import { HandoffTurnAction, useTurnDerivation } from "./derivation/DeriveTurnActions";
-import { useReferenceAvailability } from "./reference-availability";
 import type { TurnQueueControls } from "./TurnList";
 import { TURN_ACTION_TOOLTIP_SIDE } from "./turn-action-tooltip";
+import { VersionSwitcher } from "./VersionSwitcher";
 
 export type UserTurnProps = {
   threadId: string;
@@ -26,9 +29,14 @@ export type UserTurnProps = {
   queuedCount?: number;
   submissionRecovery?: UserTurnRecovery | null;
   onEdit?: ((turnId: string) => void) | null;
+  inlineEditor?: ReactNode;
+  dimmedForEdit?: boolean;
+  branchControls?: BranchControls | null;
+  switchingBranch?: boolean;
+  onSwitchBranch?: ((targetTurnId: string) => void) | null;
 };
 
-function UserTurnComponent({
+export const UserTurn = memo(function UserTurn({
   threadId,
   turn,
   writer: projected,
@@ -38,27 +46,43 @@ function UserTurnComponent({
   lastQueued = false,
   queuedCount = 0,
   onEdit = null,
+  inlineEditor = null,
+  dimmedForEdit = false,
+  branchControls = null,
+  switchingBranch = false,
+  onSwitchBranch = null,
 }: UserTurnProps) {
   const handoff = useTurnDerivation() !== null && !queued && turn.status === "complete";
   const projectId = useProjectDocumentNavigationProjectId();
-  const openDocument = useOpenPlacedDocument(projectId ?? undefined);
-  const resolutions = useReferenceAvailability(
-    useMemo(
-      () => [
-        ...new Set(
-          projected.references.flatMap((reference) =>
-            reference.kind === "document"
-              ? reference.unavailable
-                ? []
-                : [referenceKey("document", reference.documentId)]
-              : [referenceKey("folder", reference.folderId)],
-          ),
-        ),
-      ],
-      [projected.references],
-    ),
-    threadId,
-  );
+  const openDocument = useOpenInEditor(projectId ?? undefined);
+  const topChatId = useTopChatId(projectId, threadId, projected.references.length > 0);
+
+  const openRef = (documentId: string, options?: { background?: boolean; uri?: string }) => {
+    const uri =
+      options?.uri ??
+      projected.references.find((ref) => ref.kind === "document" && ref.documentId === documentId)
+        ?.uri;
+    void openDocument({
+      documentId,
+      ...(options?.background ? { background: true as const } : {}),
+      ...(uri ? { uri, chatId: topChatId ?? undefined } : {}),
+    });
+  };
+
+  if (inlineEditor) {
+    return (
+      <article
+        className="w-full"
+        data-attachment-scope=""
+        data-turn-id={turn.id}
+        data-turn-role="user"
+        aria-label={t`Edit your message`}
+        data-editing=""
+      >
+        {inlineEditor}
+      </article>
+    );
+  }
 
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
   const content = (
@@ -66,21 +90,33 @@ function UserTurnComponent({
       breaks
       references={projected.references}
       skills={projected.skills}
-      referenceResolutions={resolutions}
-      onOpenReference={(documentId, options) => void openDocument(documentId, options)}
+      onOpenReference={openRef}
     >
       {projected.text}
     </Markdown>
   );
 
+  const hasFooter = Boolean(
+    !dimmedForEdit && (handoff || onEdit || (branchControls && onSwitchBranch)),
+  );
+
   return (
     <article
-      className="user-turn"
+      className={
+        dimmedForEdit ? "user-turn pointer-events-none select-none opacity-40" : "user-turn"
+      }
+      data-attachment-scope=""
       data-turn-id={turn.id}
       data-turn-role="user"
       aria-label={queuedRow ? t`Your message, queued` : t`Your message`}
       data-queued={queuedRow ? "" : undefined}
+      data-editing-batch-member={dimmedForEdit ? "" : undefined}
     >
+      <SentAttachmentTray
+        projectId={projectId}
+        references={projected.references}
+        onOpen={(item) => openRef(item.documentId, { uri: item.uri })}
+      />
       {queuedRow && queueControls ? (
         <div className="flex items-center justify-end gap-[var(--chat-space-inline)]">
           <div className="user-message-bubble min-w-0">{content}</div>
@@ -164,28 +200,37 @@ function UserTurnComponent({
           wrapClassName="mt-[var(--chat-space-block)] flex w-0 min-w-full justify-end"
         />
       ) : null}
-      {handoff || onEdit ? (
+      {hasFooter ? (
         <div
-          className="user-turn-actions mt-[var(--chat-space-inline)] flex min-h-6 items-center justify-end gap-[var(--chat-space-inline)] transition-opacity"
+          className="mt-[var(--chat-space-inline)] flex min-h-6 items-center justify-end gap-[var(--chat-space-inline)]"
           data-user-turn-actions
         >
-          {onEdit ? (
-            <IconButton
-              type="button"
-              label={t`Edit in the message box`}
-              tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
-              data-user-turn-action="edit"
-              onClick={() => onEdit(turn.id)}
-            >
-              <Pencil aria-hidden />
-            </IconButton>
+          {handoff || onEdit ? (
+            <div className="user-turn-actions flex items-center gap-[var(--chat-space-inline)] transition-opacity">
+              {onEdit ? (
+                <IconButton
+                  type="button"
+                  label={t`Edit message`}
+                  tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
+                  data-user-turn-action="edit"
+                  onClick={() => onEdit(turn.id)}
+                >
+                  <Pencil aria-hidden />
+                </IconButton>
+              ) : null}
+              {handoff ? <HandoffTurnAction turnId={turn.id} /> : null}
+            </div>
           ) : null}
-          {handoff ? <HandoffTurnAction turnId={turn.id} /> : null}
+          {branchControls && onSwitchBranch ? (
+            <VersionSwitcher
+              controls={branchControls}
+              switching={switchingBranch}
+              onSwitch={onSwitchBranch}
+            />
+          ) : null}
         </div>
       ) : null}
     </article>
   );
-}
-
-export const UserTurn = memo(UserTurnComponent);
+});
 UserTurn.displayName = "UserTurn";

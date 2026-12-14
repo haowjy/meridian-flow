@@ -7,6 +7,7 @@ import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-w
 import { releaseLeaseUnderLock } from "../../../test-support/release-lease.js";
 import { createInMemoryEventSink } from "../../observability/index.js";
 import { noFailureRecorder } from "../../threads/ports/event-journal.js";
+import { turnGraph } from "../../threads/ports/turn-graph.js";
 import type { MessageDraft } from "../loop/ports.js";
 import { readRunStateAtHead } from "./drizzle-run-state.js";
 
@@ -252,7 +253,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       await expect(fail(failing)).rejects.toThrow();
       expect((await repos.turns.findById(placeholder.id))?.status).toBe("pending");
-      expect(await repos.turns.listByThread(THREAD_A)).toHaveLength(2);
+      expect(await turnGraph(repos.turns).listByThread(THREAD_A)).toHaveLength(2);
       expect(await delivery.selectPending(THREAD_A)).toMatchObject([{ id: adopted.id }]);
       expect(await db.select().from(schema.threadRunLeases)).toMatchObject([
         {

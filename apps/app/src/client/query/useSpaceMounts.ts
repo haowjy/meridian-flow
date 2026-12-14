@@ -15,8 +15,9 @@ import {
   updateSpaceMount,
 } from "@/client/api/space-mounts-api";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
-import { buildTreeView, withoutSystemPaths } from "@/core/project-tree/tree-view";
+import { buildTreeView, type TreeView, withoutSystemPaths } from "@/core/project-tree/tree-view";
 import { listIsReadable } from "@/core/tree-list/standing";
+import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import { projectQueryKeys } from "./project-query-keys";
 import { type TreeViewResult, treeRootId, useTreeList } from "./useProjectTree";
 import { refreshWorksSnapshot } from "./works-projection-acquisition";
@@ -29,6 +30,22 @@ export function refreshMountDraftQueries(queryClient: QueryClient, projectId: st
 }
 
 const EMPTY_MOUNTS: readonly SpaceMountSummary[] = [];
+
+export function mountedTreeView(
+  session: TreeListSession,
+  alias: string,
+  view: TreeVersion["view"] = LIVE_VERSION.view,
+): TreeView {
+  const full = buildTreeView({
+    list: session.list,
+    projection: session.replay(view),
+    ...(view.draft ? { liveProjection: session.replay(LIVE_VERSION.view) } : {}),
+    scheme: "space",
+    id: treeRootId(session.list),
+    mount: { kind: "mount", alias },
+  });
+  return withoutSystemPaths(full);
+}
 
 export function useMountedTreeView(
   mount: Pick<SpaceMountSummary, "alias" | "targetSpaceId"> | null,
@@ -49,28 +66,26 @@ export function useMountedTreeView(
         isError: snapshot?.status === "denied",
       };
     }
-    const { view } = version;
-    const full = buildTreeView({
-      list: session.list,
-      projection: session.replay(view),
-      ...(view.draft ? { liveProjection: session.replay(LIVE_VERSION.view) } : {}),
-      scheme: "space",
-      id: treeRootId(session.list),
-      mount: { kind: "mount", alias },
-    });
     return {
       readOnly: snapshot.readOnly,
-      tree: withoutSystemPaths(full),
+      tree: mountedTreeView(session, alias, version.view),
       isComplete: listIsReadable(snapshot.status),
       isError: snapshot.status === "denied",
     };
   }, [session, snapshot, alias, version]);
 }
 
+export function spaceMountsQueryOptions(projectId: string) {
+  return {
+    queryKey: projectQueryKeys.mounts(projectId),
+    queryFn: ({ signal }: { signal: AbortSignal }) => listSpaceMounts(projectId, { signal }),
+    staleTime: 30_000,
+  };
+}
+
 export function useSpaceMounts(projectId: string, options?: { enabled?: boolean }) {
   const query = useQuery({
-    queryKey: projectQueryKeys.mounts(projectId),
-    queryFn: ({ signal }) => listSpaceMounts(projectId, { signal }),
+    ...spaceMountsQueryOptions(projectId),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;

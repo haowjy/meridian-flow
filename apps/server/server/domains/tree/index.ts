@@ -25,9 +25,9 @@ export {
   type ReadCommentRoom,
   type ReadCommentSummaries,
 } from "./comment-chapters.js";
-export {
-  type CopiedFrom,
-  type DocumentCreationMetadata,
+export type {
+  CopiedFrom,
+  DocumentCreationMetadata,
 } from "./document-metadata.js";
 export {
   createDocumentLastAddress,
@@ -81,6 +81,7 @@ export { accessibleSpace, spaceAccessFor } from "./space-access.js";
 export {
   activeSpaceMounts,
   contextSpaceMounts,
+  mountAliasFor,
   projectSpaceMounts,
   resolveSpaceMount,
 } from "./space-mounts.js";

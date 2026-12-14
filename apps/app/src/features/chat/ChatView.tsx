@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
+import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Work } from "@meridian/contracts/protocol";
 import {
   answeredControlIds,
+  type HandBackResult,
   isHandoffSeed,
   NO_OVERRIDES,
   type PendingInboxItem,
@@ -13,12 +14,13 @@ import {
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
   type ChatCards,
-  type ChatReferenceScope,
   chatCards,
+  composerDocFromHandedBack,
   hiddenWriterTurns,
   isAwaitingExecution,
   isBusy,
   normalizeTurns,
+  refusedReplyEditableBatch,
   switchState,
   type TurnFacts,
   usageBlockedMessages,
@@ -35,11 +37,14 @@ import {
   useState,
 } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
+import { announce } from "@/client/announcements";
+import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
 import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
 import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
-import { useLineage } from "@/client/query/useLineageTitle";
+import { useBillingBalance } from "@/client/query/useBilling";
+import { useAnthropicProvider, useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -51,6 +56,7 @@ import {
   useThreadAsks,
   useThreadStore,
 } from "@/client/stores";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
@@ -62,11 +68,7 @@ import {
   isPickable,
   pickableAgents,
 } from "@/features/agents/creation-agent";
-import {
-  type ComposerChatCommand,
-  type ComposerHandle,
-  useFileDrop,
-} from "@/features/chat/composer";
+import type { ComposerChatCommand, ComposerHandle } from "@/features/chat/composer";
 import { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
 import { LinkFollowDialog } from "@/features/links";
 import { FolderMenuContext } from "@/features/project/context/FolderMenu";
@@ -102,24 +104,26 @@ import {
   useOlderTurns,
 } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
+import { InlineEditComposer } from "./InlineEditComposer";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
 import { SubagentDisclosureProvider } from "./subagent/DisclosureStore";
 import { SubagentStopScope } from "./subagent/SubagentStop";
-import type { TurnQueueControls } from "./TurnList";
+import type { TurnListInlineEdit, TurnQueueControls } from "./TurnList";
 import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
 import { useSwitchView } from "./thread-controls/useSwitchView";
 import { useThreadControls } from "./thread-controls/useThreadControls";
+import { useChatPaneDrop } from "./use-chat-pane-drop";
 import { useChatCardAnnouncer } from "./useChatCardAnnouncer";
 import { useChatLinkFollowing } from "./useChatLinkFollowing";
 import { useChatStop } from "./useChatStop";
 import { useChatSubmissions } from "./useChatSubmissions";
 import { useChatThreadSession } from "./useChatThreadSession";
 import { useCommittedEvent } from "./useCommittedEvent";
-import { useEditStopped } from "./useEditStopped";
 import { useHandBack } from "./useHandBack";
 import { useLiveTurnAnnouncements } from "./useLiveTurnAnnouncements";
+import { useMessageEdit } from "./useMessageEdit";
 import { useQueueControls } from "./useQueueControls";
 import { useReplyRetry } from "./useReplyRetry";
 import { useSendNow } from "./useSendNow";
@@ -163,11 +167,12 @@ export function ChatView({
   const isSharedReadOnly =
     activeThread?.visibility === "space" && activeThread.userId !== accountId;
   const readOnlyChat = isSharedReadOnly || !canEditSpace;
-  const fileDrop = useFileDrop({
+  const paneDrop = useChatPaneDrop({
     enabled: active && !readOnlyChat,
-    onDrop: (entries) => composerRef.current?.attachFiles(entries),
+    composerRef,
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
+  const scrollToTurnRef = useRef<((turnId: string) => void) | null>(null);
   const [tailFollowRevision, requestTailFollow] = useReducer((value: number) => value + 1, 0);
 
   useLayoutEffect(() => {
@@ -270,6 +275,23 @@ export function ChatView({
     chatThreadId: topChat.chatId,
   });
   const availableSkills = useThreadAvailableSkills(threadId);
+  const settings = useSettingsNavigation();
+  const receiveEditHandBack = useCommittedEvent(
+    (requestId: string, handedBack: HandBackResult["handedBack"]) => {
+      if (!handedBack.length) return;
+      composerSessionDraft(accountId, { kind: "chat", id: threadId }).receiveHandBack(
+        requestId,
+        composerDocFromHandedBack(handedBack),
+      );
+    },
+  );
+  const messageEdit = useMessageEdit({
+    threadId,
+    accountId,
+    turns,
+    historySettled,
+    composer: composerRef,
+  });
   const submissions = useChatSubmissions(
     threadId,
     projectId,
@@ -290,6 +312,7 @@ export function ChatView({
           void navigation.openNewChat({ replace: true });
       },
     },
+    receiveEditHandBack,
   );
   const answeredControls = useMemo(() => answeredControlIds(turns), [turns]);
   const switches = useSwitchView({
@@ -310,64 +333,31 @@ export function ChatView({
     history,
     answeredControlIds: answeredControls,
     switches,
+    onHandedBack: receiveEditHandBack,
   });
   useControlTurnAnnouncements(turns);
   const { enqueue: enqueueControl } = controls;
+
+  const handBack = useHandBack({ threadId, accountId });
+  const runCompactCommand = useCommittedEvent((instructions: string | null) => {
+    requestTailFollow();
+    enqueueControl({
+      kind: "compact",
+      ...(instructions ? { instructions } : {}),
+    });
+  });
   const chatCommands = useMemo<readonly ComposerChatCommand[]>(
     () => [
       {
         slug: "compact",
         name: t`Summarize earlier messages`,
         description: t`Keep a summary of the conversation so far`,
-        run: (instructions) => {
-          requestTailFollow();
-          enqueueControl(instructions ? { kind: "compact", instructions } : { kind: "compact" });
-        },
+        run: runCompactCommand,
       },
     ],
-    [enqueueControl],
+    [runCompactCommand],
   );
-
-  const settings = useSettingsNavigation();
-  const lineage = useLineage(
-    projectId,
-    activeThread ? { rootThreadId: activeThread.rootThreadId } : null,
-  );
-  const stopScope = useMemo<ChatReferenceScope | null>(
-    () =>
-      activeThread && activeWork
-        ? {
-            projectId: projectId as ProjectId,
-            userId: accountId as UserId,
-            work: { id: activeWork.id, handle: activeWork.handle },
-            rootThreadId: activeThread.rootThreadId,
-            rootThreadRef: lineage?.rootThreadRef ?? null,
-            chatId: topChat.chatId,
-            chatRef: topChat.chatRef,
-          }
-        : null,
-    [
-      accountId,
-      activeThread,
-      activeWork,
-      lineage?.rootThreadRef,
-      projectId,
-      topChat.chatId,
-      topChat.chatRef,
-    ],
-  );
-  const handBack = useHandBack({ threadId, accountId, scope: stopScope });
-  const editStopped = useEditStopped({
-    threadId,
-    accountId,
-    turns,
-    scope: stopScope,
-    composer: composerRef,
-  });
-  const subagentStopScope = useMemo(
-    () => ({ accountId, scope: stopScope }),
-    [accountId, stopScope],
-  );
+  const subagentStopScope = useMemo(() => ({ accountId }), [accountId]);
   const chatStop = useChatStop({ threadId, handBack });
   const queueControls = useQueueControls({ threadId, handBack });
   const sendNow = useSendNow(threadId);
@@ -443,6 +433,19 @@ export function ChatView({
   const { operation: handBackOperation } = handBack;
   const { retry: retrySendNow, dismiss: dismissSendNow } = sendNow;
   const { open: openSettings } = settings;
+  const editMessageCard = useCommittedEvent((turnId: string) => {
+    if (readOnlyChat) return;
+    const failedTurn = turns.find((candidate) => candidate.id === turnId);
+    if (!failedTurn) return;
+    const batch = refusedReplyEditableBatch(turns, threadId, failedTurn);
+    const first = batch[0];
+    if (!first) return;
+    messageEdit.startEditMessage(
+      first.id,
+      batch.map((item) => item.id),
+    );
+    scrollToTurnRef.current?.(first.id);
+  });
   const retryReplyCard = useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);
     if (!turn) return;
@@ -467,7 +470,11 @@ export function ChatView({
   });
   const retryBriefStopCard = useCommittedEvent((turnId: string) => stopBrief(turnId));
   const retryHandBackCard = useCommittedEvent((requestId: string) => {
-    void handBackOperation.retry(requestId);
+    void handBackOperation.retry(requestId).then((outcome) => {
+      if (outcome?.kind !== "confirmed" || outcome.result.handedBack.length === 0) return;
+      announce(t`Moved to the message box`);
+      requestAnimationFrame(() => composerRef.current?.focus());
+    });
   });
   const dismissHandBackCard = useCommittedEvent((requestId: string) =>
     handBackOperation.dismiss(requestId),
@@ -480,9 +487,43 @@ export function ChatView({
     if (control) withdrawControl(control);
   });
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
+  const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
+  const billingBalance = useBillingBalance();
+  const anthropicProvider = useAnthropicProvider();
+  const setProviderRouting = useSetProviderRouting("anthropic");
+  const canSwitchToFlowCredits =
+    (billingBalance.data?.canStartTurn ?? false) && anthropicProvider.account?.route === "api_key";
+  const hasPausedAnthropicKey =
+    Boolean(anthropicProvider.account?.apiKey) &&
+    anthropicProvider.account?.route === "flow" &&
+    anthropicProvider.isSubscribed;
+  const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
+    setProviderRouting.mutate("flow", {
+      onSuccess: () => retryReplyCard(turnId),
+      onError: (error) => {
+        notifyFailure({
+          key: "byo-switch-flow",
+          title: t`Couldn't switch to Flow credits`,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
+  });
+  const useAnthropicApiKeyCard = useCommittedEvent(() => {
+    setProviderRouting.mutate("api_key", {
+      onError: (error) => {
+        notifyFailure({
+          key: "byo-switch-api-key",
+          title: t`Couldn't switch to your Anthropic API key`,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      },
+    });
+  });
   const cardHandlers = useMemo<ChatCardHandlers>(
     () => ({
       retryReply: retryReplyCard,
+      editMessage: editMessageCard,
       tryAgainCompaction: retryCompactionCard,
       retryLost: retryLostCard,
       retryBriefStop: retryBriefStopCard,
@@ -490,11 +531,23 @@ export function ChatView({
       sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
       control: { retry: retryControlCard, stop: stopControlCard },
       addUsage: addUsageCard,
+      byo: {
+        openAiAccounts: openAiAccountsCard,
+        switchToFlowCredits: switchToFlowCreditsCard,
+        useAnthropicApiKey: useAnthropicApiKeyCard,
+        hasPausedAnthropicKey,
+        canSwitchToFlowCredits,
+        switchingToFlowCredits: setProviderRouting.isPending,
+      },
     }),
     [
       addUsageCard,
+      canSwitchToFlowCredits,
       dismissHandBackCard,
       dismissSendNowCard,
+      editMessageCard,
+      hasPausedAnthropicKey,
+      openAiAccountsCard,
       retryBriefStopCard,
       retryCompactionCard,
       retryControlCard,
@@ -502,7 +555,10 @@ export function ChatView({
       retryLostCard,
       retryReplyCard,
       retrySendNowCard,
+      setProviderRouting.isPending,
       stopControlCard,
+      switchToFlowCreditsCard,
+      useAnthropicApiKeyCard,
     ],
   );
 
@@ -740,10 +796,69 @@ export function ChatView({
     async (envelope: Parameters<typeof submissions.submit>[0]) => {
       replyRetry.clearRefused();
       const recorded = await submissions.submit(envelope);
-      if (recorded) requestTailFollow();
+      if (recorded) {
+        requestTailFollow();
+      }
       return recorded;
     },
   );
+  const handleSubmitEdit = useCommittedEvent(
+    async (envelope: Parameters<typeof submissions.submit>[0]) => {
+      replyRetry.clearRefused();
+      const target = messageEdit.target;
+      if (!target) return false;
+      if (target.kind === "compaction") {
+        const instructions = envelope.text
+          .trim()
+          .replace(/^\/compact(?:\s+|$)/, "")
+          .trim();
+        requestTailFollow();
+        enqueueControl({
+          kind: "compact",
+          editOfTurnId: target.turnId,
+          ...(instructions ? { instructions } : {}),
+        });
+        messageEdit.finishEdit();
+        return true;
+      }
+      const recorded = await submissions.submit(envelope, { editOfTurnId: target.turnId });
+      if (recorded) {
+        requestTailFollow();
+      }
+      return recorded;
+    },
+  );
+  const inlineEdit = useMemo<TurnListInlineEdit | null>(() => {
+    const target = readOnlyChat ? null : messageEdit.target;
+    if (!target) return null;
+    return {
+      target,
+      renderEditor: () => (
+        <InlineEditComposer
+          accountId={accountId}
+          threadId={threadId}
+          projectId={projectId}
+          chatId={topChat.chatId}
+          target={target}
+          availableSkills={availableSkills.skills}
+          referenceCatalog={referenceCatalog}
+          onSubmit={handleSubmitEdit}
+          onCancel={messageEdit.cancelEdit}
+        />
+      ),
+    };
+  }, [
+    accountId,
+    availableSkills.skills,
+    handleSubmitEdit,
+    messageEdit.cancelEdit,
+    messageEdit.target,
+    projectId,
+    readOnlyChat,
+    referenceCatalog,
+    threadId,
+    topChat.chatId,
+  ]);
 
   const handleStop = useCommittedEvent(() => {
     if (run?.kind === "placeholder") brief.stop(run.turn.id);
@@ -770,6 +885,7 @@ export function ChatView({
             <ChatSurface
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
+              drop={readOnlyChat ? undefined : paneDrop}
               footer={
                 isSharedReadOnly ? (
                   <SharedChatReadOnlyBar
@@ -803,7 +919,9 @@ export function ChatView({
                           preview={swapPreview}
                           currentAgentSlug={boundCatalogAgent?.slug ?? null}
                           currentModelId={overrides.model ?? boundCatalogAgent?.model ?? null}
+                          currentEffort={overrides.effort ?? boundCatalogAgent?.effort ?? null}
                           onRevert={handleRevertWarmSetup}
+                          onOpenAiAccounts={openAiAccountsCard}
                           onStartNewChat={
                             handoffCutoff && boundCatalogAgent && isPickable(boundCatalogAgent)
                               ? handleStartNewChatFromBanner
@@ -812,7 +930,6 @@ export function ChatView({
                         />
                       ) : undefined
                     }
-                    fileDropActive={fileDrop.over}
                     availableSkills={availableSkills.skills}
                     referenceCatalog={referenceCatalog}
                     chatCommands={chatCommands}
@@ -827,10 +944,7 @@ export function ChatView({
                 <SubagentDisclosureProvider>
                   <SubagentActivityProvider nodes={activity.activity.children} turns={turns}>
                     <SubagentStopScope value={subagentStopScope}>
-                      <div
-                        className="relative flex min-h-0 flex-1 flex-col"
-                        {...(readOnlyChat ? {} : fileDrop.dropProps)}
-                      >
+                      <div className="relative flex min-h-0 flex-1 flex-col">
                         <TurnList
                           threadId={threadId}
                           view={view}
@@ -844,7 +958,12 @@ export function ChatView({
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
                           brief={readOnlyChat ? undefined : brief}
-                          onEditStopped={readOnlyChat ? undefined : editStopped}
+                          inlineEdit={inlineEdit}
+                          onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
+                          onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
+                          onSwitchBranch={readOnlyChat ? null : handBack.switchTo}
+                          switchingBranch={handBack.pendingBranchTargetTurnId !== null}
+                          scrollToTurnRef={scrollToTurnRef}
                           isStandIn={isStandIn}
                           busy={running}
                           inherited={inheritedView}

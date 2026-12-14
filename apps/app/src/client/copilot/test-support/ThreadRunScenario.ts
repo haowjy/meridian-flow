@@ -10,6 +10,7 @@ import type {
   ThreadTransportHandlers,
   ThreadTransportSubscribeOptions,
 } from "@meridian/thread-client";
+import { visibleTurns } from "@meridian/thread-client/sync";
 import { QueryClient } from "@tanstack/react-query";
 import {
   plainComposerDoc,
@@ -164,7 +165,8 @@ export class ThreadRunScenario {
   }
 
   turns(threadId = "thread_1") {
-    return this.store.getState().turns(threadId) ?? [];
+    const cell = this.store.getState().syncedByThread[threadId];
+    return cell ? visibleTurns(cell) : [];
   }
 }
 

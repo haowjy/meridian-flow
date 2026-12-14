@@ -91,13 +91,14 @@ describe("reconcileSnapshotTurns identity", () => {
     expect(result[0]?.blocks[0]).toBe(localTurn.blocks[0]);
   });
 
-  it("keeps a write-once forgetting stamp and compares every block field", () => {
+  it("accepts server path-relative forgottenBy directly and compares every block field", () => {
     const localTurn = { ...turn(), forgottenBy: "turn-2" };
-    const stale: Turn = clone(localTurn);
-    stale.forgottenBy = null;
-    const reconciled = reconcileSnapshotTurns([localTurn], [stale]);
+    const onOtherBranch: Turn = clone(localTurn);
+    onOtherBranch.forgottenBy = null;
+    const reconciled = reconcileSnapshotTurns([localTurn], [onOtherBranch]);
     expect(reconciled).toBeInstanceOf(Array);
-    expect(reconciled[0]).toBe(localTurn);
+    expect(reconciled[0]).not.toBe(localTurn);
+    expect(reconciled[0]?.forgottenBy).toBeNull();
 
     const changed = { ...localTurn.blocks[0], modelText: "new model text" } as Block;
     const upserted = upsertBlockIn([localTurn], localTurn.id, changed);

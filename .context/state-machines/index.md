@@ -33,6 +33,7 @@ have it:
 | Compaction wrap-up | Whether a chat generates normally, wraps up before compaction, or compacts | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#compaction-wrap-up) |
 | Connection status | Whether a writer's MCP connection works | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md) |
 | Connection tool pin | Whether the current address still needs a listing, has a pin, or has no pin | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#tool-selection-and-pin) |
+| Provider credential status | Last known acceptance state of a writer's saved API key, version-pinned | [providers](../../apps/server/server/domains/providers/.context/state-machines.md) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
 | Lineage draft | Whether a No Work draft and Scratch are live or frozen | [threads](../../apps/server/server/domains/threads/.context/state-machines.md#lineage-draft) |
 | Work archive, Work delete | Whether a Work is available | [projects](../../apps/server/server/domains/projects/.context/state-machines.md) |
@@ -74,6 +75,8 @@ have it:
 | Composer Work binding | One chat’s optimistic Work change while its request runs | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding) |
 | Queued control | One compaction or write-mode switch waiting behind a running reply | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Fork and handoff creation | A chat created from another, before the server has it | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
+| Message edit | Whether the composer is editing an earlier writer message or compaction divider (`idle`, `editing`, `submitting`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#message-edit) |
+| Branch switch | One version switch request (`idle`, `switching`, `uncertain`) | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md#branch-switch) |
 | Import creation, local upload phase | This tab's part in an import | [features/import](../../apps/app/src/features/import/.context/state-machines.md) |
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |

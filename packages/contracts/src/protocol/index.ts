@@ -49,7 +49,7 @@ export {
   matchesChatWorkFilter,
   updateThreadUserStateRequestSchema,
 } from "../threads/project-chat-feed.js";
-export { isProviderDeclined } from "../threads/provider-error.js";
+export { isProviderDeclined, replyProviderError } from "../threads/provider-error.js";
 export { renameThreadRequestSchema } from "../threads/rename-thread.js";
 export type { TurnStatus } from "../threads/status.js";
 export { isTerminalTurnStatus } from "../threads/status.js";

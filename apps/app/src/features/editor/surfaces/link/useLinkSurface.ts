@@ -6,6 +6,7 @@ import { getLinkSurface } from "@/core/editor/links/editor";
 
 const NO_SURFACE: LinkSurfaceState = {
   hint: null,
+  hintDismissSeq: 0,
   form: null,
   menu: null,
   follow: null,

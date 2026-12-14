@@ -298,7 +298,7 @@ export function useTreeDropTarget(
     const currentStore = latest.current.store;
     if (!currentStore || claimed.has(event.nativeEvent)) return null;
     const kind = dragPayloadKind(Array.from(event.dataTransfer?.types ?? []));
-    if (kind === "none" || !currentStore.routes[kind]) return null;
+    if ((kind !== "entries" && kind !== "files") || !currentStore.routes[kind]) return null;
     let payload: Payload = { kind: "files" };
     if (kind === "entries") {
       const drag = entryDragOf(event);

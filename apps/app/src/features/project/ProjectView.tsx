@@ -20,6 +20,7 @@ import { useProjectWake } from "@/client/query/useProjectWake";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
 import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
+import { useScopePackageUpdates } from "@/features/agents/package-update";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -34,7 +35,6 @@ import { WindowDropGuard } from "./context/tree-drop/WindowDropGuard";
 import { DesktopProject } from "./DesktopProject";
 import { useProjectSurfacePrefsStore } from "./layout";
 import { MobileProject } from "./mobile/MobileProject";
-import { ReviewLaunchProvider } from "./review-launch";
 import type { ChatDisplay } from "./routing/chat-navigation";
 import type { MainReviewControls } from "./routing/main-review";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
@@ -191,13 +191,14 @@ export type ReviewScopedProjectProps = ResolvedProjectViewProps &
   };
 
 function HydratedReviewProject(props: ResolvedProjectViewProps & ProjectIdentityProps) {
+  useScopePackageUpdates(props.projectId);
   return (
-    <ReviewLaunchProvider projectId={props.projectId} openContextRoute={props.onOpenContextTarget}>
+    <>
       <HydratedReviewScopes {...props} />
       <ManageWorksDialogHost projectId={props.projectId} />
       <AgentImportDialogHost projectId={props.projectId} />
       <DragHint />
-    </ReviewLaunchProvider>
+    </>
   );
 }
 

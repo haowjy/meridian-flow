@@ -2,6 +2,7 @@ import { agentsFileOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { documents } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
+import { chunks } from "../../../shared/chunks.js";
 import {
   assertOutsideCommandTransaction,
   currentDrizzleDb,
@@ -73,9 +74,9 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
           else readable.push({ document: only, path });
         }
         const versions = await versionsOf(readable.map(({ document }) => document.id));
-        for (let i = 0; i < readable.length; i += ROOM_READ_BATCH_SIZE) {
+        for (const group of chunks(readable, ROOM_READ_BATCH_SIZE)) {
           const batch = await Promise.all(
-            readable.slice(i, i + ROOM_READ_BATCH_SIZE).map(async ({ document, path }) => ({
+            group.map(async ({ document, path }) => ({
               path,
               version: versions.get(document.id),
               text: await storedText(

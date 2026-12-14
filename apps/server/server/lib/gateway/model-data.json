@@ -163,6 +163,12 @@
         "checked": "2026-12-10",
         "note": "\"URL — pass a link to a publicly accessible image\". Measured 2026-12-10: deepseek-ai/DeepSeek-V4.1-Flash-1017 on Chat Completions read a random number from a PNG it fetched by an R2 presigned GET (path-style, SigV4 query, 446 characters). Without this the gateway downloads each image and sends it as base64."
       },
+      "continuousUsageStats": {
+        "value": true,
+        "source": "https://docs.deepinfra.com/api-reference/chat-completions/openai-chat-completions",
+        "checked": "2026-12-11",
+        "note": "Measured 2026-12-11 on deepseek-ai/DeepSeek-V4.1-Flash-1017: sending stream_options.continuous_usage_stats=true returns exact cumulative prompt_tokens, completion_tokens, and completion_tokens_details.reasoning_tokens on every chunk starting at chunk 1, so stopped or stalled streams settle real provider usage."
+      },
       "models": {
         "*": {
           "thinksByDefault": {

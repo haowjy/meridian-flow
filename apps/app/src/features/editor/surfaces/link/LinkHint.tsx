@@ -26,7 +26,15 @@ const HINT_GAP_PX = 6;
 const HINT_MARGIN_PX = 8;
 const HOVER_CLOSE_DELAY_MS = 150;
 
-export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarget | null }) {
+export function LinkHint({
+  editor,
+  hint,
+  dismissSeq = 0,
+}: {
+  editor: Editor;
+  hint: LinkHintTarget | null;
+  dismissSeq?: number;
+}) {
   const surface = useLinkSurface(editor);
   const suppressed = useChromeSuppressed(editor);
   const [heldHint, setHeldHint] = useState<LinkHintTarget | null>(hint);
@@ -52,7 +60,15 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
     }, HOVER_CLOSE_DELAY_MS);
   }, [cancelClose]);
 
+  const lastDismissSeqRef = useRef(dismissSeq);
   useEffect(() => {
+    if (dismissSeq !== lastDismissSeqRef.current) {
+      lastDismissSeqRef.current = dismissSeq;
+      cancelClose();
+      pointerInCardRef.current = false;
+      setHeldHint(null);
+      return;
+    }
     if (suppressed) {
       cancelClose();
       pointerInCardRef.current = false;
@@ -67,7 +83,7 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
     if (!pointerInCardRef.current) {
       scheduleClose();
     }
-  }, [hint, suppressed, cancelClose, scheduleClose]);
+  }, [hint, dismissSeq, suppressed, cancelClose, scheduleClose]);
 
   useEffect(() => cancelClose, [cancelClose]);
 

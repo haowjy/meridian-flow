@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Thread, Work } from "@meridian/contracts/protocol";
 import { isWorkArchived } from "@meridian/contracts/works";
+import { useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import type { ContextRouteRequest } from "@/client/project-shell/project-route";
 import { useIsChatRestoring } from "@/client/query/chat-commands";
@@ -14,6 +15,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ChatSurface as ChatFrame } from "@/features/chat/ChatSurface";
 import { ChatView } from "@/features/chat/ChatView";
 import { CreationComposer } from "@/features/chat/CreationComposer";
+import type { ComposerHandle } from "@/features/chat/composer";
 import {
   type DerivationDeps,
   derivationFailureCopy,
@@ -21,6 +23,7 @@ import {
   useDerivationResume,
   useDerivationStatus,
 } from "@/features/chat/derivation/derive-conversation";
+import { useChatPaneDrop } from "@/features/chat/use-chat-pane-drop";
 import { useThreadActivity } from "@/features/chat/useThreadActivity";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
@@ -63,18 +66,13 @@ export function ChatScreen({
       );
     }
     return (
-      <ChatFrame
-        title={t`New chat`}
-        footer={
-          <CreationComposer
-            projectId={projectId}
-            newChatFocusRequestId={newChatFocusRequestId}
-            onNewChatFocusHandled={consumeNewChatFocusRequest}
-          />
-        }
-      >
-        {null}
-      </ChatFrame>
+      <NewChatScreen
+        projectId={projectId}
+        canEditSpace={canEditSpace}
+        visible={visible}
+        newChatFocusRequestId={newChatFocusRequestId}
+        onNewChatFocusHandled={consumeNewChatFocusRequest}
+      />
     );
   }
 
@@ -93,6 +91,39 @@ export function ChatScreen({
       onOpenContextTarget={onOpenContextTarget}
       visible={visible}
     />
+  );
+}
+
+function NewChatScreen({
+  projectId,
+  canEditSpace,
+  visible,
+  newChatFocusRequestId,
+  onNewChatFocusHandled,
+}: {
+  projectId: string;
+  canEditSpace: boolean;
+  visible: boolean;
+  newChatFocusRequestId: number | null;
+  onNewChatFocusHandled: (id: number) => void;
+}) {
+  const composerRef = useRef<ComposerHandle>(null);
+  const paneDrop = useChatPaneDrop({ enabled: visible && canEditSpace, composerRef });
+  return (
+    <ChatFrame
+      title={t`New chat`}
+      drop={paneDrop}
+      footer={
+        <CreationComposer
+          ref={composerRef}
+          projectId={projectId}
+          newChatFocusRequestId={newChatFocusRequestId}
+          onNewChatFocusHandled={onNewChatFocusHandled}
+        />
+      }
+    >
+      {null}
+    </ChatFrame>
   );
 }
 

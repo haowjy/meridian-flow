@@ -86,7 +86,7 @@ CREATE TABLE "model_responses" (
 	"generation_ms" bigint,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"completed_at" timestamp with time zone,
-	CONSTRAINT "model_responses_price_source_valid" CHECK ("model_responses"."price_source" IN ('computed', 'unknown')),
+	CONSTRAINT "model_responses_price_source_valid" CHECK ("model_responses"."price_source" IN ('computed', 'estimated', 'unknown')),
 	CONSTRAINT "model_responses_predicted_cache_state_valid" CHECK ("model_responses"."predicted_cache_state" IN ('warm', 'cold')),
 	CONSTRAINT "model_responses_predicted_cache_reason_valid" CHECK ("model_responses"."predicted_cache_reason" IN ('reusable_prefix', 'no_response', 'model_changed', 'prompt_epoch', 'media_eviction', 'media_link_window', 'compaction', 'ttl_unknown', 'ttl_expired', 'summary_transcript', 'fork_cutoff', 'fork_bake_changed', 'facts_unavailable'))
 );
@@ -926,6 +926,33 @@ CREATE TABLE "space_snapshots" (
 	CONSTRAINT "space_snapshots_target_version" UNIQUE("output_target_id","version_number")
 );
 --> statement-breakpoint
+CREATE TABLE "provider_credentials" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"user_id" uuid NOT NULL,
+	"provider" text NOT NULL,
+	"kind" text NOT NULL,
+	"version" integer DEFAULT 1 NOT NULL,
+	"ciphertext" text,
+	"key_hint" text,
+	"status" text NOT NULL,
+	"status_reason" text,
+	"checked_at" timestamp with time zone,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "provider_credentials_kind_valid" CHECK ("provider_credentials"."kind" IN ('api_key')),
+	CONSTRAINT "provider_credentials_ciphertext_not_null" CHECK ("provider_credentials"."ciphertext" IS NOT NULL),
+	CONSTRAINT "provider_credentials_status_valid" CHECK ("provider_credentials"."status" IN ('unchecked', 'accepted', 'invalid', 'out_of_credit', 'error'))
+);
+--> statement-breakpoint
+CREATE TABLE "provider_routing" (
+	"user_id" uuid NOT NULL,
+	"provider" text NOT NULL,
+	"route" text DEFAULT 'flow' NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "provider_routing_user_id_provider_pk" PRIMARY KEY("user_id","provider"),
+	CONSTRAINT "provider_routing_route_valid" CHECK ("provider_routing"."route" IN ('flow', 'api_key'))
+);
+--> statement-breakpoint
 CREATE TABLE "user_recent_documents" (
 	"user_id" uuid NOT NULL,
 	"document_id" uuid NOT NULL,
@@ -1192,6 +1219,8 @@ ALTER TABLE "space_snapshot_items" ADD CONSTRAINT "space_snapshot_items_snapshot
 ALTER TABLE "space_snapshots" ADD CONSTRAINT "space_snapshots_space_id_projects_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "space_snapshots" ADD CONSTRAINT "space_snapshots_output_target_id_output_targets_id_fk" FOREIGN KEY ("output_target_id") REFERENCES "public"."output_targets"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "space_snapshots" ADD CONSTRAINT "space_snapshots_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "provider_credentials" ADD CONSTRAINT "provider_credentials_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "provider_routing" ADD CONSTRAINT "provider_routing_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_recent_documents" ADD CONSTRAINT "user_recent_documents_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "user_recent_documents" ADD CONSTRAINT "user_recent_documents_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_results" ADD CONSTRAINT "project_results_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
@@ -1245,7 +1274,7 @@ CREATE INDEX "turns_unsettled" ON "turns" USING btree ("thread_id","position") W
 CREATE INDEX "turns_execution" ON "turns" USING btree ("thread_id","execution_id") WHERE "turns"."execution_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_parent_position" ON "turns" USING btree ("parent_turn_id","position" DESC NULLS LAST) WHERE "turns"."parent_turn_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "turns_pending_placeholders" ON "turns" USING btree ("id") WHERE "turns"."status" = 'pending' AND "turns"."role" IN ('compaction', 'system');--> statement-breakpoint
-CREATE UNIQUE INDEX "turns_thread_single_root" ON "turns" USING btree ("thread_id") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
+CREATE INDEX "turns_thread_roots" ON "turns" USING btree ("thread_id","position") WHERE "turns"."parent_turn_id" IS NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_stripe_grant" ON "credit_lots" USING btree ("stripe_grant_id") WHERE "credit_lots"."stripe_grant_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_free_tier_grant" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'grant' AND "credit_lots"."grant_reason" LIKE 'free_tier_%';--> statement-breakpoint
 CREATE UNIQUE INDEX "credit_lots_subscription_reason" ON "credit_lots" USING btree ("user_id","grant_reason") WHERE "credit_lots"."source_type" = 'subscription' AND "credit_lots"."grant_reason" IS NOT NULL;--> statement-breakpoint
@@ -1326,6 +1355,7 @@ CREATE INDEX "play_sessions_snapshot" ON "play_sessions" USING btree ("snapshot_
 CREATE INDEX "play_sessions_player" ON "play_sessions" USING btree ("player_user_id") WHERE "play_sessions"."player_user_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "space_snapshot_items_order" ON "space_snapshot_items" USING btree ("snapshot_id","order_index");--> statement-breakpoint
 CREATE INDEX "space_snapshots_space" ON "space_snapshots" USING btree ("space_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "provider_credentials_user_provider_kind" ON "provider_credentials" USING btree ("user_id","provider","kind");--> statement-breakpoint
 CREATE INDEX "user_recent_documents_user_opened_idx" ON "user_recent_documents" USING btree ("user_id","opened_at" DESC NULLS LAST);--> statement-breakpoint
 CREATE INDEX "user_recent_documents_document_idx" ON "user_recent_documents" USING btree ("document_id");--> statement-breakpoint
 CREATE INDEX "project_results_project_created_idx" ON "project_results" USING btree ("project_id","created_at" DESC NULLS LAST);--> statement-breakpoint
@@ -1575,7 +1605,7 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.recompute_thread_chat_activity(p_thread_id uuid) RETURNS void
+CREATE FUNCTION public.recompute_thread_chat_activity(p_thread_id uuid, p_preserve_activity boolean DEFAULT false) RETURNS void
     LANGUAGE plpgsql
     AS $$
 BEGIN
@@ -1590,27 +1620,59 @@ BEGIN
   -- never anchor the head; every other assistant/user turn does, and a system
   -- turn otherwise needs a custom block.
   UPDATE threads t SET (conversational_leaf_turn_id, last_activity_at) = (
-    SELECT conversational_head.turn_id, COALESCE(conversational_head.activity_at, t.created_at)
+    SELECT conversational_head.turn_id,
+      CASE WHEN p_preserve_activity
+        THEN GREATEST(t.last_activity_at, COALESCE(conversational_head.activity_at, t.created_at))
+        ELSE COALESCE(conversational_head.activity_at, t.created_at)
+      END
     FROM (SELECT 1) AS anchor
     LEFT JOIN LATERAL (
       WITH RECURSIVE lineage AS (
-        SELECT tr.id, tr.parent_turn_id, tr.role, tr.metadata, tr.created_at, tr.completed_at,
-          tr.forgotten_by_turn_id, 0 AS depth
+        SELECT tr.id, tr.thread_id, tr.parent_turn_id, tr.role, tr.origin, tr.metadata,
+          tr.created_at, tr.completed_at, tr.forgotten_by_turn_id, 0 AS depth
         FROM turns tr WHERE tr.id = t.active_leaf_turn_id
         UNION ALL
-        SELECT parent.id, parent.parent_turn_id, parent.role, parent.metadata,
-          parent.created_at, parent.completed_at, parent.forgotten_by_turn_id, l.depth + 1
+        SELECT parent.id, parent.thread_id, parent.parent_turn_id, parent.role, parent.origin,
+          parent.metadata, parent.created_at, parent.completed_at, parent.forgotten_by_turn_id,
+          l.depth + 1
         FROM lineage l JOIN turns parent ON parent.id = l.parent_turn_id
         -- Every assistant is visible; this also caps malformed/cyclic lineage.
-        -- A forgotten assistant is walked through, not stopped at: it is no longer a visible head.
+        -- A forgotten assistant is walked through, not stopped at: it may be forgotten on this path.
         WHERE (l.role <> 'assistant' OR l.forgotten_by_turn_id IS NOT NULL) AND l.depth < 10000
+      ),
+      live_lineage AS (
+        SELECT l.*
+        FROM lineage l
+        WHERE NOT EXISTS (
+          -- A handed-back writer message left the chat: it never anchors the head or closes a failed attempt.
+          SELECT 1 FROM thread_inbox_messages handed_back
+          WHERE handed_back.id = l.id AND handed_back.handed_back_by IS NOT NULL
+        )
       )
       SELECT l.id AS turn_id, COALESCE(l.completed_at, l.created_at) AS activity_at
-      FROM lineage l
-      WHERE l.forgotten_by_turn_id IS NULL AND NOT EXISTS (
-        -- A handed-back writer message left the chat: it never anchors the head or its preview.
-        SELECT 1 FROM thread_inbox_messages handed_back
-        WHERE handed_back.id = l.id AND handed_back.handed_back_by IS NOT NULL
+      FROM live_lineage l
+      WHERE NOT (
+        l.forgotten_by_turn_id IS NOT NULL AND (
+          l.forgotten_by_turn_id = l.id
+          OR EXISTS (
+            SELECT 1 FROM live_lineage x WHERE x.id = l.forgotten_by_turn_id
+          )
+          OR EXISTS (
+            SELECT 1 FROM live_lineage x
+            WHERE x.thread_id = l.thread_id
+              AND x.depth < l.depth
+              AND (
+                x.role = 'compaction'
+                OR (
+                  COALESCE(x.metadata->>'kind', '') NOT IN ('system_update', 'derivation_seed', 'subagent_update')
+                  AND (
+                    (x.role = 'user' AND (x.origin = 'writer' OR (x.origin = 'system' AND COALESCE(x.metadata->>'kind', '') = 'inbox_message')))
+                    OR (x.role = 'assistant' AND x.origin = 'assistant')
+                  )
+                )
+              )
+          )
+        )
       ) AND (
         l.role = 'assistant'
         OR (l.role = 'user' AND NOT (
@@ -1694,7 +1756,7 @@ CREATE FUNCTION public.recompute_thread_chat_activity_from_thread() RETURNS trig
     LANGUAGE plpgsql
     AS $$
 BEGIN
-  PERFORM recompute_thread_chat_activity(NEW.id);
+  PERFORM recompute_thread_chat_activity(NEW.id, true);
   RETURN NULL;
 END;
 $$;

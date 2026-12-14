@@ -12,13 +12,15 @@ const compactControlSchema = compactControlBodySchema
       .transform((value) => value.trim())
       .transform((value) => value || undefined)
       .optional(),
+    editOfTurnId: z.string().uuid().optional(),
   })
   .strict()
   .transform(
-    (control): ControlBody =>
-      control.instructions
-        ? { kind: control.kind, instructions: control.instructions }
-        : { kind: control.kind },
+    (control): ControlBody => ({
+      kind: control.kind,
+      ...(control.instructions ? { instructions: control.instructions } : {}),
+      ...(control.editOfTurnId ? { editOfTurnId: control.editOfTurnId } : {}),
+    }),
   );
 
 export const threadControlRequestSchema = z

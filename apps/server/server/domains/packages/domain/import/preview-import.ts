@@ -1,11 +1,20 @@
 import { type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
+import type { AgentModels } from "../agent-model.js";
 import { isError } from "../compile-package.js";
 import { agentsOf, folderOf, type PackageLevels, skillsOf } from "../package-levels.js";
 import { nameCatalog, nameFindings } from "../resolve-agent-names.js";
 import type { KeepLastGood } from "../save-packages.js";
 
 export async function previewImport(
-  { levels, keepLastGood }: { levels: PackageLevels; keepLastGood: KeepLastGood },
+  {
+    levels,
+    keepLastGood,
+    resolveModels,
+  }: {
+    levels: PackageLevels;
+    keepLastGood: KeepLastGood;
+    resolveModels?: (userId: string) => Promise<AgentModels>;
+  },
   userId: string,
   input: {
     projectId?: string;
@@ -18,7 +27,10 @@ export async function previewImport(
   },
 ) {
   const { level, folderName } = input;
-  const [builtin, user, project] = await levels.saved(userId, input.projectId);
+  const [[builtin, user, project], models] = await Promise.all([
+    levels.saved(userId, input.projectId),
+    resolveModels?.(userId),
+  ]);
   const target = level === "project" ? project : user;
   const existing = target.imports.find(({ name }) => name === folderName);
   const folder = folderOf(folderName);
@@ -26,7 +38,14 @@ export async function previewImport(
     coordinate: `${level}/${folder.slice(0, -1)}`,
     files: input.files,
   });
-  const { effective, findings } = keepLastGood(pkg, existing?.package, level, folder, input.held);
+  const { effective, findings } = keepLastGood(
+    pkg,
+    existing?.package,
+    level,
+    folder,
+    input.held,
+    models,
+  );
   const others = [builtin, user, project].map((entry) =>
     entry === target
       ? { ...entry, imports: entry.imports.filter((item) => item !== existing) }

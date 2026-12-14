@@ -1,7 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { waitForPostgresLock, waitForWrite } from "../../../../test-support/lock-interleave.js";
-import { NO_PROJECT_HINTS } from "../../../../test-support/project-hints.js";
 import { createTestWorkProjectionMutation } from "../../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../../context/adapters/lineage-scratch-lifecycle.js";
 import { createLocalFileAccessChanges } from "../../../file-policy/index.js";
@@ -44,7 +43,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const threads = createDrizzleRepositoriesForTest(db);
     const works = createDrizzleProjectWorkRepository({
       lineageScratch: createDrizzleLineageScratchLifecycle(db),
-      hints: NO_PROJECT_HINTS,
+      hints: { publishProjectWorksHint: () => {} },
       db,
       fileAccessChanges: createLocalFileAccessChanges(),
       projectionMutation: createTestWorkProjectionMutation(db),

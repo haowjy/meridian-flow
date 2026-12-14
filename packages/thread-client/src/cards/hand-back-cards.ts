@@ -42,11 +42,13 @@ export function handBackCards(
         kind: refused ? "refused" : entry.status === "unsaved" ? "unsaved" : "lost",
       }),
       copy:
-        entry.commandKind === "stop" &&
-        entry.targetExecutionId !== null &&
-        running === entry.targetExecutionId
-          ? "stop-failed"
-          : "hand-back-failed",
+        entry.commandKind === "branch"
+          ? "branch-switch-failed"
+          : entry.commandKind === "stop" &&
+              entry.targetExecutionId !== null &&
+              running === entry.targetExecutionId
+            ? "stop-failed"
+            : "hand-back-failed",
       action: refused ? "dismiss" : "try_again",
       anchor: "composer",
       count: entry.count,

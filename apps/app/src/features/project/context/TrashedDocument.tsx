@@ -29,7 +29,7 @@ import { daysUntilPurge } from "../deletion-retention";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { schemeLocation } from "./context-schemes";
 import { useDocumentTrashRestore } from "./DocumentTrashRestoreProvider";
-import { useOpenProjectDocument } from "./open-project-document";
+import { useOpenInEditor } from "./open-project-document";
 import { revealFolderInSidebar } from "./tree-reveal";
 import { useDocumentStanding } from "./use-document-standing";
 import { useLiveDocumentBinding } from "./use-live-document-binding";
@@ -176,12 +176,12 @@ function useSessionText(session: DocumentSession | null, code: boolean): string 
 }
 
 function useOpenOnceLiving(projectId: string, documentId: string, living: boolean): void {
-  const openDocument = useOpenProjectDocument(projectId);
+  const openDocument = useOpenInEditor(projectId);
   const leaving = useRef(false);
   useEffect(() => {
     if (leaving.current || !living) return;
     leaving.current = true;
-    void openDocument({ documentId, replace: true });
+    void openDocument({ documentId, to: "main", replace: true });
   }, [living, documentId, openDocument]);
 }
 

@@ -27,11 +27,13 @@ import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   type CatalogFileRow,
   chatUploadUri,
+  contextSpaceMounts,
   type FolderLink,
   LIVE_TREE,
   loadChatUploadRows,
   loadFolderChains,
   mapAuthoritativeFile,
+  mountAliasFor,
   placedNodesSql,
   sourceAuthority,
   type TreeView,
@@ -58,6 +60,7 @@ type AvailabilityIdentity = {
   authority: ProjectContextAuthority;
   scheme: ProjectContextTreeScheme;
   parentPath: string[];
+  mountAlias?: string;
 };
 type IdentityClassification =
   | { kind: "not-visible" }
@@ -93,21 +96,41 @@ export function classifyAuthoritativeIdentity(input: {
   });
 }
 
+function isOtherSpaceRoot(
+  source: typeof treeLists.$inferSelect | null,
+  sourceProjectId: ProjectId | undefined,
+  requestProjectId: string,
+): sourceProjectId is ProjectId {
+  return Boolean(
+    source &&
+      sourceProjectId &&
+      sourceProjectId !== requestProjectId &&
+      source.workId === null &&
+      source.rootThreadId === null &&
+      source.userId === null,
+  );
+}
+
 function classifySourceIdentity(input: {
   row: Omit<AvailabilityRow, "document"> & {
-    node: { parentId: string | null; deleted: boolean };
+    node: { parentId: string | null; segment?: string; deleted: boolean };
   };
   requestProjectId: string;
   actorUserId: string;
   foldersById: ReadonlyMap<string, IdentityFolder>;
+  mounts?: readonly { targetSpaceId: string; alias: string }[];
 }): IdentityClassification {
   const { node, source, sourceProject, work } = input.row;
   const projectId = sourceProject?.id;
   const isActorUserSource = source?.userId === input.actorUserId;
+  const isMountedSpace =
+    isOtherSpaceRoot(source, projectId, input.requestProjectId) &&
+    Boolean(input.mounts?.some((mount) => mount.targetSpaceId === projectId));
   if (
     projectId !== input.requestProjectId &&
     work?.projectId !== input.requestProjectId &&
-    !isActorUserSource
+    !isActorUserSource &&
+    !isMountedSpace
   )
     return { kind: "not-visible" };
   if (!source) return { kind: "inconsistent" };
@@ -120,7 +143,10 @@ function classifySourceIdentity(input: {
       : "space";
   let scope: CatalogScope;
   let authority: ProjectContextAuthority;
-  if (hasLineageOwnership && projectId && source.rootThreadId && input.row.ownerThreadRef) {
+  if (isMountedSpace && projectId) {
+    scope = { kind: "project", projectId };
+    authority = { kind: "project", projectId };
+  } else if (hasLineageOwnership && projectId && source.rootThreadId && input.row.ownerThreadRef) {
     scope = { kind: "lineage", projectId, rootThreadId: source.rootThreadId };
     authority = {
       kind: "lineage",
@@ -165,6 +191,12 @@ function classifySourceIdentity(input: {
     }
     parentPath.unshift(folder.segment);
     folderId = folder.parentId;
+  }
+  if (isMountedSpace && projectId) {
+    const fullPath = [...parentPath, ...(node.segment ? [node.segment] : [])].join("/");
+    const mountAlias = mountAliasFor(input.mounts, projectId, fullPath);
+    if (!mountAlias) return { kind: "not-visible" };
+    return { kind: "valid", identity: { scope, authority, scheme, parentPath, mountAlias } };
   }
   return { kind: "valid", identity: { scope, authority, scheme, parentPath } };
 }
@@ -392,24 +424,31 @@ async function readPlacedNodes(
           ])
         ).map((folder) => [folder.id, folder]),
       );
+      const needsMountResolution = [...facts.values()].some((row) =>
+        isOtherSpaceRoot(row.source, row.sourceProject?.id, input.projectId),
+      );
+      const mounts = needsMountResolution
+        ? await contextSpaceMounts(tx, input.projectId, actor.userId)
+        : undefined;
       const live = (row: SourceFacts) =>
         (row.ownerThread?.visibility !== "private" ||
           row.ownerThread.createdByUserId === actor.userId) &&
         row.lineageLive !== false &&
         !row.work?.deletedAt &&
         !row.sourceProject?.deletedAt;
-      const classify = (row: SourceFacts, parentId: string | null) =>
+      const classify = (row: SourceFacts, parentId: string | null, segment: string) =>
         classifySourceIdentity({
-          row: { ...row, node: { parentId, deleted: false } },
+          row: { ...row, node: { parentId, segment, deleted: false } },
           requestProjectId: input.projectId,
           actorUserId: actor.userId,
           foldersById,
+          mounts,
         });
 
       for (const row of documentRows) {
         const source = facts.get(row.listId);
         if (!source) continue;
-        const classification = classify(source, row.folderId);
+        const classification = classify(source, row.folderId, row.segment);
         if (classification.kind === "not-visible") continue;
         const inconsistent = () => {
           out.inconsistent.add(row.id);
@@ -427,7 +466,7 @@ async function readPlacedNodes(
           continue;
         }
         if (!live(source)) continue;
-        const { scope, authority, scheme, parentPath } = classification.identity;
+        const { scope, authority, scheme, parentPath, mountAlias } = classification.identity;
         try {
           out.documents.set(row.id, {
             authority,
@@ -439,6 +478,7 @@ async function readPlacedNodes(
               workHandle: source.work && !source.work.isNoWork ? source.work.handle : null,
               parentPath,
               ownerThreadRef: source.ownerThreadRef,
+              mountAlias,
             }),
           });
         } catch {
@@ -448,9 +488,9 @@ async function readPlacedNodes(
       for (const row of folderRows) {
         const source = facts.get(row.listId);
         if (!source) continue;
-        const classification = classify(source, row.parentId);
+        const classification = classify(source, row.parentId, row.segment);
         if (classification.kind !== "valid" || !live(source)) continue;
-        const { scope, scheme, parentPath } = classification.identity;
+        const { scope, scheme, parentPath, mountAlias } = classification.identity;
         const path = [...parentPath, row.segment];
         out.folders.set(row.id, {
           entry: {
@@ -469,6 +509,8 @@ async function readPlacedNodes(
                 source.work?.id ?? null,
                 source.work && !source.work.isNoWork ? source.work.handle : null,
                 source.ownerThreadRef,
+                false,
+                mountAlias,
               ),
             ).normalized,
             hasChildren: true,

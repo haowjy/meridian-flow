@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
 import { documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
@@ -14,6 +15,8 @@ import type { CopySourceFile } from "../ports/context-copy.js";
 import { type CopyTreeDeps, insertPlannedTrees, planCopyTree } from "./context-fs/copy-tree.js";
 import { createSourceTree } from "./context-fs/tree-writes.js";
 import { levelTree } from "./level-tree.js";
+
+const DELETE_READ_BATCH_SIZE = 16;
 
 export interface ApplyLevelFilesDeps {
   db: Database;
@@ -85,6 +88,7 @@ export async function prepareLevelFiles(
       else groups.set(dir, [file]);
       targets.set(path, target);
     }
+    let lastYield = performance.now();
     for (const [dir, roots] of groups) {
       const plan = planCopyTree(copy, { dir: dir.split("/"), roots });
       bound.push(
@@ -95,6 +99,10 @@ export async function prepareLevelFiles(
           ),
         })),
       );
+      if (performance.now() - lastYield >= 12) {
+        await delay(0);
+        lastYield = performance.now();
+      }
     }
   }
 
@@ -105,6 +113,7 @@ export async function prepareLevelFiles(
       const results = new Map<string, FileChange>();
       const vacant = new Set<string>();
       const deleted = new Set<string>();
+      const deleteChecks: Array<{ path: string; documentId: DocumentId; base: string }> = [];
       for (const { path, base, target } of entries) {
         const found = paths.classify(path);
         if (found.kind === "obstructed") {
@@ -117,13 +126,7 @@ export async function prepareLevelFiles(
           if (base === undefined) {
             results.set(path, { outcome: "kept", documentId, clashes: 0 });
           } else if (target === undefined) {
-            const live = await documentSync.readSourceText(documentId);
-            if (live === base) {
-              deleted.add(documentId);
-              results.set(path, { outcome: "deleted", documentId, clashes: 0 });
-            } else {
-              results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
-            }
+            deleteChecks.push({ path, documentId, base });
           } else {
             const merged = await documentSync.mergeCodeText({ documentId, base, target, origin });
             if (!merged.ok) throw new Error(`Cannot merge a package file: ${merged.error.code}`);
@@ -133,6 +136,22 @@ export async function prepareLevelFiles(
               documentId,
               outcome: merged.value.changed ? "merged" : "unchanged",
             });
+          }
+        }
+      }
+      for (let i = 0; i < deleteChecks.length; i += DELETE_READ_BATCH_SIZE) {
+        const batch = deleteChecks.slice(i, i + DELETE_READ_BATCH_SIZE);
+        const texts = await Promise.all(
+          batch.map(({ documentId }) => documentSync.readSourceText(documentId)),
+        );
+        for (let j = 0; j < batch.length; j++) {
+          const { path, documentId, base } = batch[j];
+          const live = texts[j];
+          if (live === base) {
+            deleted.add(documentId);
+            results.set(path, { outcome: "deleted", documentId, clashes: 0 });
+          } else {
+            results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
           }
         }
       }
@@ -159,7 +178,16 @@ export async function prepareLevelFiles(
           }
         }
       }
-      for (const folder of input.pruneFolders ?? []) {
+      // A folder whose files this apply deleted goes too once nothing else is in it.
+      // Ancestors come first, so a removed folder takes its emptied subfolders with it.
+      const emptied = new Set(input.pruneFolders);
+      for (const [path, { outcome }] of results) {
+        if (outcome !== "deleted") continue;
+        for (let end = path.lastIndexOf("/"); end > 0; end = path.lastIndexOf("/", end - 1)) {
+          emptied.add(path.slice(0, end));
+        }
+      }
+      for (const folder of [...emptied].sort((a, b) => a.length - b.length)) {
         const id = paths.directoryIds.get(folder);
         if (!id) continue;
         const prefix = `${folder}/`;
@@ -180,7 +208,7 @@ export async function prepareLevelFiles(
         await treeLists.submit({
           lists: [list],
           make: ([{ writer }]) => {
-            for (const id of deleted) writer.delete(LIVE, userActor(userId), id);
+            writer.deleteAll(LIVE, userActor(userId), [...deleted]);
           },
         });
       }

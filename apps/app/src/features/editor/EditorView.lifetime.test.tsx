@@ -50,7 +50,8 @@ vi.mock("@/features/draft-review/DraftReviewProvider", () => ({
 
 const openDocument = vi.hoisted(() => vi.fn());
 vi.mock("@/features/project/context/open-project-document", () => ({
-  useOpenProjectDocument: () => openDocument,
+  openRequestFromLink: (doc: { documentId: string }) => doc,
+  useOpenInEditor: () => openDocument,
   useProjectDocumentNavigationProjectId: () => "project-a",
 }));
 

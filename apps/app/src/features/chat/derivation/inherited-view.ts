@@ -1,7 +1,7 @@
 import type { Thread, Turn } from "@meridian/contracts/protocol";
 import { inConversation } from "@meridian/contracts/threads";
 import type { InheritedTranscript } from "@meridian/thread-client";
-import { EMPTY_OLDER_TURNS } from "@meridian/thread-client/sync";
+import { EMPTY_OLDER_TURNS, visibleTurns } from "@meridian/thread-client/sync";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { readThreadTranscript } from "@/client/api/threads-api";
 import { useThreadActions, useThreadStore } from "@/client/stores";
@@ -21,7 +21,10 @@ const OLDER_PAGE_LIMIT = 50;
 const EMPTY_TURNS: Turn[] = [];
 
 export function useLocalTurns(threadId: string): Turn[] {
-  const liveTurns = useThreadStore((state) => state.syncedByThread[threadId]?.turns ?? EMPTY_TURNS);
+  const liveTurns = useThreadStore((state) => {
+    const cell = state.syncedByThread[threadId];
+    return cell ? visibleTurns(cell) : EMPTY_TURNS;
+  });
   const pagedPrefix = useThreadStore((state) => state.syncedByThread[threadId]?.pagedPrefix);
   return useMemo(() => {
     if (!pagedPrefix || pagedPrefix.length === 0) return liveTurns;

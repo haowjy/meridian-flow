@@ -12,7 +12,11 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import type { EventJournalWriter, FailureRecorder } from "../../threads/index.js";
-import { cursorSeqForJournalHead, eventSeqForJournalEvent } from "../../threads/index.js";
+import {
+  cursorSeqForJournalHead,
+  eventSeqForJournalEvent,
+  isTurnOnLocalActiveLineageSql,
+} from "../../threads/index.js";
 import { projectRunState, type RunStateBody } from "../loop/run-state.js";
 import {
   mapInboxMessageRow,
@@ -85,6 +89,7 @@ type RunStateQueryRow = {
   next_seq: string;
   execution_id: string | null;
   turn_id: string | null;
+  lease_turn_on_path: boolean;
   adopted_message_ids: string[] | null;
   execution_open: boolean;
   sent_through: string | number | null;
@@ -103,6 +108,15 @@ async function readRunStateWithHead(
       t.next_seq::text AS next_seq,
       l.execution_id,
       l.turn_id::text AS turn_id,
+      (
+        l.turn_id IS NOT NULL AND (
+          t.active_leaf_turn_id = l.turn_id
+          OR (
+            t.active_leaf_turn_id IS NOT NULL
+            AND ${isTurnOnLocalActiveLineageSql(sql`t.active_leaf_turn_id`, sql`l.turn_id`)}
+          )
+        )
+      ) AS lease_turn_on_path,
       l.adopted_message_ids,
       (
         l.execution_id IS NOT NULL AND EXISTS (
@@ -128,7 +142,7 @@ async function readRunStateWithHead(
     row.execution_id !== null
       ? {
           executionId: row.execution_id,
-          turnId: row.turn_id,
+          turnId: row.lease_turn_on_path ? row.turn_id : null,
           adoptedMessageIds: row.adopted_message_ids ?? [],
         }
       : null;

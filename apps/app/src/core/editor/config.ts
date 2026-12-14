@@ -51,6 +51,7 @@ import { TabKeymapExtension } from "./extensions/TabKeymapExtension";
 import { UndoRedoKeymapExtension } from "./extensions/UndoRedoKeymapExtension";
 import { FileDropExtension, fileDropDoor } from "./file-drop";
 import { ImageIngressExtension } from "./images";
+import type { DropDoor } from "./landing/drop-plan";
 import { LandingExtension } from "./landing/LandingExtension";
 import {
   LinkSurfaceExtension,
@@ -60,6 +61,7 @@ import {
 import type { LocalPresenceFields, Peers } from "./local-presence";
 import { common as lowlightCommon } from "./lowlight-common";
 import { lowlight, lowlightAs, registerLowlightCommon } from "./lowlight-loader";
+import { MarkdownClipboardExtension } from "./markdown-paste";
 import { ObjectPhysicsExtension } from "./objects";
 import { sanitizePastedHTML } from "./sanitize-paste";
 import { editorSuggestionHost } from "./suggestion-host";
@@ -181,6 +183,12 @@ const ProseDocument = Node.create({
   content: documentNodes.doc.content,
 });
 
+const ComposerDocument = Node.create({
+  name: "doc",
+  topNode: true,
+  content: "block+",
+});
+
 const CodeDocument = Node.create({
   name: "doc",
   topNode: true,
@@ -275,6 +283,94 @@ export function createEditorExtensions({
   ];
 }
 
+export type CreateProseCoreOptions = {
+  documentNode?: typeof ProseDocument;
+  localHistory?: boolean;
+  plainCodeBlock?: boolean;
+  atReferences?: AtReferenceExtensionOptions;
+  landing?: {
+    entries?: DropDoor;
+    files?: DropDoor;
+    skill?: DropDoor;
+  };
+};
+
+export function createProseCoreExtensions({
+  documentNode = ProseDocument,
+  localHistory = false,
+  plainCodeBlock = false,
+  atReferences,
+  landing,
+}: CreateProseCoreOptions = {}): Extensions {
+  return [
+    StarterKit.configure({
+      ...DOCUMENT_STARTER_KIT_OPTIONS,
+      undoRedo: localHistory ? {} : false,
+    }),
+    documentNode,
+    MeridianStrong,
+    MeridianEm,
+    MeridianCode,
+    MeridianLink,
+    MeridianReference,
+    NestingExtension,
+    MeridianHardBreak,
+    MeridianHorizontalRule,
+    MeridianParagraph,
+    MeridianCodeBlockLowlight.configure({ lowlight, plainView: plainCodeBlock }),
+    ...(atReferences
+      ? [
+          AtReferenceExtension.configure({
+            ...atReferences,
+            suggestionHost: (editor) => editorSuggestionHost(editor, "prose"),
+          }),
+        ]
+      : []),
+    MarkdownAutoformatExtension,
+    AutoPairExtension,
+    SelectionHighlightExtension,
+    MarkdownClipboardExtension,
+    ...(landing?.files ? [FileDropExtension] : []),
+    ...(landing ? [LandingExtension.configure(landing)] : []),
+  ];
+}
+
+export type CreateComposerExtensionsOptions = {
+  atReferences?: AtReferenceExtensionOptions;
+  landing?: CreateProseCoreOptions["landing"];
+  extraExtensions?: Extensions;
+};
+
+export function createComposerEditorExtensions({
+  atReferences,
+  landing,
+  extraExtensions = [],
+}: CreateComposerExtensionsOptions = {}): Extensions {
+  return [
+    ...createProseCoreExtensions({
+      documentNode: ComposerDocument,
+      localHistory: true,
+      plainCodeBlock: true,
+      atReferences,
+      landing,
+    }),
+    ChromeKernelExtension,
+    LinkSurfaceExtension,
+    ...extraExtensions,
+  ];
+}
+
+export function createSanitizedEditorProps(
+  editorProps?: EditorOptions["editorProps"],
+): EditorOptions["editorProps"] {
+  const callerTransformPastedHTML = editorProps?.transformPastedHTML;
+  return {
+    ...editorProps,
+    transformPastedHTML: (html: string, view: EditorView) =>
+      sanitizePastedHTML(callerTransformPastedHTML ? callerTransformPastedHTML(html, view) : html),
+  };
+}
+
 export function createStandaloneEditorExtensions({
   schemaType = "document",
   filetype,
@@ -308,26 +404,24 @@ export function createStandaloneEditorExtensions({
     ];
   }
   return [
-    StarterKit.configure(DOCUMENT_STARTER_KIT_OPTIONS),
-    ProseDocument,
+    ...createProseCoreExtensions({
+      documentNode: ProseDocument,
+      localHistory: false,
+      plainCodeBlock: false,
+      atReferences,
+      landing: {
+        entries: referenceDrop && referenceDropDoor(referenceDrop),
+        files: fileDropDoor,
+      },
+    }),
     Frontmatter.configure({ projectId: assetRenderContext?.projectId }),
     FrontmatterEntry,
-    MeridianStrong,
-    MeridianEm,
-    MeridianCode,
-    MeridianLink,
-    MeridianReference,
     BlockIdExtension,
-    NestingExtension,
     CommentMark,
-    MeridianHardBreak,
-    MeridianHorizontalRule,
-    MeridianParagraph,
     MeridianTable,
     MeridianTableRow,
     MeridianTableHeader,
     MeridianTableCell,
-    MeridianCodeBlockLowlight.configure({ lowlight }),
     MeridianImage.configure({
       projectId: assetRenderContext?.projectId,
       owner: assetRenderContext?.owner,
@@ -346,31 +440,13 @@ export function createStandaloneEditorExtensions({
           }),
         ]
       : []),
-    ...(atReferences
-      ? [
-          AtReferenceExtension.configure({
-            ...atReferences,
-            suggestionHost: (editor) => editorSuggestionHost(editor, "prose"),
-          }),
-        ]
-      : []),
     ...(wikilinkPaste ? [WikilinkPasteExtension.configure(wikilinkPaste)] : []),
-    MarkdownAutoformatExtension,
-    AutoPairExtension,
     PassageHighlightExtension,
-    SelectionHighlightExtension,
     ReviewChangesExtension,
     // The one door a picture comes in through — picker, drop, pasted file,
-    // pasted address — and the owner of the clipboard's asset translation,
-    // which is why the markdown text parser is its prop rather than a
-    // view-level default here (a view prop would shadow the plugin's).
+    // pasted address.
     ImageIngressExtension.configure({
       expectStatusCheck: Boolean(assetRenderContext?.projectId),
-    }),
-    FileDropExtension,
-    LandingExtension.configure({
-      entries: referenceDrop && referenceDropDoor(referenceDrop),
-      files: fileDropDoor,
     }),
     ...EDITOR_CHROME_EXTENSIONS,
   ];
@@ -396,12 +472,7 @@ export function createEditorConfig({
   editorProps,
 }: CreateEditorConfigOptions): Partial<EditorOptions> {
   const resolvedSchemaType = schemaType ?? "document";
-  const callerTransformPastedHTML = editorProps?.transformPastedHTML;
-  const sanitizedEditorProps = {
-    ...editorProps,
-    transformPastedHTML: (html: string, view: EditorView) =>
-      sanitizePastedHTML(callerTransformPastedHTML ? callerTransformPastedHTML(html, view) : html),
-  };
+  const sanitizedEditorProps = createSanitizedEditorProps(editorProps);
 
   return {
     extensions: [

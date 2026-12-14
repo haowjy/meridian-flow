@@ -15,6 +15,10 @@ export function verbatimCodec(base: MarkupCodec, schema: Schema, filetype: strin
     ...base,
     parse,
     parseWithSpans: (content) => ({ ...parse(content), spans: [] }),
+    parseWithBlockRanges: (content) => ({
+      ...parse(content),
+      blockRanges: [{ from: 0, to: content.length }],
+    }),
     serialize: (blocks) => text(blocks),
     serializeBlock: (block) => block.textContent,
     serializeBlocks: (blocks) =>

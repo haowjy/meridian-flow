@@ -31,14 +31,13 @@ export function currentFolderForHolder(holderUri: string | null): NoteFolderLoca
 }
 
 export function noteFolderForHolder(holderUri: string | null): NoteFolderLocation | null {
-  const current = currentFolderForHolder(holderUri);
-  if (!current) return null;
+  if (!holderUri) return null;
+  const parsed = parseToolAddress(holderUri);
+  const location = parsed && sourcePathOf(parsed);
+  if (!location || !isCreatableLinkScheme(location.scheme)) return null;
   return {
-    scheme: current.scheme,
-    folderPath:
-      current.folderPath && !hiddenEntry(current.folderPath)
-        ? `${current.folderPath}/.context`
-        : ".context",
+    scheme: location.scheme,
+    folderPath: noteFolderOf(location.path),
   };
 }
 
@@ -53,6 +52,21 @@ export function isCurrentSpaceDocument(document: ResolvedDocumentLink): boolean 
   return document.scheme === "space" && !document.unmounted && mount?.kind !== "mount";
 }
 
+/** Owning folder of a document or note path: strips the filename, `.context`, and hidden system roots. */
+export function owningFolderOfPath(filePath: string): string {
+  const clean = filePath.replace(/^\/+/, "");
+  const slash = clean.lastIndexOf("/");
+  const folder = slash > 0 ? clean.slice(0, slash) : "";
+  const owning = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
+  return owning && !hiddenEntry(owning) ? owning : "";
+}
+
+/** `.context` folder path where notes for `filePath` live. */
+export function noteFolderOf(filePath: string): string {
+  const owning = owningFolderOfPath(filePath);
+  return owning ? `${owning}/.context` : ".context";
+}
+
 export function formatLocationLabel(
   area: string | null,
   path: string,
@@ -62,7 +76,7 @@ export function formatLocationLabel(
   const folder = slash > 0 ? path.slice(0, slash).replace(/^\/+/, "") : "";
 
   if (kind === "note") {
-    const contextParent = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
+    const contextParent = owningFolderOfPath(path);
     const host = [area, contextParent].filter(Boolean).join("/");
     return host ? t`Note (${host})` : t`Note`;
   }

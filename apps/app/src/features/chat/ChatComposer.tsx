@@ -7,8 +7,8 @@ import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentC
 import { Composer, type ComposerChatCommand, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import type { useReferenceBrowserCatalog } from "@/features/editor/references/useReferenceBrowserCatalog";
+import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { mainTabStripHasFocus, usePanePlace } from "@/features/project/pane-place";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { useAskTakeover } from "./ask/useAskTakeover";
 import { AnchoredCards } from "./ChatCards";
 import { ChatComposerToolbar } from "./ChatComposerToolbar";
@@ -34,7 +34,6 @@ type ChatComposerProps = {
   onWriteModeChange: (mode: AiWriteMode) => void;
   composerStrip?: ReactNode;
   swapBanner?: ReactNode;
-  fileDropActive: boolean;
   availableSkills: ReturnType<typeof useThreadAvailableSkills>["skills"];
   referenceCatalog: ReturnType<typeof useReferenceBrowserCatalog>;
   chatCommands: readonly ComposerChatCommand[];
@@ -59,7 +58,6 @@ function ChatComposerComponent({
   onWriteModeChange,
   composerStrip,
   swapBanner,
-  fileDropActive,
   availableSkills,
   referenceCatalog,
   chatCommands,
@@ -82,9 +80,9 @@ function ChatComposerComponent({
   );
   const ask = useAskTakeover(accountId, threadId, composer);
   const dock = useDraftDock({ threadId, generating, active });
-  const openReferenceDocument = useOpenPlacedDocument(projectId);
+  const openReferenceDocument = useOpenInEditor(projectId);
   const onOpenReference = useCommittedEvent((reference: { uri: string; documentId: string }) => {
-    void openReferenceDocument(reference.documentId);
+    void openReferenceDocument({ documentId: reference.documentId, uri: reference.uri });
   });
 
   return (
@@ -93,15 +91,15 @@ function ChatComposerComponent({
         cards={hasComposerCards ? <AnchoredCards anchor="composer" /> : undefined}
         key={draft.key}
         autoFocus={place === "main" && !mainTabStripHasFocus()}
-        initialDraft={draft.initialDraft}
+        initialDraft={draft.normalDraft}
         externalChange={draft.externalChange}
+        draftSlots={draft.uploadSlots}
         onDraftChange={draft.updateDraft}
         onOpenReference={onOpenReference}
         ref={composerRef}
         takeover={ask.takeover}
         askOpen={ask.open}
         onComposerMutate={ask.takeover ? ask.holdOff : undefined}
-        fileDropActive={fileDropActive}
         attached={
           <>
             {ask.askStrip || composerStrip ? (
@@ -119,8 +117,7 @@ function ChatComposerComponent({
         referenceCatalog={referenceCatalog}
         availableSkills={availableSkills}
         commands={chatCommands}
-        uploadPort={chatUploadPort}
-        uploadScope={{ kind: "chat", projectId, chatId }}
+        uploads={{ port: chatUploadPort, scope: { kind: "chat", projectId, chatId } }}
         onSubmit={onSubmit}
         onStop={onStop}
         toolbarLeft={

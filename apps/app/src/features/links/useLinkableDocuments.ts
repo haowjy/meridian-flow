@@ -34,14 +34,14 @@ export function useLinkableDocuments({
   draftId,
 }: {
   projectId: string | null;
-  workId: string | null;
+  workId?: string | null;
   rootThreadId?: string | null;
   chatThreadId?: string | null;
   draftId?: string | null;
 }): LinkableDocumentIndex {
   const resolutionEpoch = useLinkResolutionEpoch(projectId);
   const prior = useRef<LinkableDocumentIndex | null>(null);
-  const scopes = linkableScopes({ projectId, workId, rootThreadId, chatThreadId });
+  const scopes = linkableScopes({ projectId, workId: workId ?? null, rootThreadId, chatThreadId });
   const scopedWorkId = scopes?.workId ?? null;
   const scopedRootThreadId = scopes?.rootThreadId ?? null;
   const views = useProjectTreeViews(scopes?.projectId ?? "", LINKABLE_SCHEMES, {

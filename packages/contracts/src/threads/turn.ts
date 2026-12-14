@@ -26,7 +26,7 @@ export const finishReasonSchema = z.enum([
   "stop_sequence",
   "error",
 ]);
-export const priceSourceSchema = z.enum(["computed", "unknown"]);
+export const priceSourceSchema = z.enum(["computed", "estimated", "unknown"]);
 
 /** An external harness's session, resumable only while it ends at `throughTurnId`. */
 export const externalSessionRefSchema = z.object({
@@ -109,7 +109,6 @@ export const turnSchema = z.object({
   threadId: z.string(),
   position: z.number(),
   prevTurnId: z.string().nullable().optional(),
-  parentTurnId: z.string().nullable().optional(),
   role: turnRoleSchema,
   origin: turnOriginSchema,
   writeMode: aiWriteModeSchema.nullable(),

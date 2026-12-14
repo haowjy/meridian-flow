@@ -1,15 +1,18 @@
 import { type MeridianError, meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ProjectId, TurnId } from "@meridian/contracts/runtime";
+import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
 import { emitEvent } from "../../observability/index.js";
 import {
   agentRequestMetadata,
+  buildLocalActiveLineage,
+  compactionTurnMetadata,
+  loadLocalActivePath,
   loadThreadConversationContext,
   nextTurnPosition,
   ThreadConversationContextError,
+  TurnStartConflictError,
   writerSendMetadata,
 } from "../../threads/index.js";
-import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { admitRun, readContinuation } from "../spawn/run-admission.js";
 import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-skills.js";
 import { rebakeThread } from "./begin-prompt-epoch.js";
@@ -30,9 +33,47 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import { resolveTurnRunnerForDeps } from "./runner-selection.js";
-import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
+import {
+  adoptTurnPayer,
+  deriveTurnPayerForModel,
+  flowCreditsPayer,
+  readTurnPayer,
+  resolveTurnRunnerForDeps,
+  type TurnPayer,
+  withTurnPayer,
+} from "./runner-selection.js";
+import {
+  applyPersistedBake,
+  persistPreparedPromptBake,
+  threadModelId,
+} from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
+
+async function readParentTurnPayer(
+  deps: Pick<OrchestratorDeps, "repos">,
+  input: {
+    parentTurnId?: TurnId | null;
+    parentThreadId?: ThreadId | null;
+    parentExecutionId?: string | null;
+  },
+): Promise<TurnPayer | null> {
+  if (input.parentTurnId) {
+    const parentTurn = await deps.repos.turns.findById(input.parentTurnId);
+    const payer = readTurnPayer(parentTurn);
+    if (payer) return payer;
+  }
+  if (input.parentThreadId && input.parentExecutionId) {
+    const executionTurns = await deps.repos.turns.listByExecution(
+      input.parentThreadId,
+      input.parentExecutionId,
+    );
+    for (let index = executionTurns.length - 1; index >= 0; index -= 1) {
+      const payer = readTurnPayer(executionTurns[index]);
+      if (payer) return payer;
+    }
+  }
+  return null;
+}
 
 export async function prepareLoop(
   deps: OrchestratorDeps,
@@ -44,7 +85,55 @@ export async function prepareLoop(
     throw new Error(`Thread not found: ${input.threadId}`);
   }
 
-  if (!(await deps.billingUsage.canStartTurn(thread.userId))) {
+  const admissionModelId = await threadModelId({
+    thread,
+    agentRevisions: deps.agentRevisions,
+    agentCatalog: deps.agentCatalog,
+    gateway: deps.gateway,
+  });
+  let inheritedPayer: TurnPayer | null = null;
+  if (!isDrainRun(input) && input.child) {
+    inheritedPayer = await readParentTurnPayer(deps, {
+      parentTurnId:
+        input.executionReport?.correlation.callerTurnId ?? (thread.originTurnId as TurnId | null),
+      parentThreadId: input.child.parentThreadId,
+      parentExecutionId: input.child.parentExecutionId,
+    });
+  } else if (isDrainRun(input) && !input.retryOf) {
+    const pending = await deps.delivery.readPendingProjection(input.threadId);
+    const askControl = pending.messages.find(
+      (message) => message.intent === "control" && message.body.kind === "ask_resolved",
+    );
+    if (askControl?.body.kind === "ask_resolved") {
+      const ask = await deps.repos.asks.findById(askControl.body.askId);
+      if (ask) {
+        const askTurn = await deps.repos.turns.findById(ask.askingTurnId);
+        inheritedPayer = readTurnPayer(askTurn);
+      }
+    } else if (thread.kind === "subagent") {
+      const latestMessage = [...pending.messages]
+        .reverse()
+        .find((message) => message.intent === "message");
+      if (latestMessage?.provenance.kind === "agent") {
+        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
+          thread.originTurnId) as TurnId | null;
+        inheritedPayer = await readParentTurnPayer(deps, { parentTurnId });
+      }
+    }
+  }
+  const adoptedPayer =
+    inheritedPayer !== null
+      ? deriveTurnPayerForModel(inheritedPayer, admissionModelId, deps.runnerSelection?.modelMaker)
+      : !isDrainRun(input) && input.child
+        ? flowCreditsPayer()
+        : await adoptTurnPayer(deps, {
+            userId: thread.userId,
+            modelId: admissionModelId,
+          });
+  if (
+    adoptedPayer.route.billing === "flow_credits" &&
+    !(await deps.billingUsage.canStartTurn(thread.userId))
+  ) {
     if (isDrainRun(input)) await deps.delivery.blockForUsage(input.lease);
     throw meridianErrorFromSystem(
       "credits_exhausted",
@@ -53,7 +142,7 @@ export async function prepareLoop(
   }
 
   if (isDrainRun(input)) {
-    return runDrainTurn(deps, input);
+    return runDrainTurn(deps, input, crypto.randomUUID(), adoptedPayer);
   }
   const userTurnId = crypto.randomUUID() as TurnId;
   const userMetadata = input.userTurnMetadata;
@@ -108,7 +197,7 @@ export async function prepareLoop(
   });
   try {
     if (!reservedTurnId) throw new Error("Direct writer turn did not allocate its reservation ID");
-    return await runDrainTurn(deps, { ...input, drain: true }, reservedTurnId);
+    return await runDrainTurn(deps, { ...input, drain: true }, reservedTurnId, adoptedPayer);
   } catch (error) {
     if (input.signal?.aborted) {
       await deps.delivery.withThreadLock(input.threadId, (producer) =>
@@ -122,7 +211,8 @@ export async function prepareLoop(
 async function runDrainTurn(
   deps: OrchestratorDeps,
   input: DrainRunLoopInput,
-  reservedTurnId: TurnId = crypto.randomUUID(),
+  reservedTurnId: TurnId,
+  adoptedPayer: TurnPayer,
 ): Promise<PreparedLoop> {
   const setup = await deps.delivery.advanceBoundary({
     currentTurn: null,
@@ -146,23 +236,61 @@ async function runDrainTurn(
         loadRunStartContext(deps, setupThread),
         deps.agentRevisions.readThreadBinding(setupThread.id),
       ]);
+      const isAnchoredCompactControl =
+        requestControl?.body.kind === "compact" && Boolean(requestControl.body.editOfTurnId);
+      const anchoredCompact = isAnchoredCompactControl
+        ? await deps.repos.turns.findByControlId(input.threadId, requestControl.id)
+        : null;
+      if (isAnchoredCompactControl) {
+        if (
+          !anchoredCompact ||
+          anchoredCompact.status !== "pending" ||
+          anchoredCompact.executionId !== null ||
+          !ctx.priorTurns.some((turn) => turn.id === anchoredCompact.id)
+        ) {
+          return { retire: [requestControl.id] };
+        }
+      }
       let preparationError: Error | MeridianError | null = ctx.contextError;
-      const forgetting = decideForgetting(
-        await loadForgettingFacts(deps.repos, input.threadId, selection.activeLeafTurnId),
-        {
-          closes: true,
-          reservationExecutionId: input.lease.executionId,
-          retries: input.retryOf ?? null,
-        },
-      );
+      const forgetting = anchoredCompact
+        ? { forget: [], reason: null, ends: [] }
+        : decideForgetting(
+            await loadForgettingFacts(deps.repos, input.threadId, selection.activeLeafTurnId),
+            {
+              closes: true,
+              reservationExecutionId: input.lease.executionId,
+              retries: input.retryOf ?? null,
+            },
+          );
       const forgotten = new Set(forgetting.forget);
       const deferred = new Set(selection.deferred.map((message) => message.id));
       const stays = <T extends { id: string }>(turns: readonly T[]) =>
         turns.filter((turn) => !forgotten.has(turn.id) && !deferred.has(turn.id));
       const staysBlocks = (blocks: readonly Block[]) =>
         blocks.filter((block) => !forgotten.has(block.turnId) && !deferred.has(block.turnId));
-      const { priorTurns, prevTurnId } = ctx;
-      const localTurns = stays(ctx.localTurns);
+      const anchorLocalIdx = anchoredCompact
+        ? ctx.localTurns.findIndex((turn) => turn.id === anchoredCompact.id)
+        : -1;
+      const anchorPriorIdx = anchoredCompact
+        ? ctx.priorTurns.findIndex((turn) => turn.id === anchoredCompact.id)
+        : -1;
+      const effectivePriorTurns =
+        anchoredCompact && anchorPriorIdx >= 0
+          ? ctx.priorTurns.slice(0, anchorPriorIdx)
+          : ctx.priorTurns;
+      const effectiveLocalTurnsRaw =
+        anchoredCompact && anchorLocalIdx >= 0
+          ? ctx.localTurns.slice(0, anchorLocalIdx)
+          : ctx.localTurns;
+      const effectiveLocalTurnIds = new Set(effectiveLocalTurnsRaw.map((turn) => turn.id));
+      const effectiveLocalBlocks = anchoredCompact
+        ? ctx.localBlocks.filter((block) => effectiveLocalTurnIds.has(block.turnId))
+        : ctx.localBlocks;
+      const prevTurnId = anchoredCompact
+        ? ((anchoredCompact.prevTurnId ?? null) as TurnId | null)
+        : ctx.prevTurnId;
+      const priorTurns = effectivePriorTurns;
+      const localTurns = stays(effectiveLocalTurnsRaw);
       const inheritedTurns = stays(ctx.inheritedTurns);
       const inheritedBlocks = staysBlocks(ctx.inheritedBlocks);
       const existingTurns = [...inheritedTurns, ...priorTurns];
@@ -184,20 +312,22 @@ async function runDrainTurn(
       const makePlan = (notices: typeof selection.notices) =>
         planMessageTurns({
           threadId: input.threadId,
-          batch,
+          batch: anchoredCompact ? [] : batch,
           prevTurnId: skillBody?.turn.id ?? prevTurnId,
           prevTurnPosition: skillBody?.turn.position ?? previousTurn?.position ?? null,
           knownTurnIds,
-          notices,
+          notices: anchoredCompact ? [] : notices,
         });
-      const activatedSkillSlugs = [
-        ...new Set(
-          batch.flatMap((message) => {
-            const turn = turnById.get(message.id);
-            return turn ? readActivatedSkillSlugs(turn) : [];
-          }),
-        ),
-      ];
+      const activatedSkillSlugs = anchoredCompact
+        ? []
+        : [
+            ...new Set(
+              batch.flatMap((message) => {
+                const turn = turnById.get(message.id);
+                return turn ? readActivatedSkillSlugs(turn) : [];
+              }),
+            ),
+          ];
       if (!preparationError && activatedSkillSlugs.length) {
         try {
           if (!prevTurnId || !previousTurn)
@@ -224,7 +354,7 @@ async function runDrainTurn(
       let preflight: PreparedRequest | null = null;
       if (!preparationError) {
         try {
-          const previousBlocks = staysBlocks(ctx.localBlocks);
+          const previousBlocks = staysBlocks(effectiveLocalBlocks);
           const prepareInput = {
             deps: {
               ...deps,
@@ -240,9 +370,9 @@ async function runDrainTurn(
             thread: setupThread,
             threadId: input.threadId,
             referenceTurnId: referenceUserTurnId,
-            currentTurnId: input.replyTurnId ?? reservedTurnId,
+            currentTurnId: anchoredCompact?.id ?? input.replyTurnId ?? reservedTurnId,
             control: requestControl,
-            outstanding: selection.outstanding,
+            outstanding: anchoredCompact ? [] : selection.outstanding,
             retryReservedFor,
             turns: [...inheritedTurns, ...localTurns],
             blocks: [...inheritedBlocks, ...previousBlocks],
@@ -269,39 +399,84 @@ async function runDrainTurn(
       }
       const preparedUpdateTurn = preflight?.turns.at(-1);
       const isCompactionTurn =
+        Boolean(anchoredCompact) ||
         preflight?.compaction.kind === "compact" ||
         (preparationError !== null && control?.body.kind === "compact");
       const turnRole = isCompactionTurn ? "compaction" : "assistant";
+      const preparedModelId =
+        preflight?.assembled.resolvedModel?.id ??
+        preflight?.assembled.generateRequest.model ??
+        (await threadModelId({
+          thread: setupThread,
+          agentRevisions: deps.agentRevisions,
+          agentCatalog: deps.agentCatalog,
+          gateway: deps.gateway,
+        }));
+      const preparedPayer = deriveTurnPayerForModel(
+        adoptedPayer,
+        preparedModelId,
+        deps.runnerSelection?.modelMaker,
+      );
       const runnerKind = resolveTurnRunnerForDeps(deps, {
         thread: setupThread,
         turnRole,
+        route: preparedPayer.route,
       });
-      const reservedTurn = reservationTurn(
-        {
-          id:
-            preflight?.compaction.kind === "compact"
-              ? crypto.randomUUID()
-              : (input.replyTurnId ?? reservedTurnId),
-          threadId: input.threadId,
-          prevTurnId: preparedUpdateTurn?.id ?? plan.leafTurnId ?? skillBody?.turn.id ?? prevTurnId,
-          position: nextTurnPosition(
-            preparedUpdateTurn ?? plan.turns.at(-1) ?? skillBody?.turn ?? previousTurn,
-          ),
-          runnerKind,
-          writeMode: setupThread.aiWriteMode,
-          identity: {
+      const anchoredMetadata: Turn["metadata"] =
+        anchoredCompact && preflight?.compaction.kind === "compact"
+          ? {
+              trigger: preflight.compaction.trigger,
+              ...(preflight.compaction.plan.outcome === "planned"
+                ? compactionTurnMetadata({
+                    compactedThrough: preflight.compaction.plan.compactedThrough,
+                    pinnedRequestTurnIds: preflight.compaction.plan.pinnedRequests.map(
+                      (turn) => turn.id,
+                    ),
+                  })
+                : {}),
+              ...(preflight.compaction.controlMessageId
+                ? { controlMessageId: preflight.compaction.controlMessageId }
+                : {}),
+              ...(preflight.compaction.instructions
+                ? { instructions: preflight.compaction.instructions }
+                : {}),
+            }
+          : (anchoredCompact?.metadata ?? null);
+      const reservedTurn: Turn = anchoredCompact
+        ? {
+            ...anchoredCompact,
             executionId: input.lease.executionId,
-            reservedForUserTurnIds: [
-              ...new Set([...retryReservedFor, ...selection.outstanding.map(({ id }) => id)]),
-            ],
-            ...(input.retryOf && input.replyTurnId
-              ? { retry: { of: input.retryOf, replyTurnId: input.replyTurnId } }
-              : {}),
-          },
-        },
-        preflight?.compaction ?? { kind: "generate" },
-      );
-      if (preparationError && control?.body.kind === "compact") {
+            runnerKind,
+            writeMode: setupThread.aiWriteMode,
+            metadata: anchoredMetadata,
+          }
+        : reservationTurn(
+            {
+              id:
+                preflight?.compaction.kind === "compact"
+                  ? crypto.randomUUID()
+                  : (input.replyTurnId ?? reservedTurnId),
+              threadId: input.threadId,
+              prevTurnId:
+                preparedUpdateTurn?.id ?? plan.leafTurnId ?? skillBody?.turn.id ?? prevTurnId,
+              position: nextTurnPosition(
+                preparedUpdateTurn ?? plan.turns.at(-1) ?? skillBody?.turn ?? previousTurn,
+              ),
+              runnerKind,
+              writeMode: setupThread.aiWriteMode,
+              identity: {
+                executionId: input.lease.executionId,
+                reservedForUserTurnIds: [
+                  ...new Set([...retryReservedFor, ...selection.outstanding.map(({ id }) => id)]),
+                ],
+                ...(input.retryOf && input.replyTurnId
+                  ? { retry: { of: input.retryOf, replyTurnId: input.replyTurnId } }
+                  : {}),
+              },
+            },
+            preflight?.compaction ?? { kind: "generate" },
+          );
+      if (!anchoredCompact && preparationError && control?.body.kind === "compact") {
         reservedTurn.role = "compaction";
         reservedTurn.origin = "system";
         reservedTurn.status = "pending";
@@ -314,18 +489,20 @@ async function runDrainTurn(
             : {}),
         };
       }
+      reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, preparedPayer);
       const pendingBake = preflight?.assembled.pendingBake;
       const rebake = pendingBake?.kind === "swap" ? pendingBake : undefined;
-      const epochBoundary = rebake
-        ? createLocalTurn({
-            threadId: input.threadId,
-            position: nextTurnPosition(previousTurn),
-            prevTurnId,
-            role: "system",
-            origin: "system",
-            status: "pending",
-          })
-        : null;
+      const epochBoundary =
+        !anchoredCompact && rebake
+          ? createLocalTurn({
+              threadId: input.threadId,
+              position: nextTurnPosition(previousTurn),
+              prevTurnId,
+              role: "system",
+              origin: "system",
+              status: "pending",
+            })
+          : null;
       const value = {
         thread: setupThread,
         preparationError,
@@ -334,12 +511,15 @@ async function runDrainTurn(
         skillBody,
         referenceUserTurnId,
         preflight,
+        preparedPayer,
         messageTurns: plan.turns,
         localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,
         inheritedBlocks,
         executionAdmitted:
-          selection.outstanding.length > 0 || !!input.replyTurnId || !!continuation,
+          (!anchoredCompact && selection.outstanding.length > 0) ||
+          !!input.replyTurnId ||
+          !!continuation,
         carriedReservedFor: reservedTurn.role === "assistant" ? [] : retryReservedFor,
       };
       const events = [
@@ -351,7 +531,7 @@ async function runDrainTurn(
           : []),
         ...plan.events,
         ...(preflight?.events ?? []),
-        { type: "turn.created" as const, turn: reservedTurn },
+        ...(anchoredCompact ? [] : [{ type: "turn.created" as const, turn: reservedTurn }]),
       ];
       return {
         value,
@@ -359,21 +539,36 @@ async function runDrainTurn(
         completedControlIds:
           control && (control.body.kind === "compact" || continuation) ? [control.id] : [],
         turnKind: currentTurnKind(reservedTurn),
-        messageIds: [...batch.map(({ id }) => id)],
+        messageIds: anchoredCompact ? [] : [...batch.map(({ id }) => id)],
         ...(preparationError === null ? {} : { preparationFailure: preparationError }),
         events,
         expectedForgetting: forgetting,
+        ...(anchoredCompact
+          ? {
+              claimExistingTurn: async () => {
+                const claimed = await deps.repos.turns.claimQueuedCompaction(anchoredCompact.id, {
+                  executionId: input.lease.executionId,
+                  runnerKind,
+                  writeMode: setupThread.aiWriteMode,
+                  metadata: reservedTurn.metadata,
+                });
+                if (!claimed) {
+                  throw new TurnStartConflictError(input.threadId, "already_exists");
+                }
+              },
+            }
+          : {}),
         setupStillCurrent: async (currentThread) => {
           const binding = await deps.agentRevisions.readThreadBinding(input.threadId);
-          if (
+          return !(
             currentThread.overrides.model !== setupThread.overrides.model ||
             currentThread.overrides.effort !== setupThread.overrides.effort ||
+            currentThread.aiWriteMode !== setupThread.aiWriteMode ||
+            currentThread.workId !== setupThread.workId ||
+            currentThread.draftId !== setupThread.draftId ||
             binding?.revision?.id !== selectedBinding?.revision?.id ||
             binding?.configuration.catalogSlug !== selectedBinding?.configuration.catalogSlug
-          ) {
-            return false;
-          }
-          return true;
+          );
         },
         persistPromptBake: preflight
           ? async () => {
@@ -392,7 +587,6 @@ async function runDrainTurn(
                 for (const event of events) {
                   if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {
                     event.turn.prevTurnId = epochBoundary.id;
-                    event.turn.parentTurnId = epochBoundary.id;
                   }
                 }
                 return;
@@ -447,6 +641,7 @@ async function runDrainTurn(
     skillBody,
     referenceUserTurnId,
     preflight,
+    preparedPayer,
     messageTurns,
     localTurns,
     inheritedTurns,
@@ -465,6 +660,7 @@ async function runDrainTurn(
       let nextTurn = reservedTurn;
       let nextThread = preflight?.assembled.thread ?? setup.thread;
       let nextContext = preflight?.assembled;
+      let nextPayer = preparedPayer;
       let nextTurns = [
         ...inheritedTurns,
         ...localTurns,
@@ -502,6 +698,7 @@ async function runDrainTurn(
           initialTurns: nextTurns,
           inheritedBlocks,
           initialContext: nextContext,
+          initialPayer: nextPayer,
           initialCompaction: nextCompaction,
           initialExecutionAdmitted: nextExecutionAdmitted,
           carriedReservedFor: nextCarriedReservedFor,
@@ -510,6 +707,7 @@ async function runDrainTurn(
         nextTurn = result.turn;
         nextThread = result.thread;
         nextContext = result.context;
+        nextPayer = result.payer;
         nextTurns = result.turns;
         nextInboxAckIds = result.inboxAckIds;
         nextCompaction = { kind: "generate" };
@@ -533,13 +731,21 @@ async function loadRunStartContext(
   contextError: ThreadConversationContextError | null;
 }> {
   const { repos } = deps;
-  const priorTurns = await turnGraph(repos.turns).listByThread(thread.id);
-  let conversation: Awaited<ReturnType<typeof loadThreadConversationContext>>;
   try {
-    conversation = await loadThreadConversationContext(
+    const context = await loadThreadConversationContext(
       { threads: repos.threads, turns: repos.turns, blocks: repos.blocks },
       thread,
     );
+    const prevTurnId = thread.activeLeafTurnId ?? context.inherited.turns.at(-1)?.id ?? null;
+    return {
+      priorTurns: context.local.raw,
+      localTurns: context.local.turns,
+      localBlocks: context.local.blocks,
+      inheritedTurns: context.inherited.turns,
+      inheritedBlocks: context.inherited.blocks,
+      prevTurnId,
+      contextError: null,
+    };
   } catch (error) {
     if (!(error instanceof ThreadConversationContextError)) throw error;
     emitEvent(deps.eventSink, {
@@ -553,26 +759,23 @@ async function loadRunStartContext(
         errorCode: error.code,
       },
     });
+    const [priorTurns, handedBack] = await Promise.all([
+      loadLocalActivePath(repos.turns, thread.activeLeafTurnId ?? null),
+      repos.turns.listHandedBackIds(thread.id),
+    ]);
+    const local = buildLocalActiveLineage(priorTurns, handedBack);
+    const localBlocks =
+      local.conversation.length === 0
+        ? []
+        : await repos.blocks.listByTurnIds(local.conversation.map((turn) => turn.id as TurnId));
     return {
-      priorTurns,
-      localTurns: await repos.turns.listByThread(thread.id),
-      localBlocks: await repos.blocks.listByThread(thread.id),
+      priorTurns: local.raw,
+      localTurns: local.conversation,
+      localBlocks,
       inheritedTurns: [],
       inheritedBlocks: [],
-      prevTurnId: thread.activeLeafTurnId ?? priorTurns.at(-1)?.id ?? null,
+      prevTurnId: thread.activeLeafTurnId ?? null,
       contextError: error,
     };
   }
-  const { inherited, local } = conversation;
-  const sortedLeaf = priorTurns.at(-1) ?? inherited.turns.at(-1) ?? null;
-  const prevTurnId = thread.activeLeafTurnId ?? sortedLeaf?.id ?? null;
-  return {
-    priorTurns,
-    localTurns: local.turns,
-    localBlocks: local.blocks,
-    inheritedTurns: inherited.turns,
-    inheritedBlocks: inherited.blocks,
-    prevTurnId,
-    contextError: null,
-  };
 }

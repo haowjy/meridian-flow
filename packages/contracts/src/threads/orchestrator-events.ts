@@ -174,6 +174,11 @@ export type OrchestratorEvent =
       runningTurnId: string | null;
     }
   | {
+      type: "thread.branched";
+      activeLeafTurnId: string | null;
+      branchParentTurnId: string | null;
+    }
+  | {
       type: "background.started";
       parentThreadId: string;
       parentTurnId: string;

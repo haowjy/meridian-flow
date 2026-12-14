@@ -23,8 +23,8 @@ import type {
   PrefixCachePredictionState,
   PriceSource,
   PromptBakeAgent,
+  PromptBakeWorkBinding,
   ThreadVisibility,
-  ThreadWorkBinding,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import { sql } from "drizzle-orm";
@@ -387,8 +387,8 @@ export const turns = pgTable(
     index("turns_pending_placeholders")
       .on(table.id)
       .where(pendingPlaceholderPredicate({ status: table.status, role: table.role })),
-    uniqueIndex("turns_thread_single_root")
-      .on(table.threadId)
+    index("turns_thread_roots")
+      .on(table.threadId, table.position.asc())
       .where(sql`${table.parentTurnId} IS NULL`),
     check(
       "turns_no_self_parent",
@@ -421,7 +421,7 @@ export const promptBakes = pgTable(
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
     agent: jsonb("agent").$type<PromptBakeAgent>(),
-    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
+    workBinding: jsonb("work_binding").$type<PromptBakeWorkBinding>(),
     staticSystemPrompt: text("static_system_prompt").notNull(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
@@ -479,7 +479,7 @@ export const modelResponses = pgTable(
     uniqueIndex("model_responses_turn_sequence").on(table.turnId, table.sequence),
     check(
       "model_responses_price_source_valid",
-      sql`${table.priceSource} IN ('computed', 'unknown')`,
+      sql`${table.priceSource} IN ('computed', 'estimated', 'unknown')`,
     ),
     check(
       "model_responses_predicted_cache_state_valid",

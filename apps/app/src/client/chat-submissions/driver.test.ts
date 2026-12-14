@@ -109,7 +109,7 @@ function rig(options: ConstructorParameters<typeof ThreadRunScenario>[0] = {}) {
             .ensureOptimisticUserTurn(entry.threadId, entry.recordId, entry.blocks).id;
           rows.set(entry.recordId, id);
         }
-        if (id) scenario.store.getState().patchTurnStatus(entry.threadId, id, status);
+        if (id) scenario.store.getState().patchOptimisticTurnStatus(entry.threadId, id, status);
       },
       takeFresh: () => false,
       transferForEdit: () => false,
@@ -255,7 +255,7 @@ describe("the journal driver", () => {
       const owner = r.mount({
         row: () => row.id,
         status: (_entry, status) =>
-          r.scenario.store.getState().patchTurnStatus("thread_1", row.id, status),
+          r.scenario.store.getState().patchOptimisticTurnStatus("thread_1", row.id, status),
       }).owner;
       await owner.retry("sub-1");
       expect(r.scenario.appendRequests).toHaveLength(0);

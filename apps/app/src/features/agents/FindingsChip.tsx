@@ -79,8 +79,8 @@ export function SentenceList({
         className,
       )}
     >
-      {items.map((item) => (
-        <li key={item} className="whitespace-pre-line break-words">
+      {items.map((item, index) => (
+        <li key={`${index}:${item}`} className="whitespace-pre-line break-words">
           {item}
         </li>
       ))}

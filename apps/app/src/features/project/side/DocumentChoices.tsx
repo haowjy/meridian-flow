@@ -269,6 +269,7 @@ function RecentChoiceSelection({
     const toEntry = (item: AccountRecentItem): DragEntry => ({
       ref: { kind: "file", id: item.documentId },
       name: item.name,
+      kind: "document",
       view: LIVE_VIEW,
     });
     const find = (key: string) =>
@@ -326,7 +327,12 @@ function RecentChoiceRow({
   const href = linkable ? recentDocumentHref(item, projectId) : null;
   const address = item.address.kind === "document" ? item.address : null;
   const entry = useMemo<DragEntry>(
-    () => ({ ref: { kind: "file", id: item.documentId }, name: item.name, view: LIVE_VIEW }),
+    () => ({
+      ref: { kind: "file", id: item.documentId },
+      name: item.name,
+      kind: "document",
+      view: LIVE_VIEW,
+    }),
     [item.documentId, item.name],
   );
   const row = useEntryRow(entry, {

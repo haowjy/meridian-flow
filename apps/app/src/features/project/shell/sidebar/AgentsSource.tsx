@@ -65,9 +65,11 @@ import {
 } from "@/features/agents/package-save";
 import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
 import { useTakeUpstreamFile } from "@/features/agents/take-upstream-file";
+import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
+import { startSkillDrag } from "../../context/entry-drag/drag-session";
 import { dragEntry } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
 import { useCopyEntries } from "../../context/entry-drag/execute-copy";
@@ -794,6 +796,8 @@ function FlatAgentListRow({
   menu: RowMenu;
   onOpen: () => void;
 }) {
+  const phone = usePhoneShell();
+  const canDragSkill = row.kind === "skill" && row.state !== "unavailable" && phone === false;
   const hiddenHint =
     row.state === "hidden" && row.hiddenBy ? hiddenBySentence(row.slug, row.hiddenBy) : undefined;
   const marks = <RowMarks row={row} />;
@@ -813,6 +817,12 @@ function FlatAgentListRow({
       frameProps={{
         "data-agent-row": row.slug,
         "data-agent-state": row.state,
+        ...(canDragSkill
+          ? {
+              draggable: true,
+              onDragStart: (event) => startSkillDrag(event, { slug: row.slug }),
+            }
+          : {}),
       }}
     />
   );

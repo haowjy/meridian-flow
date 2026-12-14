@@ -187,7 +187,7 @@ function pasteInsertionEnd(
   pasteIndex: number,
 ): number | null {
   const paste = transactions[pasteIndex];
-  // BlockIdExtension appends AttrSteps to the paste transaction in filterTransaction,
+  // BlockIdExtension appends a SetBlockIdsStep to the paste transaction in filterTransaction,
   // so the insertion's ReplaceStep is not the last step.
   let end: number | null = null;
   for (let i = paste.steps.length - 1; i >= 0; i -= 1) {

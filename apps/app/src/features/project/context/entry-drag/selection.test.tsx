@@ -10,6 +10,7 @@ function entry(id: string): DragEntry {
   return {
     ref: { kind: "file", id },
     name: id,
+    kind: "document",
     view: LIVE_VIEW,
   };
 }

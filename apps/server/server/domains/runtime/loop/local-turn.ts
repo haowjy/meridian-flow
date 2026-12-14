@@ -23,7 +23,6 @@ export function createLocalTurn(input: {
     threadId: input.threadId,
     position: input.position,
     prevTurnId: input.prevTurnId,
-    parentTurnId: input.prevTurnId,
     role: input.role,
     origin: input.origin,
     runnerKind: input.runnerKind ?? "loop",

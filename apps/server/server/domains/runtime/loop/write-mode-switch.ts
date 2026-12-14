@@ -24,7 +24,7 @@ export function writeModeSwitchTurn(input: {
   prevTurnId: TurnId | null;
   position: number;
   mode: AiWriteMode;
-  controlMessageId: string;
+  controlMessageId?: string;
 }): { turn: Turn; block: BlockUpsertedRow } {
   const turn = {
     ...createLocalTurn({

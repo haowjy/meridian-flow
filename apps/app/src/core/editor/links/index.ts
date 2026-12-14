@@ -30,6 +30,7 @@ export {
   type LinkChipIcon,
   linkChip,
   linkChipAttributes,
+  linkChipDetail,
   referenceChip,
 } from "./link-chip";
 export {

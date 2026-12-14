@@ -5,6 +5,7 @@ import { parseEnv } from "node:util";
 import { isMainCheckout, listCheckoutPaths, runGit } from "./checkout.ts";
 
 export const LOCAL_DEV_POSTGRES_PORT = 54423;
+export const LOCAL_TEST_POSTGRES_PORT = 54424;
 // The Postgres 16 container's port. Main `.env` files written before the move still name it;
 // `applyDevEnvToProcess` points them at the current server. Delete with the old container's last user.
 export const RETIRED_DEV_POSTGRES_PORT = 54422;
@@ -75,12 +76,24 @@ function databaseNameFromUrl(databaseUrl: string): string {
 }
 
 export function resolveWorktreeDatabaseName(baseDbName: string, slug: string): string {
-  if (slug.startsWith("test-run-") || slug.startsWith("test-manual-")) {
+  if (
+    slug.startsWith("test-run-") ||
+    slug.startsWith("test-manual-") ||
+    slug.startsWith("test-tpl-")
+  ) {
     throw new Error(`Worktree database slug uses a reserved test namespace: ${slug}`);
   }
   const name = `${baseDbName}_${slug}`;
   validateDbName(name);
   return name;
+}
+
+export function toLocalTestPostgresUrl(databaseUrl: string): string {
+  const rewritten = new URL(databaseUrl);
+  if (isLocalHostname(rewritten.hostname)) {
+    rewritten.port = String(LOCAL_TEST_POSTGRES_PORT);
+  }
+  return rewritten.toString();
 }
 
 function rewriteDatabaseName(url: string, dbName: string): string {

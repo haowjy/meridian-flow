@@ -1,32 +1,42 @@
+import { parseLinkRef } from "@meridian/contracts";
 import type { Editor } from "@tiptap/core";
 import { useEffect } from "react";
-import type { ComposerReferenceAttrs } from "@/client/chat-submissions/composer-document";
-import type { AuthoritativeReference } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 
 /**
- * Respells reference atoms as their documents or folders are renamed or moved.
- * Missing references stay in the draft so the writer's text never disappears silently.
+ * Updates `reference` pill labels when their documents or folders are renamed
+ * (only when the label still matches the previous default name). Server admission
+ * re-addresses references by ID, so `href` is never rewritten here.
  */
 export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrowserCatalog | null) {
   useEffect(() => {
     if (!editor || !catalog) return;
+    const knownLabels = new Map<string, string>();
     const sync = () => {
       if (editor.isDestroyed) return;
       const transaction = editor.state.tr;
       editor.state.doc.descendants((node, pos) => {
-        if (node.type.name !== "composerReference") return;
-        const reference = node.attrs.reference as ComposerReferenceAttrs;
-        if (reference.kind === "document" && reference.upload) return;
+        if (node.type.name !== "reference") return;
+        const rawRef = typeof node.attrs.ref === "string" ? node.attrs.ref : "";
+        const parsedRef = parseLinkRef(rawRef);
+        if (!parsedRef || parsedRef.kind === "ahead") return;
         const row = catalog.resolveReference(
-          reference.kind === "document"
-            ? { kind: "file", id: reference.documentId }
-            : { kind: "folder", id: reference.folderId },
+          parsedRef.kind === "doc"
+            ? { kind: "file", id: parsedRef.documentId }
+            : { kind: "folder", id: parsedRef.folderId },
         );
         if (!row) return;
-        const next = respelled(reference, row.action.reference);
-        if (next)
-          transaction.setNodeMarkup(transaction.mapping.map(pos), undefined, { reference: next });
+        const target = row.action.reference;
+        const currentLabel = String(node.attrs.label ?? "");
+        const previousLabel = knownLabels.get(rawRef);
+        knownLabels.set(rawRef, target.label);
+        const matchesPrevious = previousLabel !== undefined && currentLabel === previousLabel;
+        const nextLabel = !currentLabel || matchesPrevious ? target.label : currentLabel;
+        if (nextLabel === currentLabel) return;
+        transaction.setNodeMarkup(transaction.mapping.map(pos), undefined, {
+          ...node.attrs,
+          label: nextLabel,
+        });
       });
       if (!transaction.docChanged) return;
       editor.view.dispatch(transaction.setMeta("addToHistory", false));
@@ -50,29 +60,4 @@ export function useLiveReferences(editor: Editor | null, catalog: ReferenceBrows
       editor.off("update", schedule);
     };
   }, [catalog, editor]);
-}
-
-function respelled(
-  reference: ComposerReferenceAttrs,
-  current: AuthoritativeReference,
-): ComposerReferenceAttrs | null {
-  if (reference.kind === "folder" && current.kind === "folder") {
-    if (reference.label === current.label && reference.uri === current.uri) return null;
-    return { ...reference, label: current.label, uri: current.uri };
-  }
-  if (reference.kind === "document" && current.kind === "document") {
-    if (
-      reference.label === current.label &&
-      reference.uri === current.uri &&
-      JSON.stringify(reference.authority) === JSON.stringify(current.authority)
-    )
-      return null;
-    return {
-      ...reference,
-      label: current.label,
-      uri: current.uri,
-      authority: current.authority,
-    };
-  }
-  return null;
 }

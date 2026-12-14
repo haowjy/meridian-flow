@@ -9,6 +9,8 @@ import type { Landing } from "../../landing/point-landing";
 
 export type ReferenceDropEntry = Readonly<{
   ref: Readonly<{ kind: "file" | "folder"; id: string }>;
+  name?: string;
+  uri?: string;
 }>;
 
 export type ReferenceDropRefusalReason = "unavailable" | "code";

@@ -8,13 +8,19 @@ import {
 import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
 import type { NoticePort } from "../../../notices/index.js";
-import { hasCompletedReplyInLineage, nextTurnPosition } from "../../../threads/index.js";
+import {
+  hasCompletedReplyInLineage,
+  isOnActiveLineage,
+  nextTurnPosition,
+  toIsoString,
+} from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { finalizeExecution } from "../execution-finalizer.js";
 import { drainInbox, planMessageTurns } from "../inbox-context.js";
 import { latestRowAt } from "../latest-row.js";
-import { currentTurnKind, reservationTurn } from "../local-turn.js";
+import { createLocalTurn, currentTurnKind, reservationTurn } from "../local-turn.js";
 import {
+  branchBoundCallerTurnId,
   type InboxWorkSelection,
   isAskResolved,
   next,
@@ -30,6 +36,8 @@ import {
   ReplyRetryUnavailableError,
   WakeRefusedError,
 } from "../run-turn-port.js";
+import { readTurnPayer, withTurnPayer } from "../runner-selection.js";
+import { handBackFingerprint } from "../stop-rule.js";
 import { createThreadControls } from "../thread-controls.js";
 import type { WorkContextReader } from "../work-context.js";
 import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../write-mode-switch.js";
@@ -63,10 +71,12 @@ export function createRuntimeDelivery(
     notices: NoticePort;
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
+    onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
     writeModeSwitch: WriteModeSwitchPort;
     resolveTurnRunner: (input: {
       thread: Pick<Thread, "kind">;
       turnRole: Turn["role"];
+      route?: import("../runner-selection.js").TurnRouteDecision;
     }) => RunnerKind;
   },
 ) {
@@ -80,6 +90,7 @@ export function createRuntimeDelivery(
   type SelectedDelivery<TSelection> = {
     selection: TSelection;
     pendingBatch: InboxMessage[];
+    offPathIds: string[];
     requiresLock?: boolean;
     eligibilityKey: string;
   };
@@ -91,13 +102,15 @@ export function createRuntimeDelivery(
   async function selectForPreparation(
     threadId: ThreadId,
     at: "boundary" | "prefix",
+    retry?: boolean,
   ): Promise<SelectedDelivery<DeliveryBoundarySelection>>;
   async function selectForPreparation(
     threadId: ThreadId,
     at: "run_start" | "boundary" | "prefix",
     retry = false,
   ): Promise<SelectedDelivery<DeliverySelection | DeliveryBoundarySelection>> {
-    const { pendingBatch, boundIds, eligible, eligibilityKey } = await eligiblePending(threadId);
+    const { pendingBatch, boundIds, eligible, offPathIds, eligibilityKey } =
+      await eligiblePending(threadId);
     const nextWork: InboxWorkSelection =
       at === "prefix" ? prefixRows(eligible) : next(eligible, at, retry);
     const control = at === "run_start" && nextWork.kind === "control" ? nextWork.control : null;
@@ -124,17 +137,47 @@ export function createRuntimeDelivery(
       at === "run_start"
         ? { ...selectionFields, next: nextWork }
         : { ...selectionFields, yieldReply: nextWork.kind === "yield" };
-    return { selection, pendingBatch, eligibilityKey };
+    return { selection, pendingBatch, offPathIds, eligibilityKey };
+  }
+  async function partitionBranchBoundNotifications(
+    threadId: ThreadId,
+    messages: readonly InboxMessage[],
+  ): Promise<{ onPath: InboxMessage[]; offPathIds: string[] }> {
+    const branchBound = messages.filter((m) => branchBoundCallerTurnId(m) !== null);
+    if (branchBound.length === 0) return { onPath: [...messages], offPathIds: [] };
+    const thread = await deps.repos.threads.findById(threadId);
+    if (!thread) return { onPath: [...messages], offPathIds: [] };
+    const offPathIds: string[] = [];
+    const offPathSet = new Set<string>();
+    for (const message of branchBound) {
+      const callerTurnId = branchBoundCallerTurnId(message);
+      if (!callerTurnId) continue;
+      const onPath = await isOnActiveLineage(
+        { threads: deps.repos.threads, turns: deps.repos.turns },
+        thread,
+        callerTurnId,
+      );
+      if (!onPath) {
+        offPathIds.push(message.id);
+        offPathSet.add(message.id);
+      }
+    }
+    return {
+      onPath: offPathSet.size === 0 ? [...messages] : messages.filter((m) => !offPathSet.has(m.id)),
+      offPathIds,
+    };
   }
   async function eligiblePending(threadId: ThreadId) {
     const projection = await inbox.readPendingProjection(threadId);
     const pendingBatch = projection.messages;
+    const { onPath, offPathIds } = await partitionBranchBoundNotifications(threadId, pendingBatch);
     const boundIds = new Set(projection.run?.messageIds ?? []);
-    const continuation = pendingBatch.find(isAskResolved);
+    const continuation = onPath.find(isAskResolved);
     const hasOpenAsk = continuation ? false : projection.hasOpenAsk;
     return {
       pendingBatch,
       boundIds,
+      offPathIds,
       eligibilityKey: continuation
         ? `continuation:${continuation.id}`
         : hasOpenAsk
@@ -143,8 +186,8 @@ export function createRuntimeDelivery(
       eligible: hasOpenAsk
         ? []
         : continuation
-          ? pendingBatch.filter((row) => row.id === continuation.id || !boundIds.has(row.id))
-          : pendingBatch.filter((row) => !boundIds.has(row.id)),
+          ? onPath.filter((row) => row.id === continuation.id || !boundIds.has(row.id))
+          : onPath.filter((row) => !boundIds.has(row.id)),
     };
   }
   async function selectionStillCurrent(
@@ -223,6 +266,9 @@ export function createRuntimeDelivery(
       if (!receipt) throw new LostRunError(lease);
       if (receipt.cancelRequested)
         throw new DOMException("The operation was aborted", "AbortError");
+      if (selected.offPathIds.length > 0) {
+        await ack(threadId, selected.offPathIds, null);
+      }
       const result = await input.commit(selected.selection, prepared, receipt.ids);
       if (!input.hasPreparationFailure(prepared)) {
         await deps.notices.consume(selected.selection.notices.map(({ id }) => id));
@@ -242,6 +288,9 @@ export function createRuntimeDelivery(
   };
   async function materializePrefix(threadId: ThreadId) {
     const selected = await selectForPreparation(threadId, "prefix");
+    if (selected.offPathIds.length > 0) {
+      await ack(threadId, selected.offPathIds, null);
+    }
     const { selection } = selected;
     const leaf = selection.activeLeafTurnId;
     const [turns, leafTurn] = await Promise.all([
@@ -259,7 +308,7 @@ export function createRuntimeDelivery(
       knownTurnIds: new Set(turns.flatMap((turn) => (turn ? [turn.id] : []))),
     });
     if (plan.events.length > 0) {
-      await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => ({
+      await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => ({
         result: undefined,
         events: plan.events,
       }));
@@ -305,7 +354,7 @@ export function createRuntimeDelivery(
       mode,
       controlMessageId: control.id,
     });
-    await persistAndAppendTurnStartEvents(deps, threadId, leaf, async () => {
+    await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => {
       await deps.repos.threads.setAiWriteMode(threadId, mode);
       inbox.markRunStateChanged(threadId);
       return {
@@ -385,6 +434,7 @@ export function createRuntimeDelivery(
         runnerKind = deps.resolveTurnRunner({
           thread: prepared.context.thread,
           turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
+          route: prepared.payer?.route,
         });
       }
       preparationFailure = prepared.successorFailure;
@@ -431,6 +481,7 @@ export function createRuntimeDelivery(
             kind: "start";
             expectedForgetting?: import("../forget-failed-attempt.js").ForgettingDecision;
             persistPromptBake?: () => Promise<void>;
+            claimExistingTurn?: () => Promise<void>;
             admit?: () => Promise<void>;
             controlIds: string[];
           }
@@ -448,8 +499,12 @@ export function createRuntimeDelivery(
       deps,
       lease.threadId,
       expectedLeaf,
+      expectedLeaf,
       async () => {
-        if (reservation.kind === "start") await reservation.persistPromptBake?.();
+        if (reservation.kind === "start") {
+          await reservation.persistPromptBake?.();
+          await reservation.claimExistingTurn?.();
+        }
         return { result: undefined, events: reservation.events };
       },
       reservation.kind === "start"
@@ -531,6 +586,7 @@ export function createRuntimeDelivery(
           deps,
           threadId,
           expectedLeaf,
+          expectedLeaf,
           async () => ({
             result: undefined,
             events: [
@@ -573,6 +629,10 @@ export function createRuntimeDelivery(
           },
           compaction,
         );
+        const nextPayer = prepared.payer ?? readTurnPayer(currentTurn);
+        if (nextPayer) {
+          next.metadata = withTurnPayer(next.metadata, nextPayer);
+        }
         const admitted = await commitReservation(lease, expectedLeaf, {
           kind: "successor",
           turnId: next.id,
@@ -633,6 +693,9 @@ export function createRuntimeDelivery(
       drain,
       preparedCurrent: adoption.preparedCurrent,
       ...(!terminal && preparationFailure === undefined ? { context: prepared.context } : {}),
+      ...(!terminal && preparationFailure === undefined && prepared.payer
+        ? { payer: prepared.payer }
+        : {}),
       next,
       split,
       terminal,
@@ -748,13 +811,20 @@ export function createRuntimeDelivery(
     return input.currentTurn === null ? startBoundary(input) : continueBoundary(input);
   }
 
-  const commands = createThreadCommands({
+  const { departAndBranch, ...publicCommands } = createThreadCommands({
     threadLock,
     handBacks: deps.handBacks,
     inbox,
     ack,
     leaseStore,
-    appendEvent: (threadId, event) => deps.eventWriter.appendEvent(threadId, event),
+    repos: deps.repos,
+    appendEvents: (threadId, events) => deps.eventWriter.appendEvents(threadId, events),
+    onExecutionCancelled: deps.onExecutionCancelled
+      ? (threadId, executionId) =>
+          schedulePostCommit(async () => {
+            deps.onExecutionCancelled?.(threadId, executionId);
+          })
+      : undefined,
   });
 
   return {
@@ -783,6 +853,55 @@ export function createRuntimeDelivery(
           );
       },
       findControlTurn: (id, controlId) => deps.repos.turns.findByControlId(id, controlId),
+      findTurn: (turnId) => deps.repos.turns.findById(turnId),
+      async createAnchoredCompaction({ threadId, controlId, targetTurn, instructions }) {
+        const prevTurnId = (targetTurn.prevTurnId ?? null) as TurnId | null;
+        const newTurn = createLocalTurn({
+          threadId,
+          position: 1,
+          prevTurnId,
+          role: "compaction",
+          origin: "system",
+          status: "pending",
+          executionId: null,
+          metadata: {
+            trigger: "manual",
+            controlMessageId: controlId,
+            ...(instructions ? { instructions } : {}),
+          },
+        });
+        const { handedBack } = await departAndBranch(threadId, {
+          requestId: controlId,
+          fingerprint: handBackFingerprint({
+            kind: "edit_departure",
+            targetTurnId: targetTurn.id,
+          }),
+          branchParentTurnId: prevTurnId,
+          enter: async (branchedEvent) => {
+            await persistAndAppendEvents(deps, threadId, async () => ({
+              result: undefined,
+              events: [branchedEvent(newTurn.id), { type: "turn.created" as const, turn: newTurn }],
+            }));
+            inbox.markRunStateChanged(threadId);
+          },
+        });
+        return { turn: newTurn, handedBack };
+      },
+      async cancelQueuedCompaction(threadId, turn) {
+        const cancelled = await deps.repos.turns.updateStatus(turn.id, {
+          status: "cancelled",
+          completedAt: toIsoString(new Date()),
+        });
+        await deps.eventWriter.appendEvents(threadId, [
+          { type: "turn.cancelled", turn: cancelled },
+        ]);
+        inbox.markRunStateChanged(threadId);
+      },
+      async handedBackForRequest(threadId, requestId) {
+        if (!deps.handBacks) return [];
+        const stored = await deps.handBacks.find(threadId, requestId);
+        return stored ? deps.handBacks.contentOf(stored.handedBack) : [];
+      },
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
@@ -796,20 +915,37 @@ export function createRuntimeDelivery(
     releaseExecution: settlement.releaseExecution,
     blockForUsage: settlement.blockForUsage,
     selectPending: inbox.selectPending,
+    findMessage: inbox.findMessage,
     readPendingProjection: inbox.readPendingProjection,
     pendingMessageThreads: inbox.pendingMessageThreads,
+    pendingCreditBlockedThreadsForUser: inbox.pendingCreditBlockedThreadsForUser,
     enqueue: (draft: MessageDraft) =>
       threadLock.withThreadLock(draft.threadId, () => enqueue(draft)),
     answerRunState: (threadId: ThreadId) =>
       threadLock.withThreadLock(threadId, () => inbox.answerRunState(threadId)),
-    ...commands,
+    ...publicCommands,
     withThreadLock: <T>(threadId: ThreadId, operation: (tx: DeliveryTransaction) => Promise<T>) =>
       threadLock.withThreadLock(threadId, () =>
         operation({
           materializePrefix: () => materializePrefix(threadId),
           publishRunState: () => inbox.publishRunState(threadId),
+          departAndBranch: (input) =>
+            departAndBranch(threadId, {
+              requestId: input.requestId,
+              fingerprint: handBackFingerprint({
+                kind: "edit_departure",
+                targetTurnId: input.targetTurnId,
+              }),
+              branchParentTurnId: input.branchParentTurnId,
+              enter: input.enter,
+            }),
           async acknowledge(ids) {
             await ack(threadId, ids);
+          },
+          lockOwnedLease(lease) {
+            if (lease.threadId !== threadId)
+              throw new Error("Scoped delivery cannot lock another thread's lease");
+            return leaseStore.lockReceipt(lease);
           },
           enqueue(draft) {
             if (draft.threadId !== threadId)

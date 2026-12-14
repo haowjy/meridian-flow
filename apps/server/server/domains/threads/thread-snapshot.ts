@@ -5,8 +5,9 @@ import type {
   ThreadSnapshotResponse,
   Turn,
 } from "@meridian/contracts/protocol";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
+import { forgottenIdsOnPath } from "./domain/active-lineage.js";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
 import { readTranscriptPage } from "./domain/transcript-page.js";
@@ -19,6 +20,7 @@ import type {
   ThreadStatusReader,
   TurnRepository,
 } from "./ports/index.js";
+import { turnGraph } from "./ports/turn-graph.js";
 import type { ThreadEventHub } from "./thread-event-hub.js";
 
 export interface ThreadSnapshotRepositories extends Pick<ThreadRepositories, "readSnapshot"> {
@@ -179,6 +181,8 @@ export async function buildThreadSnapshot(
     const [
       headSeq,
       page,
+      graph,
+      handedBack,
       deliveries,
       responses,
       projectionWatermark,
@@ -194,6 +198,8 @@ export async function buildThreadSnapshot(
         limit,
         crossSegments: true,
       }),
+      turnGraph(repos.turns).listByThread(threadId),
+      repos.turns.listHandedBackIds(threadId),
       repos.turns.listMessageDeliveries(threadId),
       repos.modelResponses.listByThread(threadId),
       hub.readModelProjectionWatermark(threadId),
@@ -214,26 +220,45 @@ export async function buildThreadSnapshot(
     const unsettledOldestFirst = [...(page.unsettledTail ?? [])].reverse();
     for (const { turn, blocks } of [...page.entries, ...unsettledOldestFirst]) {
       if (turn.threadId === threadId) {
-        localEntries.push({ turn, blocks });
+        if (!handedBack.has(turn.id)) {
+          localEntries.push({ turn, blocks });
+        }
       } else {
         inheritedOwnerByTurnId[turn.id] = turn.threadId;
         inheritedTurns.push({ ...turn, blocks: toClientSafeBlocks(blocks) });
       }
     }
 
-    const siblings = groupBy(localEntries, (entry) => entry.turn.prevTurnId);
+    // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
+    const nonHandedBack = graph.filter((turn) => !handedBack.has(turn.id));
+    const siblings = groupBy(nonHandedBack, (turn) => turn.prevTurnId);
     const siblingIds = new Map(
-      [...siblings].map(([parent, children]) => [parent, children.map((entry) => entry.turn.id)]),
+      [...siblings].map(([parent, children]) => [parent, children.map((turn) => turn.id)]),
     );
-    const threadTurns = localEntries.map(
-      ({ turn, blocks }): Turn => ({
+    const activeTurnIds = localEntries.map(({ turn }) => turn.id as TurnId);
+    const activeTurnIdSet = new Set<string>(activeTurnIds);
+    const forgottenIds = forgottenIdsOnPath(localEntries.map(({ turn }) => turn));
+    const threadAsks =
+      activeTurnIds.length === 0 ? [] : await repos.asks.listByTurnIds(activeTurnIds);
+    const threadTurns = localEntries.map(({ turn, blocks }): Turn => {
+      const rawDelivery = turn.role === "user" ? (deliveries.get(turn.id) ?? null) : null;
+      const delivery = rawDelivery
+        ? {
+            byTurnId:
+              rawDelivery.byTurnId && activeTurnIdSet.has(rawDelivery.byTurnId)
+                ? rawDelivery.byTurnId
+                : null,
+          }
+        : null;
+      return {
         ...turn,
+        forgottenBy: forgottenIds.has(turn.id) ? turn.forgottenBy : null,
         blocks: toClientSafeBlocks(blocks),
         responses: responsesByTurn.get(turn.id) ?? [],
-        siblingIds: siblingIds.get(turn.prevTurnId) as string[],
-        delivery: turn.role === "user" ? (deliveries.get(turn.id) ?? null) : null,
-      }),
-    );
+        siblingIds: siblingIds.get(turn.prevTurnId) ?? [turn.id],
+        delivery,
+      };
+    });
 
     const inherited: ThreadSnapshotResponse["inherited"] =
       thread.originType === "fork"
@@ -247,7 +272,6 @@ export async function buildThreadSnapshot(
     const threadUsage = sumThreadUsage(responses);
     const nextSeq = (headSeq + 1n).toString();
     const resumeAfterSeq = projectionWatermark.toString();
-    const threadAsks = await repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id));
 
     return {
       threadId,

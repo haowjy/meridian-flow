@@ -1,3 +1,4 @@
+import type { DocumentId } from "@meridian/contracts";
 import type { AdmittedMessageBlock, UserMessageBlock } from "@meridian/contracts/protocol";
 import type { ResolvedMedia } from "../../ports/media-resolver.js";
 
@@ -16,7 +17,9 @@ export function bytesMedia(input: {
   };
 }
 
-export function admitted(blocks: readonly UserMessageBlock[]): AdmittedMessageBlock[] {
+export function admitted(
+  blocks: readonly (UserMessageBlock | { type: "image"; documentId: DocumentId; uri: string })[],
+): AdmittedMessageBlock[] {
   return blocks.map((block) =>
     block.type === "image"
       ? { ...block, mediaType: "image/png", sizeBytes: 5, name: block.uri.split("/").at(-1) ?? "" }

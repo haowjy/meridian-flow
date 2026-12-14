@@ -141,6 +141,7 @@ export function createRoleplayRunner(db: Database, sessions: PlaySessions, model
         const call = await modelCall({
           owner,
           responseId: randomUUID(),
+          funding: "writer_credits",
           request: {
             messages,
             tools: allowTools ? snapshotTools : undefined,

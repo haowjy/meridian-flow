@@ -182,6 +182,10 @@ export function apiThreadSendNowPath(threadId: string): string {
   return `${API_THREADS_PATH}/${threadId}/send-now`;
 }
 
+export function apiThreadBranchPath(threadId: string): string {
+  return `${API_THREADS_PATH}/${threadId}/branch`;
+}
+
 export function apiThreadControlsPath(threadId: string): string {
   return `${API_THREADS_PATH}/${threadId}/controls`;
 }
@@ -294,6 +298,10 @@ export function apiBillingBalancePath(): string {
 
 export function apiBillingTransactionsPath(): string {
   return `${API_BILLING_PATH}/transactions`;
+}
+
+export function apiBillingByoUsagePath(): string {
+  return `${API_BILLING_PATH}/byo-usage`;
 }
 
 export function apiBillingProductsPath(): string {
