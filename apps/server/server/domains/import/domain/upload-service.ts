@@ -21,7 +21,7 @@ import { pickedPatches } from "./picked.js";
 import { type ImportPart, prepareReceipts, receiptPatches } from "./receipt.js";
 import { type ImportAdmission, inReceiveScope } from "./receive-admission.js";
 import { selectionRows } from "./selection.js";
-import { stagingKey } from "./staging-key.js";
+import { incomingImportKey } from "./staging-key.js";
 export function createImportUploadService(deps: {
   repository: ImportRepository;
   objects: ObjectStorePort;
@@ -154,7 +154,7 @@ export function createImportUploadService(deps: {
           if (record.state !== "uploading") throw new ImportError(409, "import_not_uploading");
           if (item.sizeBytes > IMPORT_ADMISSION.fileBytes)
             return { entryId: item.entryId, state: "oversize" };
-          const key = stagingKey(id, item.entryId);
+          const key = incomingImportKey(id, item.entryId);
           const signed = await deps.objects.signPut(key, {
             sizeBytes: item.sizeBytes,
           });
