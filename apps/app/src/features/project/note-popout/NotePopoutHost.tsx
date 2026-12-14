@@ -3,8 +3,8 @@ import { useRouterState } from "@tanstack/react-router";
 import {
   AppWindow,
   ChevronDown,
+  FileText,
   Home,
-  Link2,
   Loader2,
   Maximize2,
   Minus,
@@ -575,6 +575,14 @@ export function NotePopoutHost({
     </div>
   );
 
+  const associationLabel = activeNoteInfo
+    ? activeNoteInfo.forDocs.length === 0
+      ? t`Not linked`
+      : activeNoteInfo.forDocs.length === 1
+        ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
+        : t`Linked in ${activeNoteInfo.forDocs.length} docs`
+    : null;
+
   const body = (
     <div className="page-sheet relative flex min-h-0 flex-1 flex-col rounded-none border-x-0">
       {activeId === null ? (
@@ -590,29 +598,17 @@ export function NotePopoutHost({
             presentation="desktop"
             editorWorkId={editorWorkId}
             toolbarTrailing={
-              activeNoteInfo ? (
+              activeNoteInfo && associationLabel ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
                       data-note-popout-association
-                      aria-label={
-                        activeNoteInfo.forDocs.length === 0
-                          ? t`Not linked`
-                          : activeNoteInfo.forDocs.length === 1
-                            ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
-                            : t`Linked in ${activeNoteInfo.forDocs.length} docs`
-                      }
-                      title={
-                        activeNoteInfo.forDocs.length === 0
-                          ? t`Not linked`
-                          : activeNoteInfo.forDocs.length === 1
-                            ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
-                            : t`Linked in ${activeNoteInfo.forDocs.length} docs`
-                      }
-                      className="focus-ring interactive inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground"
+                      aria-label={associationLabel}
+                      title={associationLabel}
+                      className="focus-ring interactive order-first inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground"
                     >
-                      <Link2 className="size-3.5" aria-hidden />
+                      <FileText className="size-3.5" aria-hidden />
                       {activeNoteInfo.forDocs.length > 0 ? (
                         <span>{activeNoteInfo.forDocs.length}</span>
                       ) : null}
@@ -697,7 +693,7 @@ export function NotePopoutHost({
             height: effectiveGeometry.height,
           }}
           className={cn(
-            "pointer-events-auto absolute flex flex-col overflow-hidden rounded-lg border border-border bg-chrome text-foreground",
+            "pointer-events-auto absolute flex flex-col overflow-hidden rounded-lg border border-note-border bg-chrome text-foreground",
             dragging ? "shadow-modal" : "shadow-float",
           )}
         >

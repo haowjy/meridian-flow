@@ -35,6 +35,12 @@
   opacity: 1;
 }
 
+.meridian-link-hint[data-note-surface] {
+  --color-paper: var(--color-note-paper);
+  border-color: var(--color-note-border);
+  background: var(--color-note-chrome);
+}
+
 .meridian-link-preview__frame {
   position: relative;
   overflow: hidden;
