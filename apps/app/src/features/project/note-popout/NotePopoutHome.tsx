@@ -284,19 +284,21 @@ export function NotePopoutHome({
       data-note-popout-view="home"
       className="app-scroll flex h-full flex-col gap-4 overflow-y-auto p-3"
     >
-      <div>
-        <Button
-          type="button"
-          variant="quiet"
-          size="xs"
-          onClick={handleNewNote}
-          data-new-note-for-doc
-          className="w-full justify-start border border-dashed border-border-subtle px-2.5 py-1.5 hover:border-border"
-        >
-          <Plus aria-hidden />
-          <span className="truncate">{newButtonLabel}</span>
-        </Button>
-      </div>
+      {version.ended === undefined ? (
+        <div>
+          <Button
+            type="button"
+            variant="quiet"
+            size="xs"
+            onClick={handleNewNote}
+            data-new-note-for-doc
+            className="w-full justify-start border border-dashed border-border-subtle px-2.5 py-1.5 hover:border-border"
+          >
+            <Plus aria-hidden />
+            <span className="truncate">{newButtonLabel}</span>
+          </Button>
+        </div>
+      ) : null}
 
       {isNormalDoc && forDoc.length > 0 ? (
         <NoteGroup label={t`For ${pageName}`} count={forDoc.length}>

@@ -127,7 +127,8 @@ export function useProjectWake(projectId: string): void {
       } else if (hint.type === "comments-hint") {
         refreshComments();
       } else if (hint.type === "notes-hint") {
-        refreshNoteChapterLink({ noteId: hint.note, draftId: hint.draft });
+        if (hint.note) refreshNoteChapterLink({ noteId: hint.note, draftId: hint.draft });
+        else refreshNotes();
       } else if (hint.type === "agent-files-hint") {
         if (!hasPendingAgentWrite(projectId)) refreshAgents();
       } else if (hint.type === "mcp-connections-hint") {

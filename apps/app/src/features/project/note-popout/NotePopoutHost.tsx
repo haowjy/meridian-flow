@@ -4,6 +4,7 @@ import {
   AppWindow,
   ChevronDown,
   Home,
+  Link2,
   Loader2,
   Maximize2,
   Minus,
@@ -31,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
@@ -578,80 +580,74 @@ export function NotePopoutHost({
       {activeId === null ? (
         <NotePopoutHome projectId={projectId} visibleDocumentId={visibleDocumentId} />
       ) : activeDocument ? (
-        <>
-          {activeNoteInfo ? (
-            <div
-              data-note-popout-location
-              className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-1 text-[11px]"
-            >
-              <span className="min-w-0 truncate text-muted-foreground/75">
-                {activeNoteInfo.folder || t`Space`}
-              </span>
-              {activeNoteInfo.forDocs.length === 0 ? (
-                <span data-note-popout-association className="shrink-0 text-muted-foreground/75">
-                  {t`Not linked`}
-                </span>
-              ) : activeNoteInfo.forDocs.length === 1 ? (
-                <button
-                  type="button"
-                  data-note-popout-association
-                  onClick={() => {
-                    const target = activeNoteInfo.forDocs[0];
-                    if (!target) return;
-                    void openInEditor({
-                      documentId: target.documentId,
-                      to: "editor",
-                      ...(visiblePage?.draftId ? { draftId: visiblePage.draftId } : {}),
-                    });
-                  }}
-                  className="focus-ring interactive inline-flex h-6 max-w-[65%] shrink-0 cursor-pointer items-center rounded-md px-1.5 font-medium text-muted-foreground hover:text-foreground"
-                >
-                  <span className="truncate">{t`Linked in ${activeNoteInfo.forDocs[0]?.name}`}</span>
-                </button>
-              ) : (
+        <div className="relative min-h-0 flex-1">
+          <DocumentHost
+            key={activeDocument.documentId}
+            projectId={projectId}
+            document={activeDocument}
+            place="popout"
+            visible
+            presentation="desktop"
+            editorWorkId={editorWorkId}
+            toolbarTrailing={
+              activeNoteInfo ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
                       data-note-popout-association
-                      className="focus-ring interactive inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 font-medium text-muted-foreground hover:text-foreground"
+                      aria-label={
+                        activeNoteInfo.forDocs.length === 0
+                          ? t`Not linked`
+                          : activeNoteInfo.forDocs.length === 1
+                            ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
+                            : t`Linked in ${activeNoteInfo.forDocs.length} docs`
+                      }
+                      title={
+                        activeNoteInfo.forDocs.length === 0
+                          ? t`Not linked`
+                          : activeNoteInfo.forDocs.length === 1
+                            ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
+                            : t`Linked in ${activeNoteInfo.forDocs.length} docs`
+                      }
+                      className="focus-ring interactive inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground"
                     >
-                      <span>{t`Linked in ${activeNoteInfo.forDocs.length} docs`}</span>
-                      <ChevronDown className="size-3" aria-hidden />
+                      <Link2 className="size-3.5" aria-hidden />
+                      {activeNoteInfo.forDocs.length > 0 ? (
+                        <span>{activeNoteInfo.forDocs.length}</span>
+                      ) : null}
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
-                    {activeNoteInfo.forDocs.map((doc) => (
-                      <DropdownMenuItem
-                        key={doc.documentId}
-                        onSelect={() => {
-                          void openInEditor({
-                            documentId: doc.documentId,
-                            to: "editor",
-                            ...(visiblePage?.draftId ? { draftId: visiblePage.draftId } : {}),
-                          });
-                        }}
-                      >
-                        <span className="min-w-0 flex-1 truncate">{doc.name}</span>
-                      </DropdownMenuItem>
-                    ))}
+                    <div className={dropdownGroupLabelClass}>
+                      {activeNoteInfo.folder ? t`In ${activeNoteInfo.folder}` : t`In this space`}
+                    </div>
+                    {activeNoteInfo.forDocs.length > 0 ? (
+                      activeNoteInfo.forDocs.map((doc) => (
+                        <DropdownMenuItem
+                          key={doc.documentId}
+                          onSelect={() => {
+                            void openInEditor({
+                              documentId: doc.documentId,
+                              to: "editor",
+                              ...(activeDraftId ? { draftId: activeDraftId } : {}),
+                            });
+                          }}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{doc.name}</span>
+                        </DropdownMenuItem>
+                      ))
+                    ) : (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        {t`Not linked to a document`}
+                      </div>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
-              )}
-            </div>
-          ) : null}
-          <div className="relative min-h-0 flex-1">
-            <DocumentHost
-              key={activeDocument.documentId}
-              projectId={projectId}
-              document={activeDocument}
-              place="popout"
-              visible
-              presentation="desktop"
-              editorWorkId={editorWorkId}
-            />
-          </div>
-        </>
+              ) : undefined
+            }
+          />
+        </div>
       ) : activeFailed ? (
         <div className="grid h-full place-items-center px-4 text-center text-xs text-muted-foreground">
           {t`Couldn't open this note.`}

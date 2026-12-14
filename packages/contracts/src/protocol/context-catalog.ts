@@ -96,11 +96,14 @@ export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: Proj
 
 export type CommentsHint = { type: "comments-hint"; projectId: ProjectId; draft?: DraftId };
 
-/** A note's text changed in Live or in `draft`; its chapter link may have moved. */
+/**
+ * A note's text changed (with `note`: patch that note's chapter link) or a document's derived
+ * prose links changed (without `note`: refresh the Space-wide note-links list).
+ */
 export type NotesHint = {
   type: "notes-hint";
   projectId: ProjectId;
-  note: DocumentId;
+  note?: DocumentId;
   draft?: DraftId;
 };
 

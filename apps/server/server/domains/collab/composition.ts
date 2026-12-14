@@ -1,6 +1,6 @@
 import type { DocumentView } from "@meridian/agent-edit";
 import { LoroDocument } from "@meridian/agent-edit/integration";
-import type { DocumentId, DraftId, ThreadId } from "@meridian/contracts";
+import type { DocumentId, DraftId, ProjectId, ThreadId } from "@meridian/contracts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
@@ -127,6 +127,7 @@ type CollabDomainDeps = {
   };
   agentCarets: AgentCarets;
   onDraftRemoved?(draftId: DraftId): void;
+  onLinksChanged?(projectId: ProjectId): void;
 };
 
 export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
@@ -203,6 +204,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           ...(deps.eventSink ? { eventSink: deps.eventSink } : {}),
         }
       : undefined,
+    deps.onLinksChanged,
   );
   const derivations = createDocumentDerivationService({
     store: derivationStore,

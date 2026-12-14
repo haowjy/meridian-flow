@@ -774,6 +774,9 @@ export async function createProductionApp(input: {
     onDraftRemoved: (draftId) => {
       void sandboxHost?.reclaimDestination(`draft:${draftId}`);
     },
+    onLinksChanged: (projectId) => {
+      void projectWakeHub.publish({ type: "notes-hint", projectId });
+    },
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({

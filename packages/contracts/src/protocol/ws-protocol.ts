@@ -313,7 +313,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
   z.object({
     type: z.literal("notes-hint"),
     projectId: z.string().min(1),
-    note: z.string().min(1),
+    note: z.string().min(1).optional(),
     draft: z
       .string()
       .regex(/^[0-9a-z]{12}$/)

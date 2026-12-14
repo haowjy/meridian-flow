@@ -606,10 +606,14 @@ function ActiveSessionEditorView({
                   onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
                   uploadAvailable={Boolean(projectId)}
                   viewMode={
-                    identity.schemaType === "document" ? editorComments.viewMode : undefined
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.viewMode
+                      : undefined
                   }
                   onViewModeChange={
-                    identity.schemaType === "document" ? editorComments.setViewMode : undefined
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.setViewMode
+                      : undefined
                   }
                 />
               ) : undefined
