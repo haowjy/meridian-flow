@@ -13,14 +13,12 @@ import { IconButton } from "@/components/ui/icon-button";
 import { followLinkFrom } from "@/core/editor/links";
 import { measureRightColumn, type RightColumnGeometry } from "@/features/editor/editor-column";
 import { useEditorScope } from "@/features/editor/editor-scope";
-import {
-  DocumentPreview,
-  DocumentPreviewSnippet,
-} from "@/features/editor/surfaces/link/DocumentPreviewContent";
 import { linkKindIcon } from "@/features/editor/surfaces/link/link-helpers";
 import { resolveMissingLinkCreation } from "@/features/editor/surfaces/link/link-location";
 import { useCreateAndOpenDocument } from "@/features/editor/surfaces/link/useCreateAndOpenDocument";
 import { cn } from "@/lib/utils";
+
+import { ReferenceCard } from "./ReferenceCard";
 
 import {
   type ChapterReferenceItem,
@@ -148,8 +146,12 @@ export function EditorReferencesPanel({
       <aside
         ref={panelRef}
         aria-label={t`References in this chapter`}
-        style={{ left: geometry.left, width: geometry.width, height: "100cqh" }}
-        className="pointer-events-auto absolute top-0 flex flex-col pt-3 pb-12"
+        style={{
+          left: geometry.left,
+          width: geometry.width,
+          maxHeight: "calc(100cqh - 3rem)",
+        }}
+        className="pointer-events-auto absolute top-0 flex flex-col pt-3"
       >
         {/* Header + filter dropdown (matches ChapterCommentsSection) */}
         <div className="flex min-h-6 shrink-0 items-center justify-between gap-2 pb-2">
@@ -249,41 +251,29 @@ function ReferencePanelCard({
     ? t`Create document`
     : item.kind === "external"
       ? t`Open external link`
-      : t`Open document`;
+      : item.kind === "note"
+        ? t`Open note`
+        : t`Open document`;
   const locateLabel =
     item.occurrenceCount > 1
       ? t`Locate next occurrence of ${item.title} in chapter`
       : t`Locate ${item.title} in chapter`;
 
   return (
-    <div
-      data-links-panel-row={item.kind}
-      data-active={active ? "true" : undefined}
-      className={cn(
-        "relative flex flex-col gap-1.5 rounded-lg border p-3 transition-colors",
-        item.kind === "missing"
-          ? active
-            ? "border-dashed border-foreground/30 bg-card/60 shadow-float"
-            : "border-dashed border-border-subtle bg-transparent hover:border-border"
-          : active
-            ? "border-foreground/25 bg-card shadow-float"
-            : "border-border-subtle bg-card hover:border-border",
-      )}
-    >
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={onLocate}
-          aria-label={locateLabel}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left focus-visible:outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-focus"
-        >
-          <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate text-xs leading-snug font-medium text-foreground">
-            {item.title}
-          </span>
-        </button>
-
-        <div className="relative z-10 flex shrink-0 items-center gap-1">
+    <ReferenceCard
+      projectId={projectId}
+      documentId={isDocument ? item.documentId : null}
+      title={item.title}
+      subtitle={item.subtitle}
+      icon={Icon}
+      ariaLabel={locateLabel}
+      onClick={onLocate}
+      missing={item.kind === "missing"}
+      active={active}
+      preview={isDocument ? (active ? "full" : "snippet") : "none"}
+      dataKind={item.kind}
+      trailing={
+        <>
           {active && item.occurrenceCount > 1 && activeOccurrenceIndex !== null ? (
             <span className="pointer-events-none text-[11px] tabular-nums text-muted-foreground">
               {t`${Math.min(activeOccurrenceIndex + 1, item.occurrenceCount)} of ${item.occurrenceCount}`}
@@ -304,33 +294,9 @@ function ReferencePanelCard({
               <ArrowUpRight className="size-3.5" aria-hidden />
             )}
           </IconButton>
-        </div>
-      </div>
-
-      {item.subtitle ? (
-        <div className="-mt-1 truncate pl-5 text-[11px] leading-snug text-muted-foreground">
-          {item.subtitle}
-        </div>
-      ) : null}
-
-      {isDocument && projectId && item.documentId ? (
-        active ? (
-          <div className="flex flex-col gap-1.5 pt-0.5">
-            <DocumentPreview
-              projectId={projectId}
-              documentId={item.documentId}
-              frameClassName="pointer-events-none"
-            />
-          </div>
-        ) : (
-          <DocumentPreviewSnippet
-            projectId={projectId}
-            documentId={item.documentId}
-            title={item.title}
-          />
-        )
-      ) : null}
-    </div>
+        </>
+      }
+    />
   );
 }
 

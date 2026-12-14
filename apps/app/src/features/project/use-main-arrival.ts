@@ -67,6 +67,9 @@ export function useMainArrival({
     navigateDocument(accountId, projectId, {
       documentId: document.documentId,
       ...("workId" in document && document.workId ? { workId: document.workId } : {}),
+      ...(document.kind !== "new" && document.mountAlias
+        ? { mount: { alias: document.mountAlias, path: document.path, title: document.name } }
+        : {}),
     });
   }, [accountId, projectId, locationKey, document, recorded]);
 

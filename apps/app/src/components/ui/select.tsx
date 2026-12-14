@@ -10,6 +10,7 @@ import {
   dropdownRowVariants,
 } from "./dropdown-presentation";
 import { ChooserMark, withRowNote } from "./marks";
+import { usePortalContainer } from "./portal-container";
 
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
@@ -58,7 +59,7 @@ function SelectContent({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={usePortalContainer()}>
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(

@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Editor, EditorOptions } from "@tiptap/core";
@@ -39,6 +39,11 @@ import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
+import { NotesPill } from "@/features/project/note-popout/NotesPill";
+import {
+  type NoteReference,
+  useRegisterPageNotes,
+} from "@/features/project/note-popout/note-popout-context";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -81,6 +86,8 @@ import "./editor.css";
 export type EditorSurfaceOptions = {
   editable?: boolean;
   showToolbar?: boolean;
+  showCommentsBar?: boolean;
+  showWordCount?: boolean;
   active?: boolean;
   ariaLabel?: string;
   localContentReady?: boolean;
@@ -193,6 +200,8 @@ function ActiveSessionEditorView({
   const {
     editable = true,
     showToolbar = true,
+    showCommentsBar = true,
+    showWordCount = true,
     active: hostActive = true,
     ariaLabel,
     held = false,
@@ -442,6 +451,34 @@ function ActiveSessionEditorView({
     editor,
     active && identity.schemaType === "document",
   );
+  const noteReferences = useMemo<readonly NoteReference[]>(
+    () =>
+      chapterReferences.references.filter(
+        (item): item is NoteReference => item.kind === "note" && item.documentId !== null,
+      ),
+    [chapterReferences.references],
+  );
+  const registerPage = useRegisterPageNotes();
+  useEffect(() => {
+    if (!registerPage || !active || !projectId || !editor || !showWordCount) return;
+    return registerPage({
+      pageId: documentId,
+      holderUri,
+      draftId,
+      editor,
+      references: noteReferences,
+    });
+  }, [
+    registerPage,
+    active,
+    projectId,
+    editor,
+    showWordCount,
+    documentId,
+    holderUri,
+    draftId,
+    noteReferences,
+  ]);
   const hasReferencesSurface =
     identity.schemaType === "document" && chapterReferences.counts.all > 0;
 
@@ -498,11 +535,15 @@ function ActiveSessionEditorView({
     }
   }, [chapterReferences.references, projectId, queryClient]);
 
+  const isNote = Boolean(holderUri && classifyDocumentKind(holderUri) === "note");
+  const documentKind = isNote ? "note" : "chapter";
+
   const chapterComments =
     editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
       <ChapterCommentsSection
         ref={chapterCommentsRef}
         scope={editorComments.scope}
+        documentKind={documentKind}
         openChapterComments={editorComments.openChapterComments}
         resolvedComments={editorComments.resolvedComments}
         anchoredCommentIds={editorComments.anchoredCommentIds}
@@ -573,10 +614,11 @@ function ActiveSessionEditorView({
               ) : undefined
             }
             commentsBar={
-              showRightColumnBar ? (
+              showCommentsBar && showRightColumnBar ? (
                 <EditorCommentsBar
                   showComments={showCommentsToggle}
                   showReferences={showReferencesToggle}
+                  documentKind={documentKind}
                   openCommentCount={editorComments.openCount}
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   referenceCount={chapterReferences.counts.all}
@@ -614,7 +656,7 @@ function ActiveSessionEditorView({
             scrollRef={scrollContainerRef}
           />
           {active && editorComments.deleted ? (
-            <div className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-3">
+            <div className="pointer-events-none absolute inset-x-0 bottom-12 flex justify-center px-3">
               <ActionNotice
                 sentence={t`Comment deleted`}
                 action={{
@@ -627,13 +669,24 @@ function ActiveSessionEditorView({
               />
             </div>
           ) : null}
-          <div className="absolute right-4 bottom-3 z-10 flex max-w-[calc(100%-2rem)] select-text items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise empty:hidden">
+          <div
+            className={cn(
+              "absolute right-4 bottom-3 flex max-w-[calc(100%-2rem)] items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden",
+            )}
+          >
             {projectId && documentInTrash ? (
               <InTrashStatus documentId={documentId} />
             ) : (
               <SyncStatus session={session} />
             )}
-            {editor ? <WordCount editor={editor} /> : null}
+            {editor && showWordCount ? (
+              <>
+                <WordCount editor={editor} />
+                {projectId && active ? (
+                  <NotesPill projectId={projectId} pageId={documentId} />
+                ) : null}
+              </>
+            ) : null}
           </div>
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>

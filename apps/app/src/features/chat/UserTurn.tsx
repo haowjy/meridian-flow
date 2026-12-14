@@ -8,8 +8,10 @@ import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
-import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
+import {
+  useOpenInEditor,
+  useProjectDocumentNavigationProjectId,
+} from "@/features/project/context/open-project-document";
 import { Markdown } from "@/rich-content/Markdown";
 import { SentAttachmentTray } from "./attachments";
 import { AnchoredCards } from "./ChatCards";
@@ -51,7 +53,7 @@ export const UserTurn = memo(function UserTurn({
 }: UserTurnProps) {
   const handoff = useTurnDerivation() !== null && !queued && turn.status === "complete";
   const projectId = useProjectDocumentNavigationProjectId();
-  const openDocument = useOpenPlacedDocument(projectId ?? undefined);
+  const openDocument = useOpenInEditor(projectId ?? undefined);
   const topChatId = useTopChatId(projectId, threadId, projected.references.length > 0);
 
   const openRef = (documentId: string, options?: { background?: boolean; uri?: string }) => {
@@ -59,8 +61,9 @@ export const UserTurn = memo(function UserTurn({
       options?.uri ??
       projected.references.find((ref) => ref.kind === "document" && ref.documentId === documentId)
         ?.uri;
-    void openDocument(documentId, {
-      ...options,
+    void openDocument({
+      documentId,
+      ...(options?.background ? { background: true as const } : {}),
       ...(uri ? { uri, chatId: topChatId ?? undefined } : {}),
     });
   };

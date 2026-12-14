@@ -6,6 +6,7 @@ import { ignoreFieldEscape } from "@/components/ui/field-escape";
 import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
+import { usePortalContainer } from "./portal-container";
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -20,7 +21,9 @@ function SheetClose({ ...props }: React.ComponentProps<typeof SheetPrimitive.Clo
 }
 
 function SheetPortal({ ...props }: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
+  return (
+    <SheetPrimitive.Portal container={usePortalContainer()} data-slot="sheet-portal" {...props} />
+  );
 }
 
 function SheetOverlay({

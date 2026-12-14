@@ -47,8 +47,8 @@ import { joinMain } from "@/features/editor/focus-on-open";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
 import { LinkSurfaces } from "@/features/editor/surfaces/link/LinkSurfaces";
 import { skillDragOf } from "@/features/project/context/entry-drag/drag-session";
+import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
-import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 import { ComposerAttachmentTray, registerLocalUploadPreview } from "../attachments";
 import { ComposerSkillAtom } from "./ComposerSkillAtom";
@@ -170,10 +170,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
   const queryClient = useQueryClient();
-  const openPlacedDocument = useOpenPlacedDocument(uploadScope?.projectId);
+  const openInEditor = useOpenInEditor(uploadScope?.projectId);
   const openReference = (reference: { documentId: string; uri: string }) => {
     if (isUploadUri(reference.uri) && uploadScope) {
-      void openPlacedDocument(reference.documentId, {
+      void openInEditor({
+        documentId: reference.documentId,
         uri: reference.uri,
         chatId: uploadScope.chatId,
       });
@@ -531,7 +532,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             onOpen={
               props.onOpenReference && uploadScope
                 ? (item) => {
-                    void openPlacedDocument(item.documentId, {
+                    void openInEditor({
+                      documentId: item.documentId,
                       uri: item.uri,
                       chatId: uploadScope.chatId,
                     });

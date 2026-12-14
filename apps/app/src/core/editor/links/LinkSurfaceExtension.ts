@@ -109,6 +109,9 @@ export const LinkSurfaceExtension = Extension.create({
     // and a peer's write can land between them.
     let press: { origin: LinkPoint; selection: EditorAnchor } | null = null;
     let releaseHover: (() => void) | null = null;
+    // After clicking a link that keeps the chapter on screen (e.g. a note popout or background
+    // tab), suppress the hover preview on that pill until the pointer leaves it.
+    let dismissedAnchor: HTMLElement | null = null;
 
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
       const rawAnchor = rawAnchorIn(view, event.target);
@@ -137,6 +140,8 @@ export const LinkSurfaceExtension = Extension.create({
       });
       if (intent.action === "place-caret") return false;
 
+      dismissedAnchor = anchor;
+      surface.dismissHint();
       const followed = followLinkFrom(editor, linkKeyOf(view, anchor), {
         background: intent.background,
       });
@@ -170,6 +175,11 @@ export const LinkSurfaceExtension = Extension.create({
                 return owner ? { owner, value: anchor } : null;
               },
               onSettle: (element) => {
+                if (element !== dismissedAnchor) dismissedAnchor = null;
+                if (element && element === dismissedAnchor) {
+                  surface.showHint(null);
+                  return;
+                }
                 const key = element && linkKeyOf(view, element);
                 const target = key && classifyLinkTarget(key.href);
                 surface.showHint(

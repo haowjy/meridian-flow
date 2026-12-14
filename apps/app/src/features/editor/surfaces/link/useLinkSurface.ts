@@ -5,6 +5,7 @@ import { getLinkSurface, type LinkSurface, type LinkSurfaceState } from "@/core/
 
 const NO_SURFACE: LinkSurfaceState = {
   hint: null,
+  hintDismissSeq: 0,
   form: null,
   menu: null,
   follow: null,

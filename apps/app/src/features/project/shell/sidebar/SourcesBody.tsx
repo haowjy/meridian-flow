@@ -55,7 +55,7 @@ import { schemeIcon, schemeLabel } from "../../context/context-schemes";
 import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list";
-import { useOpenProjectDocument } from "../../context/open-project-document";
+import { useOpenInEditor } from "../../context/open-project-document";
 import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
@@ -622,8 +622,8 @@ export function SourcesBody({
   );
   const body = useRef<HTMLDivElement>(null);
   useFocusSuccession(body, true, (container) => container);
-  const { openDraftFile } = useItemLauncher();
-  const openDocument = useOpenProjectDocument(projectId);
+  const { openDraftFile } = useItemLauncher({ to: "main", clearPageVersion: true });
+  const openDocument = useOpenInEditor(projectId);
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
       const draft = scheme === "space" && drafting && shell ? shell.draftOf(file.documentId) : null;
@@ -636,7 +636,8 @@ export function SourcesBody({
         documentId: file.documentId,
         known: { scheme, file, workId: editorWorkId },
         workId: editorWorkId ?? undefined,
-        fromSidebar: true,
+        to: "main",
+        clearPageVersion: true,
         ...options,
       }).then((result) => {
         if (result.kind === "committed") onPicked?.();

@@ -61,6 +61,7 @@ export function useHostReviewMode(
       navigateDocument(accountId, projectId, {
         documentId,
         ...(slot?.workId ? { workId: slot.workId } : {}),
+        ...(slot?.mount ? { mount: slot.mount } : {}),
         ...next,
       });
     return {
@@ -69,5 +70,16 @@ export function useHostReviewMode(
       focus: (id) => write({ review: target, changeId: id }),
       retarget: (review) => write({ review }),
     };
-  }, [accountId, projectId, documentId, draft, target, changeId, listed, controls, slot?.workId]);
+  }, [
+    accountId,
+    projectId,
+    documentId,
+    draft,
+    target,
+    changeId,
+    listed,
+    controls,
+    slot?.workId,
+    slot?.mount,
+  ]);
 }

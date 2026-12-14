@@ -205,22 +205,6 @@ export function useDraftLists(
   const { mounts, personalMount } = useSpaceMounts(projectId ?? "", {
     enabled: enabled && hasAttached,
   });
-  const mountAliasByList = useMemo(() => {
-    const map = new Map<string, string>();
-    if (!hasAttached) return map;
-    const aliasBySpace = new Map(mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
-    if (personalMount) {
-      aliasBySpace.set(personalMount.targetSpaceId, personalMount.alias);
-    }
-    for (const list of lists.values()) {
-      for (const scope of list.data?.lists ?? []) {
-        if (scope.scope !== "attached" || !scope.targetSpaceId) continue;
-        const alias = aliasBySpace.get(scope.targetSpaceId);
-        if (alias) map.set(scope.listId, alias);
-      }
-    }
-    return map;
-  }, [hasAttached, lists, mounts, personalMount]);
   const schemes = useMemo(
     () => [
       ...new Set(
@@ -247,20 +231,17 @@ export function useDraftLists(
       }
       const result = unwrapListQuery({ ...query, data: query.data?.items });
       const visible = result.data;
-      const scopesByList = query.data
-        ? new Map(query.data.lists.map((scope) => [scope.listId, scope]))
-        : undefined;
       const files = visible
         ? projectWorkDraftFiles(
             visible,
+            query.data?.lists,
             {
               findDocument: (id) =>
                 Object.values(trees)
                   .flatMap(({ tree }) => tree?.findDocument(id) ?? [])
                   .at(0) ?? null,
             },
-            mountAliasByList,
-            scopesByList,
+            { mounts, personalMount },
           )
         : null;
       const byDocument = new Map(files?.map((file) => [file.documentId, file]));
@@ -281,7 +262,7 @@ export function useDraftLists(
       });
     }
     return statuses;
-  }, [lists, enabled, trees, mountAliasByList]);
+  }, [lists, enabled, trees, mounts, personalMount]);
 }
 
 export function useOwnerDrafts(

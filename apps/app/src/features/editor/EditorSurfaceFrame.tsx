@@ -37,11 +37,13 @@ export function EditorSurfaceFrame({
           {notices}
         </div>
       ) : null}
-      {toolbarLeading || toolbar || toolbarHeld ? (
+      {toolbarLeading || toolbar || toolbarHeld || toolbarTrailing ? (
         <div
           className={cn(
             "flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11",
-            !toolbar && !toolbarHeld && "has-[[data-leading-slot]:empty]:hidden",
+            !toolbar &&
+              !toolbarHeld &&
+              "has-[[data-leading-slot]:empty]:has-[[data-document-identity-row]:empty]:hidden",
             toolbarHeld && toolbarTone === "review" && "bg-review",
           )}
         >
@@ -67,7 +69,7 @@ export function EditorSurfaceFrame({
         ref={scrollRef}
         data-comments-margin={commentMargin ? "open" : undefined}
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
+          "relative isolate flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
           scrollClassName,
         )}
         data-stable-layout-scroll

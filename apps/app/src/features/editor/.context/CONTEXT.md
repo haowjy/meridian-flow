@@ -54,7 +54,9 @@ beyond them. Whole-chapter comments and comments whose passage was deleted
 comments section, after `.ProseMirror`'s `pb-24` bottom inset (short chapters
 still fill the first screen via `min-h-full`), under a "Comments" heading with
 Filter (Open/Resolved/All) and Sort (Newest/Oldest) icon buttons and a framed
-"Comment on this chapter" box at the top. Local
+comment box at the top ("Comment on this chapter" for chapters, "Comment on
+this note" for `.context/` notes; the toolbar comments button likewise reads
+"Note comments" on notes). Local
 deletion of marked text in ProseMirror immediately moves an anchored comment into that
 section (and Undo returns it to the margin) without waiting for the server
 `comments-hint` wake; classification waits until the chapter room has hydrated so
@@ -89,7 +91,21 @@ Opening the unified link picker never writes a file. Picking and creating
 notes (`.context/`) or documents both use the chapter's Live or Draft tree,
 even when the sidebar shows a different version. A new Draft target opens with
 its known Draft item key; waiting for the change list to discover it would send
-the writer to a file that doesn't exist in Live.
+the writer to a file that doesn't exist in Live. On desktop, notes opened from
+panes open in the floating popout (not as tabs, and outside the editor margin),
+while left-sidebar clicks, Cmd/Ctrl-click background tabs, "Open in editor",
+and draft review targets use the panes (see
+[pane state machine](../../project/.context/pane-state-machine.md)). Every page's status pill always has a notes half, set apart by a divider: it names the last note opened from that page and brings the popout forward on it, or reads "Notes" and opens the popout on its home tab, whether minimized, behind, or detached. Its hover lists the page's linked notes and any other open notes, and dismisses on click. The popout's home tab lists the visible document's referenced notes followed by notes in its folder's `.context/`; New note creates in that folder's `.context/` (or top-level `.context/` for root/unfiled documents or when no document is on screen) without inserting a link into the chapter. The editor's scroll pane is its own stacking layer (`isolate` in
+`EditorSurfaceFrame`): nothing inside it, whatever its z-index, can cover chrome
+outside it such as the status pill or the deleted-comment notice. Z-indexes inside
+the pane only order things within the pane. Margin panels size to their content
+and catch pointer events only where they draw, so the margin stays live editor
+surface. Minimize
+hides the popout and keeps its notes and current note; the notes live only in a
+page's pill, so with no document on screen nothing shows until one is (owner's
+call: notes belong with the editor, and a stand-in pill pinned to the window
+corner covered other panes' controls). Only the popout itself drops the word count
+(`DocumentPresentation.wordCount`), so a note never shows a pill inside it.
 
 ## Review and paint continuity
 
