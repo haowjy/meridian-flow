@@ -1,8 +1,8 @@
-import type { DocumentId, UserId } from "@meridian/contracts";
+import type { DocumentId } from "@meridian/contracts";
 import { type Filetype, sourceAddress } from "@meridian/contracts/protocol";
 import type { ThreadVisibility } from "@meridian/contracts/threads";
 import { documents, projects, threads, uploadIntakes } from "@meridian/database/schema";
-import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 
@@ -20,7 +20,7 @@ export async function loadChatUploadRows(
       chatId: sql<string>`${uploadIntakes.ownerThreadId}`,
       chatRef: threads.ref,
       visibility: sql<ThreadVisibility>`coalesce(${threads.visibility}, 'private')`,
-      createdByUserId: sql<UserId>`coalesce(${threads.createdByUserId}, ${uploadIntakes.actorUserId})`,
+      createdByUserId: uploadIntakes.actorUserId,
       hidden: sql<boolean>`${threads.deletedAt} IS NOT NULL`,
       path: sql<string>`${uploadIntakes.finalPath}`,
       filetype: sql<Filetype>`${uploadIntakes.fileType}`,
@@ -59,6 +59,7 @@ export async function loadChatUploadRows(
         isNotNull(uploadIntakes.ownerThreadId),
         isNotNull(uploadIntakes.finalPath),
         isNotNull(uploadIntakes.fileType),
+        or(isNull(threads.id), eq(threads.createdByUserId, uploadIntakes.actorUserId)),
         "ids" in selection
           ? inArray(uploadIntakes.documentId, ids as DocumentId[])
           : and(
