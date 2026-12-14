@@ -305,6 +305,40 @@ export function createDrizzleTurnRepository(
         );
       return new Set(rows.map((row) => row.id as string));
     },
+    async listSiblingIdsByParents(threadId: ThreadId, prevTurnIds: readonly (TurnId | null)[]) {
+      const result = new Map<TurnId | null, string[]>();
+      let includeRoot = false;
+      const nonNullParents = new Set<TurnId>();
+      for (const parentId of prevTurnIds) {
+        if (parentId === null) includeRoot = true;
+        else nonNullParents.add(parentId);
+      }
+      const parentList = [...nonNullParents];
+      if (!includeRoot && parentList.length === 0) return result;
+      const parentCondition =
+        includeRoot && parentList.length > 0
+          ? or(isNull(schema.turns.parentTurnId), inArray(schema.turns.parentTurnId, parentList))
+          : includeRoot
+            ? isNull(schema.turns.parentTurnId)
+            : inArray(schema.turns.parentTurnId, parentList);
+      const rows = await currentDrizzleDb(db)
+        .select({
+          id: schema.turns.id,
+          parentTurnId: schema.turns.parentTurnId,
+        })
+        .from(schema.turns)
+        .where(
+          and(eq(schema.turns.threadId, threadId), parentCondition, notHandedBackSql("turns.id")),
+        )
+        .orderBy(asc(schema.turns.position));
+      for (const row of rows) {
+        const key = (row.parentTurnId ?? null) as TurnId | null;
+        const list = result.get(key);
+        if (list) list.push(row.id);
+        else result.set(key, [row.id]);
+      }
+      return result;
+    },
     async hasSessionBeyond({ sessionId, throughTurnId }) {
       const [row] = (await currentDrizzleDb(db).execute(sql`
         SELECT EXISTS (

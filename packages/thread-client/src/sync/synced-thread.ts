@@ -169,7 +169,10 @@ export function visibleTurns(synced: SyncedThread): Turn[] {
 }
 
 export function findServerTurn(synced: SyncedThread, turnId: string): Turn | undefined {
-  return synced.serverTurns.find((turn) => turn.id === turnId);
+  return (
+    synced.serverTurns.find((turn) => turn.id === turnId) ??
+    synced.pagedPrefix.find((entry) => entry.turn.id === turnId)?.turn
+  );
 }
 
 export type ReadFacts = {
@@ -480,12 +483,22 @@ export function acknowledgeAdmission(
   const handedBack = raised.tombstones.has(serverTurnId);
   const hasServerTurn = handedBack || raised.serverTurns.some((turn) => turn.id === serverTurnId);
   let nextServerTurns = raised.serverTurns;
+  let nextPagedPrefix = raised.pagedPrefix;
   if (!hasServerTurn) {
-    const targetIndex = entry.editOfTurnId
+    const serverTargetIndex = entry.editOfTurnId
       ? nextServerTurns.findIndex((turn) => turn.id === entry.editOfTurnId)
       : -1;
-    const baseTurn =
-      targetIndex >= 0 ? editOverlay(nextServerTurns, targetIndex, entry.turn) : entry.turn;
+    const prefixTargetIndex =
+      serverTargetIndex < 0 && entry.editOfTurnId
+        ? nextPagedPrefix.findIndex((candidate) => candidate.turn.id === entry.editOfTurnId)
+        : -1;
+    let baseTurn = entry.turn;
+    if (serverTargetIndex >= 0) {
+      baseTurn = editOverlay(nextServerTurns, serverTargetIndex, entry.turn);
+    } else if (prefixTargetIndex >= 0) {
+      const prefixTurns = nextPagedPrefix.map((candidate) => candidate.turn);
+      baseTurn = editOverlay(prefixTurns, prefixTargetIndex, entry.turn);
+    }
     const promoted: Turn = {
       ...baseTurn,
       id: serverTurnId,
@@ -494,15 +507,20 @@ export function acknowledgeAdmission(
       blocks: baseTurn.blocks.map((block) => ({ ...block, turnId: serverTurnId })),
       siblingIds: baseTurn.siblingIds.map((id) => (id === optimisticTurnId ? serverTurnId : id)),
     };
-    nextServerTurns =
-      targetIndex >= 0
-        ? [...nextServerTurns.slice(0, targetIndex), promoted]
-        : [...nextServerTurns, promoted];
+    if (serverTargetIndex >= 0) {
+      nextServerTurns = [...nextServerTurns.slice(0, serverTargetIndex), promoted];
+    } else if (prefixTargetIndex >= 0) {
+      nextPagedPrefix = nextPagedPrefix.slice(0, prefixTargetIndex);
+      nextServerTurns = [promoted];
+    } else {
+      nextServerTurns = [...nextServerTurns, promoted];
+    }
   }
 
   return {
     ...raised,
     serverTurns: nextServerTurns,
+    pagedPrefix: nextPagedPrefix,
     optimisticTurns: nextOptimistic,
   };
 }
@@ -625,7 +643,7 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
 
     patchTurnStatus(threadId, turnId, status, patch) {
       const synced = read(threadId);
-      const before = findServerTurn(synced, turnId);
+      const before = synced.serverTurns.find((turn) => turn.id === turnId);
       if (!before) return;
       write(threadId, patchTurnStatus(synced, turnId, status, patch));
       options.onStatusPatched?.(threadId, turnId, status, before);

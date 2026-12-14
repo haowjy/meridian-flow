@@ -468,6 +468,10 @@ export interface TurnRepository {
   listByExecution(threadId: ThreadId, executionId: string): Promise<Turn[]>;
   findRetryReservation(threadId: ThreadId, replyTurnId: TurnId): Promise<Turn | null>;
   listHandedBackIds(threadId: ThreadId): Promise<ReadonlySet<string>>;
+  listSiblingIdsByParents(
+    threadId: ThreadId,
+    prevTurnIds: readonly (TurnId | null)[],
+  ): Promise<Map<TurnId | null, string[]>>;
   /**
    * Whether a later turn in the lineage (a fork, or a branch an edit forgot) went on in the
    * harness session `ref` ends at, so resuming it would replay turns not on that branch.

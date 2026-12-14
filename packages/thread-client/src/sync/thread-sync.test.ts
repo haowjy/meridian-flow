@@ -374,13 +374,14 @@ describe("when the sync asks for a read", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       completedAt: "2026-01-01T00:00:00.000Z",
       blocks: [],
-      siblingIds: [],
+      siblingIds: ["foreign-0", "foreign-1"],
       responses: [],
     };
     h.emit(custom("meridian.turn.created", { turn: foreignTurn }), "2500");
     await settle();
     expect(h.requests).toEqual([]);
     expect(h.turn("foreign-1")?.role).toBe("user");
+    expect(h.turn("foreign-1")?.siblingIds).toEqual(["foreign-0", "foreign-1"]);
   });
 
   it("settles a stopped autocompaction directly from RUN_FINISHED with no snapshot refetch", async () => {

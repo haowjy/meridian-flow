@@ -141,6 +141,11 @@ async function projectAndAppendEvents<T>(
     const projected = await projectReadModelEvent(deps.repos, event);
     if (event.type === "turn.created" && projected?.kind === "turn") {
       event.turn.position = projected.turn.position;
+      if (event.turn.role !== "assistant") {
+        const parentId = (event.turn.prevTurnId ?? null) as TurnId | null;
+        const siblings = await deps.repos.turns.listSiblingIdsByParents(threadId, [parentId]);
+        event.turn.siblingIds = siblings.get(parentId) ?? [event.turn.id];
+      }
       createdTurns.push(projected.turn);
     } else if (event.type === "model.response_received" && projected?.kind === "model_response") {
       createdResponses.push(projected.response);

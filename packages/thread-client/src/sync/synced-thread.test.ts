@@ -9,7 +9,10 @@ import {
   appendLocalUserTurn,
   applyRead,
   EMPTY_SYNCED_THREAD,
+  findServerTurn,
   patchOptimisticTurnStatus,
+  prependOlderTurns,
+  projectVisibleTurns,
   removeLocalUserTurn,
   removeTurns,
   type SyncedThread,
@@ -290,5 +293,55 @@ describe("optimistic edit projection", () => {
 
     synced = patchOptimisticTurnStatus(synced, "turn_local_opt1", "pending");
     expect(visibleTurns(synced).map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+  });
+
+  it("finds, projects, and promotes an inline edit targeting a turn in pagedPrefix", () => {
+    const u1 = serverTurn("u1", "user", null);
+    const a1 = serverTurn("a1", "assistant", "u1");
+    const u2 = serverTurn("u2", "user", "a1");
+    const a2 = serverTurn("a2", "assistant", "u2");
+    const u3 = serverTurn("u3", "user", "a2");
+    const a3 = serverTurn("a3", "assistant", "u3");
+    const opt = { ...localRow, id: "turn_local_opt1", siblingIds: [] } as never as Turn;
+
+    let synced = applyRead(EMPTY_SYNCED_THREAD, {
+      turns: [u3, a3],
+      asks: [],
+      nextSeq: "10",
+      runningTurnId: null,
+      runState: IDLE,
+      hasOlderTurns: true,
+      olderCursor: "cursor-1",
+    }) as SyncedThread;
+    synced = prependOlderTurns(synced, {
+      entries: [u1, a1, u2, a2].map((turn) => ({ turn, ownerThreadId: "t1" })),
+      owners: [],
+      hasMore: false,
+      nextCursor: null,
+    });
+
+    expect(findServerTurn(synced, "u2")?.id).toBe("u2");
+
+    synced = appendLocalEditTurn(synced, "u2", opt);
+    const combinedBefore = [
+      ...synced.pagedPrefix.map((entry) => entry.turn),
+      ...synced.serverTurns,
+    ];
+    const projected = projectVisibleTurns(combinedBefore, synced.optimisticTurns);
+    expect(projected.map((turn) => turn.id)).toEqual(["u1", "a1", "turn_local_opt1"]);
+    expect(projected[2]?.prevTurnId).toBe("a1");
+    expect(projected[2]?.siblingIds).toEqual(["u2", "turn_local_opt1"]);
+
+    synced = acknowledgeAdmission(
+      synced,
+      "turn_local_opt1",
+      "u2_v2",
+      "20",
+      "2026-01-01T00:00:00.000Z",
+    );
+    expect(synced.pagedPrefix.map((entry) => entry.turn.id)).toEqual(["u1", "a1"]);
+    expect(synced.serverTurns.map((turn) => turn.id)).toEqual(["u2_v2"]);
+    expect(synced.serverTurns[0]?.prevTurnId).toBe("a1");
+    expect(synced.serverTurns[0]?.siblingIds).toEqual(["u2", "u2_v2"]);
   });
 });
