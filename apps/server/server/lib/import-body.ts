@@ -1,10 +1,14 @@
+import type { ImportRefusalCode } from "@meridian/contracts";
 import type { H3Event } from "nitro/h3";
 import { IMPORT_LIMITS, ImportError } from "../domains/import/index.js";
+
+export const IMPORT_FILES_BODY_MAX_BYTES = 1 * 1024 * 1024;
+export const IMPORT_ENTRIES_BODY_MAX_BYTES = 4 * 1024 * 1024;
 
 export async function readBoundedBody(
   event: Pick<H3Event, "req">,
   maxBytes: number,
-  code: "manifest_too_large",
+  code: ImportRefusalCode,
   signal?: AbortSignal,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const tooLarge = () => new ImportError(413, code, { limit: maxBytes });
@@ -41,19 +45,36 @@ export async function readBoundedBody(
   return new Uint8Array(joined.buffer as ArrayBuffer, joined.byteOffset, joined.byteLength);
 }
 
-export async function readImportManifest(
+export async function readImportJsonBody(
   event: Pick<H3Event, "req">,
-  signal?: AbortSignal,
+  options: {
+    maxBytes: number;
+    tooLargeCode: ImportRefusalCode;
+    invalidCode: ImportRefusalCode;
+    signal?: AbortSignal;
+  },
 ): Promise<unknown> {
   const bytes = await readBoundedBody(
     event,
-    IMPORT_LIMITS.manifestBytes,
-    "manifest_too_large",
-    signal,
+    options.maxBytes,
+    options.tooLargeCode,
+    options.signal,
   );
   try {
     return JSON.parse(Buffer.from(bytes).toString("utf8"));
   } catch {
-    throw new ImportError(400, "manifest_invalid");
+    throw new ImportError(400, options.invalidCode);
   }
+}
+
+export function readImportManifest(
+  event: Pick<H3Event, "req">,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  return readImportJsonBody(event, {
+    maxBytes: IMPORT_LIMITS.manifestBytes,
+    tooLargeCode: "manifest_too_large",
+    invalidCode: "manifest_invalid",
+    signal,
+  });
 }

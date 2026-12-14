@@ -77,4 +77,13 @@ export {
   type SavedImagePreview,
   saveImagePreview,
 } from "./image-preview.js";
+export {
+  decodeText,
+  type IngestedKind,
+  type IngestedStoredObject,
+  type IngestStoredObjectError,
+  type IngestStoredObjectInput,
+  type IngestStoredObjectResult,
+  ingestStoredObject,
+} from "./ingest.js";
 export { normalizeMime, sniffMime } from "./mime.js";

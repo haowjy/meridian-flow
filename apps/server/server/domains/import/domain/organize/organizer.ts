@@ -13,7 +13,7 @@ import type {
   ContextImportReveal,
   ImportRevealNode,
 } from "../../../context/index.js";
-import type { ImagePreviewFailureReason } from "../../../file-intake/index.js";
+import { decodeText, type ImagePreviewFailureReason } from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
 import type { DocumentConverterPort } from "../../ports/document-converter.js";
 import type {
@@ -74,7 +74,7 @@ function uriMap(tree: OrganizedTree): Map<string, string> {
 async function readText(objects: ObjectStorePort, key: string): Promise<string> {
   const result = await objects.get(key);
   if (!result.ok) throw new Error(`Prepared import object is unavailable: ${key}`);
-  return Buffer.from(result.value.bytes).toString("utf8");
+  return decodeText(result.value.bytes) ?? Buffer.from(result.value.bytes).toString("utf8");
 }
 
 export function createImportOrganizer(deps: OrganizerDeps) {
@@ -269,10 +269,12 @@ export function createImportOrganizer(deps: OrganizerDeps) {
               storageKey: receipt.storageUrl,
               mime: receipt.facts.mimeType,
               size: receipt.receivedSize,
+              ...(receipt.hasPreview ? { hasPreview: true } : {}),
+              ...(receipt.imageDimensions ? { imageDimensions: receipt.imageDimensions } : {}),
+              ...(receipt.hasPreview && receipt.previewDimensions
+                ? { previewDimensions: receipt.previewDimensions }
+                : {}),
             },
-            hasPreview: receipt.hasPreview,
-            ...(receipt.imageDimensions ? { imageDimensions: receipt.imageDimensions } : {}),
-            ...(receipt.previewDimensions ? { previewDimensions: receipt.previewDimensions } : {}),
           },
         ];
       const ahead = aheads.get(node.id);

@@ -178,6 +178,7 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
           Bucket: this.bucket,
           Key: toKey,
           CopySource: `${this.bucket}/${fromKey.split("/").map(encodeURIComponent).join("/")}`,
+          ...(options?.ifMatch ? { CopySourceIfMatch: options.ifMatch } : {}),
           ...(options?.mimeType
             ? { MetadataDirective: "REPLACE", ContentType: options.mimeType }
             : {}),
@@ -201,11 +202,12 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
     if (!isSafeKey(key)) return err("invalid_key", "Object key is invalid");
 
     try {
-      const { ContentLength: sizeBytes = 0 } = await this.client.send(
+      const { ContentLength: sizeBytes = 0, ETag: etag } = await this.client.send(
         new HeadObjectCommand({ Bucket: this.bucket, Key: key }),
       );
       // S3 returns 416 for a range read of an empty object; short-circuit before GetObject
-      if (sizeBytes === 0 || headBytes === 0) return ok({ head: new Uint8Array(), sizeBytes });
+      if (sizeBytes === 0 || headBytes === 0)
+        return ok({ head: new Uint8Array(), sizeBytes, ...(etag ? { etag } : {}) });
       const response = await this.client.send(
         new GetObjectCommand({
           Bucket: this.bucket,
@@ -214,7 +216,11 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
         }),
       );
       if (!response.Body) return err("not_found", "Object not found");
-      return ok({ head: await response.Body.transformToByteArray(), sizeBytes });
+      return ok({
+        head: await response.Body.transformToByteArray(),
+        sizeBytes,
+        ...(etag ? { etag } : {}),
+      });
     } catch (error) {
       if (isNotFound(error)) return err("not_found", "Object not found");
       return err("io_error", error instanceof Error ? error.message : "Failed to read object");
@@ -231,12 +237,13 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
     if (!ensured.ok) return ensured;
 
     try {
+      const mimeType = "application/octet-stream";
       const url = await getSignedUrl(
         this.presignClient,
         new PutObjectCommand({
           Bucket: this.bucket,
           Key: key,
-          ContentType: options.mimeType,
+          ContentType: mimeType,
           ContentLength: options.sizeBytes,
         }),
         {
@@ -244,7 +251,7 @@ export class S3ObjectStoreAdapter implements ObjectStorePort {
           signableHeaders: new Set(["content-type", "content-length"]),
         },
       );
-      return ok({ url, headers: { "Content-Type": options.mimeType } });
+      return ok({ url, headers: { "Content-Type": mimeType } });
     } catch (error) {
       return err("io_error", error instanceof Error ? error.message : "Failed to sign URL");
     }

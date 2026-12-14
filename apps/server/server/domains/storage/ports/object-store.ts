@@ -30,6 +30,7 @@ export interface ObjectStoreStreamOutput {
 
 export interface ObjectStoreCopyOptions {
   mimeType?: string;
+  ifMatch?: string;
 }
 
 export interface ObjectStoreCopyOutput {
@@ -40,7 +41,6 @@ export interface ObjectStoreCopyOutput {
 
 export interface ObjectStoreSignedPutOptions {
   sizeBytes: number;
-  mimeType: string;
 }
 
 export interface ObjectStoreSignedPut {
@@ -51,6 +51,7 @@ export interface ObjectStoreSignedPut {
 export interface ObjectStoreHead {
   head: Uint8Array;
   sizeBytes: number;
+  etag?: string;
 }
 
 export interface ObjectStoreSignedUrlOptions {

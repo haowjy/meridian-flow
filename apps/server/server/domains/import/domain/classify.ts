@@ -3,18 +3,12 @@ import {
   filetypeForKnownPath,
   splitExtension,
 } from "@meridian/contracts/protocol";
-import { classifyUpload, intakeFilename } from "../../file-intake/index.js";
-
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-
-function isUtf8(bytes: Uint8Array): boolean {
-  try {
-    utf8.decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import {
+  classifyUpload,
+  decodeText,
+  intakeFilename,
+  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
+} from "../../file-intake/index.js";
 
 export async function classify(filename: string, bytes: Uint8Array) {
   if (/\.docx$/i.test(filename)) {
@@ -39,7 +33,8 @@ export async function classify(filename: string, bytes: Uint8Array) {
   const declared = filetypeForKnownPath(filename);
   let keptAsFile =
     html ||
-    (asText && !isUtf8(bytes)) ||
+    (asText &&
+      (bytes.byteLength > TRACKED_TEXT_PERFORMANCE_FENCE_BYTES || decodeText(bytes) === null)) ||
     (!asText && !sniffed && declared !== null && classifyFiletype(declared).kind === "tracked");
   if (keptAsFile && asText) filetype = "binary";
   let parsed = intakeFilename(filename, filetype, mimeType);

@@ -1,29 +1,22 @@
 import { createHash } from "node:crypto";
 import { IMPORT_ADMISSION, type ImportFilesFinishEntry } from "@meridian/contracts";
-import { classifyFiletype, type Filetype } from "@meridian/contracts/protocol";
+import { type Filetype, splitExtension } from "@meridian/contracts/protocol";
 import type { ImageDimensions } from "@meridian/contracts/threads";
 import { frontmatterAliases, splitFrontmatter } from "@meridian/markup/frontmatter";
 import {
-  classifyUpload,
   type ImagePreviewFailureReason,
-  inspectImageHead,
-  PREVIEW_SOURCE_MAX_BYTES,
-  saveImagePreview,
+  ingestStoredObject,
+  intakeFilename,
 } from "../../file-intake/index.js";
-import { createObjectStorageUrl, type ObjectStorePort } from "../../storage/index.js";
+import type { ObjectStorePort } from "../../storage/index.js";
 import type {
   ImportEntry,
   ImportEntryPatch,
   ImportRecord,
   ImportRepository,
 } from "../ports/import-repository.js";
-import { classify } from "./classify.js";
 import { IMPORT_LIMITS, ImportError } from "./manifest.js";
 import { stagingKey, stagingKeyTime } from "./staging-key.js";
-
-// Enough of an image's start to read its dimensions past EXIF; file type is judged from CLASSIFY_BYTES.
-const HEAD_BYTES = 64 * 1024;
-const CLASSIFY_BYTES = 8 * 1024;
 
 export interface FileReceipt {
   objectKey: string;
@@ -56,8 +49,6 @@ export type ReceiptCandidate =
   | { kind: "oversize"; entryId: number }
   | { kind: "unchanged"; entryId: number };
 
-const PREVIEWS_IN_FLIGHT = 2;
-
 export async function prepareReceipts(
   repo: ImportRepository,
   objects: ObjectStorePort,
@@ -82,12 +73,6 @@ export async function prepareReceipts(
   for (const part of parts)
     if (!entries.has(part.entryId)) throw new ImportError(404, "entry_not_found");
   const candidates: ReceiptCandidate[] = [];
-  const queued = new Set<Promise<void>>();
-  const queuePreview = async (task: () => Promise<void>) => {
-    if (queued.size >= PREVIEWS_IN_FLIGHT) await Promise.race(queued);
-    const running: Promise<void> = task().finally(() => queued.delete(running));
-    queued.add(running);
-  };
   for (const part of parts) {
     signal.throwIfAborted();
     const entry = entries.get(part.entryId)!;
@@ -109,109 +94,87 @@ export async function prepareReceipts(
       throw new ImportError(400, "invalid_import_file_parts");
     }
     const finalKey = stagingKey(record.id, part.entryId);
-    // Copy to a fresh server-only key before inspecting: a late PUT to the signed URL cannot mutate it.
-    const copied = await objects.copy(part.objectKey, finalKey);
-    if (!copied.ok) {
-      if (copied.error.code === "not_found") throw new ImportError(409, "not_uploaded");
+    const root = record.roots.find((root) => root.rootId === entry.selection.rootId);
+    const filename = entry.selection.path.split("/").at(-1) || root?.name || "";
+
+    const ingested = await ingestStoredObject({
+      objectStore: objects,
+      incomingKey: part.objectKey,
+      finalKey,
+      filename,
+      sizeBytes: part.sizeBytes,
+      keepHtmlAsFile: true,
+      recognizeDocx: true,
+      onPreviewFailure: previewFailed,
+    });
+    if (!ingested.ok) {
+      if (ingested.error === "not_found") throw new ImportError(409, "not_uploaded");
+      if (ingested.error === "size_mismatch") {
+        void objects.delete(part.objectKey).catch(() => {});
+        throw new ImportError(400, "size_mismatch");
+      }
+      void objects.delete(finalKey).catch(() => {});
       throw new ImportError(502, "storage_failed");
     }
     void objects.delete(part.objectKey).catch(() => {});
 
-    const stored = await objects.readHead(finalKey, HEAD_BYTES);
-    if (!stored.ok) {
-      void objects.delete(finalKey).catch(() => {});
-      throw new ImportError(502, "storage_failed");
-    }
-    const sizeBytes = stored.value.sizeBytes;
-    if (sizeBytes !== part.sizeBytes) {
-      void objects.delete(finalKey).catch(() => {});
-      throw new ImportError(400, "size_mismatch");
-    }
-
-    const root = record.roots.find((root) => root.rootId === entry.selection.rootId);
-    const filename = entry.selection.path.split("/").at(-1) || root?.name || "";
-    const head = stored.value.head;
-    const sample = head.subarray(0, CLASSIFY_BYTES);
-    const headProbe =
-      /\.docx$/i.test(filename) || /\.html?$/i.test(filename)
-        ? null
-        : await classifyUpload({ filename, mimeType: "application/octet-stream", bytes: sample });
-    const headWasText =
-      headProbe !== null && classifyFiletype(headProbe.fileType).kind === "tracked";
-
-    let facts: FileReceipt["facts"];
-    let keptAsFile: boolean;
-    let aliases: string[] = [];
-    let sha256 = part.sha256;
-
-    if (headWasText) {
-      const whole = await objects.get(finalKey, { maxBytes: sizeBytes });
-      if (!whole.ok || whole.value.bytes.byteLength !== sizeBytes)
-        throw new ImportError(502, "storage_failed");
-      ({ facts, keptAsFile } = await classify(filename, whole.value.bytes));
-      sha256 = createHash("sha256").update(whole.value.bytes).digest("hex");
-      if (facts.kind === "note") {
-        aliases = frontmatterAliases(
-          splitFrontmatter(Buffer.from(whole.value.bytes).toString("utf8")).frontmatter?.text ?? "",
-        );
-      }
+    const result = ingested.value;
+    let kind = result.kind;
+    let filetype = result.fileType;
+    let keptAsFile = result.keptAsFile;
+    let name: string;
+    let extension: string;
+    if (kind === "docx") {
+      name = filename.slice(0, -5);
+      extension = "";
     } else {
-      ({ facts, keptAsFile } = await classify(filename, sample));
+      let parsed = intakeFilename(filename, filetype, result.mimeType);
+      if (!parsed.ok) {
+        keptAsFile = true;
+        filetype = "binary";
+        kind = "binary";
+        parsed = { ok: true, value: { name: filename, extension: "", filetype: "binary" } };
+      }
+      const split = splitExtension(filename);
+      const named = keptAsFile && !parsed.value.extension && split.extension ? split : parsed.value;
+      name = named.name;
+      extension = named.extension;
     }
 
-    // A signed PUT records the browser's type, but readers of a retained file need the sniffed type.
-    if (
-      (facts.kind === "binary" || facts.kind === "docx") &&
-      copied.value.mimeType !== facts.mimeType
-    ) {
-      const typed = await objects.copy(finalKey, finalKey, { mimeType: facts.mimeType });
-      if (!typed.ok) throw new ImportError(502, "storage_failed");
-    }
+    const sha256 = result.textBytes
+      ? createHash("sha256").update(result.textBytes).digest("hex")
+      : part.sha256;
+    const aliases =
+      kind === "note" && result.text !== null
+        ? frontmatterAliases(splitFrontmatter(result.text).frontmatter?.text ?? "")
+        : [];
 
-    const storageUrl = createObjectStorageUrl(finalKey);
-    const inspected = facts.kind === "binary" ? await inspectImageHead(head) : null;
-    const candidate: Extract<ReceiptCandidate, { kind: "receipt" }> = {
+    candidates.push({
       kind: "receipt",
       entryId: part.entryId,
       changedAfterPick: part.changedAfterPick ?? false,
       keptAsFile,
       receipt: {
         objectKey: finalKey,
-        storageUrl,
-        receivedSize: sizeBytes,
+        storageUrl: result.storageUrl,
+        receivedSize: result.sizeBytes,
         sha256,
-        hasPreview: false,
-        ...(inspected?.dimensions ? { imageDimensions: inspected.dimensions } : {}),
-        facts,
+        hasPreview: result.hasPreview,
+        ...(result.imageDimensions ? { imageDimensions: result.imageDimensions } : {}),
+        ...(result.hasPreview && result.previewDimensions
+          ? { previewDimensions: result.previewDimensions }
+          : {}),
+        facts: {
+          kind,
+          filetype,
+          mimeType: result.mimeType,
+          name,
+          extension,
+        },
         aliases,
       },
-    };
-    candidates.push(candidate);
-    if (
-      facts.kind === "binary" &&
-      inspected?.needsPreview &&
-      sizeBytes <= PREVIEW_SOURCE_MAX_BYTES
-    ) {
-      await queuePreview(async () => {
-        const whole = await objects.get(finalKey, { maxBytes: sizeBytes });
-        if (!whole.ok) {
-          previewFailed("decode_failed");
-          return;
-        }
-        const preview = await saveImagePreview({
-          objectStore: objects,
-          storageUrl,
-          bytes: whole.value.bytes,
-          onFailure: previewFailed,
-        });
-        candidate.receipt.hasPreview = preview.hasPreview;
-        if (preview.dimensions) candidate.receipt.imageDimensions = preview.dimensions;
-        if (preview.previewDimensions)
-          candidate.receipt.previewDimensions = preview.previewDimensions;
-      });
-    }
+    });
   }
-  await Promise.all(queued);
   return candidates;
 }
 

@@ -93,10 +93,8 @@ function ImportCard({
             {button(t`Pick again`, pick)}
             {button(t`Import without them`, () => void coordinator.withoutMissing(importId), true)}
           </>
-        ) : state === "stalled" || state === "upload-failed" ? (
+        ) : state === "stalled" || state === "upload-failed" || state === "failed" ? (
           button(t`Retry`, retry, true)
-        ) : state === "failed" ? (
-          button(t`Try again`, retry, true)
         ) : null}
       </>
     );
