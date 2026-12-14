@@ -82,19 +82,23 @@ export async function sweepImportObjects(
       }),
     );
     const keys: string[] = [];
-    let cursor: string | undefined;
     let failed = false;
-    if (!record.finalSweepAt)
-      do {
-        const page = await objects.list(`imports/${record.id}/`, { cursor, limit: 500 });
-        if (!page.ok) {
-          result.failed.push({ importId: record.id, cause: page.error });
-          failed = true;
-          break;
-        }
-        cursor = page.value.cursor;
-        keys.push(...page.value.keys.map(({ key }) => key));
-      } while (cursor);
+    if (!record.finalSweepAt) {
+      for (const prefix of [`imports/${record.id}/`, `incoming/imports/${record.id}/`]) {
+        let cursor: string | undefined;
+        do {
+          const page = await objects.list(prefix, { cursor, limit: 500 });
+          if (!page.ok) {
+            result.failed.push({ importId: record.id, cause: page.error });
+            failed = true;
+            break;
+          }
+          cursor = page.value.cursor;
+          keys.push(...page.value.keys.map(({ key }) => key));
+        } while (cursor);
+        if (failed) break;
+      }
+    }
     // Finish listing object keys before deleting; local and in-memory cursors are offset-based
     for (const key of keys) {
       if (

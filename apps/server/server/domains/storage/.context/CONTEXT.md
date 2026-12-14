@@ -17,8 +17,9 @@ and dev tooling owns bucket isolation.
 ## Contract
 
 A signed PUT is reusable and can replace its object, so don't persist a
-reference to its destination. Uploads PUT to a temporary key and copy to an
-immutable key. Use bounded reads for whole objects; if the import size limit
+reference to its destination. Uploads PUT to a temporary key under `incoming/`
+(covered by a 2-day R2 bucket lifecycle expiry rule on staging and production)
+and copy to an immutable key; never persist a key under `incoming/`. Use bounded reads for whole objects; if the import size limit
 grows, cap or stream the organizer's reads too. ZIP downloads stream.
 
 Local PUT and copy publish bytes and metadata by a single rename. Don't

@@ -51,6 +51,17 @@ thread's granted view, and no revision for a denied document. Stable IDs do not 
 authority. See the [file policy](../../file-policy/.context/CONTEXT.md) and
 [content lifecycle](state-machines.md) for access and Trash.
 
+## Notes for a document
+
+A note (tree kind `note`: a document whose only hidden folder is `.context`) is **for**
+document D when D's text links to it or its chapter link names D, and D is a visible
+`normal` document; links from or to notes and comments make no "for". `note-links.ts`
+answers both halves for the Notes popout and Files: the chapter link comes from the
+comment pipeline (`tree/chapter-links.ts`, kind `note`), read in the selected Draft; the
+prose half comes from Live `document_links`, so in a Work it counts each chapter's Live
+text until Apply. A note save sends `notes-hint` with the note's id so clients patch that
+one note; tree changes (moves, renames, Trash) reach clients through the tree version.
+
 ## Grep
 
 Prose search includes `.context/` notes unless another dot folder contains them.

@@ -18,6 +18,7 @@ export * from "./imports.js";
 export * from "./jsonb";
 export * from "./link-target.js";
 export type { ResponseAuthorship } from "./model-response-identity.js";
+export * from "./note-links.js";
 export type {
   ExportOutsideArea,
   ProjectExportOptions,

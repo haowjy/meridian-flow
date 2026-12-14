@@ -95,7 +95,7 @@ export interface ContextFSDeps {
       | "readEffectiveMarkdown"
       | "readStoredGrepTexts"
       | "readStoredWordCounts"
-      | "readCommentSummaries"
+      | "readChapterLinkSummaries"
     >;
   documentCreation?: DocumentCreationAggregate;
   commandTransaction?: ContextCommandTransaction;

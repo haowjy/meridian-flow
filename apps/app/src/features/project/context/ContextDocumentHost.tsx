@@ -91,7 +91,7 @@ export function ContextDocumentHost({
       active,
       editable,
       showToolbar: editable && presentation.toolbar,
-      showCommentsBar: presentation.toolbar,
+      showCommentsBar: presentation.commentsBar ?? presentation.toolbar,
       showWordCount: presentation.wordCount,
       detached: document.kind === "new",
       localContentReady,

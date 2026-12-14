@@ -1,8 +1,11 @@
 import type { CommandRecord } from "@meridian/command-driver";
+import { classifyTreeEntry } from "@meridian/contracts/address";
 import { withGone } from "@/components/app/RowWord";
 import type { GoneTreeEntry } from "@/core/project-tree/tree-undo";
 import type { TreeDirectory, TreeFile } from "@/core/project-tree/tree-view";
+import { owningFolderOfPath } from "@/features/editor/surfaces/link/link-location";
 import { type PendingRow, plainTree, rowId } from "@/features/import/tree-rows";
+import type { DocNoteItem } from "../note-popout/note-links";
 import type { TreeEnv } from "./ContextTreeRows";
 import { groupCopyRowsByParent } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
@@ -71,18 +74,45 @@ export type FlatCreateRow = FlatRowBase & {
   parentPath: string;
 };
 
+export type FlatNoteRefRow = FlatRowBase & {
+  kind: "noteref";
+  holderDocId: string;
+  holderFolder: string;
+  item: DocNoteItem;
+};
+
+export type FlatFolderNotesRow = FlatRowBase & {
+  kind: "folder-notes";
+  folderPath: string;
+  count: number;
+  isOpen: boolean;
+};
+
+export type FlatStoredNoteRow = FlatRowBase & {
+  kind: "stored-note";
+  focusKey: string;
+  entryKey: string;
+  file: TreeFile;
+  ariaLevel: number;
+  ariaPosInSet: number;
+  ariaSetSize: number;
+};
+
 export type FlatTreeRow =
   | FlatDirRow
   | FlatFileRow
   | FlatGoneRow
   | FlatPendingRow
   | FlatCopyRow
-  | FlatCreateRow;
+  | FlatCreateRow
+  | FlatNoteRefRow
+  | FlatFolderNotesRow
+  | FlatStoredNoteRow;
 
-export type FlatSelectableRow = FlatDirRow | FlatFileRow;
+export type FlatSelectableRow = FlatDirRow | FlatFileRow | FlatStoredNoteRow;
 
 export function isSelectableRow(row: FlatTreeRow): row is FlatSelectableRow {
-  return row.kind === "dir" || row.kind === "file";
+  return row.kind === "dir" || row.kind === "file" || row.kind === "stored-note";
 }
 
 export type FolderRange = { startIndex: number; endIndex: number };
@@ -230,6 +260,24 @@ export function flattenTree({
           ariaPosInSet: posInSet,
           ariaSetSize: setSize,
         });
+        if (env.notes && classifyTreeEntry(file.path) === "normal") {
+          const docNotes = env.notes.notesFor(file.documentId);
+          if (docNotes.length > 0 && env.notes.isDocExpanded(file.documentId)) {
+            const holderFolder = owningFolderOfPath(file.path);
+            for (const noteItem of docNotes) {
+              rows.push({
+                kind: "noteref",
+                key: `noteref:${file.documentId}:${noteItem.documentId}`,
+                env,
+                holderDocId: file.documentId,
+                holderFolder,
+                item: noteItem,
+                depth: depth + 1,
+                parentIndex: index,
+              });
+            }
+          }
+        }
       }
     }
 
@@ -259,6 +307,46 @@ export function flattenTree({
         depth,
         parentIndex,
       });
+    }
+
+    if (env.notes) {
+      const folderPath = parentPath.replace(/^\/+/, "");
+      const storedNotes = env.notes.storedNotesIn(folderPath);
+      if (storedNotes.length > 0) {
+        const isOpen = env.notes.isFolderNotesExpanded(folderPath);
+        rows.push({
+          kind: "folder-notes",
+          key: `folder-notes:${folderPath || "__root__"}`,
+          env,
+          folderPath,
+          count: storedNotes.length,
+          isOpen,
+          depth,
+          parentIndex,
+        });
+        if (isOpen) {
+          const noteAriaLevel = depth + 1 - baseDepth + ariaLevelBase;
+          const noteSetSize = storedNotes.length;
+          for (let i = 0; i < storedNotes.length; i += 1) {
+            const noteFile = storedNotes[i] as TreeFile;
+            const entryKey = `file:${noteFile.entryId}`;
+            indexByFocusKey.set(entryKey, rows.length);
+            rows.push({
+              kind: "stored-note",
+              key: `stored-note:${noteFile.entryId}`,
+              env,
+              focusKey: entryKey,
+              entryKey,
+              file: noteFile,
+              depth: depth + 1,
+              parentIndex,
+              ariaLevel: noteAriaLevel,
+              ariaPosInSet: i + 1,
+              ariaSetSize: noteSetSize,
+            });
+          }
+        }
+      }
     }
   }
 

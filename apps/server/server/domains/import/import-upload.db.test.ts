@@ -11,6 +11,7 @@ import { createDrizzleImportRepository } from "./adapters/drizzle-import-reposit
 import { createDrizzleOrganizeQueue } from "./adapters/drizzle-organize-queue.js";
 import { sweepImportObjects } from "./domain/object-sweep.js";
 import { createImportAdmission } from "./domain/receive-admission.js";
+import { incomingImportKey } from "./domain/staging-key.js";
 import { createImportUploadService, queryOpenImports } from "./domain/upload-service.js";
 
 const enabled = process.env.RUN_DB_TESTS === "1" && !!process.env.DATABASE_URL;
@@ -53,7 +54,7 @@ describe.runIf(enabled)("durable upload", () => {
   });
   const send = async (id: string, entryId: number, text = "hello", changedAfterPick?: boolean) => {
     const bytes = Buffer.from(text);
-    const key = `imports/${id}/${entryId}/${Date.now().toString(16).padStart(12, "0").slice(0, 8)}-${Date.now().toString(16).padStart(12, "0").slice(8)}-7000-8000-${randomUUID().slice(24)}`;
+    const key = incomingImportKey(id, entryId);
     await objects.put(key, bytes, "application/octet-stream");
     return service().receive(id, projectId, async () => [
       {
@@ -117,6 +118,10 @@ describe.runIf(enabled)("durable upload", () => {
     expect((await repository.entries(input.importId)).every((e) => !e.receipt)).toBe(true);
     await sweepImportObjects(repository, objects, { importId: input.importId });
     expect(await objects.list(`imports/${input.importId}/`)).toMatchObject({
+      ok: true,
+      value: { keys: [] },
+    });
+    expect(await objects.list(`incoming/imports/${input.importId}/`)).toMatchObject({
       ok: true,
       value: { keys: [] },
     });
@@ -226,7 +231,7 @@ describe.runIf(enabled)("durable upload", () => {
     const time = old.toString(16).padStart(12, "0");
     for (let i = 0; i < 510; i++)
       await objects.put(
-        `imports/${input.importId}/${i}/${time.slice(0, 8)}-${time.slice(8)}-7000-8000-000000000000`,
+        `${i < 505 ? "imports" : "incoming/imports"}/${input.importId}/${i}/${time.slice(0, 8)}-${time.slice(8)}-7000-8000-000000000000`,
         Buffer.from("orphan"),
         "text/plain",
       );
@@ -336,6 +341,10 @@ describe.runIf(enabled)("durable upload", () => {
       ok: true,
       value: { keys: [] },
     });
+    expect(await objects.list(`incoming/imports/${input.importId}/`)).toMatchObject({
+      ok: true,
+      value: { keys: [] },
+    });
   });
   it("purges staging and entries after project deletion but keeps the global id tombstone", async () => {
     const input = selection();
@@ -349,6 +358,10 @@ describe.runIf(enabled)("durable upload", () => {
     });
     expect(await repository.entries(input.importId)).toEqual([]);
     expect(await objects.list(`imports/${input.importId}/`)).toMatchObject({
+      ok: true,
+      value: { keys: [] },
+    });
+    expect(await objects.list(`incoming/imports/${input.importId}/`)).toMatchObject({
       ok: true,
       value: { keys: [] },
     });

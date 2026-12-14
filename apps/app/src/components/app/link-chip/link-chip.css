@@ -139,6 +139,26 @@ a[data-link-kind="external"]::after {
   );
 }
 
+[data-link-chip="filled"][data-link-chip-icon="note"],
+[data-link-chip="draft"][data-link-chip-icon="note"],
+[data-link-chip-slot] [data-link-chip="filled"][data-link-chip-icon="note"],
+[data-link-chip-slot] [data-link-chip="draft"][data-link-chip-icon="note"] {
+  background-color: var(--color-note-chip);
+}
+
+:is(
+  [data-link-chip="filled"][data-link-chip-icon="note"],
+  [data-link-chip="draft"][data-link-chip-icon="note"]
+):is([role="link"], [aria-haspopup="menu"], a[data-link-chip]):not([aria-disabled="true"]):hover,
+:is(
+  [data-link-chip="filled"][data-link-chip-icon="note"],
+  [data-link-chip="draft"][data-link-chip-icon="note"]
+):has(> [role="link"]:not([aria-disabled="true"])):hover,
+[data-link-chip="filled"][data-link-chip-icon="note"][data-linked-hover="true"],
+[data-link-chip="draft"][data-link-chip-icon="note"][data-linked-hover="true"] {
+  background-color: var(--color-note-chip-hover);
+}
+
 /* The editor's painted selection leaves pills out and marks their slots instead; like the
    painted text, it shows only while the editor has focus. A pill selected on its own has no
    text beside it to carry the band, so the pill itself turns. */

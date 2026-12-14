@@ -70,7 +70,7 @@ export const treeNodes = pgTable(
     check("tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
       "tree_nodes_kind_in_tree_valid",
-      sql`${table.kindInTree} IN ('normal', 'hidden', 'comment')`,
+      sql`${table.kindInTree} IN ('normal', 'hidden', 'comment', 'note')`,
     ),
     check(
       "tree_nodes_file_type_of_document",
@@ -88,10 +88,10 @@ export const treeNodes = pgTable(
     index("tree_nodes_walk").on(table.listId, table.parentId, table.segment),
     index("tree_nodes_by_name").on(table.name, table.listId),
     index("tree_nodes_by_stem").on(table.stem, table.listId),
-    index("tree_nodes_comments")
+    index("tree_nodes_comments_and_notes")
       .on(table.listId, table.id)
       .where(
-        sql`${table.kind} = 'document' AND ${table.kindInTree} = 'comment' AND ${table.trashRecord} IS NULL`,
+        sql`${table.kind} = 'document' AND ${table.kindInTree} IN ('comment', 'note') AND ${table.trashRecord} IS NULL`,
       ),
     index("tree_nodes_trashed").on(table.trashedAt).where(sql`${table.trashedAt} IS NOT NULL`),
   ],
@@ -126,7 +126,7 @@ export const draftTreeNodes = pgTable(
     check("draft_tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
       "draft_tree_nodes_kind_in_tree_valid",
-      sql`${table.kindInTree} IN ('normal', 'hidden', 'comment')`,
+      sql`${table.kindInTree} IN ('normal', 'hidden', 'comment', 'note')`,
     ),
     check(
       "draft_tree_nodes_file_type_of_document",
@@ -135,10 +135,10 @@ export const draftTreeNodes = pgTable(
     check("draft_tree_nodes_rank_present", sql`${table.rank} <> ''`),
     index("draft_tree_nodes_list").on(table.listId, table.draftId),
     index("draft_tree_nodes_id_list").on(table.id, table.listId),
-    index("draft_tree_nodes_comments")
+    index("draft_tree_nodes_comments_and_notes")
       .on(table.draftId, table.listId, table.id)
       .where(
-        sql`${table.kind} = 'document' AND ${table.kindInTree} = 'comment' AND NOT ${table.deleted}`,
+        sql`${table.kind} = 'document' AND ${table.kindInTree} IN ('comment', 'note') AND NOT ${table.deleted}`,
       ),
     index("draft_tree_nodes_walk").on(table.draftId, table.listId, table.parentId, table.segment),
   ],

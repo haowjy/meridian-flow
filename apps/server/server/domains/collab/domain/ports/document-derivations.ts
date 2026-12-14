@@ -5,7 +5,7 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import type { DocumentLinkRow } from "../document-link-rows.js";
 
 // Changing the extractor must bump this version to invalidate older output.
-export const DOCUMENT_EXTRACTOR_VERSION = 12;
+export const DOCUMENT_EXTRACTOR_VERSION = 13;
 export type DerivationWatermark = {
   contentSeq: bigint;
   locationVersion: bigint;

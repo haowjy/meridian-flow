@@ -13,6 +13,7 @@ import {
   ImportIcon,
   type LucideIcon,
   Pencil,
+  StickyNote,
   Trash2,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -23,6 +24,7 @@ import { type SelectionGroup, useOptionalEntrySelection } from "./entry-drag/sel
 export type EntryAction =
   | "new-file"
   | "new-folder"
+  | "new-note"
   | "import-folder"
   | "import-files"
   | "rename"
@@ -45,6 +47,7 @@ type EntryActionSpec = {
 const ENTRY_ACTIONS: readonly EntryActionSpec[] = [
   { action: "new-file", label: <Trans>New file</Trans>, icon: FilePlus, group: "create" },
   { action: "new-folder", label: <Trans>New folder</Trans>, icon: FolderPlus, group: "create" },
+  { action: "new-note", label: <Trans>New note</Trans>, icon: StickyNote, group: "create" },
   {
     action: "import-folder",
     label: <Trans>Folder…</Trans>,

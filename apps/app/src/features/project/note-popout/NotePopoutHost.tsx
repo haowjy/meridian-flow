@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import {
   AppWindow,
   ChevronDown,
+  FileText,
   Home,
   Loader2,
   Maximize2,
@@ -31,6 +32,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
@@ -54,6 +56,7 @@ import {
 import { tabStripScrollerClass } from "../shell/tab-chip";
 import { useDocumentPaint } from "../views";
 import { NotePopoutHome } from "./NotePopoutHome";
+import { useResolvedNoteLinks } from "./note-links";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -313,6 +316,13 @@ export function NotePopoutHost({
   const activeFailed =
     !resolvedDirect && described?.documentId === activeId && described.done && !described.document;
   const paint = useDocumentPaint(projectId, activeDocument);
+  const spaceSource = trees.sources.find((source) => source.scheme === "space");
+  const spaceTree = spaceSource ? trees.tree(spaceSource.id) : null;
+  const activeDraftId = paint.draft?.draftId ?? activeVersion.view.draft ?? null;
+  const noteLinks = useResolvedNoteLinks(projectId, activeDraftId, spaceTree, {
+    enabled: open && activeId !== null,
+  });
+  const activeNoteInfo = activeId ? noteLinks.noteInfo(activeId) : null;
 
   const resolveNoteTitle = useCallback(
     (documentId: string, fallback?: string) => {
@@ -565,20 +575,75 @@ export function NotePopoutHost({
     </div>
   );
 
+  const associationLabel = activeNoteInfo
+    ? activeNoteInfo.forDocs.length === 0
+      ? t`Not linked`
+      : activeNoteInfo.forDocs.length === 1
+        ? t`Linked in ${activeNoteInfo.forDocs[0]?.name}`
+        : t`Linked in ${activeNoteInfo.forDocs.length} docs`
+    : null;
+
   const body = (
-    <div className="page-sheet relative rounded-none border-x-0">
+    <div className="page-sheet relative flex min-h-0 flex-1 flex-col rounded-none border-x-0">
       {activeId === null ? (
         <NotePopoutHome projectId={projectId} visibleDocumentId={visibleDocumentId} />
       ) : activeDocument ? (
-        <DocumentHost
-          key={activeDocument.documentId}
-          projectId={projectId}
-          document={activeDocument}
-          place="popout"
-          visible
-          presentation="desktop"
-          editorWorkId={editorWorkId}
-        />
+        <div className="relative min-h-0 flex-1">
+          <DocumentHost
+            key={activeDocument.documentId}
+            projectId={projectId}
+            document={activeDocument}
+            place="popout"
+            visible
+            presentation="desktop"
+            editorWorkId={editorWorkId}
+            toolbarTrailing={
+              activeNoteInfo && associationLabel ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      data-note-popout-association
+                      aria-label={associationLabel}
+                      title={associationLabel}
+                      className="focus-ring interactive order-first inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs tabular-nums text-muted-foreground hover:text-foreground"
+                    >
+                      <FileText className="size-3.5" aria-hidden />
+                      {activeNoteInfo.forDocs.length > 0 ? (
+                        <span>{activeNoteInfo.forDocs.length}</span>
+                      ) : null}
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    <div className={dropdownGroupLabelClass}>
+                      {activeNoteInfo.folder ? t`In ${activeNoteInfo.folder}` : t`In this space`}
+                    </div>
+                    {activeNoteInfo.forDocs.length > 0 ? (
+                      activeNoteInfo.forDocs.map((doc) => (
+                        <DropdownMenuItem
+                          key={doc.documentId}
+                          onSelect={() => {
+                            void openInEditor({
+                              documentId: doc.documentId,
+                              to: "editor",
+                              ...(activeDraftId ? { draftId: activeDraftId } : {}),
+                            });
+                          }}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{doc.name}</span>
+                        </DropdownMenuItem>
+                      ))
+                    ) : (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        {t`Not linked to a document`}
+                      </div>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : undefined
+            }
+          />
+        </div>
       ) : activeFailed ? (
         <div className="grid h-full place-items-center px-4 text-center text-xs text-muted-foreground">
           {t`Couldn't open this note.`}
@@ -628,7 +693,7 @@ export function NotePopoutHost({
             height: effectiveGeometry.height,
           }}
           className={cn(
-            "pointer-events-auto absolute flex flex-col overflow-hidden rounded-lg border border-border bg-chrome text-foreground",
+            "pointer-events-auto absolute flex flex-col overflow-hidden rounded-lg border border-note-border bg-chrome text-foreground",
             dragging ? "shadow-modal" : "shadow-float",
           )}
         >

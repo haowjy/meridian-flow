@@ -66,6 +66,7 @@ export type DocumentHostProps = {
   main?: MainDocument;
   presentation: "desktop" | "phone";
   header?: ReactNode;
+  toolbarTrailing?: ReactNode;
   editorWorkId: string | null;
 };
 
@@ -160,6 +161,7 @@ function DesktopDocumentFrame({
   document,
   place,
   header,
+  toolbarTrailing,
   onScreen,
   editorWorkId,
 }: DocumentHostProps & { onScreen: boolean }) {
@@ -193,6 +195,7 @@ function DesktopDocumentFrame({
                 place={place}
                 onScreen={onScreen}
                 editorWorkId={editorWorkId}
+                toolbarTrailing={toolbarTrailing}
               />
               {document.kind === "viewer" ? (
                 <div className="flex min-h-0 flex-1 flex-col">
@@ -258,6 +261,7 @@ function DesktopDocumentChrome({
   place,
   onScreen,
   editorWorkId,
+  toolbarTrailing,
 }: {
   projectId: string;
   document: OpenDocument;
@@ -265,6 +269,7 @@ function DesktopDocumentChrome({
   place: DocumentPlace;
   onScreen: boolean;
   editorWorkId: string | null;
+  toolbarTrailing?: ReactNode;
 }) {
   const freeze = useEndedWork(projectId, document);
   const spaceReadOnly = useDocumentReadOnly(projectId, document, mounted);
@@ -297,6 +302,7 @@ function DesktopDocumentChrome({
           <SideHistoryButtons projectId={projectId} active={onScreen} />
         </DocumentToolbarLeadingPortal>
       ) : null}
+      {toolbarTrailing ? <DocumentStatePortal>{toolbarTrailing}</DocumentStatePortal> : null}
       <DocumentIdentityBar
         key={document.documentId}
         projectId={projectId}

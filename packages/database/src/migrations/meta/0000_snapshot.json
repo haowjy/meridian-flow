@@ -10300,8 +10300,8 @@
           "method": "btree",
           "with": {}
         },
-        "draft_tree_nodes_comments": {
-          "name": "draft_tree_nodes_comments",
+        "draft_tree_nodes_comments_and_notes": {
+          "name": "draft_tree_nodes_comments_and_notes",
           "columns": [
             {
               "expression": "draft_id",
@@ -10323,7 +10323,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"draft_tree_nodes\".\"kind\" = 'document' AND \"draft_tree_nodes\".\"kind_in_tree\" = 'comment' AND NOT \"draft_tree_nodes\".\"deleted\"",
+          "where": "\"draft_tree_nodes\".\"kind\" = 'document' AND \"draft_tree_nodes\".\"kind_in_tree\" IN ('comment', 'note') AND NOT \"draft_tree_nodes\".\"deleted\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -10410,7 +10410,7 @@
         },
         "draft_tree_nodes_kind_in_tree_valid": {
           "name": "draft_tree_nodes_kind_in_tree_valid",
-          "value": "\"draft_tree_nodes\".\"kind_in_tree\" IN ('normal', 'hidden', 'comment')"
+          "value": "\"draft_tree_nodes\".\"kind_in_tree\" IN ('normal', 'hidden', 'comment', 'note')"
         },
         "draft_tree_nodes_file_type_of_document": {
           "name": "draft_tree_nodes_file_type_of_document",
@@ -10668,8 +10668,8 @@
           "method": "btree",
           "with": {}
         },
-        "tree_nodes_comments": {
-          "name": "tree_nodes_comments",
+        "tree_nodes_comments_and_notes": {
+          "name": "tree_nodes_comments_and_notes",
           "columns": [
             {
               "expression": "list_id",
@@ -10685,7 +10685,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"tree_nodes\".\"kind\" = 'document' AND \"tree_nodes\".\"kind_in_tree\" = 'comment' AND \"tree_nodes\".\"trash_record\" IS NULL",
+          "where": "\"tree_nodes\".\"kind\" = 'document' AND \"tree_nodes\".\"kind_in_tree\" IN ('comment', 'note') AND \"tree_nodes\".\"trash_record\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -10758,7 +10758,7 @@
         },
         "tree_nodes_kind_in_tree_valid": {
           "name": "tree_nodes_kind_in_tree_valid",
-          "value": "\"tree_nodes\".\"kind_in_tree\" IN ('normal', 'hidden', 'comment')"
+          "value": "\"tree_nodes\".\"kind_in_tree\" IN ('normal', 'hidden', 'comment', 'note')"
         },
         "tree_nodes_file_type_of_document": {
           "name": "tree_nodes_file_type_of_document",

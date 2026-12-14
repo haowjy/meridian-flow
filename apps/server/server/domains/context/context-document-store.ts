@@ -12,8 +12,8 @@ import {
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
-  type CommentChapterReaderDeps,
-  createCommentChapters,
+  type ChapterLinkReaderDeps,
+  createChapterLinks,
   ensureListId,
   listIdOf,
   type TreeList,
@@ -112,11 +112,11 @@ class ListContextDocumentStore implements ContextDocumentStore {
     return (await this.readableListStore())?.readSubtree(id) ?? null;
   }
 
-  async ownedComments(view: TreeView, owners: readonly string[], reader: CommentChapterReaderDeps) {
+  async ownedComments(view: TreeView, owners: readonly string[], reader: ChapterLinkReaderDeps) {
     if (!this.projectId || !owners.length) return [];
     const listId = await this.existingTreeListId();
     if (!listId) return [];
-    const chapters = createCommentChapters(this.db, reader);
+    const chapters = createChapterLinks(this.db, reader, "comment");
     const ownership = await chapters.ownedBy(view, listId as TreeListId, owners as DocumentId[]);
     if (!ownership.size) return [];
     const found = await locateDocumentsByIds(this.db, view, [...ownership.keys()]);

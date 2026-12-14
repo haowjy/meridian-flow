@@ -2,6 +2,7 @@ export type DocumentPresentation = {
   editable: boolean;
   collaborationDecorations: boolean;
   toolbar: boolean;
+  commentsBar?: boolean;
   wordCount: boolean;
   bindingOwner: "desktop-document-host" | "mobile-project-document-host";
 };
@@ -16,7 +17,8 @@ export const DESKTOP_DOCUMENT_PRESENTATION: DocumentPresentation = {
 
 export const POPOUT_DOCUMENT_PRESENTATION: DocumentPresentation = {
   ...DESKTOP_DOCUMENT_PRESENTATION,
-  toolbar: false,
+  toolbar: true,
+  commentsBar: false,
   wordCount: false,
 };
 

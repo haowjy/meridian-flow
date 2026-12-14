@@ -52,6 +52,7 @@ type ListRowProps = {
   pointed?: boolean;
   disabled?: boolean;
   gone?: boolean;
+  dimmed?: boolean;
   crossedOut?: boolean;
   depth?: number;
   ref?: Ref<HTMLButtonElement>;
@@ -61,6 +62,7 @@ type ListRowProps = {
   detail?: ReactNode;
   meta?: ReactNode;
   trailing?: ReactNode;
+  accessory?: ReactNode;
   notice?: ReactNode;
   actions?: ReactNode;
   revealActions?: boolean;
@@ -85,6 +87,7 @@ export function ListRow({
   pointed = false,
   disabled: disabledProp,
   gone = false,
+  dimmed = false,
   crossedOut = false,
   depth = 0,
   ref,
@@ -95,6 +98,7 @@ export function ListRow({
   detail,
   meta,
   trailing,
+  accessory,
   notice,
   actions,
   revealActions = false,
@@ -168,12 +172,14 @@ export function ListRow({
       className={cn(
         "group/row dropdown-focus-ring flex min-w-0 items-center rounded-md text-sm transition-colors has-[>[data-list-item]:focus-visible]:bg-ink-fill data-[selected=true]:bg-ink-fill-strong data-[selected=true]:font-medium motion-reduce:transition-none",
         "has-[>[data-selection-run=start]]:rounded-b-none has-[>[data-selection-run=middle]]:rounded-none has-[>[data-selection-run=end]]:rounded-t-none",
+        dimmed && "text-muted-foreground",
         selected && !current && role.selected,
         !current && !selected && !disabled && "hover:bg-ink-fill",
         pointed && !current && !selected && "bg-ink-fill",
       )}
     >
       {control}
+      {accessory}
       {notice}
       {actions || menu ? (
         <span className="relative flex shrink-0 items-center font-normal">

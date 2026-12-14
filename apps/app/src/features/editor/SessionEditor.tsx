@@ -399,13 +399,14 @@ function ActiveSessionEditorView({
 
   useEffect(() => {
     if (!editor || !active) return;
-    const made = effectiveEditable && claimEditorFocus(focusKey);
-    if (!made && !inMain) return;
+    const focusPosition = effectiveEditable ? claimEditorFocus(focusKey) : null;
+    if (!focusPosition && !inMain) return;
     let release: (() => void) | null = null;
     let mounted = true;
     afterPaintRelease(() => {
       if (!mounted || editor.isDestroyed) return;
-      if (made && focusIsFree()) editor.commands.focus("start", { scrollIntoView: false });
+      if (focusPosition && focusIsFree())
+        editor.commands.focus(focusPosition, { scrollIntoView: false });
       if (inMain) release = joinMain(editor.view.dom, { text: true });
     });
     return () => {
@@ -606,10 +607,14 @@ function ActiveSessionEditorView({
                   onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
                   uploadAvailable={Boolean(projectId)}
                   viewMode={
-                    identity.schemaType === "document" ? editorComments.viewMode : undefined
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.viewMode
+                      : undefined
                   }
                   onViewModeChange={
-                    identity.schemaType === "document" ? editorComments.setViewMode : undefined
+                    showCommentsBar && identity.schemaType === "document"
+                      ? editorComments.setViewMode
+                      : undefined
                   }
                 />
               ) : undefined
