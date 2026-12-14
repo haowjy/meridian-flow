@@ -583,6 +583,26 @@ export const InlineComment = Mark.create({
               }
               return false;
             },
+            beforeinput: (view, event) => {
+              if (getInlineCommentState(view.state).display !== "hidden") return false;
+              const { from, to } = view.state.selection;
+              if (from >= to) return false;
+              if (event.inputType === "insertText" && typeof event.data === "string") {
+                // Replace the selection in ProseMirror directly so Chromium's contentEditable
+                // never drops unrelated display:none inline comments when merging paragraphs.
+                event.preventDefault();
+                const tr = view.state.tr.insertText(event.data, from, to);
+                tr.removeMark(
+                  from,
+                  from + event.data.length,
+                  view.state.schema.marks.inline_comment,
+                );
+                tr.setStoredMarks([]);
+                view.dispatch(tr);
+                return true;
+              }
+              return false;
+            },
             mousedown: (_view, event) => {
               downPoint = { x: event.clientX, y: event.clientY };
               return false;
@@ -635,16 +655,23 @@ export const InlineComment = Mark.create({
           handleTextInput: (view, from, to, text) => {
             const { state } = view;
             if (getInlineCommentState(state).display === "hidden") {
-              if (from === to) {
-                const marks = state.storedMarks ?? state.doc.resolve(from).marks();
-                if (marks.some((m) => m.type.name === "inline_comment")) {
-                  const proseMarks = marks.filter((m) => m.type.name !== "inline_comment");
-                  const tr = state.tr
-                    .insert(from, state.schema.text(text, proseMarks))
-                    .setStoredMarks(proseMarks);
-                  view.dispatch(tr);
-                  return true;
-                }
+              if (from < to) {
+                // Replace the selection in ProseMirror directly so Chromium's contentEditable
+                // never drops unrelated display:none inline comments when merging paragraphs.
+                const tr = state.tr.insertText(text, from, to);
+                tr.removeMark(from, from + text.length, state.schema.marks.inline_comment);
+                tr.setStoredMarks([]);
+                view.dispatch(tr);
+                return true;
+              }
+              const marks = state.storedMarks ?? state.doc.resolve(from).marks();
+              if (marks.some((m) => m.type.name === "inline_comment")) {
+                const proseMarks = marks.filter((m) => m.type.name !== "inline_comment");
+                const tr = state.tr
+                  .insert(from, state.schema.text(text, proseMarks))
+                  .setStoredMarks(proseMarks);
+                view.dispatch(tr);
+                return true;
               }
               return false;
             }
