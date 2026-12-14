@@ -1,147 +1,112 @@
 import type { NoteLink, NoteLinksResult } from "@meridian/contracts";
-import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { listProjectNoteLinks } from "@/client/api/note-links-api";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 import { useTreeList } from "./useProjectTree";
 
 const EMPTY_NOTE_LINKS: readonly NoteLink[] = [];
-const EMPTY_OPTIMISTIC: ReadonlyMap<string, string> = new Map();
 
-// Pending client-side chapter links survive `treeVersion` bumps and in-flight `GET /notes`
-// fetches until either the server response catches up or `notes-hint` delivers authoritative state.
-const optimisticLinks = new Map<string, Map<string, string>>();
-const optimisticListeners = new Set<() => void>();
+// Pending client-side chapter links survive `GET /notes` refetches triggered by `create()`
+// until the server response catches up or `notes-hint` delivers authoritative state.
+const pendingChapterLinks = new Map<string, string>();
 
-function optimisticScopeKey(projectId: string, draftKey: string): string {
-  return `${projectId}\0${draftKey}`;
-}
+const pendingKey = (projectId: string, draftKey: string, noteId: string) =>
+  `${projectId}\0${draftKey}\0${noteId}`;
 
-function emitOptimisticChange(): void {
-  for (const listener of optimisticListeners) listener();
-}
+function mergePendingLinks(
+  projectId: string,
+  draftKey: string,
+  result: NoteLinksResult,
+): NoteLinksResult {
+  const prefix = `${projectId}\0${draftKey}\0`;
+  const pending: [string, string][] = [];
+  for (const [key, chapterLink] of pendingChapterLinks) {
+    if (key.startsWith(prefix)) pending.push([key.slice(prefix.length), chapterLink]);
+  }
+  if (pending.length === 0) return result;
 
-function subscribeOptimistic(listener: () => void): () => void {
-  optimisticListeners.add(listener);
-  return () => {
-    optimisticListeners.delete(listener);
-  };
-}
-
-function getOptimisticScope(projectId: string, draftKey: string): ReadonlyMap<string, string> {
-  return optimisticLinks.get(optimisticScopeKey(projectId, draftKey)) ?? EMPTY_OPTIMISTIC;
+  const byId = new Map(result.notes.map((item) => [item.noteId, item]));
+  let changed = false;
+  for (const [noteId, chapterLink] of pending) {
+    const existing = byId.get(noteId);
+    if (existing?.chapterLink === chapterLink) {
+      pendingChapterLinks.delete(pendingKey(projectId, draftKey, noteId));
+      continue;
+    }
+    byId.set(
+      noteId,
+      existing ? { ...existing, chapterLink } : { noteId, chapterLink, linkedFrom: [] },
+    );
+    changed = true;
+  }
+  return changed ? { notes: [...byId.values()] } : result;
 }
 
 export function setOptimisticNoteChapterLink(
+  queryClient: QueryClient,
   projectId: string,
   noteId: string,
   chapterLink: string,
   draftId?: string | null,
 ): void {
-  const scopeKey = optimisticScopeKey(projectId, draftId ?? "live");
-  const current = optimisticLinks.get(scopeKey);
-  if (current?.get(noteId) === chapterLink) return;
-  const next = new Map(current);
-  next.set(noteId, chapterLink);
-  optimisticLinks.set(scopeKey, next);
-  emitOptimisticChange();
+  const draftKey = draftId ?? "live";
+  pendingChapterLinks.set(pendingKey(projectId, draftKey, noteId), chapterLink);
+  applyCachePatch(queryClient, projectId, noteId, { kind: "set", chapterLink }, draftKey);
 }
 
 export function clearOptimisticNoteChapterLink(
+  queryClient: QueryClient,
   projectId: string,
   noteId: string,
   draftId?: string | null,
 ): void {
-  let changed = false;
-  if (draftId !== undefined) {
-    const scopeKey = optimisticScopeKey(projectId, draftId ?? "live");
-    const current = optimisticLinks.get(scopeKey);
-    if (current?.has(noteId)) {
-      const next = new Map(current);
-      next.delete(noteId);
-      if (next.size === 0) optimisticLinks.delete(scopeKey);
-      else optimisticLinks.set(scopeKey, next);
-      changed = true;
-    }
-  } else {
-    const prefix = `${projectId}\0`;
-    for (const [scopeKey, current] of optimisticLinks) {
-      if (!scopeKey.startsWith(prefix) || !current.has(noteId)) continue;
-      const next = new Map(current);
-      next.delete(noteId);
-      if (next.size === 0) optimisticLinks.delete(scopeKey);
-      else optimisticLinks.set(scopeKey, next);
-      changed = true;
-    }
-  }
-  if (changed) emitOptimisticChange();
+  const draftKey = draftId ?? "live";
+  if (!pendingChapterLinks.delete(pendingKey(projectId, draftKey, noteId))) return;
+  void queryClient.invalidateQueries({
+    queryKey: projectQueryKeys.noteLinksView(projectId, draftId ?? null),
+    exact: true,
+  });
 }
 
-/**
- * Fetches every readable note's chapter link and prose backlinks for a Space view.
- * Keyed by `(projectId, draftId, treeVersion)` so moves, renames, and Trash refresh the map
- * automatically while keeping previous data on screen during refetches.
- */
 export function useProjectNoteLinks(
   projectId: string,
   draftId: string | null,
   options?: { enabled?: boolean },
 ): readonly NoteLink[] {
+  const queryClient = useQueryClient();
   const { snapshot } = useTreeList(projectId ? { kind: "project", projectId } : null);
   const treeVersion = snapshot?.version ?? 0;
   const draftKey = draftId ?? "live";
   const enabled = (options?.enabled ?? true) && Boolean(projectId);
+
+  const prevVersion = useRef<number | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    if (prevVersion.current !== null && prevVersion.current !== treeVersion) {
+      void queryClient.invalidateQueries({
+        queryKey: projectQueryKeys.noteLinksView(projectId, draftId),
+        exact: true,
+      });
+    }
+    prevVersion.current = treeVersion;
+  }, [draftId, enabled, projectId, queryClient, treeVersion]);
+
   const { data } = useQuery({
-    queryKey: projectQueryKeys.noteLinksView(projectId, draftId, treeVersion),
-    queryFn: ({ signal }) => listProjectNoteLinks(projectId, draftId, { signal }),
+    queryKey: projectQueryKeys.noteLinksView(projectId, draftId),
+    queryFn: async ({ signal }) =>
+      mergePendingLinks(
+        projectId,
+        draftKey,
+        await listProjectNoteLinks(projectId, draftId, { signal }),
+      ),
     enabled: projectReadEnabled(enabled),
     staleTime: 30_000,
-    placeholderData: keepPreviousData,
   });
-  const optimistic = useSyncExternalStore(
-    subscribeOptimistic,
-    () => (projectId ? getOptimisticScope(projectId, draftKey) : EMPTY_OPTIMISTIC),
-    () => EMPTY_OPTIMISTIC,
-  );
-  const serverNotes = data?.notes ?? EMPTY_NOTE_LINKS;
-
-  useEffect(() => {
-    if (!projectId || optimistic.size === 0 || serverNotes.length === 0) return;
-    for (const item of serverNotes) {
-      if (optimistic.get(item.noteId) === item.chapterLink) {
-        clearOptimisticNoteChapterLink(projectId, item.noteId, draftKey);
-      }
-    }
-  }, [projectId, draftKey, optimistic, serverNotes]);
-
-  return useMemo(() => {
-    if (optimistic.size === 0) return serverNotes;
-    const merged: NoteLink[] = [];
-    const seen = new Set<string>();
-    for (const item of serverNotes) {
-      const pending = optimistic.get(item.noteId);
-      if (pending !== undefined) {
-        seen.add(item.noteId);
-        merged.push(item.chapterLink === pending ? item : { ...item, chapterLink: pending });
-      } else {
-        merged.push(item);
-      }
-    }
-    for (const [noteId, chapterLink] of optimistic) {
-      if (!seen.has(noteId)) {
-        merged.push({ noteId, chapterLink, linkedFrom: [] });
-      }
-    }
-    return merged;
-  }, [serverNotes, optimistic]);
+  return data?.notes ?? EMPTY_NOTE_LINKS;
 }
 
-/**
- * Patches a single note's `chapterLink` across all matching cached `note-links` queries for
- * `projectId` without triggering a Space-wide refetch. Pass `deleted: true` when the note is
- * no longer readable (e.g. 404).
- */
 export function patchNoteChapterLinkInCache(
   queryClient: QueryClient,
   projectId: string,
@@ -149,7 +114,25 @@ export function patchNoteChapterLinkInCache(
   update: { kind: "set"; chapterLink: string | null } | { kind: "remove" },
   draftId?: string,
 ): void {
-  clearOptimisticNoteChapterLink(projectId, noteId, draftId);
+  if (draftId !== undefined) {
+    pendingChapterLinks.delete(pendingKey(projectId, draftId, noteId));
+  } else {
+    for (const key of pendingChapterLinks.keys()) {
+      if (key.startsWith(`${projectId}\0`) && key.endsWith(`\0${noteId}`)) {
+        pendingChapterLinks.delete(key);
+      }
+    }
+  }
+  applyCachePatch(queryClient, projectId, noteId, update, draftId);
+}
+
+function applyCachePatch(
+  queryClient: QueryClient,
+  projectId: string,
+  noteId: string,
+  update: { kind: "set"; chapterLink: string | null } | { kind: "remove" },
+  draftId?: string,
+): void {
   const entries = queryClient.getQueriesData<NoteLinksResult>({
     queryKey: projectQueryKeys.noteLinks(projectId),
   });

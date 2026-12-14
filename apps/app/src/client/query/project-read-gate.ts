@@ -17,6 +17,7 @@ import { projectIdOfQueryKey } from "./project-query-keys";
 
 export function isProjectReadPaused(queryKey: readonly unknown[]): boolean {
   const projectId = projectIdOfQueryKey(queryKey);
+  if (projectId === "") return true;
   return projectId !== null && readPendingProjectCreation(projectId) !== undefined;
 }
 

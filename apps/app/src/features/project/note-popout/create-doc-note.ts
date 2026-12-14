@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { documentTabKey } from "@/client/project-shell/main-tabs";
@@ -85,6 +86,7 @@ async function writeFirstDocNote(
 
 export function useCreateDocNote(projectId: string, version?: TreeVersion) {
   const registry = useDocumentSessionRegistry();
+  const queryClient = useQueryClient();
   const { create, trees } = useCreateLinkedDocument(projectId, version);
   const openInEditor = useOpenInEditor(projectId);
   const draftId = version?.view.draft ?? null;
@@ -105,17 +107,17 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
       if (!made) return null;
 
       if (scheme === "space") {
-        setOptimisticNoteChapterLink(projectId, made.node, target.documentId, draftId);
+        setOptimisticNoteChapterLink(queryClient, projectId, made.node, target.documentId, draftId);
       }
       void writeFirstDocNote(registry, projectId, made.node, target, draftId).then(
         (wrote) => {
           if (!wrote && scheme === "space") {
-            clearOptimisticNoteChapterLink(projectId, made.node, draftId);
+            clearOptimisticNoteChapterLink(queryClient, projectId, made.node, draftId);
           }
         },
         () => {
           if (scheme === "space") {
-            clearOptimisticNoteChapterLink(projectId, made.node, draftId);
+            clearOptimisticNoteChapterLink(queryClient, projectId, made.node, draftId);
           }
         },
       );
@@ -138,7 +140,7 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
       );
       return made;
     },
-    [create, draftId, openCreated, openInEditor, projectId, registry, trees],
+    [create, draftId, openCreated, openInEditor, projectId, queryClient, registry, trees],
   );
 
   const createUnlinkedNote = useCallback(
