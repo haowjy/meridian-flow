@@ -24,7 +24,7 @@ import { useLinkSurface, useLinkSurfaceState } from "./useLinkSurface";
 export function FollowOutcomeDialog({ editor }: { editor: Editor }) {
   const surface = useLinkSurface(editor);
   const { follow } = useLinkSurfaceState(editor);
-  const { projectId, documentId, rootThreadId } = useEditorScope();
+  const { projectId, documentId, workId, rootThreadId } = useEditorScope();
   const opener = documentId ? documentTabKey(documentId) : undefined;
   const open = useEditorLinkDestination();
 
@@ -46,6 +46,7 @@ export function FollowOutcomeDialog({ editor }: { editor: Editor }) {
       <FollowOutcomeContent
         outcome={follow}
         projectId={projectId}
+        scratchWorkId={workId}
         scratchRootThreadId={rootThreadId}
         opener={opener}
         onClose={() => surface.dismissFollow()}

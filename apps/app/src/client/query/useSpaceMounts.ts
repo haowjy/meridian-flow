@@ -19,6 +19,7 @@ import { buildTreeView, type TreeView, withoutSystemPaths } from "@/core/project
 import { listIsReadable } from "@/core/tree-list/standing";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import { projectQueryKeys } from "./project-query-keys";
+import { projectReadEnabled } from "./project-read-gate";
 import { type TreeViewResult, treeRootId, useTreeList } from "./useProjectTree";
 import { refreshWorksSnapshot } from "./works-projection-acquisition";
 
@@ -86,7 +87,7 @@ export function spaceMountsQueryOptions(projectId: string) {
 export function useSpaceMounts(projectId: string, options?: { enabled?: boolean }) {
   const query = useQuery({
     ...spaceMountsQueryOptions(projectId),
-    enabled: Boolean(projectId) && (options?.enabled ?? true),
+    enabled: projectReadEnabled(Boolean(projectId) && (options?.enabled ?? true)),
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
   const personalMount = query.data?.personalMount ?? null;

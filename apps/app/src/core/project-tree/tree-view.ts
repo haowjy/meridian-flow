@@ -1,3 +1,4 @@
+import { matchDocumentPath } from "@meridian/contracts";
 import {
   hiddenEntry,
   type Mount,
@@ -71,6 +72,8 @@ export type TreeView = {
   findPath(path: string): TreeFile | TreeDirectory | null;
   findFolder(path: string): TreeDirectory | null;
   findDocument(documentId: string): TreeFile | null;
+  findTrashedDocument?(path: string): string | null;
+  trashedDocumentIds?(): readonly string[];
   entry(id: string): TreeEntry | null;
   descendants(id: string): readonly string[];
 };
@@ -218,6 +221,27 @@ export function buildTreeView(input: {
     const node = projection.nodes.get(documentId);
     return shown(node) && node.kind !== "folder" ? (entryOf(node) as TreeFile) : null;
   };
+  let trashedCache: readonly { documentId: string; path: string }[] | null = null;
+  const trashedDocuments = () => {
+    if (trashedCache) return trashedCache;
+    const seen = new Set<string>();
+    const list: { documentId: string; path: string }[] = [];
+    for (const entry of [...(projection.trash ?? [])].reverse()) {
+      for (const id of [entry.node, ...entry.cascade]) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const node = projection.nodes.get(id);
+        if (!node?.trashed || node.purged || (node.kind !== "document" && node.kind !== "file"))
+          continue;
+        list.push({ documentId: node.id, path: pathOf(projection, node).replace(/^\/+/, "") });
+      }
+    }
+    trashedCache = list;
+    return list;
+  };
+  const findTrashedDocument = (path: string): string | null =>
+    matchDocumentPath(trashedDocuments(), path.replace(/^\/+/, ""), (entry) => entry.path)
+      ?.documentId ?? null;
 
   return {
     list: input.list,
@@ -256,5 +280,7 @@ export function buildTreeView(input: {
       return id === sourceId ? root : shown(node) ? (entryOf(node) as TreeDirectory) : null;
     },
     findDocument,
+    findTrashedDocument,
+    trashedDocumentIds: () => trashedDocuments().map((entry) => entry.documentId),
   };
 }

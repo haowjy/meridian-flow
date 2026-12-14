@@ -25,6 +25,7 @@ import { useCommands } from "@/client/commands/driver-context";
 import { projectCreationOf } from "./project-commands";
 import { removeProjectFromList } from "./project-list-cache";
 import { projectQueryKeys } from "./project-query-keys";
+import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
 import { useProjectListStatus } from "./useProjectList";
 
@@ -87,7 +88,7 @@ export function useSpaceMembers(projectId: string, options?: { enabled?: boolean
   const query = useQuery({
     queryKey: projectQueryKeys.members(projectId),
     queryFn: ({ signal }) => listSpaceMembers(projectId, { signal }),
-    enabled: Boolean(projectId) && (options?.enabled ?? true),
+    enabled: projectReadEnabled(Boolean(projectId) && (options?.enabled ?? true)),
   });
   const members = query.data ?? EMPTY_MEMBERS;
   return {
@@ -103,7 +104,7 @@ export function useSpaceInvites(projectId: string, options?: { enabled?: boolean
   const query = useQuery({
     queryKey: projectQueryKeys.invites(projectId),
     queryFn: ({ signal }) => listSpaceInvites(projectId, { signal }),
-    enabled: Boolean(projectId) && (options?.enabled ?? true),
+    enabled: projectReadEnabled(Boolean(projectId) && (options?.enabled ?? true)),
   });
   return {
     invites: query.data ?? EMPTY_INVITES,

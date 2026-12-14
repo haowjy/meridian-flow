@@ -213,6 +213,7 @@ export function useChatLinkFollowing({
     dialog: {
       outcome,
       projectId,
+      scratchWorkId: scope === "pending" ? null : (scope.workId ?? null),
       scratchRootThreadId: scope === "pending" ? null : (scope.rootThreadId ?? null),
       onClose: follower.dismiss,
       onRetry: follower.retry,

@@ -9,7 +9,7 @@ export type LineageKey = { rootThreadId: string } | { rootThreadRef: string };
 export function useLineage(
   projectId: string | null,
   key: LineageKey | null,
-): { title: string | null; rootThreadRef: string | null } | null {
+): { title: string | null; rootThreadId: string; rootThreadRef: string | null } | null {
   const { threads } = useProjectThreads(projectId ?? "", { enabled: Boolean(projectId && key) });
   const live = key
     ? threads?.find((thread) =>
@@ -26,10 +26,16 @@ export function useLineage(
     staleTime: 60_000,
     retry: false,
   });
-  if (live) return { title: displayThreadTitle(live.title), rootThreadRef: live.ref };
-  if (stored.data)
+  if (live)
+    return {
+      title: displayThreadTitle(live.title),
+      rootThreadId: live.id,
+      rootThreadRef: live.ref,
+    };
+  if (stored.data && rootThreadId)
     return {
       title: stored.data.title ? displayThreadTitle(stored.data.title) : null,
+      rootThreadId,
       rootThreadRef: stored.data.rootThreadRef,
     };
   return null;

@@ -48,8 +48,8 @@ export const projectQueryKeys = {
   documentComments: (projectId: string, documentId: string, draftId: string | null) =>
     [...projectQueryKeys.comments(projectId), "document", documentId, draftId ?? "live"] as const,
   noteLinks: (projectId: string) => ["projects", projectId, "note-links"] as const,
-  noteLinksView: (projectId: string, draftId: string | null, treeVersion: number) =>
-    [...projectQueryKeys.noteLinks(projectId), draftId ?? "live", treeVersion] as const,
+  noteLinksView: (projectId: string, draftId: string | null) =>
+    [...projectQueryKeys.noteLinks(projectId), draftId ?? "live"] as const,
   properties: (projectId: string) => ["projects", projectId, "properties"] as const,
 };
 
@@ -59,7 +59,9 @@ export function projectIdOfQueryKey(queryKey: readonly unknown[]): string | null
       ? queryKey[1] === "detail"
         ? queryKey[2]
         : queryKey[1]
-      : queryKey[0] === "account" && queryKey[2] === "recent-documents"
+      : queryKey[0] === "account" &&
+          (queryKey[2] === "recent-documents" ||
+            (queryKey[2] === "mcp-connections" && queryKey[3] !== "account"))
         ? queryKey[3]
         : null;
   return typeof id === "string" ? id : null;

@@ -98,7 +98,13 @@ export type NotePopoutOpenRequest = {
 };
 
 export type DocumentPlacementPort = (
-  item: { kind: "document"; documentId: string; workId?: string; mount?: ShownMount },
+  item: {
+    kind: "document";
+    documentId: string;
+    workId?: string;
+    rootThreadId?: string;
+    mount?: ShownMount;
+  },
   draft?: DraftPin & { review?: ReviewTarget; changeId?: string },
 ) => PanePlace;
 
@@ -126,7 +132,7 @@ export type OpenInEditorRequest = {
 export type OpenInEditor = (request: OpenInEditorRequest) => Promise<OpenDocumentOutcome>;
 
 type NavigationAdapterDependencies = {
-  standings: Pick<ProjectStandings, "standing" | "whenReadable">;
+  standings: Pick<ProjectStandings, "standing" | "whenKnown">;
   openRoute: OpenContextRoute | null;
   captureNavigation?: () => () => boolean;
   openTrash(documentId: string, options: { replace?: boolean }): Promise<unknown>;
@@ -387,6 +393,7 @@ export class ProjectDocumentNavigationAdapter {
           kind: "document",
           documentId,
           ...(effectiveWorkId ? { workId: effectiveWorkId } : {}),
+          ...(identity.rootThreadId ? { rootThreadId: identity.rootThreadId } : {}),
           ...(liveMount ? { mount: liveMount } : {}),
         },
         isCurrent,
@@ -449,7 +456,13 @@ export class ProjectDocumentNavigationAdapter {
     fromDocumentId?: string;
     tab?: OpenDocument;
     pin?: DraftPin;
-    placement: { kind: "document"; documentId: string; workId?: string; mount?: ShownMount };
+    placement: {
+      kind: "document";
+      documentId: string;
+      workId?: string;
+      rootThreadId?: string;
+      mount?: ShownMount;
+    };
     placementDraft?: DraftPin & { review?: ReviewTarget; changeId?: string };
     isCurrent: () => boolean;
     commitMain: () => Promise<OpenDocumentOutcome>;
@@ -657,7 +670,7 @@ export class ProjectDocumentNavigationAdapter {
     if (placed) return { kind: "identified", identity: placed };
     if (standings.standing(projectId, documentId).kind === "waiting") {
       try {
-        await standings.whenReadable(projectId, signal);
+        await standings.whenKnown(projectId, documentId, { signal });
       } catch {
         return isCurrent() ? { kind: "refused", reason: "lookup-failed" } : { kind: "cancelled" };
       }

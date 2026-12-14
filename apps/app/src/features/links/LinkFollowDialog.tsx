@@ -21,6 +21,7 @@ export function useFollowOutcomeState(): {
 export function LinkFollowDialog({
   outcome,
   projectId,
+  scratchWorkId,
   scratchRootThreadId,
   onClose,
   onRetry,
@@ -28,6 +29,7 @@ export function LinkFollowDialog({
 }: {
   outcome: LinkFollowOutcome | null;
   projectId: string | null;
+  scratchWorkId?: string | null;
   scratchRootThreadId?: string | null;
   onClose: () => void;
   onRetry: () => void;
@@ -47,6 +49,7 @@ export function LinkFollowDialog({
         <FollowOutcomeContent
           outcome={outcome}
           projectId={projectId}
+          scratchWorkId={scratchWorkId}
           scratchRootThreadId={scratchRootThreadId}
           onClose={onClose}
           onRetry={onRetry}

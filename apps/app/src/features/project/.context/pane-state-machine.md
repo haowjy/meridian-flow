@@ -130,7 +130,8 @@ flowchart TD
 | Cmd/Ctrl-click a document link in main | inserts the target tab in the background after the opener's existing children, keeping the current tab selected |
 | The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
 | The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
-| Delete or remove the side's item | the side shows its empty state |
+| Trash the side's document or step Back onto a trashed document | the side shows the trashed document page with Restore and Back/Forward intact; restoring returns it to the editor in place |
+| Purge or remove the side's item | the side shows its empty state |
 | A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to a new chat (replace), in each window that learns of the delete. The hint carries ids because a cached snapshot cannot detect deletion; Work delete and reconnect recheck owners. The in-process hub does not reach tabs on another instance until they reconnect. |
 
 Home is the new-chat composer: it suggests what to continue and documents to open beside it, and a

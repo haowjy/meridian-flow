@@ -1,15 +1,19 @@
 import { aheadAddress, isAheadFilename } from "@meridian/contracts";
-import { type Address, parseToolAddress } from "@meridian/contracts/address";
+import {
+  type Address,
+  type Mount,
+  makeAddress,
+  parseToolAddress,
+} from "@meridian/contracts/address";
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
 import {
   classifyFiletype,
   parseDocumentFilename,
   renderFilename,
-  sourceAddress,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 
-const CREATABLE_LINK_SCHEMES = ["space", "home"] as const;
+const CREATABLE_LINK_SCHEMES = ["space", "home", "scratch"] as const;
 export type CreatableLinkScheme = (typeof CREATABLE_LINK_SCHEMES)[number];
 
 export function isCreatableLinkScheme(scheme: string): scheme is CreatableLinkScheme {
@@ -18,7 +22,7 @@ export function isCreatableLinkScheme(scheme: string): scheme is CreatableLinkSc
 
 export function isLinkDocumentAddress(address: Address): boolean {
   const scheme = sourcePathOf(address)?.scheme;
-  return scheme !== undefined && (scheme === "scratch" || isCreatableLinkScheme(scheme));
+  return scheme !== undefined && isCreatableLinkScheme(scheme);
 }
 
 export function linkedDocumentName(name: string): string | null {
@@ -42,8 +46,11 @@ export function linkAheadAddress(
   if (!filename) return null;
   const holder = holderUri ? parseToolAddress(holderUri) : null;
   const location = holder && sourcePathOf(holder);
-  const base = location?.path && isCreatableLinkScheme(location.scheme) ? location : null;
-  const scheme = base?.scheme ?? "space";
+  const base =
+    holder && location?.path && isCreatableLinkScheme(location.scheme)
+      ? { mount: holder.mount, path: location.path }
+      : null;
+  const mount: Mount = base?.mount ?? { kind: "space" };
   const parent = base && !segments.length ? base.path.split("/").slice(0, -1) : segments;
-  return aheadAddress(sourceAddress(scheme, [...parent, filename].join("/")).normalized, "link");
+  return aheadAddress(makeAddress(mount, [...parent, filename].join("/")).normalized, "link");
 }

@@ -6,6 +6,7 @@ import type { Item } from "../views";
 export type SettledSide = {
   item: Item | null;
   document: OpenDocument | null;
+  trashed?: boolean;
 };
 
 export type MainForSide =
@@ -19,9 +20,15 @@ export type MainForSide =
 export type Described =
   | { status: "pending" }
   | { status: "failed"; retry: () => void }
+  | { status: "trashed"; documentId: string }
   | { status: "ready"; document: OpenDocument | null };
 
-export type Describing = { documentId: string; workId?: string; mount?: ShownMount };
+export type Describing = {
+  documentId: string;
+  workId?: string;
+  rootThreadId?: string;
+  mount?: ShownMount;
+};
 
 export type SideResolution =
   | { kind: "settled"; side: SettledSide }
@@ -54,9 +61,13 @@ export function resolveSide(input: {
 }): SideResolution {
   const { main } = input;
   if (main.kind === "opening") return { kind: "pending", describing: null };
-  const settled = (item: Item | null, document: OpenDocument | null): SideResolution => ({
+  const settled = (
+    item: Item | null,
+    document: OpenDocument | null,
+    trashed?: boolean,
+  ): SideResolution => ({
     kind: "settled",
-    side: { item, document },
+    side: { item, document, ...(trashed ? { trashed: true } : {}) },
   });
   if (mainMode(main) === "document") {
     if (input.chatSlot) return settled({ kind: "chat", chatId: input.chatSlot }, null);
@@ -67,6 +78,8 @@ export function resolveSide(input: {
   const described = input.describe(document);
   if (described.status === "pending") return { kind: "pending", describing: document };
   if (described.status === "failed") return { kind: "failed", failed: { retry: described.retry } };
+  if (described.status === "trashed")
+    return settled({ kind: "document", documentId: described.documentId }, null, true);
   return described.document
     ? settled({ kind: "document", documentId: document.documentId }, described.document)
     : settled(null, null);

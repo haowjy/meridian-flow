@@ -21,6 +21,7 @@ export {
   assignWrittenHref,
   indexedDocumentAt,
   indexedFolderAt,
+  indexedTrashedDocumentAt,
   type LinkAssignmentDocument,
   type LinkAssignmentIndex,
   type LinkAssignmentScope,

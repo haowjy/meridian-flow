@@ -11,7 +11,7 @@ export function useSpaceProperties(projectId: string | null | undefined, enabled
     queryKey: projectQueryKeys.properties(projectId ?? ""),
     queryFn: ({ signal }) => fetchSpaceProperties(projectId as string, signal),
     staleTime: 5_000,
-    enabled: Boolean(projectId) && projectReadEnabled(enabled),
+    enabled: projectReadEnabled(Boolean(projectId) && enabled),
   });
   return query.data ?? EMPTY;
 }
