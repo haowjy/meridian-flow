@@ -24,8 +24,9 @@ export type InlineCommentDisplayState = {
 
 export type InlineCommentPluginMeta =
   | { display: InlineCommentDisplay }
-  | { expand: number }
+  | { expand: number; clearInline?: true }
   | { collapse: number }
+  | { clearInline: true }
   | { clearAll: true };
 
 export const inlineCommentDisplayKey = new PluginKey<InlineCommentDisplayState>(

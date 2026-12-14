@@ -421,12 +421,13 @@ export const InlineComment = Mark.create({
               return { display, expanded: new Set<number>() };
             }
 
+            const clearInline = Boolean(meta && "clearInline" in meta && meta.clearInline);
             const next = new Set<number>();
             for (const pos of prev.expanded) {
               const mapped = tr.mapping.map(pos);
               if (newState.doc.nodeAt(mapped)?.type.name === "comment_block") {
                 next.add(mapped);
-              } else {
+              } else if (!clearInline) {
                 const run = findInlineCommentRun(newState.doc, mapped);
                 if (run) next.add(run.from);
               }
@@ -504,15 +505,11 @@ export const InlineComment = Mark.create({
           return tr;
         },
         props: {
-          // Clicking anywhere on a pill (including its ::before delimiter) expands it and keeps it open.
+          // Clicking a pill (including its ::before delimiter) expands it; a plain click outside
+          // in prose collapses expanded inline pills while leaving drag-selections and blocks intact.
           handleDOMEvents: {
             mousedown: (_view, event) => {
-              const target = event.target instanceof HTMLElement ? event.target : null;
-              if (target?.closest("[data-inline-comment]")) {
-                downPoint = { x: event.clientX, y: event.clientY };
-              } else {
-                downPoint = null;
-              }
+              downPoint = { x: event.clientX, y: event.clientY };
               return false;
             },
             mouseup: (view, event) => {
@@ -522,12 +519,22 @@ export const InlineComment = Mark.create({
               if (pastSlop(event.clientX - start.x, event.clientY - start.y)) return false;
               const target = event.target instanceof HTMLElement ? event.target : null;
               const el = target?.closest("[data-inline-comment]");
-              if (!(el instanceof HTMLElement)) return false;
+              const uiState = getInlineCommentState(view.state);
+              if (!(el instanceof HTMLElement)) {
+                const hasExpandedInline = [...uiState.expanded].some(
+                  (pos) => view.state.doc.nodeAt(pos)?.type.name !== "comment_block",
+                );
+                if (hasExpandedInline) {
+                  view.dispatch(
+                    view.state.tr.setMeta(inlineCommentDisplayKey, { clearInline: true }),
+                  );
+                }
+                return false;
+              }
               const { doc } = view.state;
               const domPos = view.posAtDOM(el, 0);
               const run = findInlineCommentRun(doc, domPos);
               if (!run) return false;
-              const uiState = getInlineCommentState(view.state);
               if (uiState.display === "expanded" || uiState.expanded.has(run.from)) return false;
               const caretPos =
                 view.state.selection.from > run.from && view.state.selection.from <= run.to
@@ -537,7 +544,7 @@ export const InlineComment = Mark.create({
                 view.state.tr
                   .setSelection(TextSelection.create(doc, caretPos))
                   .setStoredMarks([run.mark])
-                  .setMeta(inlineCommentDisplayKey, { expand: run.from }),
+                  .setMeta(inlineCommentDisplayKey, { clearInline: true, expand: run.from }),
               );
               return true;
             },
