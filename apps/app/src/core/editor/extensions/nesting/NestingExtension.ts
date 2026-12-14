@@ -28,6 +28,7 @@ import { copiedSlice } from "./nesting-landing";
 const NESTED_TYPES = [
   "paragraph",
   "code_block",
+  "comment_block",
   "table",
   "figure",
   "horizontal_rule",

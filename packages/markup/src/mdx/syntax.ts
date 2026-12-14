@@ -1,10 +1,28 @@
 import type { Extension } from "mdast-util-from-markdown";
 import remarkMdx from "remark-mdx";
 import type { Processor } from "unified";
+import { type MicromarkExtension, refuseHtmlCommentOpen } from "../markdown/comment-syntax.js";
 import { VOID_ELEMENTS } from "../markdown/html-tag.js";
 
 export function remarkMdxWithHtmlVoidElements(this: Processor): void {
   remarkMdx.call(this);
+  const data = this.data() as {
+    micromarkExtensions?: MicromarkExtension[];
+    fromMarkdownExtensions?: (Extension | Extension[])[];
+  };
+  for (const ext of data.micromarkExtensions ?? []) {
+    for (const section of [ext.flow, ext.text]) {
+      const entry = section?.[60];
+      if (!entry) continue;
+      if (Array.isArray(entry)) {
+        section[60] = entry.map((item) =>
+          item.name?.startsWith("mdxJsx") ? refuseHtmlCommentOpen(item) : item,
+        );
+      } else if (entry.name?.startsWith("mdxJsx")) {
+        section[60] = refuseHtmlCommentOpen(entry);
+      }
+    }
+  }
   const extend = (extension: Extension | Extension[]): void => {
     if (Array.isArray(extension)) {
       extension.forEach(extend);
@@ -25,5 +43,5 @@ export function remarkMdxWithHtmlVoidElements(this: Processor): void {
       };
     }
   };
-  this.data().fromMarkdownExtensions?.forEach(extend);
+  data.fromMarkdownExtensions?.forEach(extend);
 }

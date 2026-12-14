@@ -6,6 +6,11 @@ import { inlineContentToMdast, type MdastInline, rawTextForAst } from "../../hel
 import { getRuntime } from "../../runtime.js";
 import type { ParseContext, SerializeContext } from "../../types.js";
 import {
+  commentSyntax,
+  EMPTY_INLINE_COMMENT_PLACEHOLDER,
+  extractCommentText,
+} from "../comment-syntax.js";
+import {
   decodeHtml,
   decodeHtmlAttribute,
   elementChildren,
@@ -20,6 +25,7 @@ import { imageHtmlTag, parseRawImageHtmlAttributes } from "./image-html.js";
 
 const ALIGNMENTS = new Set(["left", "center", "right"]);
 const DELEGATED_BLOCK_ELEMENT = "meridian-block";
+const INLINE_COMMENT_ELEMENT = "meridian-comment";
 const DELEGATED_BLOCK_KIND_ATTRIBUTE = "kind";
 const DELEGATED_BLOCK_SOURCE_ATTRIBUTE = "source";
 const NATIVE_CELL_BLOCK_KINDS = new Set(["paragraph", "code_block", "horizontal_rule"]);
@@ -416,7 +422,8 @@ function inlineToHtml(children: readonly MdastInline[]): string {
 function inlineNodeToHtml(node: MdastInline): string {
   switch (node.type) {
     case "text":
-      return escapeHtmlText(inlineValue(node));
+      // A literal `%%` pair would read back as an Obsidian comment.
+      return escapeHtmlText(inlineValue(node)).replaceAll("%%", "&#37;%");
     case "strong":
       return `<strong>${inlineToHtml(inlineChildren(node))}</strong>`;
     case "emphasis":
@@ -438,6 +445,12 @@ function inlineNodeToHtml(node: MdastInline): string {
     }
     case "html":
       return String((node as { value?: unknown }).value ?? "");
+    case "inlineComment": {
+      const comment = node as { syntax?: unknown; value?: unknown };
+      const syntax = commentSyntax(comment.syntax);
+      const text = typeof comment.value === "string" ? comment.value : "";
+      return `<${INLINE_COMMENT_ELEMENT} syntax="${syntax}" text="${escapeHtmlAttribute(text)}" />`;
+    }
     default:
       throw new Error(`pm->html: unsupported table inline node "${node.type}"`);
   }
@@ -522,9 +535,26 @@ function parseInlineNodes(
 ): PMNode[] | null {
   const out: PMNode[] = [];
   for (const node of nodes) {
+    if (node.type === "comment") {
+      const text = extractCommentText(node.value);
+      const mark = ctx.schema.marks.inline_comment.create({ syntax: "html" });
+      out.push(ctx.schema.text(text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]));
+      continue;
+    }
     if (node.type === "text") {
-      const value = decodeHtml(node.value);
-      if (value.length > 0) out.push(ctx.schema.text(value, marks));
+      const isCode = marks.some((mark) => mark.type.name === "code");
+      out.push(
+        ...(isCode
+          ? [decodeHtml(node.value)].filter(Boolean).map((text) => ctx.schema.text(text, marks))
+          : splitObsidianInlineComments(node.value, ctx, marks)),
+      );
+      continue;
+    }
+    if (node.name === INLINE_COMMENT_ELEMENT && node.children.length === 0) {
+      const text = decodeHtmlAttribute(node.attributes.get("text") ?? "");
+      const syntax = commentSyntax(decodeHtmlAttribute(node.attributes.get("syntax") ?? "html"));
+      const mark = ctx.schema.marks.inline_comment.create({ syntax });
+      out.push(ctx.schema.text(text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]));
       continue;
     }
     if (node.name === "br" && node.attributes.size === 0 && node.children.length === 0) {
@@ -594,15 +624,42 @@ function parseHtmlLink(
 function htmlPlainText(nodes: readonly HtmlNode[]): string | null {
   let out = "";
   for (const node of nodes) {
+    if (node.type === "comment") continue;
     if (node.type === "text") {
       out += decodeHtml(node.value);
-    } else if (node.name === "br") {
+    } else if (node.name === "br" || node.name === INLINE_COMMENT_ELEMENT) {
     } else {
       const inner = htmlPlainText(node.children);
       if (inner === null) return null;
       out += inner;
     }
   }
+  return out;
+}
+
+/** Splits raw (still entity-encoded) cell text at `%%` pairs, so an encoded `&#37;%` stays literal. */
+function splitObsidianInlineComments(
+  raw: string,
+  ctx: ParseContext,
+  marks: readonly Mark[],
+): PMNode[] {
+  const out: PMNode[] = [];
+  const pushText = (encoded: string) => {
+    const text = decodeHtml(encoded);
+    if (text.length > 0) out.push(ctx.schema.text(text, marks));
+  };
+  let cursor = 0;
+  while (cursor < raw.length) {
+    const open = raw.indexOf("%%", cursor);
+    const close = open === -1 ? -1 : raw.indexOf("%%", open + 2);
+    if (close === -1) break;
+    pushText(raw.slice(cursor, open));
+    const text = extractCommentText(decodeHtml(raw.slice(open + 2, close)));
+    const mark = ctx.schema.marks.inline_comment.create({ syntax: "obsidian" });
+    out.push(ctx.schema.text(text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]));
+    cursor = close + 2;
+  }
+  pushText(raw.slice(cursor));
   return out;
 }
 

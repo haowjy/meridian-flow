@@ -149,7 +149,14 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           }
           const code = isCodeSchema(newState.schema);
           const fast = typing && !typing.stores ? typing : null;
-          if (recorded) history?.beforeWrite(oldState, { joins: typing !== null, composition });
+          const parent = tr.getMeta("appendedTransaction") as Transaction | undefined;
+          const appended = Boolean(
+            parent?.docChanged &&
+              parent.getMeta("addToHistory") !== false &&
+              parent.getMeta(loroSyncKey) !== REMOTE_META,
+          );
+          if (recorded)
+            history?.beforeWrite(oldState, { joins: typing !== null, composition, appended });
           else history?.endStep();
           const origin = recorded ? tracked : UNTRACKED_ORIGIN;
           const changes = fast

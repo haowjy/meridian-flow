@@ -168,6 +168,18 @@ const customNodes = {
     atom: true,
     defining: true,
   },
+
+  comment_block: {
+    group: "block",
+    content: "text*",
+    marks: "",
+    code: true,
+    defining: true,
+    attrs: {
+      syntax: { default: "html" },
+      ...blockAttrs,
+    },
+  },
 } satisfies Record<string, NodeSpec>;
 
 const basicMarkDefaults = {
@@ -191,6 +203,12 @@ const customMarks = {
   strike: {},
 
   comment: { attrs: { id: { default: null } }, inclusive: false, excludes: "" },
+
+  inline_comment: {
+    attrs: { syntax: { default: "html" } },
+    excludes: "_",
+    code: true,
+  },
 } satisfies Record<string, MarkSpec>;
 
 export * from "./block-id.js";

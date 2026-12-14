@@ -16,10 +16,12 @@ export {
   parseBlockChildren,
   parseInlineChildren,
   pmBlockChildrenToMdast,
+  proseText,
   rawTextForAst,
   rawTextParagraph,
   stringifyBlock,
 } from "./helpers.js";
+export { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "./markdown/comment-syntax.js";
 export { markdownCodec } from "./markdown/index.js";
 export { formatMarkdownLink } from "./markdown/marks/link.js";
 export { markdownParser, markdownPlainText, markdownSourceBlocks } from "./markdown-parse.js";

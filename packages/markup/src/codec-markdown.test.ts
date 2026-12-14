@@ -11,6 +11,7 @@ import {
   t,
 } from "./codec-test-support.js";
 import { markdownCodec, mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "./index.js";
+import { walkLinkOccurrences } from "./link-occurrences.js";
 
 it.each([markdownCodec({ schema }), mdxCodec({ schema })])(
   "preserves a link around code and a bold run spanning code",
@@ -186,6 +187,8 @@ describe("markdown codec round-trip corpus", () => {
     for (const input of [
       '<span title="[label](A.md)">x</span>',
       "<!-- [label](A.md) -->",
+      "%% [label](A.md) %%",
+      "%% [[Note]] %%",
       "<script>[label](A.md)</script>",
       "<div>\n[label](A.md)\n</div>",
     ]) {
@@ -193,9 +196,50 @@ describe("markdown codec round-trip corpus", () => {
       expect(
         docFrom(htmlParsed).rangeHasMark(0, docFrom(htmlParsed).content.size, schema.marks.link),
       ).toBe(false);
-      expect(htmlParsed.map((block) => block.textContent).join("\n")).toContain("[label](A.md)");
+      expect(walkLinkOccurrences(htmlParsed)).toEqual([]);
+      expect(htmlParsed.map((block) => block.textContent).join("\n")).toMatch(
+        /\[label\]\(A\.md\)|\[\[Note\]\]/,
+      );
       expectStable(codec, input);
     }
+
+    const htmlCommentBlock = codec.parse("<!-- [label](A.md) -->").blocks;
+    expect(htmlCommentBlock[0]?.type.name).toBe("comment_block");
+    expect(htmlCommentBlock[0]?.attrs.syntax).toBe("html");
+    const obsCommentBlock = codec.parse("%% [[Note]] %%").blocks;
+    expect(obsCommentBlock[0]?.type.name).toBe("comment_block");
+    expect(obsCommentBlock[0]?.attrs.syntax).toBe("obsidian");
+    const inlineComments = codec.parse(
+      "Before <!-- [label](A.md) --> mid %% [[Note]] %% after",
+    ).blocks;
+    expect(walkLinkOccurrences(inlineComments)).toEqual([]);
+    expect(inlineComments[0]?.child(1).marks[0]?.type.name).toBe("inline_comment");
+    expect(inlineComments[0]?.child(1).marks[0]?.attrs).toEqual({ syntax: "html" });
+    expect(inlineComments[0]?.child(1).text).toBe("[label](A.md)");
+    expect(inlineComments[0]?.child(3).marks[0]?.type.name).toBe("inline_comment");
+    expect(inlineComments[0]?.child(3).marks[0]?.attrs).toEqual({ syntax: "obsidian" });
+    expect(inlineComments[0]?.child(3).text).toBe("[[Note]]");
+    expectStable(codec, "Before <!-- [label](A.md) --> mid %% [[Note]] %% after");
+
+    // Line-leading inline comments, adjacent comments, literal %%, and comments containing -->.
+    expectStable(codec, "<!-- TK --> She walked down the wharf.");
+    expectStable(codec, "<!-- a --> <!-- b -->");
+    const literalPercent = codec.serialize(
+      [schema.node("paragraph", null, [schema.text("a %% b %% c")])],
+      UNSCOPED_DOCUMENT_LINKS,
+    );
+    expect(codec.parse(literalPercent).blocks[0]?.textContent).toBe("a %% b %% c");
+    const withClosingDelim = codec.serialize(
+      [
+        schema.node("paragraph", null, [
+          schema.text("Before "),
+          schema.text("a --> b", [schema.marks.inline_comment.create({ syntax: "html" })]),
+          schema.text(" after"),
+        ]),
+      ],
+      UNSCOPED_DOCUMENT_LINKS,
+    );
+    expect(codec.parse(withClosingDelim).blocks[0]?.child(1).text).toBe("a --> b");
   });
 
   it("recognizes a link after a container implicitly closes its fence", () => {

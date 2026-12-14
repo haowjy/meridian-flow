@@ -19,10 +19,10 @@ export function scopeMarkdownEngine(
       scopes.within(by(documentId), () => engine.serializeVersionedDocument(documentId, doc, view)),
     readVersionedMarkdown: (documentId) =>
       scopes.within(by(documentId), () => engine.readVersionedMarkdown(documentId)),
-    readForExport: (documentId, scope) =>
+    readForExport: (documentId, scope, options) =>
       typeof scope === "function"
-        ? scopes.within(by(documentId), () => engine.readForExport(documentId, scope))
-        : engine.readForExport(documentId, scope),
+        ? scopes.within(by(documentId), () => engine.readForExport(documentId, scope, options))
+        : engine.readForExport(documentId, scope, options),
     readAsMarkdown: (documentId) =>
       scopes.within(by(documentId), () => engine.readAsMarkdown(documentId)),
     seedFromMarkdown: (documentId, content, origin) =>

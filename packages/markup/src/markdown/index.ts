@@ -7,6 +7,7 @@ import type { BlockCodec, MarkCodec, MarkupPlugin } from "../types.js";
 import { frontmatterCodec } from "./blocks/frontmatter.js";
 import {
   codeBlockCodec,
+  commentBlockCodec,
   hardBreakCodec,
   horizontalRuleCodec,
   imageCodec,
@@ -15,6 +16,7 @@ import {
   tableCodec,
 } from "./blocks/index.js";
 import { prepareGfmTableHardBreaks } from "./blocks/table.js";
+import { remarkMarkdownComments } from "./comment-syntax.js";
 import {
   annotationMarkCodecs,
   codeMarkCodec,
@@ -26,6 +28,7 @@ import {
 
 export const markdownBlockCodecs: readonly BlockCodec[] = [
   frontmatterCodec,
+  commentBlockCodec,
   tableCodec,
   paragraphCodec,
   codeBlockCodec,
@@ -52,6 +55,7 @@ export function markdown(): MarkupPlugin {
   return {
     blocks: markdownBlockCodecs,
     marks: markdownMarkCodecs,
+    remarkPlugins: [remarkMarkdownComments],
     preprocess: prepareGfmTableHardBreaks,
     postParse: demoteAutolinks,
   };

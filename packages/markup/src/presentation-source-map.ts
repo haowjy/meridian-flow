@@ -46,7 +46,7 @@ export function blockSourceMap(
   let cursor = 0;
   let valid = true;
   const visit = (node: PMNode, path: number[]) => {
-    if (node.type.name === "code_block") return;
+    if (node.type.name === "code_block" || node.type.name === "comment_block") return;
     if (!node.inlineContent) {
       node.forEach((child, _offset, index) => {
         visit(child, [...path, index]);
@@ -68,7 +68,7 @@ export function blockSourceMap(
         runs.push({ kind: "link", at, source: source && origin ? origin.link : null });
         return;
       }
-      if (!child.isText) return;
+      if (!child.isText || child.marks.some((mark) => mark.type.name === "inline_comment")) return;
       let remaining = child.text?.length ?? 0;
       const parts: InlineOrigin[] = [];
       while (remaining > 0) {

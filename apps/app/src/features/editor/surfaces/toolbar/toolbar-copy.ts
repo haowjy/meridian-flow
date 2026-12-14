@@ -47,6 +47,8 @@ export function blockTypeLabel(id: BlockTypeId): string {
       return t`Quote`;
     case "codeBlock":
       return t`Code block`;
+    case "commentBlock":
+      return t`Inline comment`;
     default: {
       const level = headingLevelOf(id);
       return t`Heading ${level}`;

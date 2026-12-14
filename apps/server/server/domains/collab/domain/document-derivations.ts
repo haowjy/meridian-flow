@@ -5,7 +5,7 @@ import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { encodeRoomVersion } from "@meridian/document-model";
-import { verbatimCodec } from "@meridian/markup";
+import { proseText, verbatimCodec } from "@meridian/markup";
 import { frontmatterProperties } from "@meridian/markup/frontmatter";
 import { firstBodyParagraphLinkIndex, walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
@@ -189,8 +189,7 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const occurrences = walkLinkOccurrences(nodes);
     return {
       wordCount: read.reduce(
-        (sum, { block, text }) =>
-          sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
+        (sum, { block, text }) => sum + countWords(verbatim ? text : proseText(block.node)),
         0,
       ),
       properties: frontmatterProperties(nodes[0]),

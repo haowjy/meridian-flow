@@ -1033,3 +1033,6 @@ export const MeridianFigure = Node.create<{ projectId?: string; owner?: string }
     ];
   },
 });
+
+export { CommentBlock } from "./CommentBlock";
+export { InlineComment } from "./InlineComment";

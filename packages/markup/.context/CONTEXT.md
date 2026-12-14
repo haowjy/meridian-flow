@@ -91,6 +91,12 @@ inert. Preserve an angle delimiter inside a resource only if the MDX syntax
 probe sees the same resource. Use the same void-tag-aware syntax in the probe
 and codec; adding stock remark-mdx afterward replaces that behavior.
 
+`<!-- … -->` and `%% … %%` are comments, never raw HTML. Every CommonMark parser
+here (the codec, `markdownSourceBlocks`, the MDX ingress probe) uses
+`remarkMarkdownComments`, which keeps htmlFlow off lines that open with `<!--`;
+a parser without it reads `<!-- TK --> prose` as an HTML block and disagrees
+with the codec about block boundaries.
+
 ## Hard breaks and emphasis
 
 A trailing hard break needs `<br/>` because CommonMark reads a final backslash
@@ -123,8 +129,8 @@ A comment's or note's chapter link is the first `kind: "link"` occurrence in its
 first body paragraph (`firstBodyParagraphLink` / `firstBodyParagraphLinkIndex`
 in `link-occurrences.ts`, shared by the comment and note readers and link-row
 derivation). The first body paragraph is the first top-level block after front
-matter, leading headings and empty paragraphs, so an Agent's `# Title` above
-`For [Chapter 1](…)` doesn't hide it; a list, quote or other paragraph there
+matter, comment blocks, leading headings and empty paragraphs, so an Agent's `# Title` or leading
+comment above `For [Chapter 1](…)` doesn't hide it; a list, quote or other paragraph there
 means no chapter link. `parseCommentMarkdown` strips the opening paragraph from
 `body` and `preview` only when it is solely the `On [<label>](<href>):`
 wrapper. Passage quotes over 400 UTF-16 chars are bounded to first 200 +

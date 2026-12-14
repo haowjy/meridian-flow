@@ -4,6 +4,7 @@ export type MdastBlock =
   | MdastHeading
   | MdastBlockquote
   | MdastCode
+  | MdastCommentBlock
   | MdastList
   | MdastListItem
   | MdastTable
@@ -16,11 +17,24 @@ export type MdastInline =
   | MdastEmphasis
   | MdastDelete
   | MdastInlineCode
+  | MdastInlineComment
   | MdastLink
   | MdastBreak
   | MdastImage
   | MdastJsxText
   | MdastUnknown;
+
+export interface MdastCommentBlock {
+  type: "commentBlock";
+  syntax: "html" | "obsidian";
+  value: string;
+}
+
+export interface MdastInlineComment {
+  type: "inlineComment";
+  syntax: "html" | "obsidian";
+  value: string;
+}
 
 export interface MdastText {
   type: "text";

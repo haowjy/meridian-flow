@@ -43,6 +43,13 @@
   --color-comment-bg: oklch(0.955 0.072 96);
   --color-comment-bg-active: oklch(0.91 0.12 94);
 
+  /* Inline Markdown comments (cool pencil-slate; ink holds >=4.5:1 on both paper and bg) */
+  --color-inline-comment-ink: oklch(0.42 0.016 245);
+  --color-inline-comment-delim: oklch(0.49 0.018 245);
+  --color-inline-comment-bg: oklch(0.952 0.009 245);
+  --color-inline-comment-bg-hover: oklch(0.928 0.014 245);
+  --color-inline-comment-border: oklch(0.82 0.018 245);
+
   --color-ink-deep: oklch(0.243 0.006 60);
   --color-cream: oklch(0.961 0.006 60);
   --color-cream-muted: oklch(0.82 0.012 60);

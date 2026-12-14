@@ -11,6 +11,7 @@ import {
   redoEditorHistory,
   undoEditorHistory,
 } from "@/core/editor/editor-history";
+import { toggleComment } from "@/core/editor/extensions/comment-conversion";
 import {
   selectedSequence,
   selectionIsQuoted,
@@ -74,7 +75,8 @@ export type BlockTypeId =
   | "bulletList"
   | "orderedList"
   | "quote"
-  | "codeBlock";
+  | "codeBlock"
+  | "commentBlock";
 
 const TEXT_LEVEL_BLOCK_TYPE_IDS: readonly BlockTypeId[] = [
   "paragraph",
@@ -87,6 +89,7 @@ export const BLOCK_TYPE_IDS: readonly BlockTypeId[] = [
   "orderedList",
   "quote",
   "codeBlock",
+  "commentBlock",
 ];
 
 const HEADING_BLOCK_TYPE_LEVELS: Partial<Record<BlockTypeId, HeadingLevel>> = Object.fromEntries(
@@ -189,7 +192,8 @@ export function blockTypeStates(editor: Editor): Record<BlockTypeId, BlockTypeSt
       id,
       {
         active: id === activeId,
-        blockedBy: id === "paragraph" || id === "codeBlock" ? reversible : strict,
+        blockedBy:
+          id === "paragraph" || id === "codeBlock" || id === "commentBlock" ? reversible : strict,
       },
     ]),
   ) as Record<BlockTypeId, BlockTypeState>;
@@ -207,6 +211,7 @@ export function textLevelStates(editor: Editor): { id: BlockTypeId; state: Block
 }
 
 function activeBlockTypeId(editor: Editor): BlockTypeId | null {
+  if (isActive(editor.state, "comment_block")) return "commentBlock";
   if (isActive(editor.state, "code_block")) return "codeBlock";
   const listKind = activeListKind(editor);
   if (listKind === "bullet") return "bulletList";
@@ -242,6 +247,8 @@ function applyBlockType(editor: Editor, id: BlockTypeId): boolean {
       return editor.chain().focus().toggleListKind("ordered").run();
     case "quote":
       return editor.chain().focus().toggleQuote().run();
+    case "commentBlock":
+      return toggleComment(editor);
     default:
       return editor.chain().focus().toggleCodeBlock().run();
   }

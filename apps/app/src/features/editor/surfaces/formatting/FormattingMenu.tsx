@@ -1,5 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
+import { PluginKey } from "@tiptap/pm/state";
+import type { DecorationSet } from "@tiptap/pm/view";
 import {
   Bold,
   ChevronRight,
@@ -10,7 +12,7 @@ import {
   Repeat,
   Strikethrough,
 } from "lucide-react";
-import { type ComponentType, useRef, useState } from "react";
+import { type ComponentType, useEffect, useRef, useState } from "react";
 
 import { openLinkForm } from "@/core/editor/links/editor";
 import { cn } from "@/lib/utils";
@@ -23,6 +25,7 @@ import {
   EditorMenuSubTrigger,
 } from "../../chrome";
 import { useEditorCommentActions } from "../../comments";
+import { highlightRange } from "../../range-highlight";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
 import { ClipboardMenuItems } from "./clipboard-menu";
@@ -50,11 +53,21 @@ const MARK_ICONS: Record<FormattingMarkId, ComponentType<{ className?: string }>
   code: Code,
 };
 
+const menuSelectionKey = new PluginKey<DecorationSet>("formatting-menu-selection");
+
 export function FormattingMenu({ editor }: { editor: Editor }) {
   const [anchor, setAnchor] = useState<FormattingMenuPoint | null>(null);
   const commentActions = useEditorCommentActions();
 
   useFormattingMenuDoors(editor, setAnchor);
+
+  // Keep the selection highlight painted while the context menu holds focus.
+  useEffect(() => {
+    if (!anchor || editor.isDestroyed) return;
+    const { from, to, empty } = editor.state.selection;
+    if (empty) return;
+    return highlightRange(editor, menuSelectionKey, from, to, "meridian-preserved-selection");
+  }, [anchor, editor]);
 
   const lastModel = useRef<FormattingMenuModel | null>(null);
   if (anchor) lastModel.current = formattingMenuModel(editor);
