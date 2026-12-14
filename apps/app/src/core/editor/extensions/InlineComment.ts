@@ -366,8 +366,24 @@ export const InlineComment = Mark.create({
 
       Delete: () => {
         const { state, view } = this.editor;
-        if (!isHidden() || !state.selection.empty) return false;
-        return deleteAdjacentInHidden(state, view, 1);
+        if (!state.selection.empty) return false;
+        if (isHidden()) return deleteAdjacentInHidden(state, view, 1);
+        const run = activeInlineCommentRun(state);
+        if (!run) return false;
+        if (run.text === EMPTY_INLINE_COMMENT_PLACEHOLDER) {
+          view.dispatch(
+            state.tr
+              .delete(run.from, run.to)
+              .setStoredMarks([])
+              .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
+          );
+          return true;
+        }
+        // End of a non-empty inline comment (right before `-->` / `%%`) uncomments it back into prose.
+        if (state.selection.$from.pos === run.to) {
+          return uncommentInlineRange(this.editor, run.from, run.to);
+        }
+        return false;
       },
 
       ArrowLeft: () => {
@@ -401,8 +417,22 @@ export const InlineComment = Mark.create({
       ArrowRight: () => {
         const { state, view } = this.editor;
         const { $from, empty } = state.selection;
-        if (!empty || !isHidden() || $from.parentOffset >= $from.parent.content.size) return false;
-        return movePastHiddenInline(state, view, 1);
+        if (!empty) return false;
+        if (isHidden()) {
+          return $from.parentOffset >= $from.parent.content.size
+            ? false
+            : movePastHiddenInline(state, view, 1);
+        }
+        const run = activeInlineCommentRun(state);
+        if (!run || $from.pos !== run.to) return false;
+        // Exit the inclusive inline_comment mark so prose can be typed immediately after it.
+        view.dispatch(
+          state.tr
+            .setSelection(TextSelection.create(state.doc, run.to))
+            .setStoredMarks([])
+            .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
+        );
+        return true;
       },
 
       Enter: exitAndCollapse,

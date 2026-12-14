@@ -181,25 +181,55 @@ export const CommentBlock = Node.create({
       },
       "Alt-Backspace": () => blockDeleteIntoHidden(-1),
       "Mod-Backspace": () => blockDeleteIntoHidden(-1),
-      Delete: () => blockDeleteIntoHidden(1),
+      Delete: () => {
+        const { $from, empty } = this.editor.state.selection;
+        if (!empty) return false;
+        if (
+          $from.parent.type.name === this.name &&
+          $from.parentOffset === $from.parent.content.size
+        ) {
+          return uncommentBlock(this.editor, $from.before());
+        }
+        return blockDeleteIntoHidden(1);
+      },
       "Alt-Delete": () => blockDeleteIntoHidden(1),
       "Mod-Delete": () => blockDeleteIntoHidden(1),
       ArrowLeft: () => jumpPastHiddenCommentBlocks(-1),
       ArrowRight: () => jumpPastHiddenCommentBlocks(1),
+      ArrowUp: () => {
+        const { state, view } = this.editor;
+        const { empty, $from } = state.selection;
+        if (!empty || isHidden() || $from.parent.type.name === this.name) return false;
+        if (!view.endOfTextblock("up")) return false;
+        const adj = adjacentBlock(-1);
+        if (!adj || adj.target.type.name !== this.name) return false;
+        const prevPos = $from.before() - adj.target.nodeSize;
+        const targetPos = prevPos + adj.target.nodeSize - 1;
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, targetPos)));
+        return true;
+      },
       ArrowDown: () => {
         const { state, view } = this.editor;
         const { empty, $from } = state.selection;
-        if (!empty || $from.parent.type.name !== this.name) return false;
-        if ($from.parentOffset !== $from.parent.content.size) return false;
-        const blockPos = $from.before();
-        const after = state.doc.nodeAt($from.after());
-        const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        if (!after) {
-          if (!exitFence(tr)) return false;
-        } else {
-          tr.setSelection(Selection.near(tr.doc.resolve($from.after()), 1));
+        if (!empty) return false;
+        if ($from.parent.type.name === this.name) {
+          if ($from.parentOffset !== $from.parent.content.size) return false;
+          const blockPos = $from.before();
+          const after = state.doc.nodeAt($from.after());
+          const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+          if (!after) {
+            if (!exitFence(tr)) return false;
+          } else {
+            tr.setSelection(Selection.near(tr.doc.resolve($from.after()), 1));
+          }
+          view.dispatch(tr);
+          return true;
         }
-        view.dispatch(tr);
+        if (isHidden() || !view.endOfTextblock("down")) return false;
+        const adj = adjacentBlock(1);
+        if (!adj || adj.target.type.name !== this.name) return false;
+        const nextPos = $from.after();
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, nextPos + 1)));
         return true;
       },
       Enter: () => {
