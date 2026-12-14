@@ -183,7 +183,6 @@ export function CreationComposer({
         key={creation.draft.key}
         initialDraft={creation.draft.normalDraft}
         externalChange={creation.draft.externalChange}
-        draftSlots={creation.draft.uploadSlots}
         ref={setComposerRef}
         autoFocus={false}
         onSubmit={async (envelope) => {
@@ -203,6 +202,7 @@ export function CreationComposer({
         uploads={{
           port: chatUploadPort,
           scope: { kind: "chat", projectId, chatId: creation.draft.chatId },
+          holder: creation.draft.key,
         }}
         submitDisabled={!choicesReady}
         submitDisabledReason={

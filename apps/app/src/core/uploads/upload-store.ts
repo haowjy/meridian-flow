@@ -63,7 +63,7 @@ const entries = new Map<string, Entry>();
 const watchers = new Set<Watcher>();
 const NOTHING: ReadonlySet<string> = new Set();
 const peers = new Map<object, ReadonlyMap<string, UploadFrame | null>>();
-const statusCheckers = new Map<string, UploadStatusCheck>();
+const statusCheckers = new Map<string, Set<UploadStatusCheck>>();
 const remoteChecks = new Map<string, RemoteCheck>();
 const remoteStatus = new Map<string, Exclude<RemoteUploadOutcome, { kind: "uploading" }>>();
 const listeners = new Set<Listener>();
@@ -118,10 +118,15 @@ function runRemoteCheck(id: string, check: UploadStatusCheck, attempt: number): 
     });
 }
 
+function statusCheckFor(holder: string): UploadStatusCheck | undefined {
+  const checks = statusCheckers.get(holder);
+  return checks ? checks.values().next().value : undefined;
+}
+
 function syncRemoteChecks(): void {
   const needed = new Map<string, UploadStatusCheck>();
   for (const watcher of watchers) {
-    const check = statusCheckers.get(watcher.holder);
+    const check = statusCheckFor(watcher.holder);
     if (!check) continue;
     for (const id of watcher.last) {
       if (!needed.has(id)) needed.set(id, check);
@@ -242,6 +247,9 @@ async function send(id: string, entry: Entry, run: UploadRun): Promise<void> {
     if (!current()) return;
     if (entry.timer !== null) clearTimeout(entry.timer);
     entries.delete(id);
+    if (statusCheckers.has(entry.holder)) {
+      remoteStatus.set(id, { kind: "finalized", documentId: id });
+    }
     syncRemoteChecks();
     publish(id);
   } catch (error) {
@@ -288,22 +296,31 @@ export const uploads = {
   },
 
   of(id: string): UploadState | null {
-    return (
-      uploads.read(id) ??
-      (uploads.peerSending(id) !== undefined || remoteChecks.has(id)
-        ? { kind: "uploading", percent: null }
-        : null)
-    );
+    const local = uploads.read(id);
+    if (local) return local;
+    if (uploads.peerSending(id) !== undefined || remoteChecks.has(id)) {
+      return { kind: "uploading", percent: null };
+    }
+    if (remoteStatus.get(id)?.kind === "abandoned") {
+      return { kind: "failed", message: t`The upload didn't finish.`, retryable: false };
+    }
+    return null;
   },
 
   anyPeerSending: (): boolean => peers.size > 0,
 
   registerStatusCheck(holder: string, check: UploadStatusCheck): () => void {
-    statusCheckers.set(holder, check);
+    let checks = statusCheckers.get(holder);
+    if (!checks) {
+      checks = new Set();
+      statusCheckers.set(holder, checks);
+    }
+    checks.add(check);
     for (const watcher of watchers) if (watcher.holder === holder) settle(watcher);
     return () => {
-      if (statusCheckers.get(holder) !== check) return;
-      statusCheckers.delete(holder);
+      const active = statusCheckers.get(holder);
+      if (!active || !active.delete(check)) return;
+      if (active.size === 0) statusCheckers.delete(holder);
       syncRemoteChecks();
     };
   },

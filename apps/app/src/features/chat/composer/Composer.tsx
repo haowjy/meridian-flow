@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
-import type { UploadIntakeResult } from "@meridian/contracts/protocol";
+import type { UploadIntakeResult, UploadIntakeStatus } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
-import type { JSONContent } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Paperclip } from "lucide-react";
@@ -26,7 +25,6 @@ import {
   isUploadUri,
   pickedReference,
   plainComposerDoc,
-  referencedDocumentIds,
   serializeComposerDraft,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
@@ -81,18 +79,16 @@ export type ComposerUploadPort = Readonly<{
     signal: AbortSignal;
     onProgress?: (percent: number | null) => void;
   }) => Promise<UploadIntakeResult>;
-}>;
-
-export type ComposerDraftUploadSlots = Readonly<{
-  hiddenDocumentIds: () => ReadonlySet<string>;
-  discardSentUploads: (holder: string, sentDoc: JSONContent) => void;
-  subscribe: (listener: () => void) => () => void;
+  checkStatus?: (input: {
+    projectId: string;
+    intakeId: string;
+    signal: AbortSignal;
+  }) => Promise<UploadIntakeStatus>;
 }>;
 
 export type ComposerProps = {
   initialDraft?: ComposerDraftSnapshot | null;
   externalChange?: { seq: number; draft: ComposerDraftSnapshot | null };
-  draftSlots?: ComposerDraftUploadSlots;
   onSubmit: (envelope: ComposerSubmitEnvelope) => Promise<boolean>;
   onOpenReference?: (reference: { documentId: string; uri: string }) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
@@ -108,7 +104,7 @@ export type ComposerProps = {
   submitLabel?: string;
   busy?: boolean;
   submitDisabledReason?: string;
-  uploads?: { port: ComposerUploadPort; scope: ComposerUploadScope };
+  uploads?: { port: ComposerUploadPort; scope: ComposerUploadScope; holder: string };
   referenceCatalog?: ReferenceBrowserCatalog | null;
   availableSkills?: readonly ComposerAvailableSkill[] | null;
   commands?: readonly ComposerChatCommand[] | null;
@@ -147,7 +143,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     busy = false,
     submitDisabledReason,
     uploads: uploadConfig,
-    draftSlots,
     referenceCatalog = null,
     availableSkills = null,
     commands = null,
@@ -170,6 +165,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const mountedRef = useRef(true);
   const uploadPort = uploadConfig?.port;
   const uploadScope = uploadConfig?.scope;
+  const holder = uploadConfig?.holder ?? null;
   const scopeRef = useRef<ComposerUploadScope | null>(uploadScope ?? null);
   if (uploadScope) scopeRef.current = uploadScope;
   const availableSkillsRef = useRef(availableSkills);
@@ -189,7 +185,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }
     props.onOpenReference?.(reference);
   };
-  const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
   const disabledReasonId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -395,22 +390,22 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     }),
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
+  const uploadProjectId = uploadScope?.projectId ?? null;
   useEffect(() => {
-    if (!draftSlots) return;
-    const watch = uploads.watch(holder, draftSlots.hiddenDocumentIds);
-    const unsubscribe = draftSlots.subscribe(watch.changed);
-    return () => {
-      unsubscribe();
-      watch.release();
-    };
-  }, [draftSlots, holder]);
+    const checkStatus = uploadPort?.checkStatus;
+    if (!checkStatus || !uploadProjectId || !holder) return;
+    return uploads.registerStatusCheck(holder, ({ id, signal }) =>
+      checkStatus({ projectId: uploadProjectId, intakeId: id, signal }),
+    );
+  }, [holder, uploadPort, uploadProjectId]);
   useEffect(() => {
-    if (!editor || !uploadPort) return;
+    if (!editor || !uploadPort || !holder) return;
     const initialScope = scopeRef.current;
     if (!initialScope) return;
     const pinnedScopes = new Map<string, ComposerUploadScope>();
     return registerFileDropHost(editor, {
       hostDocumentId: holder,
+      watch: false,
       inlineImages: false,
       uriFor: (name) => `.meridian/uploads/${name}`,
       onCommit: () => onComposerMutateRef.current?.(),
@@ -445,7 +440,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
     });
   }, [editor, holder, queryClient, uploadPort]);
-  useEffect(() => () => uploads.discardHeld(holder), [holder]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -472,8 +466,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded) {
-      if (draftSlots) draftSlots.discardSentUploads(holder, envelope.draft.doc);
-      else uploads.discardHeld(holder, referencedDocumentIds(envelope.draft.doc));
       clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });

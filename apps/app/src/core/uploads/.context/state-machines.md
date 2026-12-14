@@ -22,13 +22,18 @@ stateDiagram-v2
 ```
 
 Begin before inserting the node, so it can read its entry on first paint.
-An entry no mounted text holds stops sending after a grace period; keep the
-file for a bounded time so Undo can retry it. Reload loses in-memory uploads;
-the server sweeps abandoned reservations. A terminal refusal isn't retryable.
+An entry no watcher holds stops sending after a grace period; keep the
+file for a bounded time so Undo can retry it. For chat composers,
+`ComposerSessionDraft` owns one watcher under `draft.key` covering all draft
+slots (`current`, `activeEdit`, `parked`), so uploads survive composer unmounts
+when switching chats or closing a pane and stop once no slot references them.
+Reload loses in-memory uploads; the server sweeps abandoned reservations. A
+terminal refusal isn't retryable.
 
 ## Foreign token server check
 
-Presence and local entries outrank a server poll for a foreign token.
+Presence and local entries outrank a server poll for a foreign token or a
+reloaded chat upload pill.
 
 ```mermaid
 stateDiagram-v2
@@ -45,6 +50,9 @@ stateDiagram-v2
   abandoned --> [*]: peer presence arrives, token leaves doc, or check unregistered
 ```
 
-Only an editable editor lands a finalized token, without a new Undo step.
-A read-only viewer waits until the document carries that write. A failed
-permission or lookup response can stop polling without proving abandonment.
+For inline images, only an editable editor lands a finalized token, without a
+new Undo step; a read-only viewer waits until the document carries that write.
+For chat uploads, `uploads.of` and composer attachment tiles surface `polling`
+as uploading and `abandoned` as a non-retryable failed upload so a reloaded
+unfinished pill never looks ready. A failed permission or lookup response can
+stop polling without proving abandonment.
