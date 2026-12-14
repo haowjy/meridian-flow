@@ -99,7 +99,6 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
         scheme,
         folderPath,
         name,
-        provisional: true,
       });
       if (!made) return null;
 
@@ -143,7 +142,6 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
         scheme: folder.scheme,
         folderPath: folder.folderPath,
         name,
-        provisional: true,
       });
       if (!made) return null;
       armEditorFocus(made.node, "start");

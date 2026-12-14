@@ -582,17 +582,62 @@ export function NotePopoutHost({
           {activeNoteInfo ? (
             <div
               data-note-popout-location
-              className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-1.5 text-[11px]"
+              className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-1 text-[11px]"
             >
-              <span className="min-w-0 truncate text-muted-foreground/80">
-                {activeNoteInfo.folder ? `${activeNoteInfo.folder}/.context` : ".context"}
+              <span className="min-w-0 truncate text-muted-foreground/75">
+                {activeNoteInfo.folder || t`Space`}
               </span>
-              <span
-                data-note-popout-association
-                className="shrink-0 font-medium text-muted-foreground"
-              >
-                {activeNoteInfo.forLabel}
-              </span>
+              {activeNoteInfo.forDocs.length === 0 ? (
+                <span data-note-popout-association className="shrink-0 text-muted-foreground/75">
+                  {t`Not linked`}
+                </span>
+              ) : activeNoteInfo.forDocs.length === 1 ? (
+                <button
+                  type="button"
+                  data-note-popout-association
+                  onClick={() => {
+                    const target = activeNoteInfo.forDocs[0];
+                    if (!target) return;
+                    void openInEditor({
+                      documentId: target.documentId,
+                      to: "editor",
+                      ...(visiblePage?.draftId ? { draftId: visiblePage.draftId } : {}),
+                    });
+                  }}
+                  className="focus-ring interactive inline-flex h-6 max-w-[65%] shrink-0 cursor-pointer items-center rounded-md px-1.5 font-medium text-muted-foreground hover:text-foreground"
+                >
+                  <span className="truncate">{t`Linked in ${activeNoteInfo.forDocs[0]?.name}`}</span>
+                </button>
+              ) : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      data-note-popout-association
+                      className="focus-ring interactive inline-flex h-6 shrink-0 cursor-pointer items-center gap-1 rounded-md px-1.5 font-medium text-muted-foreground hover:text-foreground"
+                    >
+                      <span>{t`Linked in ${activeNoteInfo.forDocs.length} docs`}</span>
+                      <ChevronDown className="size-3" aria-hidden />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-52">
+                    {activeNoteInfo.forDocs.map((doc) => (
+                      <DropdownMenuItem
+                        key={doc.documentId}
+                        onSelect={() => {
+                          void openInEditor({
+                            documentId: doc.documentId,
+                            to: "editor",
+                            ...(visiblePage?.draftId ? { draftId: visiblePage.draftId } : {}),
+                          });
+                        }}
+                      >
+                        <span className="min-w-0 flex-1 truncate">{doc.name}</span>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
           ) : null}
           <div className="relative min-h-0 flex-1">

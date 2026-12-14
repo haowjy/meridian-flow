@@ -25,7 +25,7 @@ boundary across rename or move. A hidden mount can keep its room without
 being a presented target or writing review state. A note popout mounts with
 `place="popout"`: it skips `PresentedDocuments` registration, provides
 `PanePlaceContext` as `null` so main or side review state cannot leak into it,
-and uses `POPOUT_DOCUMENT_PRESENTATION` (no formatting toolbar). Skipping
+and uses `POPOUT_DOCUMENT_PRESENTATION` (formatting toolbar on, no comments/references bar). Skipping
 `PresentedDocuments` is safe because `PresentedDocuments` tracks only the two
 pane slots (`main` and `side`) for main-route removal redirects, tab closing,
 and recents patching — none of which apply to a floating popout. Removal still

@@ -380,10 +380,8 @@ function FileRow({
                 env.notes?.toggleDoc(file.documentId);
               }}
               className={cn(
-                "focus-ring mr-0.5 inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded px-1 py-0.5 text-[11px] tabular-nums transition-colors",
-                notesOpen
-                  ? "bg-ink-fill text-foreground"
-                  : "text-muted-foreground/75 hover:bg-ink-fill-strong hover:text-foreground",
+                "focus-ring interactive mr-0.5 inline-flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-[11px] tabular-nums transition-colors",
+                notesOpen ? "text-foreground" : "text-muted-foreground/75 hover:text-foreground",
               )}
             >
               <StickyNote className="size-2.5 opacity-75" aria-hidden />
