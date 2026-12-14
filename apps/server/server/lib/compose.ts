@@ -1127,6 +1127,13 @@ export async function createProductionApp(input: {
     toolRegistry.register(registration);
   }
   const toolExecutor = createToolExecutor(toolRegistry, commandResolver, eventSink);
+  const mediaResolver = createContextMediaResolver({
+    fileAccess,
+    identities: uploadIdentity,
+    availability: projectContextAvailability,
+    objects: objectStore,
+    eventSink,
+  });
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     projects: projectRepo,
@@ -1135,6 +1142,7 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     toolExecutor,
+    mediaResolver,
   });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
@@ -1233,13 +1241,6 @@ export async function createProductionApp(input: {
     purgeDiscards: () => documentSync.draftReview.purgeDiscards(),
   };
   const admissionRecords = createDrizzleAdmissionRecords(db);
-  const mediaResolver = createContextMediaResolver({
-    fileAccess,
-    identities: uploadIdentity,
-    availability: projectContextAvailability,
-    objects: objectStore,
-    eventSink,
-  });
   const admissionProducer = createWriterTurnProducer({
     inbox: delivery,
     persistence: {

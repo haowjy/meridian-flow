@@ -47,8 +47,12 @@ tools that aren't listed fail as not found.
 
 The tools run with the chat's current Work binding, so `work switch` changes later calls.
 MCP calls record no read evidence (there are no tool-result blocks to key it to), so an
-edit plans against the document as it is when the call arrives. Media parts become their
-text placeholder; nothing serves their bytes over MCP yet.
+edit plans against the document as it is when the call arrives. Image media parts resolve
+bytes through `MediaResolverPort` (preferring `preview` when available, capped at
+`INLINE_MEDIA_BYTES`) and return MCP `image` content blocks, falling back to the text
+placeholder when unavailable, over the cap, or on read error. PDFs and other non-image
+media parts stay text placeholders: no MCP content type forwards as an Anthropic
+`document` block through the hosted CLI.
 
 The handler is stateless: one MCP `Server` per HTTP request, and `GET`/`DELETE` answer
 405 for 2025-era clients.

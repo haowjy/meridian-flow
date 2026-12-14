@@ -29,7 +29,7 @@ const REMOVED_FOR_LIMITS = "Removed from the request to stay within the model's 
  * request size in check where the provider documents no request size. Providers with a documented
  * size use that instead.
  */
-const INLINE_MEDIA_BYTES = 20 * 1024 * 1024;
+export const INLINE_MEDIA_BYTES = 20 * 1024 * 1024;
 
 export interface MediaInclusionDecision {
   blockId: string;
