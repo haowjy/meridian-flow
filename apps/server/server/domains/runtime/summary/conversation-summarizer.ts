@@ -31,7 +31,7 @@ export interface ConversationSummarizerDeps {
   modelRequestDebug: ModelRequestDebugStore;
   toolRegistry: ToolRegistry;
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
-  flowBackedProviders?: ReadonlySet<string>;
+  flowBackedProviders: ReadonlySet<string>;
   config: { model: string };
 }
 
@@ -357,7 +357,7 @@ export function createConversationSummarizer(
             Boolean(
               candidate &&
                 candidate.provider !== "anthropic" &&
-                (!deps.flowBackedProviders || deps.flowBackedProviders.has(candidate.provider)),
+                deps.flowBackedProviders.has(candidate.provider),
             );
           selectedCheap = isUsableNonAnthropic(cheapModel)
             ? cheapModel

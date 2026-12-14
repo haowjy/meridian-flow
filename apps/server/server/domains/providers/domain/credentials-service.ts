@@ -43,7 +43,7 @@ export type ActiveProviderRoute =
         id: ProviderCredentialId;
         version: number;
         status: ProviderCredentialStatus;
-      } | null;
+      };
     };
 
 export interface ProviderCredentialsServiceDeps {
@@ -273,18 +273,18 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
     },
 
     async readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute> {
-      const [{ credentials, routing }, isSubscribed] = await Promise.all([
-        deps.store.findForProvider(userId, provider),
+      const [apiKeyRow, isSubscribed] = await Promise.all([
+        deps.store.findActiveApiKey(userId, provider),
         deps.isSubscribed(userId),
       ]);
-      const route = effectiveProviderRoute(routing?.route ?? "flow", isSubscribed);
-      if (route === "flow") return { route: "flow" };
-      const apiKeyRow = credentials.find((c) => c.kind === "api_key");
+      if (!apiKeyRow || !isSubscribed) return { route: "flow" };
       return {
         route: "api_key",
-        credential: apiKeyRow
-          ? { id: apiKeyRow.id, version: apiKeyRow.version, status: apiKeyRow.status }
-          : null,
+        credential: {
+          id: apiKeyRow.id,
+          version: apiKeyRow.version,
+          status: apiKeyRow.status,
+        },
       };
     },
 

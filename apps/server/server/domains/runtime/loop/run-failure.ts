@@ -24,3 +24,13 @@ export function errorTerminal(error: MeridianError | string, reason?: string): T
     error,
   };
 }
+
+export function abortTerminal(signal?: AbortSignal): TerminalCause {
+  return signal?.reason === "shutdown"
+    ? {
+        kind: "failed",
+        reason: "shutdown",
+        error: "Runtime shut down before the response completed",
+      }
+    : { kind: "cancelled", reason: "cancelled" };
+}

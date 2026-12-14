@@ -6,6 +6,7 @@ import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { LiveEventWriter, ThreadRepositories } from "../../threads/index.js";
 import type { PreparedRun, RunTurnPort } from "../loop/run-turn-port.js";
+import type { TurnPayer } from "../loop/runner-selection.js";
 import { appendSubagentActivityBestEffort } from "./activity-event.js";
 import { savedReportToSpawnResult } from "./saved-report-outcome.js";
 
@@ -15,6 +16,7 @@ export interface ChildDriveInput {
   parentExecutionId: string;
   prompt: string;
   reportCorrelation?: ExecutionReportCorrelation;
+  parentPayer?: TurnPayer;
 }
 
 export type PreparedChild = {
@@ -89,6 +91,7 @@ export function createChildRunDriver(deps: ChildRunDriverDeps): ChildRunDriver {
         background: prepared.background,
         origin: prepared.origin,
         sender: { ref: input.parentThread.ref, title: input.parentThread.title },
+        ...(input.parentPayer ? { payer: input.parentPayer } : {}),
       },
       executionReport: {
         correlation: input.reportCorrelation,

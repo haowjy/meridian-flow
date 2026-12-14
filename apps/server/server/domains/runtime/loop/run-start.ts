@@ -18,7 +18,6 @@ import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-ski
 import { rebakeThread } from "./begin-prompt-epoch.js";
 import { localBlockFromEvent } from "./block-helpers.js";
 import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
-import { executeClaudeHarness } from "./execute-claude-harness.js";
 import { executeLoop } from "./execute-loop.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
 import { planMessageTurns } from "./inbox-context.js";
@@ -35,13 +34,13 @@ import {
 } from "./run-turn-port.js";
 import {
   adoptTurnPayer,
-  deriveTurnPayerForModel,
+  deriveTurnRoute,
   flowCreditsPayer,
   readTurnPayer,
-  resolveTurnRunnerForDeps,
   type TurnPayer,
   withTurnPayer,
 } from "./runner-selection.js";
+import { LOOP_RUNNER } from "./thread-setup.js";
 import {
   applyPersistedBake,
   persistPreparedPromptBake,
@@ -75,6 +74,52 @@ async function readParentTurnPayer(
   return null;
 }
 
+async function resolveAdoptedPayer(
+  deps: OrchestratorDeps,
+  thread: Thread,
+  input: RunLoopInput,
+): Promise<TurnPayer> {
+  if (!isDrainRun(input) && input.child) {
+    if (input.child.payer) return input.child.payer;
+    const inherited = await readParentTurnPayer(deps, {
+      parentTurnId:
+        input.executionReport?.correlation.callerTurnId ?? (thread.originTurnId as TurnId | null),
+      parentThreadId: input.child.parentThreadId,
+      parentExecutionId: input.child.parentExecutionId,
+    });
+    return inherited ?? flowCreditsPayer();
+  }
+  if (isDrainRun(input) && !input.retryOf) {
+    const pending = await deps.delivery.readPendingProjection(input.threadId);
+    const askControl = pending.messages.find(
+      (message) => message.intent === "control" && message.body.kind === "ask_resolved",
+    );
+    if (askControl?.body.kind === "ask_resolved") {
+      if (askControl.body.payer) return askControl.body.payer;
+      // Backward-compatible read for pre-cleanup in-flight ask_resolved messages.
+      const ask = await deps.repos.asks.findById(askControl.body.askId);
+      const askTurn = ask ? await deps.repos.turns.findById(ask.askingTurnId) : null;
+      const askPayer = readTurnPayer(askTurn);
+      if (askPayer) return askPayer;
+    } else if (thread.kind === "subagent") {
+      const latestMessage = [...pending.messages]
+        .reverse()
+        .find((message) => message.intent === "message");
+      if (latestMessage?.body.kind === "text" && latestMessage.body.payer) {
+        return latestMessage.body.payer;
+      }
+      // Backward-compatible read for pre-cleanup in-flight subagent messages.
+      if (latestMessage?.provenance.kind === "agent") {
+        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
+          thread.originTurnId) as TurnId | null;
+        const parentPayer = await readParentTurnPayer(deps, { parentTurnId });
+        if (parentPayer) return parentPayer;
+      }
+    }
+  }
+  return adoptTurnPayer(deps, thread.userId);
+}
+
 export async function prepareLoop(
   deps: OrchestratorDeps,
   input: RunLoopInput,
@@ -85,53 +130,18 @@ export async function prepareLoop(
     throw new Error(`Thread not found: ${input.threadId}`);
   }
 
-  const admissionModelId = await threadModelId({
-    thread,
-    agentRevisions: deps.agentRevisions,
-    agentCatalog: deps.agentCatalog,
-    gateway: deps.gateway,
-  });
-  let inheritedPayer: TurnPayer | null = null;
-  if (!isDrainRun(input) && input.child) {
-    inheritedPayer = await readParentTurnPayer(deps, {
-      parentTurnId:
-        input.executionReport?.correlation.callerTurnId ?? (thread.originTurnId as TurnId | null),
-      parentThreadId: input.child.parentThreadId,
-      parentExecutionId: input.child.parentExecutionId,
-    });
-  } else if (isDrainRun(input) && !input.retryOf) {
-    const pending = await deps.delivery.readPendingProjection(input.threadId);
-    const askControl = pending.messages.find(
-      (message) => message.intent === "control" && message.body.kind === "ask_resolved",
-    );
-    if (askControl?.body.kind === "ask_resolved") {
-      const ask = await deps.repos.asks.findById(askControl.body.askId);
-      if (ask) {
-        const askTurn = await deps.repos.turns.findById(ask.askingTurnId);
-        inheritedPayer = readTurnPayer(askTurn);
-      }
-    } else if (thread.kind === "subagent") {
-      const latestMessage = [...pending.messages]
-        .reverse()
-        .find((message) => message.intent === "message");
-      if (latestMessage?.provenance.kind === "agent") {
-        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
-          thread.originTurnId) as TurnId | null;
-        inheritedPayer = await readParentTurnPayer(deps, { parentTurnId });
-      }
-    }
-  }
-  const adoptedPayer =
-    inheritedPayer !== null
-      ? deriveTurnPayerForModel(inheritedPayer, admissionModelId, deps.runnerSelection?.modelMaker)
-      : !isDrainRun(input) && input.child
-        ? flowCreditsPayer()
-        : await adoptTurnPayer(deps, {
-            userId: thread.userId,
-            modelId: admissionModelId,
-          });
+  const [admissionModelId, adoptedPayer] = await Promise.all([
+    threadModelId({
+      thread,
+      agentRevisions: deps.agentRevisions,
+      agentCatalog: deps.agentCatalog,
+      gateway: deps.gateway,
+    }),
+    resolveAdoptedPayer(deps, thread, input),
+  ]);
+  const admissionRoute = deriveTurnRoute(adoptedPayer, admissionModelId, deps.modelMaker);
   if (
-    adoptedPayer.route.billing === "flow_credits" &&
+    admissionRoute.kind === "flow_credits" &&
     !(await deps.billingUsage.canStartTurn(thread.userId))
   ) {
     if (isDrainRun(input)) await deps.delivery.blockForUsage(input.lease);
@@ -412,16 +422,13 @@ async function runDrainTurn(
           agentCatalog: deps.agentCatalog,
           gateway: deps.gateway,
         }));
-      const preparedPayer = deriveTurnPayerForModel(
-        adoptedPayer,
-        preparedModelId,
-        deps.runnerSelection?.modelMaker,
-      );
-      const runnerKind = resolveTurnRunnerForDeps(deps, {
-        thread: setupThread,
-        turnRole,
-        route: preparedPayer.route,
-      });
+      const preparedRoute = deriveTurnRoute(adoptedPayer, preparedModelId, deps.modelMaker);
+      const runnerKind =
+        deps.hostedHarness?.resolveRunner({
+          threadKind: setupThread.kind,
+          turnRole,
+          route: preparedRoute,
+        }) ?? LOOP_RUNNER;
       const anchoredMetadata: Turn["metadata"] =
         anchoredCompact && preflight?.compaction.kind === "compact"
           ? {
@@ -489,7 +496,7 @@ async function runDrainTurn(
             : {}),
         };
       }
-      reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, preparedPayer);
+      reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, adoptedPayer);
       const pendingBake = preflight?.assembled.pendingBake;
       const rebake = pendingBake?.kind === "swap" ? pendingBake : undefined;
       const epochBoundary =
@@ -511,7 +518,7 @@ async function runDrainTurn(
         skillBody,
         referenceUserTurnId,
         preflight,
-        preparedPayer,
+        preparedPayer: adoptedPayer,
         messageTurns: plan.turns,
         localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,
@@ -675,10 +682,13 @@ async function runDrainTurn(
 
       for (;;) {
         if (nextTurn.role === "assistant" && nextTurn.runnerKind === "claude") {
+          if (!deps.hostedHarness) {
+            throw new Error("Claude harness runner is not configured");
+          }
           if (!nextContext) {
             throw new Error("Request context is unavailable for Claude harness turn");
           }
-          return executeClaudeHarness({
+          return deps.hostedHarness.execute({
             deps,
             input,
             thread: nextThread,

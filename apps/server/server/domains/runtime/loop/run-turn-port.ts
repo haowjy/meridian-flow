@@ -4,6 +4,7 @@ import type { ExecutionReportCorrelation } from "@meridian/contracts/spawn";
 import type { BlockUpsertedRow, JsonValue, Turn } from "@meridian/contracts/threads";
 import type { Tool } from "@meridian-flow/runtime/gateway";
 import type { CurrentTurn, Lease, WakeRefusal } from "./ports.js";
+import type { TurnPayer } from "./runner-selection.js";
 
 interface RunTurnBase {
   threadId: ThreadId;
@@ -20,6 +21,7 @@ interface RunTurnBase {
     background: boolean;
     origin: "spawn" | "message";
     sender: { ref: string | null; title: string | null };
+    payer?: TurnPayer;
   };
   onCurrentTurnChanged?: (turn: CurrentTurn) => void;
 }

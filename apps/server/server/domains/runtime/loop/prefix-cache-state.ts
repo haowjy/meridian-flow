@@ -12,6 +12,7 @@ import {
   type PromptCacheRetention,
   resolvePromptCacheTtlSeconds,
 } from "@meridian-flow/runtime/gateway";
+import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import {
   bakeIdAt,
   decodeMediaInclusionMetadata,
@@ -385,4 +386,23 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
         : null;
     },
   };
+}
+
+export async function predictPrefixCacheStateBestEffort(
+  prefixCacheStateFor: (input: PrefixCacheStateRequest) => Promise<PrefixCacheState>,
+  request: PrefixCacheStateRequest,
+  logging: { eventSink: EventSink; turnId: TurnId },
+): Promise<PrefixCacheState> {
+  try {
+    return await prefixCacheStateFor(request);
+  } catch (cause) {
+    emitEvent(logging.eventSink, {
+      level: "warn",
+      source: "runtime.orchestrator",
+      name: "prefix_cache_state.derive_failed",
+      correlation: { threadId: request.threadId, turnId: logging.turnId },
+      payload: unknownToEventPayload(cause),
+    });
+    return { state: "cold", reason: "facts_unavailable" };
+  }
 }

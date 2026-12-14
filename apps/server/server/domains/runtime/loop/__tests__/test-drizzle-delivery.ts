@@ -9,7 +9,6 @@ import { createDrizzleRepositoriesForTest } from "../../../../test-support/threa
 import { createDrizzleRuntimeDelivery } from "../../adapters/drizzle/runtime-delivery.js";
 import { createDrizzleRunClaim } from "../../adapters/drizzle-run-claim.js";
 import { createOrphanReportRepair } from "../../spawn/orphan-report-repair.js";
-import { LOOP_RUNNER } from "../thread-setup.js";
 import { createTestNoticePort } from "./runtime-fixtures.js";
 export function createTestDrizzleDelivery(
   db: Database,
@@ -30,7 +29,6 @@ export function createTestDrizzleDelivery(
     notices: createTestNoticePort(),
     runClaim: createDrizzleRunClaim(db),
     runStarter: { async start() {} },
-    resolveTurnRunner: () => LOOP_RUNNER,
     recoverCommands: async () => {},
     async publishFinalizedReports() {},
     writeModeSwitch: {

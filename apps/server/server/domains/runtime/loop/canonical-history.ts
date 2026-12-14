@@ -234,3 +234,12 @@ function clip(value: string): string {
   if (code >= 0xd800 && code <= 0xdbff) end -= 1;
   return `${line.slice(0, end)}…`;
 }
+
+export function sinceLastCompaction(turns: readonly Turn[]) {
+  const boundary = turns.findLastIndex(
+    (turn) => turn.role === "compaction" && turn.status === "complete" && !turn.forgottenBy,
+  );
+  return turns
+    .slice(boundary + 1)
+    .map((turn) => ({ ...turn, forgottenByTurnId: turn.forgottenBy }));
+}

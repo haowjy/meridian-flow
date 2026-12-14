@@ -8,7 +8,6 @@ import type {
   ThreadSwapPreviewRequest,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
-import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { exactCredits } from "../../../shared/credits.js";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
 import type { ActiveProviderRoute } from "../../providers/index.js";
@@ -25,6 +24,7 @@ import {
   type ModelTokenRateSource,
 } from "../costing/pricing.js";
 import { projectActiveHistory } from "./compaction/index.js";
+import type { HostedHarness } from "./hosted-harness.js";
 import {
   createPrefixCacheStateService,
   derivePrefixCacheState,
@@ -32,11 +32,10 @@ import {
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
 import {
+  type ModelMaker,
   previewSwapTurnRoute,
-  type ResolveClaudeModelEndpoint,
   resolveEffectiveModelRoute,
-  resolveTurnRunner,
-  sinceLastCompaction,
+  runnerStartFor,
 } from "./runner-selection.js";
 import {
   FLOW_CACHE_PARTITION,
@@ -64,12 +63,9 @@ export type ThreadSwapPreviewDeps = {
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
   coldCacheWarningMinInputTokens?: number;
-  sandboxHostConfigured?: boolean;
-  devForceRunner?: RunnerKind;
-  modelMaker?: (modelId: string | undefined) => string | undefined;
-  readActiveRoute?: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
-  resolveClaudeModelEndpoint?: ResolveClaudeModelEndpoint;
-  hasRunnerSession?: (sessionId: string) => Promise<boolean>;
+  modelMaker: ModelMaker;
+  readActiveRoute: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
+  hostedHarness?: Pick<HostedHarness, "resolveRunner" | "resolveModelEndpoint" | "hasSession">;
 };
 
 export async function previewThreadSwap(
@@ -103,18 +99,17 @@ export async function previewThreadSwap(
       readActiveRoute: deps.readActiveRoute,
       modelMaker: deps.modelMaker,
     });
-  const runner = resolveTurnRunner({
-    threadKind: thread.kind,
-    turnRole: "assistant",
-    sandboxHostConfigured: deps.sandboxHostConfigured ?? false,
-    devForceRunner: deps.devForceRunner,
-    route: targetTurnRoute,
-  });
+  const runner =
+    deps.hostedHarness?.resolveRunner({
+      threadKind: thread.kind,
+      turnRole: "assistant",
+      route: targetTurnRoute,
+    }) ?? LOOP_RUNNER;
   const targetRoute = resolveEffectiveModelRoute({
     runner,
     model,
     modelId: selectedModelId,
-    resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+    resolveClaudeModelEndpoint: deps.hostedHarness?.resolveModelEndpoint,
     userId: thread.userId,
   });
   const targetProvider = targetRoute?.provider;
@@ -149,13 +144,14 @@ export async function previewThreadSwap(
     runner: previousRunner,
     model: previousModel,
     modelId: lastSetup?.modelId ?? response?.model,
-    resolveClaudeModelEndpoint: deps.resolveClaudeModelEndpoint,
+    resolveClaudeModelEndpoint: deps.hostedHarness?.resolveModelEndpoint,
     userId: thread.userId,
   });
   const previousSessionId = lastTurn?.externalSessionRef?.sessionId;
   const previousSessionAvailable =
     previousRunner !== "claude" ||
-    (previousSessionId !== undefined && Boolean(await deps.hasRunnerSession?.(previousSessionId)));
+    (previousSessionId !== undefined &&
+      Boolean(await deps.hostedHarness?.hasSession(thread.userId, previousSessionId)));
   const previousCachePartition = lastSetup?.cachePartition ?? FLOW_CACHE_PARTITION;
   const previousWarm =
     previousRoute &&
@@ -177,18 +173,13 @@ export async function previewThreadSwap(
   const modelChanged =
     !!response && (response.provider !== targetProvider || response.model !== targetModel);
   const effortChanged = !!lastSetup && effort !== lastSetup.resolvedEffort;
-  const branch = sinceLastCompaction(activeTurns);
-  const ref = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
-  const superseded = !!ref && (await repos.turns.hasSessionBeyond(ref));
-  const startDecision = resolveRunnerStart(branch, runner, {
-    isSessionSuperseded: () => superseded,
-  });
+  const startDecision = await runnerStartFor(activeTurns, runner, repos);
   const sessionUnavailable =
     runner !== LOOP_RUNNER &&
     startDecision.mode === "resume" &&
     !(
       startDecision.sessionId !== undefined &&
-      Boolean(await deps.hasRunnerSession?.(startDecision.sessionId))
+      Boolean(await deps.hostedHarness?.hasSession(thread.userId, startDecision.sessionId))
     );
   const runnerChanged =
     startDecision.mode === "project" && startDecision.reason === "runner_changed";
@@ -265,7 +256,8 @@ export async function previewThreadSwap(
   const minInputTokens =
     deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =
-    targetTurnRoute.billing === "flow_credits" &&
+    targetTurnRoute.kind === "flow_credits" &&
+    runner === LOOP_RUNNER &&
     cold &&
     rate &&
     response &&

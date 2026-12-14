@@ -14,7 +14,7 @@ import type { drainInbox, InboxDrain } from "../inbox-context.js";
 import type { InboxWorkSelection } from "../next-inbox-work.js";
 import type { InboxMessage, Lease, MessageDraft } from "../ports.js";
 import type { ReferenceEvidence } from "../reference-context.js";
-import type { TurnPayer } from "../runner-selection.js";
+import type { TurnPayer, TurnRoute } from "../runner-selection.js";
 import type { AssembledNextTurnContext } from "../turn-context-assembly.js";
 import type { createRuntimeDelivery } from "./delivery-service.js";
 
@@ -142,6 +142,7 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
     compaction?: CompactionDecision;
     context?: AssembledNextTurnContext;
     payer?: TurnPayer;
+    route?: TurnRoute;
     successorFailure?: unknown;
   }>;
 };

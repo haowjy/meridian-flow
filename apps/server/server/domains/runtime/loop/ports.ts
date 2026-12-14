@@ -10,6 +10,7 @@ import type {
   ThreadStatus,
 } from "@meridian/contracts/threads";
 import type { ModelUsageOwner } from "../../../shared/usage-owner.js";
+import type { TurnPayer } from "./runner-selection.js";
 
 export interface TurnCreditAdmission {
   canStartTurn(userId: string): Promise<boolean>;
@@ -25,12 +26,12 @@ export type { ThreadPhase, ThreadStatus };
 
 export type ContextPart = { source: string; text: string };
 
-export type AskResolvedBody = { kind: "ask_resolved"; askId: string };
+export type AskResolvedBody = { kind: "ask_resolved"; askId: string; payer?: TurnPayer };
 
 export type MessageBody =
   | ControlBody
   | AskResolvedBody
-  | { kind: "text"; text: string }
+  | { kind: "text"; text: string; payer?: TurnPayer }
   | { kind: "context"; parts: ContextPart[] };
 
 export interface MessageDraft {

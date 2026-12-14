@@ -69,49 +69,18 @@ Loop step transitions and runner-session rules live in
 `RuntimeEventSink` publishes only the lease phase, because Flow settles turns
 through delivery.
 
-Runner choice (`'loop'` or `'claude'`) is decided once at turn reservation in
-`delivery-service.ts` via `resolveTurnRunner` (which respects `byo_loop` even
-when non-production `FLOW_CLAUDE_HARNESS_FORCE=1` is set). Every turn runs on
-`'loop'` except non-subagent assistant turns on `flow_loop` when a `SandboxHost`
-is configured and `FLOW_CLAUDE_HARNESS_FORCE=1` is set. Funding and credential
-routing (`TurnPayer`: `flow_loop` or `byo_loop`, plus any pinned `anthropicByo`)
-are resolved once at writer message adoption via `adoptTurnPayer` in
-`run-start.ts` (and once at handoff start via `resolveHandoffPayerFunding` in
-`handoff/brief-request.ts`) and persisted on the owning turn record
-(`turn.metadata.payer`). Every piece of work started on behalf of that request —
-tool continuations, automatic compaction, compaction retries, delivery
-successors, ask-resumed turns, and Anthropic subagents (from the parent turn
-record) — reads its payer from the owning/parent turn record via
-`readTurnPayer` / `deriveTurnPayerForModel` and never re-queries the live
-account route, so pause, replace, or remove apply from the next writer request.
-Non-Anthropic children keep their own Flow funding. When a writer selects their
-own Anthropic API key (`provider_routing.route = 'api_key'`) and has an active
-Flow `subscription` credit lot (`ProviderCredentialsService.readActiveRoute`),
-Anthropic primary and subagent turns run on `byo_loop` (pinning the credential
-slot by `credentialId` and decrypting its current key at exec time onto a shallow
-copy of the request, never mutating `built.request` or logging to
-`modelRequestDebug`, and partitioning prefix-cache state by
-`byo:<credentialId>:v<version>`): replacing the key mid-turn continues on the
-new key without killing the reply, pausing or losing a subscription mid-turn
-finishes on the pinned key (next writer request routes to `flow_loop`), and
-removing the key mid-turn deletes it so the next model call closes with
-`byo_unavailable` without marking status invalid. Compaction and handoff briefs on those threads use `flow_sponsored`
-non-Anthropic cheap-model summarization (enforced at `modelCall` regardless of
-`COMPACTION_SUMMARIZER_MODEL`). Every `modelCall` and `summarizer.summarize`
-call requires an explicit `funding` argument. Provider `401`/`403` errors close
-with `byo_auth_failed` (marking status `"invalid"`), Anthropic `400`
-low-credit-balance errors close with `byo_credits_exhausted` (marking status
-`"out_of_credit"` until a successful model call on the key or key replace), and `429`
-errors close with `byo_limit_reached` after gateway retries, persisting only
-HTTP status and classified reason (never raw provider diagnostic text), and never fall back to
-Flow's key or credits. Activating a writer's Anthropic API key wakes any
-`credits_exhausted`-blocked threads for that writer immediately instead of
-waiting for the 15 s wake sweep. Compaction always runs on `'loop'`
-and hands off its `'claude'` successor through the single dispatch loop in
-`run-start.ts`. Swap preview calls `previewSwapTurnRoute`, `resolveTurnRunner`,
-and `resolveRunnerStart` (passing `turns.hasSessionBeyond`) so a runner switch
-reports `history_converted` and BYO targets report
-`estimatedExtraInputCredits: null`.
+Runner choice (`'loop'` or `'claude'`) is decided at turn reservation (in
+`run-start.ts` and `delivery-service.ts`) via the optional `HostedHarness` port
+(defaulting to `'loop'` when disabled). Compaction and subagent turns always
+run on `'loop'`; hosted Claude turns never bill Flow credits.
+
+Payer pinning (`TurnPayer`: `{ anthropicByo }`) is resolved once per writer request
+and persisted on `turn.metadata.payer`; continuations, compaction, ask resumes, and
+subagents inherit it and never re-query the live account route. On BYO calls, decrypt
+the key onto a shallow copy of the request at exec time (never mutate `built.request`
+or log keys to `modelRequestDebug`), persist only HTTP status and classified reason
+on failure, and never fall back to Flow's key or credits. Compaction and handoff briefs
+on BYO threads use `flow_sponsored` non-Anthropic summarization, enforced in `modelCall`.
 
 Flow MCP executes tools and returns `_meta["meridian.flow/toolResult"]` without
 writing `turn_blocks`; the Claude sink owns all blocks and events, buffers

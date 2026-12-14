@@ -23,13 +23,8 @@ import type { OrchestratorDeps } from "./orchestrator.js";
 import type { PersistenceDeps } from "./persistence.js";
 import { prepareRequestContext } from "./request-preparation.js";
 import type { RunLoopInput } from "./run-turn-port.js";
-import {
-  deriveTurnPayerForModel,
-  readTurnPayer,
-  summaryFundingForPayer,
-  type TurnPayer,
-} from "./runner-selection.js";
-import { applyPersistedBake } from "./turn-context-assembly.js";
+import { deriveTurnRoute, summaryFundingForRoute, type TurnPayer } from "./runner-selection.js";
+import { applyPersistedBake, threadModelId } from "./turn-context-assembly.js";
 
 export async function executeCompaction({
   deps,
@@ -56,21 +51,29 @@ export async function executeCompaction({
   recordResponses: (rows: SummaryResponse[], summarizer: SummaryOutcome["summarizer"]) => void;
   settleResponses: (rows: SummaryResponse[]) => Promise<void>;
 }) {
-  const compactionPayer = readTurnPayer(currentTurn) ?? payer;
   const projection = projectActiveHistory(allTurns, allBlocks, thread);
-  const changed = await changedDocumentUris({
-    threadId: input.threadId,
-    projection,
-    policies: (name) => deps.toolRegistry.getRegistration(name)?.documentText,
-    revisions: deps.documentRevisions,
-  });
+  const [changed, modelId] = await Promise.all([
+    changedDocumentUris({
+      threadId: input.threadId,
+      projection,
+      policies: (name) => deps.toolRegistry.getRegistration(name)?.documentText,
+      revisions: deps.documentRevisions,
+    }),
+    threadModelId({
+      thread,
+      agentRevisions: deps.agentRevisions,
+      agentCatalog: deps.agentCatalog,
+      gateway: deps.gateway,
+    }),
+  ]);
+  const compactionRoute = deriveTurnRoute(payer, modelId, deps.modelMaker);
   // Recheck the execution's owned lease after preparation; a remote Stop may have handed back a message
   const owned = await deps.runClaim.readOwned(input.lease);
   if (!owned || owned.cancelRequested) throw new CompactionCancelledError();
   let summary: SummaryOutcome;
   try {
     input.signal?.throwIfAborted();
-    const summaryFunding = summaryFundingForPayer(compactionPayer);
+    const summaryFunding = summaryFundingForRoute(compactionRoute);
     summary =
       decision.plan.outcome !== "planned" || decision.refusal
         ? {
@@ -166,12 +169,12 @@ export async function executeCompaction({
         throw new CompactionFailureError(prepared.failure);
       if (prepared?.kind === "usable") {
         const next = await prepareCompactionContext(drain, prepared, selection);
-        const successorPayer = deriveTurnPayerForModel(
-          compactionPayer,
+        const successorRoute = deriveTurnRoute(
+          payer,
           next.context.resolvedModel?.id ?? next.context.generateRequest.model,
-          deps.runnerSelection?.modelMaker,
+          deps.modelMaker,
         );
-        return { ...next, payer: successorPayer };
+        return { ...next, payer, route: successorRoute };
       }
       const completed = { ...currentTurn, status: "error" as const };
       const next = await prepareRequestContext({
@@ -191,10 +194,10 @@ export async function executeCompaction({
         pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
         signal: input.signal,
       });
-      const successorPayer = deriveTurnPayerForModel(
-        compactionPayer,
+      const successorRoute = deriveTurnRoute(
+        payer,
         next.assembled.resolvedModel?.id ?? next.assembled.generateRequest.model,
-        deps.runnerSelection?.modelMaker,
+        deps.modelMaker,
       );
       return {
         events: next.events,
@@ -202,7 +205,8 @@ export async function executeCompaction({
         blocks: next.blocks,
         requiresSplit: true,
         context: next.assembled,
-        payer: successorPayer,
+        payer,
+        route: successorRoute,
         compaction: next.compaction,
       };
     },

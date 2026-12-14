@@ -85,11 +85,18 @@ function setup(
   );
   const modelRequestDebug = createInMemoryModelRequestDebugStore();
   const eventSink = createInMemoryEventSink();
+  const flowBackedProviders = new Set(gateway.listModels().map((model) => model.provider));
   const service = createConversationSummarizer({
     keepOpenInstructions: keepOpenInstructions(numberedView),
     gateway,
+    flowBackedProviders,
     modelCall: createModelCall({
       gateway,
+      flowBackedProviders,
+      providerCredentials: {
+        decryptApiKey: async () => null,
+        markStatusIfVersion: async () => false,
+      },
       resolveModel(id) {
         const model = gateway.listModels().find((entry) => entry.id === id);
         return model ? { model, writer: { input: 0, output: 0 } } : undefined;

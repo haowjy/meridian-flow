@@ -1,6 +1,3 @@
-import { mkdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { numberedView } from "@meridian/agent-edit";
 import type { UserId } from "@meridian/contracts";
 import type {
@@ -14,15 +11,11 @@ import type {
   UpdateImportResponse,
 } from "@meridian/contracts/agents";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
-import {
-  createUnisolatedLocalBackend,
-  localSandboxPath,
-} from "@meridian-flow/runtime/sandbox/local";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
 import { createStripeBillingGateway } from "../domains/billing/adapters/stripe/stripe-gateway.js";
@@ -156,7 +149,6 @@ import {
   type RecentDocumentsRepository,
 } from "../domains/recent-documents/index.js";
 import { type AskService, createAskService } from "../domains/runtime/asks/ask-service.js";
-import type { ModelTokenRate } from "../domains/runtime/costing/pricing.js";
 import {
   generateHandoffBrief,
   resolveHandoffBriefFunding,
@@ -190,7 +182,6 @@ import {
   createPrefixCacheStateService,
   createReportPublisher,
   createRunStarter,
-  createSandboxHost,
   createSpawnToolRegistrations,
   createSubagentActivityRefresher,
   createToolExecutor,
@@ -203,16 +194,14 @@ import {
   findModelTokenRate,
   keepOpenInstructions,
   type ModelDiscovery,
+  type ModelMaker,
   previewThreadSwap,
   type RunClaim,
-  type RunnerSelectionPolicy,
   type RunStarter,
   type RunTurnPort,
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
-  resolveTurnRunnerForDeps,
-  type SandboxHost,
   sweepWakes,
   type ThreadControls,
   type ToolExecutor,
@@ -223,7 +212,6 @@ import {
   type WorkContextReader,
 } from "../domains/runtime/index.js";
 import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
-import type { ResolveClaudeModelEndpoint } from "../domains/runtime/loop/runner-selection.js";
 import { modelInfo, threadModelId } from "../domains/runtime/loop/turn-context-assembly.js";
 import { createWakeIfRunnable } from "../domains/runtime/loop/wake-if-runnable.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
@@ -300,6 +288,7 @@ import {
   registryTokenRateSource,
   type WriterModelAvailability,
 } from "./gateway/registry.js";
+import { createHostedClaudeFromEnv } from "./hosted-claude/create-from-env.js";
 import { createPresenceRelay } from "./loro-presence.js";
 import { createTreeRooms } from "./loro-tree-rooms.js";
 import { createLoroGateway, type LoroGateway } from "./loro-ws-handler.js";
@@ -464,67 +453,6 @@ export async function createProductionApp(input: {
   const eventSink = input.eventSink;
   const isProductionEnv =
     environment.NODE_ENV === "production" || environment.APP_ENV === "production";
-  const useLocalSandbox = !isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local";
-  if (isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local") {
-    emitEvent(eventSink, {
-      level: "warn",
-      source: "compose",
-      name: "sandbox.local_backend_ignored_in_production",
-      payload: {
-        message:
-          "Ignoring FLOW_SANDBOX_BACKEND=local in production; hosted Claude runner is disabled",
-      },
-    });
-  }
-  const ownedLocalSandboxRoot =
-    useLocalSandbox && !environment.FLOW_SANDBOX_LOCAL_ROOT
-      ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
-      : null;
-  const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
-  if (useLocalSandbox) {
-    mkdirSync(localSandboxRoot, { recursive: true });
-  }
-  const cleanupOwnedSandboxRoot = () => {
-    if (!ownedLocalSandboxRoot) return;
-    rmSync(ownedLocalSandboxRoot, { recursive: true, force: true });
-  };
-  if (ownedLocalSandboxRoot) {
-    process.once("exit", cleanupOwnedSandboxRoot);
-  }
-  const sandboxHost: SandboxHost | undefined = useLocalSandbox
-    ? createSandboxHost({
-        backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
-        resolveExecPath: (sandbox, sandboxPath) =>
-          localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
-      })
-    : undefined;
-  const devForceRunner =
-    !isProductionEnv && environment.FLOW_CLAUDE_HARNESS_FORCE === "1"
-      ? ("claude" as const)
-      : undefined;
-  const mcpInternalBaseUrl = (
-    environment.FLOW_MCP_INTERNAL_URL || `http://127.0.0.1:${environment.PORT || "3000"}`
-  ).replace(/\/+$/, "");
-  const resolveClaudeModelEndpoint: ResolveClaudeModelEndpoint | undefined = useLocalSandbox
-    ? () => {
-        const apiKey = environment.FLOW_DEEPSEEK_API_KEY;
-        if (!apiKey) {
-          throw new Error("FLOW_DEEPSEEK_API_KEY is required for local Claude harness runs");
-        }
-        return {
-          wireModel: "deepseek-chat",
-          wire: "anthropic",
-          canonicalProvider: "deepseek",
-          canonicalModel: "deepseek-chat",
-          promptCache: { kind: "automatic", shortTtlSeconds: 3600, longTtlSeconds: 3600 },
-          env: {
-            ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
-            ANTHROPIC_API_KEY: apiKey,
-            CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-          },
-        };
-      }
-    : undefined;
   const debugPaths = resolveDebugPathsEnabled({
     rawNodeEnv: environment.NODE_ENV,
     rawAppEnv: environment.APP_ENV,
@@ -801,9 +729,6 @@ export async function createProductionApp(input: {
     removals: documentRemovals,
     onMoreDerivations: () => laneWake.wake("document-derivations"),
     documentReadHints,
-    onDraftRemoved: (draftId) => {
-      void sandboxHost?.reclaimDestination(`draft:${draftId}`);
-    },
     onLinksChanged: (projectId) => {
       void projectWakeHub.publish({ type: "notes-hint", projectId });
     },
@@ -971,20 +896,11 @@ export async function createProductionApp(input: {
     chats: createDrizzleChatUploadsOwners(db),
     uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
-  const localClaudeOverrideRates: readonly ModelTokenRate[] = useLocalSandbox
-    ? [
-        {
-          provider: "deepseek",
-          model: "deepseek-chat",
-          writer: { input: 0.3, output: 1.2, cache_read: 0.006 },
-          writerSource: "local DeepSeek Anthropic endpoint (model-data.json)",
-        },
-      ]
-    : [];
-  const rateSource = registryTokenRateSource(localClaudeOverrideRates);
+  const rateSource = registryTokenRateSource();
   const modelCall = createModelCall({
     gateway,
     flowBackedProviders,
+    providerCredentials,
     credits: billingUsage,
     rateSource,
     margin: BILLING_MARGIN,
@@ -1086,18 +1002,20 @@ export async function createProductionApp(input: {
     toolRegistry,
     commands: commandResolver,
   });
-  const runnerSelection: RunnerSelectionPolicy = {
-    sandboxHostConfigured: sandboxHost !== undefined,
-    ...(devForceRunner ? { devForceRunner } : {}),
-    modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
-  };
+  const flowMcpTokens = createFlowMcpTokens(mcpTokenKey);
+  const modelMaker: ModelMaker = (id) => (id ? registeredModels.get(id)?.maker : undefined);
+  const hostedHarness = createHostedClaudeFromEnv(environment, {
+    eventSink,
+    mintMcpToken: (scope, ttlMs) => flowMcpTokens.mint(scope, ttlMs),
+    commands: commandResolver,
+  });
   const delivery = createDrizzleRuntimeDelivery(db, {
     backgroundTasks,
     toolRegistry,
     recoverCommands,
     repos: threadRepos,
     eventWriter: threadEventHub,
-    resolveTurnRunner: (input) => resolveTurnRunnerForDeps({ runnerSelection }, input),
+    hostedHarness,
     runClaim,
     notices,
     runStarter,
@@ -1210,7 +1128,7 @@ export async function createProductionApp(input: {
   }
   const toolExecutor = createToolExecutor(toolRegistry, commandResolver, eventSink);
   const flowMcp = createFlowMcpServer({
-    tokens: createFlowMcpTokens(mcpTokenKey),
+    tokens: flowMcpTokens,
     projects: projectRepo,
     threadRepos,
     agentRevisions,
@@ -1252,13 +1170,6 @@ export async function createProductionApp(input: {
     },
     tree: treeLists,
     works: workProjectionMutation,
-    onPurged: async ({ workId, draftIds }) => {
-      if (!sandboxHost) return;
-      await Promise.all([
-        sandboxHost.reclaimDestination(`work:${workId}:live`),
-        ...draftIds.map((draftId) => sandboxHost.reclaimDestination(`draft:${draftId}`)),
-      ]);
-    },
   });
   const orphanRepair = createOrphanReportRepair({
     toolRegistry,
@@ -1470,23 +1381,9 @@ export async function createProductionApp(input: {
     mediaResolver,
     promptHintsFor,
     compactionPolicyFor,
-    runnerSelection,
+    modelMaker,
     providerCredentials,
-    ...(sandboxHost && resolveClaudeModelEndpoint
-      ? {
-          claudeHarness: {
-            sandboxHost,
-            resolveModelEndpoint: resolveClaudeModelEndpoint,
-            mintMcpToken: (scope, ttlMs) => flowMcp.tokens.mint(scope, ttlMs),
-            mcpUrlFor: (projectId: ProjectId) =>
-              `${mcpInternalBaseUrl}/api/projects/${projectId}/mcp`,
-            commands: commandResolver,
-            rateSource,
-            margin: BILLING_MARGIN,
-            ...(environment.FLOW_CLAUDE_BINARY ? { binary: environment.FLOW_CLAUDE_BINARY } : {}),
-          },
-        }
-      : {}),
+    hostedHarness,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1601,24 +1498,9 @@ export async function createProductionApp(input: {
           rateSource,
           margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
-          ...runnerSelection,
+          modelMaker,
           readActiveRoute: providerCredentials.readActiveRoute,
-          ...(resolveClaudeModelEndpoint ? { resolveClaudeModelEndpoint } : {}),
-          ...(sandboxHost
-            ? {
-                hasRunnerSession: (sessionId: string) =>
-                  sandboxHost.hasSession({
-                    destination: {
-                      writerId: thread.userId,
-                      projectId: thread.projectId as ProjectId,
-                      workBinding: thread.workId
-                        ? { workId: thread.workId, draftId: thread.draftId }
-                        : undefined,
-                    },
-                    sessionId,
-                  }),
-              }
-            : {}),
+          hostedHarness,
         },
         thread,
         candidate,
@@ -1695,14 +1577,8 @@ export async function createProductionApp(input: {
             agentPresence.dispose();
             presence.dispose();
             await settleCleanups([
-              () => sandboxHost?.close(),
+              () => hostedHarness?.close() ?? Promise.resolve(),
               () => flowMcp.close(),
-              () => {
-                if (ownedLocalSandboxRoot) {
-                  process.off("exit", cleanupOwnedSandboxRoot);
-                  cleanupOwnedSandboxRoot();
-                }
-              },
             ]);
           }
         },

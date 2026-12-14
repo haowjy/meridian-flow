@@ -2,7 +2,11 @@ import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
 import { compactionPolicyFor } from "../../../../lib/gateway/model-catalog.js";
-import { MODEL_REGISTRY, registryTokenRateSource } from "../../../../lib/gateway/registry.js";
+import {
+  MODEL_REGISTRY,
+  registeredModels,
+  registryTokenRateSource,
+} from "../../../../lib/gateway/registry.js";
 import { toProviderConfig } from "../../../../lib/gateway/registry-build.js";
 import { type DetachedWorkTracker, processDetachedWork } from "../../../../shared/detached-work.js";
 import { createQuietDrizzleJournalWriter } from "../../../../test-support/journal-writer.js";
@@ -83,8 +87,17 @@ export function createRuntimeHarness(
     )
     .find((model) => model.id === "gpt-5.6-luna");
   if (!defaultFixtureModel) throw new Error("Missing Luna test model");
+  const flowBackedProviders = new Set([
+    ...gateway.listModels().map((model) => model.provider),
+    defaultFixtureModel.provider,
+  ]);
   const modelCall = createModelCall({
     gateway,
+    flowBackedProviders,
+    providerCredentials: {
+      decryptApiKey: async () => null,
+      markStatusIfVersion: async () => false,
+    },
     credits: billingUsage,
     rateSource,
     margin: BILLING_MARGIN,
@@ -213,6 +226,10 @@ export function createRuntimeHarness(
       },
     },
     documentEvidence: createDrizzleModelEvidence(db),
+    modelMaker: (id) => (id ? registeredModels.get(id)?.maker : undefined),
+    providerCredentials: {
+      readActiveRoute: async () => ({ route: "flow" }),
+    },
     ...dependencies,
     billingUsage,
     backgroundTasks,
