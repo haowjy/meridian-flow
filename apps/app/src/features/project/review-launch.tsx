@@ -117,7 +117,7 @@ export function useOpenCreatedDocument(
   const shown = draftId === undefined ? (shell?.version.view.draft ?? null) : draftId;
   return useCallback(
     async (document, live, opened) => {
-      if (!shown || document.contextLocation.scheme === "home") return live();
+      if (!shown || document.contextLocation.scheme !== "space") return live();
       openDraft({
         draftId: shown,
         documentId: document.documentId,

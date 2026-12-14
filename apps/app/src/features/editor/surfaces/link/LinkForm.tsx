@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import { documentRef, folderRef, storedHref } from "@meridian/contracts";
 import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import {
   AlignLeft,
@@ -451,8 +450,9 @@ function UnifiedLinkPicker({
       });
       return;
     }
-    const uri = sourceAddress(folder.scheme, made.path.replace(/^\/+/, "")).normalized;
-    commitInternal(documentRef(made.node), uri, "document", name, () => openMade(target, made));
+    commitInternal(documentRef(made.node), made.uri, "document", name, () =>
+      openMade(target, made),
+    );
   };
 
   const commitExternal = (url: string) => {

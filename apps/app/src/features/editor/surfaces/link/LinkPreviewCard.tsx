@@ -55,7 +55,6 @@ export function LinkPreviewCard({
   const surface = useLinkSurface(editor);
   const chrome = getEditorChrome(editor);
   const { projectId, holderUri } = useEditorScope();
-  const { createAndOpen } = useCreateAndOpenDocument();
   const [copied, setCopied] = useState(false);
 
   const href = linkTargetHref(target);
@@ -66,6 +65,10 @@ export function LinkPreviewCard({
   const isGone = resolution?.state === "gone";
   const isNote = isDocument && classifyDocumentKind(resolution.document.path) === "note";
   const documentId = isDocument ? resolution.document.documentId : null;
+  const rawCreation = isMissing ? resolveMissingLinkCreation(href, holderUri) : null;
+  const { createAndOpen, hasScratchTarget } = useCreateAndOpenDocument(rawCreation?.scratchOwner);
+  const creation =
+    rawCreation && (rawCreation.scheme !== "scratch" || hasScratchTarget) ? rawCreation : null;
 
   useEffect(() => {
     if (!copied) return;
@@ -78,8 +81,6 @@ export function LinkPreviewCard({
     : isFolder
       ? resolution.folder.title
       : linkTargetLabel(target);
-
-  const creation = isMissing ? resolveMissingLinkCreation(href, holderUri) : null;
 
   const followable =
     canFollowLink(target, surface?.navigator ?? null) &&

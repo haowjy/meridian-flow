@@ -83,7 +83,7 @@ async function writeFirstDocNote(
 export function useCreateDocNote(projectId: string, version?: TreeVersion) {
   const registry = useDocumentSessionRegistry();
   const queryClient = useQueryClient();
-  const { create, trees } = useCreateLinkedDocument(projectId, version);
+  const { create, trees } = useCreateLinkedDocument(projectId, { version });
   const openInEditor = useOpenInEditor(projectId);
   const draftId = version?.view.draft ?? null;
   const openCreated = useOpenCreatedDocument(draftId ?? undefined);

@@ -1,5 +1,17 @@
-import { type DocumentId, type ProjectId, serializeRemovalIdentity } from "@meridian/contracts";
-import type { DocumentTrashEntry, TrashEntryFacts } from "@meridian/contracts/protocol";
+import {
+  type DocumentId,
+  matchOmittedExtension,
+  type ProjectId,
+  serializeRemovalIdentity,
+} from "@meridian/contracts";
+import { parseToolAddress, sameMount } from "@meridian/contracts/address";
+import {
+  canonicalLeaf,
+  type DocumentTrashEntry,
+  readSegment,
+  sourcePathOf,
+  type TrashEntryFacts,
+} from "@meridian/contracts/protocol";
 import { deletionPurgeAt, deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -111,8 +123,13 @@ export function createDrizzleDocumentTrash(deps: {
     },
   });
 
-  async function rows(projectId: ProjectId, userId: UserId, documentIds?: readonly DocumentId[]) {
+  async function rows(
+    projectId: ProjectId,
+    userId: UserId,
+    filter?: { documentIds?: readonly DocumentId[]; names?: readonly string[] },
+  ) {
     const personal = await findPersonalSpace(deps.db, userId);
+    const { documentIds, names } = filter ?? {};
     return currentDrizzleDb(deps.db)
       .select({
         documentId: treeNodes.id,
@@ -151,6 +168,13 @@ export function createDrizzleDocumentTrash(deps: {
           ),
           sql`${memberRoleSql(requestProjects.id, userId)} is not null`,
           documentIds ? inArray(treeNodes.id, [...documentIds]) : undefined,
+          names
+            ? or(
+                inArray(treeNodes.segment, [...names]),
+                inArray(treeNodes.name, [...names]),
+                inArray(treeNodes.stem, [...names]),
+              )
+            : undefined,
         ),
       )
       .orderBy(desc(treeNodes.trashedAt), desc(treeNodes.id));
@@ -525,12 +549,85 @@ export function createDrizzleDocumentTrash(deps: {
   return {
     async retained(projectId, documentIds, userId): Promise<ReadonlySet<DocumentId>> {
       if (documentIds.length === 0) return new Set();
-      const found = await rows(projectId, userId, documentIds);
+      const found = await rows(projectId, userId, { documentIds });
       return new Set(found.map(({ documentId }) => documentId as DocumentId));
+    },
+    async retainedAtUris(projectId, uris, userId, scope): Promise<ReadonlyMap<string, DocumentId>> {
+      const result = new Map<string, DocumentId>();
+      if (uris.length === 0) return result;
+      const requested = uris.flatMap((uri) => {
+        const parsed = parseToolAddress(uri);
+        const source = parsed && sourcePathOf(parsed);
+        if (!parsed || !source?.path) return [];
+        const slash = source.path.lastIndexOf("/");
+        const folder = slash >= 0 ? source.path.slice(0, slash) : "";
+        const leaf = source.path.slice(slash + 1);
+        const canonical = canonicalLeaf(leaf);
+        return [{ uri, mount: parsed.mount, scheme: source.scheme, folder, leaf, canonical }];
+      });
+      if (requested.length === 0) return result;
+      const names = new Set<string>();
+      for (const item of requested) {
+        names.add(item.leaf);
+        names.add(item.canonical);
+        names.add(readSegment(item.leaf).name);
+        names.add(readSegment(item.canonical).name);
+      }
+      const found = await rows(projectId, userId, { names: [...names] });
+      if (found.length === 0) return result;
+      const addresses = await loadDocumentAddresses(deps.db, {
+        ids: found.map(({ documentId }) => documentId as DocumentId),
+      });
+      const byId = new Map(addresses.map((address) => [address.documentId, address]));
+      const ordered = found.flatMap(({ documentId }) => {
+        const address = byId.get(documentId as DocumentId);
+        if (!address) return [];
+        const slash = address.path.lastIndexOf("/");
+        return [
+          {
+            address,
+            mount: parseToolAddress(address.uri)?.mount ?? null,
+            folder: slash >= 0 ? address.path.slice(0, slash) : "",
+            leaf: address.path.slice(slash + 1),
+          },
+        ];
+      });
+      for (const item of requested) {
+        const candidates = ordered.filter(({ address, mount, folder }) => {
+          if (folder !== item.folder) return false;
+          if (item.mount.kind === "space")
+            return (
+              address.scheme === "space" &&
+              address.owner.kind === "project" &&
+              address.owner.projectId === projectId
+            );
+          if (item.mount.kind === "home")
+            return address.scheme === "home" && address.owner.kind === "account";
+          if (item.mount.kind === "scratch") {
+            if (item.mount.owner) return mount !== null && sameMount(mount, item.mount);
+            if (address.scheme !== "scratch") return false;
+            return scope?.rootThreadId
+              ? address.rootThreadId === scope.rootThreadId
+              : scope?.workId
+                ? address.workId === scope.workId
+                : false;
+          }
+          return false;
+        });
+        const match =
+          candidates.find((candidate) => candidate.leaf === item.leaf) ??
+          candidates.find((candidate) => candidate.leaf === item.canonical) ??
+          matchOmittedExtension(candidates, item.leaf, (candidate) => candidate.leaf);
+        if (match) result.set(item.uri, match.address.documentId);
+      }
+      return result;
     },
     list: listEntries,
     async read(projectId, documentId, userId): Promise<DocumentTrashEntry | null> {
-      return (await entries(await rows(projectId, userId, [documentId]), userId))[0] ?? null;
+      return (
+        (await entries(await rows(projectId, userId, { documentIds: [documentId] }), userId))[0] ??
+        null
+      );
     },
     async wasPurged(projectId, documentId, userId): Promise<boolean> {
       const personal = await findPersonalSpace(deps.db, userId);

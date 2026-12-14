@@ -137,6 +137,7 @@ export function CommentSurfaceProvider({
           <LinkFollowDialog
             outcome={outcome}
             projectId={projectId ?? null}
+            scratchWorkId={workId}
             scratchRootThreadId={rootThreadId}
             onClose={follower.dismiss}
             onRetry={follower.retry}

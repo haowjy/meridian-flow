@@ -95,6 +95,7 @@ function TargetLocation({
 export function FollowOutcomeContent({
   outcome,
   projectId,
+  scratchWorkId = null,
   scratchRootThreadId = null,
   opener,
   onClose,
@@ -103,15 +104,28 @@ export function FollowOutcomeContent({
 }: {
   outcome: LinkFollowOutcome;
   projectId: string | null;
+  scratchWorkId?: string | null;
   scratchRootThreadId?: string | null;
   opener?: string;
   onClose: () => void;
   onRetry: () => void;
   onOpen: (document: LinkDocumentRef) => unknown;
 }) {
-  const { create, failed: failedToCreate } = useCreateLinkedDocument(projectId);
+  const rawCreation = outcome.state === "missing" ? linkCreationTarget(outcome.address) : null;
+  const {
+    create,
+    failed: failedToCreate,
+    hasScratchTarget,
+  } = useCreateLinkedDocument(projectId, {
+    scratch: {
+      workId: scratchWorkId,
+      rootThreadId: scratchRootThreadId,
+      owner: rawCreation?.scratchOwner,
+    },
+  });
   const openCreated = useOpenCreatedDocument();
-  const creation = outcome.state === "missing" ? linkCreationTarget(outcome.address) : null;
+  const creation =
+    rawCreation && (rawCreation.scheme !== "scratch" || hasScratchTarget) ? rawCreation : null;
   const name = outcome.state === "missing" ? targetName(outcome) : "";
 
   return (
