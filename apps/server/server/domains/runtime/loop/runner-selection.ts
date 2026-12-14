@@ -3,104 +3,78 @@ import type { AiProviderId, ProviderCredentialId } from "@meridian/contracts/pro
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { JsonObject, JsonValue, Thread, Turn } from "@meridian/contracts/threads";
 import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
-import type { RunnerKind } from "@meridian-flow/runtime/loop";
+import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { z } from "zod";
 import type { ActiveProviderRoute } from "../../providers/index.js";
+import type { TurnRepository } from "../../threads/index.js";
+import type { ModelCallByoFunding } from "../model-call.js";
+import { sinceLastCompaction } from "./canonical-history.js";
 import { byoCachePartition, FLOW_CACHE_PARTITION, LOOP_RUNNER } from "./thread-setup.js";
+
+export type ModelMaker = (modelId: string | undefined) => string | undefined;
 
 export type PinnedAnthropicByo = {
   authMode: "api_key";
   credentialId: ProviderCredentialId;
 };
 
-export type TurnRouteDecision =
-  | {
-      kind: "flow_loop";
-      runner: "loop";
-      billing: "flow_credits";
-    }
-  | ({
-      kind: "byo_loop";
-      runner: "loop";
-      billing: "writer";
-    } & PinnedAnthropicByo);
-
 export type TurnPayer = {
-  route: TurnRouteDecision;
   anthropicByo: PinnedAnthropicByo | null;
 };
+
+export type TurnRoute =
+  | { kind: "flow_credits" }
+  | ({ kind: "anthropic_api_key" } & PinnedAnthropicByo)
+  | { kind: "claude_plan" };
+
+export interface TurnRunnerSelector {
+  modelMaker: ModelMaker;
+  resolveRunner(input: {
+    threadKind: Thread["kind"];
+    turnRole: Turn["role"];
+    route: TurnRoute;
+  }): RunnerKind;
+}
 
 const pinnedAnthropicByoSchema = z.object({
   authMode: z.literal("api_key"),
   credentialId: z.string(),
 });
 
-const turnRouteDecisionSchema = z.discriminatedUnion("kind", [
-  z.object({
-    kind: z.literal("flow_loop"),
-    runner: z.literal("loop"),
-    billing: z.literal("flow_credits"),
-  }),
-  z.object({
-    kind: z.literal("byo_loop"),
-    runner: z.literal("loop"),
-    billing: z.literal("writer"),
-    authMode: z.literal("api_key"),
-    credentialId: z.string(),
-  }),
-]);
-
+// Strips any pre-cleanup `route` property persisted by earlier builds; route is derived per model.
 const turnPayerSchema = z.object({
-  route: turnRouteDecisionSchema,
   anthropicByo: pinnedAnthropicByoSchema.nullable(),
 });
 
-export const FLOW_CREDITS_ROUTE: TurnRouteDecision = {
-  kind: "flow_loop",
-  runner: LOOP_RUNNER,
-  billing: "flow_credits",
-};
+export const FLOW_CREDITS_ROUTE: TurnRoute = { kind: "flow_credits" };
 
 export function flowCreditsPayer(): TurnPayer {
-  return { route: FLOW_CREDITS_ROUTE, anthropicByo: null };
+  return { anthropicByo: null };
 }
 
-export function fundingForRoute(route: TurnRouteDecision): "byo" | "writer_credits" {
-  return route.kind === "byo_loop" ? "byo" : "writer_credits";
+export function isAnthropicModel(modelId: string | undefined, modelMaker: ModelMaker): boolean {
+  return modelMaker(modelId) === "anthropic";
 }
 
-export function summaryFundingForPayer(payer: TurnPayer): "flow_sponsored" | "writer_credits" {
-  return payer.route.kind === "byo_loop" ? "flow_sponsored" : "writer_credits";
-}
-
-export function isAnthropicModel(
-  modelId: string | undefined,
-  modelMaker?: (modelId: string | undefined) => string | undefined,
-): boolean {
-  const maker = modelMaker?.(modelId) ?? (modelId?.startsWith("claude-") ? "anthropic" : undefined);
-  return maker === "anthropic";
-}
-
-export function deriveTurnPayerForModel(
+export function deriveTurnRoute(
   payer: TurnPayer,
   modelId: string | undefined,
-  modelMaker?: (modelId: string | undefined) => string | undefined,
-): TurnPayer {
+  modelMaker: ModelMaker,
+): TurnRoute {
   if (payer.anthropicByo && isAnthropicModel(modelId, modelMaker)) {
-    return {
-      route: {
-        kind: "byo_loop",
-        runner: LOOP_RUNNER,
-        billing: "writer",
-        ...payer.anthropicByo,
-      },
-      anthropicByo: payer.anthropicByo,
-    };
+    return { kind: "anthropic_api_key", ...payer.anthropicByo };
   }
-  return {
-    route: FLOW_CREDITS_ROUTE,
-    anthropicByo: payer.anthropicByo,
-  };
+  return FLOW_CREDITS_ROUTE;
+}
+
+export function fundingForRoute(route: TurnRoute): "writer_credits" | ModelCallByoFunding {
+  return route.kind === "anthropic_api_key"
+    ? { kind: "byo", credentialId: route.credentialId }
+    : "writer_credits";
+}
+
+export function summaryFundingForRoute(route: TurnRoute): "flow_sponsored" | "writer_credits" {
+  return route.kind === "anthropic_api_key" ? "flow_sponsored" : "writer_credits";
 }
 
 export function withTurnPayer(metadata: Turn["metadata"], payer: TurnPayer): JsonObject {
@@ -123,12 +97,8 @@ export function readTurnPayer(turn: Pick<Turn, "metadata"> | null | undefined): 
   }
   const parsed = turnPayerSchema.safeParse(metadata.payer);
   if (!parsed.success) return null;
-  const { route, anthropicByo } = parsed.data;
+  const { anthropicByo } = parsed.data;
   return {
-    route:
-      route.kind === "byo_loop"
-        ? { ...route, credentialId: route.credentialId as ProviderCredentialId }
-        : route,
     anthropicByo: anthropicByo
       ? { ...anthropicByo, credentialId: anthropicByo.credentialId as ProviderCredentialId }
       : null,
@@ -191,65 +161,36 @@ export function resolveEffectiveModelRoute(input: {
   };
 }
 
-export interface RunnerSelectionPolicy {
-  sandboxHostConfigured: boolean;
-  devForceRunner?: RunnerKind;
-  modelMaker?: (modelId: string | undefined) => string | undefined;
-}
-
 function pinnedAnthropicByo(active: ActiveProviderRoute): PinnedAnthropicByo | null {
   if (active.route !== "api_key") return null;
-  // Own Anthropic API keys always run on Flow's loop runner (for both primary chats and subagents)
-  // and never silently fall back to Flow credits, even if the credential row disappeared mid-race.
   return {
     authMode: "api_key",
-    credentialId: active.credential?.id ?? ("" as ProviderCredentialId),
+    credentialId: active.credential.id,
   };
-}
-
-async function readAccountAnthropicByo(
-  readActiveRoute:
-    | ((userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>)
-    | undefined,
-  userId: UserId,
-): Promise<PinnedAnthropicByo | null> {
-  if (!readActiveRoute) return null;
-  return pinnedAnthropicByo(await readActiveRoute(userId, "anthropic"));
 }
 
 /**
  * Resolve the writer's account payer once when adopting a new writer request.
  * All follow-on work (tool continuations, compaction, retries, resumed turns, subagents)
- * reads the stored TurnPayer from the owning turn record instead of calling this.
+ * reads the stored TurnPayer instead of calling this.
  */
 export async function adoptTurnPayer(
   deps: {
-    runnerSelection?: RunnerSelectionPolicy;
-    providerCredentials?: {
+    providerCredentials: {
       readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute>;
     };
   },
-  input: {
-    userId: UserId;
-    modelId: string | undefined;
-  },
+  userId: UserId,
 ): Promise<TurnPayer> {
-  const anthropicByo = await readAccountAnthropicByo(
-    deps.providerCredentials?.readActiveRoute,
-    input.userId,
-  );
-  return deriveTurnPayerForModel(
-    { route: FLOW_CREDITS_ROUTE, anthropicByo },
-    input.modelId,
-    deps.runnerSelection?.modelMaker,
-  );
+  const active = await deps.providerCredentials.readActiveRoute(userId, "anthropic");
+  return { anthropicByo: pinnedAnthropicByo(active) };
 }
 
 /** Resolve handoff brief funding once when the writer starts a handoff. */
 export async function resolveHandoffPayerFunding(
   deps: {
-    runnerSelection?: RunnerSelectionPolicy;
-    providerCredentials?: {
+    runnerSelection: Pick<TurnRunnerSelector, "modelMaker">;
+    providerCredentials: {
       readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute>;
     };
   },
@@ -259,40 +200,34 @@ export async function resolveHandoffPayerFunding(
   },
 ): Promise<"writer_credits" | "flow_sponsored"> {
   const touchesAnthropic = input.modelIds.some((modelId) =>
-    isAnthropicModel(modelId, deps.runnerSelection?.modelMaker),
+    isAnthropicModel(modelId, deps.runnerSelection.modelMaker),
   );
   if (!touchesAnthropic) return "writer_credits";
-  const anthropicByo = await readAccountAnthropicByo(
-    deps.providerCredentials?.readActiveRoute,
-    input.userId,
-  );
-  return anthropicByo ? "flow_sponsored" : "writer_credits";
+  const active = await deps.providerCredentials.readActiveRoute(input.userId, "anthropic");
+  return active.route === "api_key" ? "flow_sponsored" : "writer_credits";
 }
 
 /** Read-only candidate route preview for swap preview UI (never used by turn execution). */
 export async function previewSwapTurnRoute(input: {
   userId: UserId;
   modelId: string | undefined;
-  readActiveRoute?: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
-  modelMaker?: (modelId: string | undefined) => string | undefined;
-}): Promise<{ route: TurnRouteDecision; cachePartition: string }> {
-  if (!isAnthropicModel(input.modelId, input.modelMaker) || !input.readActiveRoute) {
+  readActiveRoute: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
+  modelMaker: ModelMaker;
+}): Promise<{ route: TurnRoute; cachePartition: string }> {
+  if (!isAnthropicModel(input.modelId, input.modelMaker)) {
     return { route: FLOW_CREDITS_ROUTE, cachePartition: FLOW_CACHE_PARTITION };
   }
   const active = await input.readActiveRoute(input.userId, "anthropic");
-  const { route } = deriveTurnPayerForModel(
-    { route: FLOW_CREDITS_ROUTE, anthropicByo: pinnedAnthropicByo(active) },
+  const route = deriveTurnRoute(
+    { anthropicByo: pinnedAnthropicByo(active) },
     input.modelId,
     input.modelMaker,
   );
   return {
     route,
     cachePartition:
-      route.kind === "byo_loop"
-        ? byoCachePartition(
-            route.credentialId,
-            active.route === "api_key" ? (active.credential?.version ?? 0) : 0,
-          )
+      active.route === "api_key"
+        ? byoCachePartition(active.credential.id, active.credential.version)
         : FLOW_CACHE_PARTITION,
   };
 }
@@ -300,40 +235,24 @@ export async function previewSwapTurnRoute(input: {
 export function resolveTurnRunner(input: {
   threadKind: Thread["kind"];
   turnRole: Turn["role"];
-  sandboxHostConfigured: boolean;
-  devForceRunner?: RunnerKind;
-  route?: TurnRouteDecision;
+  route: TurnRoute;
+  devForceClaudeHarness?: boolean;
 }): RunnerKind {
-  if (input.route?.kind === "byo_loop") return LOOP_RUNNER;
   if (input.turnRole !== "assistant" || input.threadKind === "subagent") return LOOP_RUNNER;
-  if (!input.sandboxHostConfigured) return LOOP_RUNNER;
-  return input.devForceRunner ?? LOOP_RUNNER;
+  if (input.route.kind === "claude_plan") return "claude";
+  if (input.route.kind === "flow_credits" && input.devForceClaudeHarness) return "claude";
+  return LOOP_RUNNER;
 }
 
-export function resolveTurnRunnerForDeps(
-  deps: {
-    runnerSelection?: RunnerSelectionPolicy;
-  },
-  input: {
-    thread: Pick<Thread, "kind">;
-    turnRole: Turn["role"];
-    route?: TurnRouteDecision;
-  },
-): RunnerKind {
-  return resolveTurnRunner({
-    threadKind: input.thread.kind,
-    turnRole: input.turnRole,
-    sandboxHostConfigured: deps.runnerSelection?.sandboxHostConfigured ?? false,
-    devForceRunner: deps.runnerSelection?.devForceRunner,
-    route: input.route,
+export async function runnerStartFor(
+  turns: readonly Turn[],
+  runner: RunnerKind,
+  repos: { turns: Pick<TurnRepository, "hasSessionBeyond"> },
+) {
+  const branch = sinceLastCompaction(turns);
+  const lastRef = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
+  const superseded = Boolean(lastRef && (await repos.turns.hasSessionBeyond(lastRef)));
+  return resolveRunnerStart(branch, runner, {
+    isSessionSuperseded: () => superseded,
   });
-}
-
-export function sinceLastCompaction(turns: readonly Turn[]) {
-  const boundary = turns.findLastIndex(
-    (turn) => turn.role === "compaction" && turn.status === "complete" && !turn.forgottenBy,
-  );
-  return turns
-    .slice(boundary + 1)
-    .map((turn) => ({ ...turn, forgottenByTurnId: turn.forgottenBy }));
 }

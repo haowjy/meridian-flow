@@ -382,6 +382,8 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
     const target = authorized.target;
     const notifiesCaller =
       target.kind === "subagent" && target.parentThreadId === request.parentThread.id;
+    const parentTurn = await deps.repos.turns.findById(request.parentTurnId);
+    const parentPayer = readTurnPayer(parentTurn);
     try {
       await deps.delivery.enqueue({
         threadId: target.id as ThreadId,
@@ -394,7 +396,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
             ? { notify: { turnId: request.parentTurnId, toolCallId: request.toolCallId } }
             : {}),
         },
-        body: { kind: "text", text: request.prompt },
+        body: {
+          kind: "text",
+          text: request.prompt,
+          ...(parentPayer ? { payer: parentPayer } : {}),
+        },
         idempotencyKey: `thread-message:${request.toolCallId}`,
         sender: {
           threadId: request.parentThread.id as ThreadId,
@@ -471,13 +477,17 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
       });
     };
 
+    const parentTurn = await deps.repos.turns.findById(request.parentTurnId);
+    const parentPayer = readTurnPayer(parentTurn);
+    const driveInput = parentPayer ? { ...request, parentPayer } : request;
+
     if (background) {
       runCard = await persistInvocationCard(options.transcript, cardProps);
-      if (request.reportCorrelation && runCard) {
-        request.reportCorrelation = { ...request.reportCorrelation, cardBlockId: runCard.id };
+      if (driveInput.reportCorrelation && runCard) {
+        driveInput.reportCorrelation = { ...driveInput.reportCorrelation, cardBlockId: runCard.id };
       }
       try {
-        const childRun = await driver.admit(prepared, request);
+        const childRun = await driver.admit(prepared, driveInput);
         await onAdmitted(childRun.handle.executionTurnId, childRun.admittedAt);
         driver.executeBackground(childRun);
         return {
@@ -510,10 +520,10 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
 
     try {
       runCard = await persistInvocationCard(options.transcript, cardProps);
-      if (request.reportCorrelation && runCard) {
-        request.reportCorrelation = { ...request.reportCorrelation, cardBlockId: runCard.id };
+      if (driveInput.reportCorrelation && runCard) {
+        driveInput.reportCorrelation = { ...driveInput.reportCorrelation, cardBlockId: runCard.id };
       }
-      const childRun = await driver.admit(prepared, request);
+      const childRun = await driver.admit(prepared, driveInput);
       await onAdmitted(childRun.handle.executionTurnId, childRun.admittedAt);
       const result = await driver.execute(childRun);
       return prepared.warnings ? { ...result, warnings: prepared.warnings } : result;

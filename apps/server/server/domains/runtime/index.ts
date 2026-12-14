@@ -64,6 +64,7 @@ export {
   HandBackConflictError,
   InvalidBranchTargetError,
 } from "./loop/delivery/runtime-delivery.js";
+export type { ClaudeHarnessDeps } from "./loop/execute-claude-harness.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
@@ -115,8 +116,11 @@ export {
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
 export {
-  type RunnerSelectionPolicy,
-  resolveTurnRunnerForDeps,
+  type ModelMaker,
+  type ResolveClaudeModelEndpoint,
+  resolveTurnRunner,
+  type TurnRoute,
+  type TurnRunnerSelector,
 } from "./loop/runner-selection.js";
 export {
   isSkillsUri,
@@ -149,14 +153,11 @@ export type { HandoffBriefStopper } from "./ports/handoff-briefs.js";
 export type { LinkWindow, MediaResolverPort, ResolvedMedia } from "./ports/media-resolver.js";
 export { MediaResolutionError, unavailableMediaResolver } from "./ports/media-resolver.js";
 export {
+  type ChatLease,
   type CreateSandboxHostOptions,
   createSandboxHost,
-  NOOP_SESSION_CHECKPOINT_STORE,
-  type SandboxDestination,
   type SandboxHost,
-  type SandboxLease,
-  type SessionCheckpointStore,
-  sandboxDestinationKey,
+  type WriterSandbox,
 } from "./sandbox/sandbox-host.js";
 export {
   appendSubagentActivity,

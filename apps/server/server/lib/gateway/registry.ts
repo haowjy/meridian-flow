@@ -44,14 +44,13 @@ export function offeredModelRows(
   gateway: {
     listModels(): readonly { id: string; displayName: string; provider?: string }[];
   },
-  flowBackedProviders?: ReadonlySet<string>,
+  flowBackedProviders: ReadonlySet<string>,
   activeByoProviders?: ReadonlySet<string>,
 ) {
   return gateway
     .listModels()
     .filter(
       (model) =>
-        !flowBackedProviders ||
         !model.provider ||
         isModelUsableForWriter(
           { provider: model.provider },
@@ -95,17 +94,14 @@ export function modelFor(gateway: {
 export function agentModelUnavailableReasons(
   gateway: Pick<Gateway, "listModels">,
   model: string,
-  flowBackedProviders?: ReadonlySet<string>,
+  flowBackedProviders: ReadonlySet<string>,
   activeByoProviders?: ReadonlySet<string>,
 ): string[] {
   const found = gateway.listModels().find((item) => item.id === model);
   if (!found) {
     return [`The model ${model} isn't available.`];
   }
-  if (
-    flowBackedProviders &&
-    !isModelUsableForWriter(found, flowBackedProviders, activeByoProviders)
-  ) {
+  if (!isModelUsableForWriter(found, flowBackedProviders, activeByoProviders)) {
     return [`The model ${model} isn't available without your own API key.`];
   }
   return [];

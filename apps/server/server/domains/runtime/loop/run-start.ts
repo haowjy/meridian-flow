@@ -35,10 +35,9 @@ import {
 } from "./run-turn-port.js";
 import {
   adoptTurnPayer,
-  deriveTurnPayerForModel,
+  deriveTurnRoute,
   flowCreditsPayer,
   readTurnPayer,
-  resolveTurnRunnerForDeps,
   type TurnPayer,
   withTurnPayer,
 } from "./runner-selection.js";
@@ -75,6 +74,52 @@ async function readParentTurnPayer(
   return null;
 }
 
+async function resolveAdoptedPayer(
+  deps: OrchestratorDeps,
+  thread: Thread,
+  input: RunLoopInput,
+): Promise<TurnPayer> {
+  if (!isDrainRun(input) && input.child) {
+    if (input.child.payer) return input.child.payer;
+    const inherited = await readParentTurnPayer(deps, {
+      parentTurnId:
+        input.executionReport?.correlation.callerTurnId ?? (thread.originTurnId as TurnId | null),
+      parentThreadId: input.child.parentThreadId,
+      parentExecutionId: input.child.parentExecutionId,
+    });
+    return inherited ?? flowCreditsPayer();
+  }
+  if (isDrainRun(input) && !input.retryOf) {
+    const pending = await deps.delivery.readPendingProjection(input.threadId);
+    const askControl = pending.messages.find(
+      (message) => message.intent === "control" && message.body.kind === "ask_resolved",
+    );
+    if (askControl?.body.kind === "ask_resolved") {
+      if (askControl.body.payer) return askControl.body.payer;
+      // Backward-compatible read for pre-cleanup in-flight ask_resolved messages.
+      const ask = await deps.repos.asks.findById(askControl.body.askId);
+      const askTurn = ask ? await deps.repos.turns.findById(ask.askingTurnId) : null;
+      const askPayer = readTurnPayer(askTurn);
+      if (askPayer) return askPayer;
+    } else if (thread.kind === "subagent") {
+      const latestMessage = [...pending.messages]
+        .reverse()
+        .find((message) => message.intent === "message");
+      if (latestMessage?.body.kind === "text" && latestMessage.body.payer) {
+        return latestMessage.body.payer;
+      }
+      // Backward-compatible read for pre-cleanup in-flight subagent messages.
+      if (latestMessage?.provenance.kind === "agent") {
+        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
+          thread.originTurnId) as TurnId | null;
+        const parentPayer = await readParentTurnPayer(deps, { parentTurnId });
+        if (parentPayer) return parentPayer;
+      }
+    }
+  }
+  return adoptTurnPayer(deps, thread.userId);
+}
+
 export async function prepareLoop(
   deps: OrchestratorDeps,
   input: RunLoopInput,
@@ -85,53 +130,22 @@ export async function prepareLoop(
     throw new Error(`Thread not found: ${input.threadId}`);
   }
 
-  const admissionModelId = await threadModelId({
-    thread,
-    agentRevisions: deps.agentRevisions,
-    agentCatalog: deps.agentCatalog,
-    gateway: deps.gateway,
-  });
-  let inheritedPayer: TurnPayer | null = null;
-  if (!isDrainRun(input) && input.child) {
-    inheritedPayer = await readParentTurnPayer(deps, {
-      parentTurnId:
-        input.executionReport?.correlation.callerTurnId ?? (thread.originTurnId as TurnId | null),
-      parentThreadId: input.child.parentThreadId,
-      parentExecutionId: input.child.parentExecutionId,
-    });
-  } else if (isDrainRun(input) && !input.retryOf) {
-    const pending = await deps.delivery.readPendingProjection(input.threadId);
-    const askControl = pending.messages.find(
-      (message) => message.intent === "control" && message.body.kind === "ask_resolved",
-    );
-    if (askControl?.body.kind === "ask_resolved") {
-      const ask = await deps.repos.asks.findById(askControl.body.askId);
-      if (ask) {
-        const askTurn = await deps.repos.turns.findById(ask.askingTurnId);
-        inheritedPayer = readTurnPayer(askTurn);
-      }
-    } else if (thread.kind === "subagent") {
-      const latestMessage = [...pending.messages]
-        .reverse()
-        .find((message) => message.intent === "message");
-      if (latestMessage?.provenance.kind === "agent") {
-        const parentTurnId = (latestMessage.provenance.notify?.turnId ??
-          thread.originTurnId) as TurnId | null;
-        inheritedPayer = await readParentTurnPayer(deps, { parentTurnId });
-      }
-    }
-  }
-  const adoptedPayer =
-    inheritedPayer !== null
-      ? deriveTurnPayerForModel(inheritedPayer, admissionModelId, deps.runnerSelection?.modelMaker)
-      : !isDrainRun(input) && input.child
-        ? flowCreditsPayer()
-        : await adoptTurnPayer(deps, {
-            userId: thread.userId,
-            modelId: admissionModelId,
-          });
+  const [admissionModelId, adoptedPayer] = await Promise.all([
+    threadModelId({
+      thread,
+      agentRevisions: deps.agentRevisions,
+      agentCatalog: deps.agentCatalog,
+      gateway: deps.gateway,
+    }),
+    resolveAdoptedPayer(deps, thread, input),
+  ]);
+  const admissionRoute = deriveTurnRoute(
+    adoptedPayer,
+    admissionModelId,
+    deps.runnerSelection.modelMaker,
+  );
   if (
-    adoptedPayer.route.billing === "flow_credits" &&
+    admissionRoute.kind === "flow_credits" &&
     !(await deps.billingUsage.canStartTurn(thread.userId))
   ) {
     if (isDrainRun(input)) await deps.delivery.blockForUsage(input.lease);
@@ -412,15 +426,15 @@ async function runDrainTurn(
           agentCatalog: deps.agentCatalog,
           gateway: deps.gateway,
         }));
-      const preparedPayer = deriveTurnPayerForModel(
+      const preparedRoute = deriveTurnRoute(
         adoptedPayer,
         preparedModelId,
-        deps.runnerSelection?.modelMaker,
+        deps.runnerSelection.modelMaker,
       );
-      const runnerKind = resolveTurnRunnerForDeps(deps, {
-        thread: setupThread,
+      const runnerKind = deps.runnerSelection.resolveRunner({
+        threadKind: setupThread.kind,
         turnRole,
-        route: preparedPayer.route,
+        route: preparedRoute,
       });
       const anchoredMetadata: Turn["metadata"] =
         anchoredCompact && preflight?.compaction.kind === "compact"
@@ -489,7 +503,7 @@ async function runDrainTurn(
             : {}),
         };
       }
-      reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, preparedPayer);
+      reservedTurn.metadata = withTurnPayer(reservedTurn.metadata, adoptedPayer);
       const pendingBake = preflight?.assembled.pendingBake;
       const rebake = pendingBake?.kind === "swap" ? pendingBake : undefined;
       const epochBoundary =
@@ -511,7 +525,7 @@ async function runDrainTurn(
         skillBody,
         referenceUserTurnId,
         preflight,
-        preparedPayer,
+        preparedPayer: adoptedPayer,
         messageTurns: plan.turns,
         localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,

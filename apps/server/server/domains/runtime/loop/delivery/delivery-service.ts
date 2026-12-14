@@ -5,7 +5,6 @@ import {
   type Thread,
   type Turn,
 } from "@meridian/contracts/threads";
-import type { RunnerKind } from "@meridian-flow/runtime/loop";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
 import type { NoticePort } from "../../../notices/index.js";
 import {
@@ -36,7 +35,12 @@ import {
   ReplyRetryUnavailableError,
   WakeRefusedError,
 } from "../run-turn-port.js";
-import { readTurnPayer, withTurnPayer } from "../runner-selection.js";
+import {
+  FLOW_CREDITS_ROUTE,
+  readTurnPayer,
+  type TurnRunnerSelector,
+  withTurnPayer,
+} from "../runner-selection.js";
 import { handBackFingerprint } from "../stop-rule.js";
 import { createThreadControls } from "../thread-controls.js";
 import type { WorkContextReader } from "../work-context.js";
@@ -73,11 +77,7 @@ export function createRuntimeDelivery(
     scheduleWake(task: () => Promise<void>): void;
     onExecutionCancelled?(threadId: ThreadId, executionId: string): void;
     writeModeSwitch: WriteModeSwitchPort;
-    resolveTurnRunner: (input: {
-      thread: Pick<Thread, "kind">;
-      turnRole: Turn["role"];
-      route?: import("../runner-selection.js").TurnRouteDecision;
-    }) => RunnerKind;
+    resolveTurnRunner: TurnRunnerSelector["resolveRunner"];
   },
 ) {
   const { inbox, leaseStore, threadLock } = deps;
@@ -432,9 +432,9 @@ export function createRuntimeDelivery(
       });
       if (prepared.context) {
         runnerKind = deps.resolveTurnRunner({
-          thread: prepared.context.thread,
+          threadKind: prepared.context.thread.kind,
           turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
-          route: prepared.payer?.route,
+          route: prepared.route ?? FLOW_CREDITS_ROUTE,
         });
       }
       preparationFailure = prepared.successorFailure;

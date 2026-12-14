@@ -13,22 +13,13 @@ import {
   createClaudeHarnessRunner,
 } from "@meridian-flow/runtime/harnesses/claude";
 import { type CanonicalTurn, projectHistoryForRunner } from "@meridian-flow/runtime/history";
-import {
-  type RuntimeEvent,
-  type RuntimeEventSink,
-  resolveRunnerStart,
-} from "@meridian-flow/runtime/loop";
+import type { RuntimeEvent, RuntimeEventSink } from "@meridian-flow/runtime/loop";
 import { SandboxEndedError } from "@meridian-flow/runtime/sandbox";
 import { flowMcpResponseId, modelEditIds } from "../../../shared/model-edit-ids.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import {
-  type CostMargin,
-  computeModelCost,
-  type ModelTokenRateSource,
-} from "../costing/pricing.js";
-import { creditsExhaustedError } from "../model-call.js";
+import type { ComputedModelCost } from "../costing/pricing.js";
 import type { CommandResolver } from "../ports/command-resolver.js";
-import type { SandboxHost, SandboxLease } from "../sandbox/sandbox-host.js";
+import type { ChatLease, SandboxHost } from "../sandbox/sandbox-host.js";
 import { formatInvokedSkills } from "./activated-skills.js";
 import { resolveThreadPreloadedSkills } from "./available-skills.js";
 import { formatFlowToolReceipt, toCanonicalTurns } from "./canonical-history.js";
@@ -37,19 +28,23 @@ import { LostRunError } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
-import { createPrefixCacheStateService, type PrefixCacheState } from "./prefix-cache-state.js";
+import {
+  createPrefixCacheStateService,
+  type PrefixCacheState,
+  predictPrefixCacheStateBestEffort,
+} from "./prefix-cache-state.js";
 import {
   persistModelResponse,
   persistToolResult,
   publishLeasePhase,
 } from "./request-settlement.js";
-import { errorTerminal } from "./run-failure.js";
+import { abortTerminal, errorTerminal } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import {
   type EffectiveModelRoute,
   type ResolveClaudeModelEndpoint,
   resolveEffectiveModelRoute,
-  sinceLastCompaction,
+  runnerStartFor,
 } from "./runner-selection.js";
 import { mapStreamEvent } from "./streaming.js";
 import { resolvedEffort } from "./thread-setup.js";
@@ -76,8 +71,6 @@ export interface ClaudeHarnessDeps {
   ) => string;
   mcpUrlFor: (projectId: ProjectId) => string;
   commands: CommandResolver;
-  rateSource: ModelTokenRateSource;
-  margin: CostMargin;
   binary?: string;
   timeoutSeconds?: number;
 }
@@ -90,6 +83,45 @@ export interface ExecuteClaudeHarnessInput {
   allTurns: Turn[];
   preparedContext: AssembledNextTurnContext;
   inboxAckIds?: string[];
+}
+
+interface ClaudeAgentDelivery {
+  appendSystemPrompt: string;
+}
+
+async function deliverAgentPromptForClaude(input: {
+  thread: Thread;
+  agentContext: AssembledNextTurnContext["agentContext"];
+  agentRevisions: OrchestratorDeps["agentRevisions"];
+}): Promise<ClaudeAgentDelivery> {
+  const preloadedSkills = await resolveThreadPreloadedSkills({
+    thread: input.thread,
+    agentRevisions: input.agentRevisions,
+  });
+  const appendSystemPrompt = [
+    input.agentContext.agentBody,
+    input.agentContext.appendPrompt,
+    input.agentContext.permissionGuidance,
+    WORKSPACE_SYSTEM_INSTRUCTION,
+    preloadedSkills.length > 0 ? formatInvokedSkills(preloadedSkills) : undefined,
+    FLOW_SPACE_TOOLS_NOTE,
+  ]
+    .filter((section): section is string => Boolean(section && section.trim().length > 0))
+    .join("\n\n");
+  return { appendSystemPrompt };
+}
+
+function claudePlanZeroCost(provider: string, model: string): ComputedModelCost {
+  return {
+    costUsd: "0.000000",
+    millicredits: "0",
+    priceSource: "unknown",
+    pricingSnapshot: {
+      billing: "claude_plan",
+      provider,
+      model,
+    },
+  };
 }
 
 export async function executeClaudeHarness({
@@ -108,21 +140,13 @@ export async function executeClaudeHarness({
 
   let currentTurn = initialTurn;
   const { prefixCacheStateFor } = createPrefixCacheStateService({ repos: deps.repos });
-  const abortTerminal = (): TerminalCause =>
-    input.signal?.reason === "shutdown"
-      ? {
-          kind: "failed",
-          reason: "shutdown",
-          error: "Runtime shut down before the response completed",
-        }
-      : { kind: "cancelled", reason: "cancelled" };
 
   async function closeRun(cause: TerminalCause): Promise<Turn> {
     const outcome = await deps.delivery.close({
       lease: input.lease,
       turnId: currentTurn.id,
       cause,
-      localCancellation: () => (input.signal?.aborted ? abortTerminal() : null),
+      localCancellation: () => (input.signal?.aborted ? abortTerminal(input.signal) : null),
     });
     if (outcome.kind === "continue") throw new Error("Terminal close cannot continue");
     currentTurn = outcome.completion.turn;
@@ -151,33 +175,25 @@ export async function executeClaudeHarness({
   }
   const timeoutSeconds = claudeDeps.timeoutSeconds ?? DEFAULT_CLAUDE_TIMEOUT_SECONDS;
 
-  const priorBranch = sinceLastCompaction(allTurns.filter((turn) => turn.id !== currentTurn.id));
-  const lastRef = priorBranch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
-  const superseded = Boolean(lastRef && (await deps.repos.turns.hasSessionBeyond(lastRef)));
-  const startDecision = resolveRunnerStart(priorBranch, "claude", {
-    isSessionSuperseded: () => superseded,
-  });
+  const startDecision = await runnerStartFor(
+    allTurns.filter((turn) => turn.id !== currentTurn.id),
+    "claude",
+    deps.repos,
+  );
   const requestedResumeSessionId =
     startDecision.mode === "resume" ? startDecision.sessionId : undefined;
 
-  const [preloadedSkills, pendingProjection, existingTurnBlocks] = await Promise.all([
-    resolveThreadPreloadedSkills({ thread, agentRevisions: deps.agentRevisions }),
+  const [agentDelivery, pendingProjection, existingTurnBlocks] = await Promise.all([
+    deliverAgentPromptForClaude({
+      thread,
+      agentContext: preparedContext.agentContext,
+      agentRevisions: deps.agentRevisions,
+    }),
     initialInboxAckIds
       ? Promise.resolve(null)
       : deps.delivery.readPendingProjection(input.threadId),
     deps.repos.blocks.listByTurn(currentTurn.id),
   ]);
-
-  const appendSystemPrompt = [
-    preparedContext.agentContext.agentBody,
-    preparedContext.agentContext.appendPrompt,
-    preparedContext.agentContext.permissionGuidance,
-    WORKSPACE_SYSTEM_INSTRUCTION,
-    preloadedSkills.length > 0 ? formatInvokedSkills(preloadedSkills) : undefined,
-    FLOW_SPACE_TOOLS_NOTE,
-  ]
-    .filter((section): section is string => Boolean(section && section.trim().length > 0))
-    .join("\n\n");
 
   const activeTurnsWithoutCurrent = preparedContext.activeHistory.turns.filter(
     (turn) => turn.id !== currentTurn.id,
@@ -185,7 +201,6 @@ export async function executeClaudeHarness({
   let blockSeq = existingTurnBlocks.length;
   let pendingInboxAckIds = initialInboxAckIds ?? pendingProjection?.run?.messageIds ?? [];
   let responseCount = 0;
-  let creditsExhausted = false;
 
   const deltaJournal = createDeltaJournal({
     threadId: input.threadId,
@@ -202,27 +217,19 @@ export async function executeClaudeHarness({
     input.signal?.addEventListener("abort", onParentAbort, { once: true });
   }
 
-  let lease: SandboxLease | null = null;
+  let lease: ChatLease | null = null;
   const runner = createClaudeHarnessRunner();
 
   async function acquireAndPrepareLease(): Promise<{
-    lease: SandboxLease;
+    lease: ChatLease;
     resumeSessionId: string | undefined;
     priorConversation: string | undefined;
     prompt: string;
   }> {
     if (!claudeDeps) throw new Error("Claude harness runner is not configured");
     await publishLeasePhase(deps, input.lease, "waiting");
-    const acquired = await claudeDeps.sandboxHost.acquire({
-      destination: {
-        writerId: thread.userId,
-        projectId: thread.projectId as ProjectId,
-        workBinding: preparedContext.workBinding,
-      },
-      chatId: input.threadId,
-      resumeSessionId: requestedResumeSessionId,
-      signal: input.signal,
-    });
+    const writerSandbox = await claudeDeps.sandboxHost.acquire(thread.userId, input.signal);
+    const acquired = await writerSandbox.openChat(input.threadId, input.signal);
     try {
       const useResume = Boolean(
         requestedResumeSessionId && acquired.hasSession(requestedResumeSessionId),
@@ -278,11 +285,6 @@ export async function executeClaudeHarness({
   try {
     let prepared = await acquireAndPrepareLease();
     lease = prepared.lease;
-
-    if (!(await deps.billingUsage.canStartTurn(thread.userId))) {
-      await flushDeltaJournalForClose();
-      return await closeRun(errorTerminal(creditsExhaustedError()));
-    }
 
     deps.agentPresence?.requested(input.threadId, { agentName: thread.agentName });
 
@@ -390,22 +392,9 @@ export async function executeClaudeHarness({
               await deltaJournal.flush();
               const normalizedResult = normalizeGenerateResult(event.response, route);
               const responseId = crypto.randomUUID();
-              const computedCost = computeModelCost({
-                provider: normalizedResult.provider,
-                model: normalizedResult.model,
-                usage: normalizedResult.usage,
-                rateSource: claudeDeps.rateSource,
-                margin: claudeDeps.margin,
-              });
-              await deps.billingUsage.debit(
-                {
-                  userId: thread.userId,
-                  rootThreadId: thread.rootThreadId,
-                  threadId: input.threadId,
-                  turnId: currentTurn.id,
-                  usageEventId: responseId,
-                },
-                computedCost.millicredits,
+              const computedCost = claudePlanZeroCost(
+                normalizedResult.provider,
+                normalizedResult.model,
               );
 
               let predictedCacheState: PrefixCacheState;
@@ -414,8 +403,9 @@ export async function executeClaudeHarness({
               } else if (usedProjection) {
                 predictedCacheState = { state: "cold", reason: "summary_transcript" };
               } else {
-                try {
-                  predictedCacheState = await prefixCacheStateFor({
+                predictedCacheState = await predictPrefixCacheStateBestEffort(
+                  prefixCacheStateFor,
+                  {
                     threadId: input.threadId,
                     model: {
                       id: route.model,
@@ -424,17 +414,9 @@ export async function executeClaudeHarness({
                     },
                     now: Date.now(),
                     knownLocalTurns: allTurns,
-                  });
-                } catch (cause) {
-                  predictedCacheState = { state: "cold", reason: "facts_unavailable" };
-                  emitEvent(deps.eventSink, {
-                    level: "warn",
-                    source: "runtime.orchestrator",
-                    name: "prefix_cache_state.derive_failed",
-                    correlation: { threadId: input.threadId, turnId: currentTurn.id },
-                    payload: unknownToEventPayload(cause),
-                  });
-                }
+                  },
+                  { eventSink: deps.eventSink, turnId: currentTurn.id },
+                );
               }
 
               const requestParams: JsonObject = {
@@ -475,14 +457,6 @@ export async function executeClaudeHarness({
                   await persistClaudeToolEnd(buffered);
                 }
               }
-
-              if (
-                normalizedResult.finishReason === "tool_use" &&
-                !(await deps.billingUsage.canStartTurn(thread.userId))
-              ) {
-                creditsExhausted = true;
-                claudeAbort.abort("credits_exhausted");
-              }
               return;
             }
             case "turn.completed":
@@ -504,7 +478,7 @@ export async function executeClaudeHarness({
         tools: "",
         permissionMode: "dontAsk",
         allowedTools: ["mcp__flow__*"],
-        appendSystemPrompt,
+        appendSystemPrompt: agentDelivery.appendSystemPrompt,
         model: endpoint.wireModel,
         ...(preparedContext.gatewayParams.reasoning
           ? { effort: preparedContext.gatewayParams.reasoning }
@@ -525,8 +499,7 @@ export async function executeClaudeHarness({
         outcome.status === "error" &&
         outcome.error?.code === "sandbox_ended" &&
         responseCount === 0 &&
-        !input.signal?.aborted &&
-        !creditsExhausted
+        !input.signal?.aborted
       ) {
         await prepared.lease.invalidate();
         await prepared.lease.release();
@@ -541,10 +514,7 @@ export async function executeClaudeHarness({
     await flushDeltaJournalForClose();
 
     if (input.signal?.aborted) {
-      return await closeRun(abortTerminal());
-    }
-    if (creditsExhausted) {
-      return await closeRun(errorTerminal(creditsExhaustedError()));
+      return await closeRun(abortTerminal(input.signal));
     }
     if (!outcome) {
       return await closeRun(errorTerminal("Claude runner ended without an outcome"));
@@ -574,10 +544,7 @@ export async function executeClaudeHarness({
     await flushDeltaJournalForClose().catch(() => {});
     const owned = await deps.runClaim.readOwned(input.lease).catch(() => null);
     if (input.signal?.aborted || owned?.cancelRequested) {
-      return await closeRun(abortTerminal());
-    }
-    if (creditsExhausted) {
-      return await closeRun(errorTerminal(creditsExhaustedError()));
+      return await closeRun(abortTerminal(input.signal));
     }
     emitEvent(deps.eventSink, {
       level: "error",

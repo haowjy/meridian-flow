@@ -1,5 +1,11 @@
 export { createDrizzleProviderCredentialsStore } from "./adapters/drizzle/credentials-store.js";
 export {
+  type AnthropicByoFailure,
+  classifyAnthropicByoError,
+  type ProviderErrorSummary,
+  sanitizeAnthropicByoError,
+} from "./domain/anthropic-byo.js";
+export {
   type ActiveProviderRoute,
   type ApiKeyCheckResult,
   checkAnthropicApiKey,

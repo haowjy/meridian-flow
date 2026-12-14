@@ -38,7 +38,7 @@ import {
   type RunSessionReports,
 } from "./run-session.js";
 import { prepareLoop } from "./run-start.js";
-import type { RunnerSelectionPolicy } from "./runner-selection.js";
+import type { TurnRunnerSelector } from "./runner-selection.js";
 import type { WorkContextReader } from "./work-context.js";
 
 export interface OrchestratorRepositories {
@@ -105,11 +105,8 @@ export interface OrchestratorDeps {
   promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;
   documentEvidence: DocumentEvidence;
-  runnerSelection?: RunnerSelectionPolicy;
-  providerCredentials?: Pick<
-    ProviderCredentialsService,
-    "readActiveRoute" | "decryptApiKey" | "markStatusIfVersion"
-  >;
+  runnerSelection: TurnRunnerSelector;
+  providerCredentials: Pick<ProviderCredentialsService, "readActiveRoute">;
   claudeHarness?: ClaudeHarnessDeps;
 }
 

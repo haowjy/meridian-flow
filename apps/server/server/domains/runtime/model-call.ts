@@ -1,4 +1,6 @@
+import type { UserId } from "@meridian/contracts";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import type { ProviderCredentialId, ProviderCredentialStatus } from "@meridian/contracts/providers";
 import type { Usage } from "@meridian/contracts/runtime";
 import {
   estimateOutputTokens,
@@ -12,6 +14,12 @@ import {
 import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import type { ModelUsageOwner } from "../../shared/usage-owner.js";
 import {
+  classifyAnthropicByoError,
+  type ProviderCredentialsService,
+  type ProviderErrorSummary,
+  sanitizeAnthropicByoError,
+} from "../providers/index.js";
+import {
   byoModelCost,
   type ComputedModelCost,
   type CostMargin,
@@ -22,7 +30,12 @@ import {
   type UsageMeteringStatus,
 } from "./costing/pricing.js";
 
-export type ModelCallFunding = "writer_credits" | "byo" | "flow_sponsored";
+export type ModelCallByoFunding = {
+  readonly kind: "byo";
+  readonly credentialId: ProviderCredentialId;
+};
+
+export type ModelCallFunding = "writer_credits" | "flow_sponsored" | ModelCallByoFunding;
 
 export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
 
@@ -43,17 +56,11 @@ export const creditsExhaustedError = () =>
 interface ModelCallDeps {
   gateway: Pick<Gateway, "stream">;
   resolveModel(id: string | undefined): { model: ModelInfo; writer: PriceSchedule } | undefined;
-  flowBackedProviders?: ReadonlySet<string>;
+  flowBackedProviders: ReadonlySet<string>;
+  providerCredentials: Pick<ProviderCredentialsService, "decryptApiKey" | "markStatusIfVersion">;
   credits: ModelCallCredits;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
-}
-
-function hasNonEmptyByoCredential(request: GenerateRequest, provider: string): boolean {
-  const credential = request.auth?.[provider];
-  if (!credential) return false;
-  if ("apiKey" in credential) return credential.apiKey.trim().length > 0;
-  return typeof credential.accessToken === "function";
 }
 
 export type ModelCallDispatched =
@@ -62,6 +69,7 @@ export type ModelCallDispatched =
       readonly result: undefined;
       readonly error: Extract<StreamEvent, { type: "error" }> | undefined;
       readonly cost: undefined;
+      readonly credentialVersion?: number;
     }
   | {
       readonly kind: "dispatched";
@@ -72,22 +80,31 @@ export type ModelCallDispatched =
       readonly model: string;
       readonly usage: Usage;
       readonly cost: ComputedModelCost;
+      readonly credentialVersion?: number;
     };
 
 export type ModelCallCreditsExhausted = { readonly kind: "credits_exhausted" };
 
-export type ModelCallByoUnavailable = {
-  readonly kind: "byo_unavailable";
+export type ModelCallByoFailure = {
+  readonly kind:
+    | "byo_unavailable"
+    | "byo_auth_failed"
+    | "byo_credits_exhausted"
+    | "byo_limit_reached";
   readonly responseId: string;
   readonly provider: string;
   readonly model: string;
   readonly message: string;
+  readonly providerError?: ProviderErrorSummary;
+  readonly credentialVersion?: number;
+  readonly result?: GenerateResult;
+  readonly cost?: ComputedModelCost;
 };
 
 export type ModelCallOutcome<F extends ModelCallFunding = ModelCallFunding> =
   | ModelCallDispatched
   | ([Extract<F, "writer_credits">] extends [never] ? never : ModelCallCreditsExhausted)
-  | ([Extract<F, "byo">] extends [never] ? never : ModelCallByoUnavailable);
+  | ([Extract<F, ModelCallByoFunding>] extends [never] ? never : ModelCallByoFailure);
 
 export interface ModelCallInput<F extends ModelCallFunding = ModelCallFunding> {
   owner: ModelUsageOwner;
@@ -107,6 +124,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     input: ModelCallInput<F>,
   ): Promise<ModelCallOutcome<F>> => {
     const { request, funding } = input;
+    const isByo = typeof funding === "object";
     const route = deps.resolveModel(request.model);
     if (!route) {
       const error: Extract<StreamEvent, { type: "error" }> = {
@@ -134,11 +152,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     }
 
     // Refuse dispatching Flow-funded calls to a provider registered without Flow credentials (BYO-only).
-    if (
-      funding !== "byo" &&
-      deps.flowBackedProviders &&
-      !isModelUsableForWriter(model, deps.flowBackedProviders)
-    ) {
+    if (!isByo && !isModelUsableForWriter(model, deps.flowBackedProviders)) {
       return refuseBeforeDispatch(
         "invalid_request",
         `The model ${model.id} isn't available without your own API key.`,
@@ -153,19 +167,43 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       );
     }
 
-    // Guard against @meridian-flow/runtime/gateway's clientForRequest falling back to Flow's
-    // own provider client when request.auth[provider] is missing or has an empty apiKey.
-    if (
-      funding === "byo" &&
-      (model.provider !== "anthropic" || !hasNonEmptyByoCredential(request, model.provider))
-    ) {
-      return {
-        kind: "byo_unavailable",
-        responseId: input.responseId,
-        provider: model.provider,
-        model: model.id,
-        message: "Your Anthropic API key isn't available for this model.",
-      } as ModelCallOutcome<F>;
+    const userId = input.owner.userId as UserId;
+    let dispatchRequest = request;
+    let byoCredential: {
+      id: ProviderCredentialId;
+      version: number;
+      status: ProviderCredentialStatus;
+    } | null = null;
+
+    if (isByo) {
+      if (model.provider !== "anthropic") {
+        return {
+          kind: "byo_unavailable",
+          responseId: input.responseId,
+          provider: model.provider,
+          model: model.id,
+          message: "Your Anthropic API key isn't available for this model.",
+        } as ModelCallOutcome<F>;
+      }
+      // Decrypt writer key strictly at exec time on a shallow copy; caller's request stays secret-free.
+      const decrypted = funding.credentialId
+        ? await deps.providerCredentials.decryptApiKey(userId, "anthropic", funding.credentialId)
+        : null;
+      if (!decrypted) {
+        return {
+          kind: "byo_unavailable",
+          responseId: input.responseId,
+          provider: model.provider,
+          model: model.id,
+          message: "Your Anthropic API key isn't available for this model.",
+        } as ModelCallOutcome<F>;
+      }
+      byoCredential = {
+        id: funding.credentialId,
+        version: decrypted.version,
+        status: decrypted.status,
+      };
+      dispatchRequest = { ...request, auth: { anthropic: { apiKey: decrypted.apiKey } } };
     }
 
     let cachedEstimatedInputTokens: number | undefined;
@@ -197,7 +235,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     try {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
-      for await (const event of deps.gateway.stream(request)) {
+      for await (const event of deps.gateway.stream(dispatchRequest)) {
         if (event.type === "end") result = event.result;
         if (event.type === "error") {
           result = event.result;
@@ -228,7 +266,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
             meteringStatus = "estimated_output";
           }
           result = { ...result, usage };
-          if (funding === "byo") {
+          if (isByo) {
             cost = byoModelCost({
               provider,
               model: modelId,
@@ -259,6 +297,44 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
         if (settle) await settle(cost?.millicredits ?? "0");
       }
     }
+
+    if (isByo && byoCredential && !request.signal?.aborted) {
+      if (error) {
+        if (error.code !== "context_overflow") {
+          const classified = classifyAnthropicByoError(error);
+          if (classified) {
+            if (classified.nextStatus) {
+              await deps.providerCredentials
+                .markStatusIfVersion(
+                  userId,
+                  byoCredential.id,
+                  byoCredential.version,
+                  classified.nextStatus.status,
+                  classified.nextStatus.reason,
+                )
+                .catch(() => {});
+            }
+            return {
+              kind: classified.kind,
+              responseId: input.responseId,
+              provider: result?.provider ?? model.provider,
+              model: result?.model ?? model.id,
+              message: classified.message,
+              ...(classified.providerError ? { providerError: classified.providerError } : {}),
+              credentialVersion: byoCredential.version,
+              ...(result && cost ? { result, cost } : {}),
+            } as ModelCallOutcome<F>;
+          }
+          error = sanitizeAnthropicByoError(error);
+        }
+      } else if (result && result.finishReason !== "error" && byoCredential.status !== "accepted") {
+        await deps.providerCredentials
+          .markStatusIfVersion(userId, byoCredential.id, byoCredential.version, "accepted", null)
+          .catch(() => {});
+      }
+    }
+
+    const versionField = byoCredential ? { credentialVersion: byoCredential.version } : {};
     return result && cost
       ? ({
           kind: "dispatched",
@@ -269,7 +345,14 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
           model: result.model,
           usage: result.usage,
           cost,
+          ...versionField,
         } as const)
-      : ({ kind: "dispatched", error, result: undefined, cost: undefined } as const);
+      : ({
+          kind: "dispatched",
+          error,
+          result: undefined,
+          cost: undefined,
+          ...versionField,
+        } as const);
   };
 }

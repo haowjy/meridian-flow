@@ -1,4 +1,5 @@
-import type { ModelInfo, StreamEvent } from "@meridian-flow/runtime/gateway";
+import type { ProviderCredentialId } from "@meridian/contracts/providers";
+import type { GenerateRequest, ModelInfo, StreamEvent } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it } from "vitest";
 import { createLayeredTokenRateSource } from "./costing/pricing.js";
 import { createModelCall } from "./model-call.js";
@@ -55,13 +56,18 @@ const OWNER = {
   turnId: "00000000-0000-0000-0000-000000000004" as never,
 };
 
-function makeHarness(model: ModelInfo) {
-  let gatewayDispatched = false;
+const CREDENTIAL_ID = "00000000-0000-0000-0000-000000000099" as ProviderCredentialId;
+
+function makeHarness(
+  model: ModelInfo,
+  decrypted: { apiKey: string; version: number; status: "accepted" | "unchecked" } | null = null,
+) {
+  let dispatchedRequest: GenerateRequest | undefined;
   let creditReserved = false;
   const modelCall = createModelCall({
     gateway: {
-      async *stream(): AsyncIterable<StreamEvent> {
-        gatewayDispatched = true;
+      async *stream(request): AsyncIterable<StreamEvent> {
+        dispatchedRequest = request;
         yield { type: "start", model: model.id, provider: model.provider };
         yield { type: "usage", usage: { inputTokens: 1_000_000, outputTokens: 100_000 } };
         yield {
@@ -78,6 +84,11 @@ function makeHarness(model: ModelInfo) {
       },
     },
     resolveModel: () => ({ model, writer: { input: 3, output: 15 } }),
+    flowBackedProviders: new Set(["anthropic", "openai"]),
+    providerCredentials: {
+      decryptApiKey: async () => decrypted,
+      markStatusIfVersion: async () => true,
+    },
     credits: {
       async reserve() {
         creditReserved = true;
@@ -89,29 +100,24 @@ function makeHarness(model: ModelInfo) {
   });
   return {
     modelCall,
-    wasGatewayDispatched: () => gatewayDispatched,
+    dispatchedRequest: () => dispatchedRequest,
+    wasGatewayDispatched: () => dispatchedRequest !== undefined,
     wasCreditReserved: () => creditReserved,
   };
 }
 
 describe("createModelCall BYO funding guard", () => {
-  it.each([
-    ["missing auth", undefined],
-    ["missing anthropic entry", {}],
-    ["empty apiKey", { anthropic: { apiKey: "" } }],
-    ["whitespace apiKey", { anthropic: { apiKey: "   " } }],
-  ])("fails before gateway dispatch when funding=byo has %s", async (_label, auth) => {
-    const h = makeHarness(ANTHROPIC_MODEL);
+  it("fails before gateway dispatch when funding=byo credential is missing", async () => {
+    const h = makeHarness(ANTHROPIC_MODEL, null);
     const observed: StreamEvent[] = [];
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-1",
-      funding: "byo",
+      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
       request: {
         model: ANTHROPIC_MODEL.id,
         promptCacheRetention: "none",
         messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        ...(auth ? { auth } : {}),
       },
       observe: async (event) => {
         observed.push(event);
@@ -125,16 +131,19 @@ describe("createModelCall BYO funding guard", () => {
   });
 
   it("refuses funding=byo when resolved model is not Anthropic", async () => {
-    const h = makeHarness(OPENAI_MODEL);
+    const h = makeHarness(OPENAI_MODEL, {
+      apiKey: "sk-ant-valid-key",
+      version: 1,
+      status: "accepted",
+    });
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-2",
-      funding: "byo",
+      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
       request: {
         model: OPENAI_MODEL.id,
         promptCacheRetention: "none",
         messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        auth: { anthropic: { apiKey: "sk-ant-valid-key" } },
       },
     });
 
@@ -143,24 +152,31 @@ describe("createModelCall BYO funding guard", () => {
     expect(h.wasCreditReserved()).toBe(false);
   });
 
-  it("dispatches funding=byo with non-empty key, skips Flow credits, and records list price", async () => {
-    const h = makeHarness(ANTHROPIC_MODEL);
+  it("dispatches funding=byo with decrypted key without mutating caller request, skips Flow credits, and records list price", async () => {
+    const h = makeHarness(ANTHROPIC_MODEL, {
+      apiKey: "sk-ant-valid-key",
+      version: 2,
+      status: "accepted",
+    });
+    const callerRequest: GenerateRequest = {
+      model: ANTHROPIC_MODEL.id,
+      promptCacheRetention: "none",
+      messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
+    };
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-3",
-      funding: "byo",
-      request: {
-        model: ANTHROPIC_MODEL.id,
-        promptCacheRetention: "none",
-        messages: [{ role: "user", content: [{ type: "text", text: "hi" }] }],
-        auth: { anthropic: { apiKey: "sk-ant-valid-key" } },
-      },
+      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      request: callerRequest,
     });
 
     expect(outcome.kind).toBe("dispatched");
     if (outcome.kind !== "dispatched") throw new Error("unreachable");
     expect(outcome.error).toBeUndefined();
+    expect(outcome.credentialVersion).toBe(2);
     expect(h.wasGatewayDispatched()).toBe(true);
+    expect(h.dispatchedRequest()?.auth).toEqual({ anthropic: { apiKey: "sk-ant-valid-key" } });
+    expect(callerRequest.auth).toBeUndefined();
     expect(h.wasCreditReserved()).toBe(false);
     // 1M input @ $3 + 0.1M output @ $15 = $4.50 provider list price (NOT writer's $9/$45), $0 Flow millicredits
     expect(outcome.cost?.costUsd).toBe("4.500000");

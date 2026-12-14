@@ -80,6 +80,30 @@ export function createDrizzleProviderCredentialsStore(
       };
     },
 
+    async findActiveApiKey(userId: UserId, provider: AiProviderId) {
+      const client = currentDrizzleDb(db);
+      const rows = await client
+        .select({ credential: providerCredentials })
+        .from(providerRouting)
+        .innerJoin(
+          providerCredentials,
+          and(
+            eq(providerCredentials.userId, providerRouting.userId),
+            eq(providerCredentials.provider, providerRouting.provider),
+            eq(providerCredentials.kind, "api_key"),
+          ),
+        )
+        .where(
+          and(
+            eq(providerRouting.userId, userId),
+            eq(providerRouting.provider, provider),
+            eq(providerRouting.route, "api_key"),
+          ),
+        )
+        .limit(1);
+      return rows[0] ? toCredential(rows[0].credential) : null;
+    },
+
     async findCredentialById(
       userId: UserId,
       provider: AiProviderId,

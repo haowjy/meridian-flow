@@ -17,6 +17,7 @@ import { isOnActiveLineage, threadAsk } from "../../threads/index.js";
 import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
 import type { Lease } from "../loop/ports.js";
+import { readTurnPayer, type TurnPayer } from "../loop/runner-selection.js";
 import { askSettlement, resolveAskReply } from "./ask-settlement.js";
 
 export type AskAnswerResult =
@@ -135,7 +136,7 @@ export function createAskService(deps: {
     ask: StoredAsk;
     threadId: ThreadId;
     claimLive?: boolean;
-  }) {
+  }): Promise<TurnPayer | null> {
     const turn = await deps.repos.turns.findById(input.ask.askingTurnId);
     if (
       !turn ||
@@ -145,14 +146,19 @@ export function createAskService(deps: {
       throw new Error("Live ask is not attached to its active asking turn");
     const { events } = await askSettlement(deps.repos.blocks, turn, input.ask);
     await persistAndAppendEvents(deps, input.threadId, async () => ({ result: undefined, events }));
+    return readTurnPayer(turn);
   }
 
-  async function continueResolution(producer: DeliveryTransaction, ask: StoredAsk) {
+  async function continueResolution(
+    producer: DeliveryTransaction,
+    ask: StoredAsk,
+    payer: TurnPayer | null,
+  ) {
     await producer.enqueue({
       threadId: ask.threadId,
       intent: "control",
       provenance: { kind: "system", source: "ask" },
-      body: { kind: "ask_resolved", askId: ask.id },
+      body: { kind: "ask_resolved", askId: ask.id, ...(payer ? { payer } : {}) },
       idempotencyKey: `ask-resolved:${ask.id}`,
     });
   }
@@ -225,8 +231,11 @@ export function createAskService(deps: {
             answer: input.answer,
           });
           if (claimed.kind === "finished") return claimed.result;
-          await writeToolResults({ ask: claimed.ask, threadId: input.threadId });
-          await continueResolution(producer, claimed.ask);
+          const askingPayer = await writeToolResults({
+            ask: claimed.ask,
+            threadId: input.threadId,
+          });
+          await continueResolution(producer, claimed.ask, askingPayer);
           return { ok: true as const, ask: threadAsk(claimed.ask) };
         }),
       );

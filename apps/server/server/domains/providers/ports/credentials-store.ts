@@ -43,6 +43,11 @@ export interface ProviderCredentialsStore {
     routing: StoredProviderRouting | null;
   }>;
 
+  findActiveApiKey(
+    userId: UserId,
+    provider: AiProviderId,
+  ): Promise<StoredProviderCredential | null>;
+
   findCredentialById(
     userId: UserId,
     provider: AiProviderId,
