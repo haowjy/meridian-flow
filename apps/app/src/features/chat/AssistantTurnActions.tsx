@@ -158,26 +158,27 @@ export function AssistantTurnActions({
       className="assistant-turn-actions mt-[var(--chat-space-inline)] flex min-h-6 items-center gap-[var(--chat-space-inline)] transition-opacity"
       data-assistant-turn-actions
     >
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <CopyTextButton
-            text={markdown}
-            html={() => assistantTurnCopyHtml(markdown)}
-            variant="quiet"
-            size="icon-xs"
-            aria-label={copyLabel}
-            copiedLabel={copiedLabel}
-            copiedContent={<Check aria-hidden />}
-            onCopiedChange={setCopied}
-            disabled={!markdown}
-          >
-            <Copy aria-hidden />
-          </CopyTextButton>
-        </TooltipTrigger>
-        <TooltipContent side={TURN_ACTION_TOOLTIP_SIDE}>
-          {copied ? copiedLabel : copyLabel}
-        </TooltipContent>
-      </Tooltip>
+      {markdown ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <CopyTextButton
+              text={markdown}
+              html={() => assistantTurnCopyHtml(markdown)}
+              variant="quiet"
+              size="icon-xs"
+              aria-label={copyLabel}
+              copiedLabel={copiedLabel}
+              copiedContent={<Check aria-hidden />}
+              onCopiedChange={setCopied}
+            >
+              <Copy aria-hidden />
+            </CopyTextButton>
+          </TooltipTrigger>
+          <TooltipContent side={TURN_ACTION_TOOLTIP_SIDE}>
+            {copied ? copiedLabel : copyLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       <DeriveTurnActions turnId={turn.id} />
       {statsForNerds && stats.callCount > 0 ? (
         <TurnInfoButton label={t`Turn information`} sections={sections} />

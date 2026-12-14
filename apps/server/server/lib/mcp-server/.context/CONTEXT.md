@@ -65,9 +65,12 @@ and live lineage query `document_edits` and `tree_edit_receipts` by `(threadId, 
 `_meta["claudecode/toolUseId"]` is present on `tools/call`, the server uses it as the tool call
 id and returns `{ result, metadata, blockId }` under `_meta["meridian.flow/toolResult"]`.
 
-An image media part goes back as an MCP `image` block (its preview when it has one), and falls
-back to its text placeholder when it is gone, over `INLINE_MEDIA_BYTES`, or storage fails. PDFs
-stay text placeholders.
+Every resolved media part goes back as a standard MCP content block (preferring its preview when
+within `INLINE_MEDIA_BYTES`, else the original within `INLINE_MEDIA_BYTES`): `image` for images,
+`audio` for audio, and embedded binary `resource` blobs for PDFs, video, and other media. When
+media is missing, exceeds `INLINE_MEDIA_BYTES`, or fails storage resolution (`MediaResolutionError`),
+it falls back to a `text` block from `describeMedia` with the specific reason; unexpected errors
+rethrow.
 
 The handler is stateless: one MCP `Server` per HTTP request, and `GET`/`DELETE` answer 405 for
 2025-era clients.

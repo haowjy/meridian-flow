@@ -10,6 +10,7 @@ import {
   NO_OVERRIDES,
   type PendingInboxItem,
   readCompactionFacts,
+  readMcpChangeLog,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import {
@@ -101,6 +102,7 @@ import { optimisticHandoffSeed } from "./derivation/handoff-seed";
 import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { InlineEditComposer } from "./InlineEditComposer";
+import { McpChangeLogFooter, McpChangeLogHeader } from "./McpChangeLogChrome";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
 import { SubagentDisclosureProvider } from "./subagent/DisclosureStore";
@@ -164,8 +166,10 @@ export function ChatView({
   const isSharedReadOnly =
     activeThread?.visibility === "space" && activeThread.userId !== accountId;
   const readOnlyChat = isSharedReadOnly || !canEditSpace;
+  const mcpChangeLog = readMcpChangeLog(activeThread?.metadata);
+  const isMcpChangeLog = mcpChangeLog !== null;
   const paneDrop = useChatPaneDrop({
-    enabled: active && !readOnlyChat,
+    enabled: active && !readOnlyChat && !isMcpChangeLog,
     composerRef,
   });
   const chatSurfaceRef = useRef<HTMLDivElement>(null);
@@ -714,7 +718,8 @@ export function ChatView({
     overrides.effort !== null;
   const swapPreview = useThreadSwapPreview({
     threadId,
-    enabled: canEditSetup && !running && latestCompleteTurnId !== null && swapUiActive,
+    enabled:
+      canEditSetup && !isMcpChangeLog && !running && latestCompleteTurnId !== null && swapUiActive,
     coldAt: chatState.coldAt,
     boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
@@ -885,7 +890,12 @@ export function ChatView({
             <ChatSurface
               title={pageTitle}
               surfaceRef={chatSurfaceRef}
-              drop={readOnlyChat ? undefined : paneDrop}
+              header={
+                mcpChangeLog ? (
+                  <McpChangeLogHeader clientLabel={mcpChangeLog.clientLabel} />
+                ) : undefined
+              }
+              drop={readOnlyChat || isMcpChangeLog ? undefined : paneDrop}
               footer={
                 isSharedReadOnly ? (
                   <SharedChatReadOnlyBar
@@ -897,6 +907,21 @@ export function ChatView({
                   <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-paper px-4 py-3 text-sm text-muted-foreground">
                     <Trans>Read-only space.</Trans>
                   </div>
+                ) : isMcpChangeLog ? (
+                  <McpChangeLogFooter
+                    threadId={threadId}
+                    projectId={projectId}
+                    active={active}
+                    activeWork={activeWork}
+                    agent={primaryChat ? composerAgent : null}
+                    generating={generating}
+                    writeMode={controls.writeMode}
+                    onWriteModeChange={handleWriteModeChange}
+                    composerStrip={composerStrip}
+                    hasComposerCards={composerCards.length > 0}
+                    canFork={Boolean(canDerive && latestCompleteTurnId)}
+                    onFork={forkFromLatest}
+                  />
                 ) : (
                   <ChatComposer
                     ref={composerRef}

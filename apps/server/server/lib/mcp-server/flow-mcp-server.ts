@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { ProjectId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   isTerminalTurnStatus,
+  mediaRefAddress,
   NO_OVERRIDES,
   type Thread,
   type ToolContentPart,
-  toolContentPartText,
 } from "@meridian/contracts/threads";
-import { inlineMediaBytes, mediaKind } from "@meridian-flow/runtime/gateway";
+import { inlineMediaBytes } from "@meridian-flow/runtime/gateway";
 import {
   bearerAuthChallengeResponse,
   type CallToolResult,
@@ -28,6 +28,7 @@ import {
 } from "../../domains/projects/index.js";
 import {
   CORE_TOOL_NAMES,
+  describeMedia,
   type ExternalTurnDelivery,
   INLINE_MEDIA_BYTES,
   type LinkWindow,
@@ -221,23 +222,41 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     part: ToolContentPart,
     target: { projectId: ProjectId; threadId: string; userId: UserId },
   ): Promise<McpContentBlock> {
-    const fallback = (): McpContentBlock => ({ type: "text", text: toolContentPartText(part) });
-    // Only images forward over MCP as real model media blocks; PDFs stay text placeholders.
-    if (part.type !== "media" || mediaKind(part.mediaType) !== "image") return fallback();
+    if (part.type !== "media") return { type: "text", text: part.text };
+    const unavailable = (reason: string): McpContentBlock => ({
+      type: "text",
+      text: describeMedia(part, reason),
+    });
     try {
       const resolved = await deps.mediaResolver.resolve(
         { projectId: target.projectId, threadId: target.threadId, actorUserId: target.userId },
         part,
         BYTES_ONLY_WINDOW,
       );
-      if (!resolved || mediaKind(resolved.mediaType) !== "image") return fallback();
+      if (!resolved) return unavailable("No longer available.");
       const chosen = selectInlineVariant(resolved);
-      if (!chosen) return fallback();
+      if (!chosen) return unavailable("Exceeds the inline MCP size limit.");
       const source = await resolved.source(chosen.variant, "bytes");
-      if (!source || !("data" in source)) return fallback();
-      return { type: "image", data: source.data, mimeType: chosen.mimeType };
+      if (!source || !("data" in source)) return unavailable("No longer available.");
+      const mimeLower = chosen.mimeType.toLowerCase();
+      if (mimeLower.startsWith("image/")) {
+        return { type: "image", data: source.data, mimeType: chosen.mimeType };
+      }
+      if (mimeLower.startsWith("audio/")) {
+        return { type: "audio", data: source.data, mimeType: chosen.mimeType };
+      }
+      return {
+        type: "resource",
+        resource: {
+          uri: mediaRefAddress(part.ref),
+          mimeType: chosen.mimeType,
+          blob: source.data,
+        },
+      };
     } catch (error) {
-      if (error instanceof MediaResolutionError) return fallback();
+      if (error instanceof MediaResolutionError) {
+        return unavailable("Could not read media from storage.");
+      }
       throw error;
     }
   }
