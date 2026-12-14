@@ -74,30 +74,6 @@ export interface ImportFilesSendResult {
   failed?: { entryId: number; cause: unknown }[];
 }
 
-const RETRYABLE_FINISH_CODES = new Set<ImportRefusalCode>([
-  "storage_failed",
-  "not_uploaded",
-  "size_mismatch",
-]);
-
-function startImportSlots(
-  base: string,
-  parts: readonly { entryId: number; file: Blob }[],
-  signal?: AbortSignal,
-) {
-  return request<ImportFilesStartResult>(`${base}/files/start`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      entries: parts.map((part) => ({
-        entryId: part.entryId,
-        sizeBytes: part.file.size,
-      })),
-    }),
-    signal,
-  });
-}
-
 /** Uploads import files directly to object storage via signed PUT, then receipts the batch. */
 export async function sendImportFiles(
   projectId: string,
@@ -105,11 +81,17 @@ export async function sendImportFiles(
   parts: readonly { entryId: number; file: Blob; name: string; changed?: boolean }[],
   signal?: AbortSignal,
   onProgress?: (bytes: number) => void,
-  attempt = 0,
 ): Promise<ImportFilesSendResult> {
   const base = importsPath(projectId, importId);
   const byId = new Map(parts.map((part) => [part.entryId, part]));
-  const started = await startImportSlots(base, parts, signal);
+  const started = await request<ImportFilesStartResult>(`${base}/files/start`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      entries: parts.map((part) => ({ entryId: part.entryId, sizeBytes: part.file.size })),
+    }),
+    signal,
+  });
 
   const finished: ImportFilesFinishEntry[] = [];
   const unchanged: ImportFilesResult["entries"] = [];
@@ -137,63 +119,29 @@ export async function sendImportFiles(
   const worker = async () => {
     while (cursor < toPut.length) {
       if (signal?.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
-      let slot = toPut[cursor++];
+      const slot = toPut[cursor++];
       const part = byId.get(slot.entryId);
       if (!part) continue;
-      const hashPromise = sha256File(part.file);
-      let putAttempt = 0;
-      for (;;) {
-        try {
-          const [sha256] = await Promise.all([
-            hashPromise,
-            putFile(slot.put, part.file, signal, undefined, (loaded) =>
-              reportBytes(slot.entryId, loaded),
-            ),
-          ]);
-          reportBytes(slot.entryId, part.file.size);
-          finished.push({
-            kind: "stored",
-            entryId: slot.entryId,
-            objectKey: slot.objectKey,
-            sizeBytes: part.file.size,
-            sha256,
-            ...(part.changed ? { changedAfterPick: true } : {}),
-          });
-          break;
-        } catch (cause) {
-          if (signal?.aborted) throw cause;
-          reportBytes(slot.entryId, 0);
-          if (putAttempt > 0) {
-            failed.push({ entryId: slot.entryId, cause });
-            break;
-          }
-          putAttempt += 1;
-          try {
-            const refreshed = await startImportSlots(base, [part], signal);
-            const next = refreshed.entries[0];
-            if (!next) {
-              failed.push({ entryId: slot.entryId, cause });
-              break;
-            }
-            if (next.state === "oversize") {
-              finished.push({ kind: "oversize", entryId: next.entryId });
-              break;
-            }
-            if (next.state === "unchanged") {
-              unchanged.push({
-                entryId: next.entryId,
-                state: next.entryState,
-                reason: next.reason,
-              });
-              break;
-            }
-            slot = next;
-          } catch (resignCause) {
-            if (signal?.aborted) throw resignCause;
-            failed.push({ entryId: slot.entryId, cause: resignCause });
-            break;
-          }
-        }
+      try {
+        const [sha256] = await Promise.all([
+          sha256File(part.file),
+          putFile(slot.put, part.file, signal, undefined, (loaded) =>
+            reportBytes(slot.entryId, loaded),
+          ),
+        ]);
+        reportBytes(slot.entryId, part.file.size);
+        finished.push({
+          kind: "stored",
+          entryId: slot.entryId,
+          objectKey: slot.objectKey,
+          sizeBytes: part.file.size,
+          sha256,
+          ...(part.changed ? { changedAfterPick: true } : {}),
+        });
+      } catch (cause) {
+        if (signal?.aborted) throw cause;
+        reportBytes(slot.entryId, 0);
+        failed.push({ entryId: slot.entryId, cause });
       }
     }
   };
@@ -206,27 +154,12 @@ export async function sendImportFiles(
     return { entries: unchanged, failed };
   }
 
-  let result: ImportFilesResult;
-  try {
-    result = await request<ImportFilesResult>(`${base}/files`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ entries: finished }),
-      signal,
-    });
-  } catch (error) {
-    if (
-      attempt === 0 &&
-      parts.length === 1 &&
-      !signal?.aborted &&
-      error instanceof ImportRequestError &&
-      error.code !== null &&
-      RETRYABLE_FINISH_CODES.has(error.code)
-    ) {
-      return sendImportFiles(projectId, importId, parts, signal, onProgress, attempt + 1);
-    }
-    throw error;
-  }
+  const result = await request<ImportFilesResult>(`${base}/files`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entries: finished }),
+    signal,
+  });
   const entries = unchanged.length ? [...result.entries, ...unchanged] : result.entries;
   return failed.length ? { summary: result.summary, entries, failed } : { ...result, entries };
 }

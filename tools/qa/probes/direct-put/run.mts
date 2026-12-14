@@ -103,8 +103,18 @@ async function main() {
 
     const replay = await put(signed.url, bytes(10, 0x42), signed.headers);
     check("a repeated PUT replaces the object", replay.status === 200, `status ${replay.status}`);
-    unwrap(await main.copy(incoming, final));
+    const inspected = unwrap(await main.readHead(incoming, 8192));
+    check("readHead names the version it read", Boolean(inspected.etag));
+    unwrap(await main.copy(incoming, final, { mimeType: type, ifMatch: inspected.etag }));
+    const sealed = unwrap(await main.get(final));
+    check(
+      "a sealing copy sets the sniffed type",
+      sealed.mimeType === type,
+      `type ${sealed.mimeType}`,
+    );
     await put(signed.url, bytes(10, 0x43), signed.headers);
+    const stale = await main.copy(incoming, `${final}-stale`, { ifMatch: inspected.etag });
+    check("a copy of a replaced version is refused", !stale.ok);
     const finalHead = unwrap(await main.readHead(final, 8192));
     check(
       "a PUT after the copy leaves the copied object as it was",

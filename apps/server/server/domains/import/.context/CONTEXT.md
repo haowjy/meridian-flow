@@ -18,13 +18,13 @@ settles cross-account conflicts.
 
 ## Upload receipts
 
-Files upload directly to object storage via signed PUTs (`POST …/files/start`, always signed as
-`application/octet-stream`), then receipt in `POST …/files`. Every start mints a fresh staging
-key, and receipt runs the shared `file-intake` pipeline (`ingestStoredObject`) to verify size,
-sniff MIME from the head, and seal `staging -> final` in one conditional copy (`ifMatch`) with
-the sniffed `Content-Type` so a late PUT through the signed URL cannot mutate inspected bytes.
-Receipt only an awaiting entry under its import row lock, using database time to reject stale
-keys. Replays never replace received bytes. Oversize files are reported without uploading bytes.
+Files upload directly to object storage via signed PUTs (`POST …/files/start`), then receipt in
+`POST …/files`. Every start mints a fresh staging key, and receipt seals it into a fresh
+server-only key with the same rules as chat uploads (see the uploads
+[CONTEXT](../../context/uploads/.context/CONTEXT.md)), so a late PUT through the signed URL cannot
+change receipted bytes. Receipt only an awaiting entry under its import row lock, using database
+time to reject stale keys. Replays never replace received bytes. Oversize files are reported
+without uploading bytes.
 
 Binary receipts inspect only the 64 KiB head (measuring image dimensions and checking whether a
 preview is needed) and store the browser-computed SHA-256; full bytes are read back only for

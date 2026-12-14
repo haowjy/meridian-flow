@@ -1,13 +1,9 @@
 import { createHash } from "node:crypto";
 import { IMPORT_ADMISSION, type ImportFilesFinishEntry } from "@meridian/contracts";
-import { type Filetype, splitExtension } from "@meridian/contracts/protocol";
+import type { Filetype } from "@meridian/contracts/protocol";
 import type { ImageDimensions } from "@meridian/contracts/threads";
 import { frontmatterAliases, splitFrontmatter } from "@meridian/markup/frontmatter";
-import {
-  type ImagePreviewFailureReason,
-  ingestStoredObject,
-  intakeFilename,
-} from "../../file-intake/index.js";
+import { type ImagePreviewFailureReason, ingestStoredObject } from "../../file-intake/index.js";
 import type { ObjectStorePort } from "../../storage/index.js";
 import type {
   ImportEntry,
@@ -15,6 +11,7 @@ import type {
   ImportRecord,
   ImportRepository,
 } from "../ports/import-repository.js";
+import { importFacts } from "./classify.js";
 import { IMPORT_LIMITS, ImportError } from "./manifest.js";
 import { stagingKey, stagingKeyTime } from "./staging-key.js";
 
@@ -119,33 +116,17 @@ export async function prepareReceipts(
     void objects.delete(part.objectKey).catch(() => {});
 
     const result = ingested.value;
-    let kind = result.kind;
-    let filetype = result.fileType;
-    let keptAsFile = result.keptAsFile;
-    let name: string;
-    let extension: string;
-    if (kind === "docx") {
-      name = filename.slice(0, -5);
-      extension = "";
-    } else {
-      let parsed = intakeFilename(filename, filetype, result.mimeType);
-      if (!parsed.ok) {
-        keptAsFile = true;
-        filetype = "binary";
-        kind = "binary";
-        parsed = { ok: true, value: { name: filename, extension: "", filetype: "binary" } };
-      }
-      const split = splitExtension(filename);
-      const named = keptAsFile && !parsed.value.extension && split.extension ? split : parsed.value;
-      name = named.name;
-      extension = named.extension;
-    }
-
+    const { keptAsFile, facts } = importFacts(filename, {
+      docx: result.kind === "docx",
+      filetype: result.fileType,
+      mimeType: result.mimeType,
+      keptAsFile: result.keptAsFile,
+    });
     const sha256 = result.textBytes
       ? createHash("sha256").update(result.textBytes).digest("hex")
       : part.sha256;
     const aliases =
-      kind === "note" && result.text !== null
+      facts.kind === "note" && result.text !== null
         ? frontmatterAliases(splitFrontmatter(result.text).frontmatter?.text ?? "")
         : [];
 
@@ -164,13 +145,7 @@ export async function prepareReceipts(
         ...(result.hasPreview && result.previewDimensions
           ? { previewDimensions: result.previewDimensions }
           : {}),
-        facts: {
-          kind,
-          filetype,
-          mimeType: result.mimeType,
-          name,
-          extension,
-        },
+        facts,
         aliases,
       },
     });

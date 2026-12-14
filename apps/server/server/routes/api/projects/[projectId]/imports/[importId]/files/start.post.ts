@@ -12,12 +12,11 @@ const startSchema = z
   .object({
     entries: z
       .array(
-        z
-          .object({
-            entryId: z.number().int().nonnegative(),
-            sizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-          })
-          .strict(),
+        // Not strict: tabs opened before a deploy still send a `mimeType` the server ignores.
+        z.object({
+          entryId: z.number().int().nonnegative(),
+          sizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        }),
       )
       .max(IMPORT_ADMISSION.partsPerRequest),
   })

@@ -4,6 +4,7 @@ import {
   filetypeForKnownPath,
 } from "@meridian/contracts/protocol";
 import { createObjectStorageUrl, type ObjectStorePort } from "../storage/index.js";
+import { classifyUpload, TRACKED_TEXT_PERFORMANCE_FENCE_BYTES } from "./classify.js";
 import {
   type ImageDimensions,
   type ImagePreviewFailureReason,
@@ -11,7 +12,6 @@ import {
   PREVIEW_SOURCE_MAX_BYTES,
   saveImagePreview,
 } from "./image-preview.js";
-import { classifyUpload, TRACKED_TEXT_PERFORMANCE_FENCE_BYTES } from "./index.js";
 
 // Enough of an image's start to read dimensions past EXIF; file type is judged from CLASSIFY_BYTES.
 const HEAD_BYTES = 64 * 1024;
@@ -31,7 +31,7 @@ export function decodeText(bytes: Uint8Array): string | null {
   }
 }
 
-export type IngestStoredObjectInput = {
+type IngestStoredObjectInput = {
   objectStore: ObjectStorePort;
   /** Incoming key to seal into `finalKey`. Omit when bytes are already sealed at `finalKey`. */
   incomingKey?: string;
@@ -43,13 +43,12 @@ export type IngestStoredObjectInput = {
   keepHtmlAsFile?: boolean;
   /** Recognize `.docx` as kind `"docx"` rather than binary. */
   recognizeDocx?: boolean;
-  textFenceBytes?: number;
   onPreviewFailure?: (reason: ImagePreviewFailureReason) => void;
 };
 
-export type IngestedKind = "note" | "code" | "docx" | "binary";
+type IngestedKind = "note" | "code" | "docx" | "binary";
 
-export type IngestedStoredObject = {
+type IngestedStoredObject = {
   kind: IngestedKind;
   fileType: Filetype;
   mimeType: string;
@@ -63,9 +62,9 @@ export type IngestedStoredObject = {
   previewDimensions: ImageDimensions | null;
 };
 
-export type IngestStoredObjectError = "not_found" | "size_mismatch" | "storage_failed";
+type IngestStoredObjectError = "not_found" | "size_mismatch" | "storage_failed";
 
-export type IngestStoredObjectResult =
+type IngestStoredObjectResult =
   | { ok: true; value: IngestedStoredObject }
   | { ok: false; error: IngestStoredObjectError };
 
@@ -122,7 +121,6 @@ export async function ingestStoredObject(
   }
 
   const headWasText = !isDocx && classifyFiletype(fileType).kind === "tracked";
-  const textFenceBytes = input.textFenceBytes ?? TRACKED_TEXT_PERFORMANCE_FENCE_BYTES;
   const declaredByPath = filetypeForKnownPath(input.filename);
   const storageUrl = createObjectStorageUrl(input.finalKey);
 
@@ -140,7 +138,7 @@ export async function ingestStoredObject(
   let previewDimensions: ImageDimensions | null = null;
 
   if (headWasText) {
-    if (input.sizeBytes <= textFenceBytes) {
+    if (input.sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
       const whole = await input.objectStore.get(input.finalKey, { maxBytes: input.sizeBytes });
       if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
         return { ok: false, error: "storage_failed" };
