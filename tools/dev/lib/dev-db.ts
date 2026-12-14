@@ -1,6 +1,14 @@
-import { resetApplicationSchemas } from "@meridian/database/migration-runner";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { resetApplicationSchemas, runMigrations } from "@meridian/database/migration-runner";
 import postgres from "postgres";
-import { isLocalHostname, LOCAL_DEV_POSTGRES_PORT, validateDbName } from "./dev-env.ts";
+import {
+  isLocalHostname,
+  LOCAL_DEV_POSTGRES_PORT,
+  LOCAL_TEST_POSTGRES_PORT,
+  validateDbName,
+} from "./dev-env.ts";
 
 const RESERVED_DATABASES = new Set(["postgres", "template0", "template1", "meridian"]);
 
@@ -50,19 +58,33 @@ export function isLocalDevPostgres(databaseUrl: string): boolean {
   }
 }
 
+function isLocalTestPostgres(databaseUrl: string): boolean {
+  try {
+    const url = new URL(databaseUrl);
+    if (!isLocalHostname(url.hostname)) return false;
+    return parsePostgresPort(databaseUrl) === LOCAL_TEST_POSTGRES_PORT;
+  } catch {
+    return false;
+  }
+}
+
+export function isLocalManagedPostgres(databaseUrl: string): boolean {
+  return isLocalDevPostgres(databaseUrl) || isLocalTestPostgres(databaseUrl);
+}
+
 export function devBaselineHint(databaseUrl: string): string | undefined {
   return isLocalDevPostgres(databaseUrl)
     ? "Run `pnpm db:reset` from the checkout that owns this dev database."
     : undefined;
 }
 
-function assertLocalDevPostgresEndpoint(databaseUrl: string, action: string): void {
-  if (isLocalDevPostgres(databaseUrl)) return;
+function assertLocalPostgresEndpoint(databaseUrl: string, action: string): void {
+  if (isLocalManagedPostgres(databaseUrl)) return;
   const url = new URL(databaseUrl);
   const port = parsePostgresPort(databaseUrl);
   throw new Error(
-    `Refusing to ${action} on non-local dev Postgres endpoint ` +
-      `(expected 127.0.0.1:${LOCAL_DEV_POSTGRES_PORT}, localhost:${LOCAL_DEV_POSTGRES_PORT}, or ::1:${LOCAL_DEV_POSTGRES_PORT}): ` +
+    `Refusing to ${action} on non-local Postgres endpoint ` +
+      `(expected local port ${LOCAL_DEV_POSTGRES_PORT} or ${LOCAL_TEST_POSTGRES_PORT}): ` +
       `got ${url.hostname}:${port}`,
   );
 }
@@ -77,7 +99,7 @@ export async function pingDatabaseForUrl(databaseUrl: string): Promise<void> {
 }
 
 export async function listConnectedDatabasesForUrl(databaseUrl: string): Promise<Set<string>> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "list connected databases");
+  assertLocalPostgresEndpoint(databaseUrl, "list connected databases");
   const { adminConnString } = parseTargetDatabase(databaseUrl);
   const adminSql = postgres(adminConnString, { max: 1 });
   try {
@@ -95,7 +117,7 @@ export async function listWorktreeDatabasesForUrl(
   databaseUrl: string,
   baseDbNames: readonly string[],
 ): Promise<string[]> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "list databases");
+  assertLocalPostgresEndpoint(databaseUrl, "list databases");
   if (baseDbNames.length === 0) return [];
 
   const prefixes = baseDbNames.map((baseDbName) => `${baseDbName}_`);
@@ -110,23 +132,6 @@ export async function listWorktreeDatabasesForUrl(
     return rows
       .map((row) => row.datname)
       .filter((name) => prefixes.some((prefix) => name.startsWith(prefix)));
-  } finally {
-    await adminSql.end();
-  }
-}
-
-// A prefix match, not a LIKE pattern: `_` in a database name is literal
-export async function listDatabasesWithPrefixForUrl(
-  databaseUrl: string,
-  prefix: string,
-): Promise<string[]> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "list databases");
-  const { adminConnString } = parseTargetDatabase(databaseUrl);
-  const adminSql = postgres(adminConnString, { max: 1 });
-  try {
-    const rows = await adminSql<{ datname: string }[]>`
-      SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY datname`;
-    return rows.map((row) => row.datname).filter((name) => name.startsWith(prefix));
   } finally {
     await adminSql.end();
   }
@@ -149,10 +154,10 @@ export async function ensureDatabaseForUrl(
     await targetSql.end();
   }
 
-  if (!isLocalDevPostgres(databaseUrl) && !isCiRunnerPostgres(databaseUrl)) {
+  if (!isLocalManagedPostgres(databaseUrl) && !isCiRunnerPostgres(databaseUrl)) {
     throw new Error(
       `Database "${targetDb}" does not exist. Create it on your Postgres host or point DATABASE_URL at an existing database. ` +
-        `Auto-create is only available for the local dev Postgres endpoint (127.0.0.1:${LOCAL_DEV_POSTGRES_PORT}) and a CI runner's own Postgres.`,
+        `Auto-create is only available for the local Postgres endpoints (${LOCAL_DEV_POSTGRES_PORT}/${LOCAL_TEST_POSTGRES_PORT}) and a CI runner's own Postgres.`,
     );
   }
 
@@ -185,7 +190,7 @@ export async function cloneDatabaseForUrl(
   targetDatabaseUrl: string,
 ): Promise<{ targetDb: string }> {
   for (const url of [templateDatabaseUrl, targetDatabaseUrl])
-    if (!isCiRunnerPostgres(url)) assertLocalDevPostgresEndpoint(url, "clone test database");
+    if (!isCiRunnerPostgres(url)) assertLocalPostgresEndpoint(url, "clone test database");
   const template = parseTargetDatabase(templateDatabaseUrl);
   const target = parseTargetDatabase(targetDatabaseUrl);
   validateDbName(template.targetDb);
@@ -200,6 +205,86 @@ export async function cloneDatabaseForUrl(
       `CREATE DATABASE "${target.targetDb}" WITH TEMPLATE "${template.targetDb}"`,
     );
     return { targetDb: target.targetDb };
+  } finally {
+    await adminSql.end();
+  }
+}
+
+function computeMigrationsHash(migrationsDir: string): string {
+  const hash = createHash("sha256");
+  const files = readdirSync(migrationsDir)
+    .filter((entry) => entry.endsWith(".sql"))
+    .sort();
+  for (const file of files) {
+    hash.update(file);
+    hash.update("\0");
+    hash.update(readFileSync(path.join(migrationsDir, file)));
+    hash.update("\0");
+  }
+  return hash.digest("hex");
+}
+
+// Template builds are rare, so one lock serializes them all.
+const TEST_TEMPLATE_LOCK_ID = 4_884_217_039_118;
+
+export function testTemplateDatabaseName(baseDatabaseName: string, migrationsDir: string): string {
+  const name = `${baseDatabaseName}_test-tpl-${computeMigrationsHash(migrationsDir).slice(0, 12)}`;
+  validateDbName(name);
+  return name;
+}
+
+// Builds the migrated template under a staging name and atomically renames it into place so
+// concurrent `CREATE DATABASE ... WITH TEMPLATE` callers never connect to or see a half-built DB.
+export async function ensureMigratedTemplateDatabase(input: {
+  sourceDatabaseUrl: string;
+  baseDatabaseName: string;
+  migrationsDir: string;
+}): Promise<{ templateName: string; templateUrl: string; created: boolean }> {
+  assertLocalPostgresEndpoint(input.sourceDatabaseUrl, "prepare test template database");
+  const templateName = testTemplateDatabaseName(input.baseDatabaseName, input.migrationsDir);
+
+  const templateUrlObj = new URL(input.sourceDatabaseUrl);
+  templateUrlObj.pathname = `/${templateName}`;
+  const templateUrl = templateUrlObj.toString();
+
+  const { adminConnString } = parseTargetDatabase(templateUrl);
+  const adminSql = postgres(adminConnString, { max: 1, onnotice: () => {} });
+  try {
+    const exists = async () => {
+      const rows = await adminSql<{ datname: string }[]>`
+        SELECT datname FROM pg_database WHERE datname = ${templateName}`;
+      return rows.length > 0;
+    };
+    if (await exists()) return { templateName, templateUrl, created: false };
+
+    await adminSql`SELECT pg_advisory_lock(${TEST_TEMPLATE_LOCK_ID})`;
+    try {
+      if (await exists()) return { templateName, templateUrl, created: false };
+
+      const stagingName = `${templateName}_init_${process.pid}`;
+      validateDbName(stagingName);
+      const stagingUrlObj = new URL(templateUrl);
+      stagingUrlObj.pathname = `/${stagingName}`;
+      const stagingUrl = stagingUrlObj.toString();
+
+      await adminSql.unsafe(`DROP DATABASE IF EXISTS "${stagingName}" WITH (FORCE)`);
+      await adminSql.unsafe(`CREATE DATABASE "${stagingName}"`);
+      try {
+        await runMigrations({
+          databaseUrl: stagingUrl,
+          migrationsDirectory: input.migrationsDir,
+        });
+        await adminSql.unsafe(`ALTER DATABASE "${stagingName}" RENAME TO "${templateName}"`);
+        return { templateName, templateUrl, created: true };
+      } catch (error) {
+        await adminSql
+          .unsafe(`DROP DATABASE IF EXISTS "${stagingName}" WITH (FORCE)`)
+          .catch(() => {});
+        throw error;
+      }
+    } finally {
+      await adminSql`SELECT pg_advisory_unlock(${TEST_TEMPLATE_LOCK_ID})`.catch(() => {});
+    }
   } finally {
     await adminSql.end();
   }
@@ -221,7 +306,7 @@ export function formatPgError(error: unknown): string {
 }
 
 export async function resetSchemaForUrl(databaseUrl: string): Promise<{ targetDb: string }> {
-  assertLocalDevPostgresEndpoint(databaseUrl, "reset schema");
+  assertLocalPostgresEndpoint(databaseUrl, "reset schema");
   const { targetDb } = parseTargetDatabase(databaseUrl);
   validateDbName(targetDb);
   const sql = postgres(databaseUrl, { max: 1 });
@@ -237,8 +322,7 @@ export async function dropDatabaseForUrl(
   databaseUrl: string,
   mainDbNames: Iterable<string>,
 ): Promise<{ targetDb: string; dropped: boolean }> {
-  if (!isCiRunnerPostgres(databaseUrl))
-    assertLocalDevPostgresEndpoint(databaseUrl, "drop database");
+  if (!isCiRunnerPostgres(databaseUrl)) assertLocalPostgresEndpoint(databaseUrl, "drop database");
   const { targetDb, adminConnString } = parseTargetDatabase(databaseUrl);
   validateDbName(targetDb);
   if (isReservedDatabase(targetDb, mainDbNames)) {

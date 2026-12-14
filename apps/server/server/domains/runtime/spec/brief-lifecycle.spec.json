@@ -1,0 +1,65 @@
+{
+  "name": "brief-lifecycle",
+  "spec": "brief-lifecycle.qnt",
+  "main": "brief_lifecycle_bounded",
+  "invariant": "allInvariants",
+  "simulation": {
+    "maxSamples": 5000,
+    "maxSteps": 15
+  },
+  "verify": {
+    "maxSteps": 6
+  },
+  "mutants": [
+    {
+      "main": "brief_lifecycle_shutdown_publish_mutant",
+      "invariant": "invNoPublishOnLostClaimOrShutdown",
+      "description": "ignoring abortReason lets a lost_claim or shutdown abort overwrite a pending seed"
+    },
+    {
+      "main": "brief_lifecycle_double_settle_mutant",
+      "invariant": "invSeedTerminalAtMostOnce",
+      "description": "skipping the saved.status == pending re-check lets a late provider double-settle a stopped or repaired seed"
+    },
+    {
+      "main": "brief_lifecycle_retry_pending_mutant",
+      "invariant": "invAtMostOnePendingSeed",
+      "description": "allowing retry while latest seed is pending creates two concurrent pending seeds"
+    }
+  ],
+  "targets": [
+    {
+      "file": "apps/server/server/domains/runtime/handoff/brief-service.ts",
+      "symbols": [
+        "createHandoffBriefs.holdDestination",
+        "createHandoffBriefs.finish",
+        "createHandoffBriefs.launch",
+        "createHandoffBriefs.stop",
+        "createHandoffBriefs.retry",
+        "createHandoffBriefs.beginShutdown"
+      ]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/handoff/seed.ts",
+      "symbols": ["completeHandoffSeed"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/loop/orphaned-placeholder.ts",
+      "symbols": ["finalizeHandoffSeed"]
+    }
+  ],
+  "approval": {
+    "fingerprint": "746b82c9902ffa62cf7cadf6c276a19b5b2dedbeb39ae921ff2eb00e9135c636",
+    "specFingerprint": "466b1b91a3e5925b527099d5dc500a035424fa1365486af68af1242f5b829953",
+    "symbols": {
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.holdDestination": "8ca616b0cff6b39f686950ca04b16dfcf17f8b49affc8ade038d58729219aaaa",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.finish": "0d128ebbfb03814e43beac38a6f6d1bc3e3f7984a991d35c97bf1762f7651000",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.launch": "e2e74d5fc06b9713a27c4774fe627aece92ee31ffcd31e3ff658f6e4e2e04b94",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.stop": "469a1eabf7db94097040251a7e3a95f92c22ee839ac08d8b81dbaf92a3eeac4e",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.retry": "d4f940e8cc45a350118bc1a8b9055b11323fd004035b71fba87b520a0a31ccba",
+      "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.beginShutdown": "7631208dd4c3e352793d425d9c004291289bdf08d2f754c517c45712302300b1",
+      "apps/server/server/domains/runtime/handoff/seed.ts#completeHandoffSeed": "3ee96b5789d4f38fcd2ed81e012342b8785c52cba60010a9d81b1b03b6456976",
+      "apps/server/server/domains/runtime/loop/orphaned-placeholder.ts#finalizeHandoffSeed": "cf5c1cc0d444d69a82343f53d4962a890d1f19dcafc3e782159208f7a4c65deb"
+    }
+  }
+}

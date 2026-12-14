@@ -18,16 +18,17 @@ the stack record. Do not run the env loader at build time.
 
 Migration installs a missing baseline; a changed hash takes an explicit
 reset, except in [opted-in staging deployment](../../../docs/deploy/runbook.md#3-service-variables).
-The managed-test bypass must prove an owned disposable database; normal
-admin tools use checkout resolution and protect main. Schema reset is not
+Admin tools use checkout resolution and protect main. Schema reset is not
 an infrastructure wipe.
 
-Managed DB workers each receive a clone. Do not raise concurrency with CPU
-count or run the check gate and full DB suite together in one worktree.
-Only managed workers may disable synchronous commit. Detached cleanup avoids
-putting PostgreSQL's drop checkpoint on a test hook's deadline. Unmanaged
-tests have no detached collector; CI clones only its own runner's local DB.
-After each test, drain runtime detached work before closing suite pools.
+Managed DB tests run on the dedicated RAM-backed (`tmpfs`) `postgres19-test`
+container (`54424`) with crash safety disabled so test template clones and drops
+do not wear the host SSD, leaving dev databases on `postgres19` (`54423`)
+crash-safe. A schema-hashed template database is reused across runs; managed DB
+workers each receive a clone and are dropped inline when Vitest exits. Do not
+raise concurrency with CPU count or run the check gate and full DB suite
+together in one worktree. CI clones only its own runner's local DB. After each
+test, drain runtime detached work before closing suite pools.
 
 The DB gate selects by Vitest's dependency graph. Setup, migration and DB
 lifecycle changes need the full suite. A missing server must fail the gate

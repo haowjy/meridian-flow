@@ -1,7 +1,7 @@
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { join, relative } from "node:path";
-import { parseTargetDatabase, pingDatabaseForUrl } from "./lib/dev-db";
-import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
+import { resolveCurrentRepoRoot } from "./lib/dev-env";
+import { runDbTests } from "./lib/run-db-tests";
 
 const CHANGE_BASE = "origin/main";
 const DB_TEST_CONFIG = "apps/server/vitest.db.config.ts";
@@ -13,10 +13,10 @@ const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   "pnpm-workspace.yaml",
   "tools/ci/db-test-reporter.ts",
   "tools/ci/db-test-worker-setup.ts",
-  "tools/dev/cleanup-test-databases.ts",
   "tools/dev/lib/dev-db-target.ts",
   "tools/dev/lib/dev-db.ts",
   "tools/dev/lib/dev-env.ts",
+  "tools/dev/lib/run-db-tests.ts",
   "packages/database/src/migration-runner.ts",
   "tools/dev/lib/test-db-lifecycle.ts",
   "tools/dev/migrate-db.ts",
@@ -62,43 +62,6 @@ function fullSuiteReason(paths: readonly string[]): string | undefined {
   return infrastructurePath ? `DB test infrastructure changed (${infrastructurePath})` : undefined;
 }
 
-async function pings(url: string): Promise<boolean> {
-  try {
-    await pingDatabaseForUrl(url);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function isReachable(databaseUrl: string): Promise<boolean> {
-  if (await pings(databaseUrl)) return true;
-  try {
-    return await pings(parseTargetDatabase(databaseUrl).adminConnString);
-  } catch {
-    return false;
-  }
-}
-
-function runTestDb(repoRoot: string, testFiles: readonly string[] = []): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn(
-      process.execPath,
-      ["--import", "tsx", "tools/dev/run-db-tests.ts", ...testFiles],
-      {
-        cwd: repoRoot,
-        env: process.env,
-        stdio: "inherit",
-      },
-    );
-    child.once("error", reject);
-    child.once("exit", (code, signal) => {
-      if (signal) reject(new Error(`run-db-tests exited on ${signal}`));
-      else resolve(code ?? 1);
-    });
-  });
-}
-
 function selectRelatedDbTests(repoRoot: string): string[] {
   const result = spawnSync(
     join(repoRoot, "node_modules/.bin/vitest"),
@@ -139,7 +102,6 @@ function selectRelatedDbTests(repoRoot: string): string[] {
 
 async function main(): Promise<void> {
   const repoRoot = resolveCurrentRepoRoot();
-  applyDevEnvToProcess(repoRoot);
 
   const forceFull =
     process.env.DB_GATE_FULL === "1"
@@ -167,34 +129,15 @@ async function main(): Promise<void> {
     return;
   }
 
-  const databaseUrl = process.env.DATABASE_URL;
-  if (!databaseUrl) {
-    console.error(
-      "db-gate: failed — DATABASE_URL is not set, so the related DB tests cannot run. " +
-        "Start Postgres with `pnpm dev:infra` and set DATABASE_URL in .env, then run `pnpm check` again.",
-    );
-    process.exitCode = 1;
-    return;
-  }
-
-  if (!(await isReachable(databaseUrl))) {
-    console.error(
-      "db-gate: failed — Postgres is not reachable at the configured DATABASE_URL, so the " +
-        "related DB tests cannot run. Run `pnpm dev:infra` to start it, then run `pnpm check` again.",
-    );
-    process.exitCode = 1;
-    return;
-  }
-
   if (runFullReason) {
-    console.log(`db-gate: Postgres reachable — running the full DB suite: ${runFullReason}.`);
+    console.log(`db-gate: running the full DB suite: ${runFullReason}.`);
   } else {
     console.log(
-      `db-gate: Postgres reachable — running ${testFiles.length} related DB test ${testFiles.length === 1 ? "file" : "files"}:`,
+      `db-gate: running ${testFiles.length} related DB test ${testFiles.length === 1 ? "file" : "files"}:`,
     );
     for (const testFile of testFiles) console.log(`  ${testFile}`);
   }
-  process.exitCode = await runTestDb(repoRoot, testFiles);
+  process.exitCode = await runDbTests({ repoRoot, rawArgs: testFiles });
 }
 
 main().catch((error: unknown) => {

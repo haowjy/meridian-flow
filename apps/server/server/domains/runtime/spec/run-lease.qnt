@@ -1176,7 +1176,7 @@ module run_lease {
   }
 
   // 13b. Cancel by turn / lineage requestCancel (drizzle-run-claim.ts: cancelExecution, requestCancel)
-  // When CANCEL_BY_TURN_FILTERS_EXPIRY is true (current main), WHERE expires_at > now() skips
+  // When CANCEL_BY_TURN_FILTERS_EXPIRY is true (mutant), WHERE expires_at > now() skips
   // an expired-but-live lease row so cancelRequested stays false even though cancel was issued.
   action cancelByTurn: bool = {
     val updated = if (CANCEL_BY_TURN_FILTERS_EXPIRY) not(lease.expired) else true
@@ -1889,8 +1889,8 @@ module run_lease_p2315_mutant {
   ).*
 }
 
-// Mutant: expiry-filtered cancelExecution/requestCancel skips expired-but-live lease rows.
-module run_lease_main_bug {
+// Mutant: drizzle-run-claim cancelExecution/requestCancel filter by expiresAt > now.
+module run_lease_cancel_expiry_mutant {
   import run_lease(
     SERVERS = Set(1, 2),
     MSGS = Set(1, 2, 3),
