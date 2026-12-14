@@ -10,13 +10,7 @@ import {
 import { CellSelection, TableMap } from "@tiptap/pm/tables";
 
 import { landAt } from "../extensions/nesting";
-import {
-  isEditorObject,
-  isFencedBlock,
-  isOpaqueObject,
-  isSourceBlock,
-  objectBody,
-} from "./object-types";
+import { isEditorObject, isFencedBlock, isOpaqueObject, objectBody } from "./object-types";
 
 export type ObjectAt = { node: PMNode; pos: number };
 

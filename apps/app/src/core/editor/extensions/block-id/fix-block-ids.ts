@@ -109,7 +109,9 @@ export function fixBlockIds(transaction: Transaction, oldState: EditorState): vo
   if (rewrites.size === 0) return;
   // A ReplaceStep would collapse positions inside the span in `transaction.mapping`; a Step with
   // `StepMap.empty` rewrites all ids in one O(N) pass without shifting any position or selection.
+  const storedMarks = transaction.storedMarks;
   transaction.step(new SetBlockIdsStep(rewrites));
+  if (storedMarks !== null) transaction.setStoredMarks(storedMarks);
 }
 
 class SetBlockIdsStep extends Step {
