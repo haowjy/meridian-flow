@@ -92,12 +92,12 @@ import {
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
 import { optimisticForkPrefix, useInheritedView } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
-import { EditingMessageStrip } from "./EditingMessageStrip";
+import { InlineEditComposer } from "./InlineEditComposer";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
 import { SubagentActivityProvider } from "./subagent/ActivityContext";
 import { SubagentDisclosureProvider } from "./subagent/DisclosureStore";
 import { SubagentStopScope } from "./subagent/SubagentStop";
-import type { TurnQueueControls } from "./TurnList";
+import type { TurnListInlineEdit, TurnQueueControls } from "./TurnList";
 import { TurnList } from "./TurnList";
 import { activeChildren } from "./thread-activity";
 import { useSwitchView } from "./thread-controls/useSwitchView";
@@ -339,14 +339,10 @@ export function ChatView({
   const handBack = useHandBack({ threadId, accountId });
   const runCompactCommand = useCommittedEvent((instructions: string | null) => {
     requestTailFollow();
-    const editingCompactionId =
-      messageEdit.target?.kind === "compaction" ? messageEdit.target.turnId : undefined;
     enqueueControl({
       kind: "compact",
-      ...(editingCompactionId ? { editOfTurnId: editingCompactionId } : {}),
       ...(instructions ? { instructions } : {}),
     });
-    if (messageEdit.target) messageEdit.finishEdit();
   });
   const chatCommands = useMemo<readonly ComposerChatCommand[]>(
     () => [
@@ -446,6 +442,7 @@ export function ChatView({
       first.id,
       batch.map((item) => item.id),
     );
+    scrollToTurnRef.current?.(first.id);
   });
   const retryReplyCard = useCommittedEvent((turnId: string) => {
     const turn = turns.find((candidate) => candidate.id === turnId);
@@ -781,9 +778,23 @@ export function ChatView({
   const handleSubmit = useCommittedEvent(
     async (envelope: Parameters<typeof submissions.submit>[0]) => {
       replyRetry.clearRefused();
+      const recorded = await submissions.submit(envelope);
+      if (recorded) {
+        requestTailFollow();
+      }
+      return recorded;
+    },
+  );
+  const handleSubmitEdit = useCommittedEvent(
+    async (envelope: Parameters<typeof submissions.submit>[0]) => {
+      replyRetry.clearRefused();
       const target = messageEdit.target;
-      if (target?.kind === "compaction") {
-        const instructions = envelope.text.trim();
+      if (!target) return false;
+      if (target.kind === "compaction") {
+        const instructions = envelope.text
+          .trim()
+          .replace(/^\/compact(?:\s+|$)/, "")
+          .trim();
         requestTailFollow();
         enqueueControl({
           kind: "compact",
@@ -793,28 +804,44 @@ export function ChatView({
         messageEdit.finishEdit();
         return true;
       }
-      const recorded = await submissions.submit(
-        envelope,
-        target?.kind === "message" ? { editOfTurnId: target.turnId } : undefined,
-      );
+      const recorded = await submissions.submit(envelope, { editOfTurnId: target.turnId });
       if (recorded) {
         requestTailFollow();
       }
       return recorded;
     },
   );
-  const editingTurnIds = useMemo(() => {
+  const inlineEdit = useMemo<TurnListInlineEdit | null>(() => {
     const target = readOnlyChat ? null : messageEdit.target;
     if (!target) return null;
-    if (target.kind === "message" && target.batchTurnIds?.length) {
-      return new Set(target.batchTurnIds);
-    }
-    return new Set([target.turnId]);
-  }, [messageEdit.target, readOnlyChat]);
-
-  const jumpToEditedTurn = useCommittedEvent(() => {
-    if (messageEdit.target) scrollToTurnRef.current?.(messageEdit.target.turnId);
-  });
+    return {
+      target,
+      renderEditor: () => (
+        <InlineEditComposer
+          accountId={accountId}
+          threadId={threadId}
+          projectId={projectId}
+          chatId={topChat.chatId}
+          target={target}
+          availableSkills={availableSkills.skills}
+          referenceCatalog={referenceCatalog}
+          onSubmit={handleSubmitEdit}
+          onCancel={messageEdit.cancelEdit}
+        />
+      ),
+    };
+  }, [
+    accountId,
+    availableSkills.skills,
+    handleSubmitEdit,
+    messageEdit.cancelEdit,
+    messageEdit.target,
+    projectId,
+    readOnlyChat,
+    referenceCatalog,
+    threadId,
+    topChat.chatId,
+  ]);
 
   const handleStop = useCommittedEvent(() => {
     if (run?.kind === "placeholder") brief.stop(run.turn.id);
@@ -869,17 +896,6 @@ export function ChatView({
                     writeMode={controls.writeMode}
                     onWriteModeChange={handleWriteModeChange}
                     composerStrip={composerStrip}
-                    editStrip={
-                      messageEdit.target ? (
-                        <EditingMessageStrip
-                          target={messageEdit.target}
-                          onJumpToTarget={jumpToEditedTurn}
-                          onCancel={messageEdit.cancelEdit}
-                        />
-                      ) : undefined
-                    }
-                    editing={messageEdit.target !== null}
-                    onCancelEdit={messageEdit.cancelEdit}
                     swapBanner={
                       swapCold ? (
                         <AdaptiveSwapBanner
@@ -925,7 +941,7 @@ export function ChatView({
                           chatStop={readOnlyChat ? null : chatStop}
                           queue={readOnlyChat ? null : queue}
                           brief={readOnlyChat ? undefined : brief}
-                          editingTurnIds={editingTurnIds}
+                          inlineEdit={inlineEdit}
                           onEditMessage={readOnlyChat ? null : messageEdit.startEditMessage}
                           onEditCompaction={readOnlyChat ? null : messageEdit.startEditCompaction}
                           onSwitchBranch={readOnlyChat ? null : handBack.switchTo}

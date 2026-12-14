@@ -182,9 +182,14 @@ export class ComposerSessionDraft {
   private dirty = false;
   private version = 0;
   private external: { seq: number; draft: ComposerDraftSnapshot | null } = { seq: 0, draft: null };
+  private editExternal: { seq: number; draft: ComposerDraftSnapshot | null } = {
+    seq: 0,
+    draft: null,
+  };
   private listeners = new Set<() => void>();
   getVersion = () => this.version;
   externalChange = () => this.external;
+  editExternalChange = () => this.editExternal;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -319,7 +324,6 @@ export class ComposerSessionDraft {
       notices: this.notices,
       handBacks: this.handBacksPending,
       editSession: null,
-      bumpEditor: true,
     });
   }
 
@@ -353,7 +357,6 @@ export class ComposerSessionDraft {
               draft: nextEdit,
               loadedRevision: editDirty ? 0 : nextEdit.revision,
             },
-            bumpEditor: true,
           }
         : {}),
     });
@@ -362,20 +365,12 @@ export class ComposerSessionDraft {
   exitEdit(options?: { preserveChanges?: boolean }): boolean {
     if (!this.activeEdit) return true;
     const rescue = options?.preserveChanges ? this.dirtyEditDraft() : null;
-    const nextNormal = rescue
-      ? this.withReturned([rescue])
-      : this.current
-        ? {
-            ...this.current,
-            revision: this.nextRevision(),
-          }
-        : null;
+    const nextNormal = rescue ? this.withReturned([rescue]) : this.current;
     return this.commit(nextNormal, {
       received: this.received,
       notices: this.notices,
       handBacks: this.handBacksPending,
       editSession: null,
-      bumpEditor: true,
     });
   }
 
@@ -423,7 +418,6 @@ export class ComposerSessionDraft {
       notices: DeletedChatCard[];
       handBacks: PendingHandBack[];
       editSession?: StoredEditSession | null;
-      bumpEditor?: boolean;
     },
   ): boolean {
     if (this.timer !== null) {
@@ -442,16 +436,16 @@ export class ComposerSessionDraft {
     this.notices = next.notices;
     this.received = next.received;
     this.handBacksPending = next.handBacks;
-    if (next.bumpEditor) {
-      const visible = nextEdit ? nextEdit.draft : draft;
-      this.external = {
-        seq: this.external.seq + 1,
-        draft: visible,
-      };
-    } else if (draft !== this.current && nextEdit === null) {
+    if (draft !== this.current) {
       this.external = {
         seq: this.external.seq + 1,
         draft,
+      };
+    }
+    if (nextEdit !== this.activeEdit && nextEdit !== null) {
+      this.editExternal = {
+        seq: this.editExternal.seq + 1,
+        draft: nextEdit.draft,
       };
     }
     this.activeEdit = nextEdit;
@@ -563,8 +557,8 @@ export class ComposerSessionDraft {
     return this.activeEdit;
   }
 
-  get editorDraft(): ComposerDraftSnapshot | null {
-    return this.activeEdit ? this.activeEdit.draft : this.initialDraft;
+  get editDraft(): ComposerDraftSnapshot | null {
+    return this.activeEdit?.draft ?? null;
   }
 
   unsentSnapshots(): ComposerDraftSnapshot[] {
@@ -577,11 +571,30 @@ export class ComposerSessionDraft {
     return snapshots;
   }
 
-  hiddenDocumentIds = (): Set<string> => {
-    const ids = new Set<string>();
-    if (this.activeEdit && this.current) referencedDocumentIds(this.current.doc, ids);
-    for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
-    return ids;
+  readonly normalUploadSlots = {
+    hiddenDocumentIds: (): Set<string> => {
+      const ids = new Set<string>();
+      if (this.activeEdit) referencedDocumentIds(this.activeEdit.draft.doc, ids);
+      for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
+      return ids;
+    },
+    discardSentUploads: (holder: string, sentDoc: JSONContent): void => {
+      this.discardSentUploads(holder, sentDoc);
+    },
+    subscribe: (listener: () => void) => this.subscribe(listener),
+  };
+
+  readonly editUploadSlots = {
+    hiddenDocumentIds: (): Set<string> => {
+      const ids = new Set<string>();
+      if (this.current) referencedDocumentIds(this.current.doc, ids);
+      for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
+      return ids;
+    },
+    discardSentUploads: (holder: string, sentDoc: JSONContent): void => {
+      this.discardSentUploads(holder, sentDoc);
+    },
+    subscribe: (listener: () => void) => this.subscribe(listener),
   };
 
   private heldDocumentIds(): Set<string> {
@@ -601,17 +614,24 @@ export class ComposerSessionDraft {
     if (discard.size > 0) uploads.discardHeld(holder, discard);
   };
 
-  updateDraft = (change: ComposerDraftChange): void => {
-    this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
-    if (this.activeEdit) {
-      this.activeEdit = { ...this.activeEdit, draft: change.snapshot };
-    } else {
-      this.current = change.snapshot;
-    }
+  private scheduleFlush(hasContent: boolean): void {
     this.dirty = true;
     if (this.timer !== null) clearTimeout(this.timer);
-    if (!change.hasContent) this.flush();
+    if (!hasContent) this.flush();
     else this.timer = setTimeout(this.flush, 250);
+  }
+
+  updateDraft = (change: ComposerDraftChange): void => {
+    this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
+    this.current = change.snapshot;
+    this.scheduleFlush(change.hasContent);
+  };
+
+  updateEditDraft = (change: ComposerDraftChange): void => {
+    if (!this.activeEdit) return;
+    this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
+    this.activeEdit = { ...this.activeEdit, draft: change.snapshot };
+    this.scheduleFlush(change.hasContent);
   };
 
   private clearNormal(): void {

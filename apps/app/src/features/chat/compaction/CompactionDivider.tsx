@@ -4,9 +4,8 @@ import { Trans } from "@lingui/react/macro";
 import type { Turn } from "@meridian/contracts/protocol";
 import type { BranchControls } from "@meridian/thread-client";
 import { BookOpen, FoldVertical, Pencil } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { useStatsForNerds } from "@/hooks/use-stats-for-nerds";
 import { cn } from "@/lib/utils";
@@ -29,7 +28,7 @@ export type CompactionDividerProps = {
   stopping: boolean;
   onStop?: (turnId: string) => void;
   onEdit?: ((turnId: string) => void) | null;
-  editing?: boolean;
+  inlineEditor?: ReactNode;
   branchControls?: BranchControls | null;
   switchingBranch?: boolean;
   onSwitchBranch?: ((targetTurnId: string) => void) | null;
@@ -60,7 +59,7 @@ export function CompactionDivider({
   stopping,
   onStop,
   onEdit = null,
-  editing = false,
+  inlineEditor = null,
   branchControls = null,
   switchingBranch = false,
   onSwitchBranch = null,
@@ -81,7 +80,7 @@ export function CompactionDivider({
       data-compaction-divider
       data-compaction-state={view.state}
       data-compaction-trigger={view.trigger}
-      data-editing={editing ? "" : undefined}
+      data-editing={inlineEditor ? "" : undefined}
       aria-label={view.summary ? undefined : full}
       className="@container/divider flex flex-col gap-[var(--chat-space-inline)] py-[var(--chat-space-block)] outline-none"
     >
@@ -123,12 +122,6 @@ export function CompactionDivider({
           </Button>
         ) : null}
 
-        {editing ? (
-          <Chip kind="label" data-editing-indicator="">
-            {t`Editing`}
-          </Chip>
-        ) : null}
-
         {branchControls && onSwitchBranch ? (
           <VersionSwitcher
             controls={branchControls}
@@ -137,7 +130,7 @@ export function CompactionDivider({
           />
         ) : null}
 
-        {view.state === "complete" || onEdit ? (
+        {!inlineEditor && (view.state === "complete" || onEdit) ? (
           <span
             data-compaction-actions
             className="compaction-divider-actions flex shrink-0 items-center gap-[var(--chat-space-inline)] transition-opacity"
@@ -148,7 +141,6 @@ export function CompactionDivider({
                 label={t`Edit summary instructions`}
                 tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
                 data-compaction-action="edit"
-                aria-pressed={editing || undefined}
                 onClick={() => onEdit(turn.id)}
               >
                 <Pencil aria-hidden />
@@ -166,7 +158,11 @@ export function CompactionDivider({
         <DividerRule />
       </div>
 
-      {view.instructions ? <CompactionInstructions instructions={view.instructions} /> : null}
+      {inlineEditor ? (
+        inlineEditor
+      ) : view.instructions ? (
+        <CompactionInstructions instructions={view.instructions} />
+      ) : null}
 
       <AnchoredCards anchor={{ turn: turn.id }} />
 

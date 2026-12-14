@@ -33,6 +33,7 @@ import {
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { FailureCard } from "@/components/app/FailureCard";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference } from "@/core/completion";
 import { getEditorChrome } from "@/core/editor/chrome";
@@ -99,9 +100,12 @@ export type ComposerProps = {
   running?: boolean;
   stopStatus?: "idle" | "pending" | "stopping" | "failed";
   placeholder?: string;
+  ariaLabel?: string;
   autoFocus?: boolean;
   toolbarLeft?: ReactNode;
   submitDisabled?: boolean;
+  allowEmptySubmit?: boolean;
+  submitLabel?: string;
   busy?: boolean;
   submitDisabledReason?: string;
   uploads?: { port: ComposerUploadPort; scope: ComposerUploadScope };
@@ -134,9 +138,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     running = false,
     stopStatus = "idle",
     placeholder,
+    ariaLabel,
     autoFocus = true,
     toolbarLeft,
     submitDisabled = false,
+    allowEmptySubmit = false,
+    submitLabel,
     busy = false,
     submitDisabledReason,
     uploads: uploadConfig,
@@ -272,7 +279,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
     onSubmit: () => void submit(),
-    ariaLabel: t`Message`,
+    ariaLabel: ariaLabel ?? t`Message`,
     editorClassName:
       "prose-tokens composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
@@ -283,8 +290,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   });
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
-    if (inMain && editor && !editor.isDestroyed) return joinMain(editor.view.dom, { text: true });
-  }, [editor, inMain]);
+    if (!editing && inMain && editor && !editor.isDestroyed)
+      return joinMain(editor.view.dom, { text: true });
+  }, [editing, editor, inMain]);
+  useEffect(() => {
+    if (!editing || !autoFocus || !editor || editor.isDestroyed) return;
+    const frame = requestAnimationFrame(() => {
+      if (editor.isDestroyed) return;
+      const active = document.activeElement;
+      if (active?.closest("[data-composer]") && !regionRef.current?.contains(active)) return;
+      editor.commands.focus(undefined, { scrollIntoView: false });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [autoFocus, editing, editor]);
   const external = props.externalChange;
   useLayoutEffect(() => {
     if (!editor || !external || external.seq === appliedChange.current) return;
@@ -436,7 +454,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, []);
 
   async function submit() {
-    if (!editor || submitDisabled || inFlight.current || !readHasContent()) return;
+    if (!editor || submitDisabled || inFlight.current || (!allowEmptySubmit && !readHasContent()))
+      return;
     const draft = snapshot();
     const envelope = serializeComposerDraft(draft.doc, draft.revision, draft.selection);
     const verb = matchComposerChatCommand(envelope.text, commandsRef.current ?? []);
@@ -565,7 +584,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           {editor ? <AtReferenceMenu editor={editor} /> : null}
           {editor ? <LinkSurfaces editor={editor} catalog={referenceCatalog} /> : null}
           {editor ? <ComposerCommandMenu editor={editor} /> : null}
-          <ConnectionLine />
+          {!editing ? <ConnectionLine /> : null}
           <div className="mt-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-inline)]">
             <div className="min-w-0 flex-1">{toolbarLeft}</div>
             {uploadPort ? (
@@ -598,55 +617,82 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
               </>
             ) : null}
 
-            {showStop ? (
-              <IconButton
-                type="button"
-                variant="default"
-                size="sm"
-                data-composer-stop=""
-                onClick={() => {
-                  editor?.commands.focus("end", { scrollIntoView: false });
-                  onStop?.();
-                }}
-                disabled={stopInProgress}
-                label={
-                  stopInProgress
-                    ? t`Stopping`
-                    : stopStatus === "failed"
-                      ? t`Couldn't stop`
-                      : t`Stop`
-                }
-                className="relative rounded-full"
-              >
-                <span className="size-2.5 rounded-sm bg-primary-foreground" />
-                {stopInProgress ? (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                  />
+            {editing ? (
+              <>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="sm"
+                  data-editing-cancel=""
+                  onClick={() => onCancelEditRef.current?.()}
+                >
+                  {t`Cancel`}
+                </Button>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  data-editing-submit=""
+                  onClick={() => void submit()}
+                  disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
+                  aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                >
+                  {submitLabel ?? t`Send`}
+                </Button>
+              </>
+            ) : (
+              <>
+                {showStop ? (
+                  <IconButton
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    data-composer-stop=""
+                    onClick={() => {
+                      editor?.commands.focus("end", { scrollIntoView: false });
+                      onStop?.();
+                    }}
+                    disabled={stopInProgress}
+                    label={
+                      stopInProgress
+                        ? t`Stopping`
+                        : stopStatus === "failed"
+                          ? t`Couldn't stop`
+                          : t`Stop`
+                    }
+                    className="relative rounded-full"
+                  >
+                    <span className="size-2.5 rounded-sm bg-primary-foreground" />
+                    {stopInProgress ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                      />
+                    ) : null}
+                  </IconButton>
                 ) : null}
-              </IconButton>
-            ) : null}
-            {!showStop ? (
-              <IconButton
-                type="button"
-                variant="default"
-                size="sm"
-                onClick={() => void submit()}
-                disabled={!hasContent || submitDisabled}
-                label={editing ? t`Send edited message` : t`Send message`}
-                aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
-                className={running ? "relative rounded-full" : "rounded-lg"}
-              >
-                <ArrowUp />
-                {running ? (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
-                  />
+                {!showStop ? (
+                  <IconButton
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    onClick={() => void submit()}
+                    disabled={(!allowEmptySubmit && !hasContent) || submitDisabled}
+                    label={t`Send message`}
+                    aria-describedby={submitDisabledReason ? disabledReasonId : undefined}
+                    className={running ? "relative rounded-full" : "rounded-lg"}
+                  >
+                    <ArrowUp />
+                    {running ? (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -inset-1 rounded-full border-2 border-primary/40 border-t-primary motion-safe:animate-spin"
+                      />
+                    ) : null}
+                  </IconButton>
                 ) : null}
-              </IconButton>
-            ) : null}
+              </>
+            )}
             {submitDisabledReason ? (
               <span id={disabledReasonId} className="sr-only">
                 {submitDisabledReason}

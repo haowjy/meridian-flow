@@ -77,7 +77,6 @@ export function useMessageEdit(input: {
           doc,
         },
       );
-      requestAnimationFrame(() => composer.current?.focus("end"));
     },
   );
 
@@ -85,8 +84,7 @@ export function useMessageEdit(input: {
     const turn = turns.find((candidate) => candidate.id === turnId);
     if (turn?.role !== "compaction") return;
     const instructions = readCompactionFacts(turn).instructions;
-    const commandText = instructions ? `/compact ${instructions}` : "/compact ";
-    const doc = plainComposerDoc(commandText);
+    const doc = plainComposerDoc(instructions ?? "");
     const end = composerDocEnd(doc);
     const preview = instructions ? oneLinePreview(instructions) : "";
     draft.startEdit(
@@ -97,7 +95,6 @@ export function useMessageEdit(input: {
         doc,
       },
     );
-    requestAnimationFrame(() => composer.current?.focus("end"));
   });
 
   const cancelEdit = useCommittedEvent(() => {

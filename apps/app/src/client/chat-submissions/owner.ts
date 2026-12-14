@@ -415,9 +415,14 @@ export class ChatSubmissionOwner {
           removeChatRow(queryClient, projectId, threadId);
           options.dissolveChat();
         } else {
-          requestAnimationFrame(() => {
-            if (current()) options.focusComposer();
-          });
+          const openedInline =
+            Boolean(entry.editOfTurnId) &&
+            composerSessionDraft(accountId, { kind: "chat", id: threadId }).editSession !== null;
+          if (!openedInline) {
+            requestAnimationFrame(() => {
+              if (current()) options.focusComposer();
+            });
+          }
         }
       },
     });

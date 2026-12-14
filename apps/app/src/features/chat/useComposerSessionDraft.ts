@@ -20,9 +20,10 @@ export function useComposerSessionDraft(accountId: string, scope: ComposerDraftS
   return {
     key: owner.key,
     session: owner,
+    uploadSlots: owner.normalUploadSlots,
     notices: owner.notices,
     dismissNotice: owner.dismissNotice,
-    editorDraft: owner.editorDraft,
+    normalDraft: owner.initialDraft,
     externalChange: owner.externalChange(),
     chatId: owner.chatId,
     setProject: owner.setProject,

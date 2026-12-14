@@ -155,7 +155,7 @@ it("hands the latest words between pane mounts before a debounced write or effec
   let restoredAtRender: string | null = null;
   function Pane() {
     owner = useComposerSessionDraft(account, { kind: "chat", id: "pane-handoff" });
-    const snapshot = owner.editorDraft;
+    const snapshot = owner.normalDraft;
     restoredAtRender = snapshot ? serializeComposerDraft(snapshot.doc).text : null;
     return null;
   }
@@ -190,41 +190,45 @@ describe("edit session draft isolation and recovery", () => {
     // 2. Enter Edit mode on u2 and edit to "Edited v2".
     expect(draft.startEdit(target, change("Original u2", 0).snapshot)).toBe(true);
     expect(draft.editSession?.target).toEqual(target);
-    const editRev = draft.editorDraft?.revision ?? 0;
-    draft.updateDraft(change("Edited v2", editRev + 1));
+    const editRev = draft.editDraft?.revision ?? 0;
+    draft.updateEditDraft(change("Edited v2", editRev + 1));
     draft.flush();
     expect(draftText(draft.initialDraft)).toBe("Normal draft");
-    expect(draftText(draft.editorDraft)).toBe("Edited v2");
+    expect(draftText(draft.editDraft)).toBe("Edited v2");
 
     // 3. Submit edit -> exits Edit mode, normal draft untouched.
-    const submittedEdit = draft.editorDraft;
+    const submittedEdit = draft.editDraft;
     if (!submittedEdit) throw new Error("Expected edit draft");
     draft.handoffSubmitted(submittedEdit, { isEdit: true });
     expect(draft.editSession).toBeNull();
     expect(draftText(draft.initialDraft)).toBe("Normal draft");
-    expect(draftText(draft.editorDraft)).toBe("Normal draft");
+    expect(draft.editDraft).toBeNull();
 
     // 4. Edit is rejected; clicking Edit on failed card calls recoverEdit -> only edit draft loads.
     expect(draft.recoverEdit(target, submittedEdit, "rec-edit-1")).toBe(true);
     expect(draft.editSession?.target).toEqual(target);
-    expect(draftText(draft.editorDraft)).toBe("Edited v2");
+    expect(draftText(draft.editDraft)).toBe("Edited v2");
     expect(draftText(draft.initialDraft)).toBe("Normal draft");
 
-    // 5. Hand-back arriving while in Edit mode lands in normal draft without disturbing edit draft.
+    // 5. Hand-back arriving while in Edit mode lands in normal draft (updating bottom composer) without disturbing edit draft.
     const seqBeforeHandBack = draft.externalChange().seq;
+    const editSeqBeforeHandBack = draft.editExternalChange().seq;
     expect(draft.receiveHandBack("hb-1", plainComposerDoc("Handed back") as never)).toBe(true);
-    expect(draft.externalChange().seq).toBe(seqBeforeHandBack);
-    expect(draftText(draft.editorDraft)).toBe("Edited v2");
+    expect(draft.externalChange().seq).toBe(seqBeforeHandBack + 1);
+    expect(draft.editExternalChange().seq).toBe(editSeqBeforeHandBack);
+    expect(draftText(draft.editDraft)).toBe("Edited v2");
     expect(draftText(draft.initialDraft)).toBe("Handed back\n\nNormal draft");
 
-    // 6. Cancel restores the normal draft verbatim; sending recovered edit sends only edit text.
+    // 6. Cancel closes edit without disturbing normal draft; sending recovered edit sends only edit text.
+    const seqBeforeCancel = draft.externalChange().seq;
     expect(draft.exitEdit()).toBe(true);
     expect(draft.editSession).toBeNull();
-    expect(draftText(draft.editorDraft)).toBe("Handed back\n\nNormal draft");
+    expect(draft.externalChange().seq).toBe(seqBeforeCancel);
+    expect(draftText(draft.initialDraft)).toBe("Handed back\n\nNormal draft");
 
     // Re-enter recovered edit (new record) and Send -> normal draft stays intact.
     expect(draft.recoverEdit(target, submittedEdit, "rec-edit-2")).toBe(true);
-    const resendSnap = draft.editorDraft;
+    const resendSnap = draft.editDraft;
     if (!resendSnap) throw new Error("Expected recovered edit draft");
     expect(draftText(resendSnap)).toBe("Edited v2");
     draft.handoffSubmitted(resendSnap, { isEdit: true });
@@ -232,7 +236,7 @@ describe("edit session draft isolation and recovery", () => {
     expect(draftText(draft.initialDraft)).toBe("Handed back\n\nNormal draft");
   });
 
-  it("clears a restored normal draft from sessionStorage when sent immediately after Cancel", () => {
+  it("clears the normal draft from sessionStorage when sent immediately after Cancel", () => {
     const scope = { kind: "chat" as const, id: "cancel-then-send" };
     const draft = new ComposerSessionDraft(account, scope);
     draft.updateDraft(change("Normal draft", 1));
@@ -244,9 +248,9 @@ describe("edit session draft isolation and recovery", () => {
     );
     draft.exitEdit();
 
-    // Immediately submit the restored normal draft without further typing.
-    const restored = draft.editorDraft;
-    if (!restored) throw new Error("Expected restored normal draft");
+    // Immediately submit the normal draft without further typing.
+    const restored = draft.initialDraft;
+    if (!restored) throw new Error("Expected normal draft");
     expect(draftText(restored)).toBe("Normal draft");
     draft.handoffSubmitted(restored);
     expect(draft.initialDraft).toBeNull();
@@ -272,14 +276,14 @@ describe("edit session draft isolation and recovery", () => {
     const reloaded = new ComposerSessionDraft(account, scope);
     expect(reloaded.hasReceived("rec-crash-1")).toBe(true);
     expect(reloaded.editSession?.target).toEqual(target);
-    expect(draftText(reloaded.editorDraft)).toBe("Rejected edit");
+    expect(draftText(reloaded.editDraft)).toBe("Rejected edit");
     expect(draftText(reloaded.initialDraft)).toBe("Normal draft");
 
     // Idempotent retry of recoverEdit does not duplicate or alter either slot.
     expect(reloaded.recoverEdit(target, change("Rejected edit", 3).snapshot, "rec-crash-1")).toBe(
       true,
     );
-    expect(draftText(reloaded.editorDraft)).toBe("Rejected edit");
+    expect(draftText(reloaded.editDraft)).toBe("Rejected edit");
     expect(draftText(reloaded.initialDraft)).toBe("Normal draft");
   });
 
@@ -300,27 +304,27 @@ describe("edit session draft isolation and recovery", () => {
 
     // Modified edit closing because target left (even across reload) prepends atop normal draft.
     expect(draft.startEdit(targetA, change("Original A", 0).snapshot)).toBe(true);
-    const revA = draft.editorDraft?.revision ?? 0;
-    draft.updateDraft(change("Changed A", revA + 1));
+    const revA = draft.editDraft?.revision ?? 0;
+    draft.updateEditDraft(change("Changed A", revA + 1));
     draft.flush();
     const reloaded = new ComposerSessionDraft(account, scope);
     expect(reloaded.exitEdit({ preserveChanges: true })).toBe(true);
     expect(reloaded.editSession).toBeNull();
     expect(draftText(reloaded.initialDraft)).toBe("Changed A\n\nNormal draft");
-    expect(draftText(reloaded.editorDraft)).toBe("Changed A\n\nNormal draft");
+    expect(reloaded.editDraft).toBeNull();
 
     // Starting Edit on B while A has typed changes prepends A's changes atop normal draft.
     expect(reloaded.startEdit(targetA, change("Original A", 0).snapshot)).toBe(true);
-    const revA2 = reloaded.editorDraft?.revision ?? 0;
-    reloaded.updateDraft(change("Second change A", revA2 + 1));
+    const revA2 = reloaded.editDraft?.revision ?? 0;
+    reloaded.updateEditDraft(change("Second change A", revA2 + 1));
     expect(reloaded.startEdit(targetB, change("Original B", 0).snapshot)).toBe(true);
     expect(reloaded.editSession?.target).toEqual(targetB);
-    expect(draftText(reloaded.editorDraft)).toBe("Original B");
+    expect(draftText(reloaded.editDraft)).toBe("Original B");
     expect(draftText(reloaded.initialDraft)).toBe("Second change A\n\nChanged A\n\nNormal draft");
 
     // Recovering a rejected edit whose target is gone while B has typed changes preserves both.
-    const revB = reloaded.editorDraft?.revision ?? 0;
-    reloaded.updateDraft(change("Changed B", revB + 1));
+    const revB = reloaded.editDraft?.revision ?? 0;
+    reloaded.updateEditDraft(change("Changed B", revB + 1));
     expect(reloaded.recoverEdit(null, change("Rejected C", 0).snapshot, "rec-gone-1")).toBe(true);
     expect(reloaded.editSession).toBeNull();
     expect(draftText(reloaded.initialDraft)).toBe(
@@ -328,9 +332,10 @@ describe("edit session draft isolation and recovery", () => {
     );
   });
 
-  it("keeps hidden-slot uploads alive across Edit >10s and edit-Send while discarding sent-only uploads", () => {
+  it("keeps cross-slot uploads alive when bottom and inline composers run together and discards sent-only uploads", () => {
     vi.useFakeTimers();
-    const holder = "composer-holder-test";
+    const normalHolder = "normal-composer-holder";
+    const editHolder = "edit-composer-holder";
     const draft = new ComposerSessionDraft(account, { kind: "chat", id: "upload-slots" }, () =>
       storage(),
     );
@@ -358,12 +363,19 @@ describe("edit session draft isolation and recovery", () => {
       snapshot: serializeComposerDraft(uploadDoc(text, ids), revision).draft,
     });
 
-    let visibleDoc: JSONContent = uploadDoc("Normal with files ", ["u-normal", "u-failed"]);
-    const visibleWatch = uploads.watch(holder, () => referencedDocumentIds(visibleDoc));
-    const hiddenWatch = uploads.watch(holder, draft.hiddenDocumentIds);
-    const unsubscribe = draft.subscribe(hiddenWatch.changed);
+    let normalDoc: JSONContent = uploadDoc("Normal with files ", ["u-normal", "u-failed"]);
+    let editDoc: JSONContent = plainComposerDoc("");
+    const normalVisibleWatch = uploads.watch(normalHolder, () => referencedDocumentIds(normalDoc));
+    const normalHiddenWatch = uploads.watch(
+      normalHolder,
+      draft.normalUploadSlots.hiddenDocumentIds,
+    );
+    const editVisibleWatch = uploads.watch(editHolder, () => referencedDocumentIds(editDoc));
+    const editHiddenWatch = uploads.watch(editHolder, draft.editUploadSlots.hiddenDocumentIds);
+    const unsubNormal = draft.normalUploadSlots.subscribe(normalHiddenWatch.changed);
+    const unsubEdit = draft.editUploadSlots.subscribe(editHiddenWatch.changed);
     const signals = new Map<string, AbortSignal>();
-    const startUpload = (id: string) =>
+    const startUpload = (id: string, holder: string) =>
       uploads.begin(
         id,
         holder,
@@ -376,29 +388,29 @@ describe("edit session draft isolation and recovery", () => {
     try {
       // Normal draft holds an in-flight upload and a failed upload.
       draft.updateDraft(uploadChange("Normal with files ", ["u-normal", "u-failed"], 1));
-      startUpload("u-normal");
-      uploads.refuse("u-failed", holder, "Upload failed");
-      visibleWatch.changed();
+      startUpload("u-normal", normalHolder);
+      uploads.refuse("u-failed", normalHolder, "Upload failed");
+      normalVisibleWatch.changed();
 
-      // Scenario A: Open Edit on an earlier message -> visible doc swaps, normal draft is hidden.
+      // Open Edit on an earlier message -> inline composer mounts alongside bottom composer.
       const target = { kind: "message" as const, turnId: "u2", preview: "Original u2" };
       expect(draft.startEdit(target, change("Original u2", 0).snapshot)).toBe(true);
-      visibleDoc = draft.editorDraft?.doc ?? plainComposerDoc("");
-      visibleWatch.changed();
+      editDoc = draft.editDraft?.doc ?? plainComposerDoc("");
+      editVisibleWatch.changed();
 
-      // Advance past GRACE_MS (10 s): hidden normal-slot uploads stay alive and unaborted.
+      // Advance past GRACE_MS (10 s): normal-slot uploads stay alive and unaborted.
       vi.advanceTimersByTime(15_000);
       expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
       expect(signals.get("u-normal")?.aborted).toBe(false);
       expect(uploads.read("u-failed")?.kind).toBe("failed");
 
-      // Scenario B: Attach a file in the edit draft, then send the edit while normal uploads remain.
-      const editRev = (draft.editorDraft?.revision ?? 0) + 1;
+      // Attach a file in the inline edit composer, then send the edit while normal uploads remain.
+      const editRev = (draft.editDraft?.revision ?? 0) + 1;
       const editWithUpload = uploadChange("Edited with file ", ["u-edit"], editRev);
-      draft.updateDraft(editWithUpload);
-      visibleDoc = editWithUpload.snapshot.doc;
-      startUpload("u-edit");
-      visibleWatch.changed();
+      draft.updateEditDraft(editWithUpload);
+      editDoc = editWithUpload.snapshot.doc;
+      startUpload("u-edit", editHolder);
+      editVisibleWatch.changed();
 
       const envelope = serializeComposerDraft(
         editWithUpload.snapshot.doc,
@@ -406,7 +418,7 @@ describe("edit session draft isolation and recovery", () => {
         editWithUpload.snapshot.selection,
       );
       draft.handoffSubmitted(envelope.draft, { isEdit: true });
-      draft.discardSentUploads(holder, envelope.draft.doc);
+      draft.editUploadSlots.discardSentUploads(editHolder, envelope.draft.doc);
 
       // Sent edit's upload is discarded; normal draft's uploading & failed entries survive.
       expect(uploads.read("u-edit")).toBeNull();
@@ -415,23 +427,23 @@ describe("edit session draft isolation and recovery", () => {
       expect(signals.get("u-normal")?.aborted).toBe(false);
       expect(uploads.read("u-failed")?.kind).toBe("failed");
 
-      // Visible editor restores normal draft; removing u-normal from all text still aborts after 10 s.
-      visibleDoc = draft.editorDraft?.doc ?? plainComposerDoc("");
-      visibleWatch.changed();
-      vi.advanceTimersByTime(15_000);
-      expect(uploads.read("u-normal")).toEqual({ kind: "uploading", percent: null });
-
-      visibleDoc = plainComposerDoc("Cleared");
-      draft.updateDraft(change("Cleared", (draft.editorDraft?.revision ?? 0) + 1));
-      visibleWatch.changed();
+      // Removing u-normal from the normal draft still aborts after 10 s.
+      normalDoc = plainComposerDoc("Cleared");
+      draft.updateDraft(change("Cleared", (draft.initialDraft?.revision ?? 0) + 1));
+      normalVisibleWatch.changed();
+      editHiddenWatch.changed();
       vi.advanceTimersByTime(10_000);
       expect(uploads.read("u-normal")?.kind).toBe("failed");
       expect(signals.get("u-normal")?.aborted).toBe(true);
     } finally {
-      unsubscribe();
-      visibleWatch.release();
-      hiddenWatch.release();
-      uploads.discardHeld(holder);
+      unsubNormal();
+      unsubEdit();
+      normalVisibleWatch.release();
+      normalHiddenWatch.release();
+      editVisibleWatch.release();
+      editHiddenWatch.release();
+      uploads.discardHeld(normalHolder);
+      uploads.discardHeld(editHolder);
     }
   });
 });

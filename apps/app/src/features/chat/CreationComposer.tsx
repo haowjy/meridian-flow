@@ -181,9 +181,9 @@ export function CreationComposer({
           ) : undefined
         }
         key={creation.draft.key}
-        initialDraft={creation.draft.editorDraft}
+        initialDraft={creation.draft.normalDraft}
         externalChange={creation.draft.externalChange}
-        draftSlots={creation.draft.session}
+        draftSlots={creation.draft.uploadSlots}
         ref={setComposerRef}
         autoFocus={false}
         onSubmit={async (envelope) => {

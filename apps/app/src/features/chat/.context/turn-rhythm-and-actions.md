@@ -43,11 +43,13 @@ resend the same words.
 ## Message edit and version switcher
 
 Local settled, non-queued writer messages offer Edit in their hover/focus action row, and
-local terminal compaction dividers offer Edit summary instructions. Edit reuses the bottom
-composer with an attached `Editing message` strip above it while keeping the writer's
-normal unsent draft untouched; if an open edit closes involuntarily (its target leaves the
-active branch or another Edit opens), any modified text is prepended to the normal draft
-instead of dropped (see [Message edit](state-machines.md#message-edit)).
+local terminal compaction dividers offer Edit summary instructions. Edit replaces the turn's
+message bubble (or compaction instructions) in place with a full-width inline `Composer`
+(markdown rendering, `@` references, `/` skills, attachments, expand, `Cancel`, and `Send` /
+`Summarize`) while leaving the bottom composer and the writer's normal unsent draft untouched;
+if an open edit closes involuntarily (its target leaves the active branch or another Edit
+opens), any modified text is prepended to the normal draft instead of dropped (see
+[Message edit](state-machines.md#message-edit)).
 
 When a local turn has two or more versions, `< k / N >` stays always visible on its action
 row (never hidden behind hover) and remains clickable while a reply streams. Read-only

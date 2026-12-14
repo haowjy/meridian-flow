@@ -2,11 +2,10 @@ import { t } from "@lingui/core/macro";
 import type { Turn } from "@meridian/contracts/protocol";
 import type { BranchControls, WriterText } from "@meridian/thread-client";
 import { Loader2, Pencil, X } from "lucide-react";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   useOpenInEditor,
@@ -30,7 +29,8 @@ export type UserTurnProps = {
   queuedCount?: number;
   submissionRecovery?: UserTurnRecovery | null;
   onEdit?: ((turnId: string) => void) | null;
-  editing?: boolean;
+  inlineEditor?: ReactNode;
+  dimmedForEdit?: boolean;
   branchControls?: BranchControls | null;
   switchingBranch?: boolean;
   onSwitchBranch?: ((targetTurnId: string) => void) | null;
@@ -46,7 +46,8 @@ export const UserTurn = memo(function UserTurn({
   lastQueued = false,
   queuedCount = 0,
   onEdit = null,
-  editing = false,
+  inlineEditor = null,
+  dimmedForEdit = false,
   branchControls = null,
   switchingBranch = false,
   onSwitchBranch = null,
@@ -68,6 +69,21 @@ export const UserTurn = memo(function UserTurn({
     });
   };
 
+  if (inlineEditor) {
+    return (
+      <article
+        className="w-full"
+        data-attachment-scope=""
+        data-turn-id={turn.id}
+        data-turn-role="user"
+        aria-label={t`Edit your message`}
+        data-editing=""
+      >
+        {inlineEditor}
+      </article>
+    );
+  }
+
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
   const content = (
     <Markdown
@@ -80,17 +96,21 @@ export const UserTurn = memo(function UserTurn({
     </Markdown>
   );
 
-  const hasFooter = Boolean(handoff || onEdit || (branchControls && onSwitchBranch) || editing);
+  const hasFooter = Boolean(
+    !dimmedForEdit && (handoff || onEdit || (branchControls && onSwitchBranch)),
+  );
 
   return (
     <article
-      className="user-turn"
+      className={
+        dimmedForEdit ? "user-turn pointer-events-none select-none opacity-40" : "user-turn"
+      }
       data-attachment-scope=""
       data-turn-id={turn.id}
       data-turn-role="user"
       aria-label={queuedRow ? t`Your message, queued` : t`Your message`}
       data-queued={queuedRow ? "" : undefined}
-      data-editing={editing ? "" : undefined}
+      data-editing-batch-member={dimmedForEdit ? "" : undefined}
     >
       <SentAttachmentTray
         projectId={projectId}
@@ -193,7 +213,6 @@ export const UserTurn = memo(function UserTurn({
                   label={t`Edit message`}
                   tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
                   data-user-turn-action="edit"
-                  aria-pressed={editing || undefined}
                   onClick={() => onEdit(turn.id)}
                 >
                   <Pencil aria-hidden />
@@ -201,11 +220,6 @@ export const UserTurn = memo(function UserTurn({
               ) : null}
               {handoff ? <HandoffTurnAction turnId={turn.id} /> : null}
             </div>
-          ) : null}
-          {editing ? (
-            <Chip kind="label" data-editing-indicator="">
-              {t`Editing`}
-            </Chip>
           ) : null}
           {branchControls && onSwitchBranch ? (
             <VersionSwitcher

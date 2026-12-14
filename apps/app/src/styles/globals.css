@@ -63,7 +63,7 @@
 
 [data-chat-turn-row] { padding-bottom: var(--chat-space-exchange); }
 [data-chat-turn-row][data-chat-turn-role="user"] { padding-bottom: var(--chat-space-turn); }
-[data-chat-turn-row][data-chat-turn-role="user"]:has([data-user-turn-actions]) { padding-bottom: var(--chat-space-exchange); }
+[data-chat-turn-row][data-chat-turn-role="user"]:has([data-user-turn-actions], [data-editing]) { padding-bottom: var(--chat-space-exchange); }
 [data-chat-turn-row][data-chat-turn-kind="handoff-seed"] { padding-bottom: var(--chat-space-turn); }
 [data-chat-turn-row][data-chat-turn-continues] { padding-bottom: var(--chat-space-block); }
 
@@ -465,18 +465,6 @@
   background-color: transparent;
   color: var(--color-muted-foreground);
   --prose-color: var(--color-muted-foreground);
-}
-
-[data-turn-role="user"][data-editing] .user-message-bubble {
-  border-color: var(--color-focus);
-  background-color: var(--color-ink-fill-strong);
-}
-
-[data-compaction-divider][data-editing] {
-  border-radius: var(--radius-md);
-  background-color: var(--color-ink-fill);
-  padding-inline: var(--chat-space-inline);
-  margin-inline: calc(var(--chat-space-inline) * -1);
 }
 
 @utility focus-ring {

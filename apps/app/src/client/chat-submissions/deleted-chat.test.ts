@@ -435,8 +435,8 @@ it("rescues both normal and edit drafts on chat deletion and restores them separ
     { kind: "message", turnId: "u2", preview: "Original u2" },
     snapshotComposerDraft(plainComposerDoc("Original u2")),
   );
-  const loadedRev = f.source.editorDraft?.revision ?? 0;
-  f.source.updateDraft({
+  const loadedRev = f.source.editDraft?.revision ?? 0;
+  f.source.updateEditDraft({
     hasContent: true,
     snapshot: snapshotComposerDraft(plainComposerDoc("Unsent edit"), loadedRev + 1),
   });
@@ -470,7 +470,7 @@ it("rescues both normal and edit drafts on chat deletion and restores them separ
     turnId: "u2",
     preview: "Original u2",
   });
-  expect(serializeComposerDraft(f.source.editorDraft?.doc ?? plainComposerDoc("")).text).toBe(
+  expect(serializeComposerDraft(f.source.editDraft?.doc ?? plainComposerDoc("")).text).toBe(
     "Unsent edit",
   );
   // Pre-deletion edit changes stay marked dirty so leaving the branch preserves them atop normal draft.

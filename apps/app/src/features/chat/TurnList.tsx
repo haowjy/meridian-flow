@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import type { EditTarget } from "@/client/chat-submissions/composer-drafts";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
@@ -53,6 +54,11 @@ export type TurnQueueControls = {
   sendNow: { available: boolean; busy: boolean; send: () => void };
 };
 
+export type TurnListInlineEdit = {
+  target: EditTarget;
+  renderEditor: () => ReactNode;
+};
+
 export type TurnListProps = {
   threadId: string;
   view: TranscriptView;
@@ -64,7 +70,7 @@ export type TurnListProps = {
   chatStop?: ChatStop | null;
   queue?: TurnQueueControls | null;
   brief?: HandoffBrief | null;
-  editingTurnIds?: ReadonlySet<string> | null;
+  inlineEdit?: TurnListInlineEdit | null;
   onEditMessage?: ((turnId: string) => void) | null;
   onEditCompaction?: ((turnId: string) => void) | null;
   onSwitchBranch?: ((targetTurnId: string) => void) | null;
@@ -109,7 +115,7 @@ export function TurnList({
   chatStop = null,
   queue = null,
   brief = null,
-  editingTurnIds = null,
+  inlineEdit = null,
   onEditMessage = null,
   onEditCompaction = null,
   onSwitchBranch = null,
@@ -300,6 +306,13 @@ export function TurnList({
         (writer || compaction)
           ? branchControlsFor(row.turn)
           : null;
+      const isEditAnchor = inlineEdit?.target.turnId === row.turn.id;
+      const dimmedForEdit = Boolean(
+        inlineEdit &&
+          !isEditAnchor &&
+          inlineEdit.target.kind === "message" &&
+          inlineEdit.target.batchTurnIds?.includes(row.turn.id),
+      );
       return (
         <TranscriptRow
           row={row}
@@ -310,7 +323,8 @@ export function TurnList({
           queue={queuedWriter ? queue : null}
           lastQueued={queuedWriter && row.turn.id === lastQueuedTurnId}
           onEdit={settledLocalWriter ? onEditMessage : editableCompaction ? onEditCompaction : null}
-          editing={editingTurnIds?.has(row.turn.id) ?? false}
+          inlineEditor={isEditAnchor ? inlineEdit.renderEditor() : null}
+          dimmedForEdit={dimmedForEdit}
           branchControls={branchControls}
           switchingBranch={switchingBranch}
           onSwitchBranch={branchControls ? onSwitchBranch : null}
@@ -339,7 +353,7 @@ export function TurnList({
       busy,
       chatStop,
       controls,
-      editingTurnIds,
+      inlineEdit,
       inherited?.owners,
       isStandIn,
       lastAssistantIdx,
@@ -461,7 +475,8 @@ const TranscriptRow = memo(function TranscriptRow({
   lastQueued,
   queuedCount,
   onEdit,
-  editing,
+  inlineEditor,
+  dimmedForEdit,
   branchControls,
   switchingBranch,
   onSwitchBranch,
@@ -483,7 +498,8 @@ const TranscriptRow = memo(function TranscriptRow({
   lastQueued: boolean;
   queuedCount: number;
   onEdit: ((turnId: string) => void) | null;
-  editing: boolean;
+  inlineEditor: ReactNode;
+  dimmedForEdit: boolean;
   branchControls: BranchControls | null;
   switchingBranch: boolean;
   onSwitchBranch: ((targetTurnId: string) => void) | null;
@@ -505,7 +521,7 @@ const TranscriptRow = memo(function TranscriptRow({
         stopping={stopping}
         onStop={onStop}
         onEdit={onEdit}
-        editing={editing}
+        inlineEditor={inlineEditor}
         branchControls={branchControls}
         switchingBranch={switchingBranch}
         onSwitchBranch={onSwitchBranch}
@@ -546,7 +562,8 @@ const TranscriptRow = memo(function TranscriptRow({
         lastQueued={lastQueued}
         queuedCount={queuedCount}
         onEdit={onEdit}
-        editing={editing}
+        inlineEditor={inlineEditor}
+        dimmedForEdit={dimmedForEdit}
         branchControls={branchControls}
         switchingBranch={switchingBranch}
         onSwitchBranch={onSwitchBranch}

@@ -84,8 +84,10 @@ the writer already is.
 
 ## Message edit
 
-Editing an earlier writer message or terminal compaction divider reuses the single bottom
-Composer in Edit mode ([`useMessageEdit`](../useMessageEdit.ts)). Message submission follows
+Editing an earlier writer message or terminal compaction divider opens an inline `Composer`
+in place on that turn ([`InlineEditComposer`](../InlineEditComposer.tsx),
+[`useMessageEdit`](../useMessageEdit.ts)) while the bottom `ChatComposer` keeps its own normal
+unsent draft undisturbed. Message submission follows
 [A command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md)
 through the chat-submission journal, whose
 [draft and recovery contract](../../../client/chat-submissions/.context/CONTEXT.md) owns
