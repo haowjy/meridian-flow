@@ -505,7 +505,7 @@
 /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
 .meridian-editor-shell[data-inline-comments="hidden"]
   .ProseMirror
-  :is(.meridian-inline-comment, .meridian-comment-block) {
+  :is([data-inline-comment], .meridian-inline-comment, .meridian-comment-block) {
   display: none;
 }
 

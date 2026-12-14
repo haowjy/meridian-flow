@@ -695,7 +695,7 @@ function stripInlineBlock(node: PMNode, schema: Schema): PMNode | null {
   let justDropped = false;
 
   node.forEach((child) => {
-    if (child.type.name === "inline_comment") {
+    if (child.isText && child.marks.some((mark) => mark.type.name === "inline_comment")) {
       droppedAny = true;
       justDropped = true;
       return;

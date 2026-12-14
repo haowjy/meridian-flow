@@ -3830,15 +3830,6 @@
           },
           "content": null
         },
-        "inline_comment": {
-          "attrs": {
-            "syntax": {
-              "hasDefault": true,
-              "default": "html"
-            }
-          },
-          "content": "text*"
-        },
         "jsx_container": {
           "attrs": {
             "id": {
@@ -4082,6 +4073,15 @@
         },
         "em": {
           "attrs": {},
+          "content": null
+        },
+        "inline_comment": {
+          "attrs": {
+            "syntax": {
+              "hasDefault": true,
+              "default": "html"
+            }
+          },
           "content": null
         },
         "link": {

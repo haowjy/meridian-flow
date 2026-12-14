@@ -169,17 +169,6 @@ const customNodes = {
     defining: true,
   },
 
-  inline_comment: {
-    group: "inline",
-    inline: true,
-    content: "text*",
-    marks: "",
-    code: true,
-    attrs: {
-      syntax: { default: "html" },
-    },
-  },
-
   comment_block: {
     group: "block",
     content: "text*",
@@ -214,6 +203,12 @@ const customMarks = {
   strike: {},
 
   comment: { attrs: { id: { default: null } }, inclusive: false, excludes: "" },
+
+  inline_comment: {
+    attrs: { syntax: { default: "html" } },
+    excludes: "_",
+    code: true,
+  },
 } satisfies Record<string, MarkSpec>;
 
 export * from "./block-id.js";

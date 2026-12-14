@@ -208,9 +208,20 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
   const tokens: InlineToken[] = [];
   node.forEach((child) => {
     switch (child.type.name) {
-      case "text":
+      case "text": {
+        const commentMark = child.marks.find((mark) => mark.type.name === "inline_comment");
+        if (commentMark) {
+          tokens.push({
+            type: "inlineComment",
+            syntax: commentSyntax(commentMark.attrs.syntax),
+            value: (child.text ?? "").replace(/\u200B/g, ""),
+            marks: [],
+          });
+          break;
+        }
         tokens.push({ type: "text", value: child.text ?? "", marks: child.marks });
         break;
+      }
       case "hard_break":
         if (isHeading) {
           ensureBlockCodecRegistered("hard_break", ctx);
@@ -244,16 +255,6 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
             ? child.marks.filter((mark) => mark.type.name !== "code")
             : child.marks;
         tokens.push({ ...mdast, marks } as InlineToken);
-        break;
-      }
-      case "inline_comment": {
-        ensureBlockCodecRegistered("inline_comment", ctx);
-        tokens.push({
-          type: "inlineComment",
-          syntax: commentSyntax(child.attrs.syntax),
-          value: child.textContent,
-          marks: [],
-        });
         break;
       }
       default:
@@ -291,6 +292,14 @@ export function parseInlineChildren(
             link: linkSource,
           });
         }
+        break;
+      }
+      case "inlineComment": {
+        const markType = ctx.schema.marks.inline_comment;
+        if (!markType) throw new Error('schema missing mark "inline_comment"');
+        const value = typeof child.value === "string" ? child.value : "";
+        const mark = markType.create({ syntax: commentSyntax(child.syntax) });
+        out.push(ctx.schema.text(value.length > 0 ? value : "\u200B", [mark]));
         break;
       }
       case "break":
@@ -699,7 +708,7 @@ function addRegisteredMark(
   return null;
 }
 
-const INLINE_ATOM_CODECS = ["hard_break", "image", "reference", "inline_comment"] as const;
+const INLINE_ATOM_CODECS = ["hard_break", "image", "reference"] as const;
 
 function parseInlineAtom(ast: unknown, ctx: ParseContext): PMNode | null {
   const blockMap = getRuntime(ctx).blockMap;

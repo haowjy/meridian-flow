@@ -20,8 +20,8 @@ function countRange(doc: Node, from: number, to: number): number {
       let text = "";
       doc.nodesBetween(start, end, (child, childPos) => {
         if (child === node) return true;
-        if (child.type.name === "inline_comment") return false;
         if (child.isText) {
+          if (child.marks.some((mark) => mark.type.name === "inline_comment")) return false;
           const sliceFrom = Math.max(0, start - childPos);
           const sliceTo = Math.min(child.nodeSize, end - childPos);
           text += (child.text ?? "").slice(sliceFrom, sliceTo);

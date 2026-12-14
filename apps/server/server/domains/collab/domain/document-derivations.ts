@@ -214,7 +214,7 @@ function proseWordCount(node: PMNode): number {
   if (node.isTextblock) {
     let text = "";
     node.forEach((child) => {
-      if (child.type.name === "inline_comment") return;
+      if (child.isText && child.marks.some((mark) => mark.type.name === "inline_comment")) return;
       if (child.isText) text += child.text ?? "";
       else if (child.type.name === "hard_break") text += "\n";
       else if (child.isLeaf) text += child.type.spec.leafText?.(child) ?? "";

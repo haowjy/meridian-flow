@@ -11,7 +11,6 @@ import {
   hardBreakCodec,
   horizontalRuleCodec,
   imageCodec,
-  inlineCommentCodec,
   paragraphCodec,
   referenceCodec,
   tableCodec,
@@ -35,7 +34,6 @@ export const markdownBlockCodecs: readonly BlockCodec[] = [
   codeBlockCodec,
   imageCodec,
   referenceCodec,
-  inlineCommentCodec,
   hardBreakCodec,
   horizontalRuleCodec,
 ];
