@@ -1,7 +1,7 @@
 import type { DraftId } from "@meridian/contracts";
 import type { AgentSelection } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
-import type { ThreadOverrides } from "@meridian/contracts/threads";
+import type { JsonValue, ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
 import {
   type EventSink,
@@ -62,6 +62,7 @@ export interface CreateThreadForProjectArgs {
   workId?: string | null;
   aiWriteMode?: AiWriteMode;
   overrides: ThreadOverrides;
+  metadata?: JsonValue | null;
 }
 
 export async function createThreadForProject(
@@ -121,6 +122,7 @@ export async function createThreadForProject(
           title: args.title ?? null,
           aiWriteMode: args.aiWriteMode ?? work.defaultAiWriteMode,
           overrides: args.overrides,
+          ...(args.metadata !== undefined ? { metadata: args.metadata } : {}),
         });
       },
       resolveWork: async (created) => {

@@ -41,6 +41,7 @@ export const threadSchema = z.object({
   spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable(),
   totalCostUsd: z.string(),
   turnCount: z.number().int().nonnegative(),
+  metadata: z.json().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   lastActivityAt: z.string(),

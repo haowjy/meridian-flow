@@ -1,9 +1,12 @@
-import type { TurnId } from "@meridian/contracts/runtime";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   Block,
   HandBackResponse,
+  JsonObject,
+  JsonValue,
   OrchestratorEvent,
   Thread,
+  ToolContentPart,
   Turn,
 } from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
@@ -80,6 +83,27 @@ export type DeliveryRecovery = Pick<
   DeliveryService,
   "settleStaleExecution" | "retireOrphanedReply" | "clearOrphanedTurn"
 >;
+export type ExternalTurnDelivery = Pick<DeliveryService, "runExternalTurn">;
+
+export type ExternalTurnToolResult = {
+  content: ToolContentPart[];
+  result?: JsonValue;
+  isError?: boolean;
+  metadata?: JsonObject;
+  blockId?: string;
+};
+
+export type RunExternalTurnInput<TResult extends ExternalTurnToolResult> = {
+  threadId: ThreadId;
+  toolCall: {
+    id: string;
+    name: string;
+    arguments: Record<string, unknown>;
+  };
+  metadata?: JsonValue | null;
+  signal?: AbortSignal;
+  execute: (context: { thread: Thread; turn: Turn }) => Promise<TResult>;
+};
 
 export type ReservationWrite = {
   turnId: TurnId;

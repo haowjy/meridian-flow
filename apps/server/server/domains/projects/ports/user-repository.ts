@@ -22,4 +22,5 @@ export interface ProvisionedUser {
 
 export interface UserRepository {
   ensureUser(input: EnsureUserInput): Promise<ProvisionedUser>;
+  findByExternalId(externalId: string): Promise<{ id: UserId } | null>;
 }

@@ -14,6 +14,7 @@ export const env = createEnv({
     WORKOS_CLIENT_ID: z.string().default("dev-workos-client"),
     WORKOS_COOKIE_PASSWORD: z.string().default(""),
     WORKOS_REDIRECT_URI: z.string().url().optional(),
+    WORKOS_AUTHKIT_DOMAIN: z.string().min(1).optional(),
   },
   runtimeEnv: process.env,
   emptyStringAsUndefined: true,

@@ -1,7 +1,10 @@
+import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import {
   type Block,
   isPendingPlaceholder,
+  type JsonValue,
+  type OrchestratorEvent,
   type Thread,
   type Turn,
 } from "@meridian/contracts/threads";
@@ -14,6 +17,7 @@ import {
   toIsoString,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
+import { contentForBlockInput } from "../block-helpers.js";
 import { finalizeExecution } from "../execution-finalizer.js";
 import type { HostedHarness } from "../hosted-harness.js";
 import { drainInbox, planMessageTurns } from "../inbox-context.js";
@@ -25,6 +29,7 @@ import {
   isAskResolved,
   next,
   prefixRows,
+  queuedWriteModeSwitch,
   type WriteModeSwitchMessage,
 } from "../next-inbox-work.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
@@ -52,8 +57,10 @@ import {
   type DeliverySelection,
   type DeliverySelectionFields,
   type DeliveryTransaction,
+  type ExternalTurnToolResult,
   LostRunError,
   type ReservationWrite,
+  type RunExternalTurnInput,
   type RunStartBoundary,
 } from "./runtime-delivery.js";
 import { createThreadCommands } from "./thread-commands.js";
@@ -66,7 +73,13 @@ export function createRuntimeDelivery(
     handBacks?: HandBackStore;
     runClaim: Pick<
       RunClaim,
-      "release" | "abandon" | "withExclusiveThread" | "cancelExecution" | "holder" | "wakeRefusal"
+      | "hold"
+      | "release"
+      | "abandon"
+      | "withExclusiveThread"
+      | "cancelExecution"
+      | "holder"
+      | "wakeRefusal"
     >;
     workContext: WorkContextReader;
     notices: NoticePort;
@@ -825,6 +838,161 @@ export function createRuntimeDelivery(
       : undefined,
   });
 
+  const EXTERNAL_CLAIM_WAIT_MS = 30_000;
+
+  async function acquireRunClaim(threadId: ThreadId, signal?: AbortSignal) {
+    const deadline = Date.now() + EXTERNAL_CLAIM_WAIT_MS;
+    let delayMs = 25;
+    for (;;) {
+      signal?.throwIfAborted();
+      const claim = await deps.runClaim.hold(threadId);
+      if (claim) return claim;
+      if (Date.now() >= deadline) {
+        throw new Error(`Timed out waiting for thread run claim: ${threadId}`);
+      }
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, delayMs);
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal?.reason ?? new DOMException("The operation was aborted", "AbortError"));
+        };
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+      delayMs = Math.min(delayMs * 2, 100);
+    }
+  }
+
+  async function runExternalTurn<TResult extends ExternalTurnToolResult>(
+    input: RunExternalTurnInput<TResult>,
+  ): Promise<{ turn: Turn; result: TResult }> {
+    const { threadId } = input;
+    const claim = await acquireRunClaim(threadId, input.signal);
+    try {
+      const { thread, createdTurn } = await threadLock.withThreadLock(threadId, async () => {
+        for (;;) {
+          await materializePrefix(threadId);
+          const { eligible } = await eligiblePending(threadId);
+          const dueSwitch = queuedWriteModeSwitch(eligible);
+          if (!dueSwitch) break;
+          await applyDueSwitch(threadId, dueSwitch);
+        }
+        const liveThread = await deps.repos.threads.findById(threadId);
+        if (!liveThread) throw new Error(`Thread not found: ${threadId}`);
+        const leaf = liveThread.activeLeafTurnId as TurnId | null;
+        const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
+        if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
+        const pendingTurn = createLocalTurn({
+          threadId,
+          position: nextTurnPosition(leafTurn),
+          prevTurnId: leaf,
+          role: "assistant",
+          origin: "assistant",
+          runnerKind: "mcp",
+          writeMode: liveThread.aiWriteMode,
+          status: "pending",
+          metadata: input.metadata ?? null,
+        });
+        const inserted = await deps.repos.turns.create({
+          id: pendingTurn.id,
+          threadId: pendingTurn.threadId,
+          createdAt: pendingTurn.createdAt,
+          prevTurnId: pendingTurn.prevTurnId,
+          role: pendingTurn.role,
+          origin: pendingTurn.origin,
+          runnerKind: pendingTurn.runnerKind,
+          writeMode: pendingTurn.writeMode,
+          status: pendingTurn.status,
+          metadata: pendingTurn.metadata,
+        });
+        return { thread: liveThread, createdTurn: inserted };
+      });
+
+      let toolResult: TResult | undefined;
+      let executionError: unknown;
+      let hasError = false;
+      try {
+        toolResult = await input.execute({ thread, turn: createdTurn });
+      } catch (error) {
+        hasError = true;
+        executionError = error;
+      } finally {
+        // Settle without request abort signal so edits that finished after client disconnect still record.
+        const completedAt = toIsoString(new Date());
+        const errorMessage = hasError
+          ? executionError instanceof Error
+            ? executionError.message
+            : String(executionError)
+          : null;
+        const completedTurn: Turn = {
+          ...createdTurn,
+          status: hasError ? "error" : "complete",
+          finishReason: hasError ? "error" : "end_turn",
+          error: errorMessage,
+          completedAt,
+        };
+        const toolUseBlock = contentForBlockInput({
+          turnId: createdTurn.id,
+          responseId: null,
+          blockType: "tool_use",
+          sequence: 0,
+          content: {
+            toolCallId: input.toolCall.id,
+            toolName: input.toolCall.name,
+            input: input.toolCall.arguments as JsonValue,
+          },
+          status: "complete",
+        });
+        const toolResultBlock = toolResult
+          ? contentForBlockInput({
+              ...(toolResult.blockId ? { id: toolResult.blockId } : {}),
+              turnId: createdTurn.id,
+              responseId: null,
+              blockType: "tool_result",
+              sequence: 1,
+              content: {
+                toolCallId: input.toolCall.id,
+                content: toolResult.content,
+                ...(toolResult.result !== undefined ? { result: toolResult.result } : {}),
+                ...(toolResult.isError !== undefined ? { isError: toolResult.isError } : {}),
+                ...(toolResult.metadata ? { metadata: toolResult.metadata } : {}),
+              },
+              status: "complete",
+            })
+          : null;
+        const events: OrchestratorEvent[] = [
+          { type: "turn.created", turn: { ...createdTurn, blocks: [] } },
+          { type: "block.upserted", block: toolUseBlock },
+          ...(toolResultBlock ? [{ type: "block.upserted" as const, block: toolResultBlock }] : []),
+          hasError
+            ? {
+                type: "turn.error",
+                turn: completedTurn,
+                error: meridianErrorFromSystem(
+                  "execution_error",
+                  errorMessage ?? "External tool execution failed",
+                ),
+              }
+            : { type: "turn.completed", turn: completedTurn },
+        ];
+        await persistAndAppendEvents(deps, threadId, async () => {
+          await deps.repos.threads.updateCost(threadId, "0", 1);
+          return { result: completedTurn, events };
+        });
+      }
+
+      if (hasError) throw executionError;
+      return {
+        turn: (await deps.repos.turns.findById(createdTurn.id)) ?? createdTurn,
+        result: toolResult as TResult,
+      };
+    } finally {
+      await claim.release();
+    }
+  }
+
   return {
     ...createThreadControls({
       withThreadLock: threadLock.withThreadLock,
@@ -953,6 +1121,7 @@ export function createRuntimeDelivery(
         }),
       ),
     advanceBoundary,
+    runExternalTurn,
     ackWithResponse: settlement.ackWithResponse,
     storeUnderLease: settlement.storeUnderLease,
     close: async (input: CloseBoundaryInput) => {

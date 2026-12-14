@@ -18,6 +18,7 @@ const MAX_KEYS = 50_000;
 export const USER_LIMITS = {
   spend: { name: "spend", limit: 120, windowMs: MINUTE },
   upload: { name: "upload", limit: 600, windowMs: MINUTE },
+  mcp: { name: "mcp", limit: 300, windowMs: MINUTE },
 } satisfies Record<string, RateLimitPolicy>;
 
 export type UserLimit = keyof typeof USER_LIMITS;

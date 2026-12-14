@@ -111,8 +111,10 @@ export function buildContext(input: BuildContextInput): {
   }
 
   return {
-    messages: mergeAdjacentUserMessages(
-      completeToolResultGroups(messages, sourceTurnByMessage, input.recordedCalls),
+    messages: ensureFirstNonSystemIsUser(
+      mergeAdjacentUserMessages(
+        completeToolResultGroups(messages, sourceTurnByMessage, input.recordedCalls),
+      ),
     ),
     tools: input.tools?.length ? input.tools : undefined,
   };
@@ -239,6 +241,16 @@ function reportPersistedContractFailures(input: BuildContextInput): void {
       payload: { field: "invocation_card" },
     });
   }
+}
+
+function ensureFirstNonSystemIsUser(messages: readonly Message[]): Message[] {
+  const firstNonSystem = messages.findIndex((message) => message.role !== "system");
+  if (firstNonSystem < 0 || messages[firstNonSystem]?.role === "user") return [...messages];
+  return [
+    ...messages.slice(0, firstNonSystem),
+    { role: "user", content: [text("[Earlier edits made via external MCP.]")] },
+    ...messages.slice(firstNonSystem),
+  ];
 }
 
 function mergeAdjacentUserMessages(messages: readonly Message[]): Message[] {

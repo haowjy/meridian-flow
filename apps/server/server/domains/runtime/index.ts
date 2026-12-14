@@ -61,6 +61,7 @@ export {
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";
 export {
+  type ExternalTurnDelivery,
   HandBackConflictError,
   InvalidBranchTargetError,
 } from "./loop/delivery/runtime-delivery.js";
@@ -117,10 +118,10 @@ export {
   RuntimeShuttingDownError,
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
-export {
-  type ModelMaker,
-  type ResolveClaudeModelEndpoint,
-  type TurnRoute,
+export type {
+  ModelMaker,
+  ResolveClaudeModelEndpoint,
+  TurnRoute,
 } from "./loop/runner-selection.js";
 export {
   isSkillsUri,

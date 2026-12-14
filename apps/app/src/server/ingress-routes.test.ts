@@ -21,9 +21,19 @@ describe("the ingress and Dockerfiles follow the repository", () => {
         .map((rule) => rule.path)
         .sort(),
     );
-    expect(serverPaths).toEqual(["/api/*", "/ws/*"]);
+    expect(serverPaths).toEqual([
+      "/api/*",
+      "/ws/*",
+      "/mcp",
+      "/.well-known/oauth-protected-resource",
+      "/.well-known/oauth-protected-resource/*",
+    ]);
     for (const rule of API_ROUTE_OWNERSHIP) {
-      if (rule.owner === "server") expect(rule.path).toMatch(/^\/(api|ws)\//);
+      if (rule.owner === "server") {
+        expect(rule.path).toMatch(
+          /^(\/(api|ws)\/|\/mcp$|\/\.well-known\/oauth-protected-resource)/,
+        );
+      }
     }
   });
 
