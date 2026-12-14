@@ -120,7 +120,30 @@ function read(value: unknown): ReadRecord {
           ...(provisional === undefined ? {} : { provisional }),
           ...(blob === undefined
             ? {}
-            : { blob: { storageKey: blob.storageKey, mime: blob.mime, size: blob.size } }),
+            : {
+                blob: {
+                  storageKey: blob.storageKey,
+                  mime: blob.mime,
+                  size: blob.size,
+                  ...(blob.hasPreview === undefined ? {} : { hasPreview: blob.hasPreview }),
+                  ...(blob.imageDimensions === undefined
+                    ? {}
+                    : {
+                        imageDimensions: {
+                          width: blob.imageDimensions.width,
+                          height: blob.imageDimensions.height,
+                        },
+                      }),
+                  ...(blob.previewDimensions === undefined
+                    ? {}
+                    : {
+                        previewDimensions: {
+                          width: blob.previewDimensions.width,
+                          height: blob.previewDimensions.height,
+                        },
+                      }),
+                },
+              }),
         },
       };
     }
@@ -189,12 +212,24 @@ const isIds = (v: unknown, max: number): v is string[] =>
   v.length <= max &&
   v.every((member) => typeof member === "string" && ID.test(member));
 
+const isDimensions = (v: unknown): v is { width: number; height: number } =>
+  plainObject(v) &&
+  typeof v.width === "number" &&
+  Number.isInteger(v.width) &&
+  v.width > 0 &&
+  typeof v.height === "number" &&
+  Number.isInteger(v.height) &&
+  v.height > 0;
+
 const isBlob = (v: unknown): v is BlobRef =>
   plainObject(v) &&
   typeof v.storageKey === "string" &&
   typeof v.mime === "string" &&
   typeof v.size === "number" &&
-  Number.isFinite(v.size);
+  Number.isFinite(v.size) &&
+  (v.hasPreview === undefined || typeof v.hasPreview === "boolean") &&
+  (v.imageDimensions === undefined || isDimensions(v.imageDimensions)) &&
+  (v.previewDimensions === undefined || isDimensions(v.previewDimensions));
 
 const stored = new WeakMap<object, ReadRecord>();
 

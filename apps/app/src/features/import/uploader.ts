@@ -112,30 +112,28 @@ export class UploadQueue {
     }
   }
 
-  private async sendBatch(parts: readonly HeldFile[]): Promise<void> {
+  private async sendBatch(parts: readonly HeldFile[], retried = false): Promise<void> {
+    let failed: Extract<UploadOutcome, { kind: "failed" }>[];
     try {
       const answer = await sendWithBackoff(this.options.send, parts, this.options.signal);
       if (answer.entries.length) {
         this.options.onOutcome(answer.entries.map((entry) => ({ kind: "answered", entry })));
       }
-      if (!answer.failed?.length) return;
-      if (parts.length > 1) {
-        const failedIds = new Set(answer.failed.map((item) => item.entryId));
-        for (const part of parts) {
-          if (failedIds.has(part.entryId)) await this.sendBatch([part]);
-        }
-        return;
-      }
-      this.options.onOutcome(
-        answer.failed.map((item) => ({ kind: "failed", entryId: item.entryId, cause: item.cause })),
-      );
+      failed = (answer.failed ?? []).map((item) => ({
+        kind: "failed",
+        entryId: item.entryId,
+        cause: item.cause,
+      }));
     } catch (cause) {
       if (cause instanceof UploadAborted) throw cause;
-      if (parts.length > 1) {
-        for (const part of parts) await this.sendBatch([part]);
-        return;
-      }
-      this.options.onOutcome([{ kind: "failed", entryId: parts[0].entryId, cause }]);
+      failed = parts.map((part) => ({ kind: "failed", entryId: part.entryId, cause }));
     }
+    if (!failed.length) return;
+    if (retried) {
+      this.options.onOutcome(failed);
+      return;
+    }
+    const failedIds = new Set(failed.map((outcome) => outcome.entryId));
+    for (const part of parts) if (failedIds.has(part.entryId)) await this.sendBatch([part], true);
   }
 }

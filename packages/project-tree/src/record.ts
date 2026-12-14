@@ -1,7 +1,15 @@
 export type NodeKind = "folder" | "document" | "file" | "mount";
 export type DraftId = string;
 export type Actor = string;
-export type BlobRef = { storageKey: string; mime: string; size: number };
+export type BlobDimensions = { width: number; height: number };
+export type BlobRef = {
+  storageKey: string;
+  mime: string;
+  size: number;
+  hasPreview?: boolean;
+  imageDimensions?: BlobDimensions;
+  previewDimensions?: BlobDimensions;
+};
 
 export const SYSTEM_ACTOR: Actor = "system";
 

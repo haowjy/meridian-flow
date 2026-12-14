@@ -11,13 +11,16 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 `UploadIntake` owns both direct-to-storage uploads and placement. See the
 [intake state machine](state-machines.md) and the [upload design][uploads].
 
-- Finish copies the incoming object before reading or classifying it: the signed PUT can
-  still change the incoming key. The size must match the reservation. Stored bytes override
-  filename and MIME hints when recognized. Decode text from those bytes, not the declaration;
-  non-UTF-8/UTF-16 text stays a file rather than becoming empty text or replacement characters.
-  Full-image decoding must succeed before a preview is kept. Keep the tracked-text size
-  fence: even a few megabytes can make the editor unusable, and the byte cap does not
-  bound the cost of binding each line.
+- The signed PUT's type is never trusted: it is always `application/octet-stream`, and the type
+  readers see is the one sniffed from the stored bytes, written when the incoming object is
+  sealed into its final key. The seal must be conditional on the version that was inspected
+  (`ifMatch`): the signed PUT can still replace the incoming object until then. The size must
+  match the reservation. Stored bytes override filename and MIME hints when recognized. Decode
+  text from those bytes, not the declaration; non-UTF-8/UTF-16 text stays a file rather than
+  becoming empty text or replacement characters. Full-image decoding must succeed before a
+  preview is kept. Keep the tracked-text size fence: even a few megabytes can make the editor
+  unusable, and the byte cap does not bound the cost of binding each line. Chat uploads and
+  imports share these rules through `ingestStoredObject` in `file-intake`.
 - The intake ID binds the actor, owner, filename and size. New-chat attachments may reserve
   and finalize against a chat ID before its row exists; until that thread exists, the upload
   is private to `actor_user_id` with no chat ref and publishes its uploads hint to that user.

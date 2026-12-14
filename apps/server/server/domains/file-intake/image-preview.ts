@@ -125,23 +125,6 @@ async function convertInWorker(job: PreviewJob): Promise<ImagePreviewOutput> {
   };
 }
 
-export async function makeImagePreview(bytes: Uint8Array): Promise<Uint8Array | null> {
-  const mime = await sniffMime(bytes);
-  if (!mime) return null;
-  if (CONVERTIBLE.has(mime))
-    return (await convertInWorker({ mime, bytes, maxDimension: PREVIEW_MAX_DIMENSION })).preview;
-  return RESIZABLE.has(mime)
-    ? (
-        await convertInWorker({
-          mime,
-          bytes,
-          maxDimension: PREVIEW_MAX_DIMENSION,
-          onlyIfLarger: true,
-        })
-      ).preview
-    : null;
-}
-
 export type SavedImagePreview = {
   hasPreview: boolean;
   dimensions: ImageDimensions | null;

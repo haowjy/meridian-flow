@@ -1,4 +1,4 @@
-import type { ImportEntryStatus } from "@meridian/contracts";
+import { IMPORT_ADMISSION, type ImportEntryStatus } from "@meridian/contracts";
 import { describe, expect, it } from "vitest";
 import type { HeldFile } from "./manifest";
 import { type UploadOutcome, UploadQueue } from "./uploader";
@@ -55,10 +55,10 @@ describe("UploadQueue", () => {
       onOutcome: () => {},
       onIdle: () => {},
     });
-    const big = () => new File([new Uint8Array(9 * 1024 * 1024)], "big.bin");
-    queue.add(Array.from({ length: 5 }, (_, i) => held(i, big())));
+    const count = IMPORT_ADMISSION.partsPerRequest * 2 + 5;
+    queue.add(Array.from({ length: count }, (_, i) => held(i)));
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(sent.length).toBeLessThanOrEqual(3);
-    expect(queue.add([held(9)])).toBe(0);
+    expect(sent.length).toBeLessThan(count);
+    expect(queue.add([held(count + 1)])).toBe(0);
   });
 });

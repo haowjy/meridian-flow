@@ -4,27 +4,8 @@ export type BatchItem = { entryId: number; size: number };
 
 export function planBatches(items: readonly BatchItem[]): BatchItem[][] {
   const batches: BatchItem[][] = [];
-  let current: BatchItem[] = [];
-  let bytes = 0;
-  const flush = () => {
-    if (current.length > 0) batches.push(current);
-    current = [];
-    bytes = 0;
-  };
-  for (const item of items) {
-    if (item.size > IMPORT_ADMISSION.requestBytes) {
-      flush();
-      batches.push([item]);
-      continue;
-    }
-    if (
-      current.length >= IMPORT_ADMISSION.partsPerRequest ||
-      bytes + item.size > IMPORT_ADMISSION.requestBytes
-    )
-      flush();
-    current.push(item);
-    bytes += item.size;
+  for (let i = 0; i < items.length; i += IMPORT_ADMISSION.partsPerRequest) {
+    batches.push(items.slice(i, i + IMPORT_ADMISSION.partsPerRequest));
   }
-  flush();
   return batches;
 }

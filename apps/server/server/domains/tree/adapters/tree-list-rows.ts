@@ -227,6 +227,19 @@ async function insertDocumentRows(
               storageUrl: record.blob.storageKey,
               mimeType: record.blob.mime,
               sizeBytes: record.blob.size,
+              ...(record.blob.hasPreview ? { hasPreview: true } : {}),
+              ...(record.blob.imageDimensions
+                ? {
+                    imageWidth: record.blob.imageDimensions.width,
+                    imageHeight: record.blob.imageDimensions.height,
+                  }
+                : {}),
+              ...(record.blob.hasPreview && record.blob.previewDimensions
+                ? {
+                    previewWidth: record.blob.previewDimensions.width,
+                    previewHeight: record.blob.previewDimensions.height,
+                  }
+                : {}),
             }
           : {}),
       })),

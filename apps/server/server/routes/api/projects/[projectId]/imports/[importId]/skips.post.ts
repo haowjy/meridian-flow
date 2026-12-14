@@ -1,11 +1,19 @@
 import { defineEventHandler } from "nitro/h3";
 import { z } from "zod";
 import { ImportError } from "../../../../../../domains/import/index.js";
-import { readImportManifest } from "../../../../../../lib/import-body.js";
+import {
+  IMPORT_ENTRIES_BODY_MAX_BYTES,
+  readImportJsonBody,
+} from "../../../../../../lib/import-body.js";
 import { resolveImportRoute } from "../../../../../../lib/import-route.js";
 export default defineEventHandler(async (event) => {
   const route = await resolveImportRoute(event);
   return route.write(async () => {
+    const body = await readImportJsonBody(event, {
+      maxBytes: IMPORT_ENTRIES_BODY_MAX_BYTES,
+      tooLargeCode: "request_too_large",
+      invalidCode: "invalid_request",
+    });
     const parsed = z
       .object({
         entries: z
@@ -20,8 +28,8 @@ export default defineEventHandler(async (event) => {
           .max(10_000),
       })
       .strict()
-      .safeParse(await readImportManifest(event));
-    if (!parsed.success) throw new ImportError(400, "manifest_invalid");
+      .safeParse(body);
+    if (!parsed.success) throw new ImportError(400, "invalid_request");
     return route.service.skips(route.importId(), route.projectId, parsed.data);
   });
 });

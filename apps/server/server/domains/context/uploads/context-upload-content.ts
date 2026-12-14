@@ -24,6 +24,7 @@ export function createContextUploadContentPort(
         sourceId: input.reservation.intakeId,
       };
       const classification = classifyFiletype(input.reservation.fileType);
+      const { blob } = input;
       if (!source) {
         const { documentId, projectId, finalPath } = input.reservation;
         await currentDrizzleDb(db)
@@ -31,14 +32,14 @@ export function createContextUploadContentPort(
           .values({
             id: documentId,
             projectId,
-            storageUrl: input.storageUrl,
-            mimeType: input.mimeType,
-            sizeBytes: input.sizeBytes,
-            hasPreview: input.hasPreview,
-            imageWidth: input.imageDimensions?.width ?? null,
-            imageHeight: input.imageDimensions?.height ?? null,
-            previewWidth: input.previewDimensions?.width ?? null,
-            previewHeight: input.previewDimensions?.height ?? null,
+            storageUrl: blob?.storageKey ?? null,
+            mimeType: blob?.mime ?? input.mimeType,
+            sizeBytes: blob?.size ?? input.sizeBytes,
+            hasPreview: blob?.hasPreview ?? false,
+            imageWidth: blob?.imageDimensions?.width ?? null,
+            imageHeight: blob?.imageDimensions?.height ?? null,
+            previewWidth: blob?.hasPreview ? (blob.previewDimensions?.width ?? null) : null,
+            previewHeight: blob?.hasPreview ? (blob.previewDimensions?.height ?? null) : null,
           });
         if (classification.kind === "tracked" && input.text.length > 0) {
           const content = await documentSync.bindMarkdown({
@@ -70,12 +71,12 @@ export function createContextUploadContentPort(
           : await port.writeBinary(uri, {
               documentId: input.reservation.documentId,
               fileType: classification.kind === "unknown" ? "binary" : classification.fileType,
-              storageUrl: input.storageUrl ?? "",
-              mimeType: input.mimeType,
-              sizeBytes: input.sizeBytes,
-              hasPreview: input.hasPreview,
-              imageDimensions: input.imageDimensions,
-              previewDimensions: input.previewDimensions,
+              storageUrl: blob?.storageKey ?? "",
+              mimeType: blob?.mime ?? input.mimeType,
+              sizeBytes: blob?.size ?? input.sizeBytes,
+              hasPreview: blob?.hasPreview ?? false,
+              imageDimensions: blob?.imageDimensions ?? null,
+              previewDimensions: blob?.hasPreview ? (blob.previewDimensions ?? null) : null,
               filename: splitExtension(input.reservation.finalPath.split("/").pop() ?? ""),
               origin,
             });

@@ -292,12 +292,12 @@ function toNewTree(
           storageKey: source.storageUrl,
           mime: source.mimeType,
           size: source.sizeBytes ?? 0,
+          ...(source.hasPreview ? { hasPreview: true } : {}),
+          ...(source.imageDimensions ? { imageDimensions: source.imageDimensions } : {}),
+          ...(source.hasPreview && source.previewDimensions
+            ? { previewDimensions: source.previewDimensions }
+            : {}),
         },
-        hasPreview: source.hasPreview,
-        ...(source.imageDimensions ? { imageDimensions: source.imageDimensions } : {}),
-        ...(source.hasPreview && source.previewDimensions
-          ? { previewDimensions: source.previewDimensions }
-          : {}),
         metadata: { copiedFrom: { uri: source.uri, version: "live", revision: null } },
       });
     }

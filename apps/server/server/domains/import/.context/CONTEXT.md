@@ -19,19 +19,20 @@ settles cross-account conflicts.
 ## Upload receipts
 
 Files upload directly to object storage via signed PUTs (`POST …/files/start`), then receipt in
-`POST …/files`. Every start mints a fresh staging key, and receipt copies it to a fresh
-server-only key before reading so a late PUT through the signed URL cannot mutate inspected
-bytes. Receipt only an awaiting entry under its import row lock, using database time to reject
-stale keys. Replays never replace received bytes. Oversize files are reported without uploading
-bytes.
+`POST …/files`. Every start mints a fresh staging key, and receipt seals it into a fresh
+server-only key with the same rules as chat uploads (see the uploads
+[CONTEXT](../../context/uploads/.context/CONTEXT.md)), so a late PUT through the signed URL cannot
+change receipted bytes. Receipt only an awaiting entry under its import row lock, using database
+time to reject stale keys. Replays never replace received bytes. Oversize files are reported
+without uploading bytes.
 
 Binary receipts inspect only the 64 KiB head (measuring image dimensions and checking whether a
 preview is needed) and store the browser-computed SHA-256; full bytes are read back only for
-tracked text files (to verify UTF-8, extract frontmatter aliases, and hash) and images needing
-preview conversion. Keep `changed_after_upload` separate from `changed_after_pick`: a re-pick
-matching the receipt clears the first; it clears the second only if its size and time prove it
-was also the original pick. A matching copy proves nothing about the pick. Both contribute to
-"needs a look".
+tracked text files within `TRACKED_TEXT_PERFORMANCE_FENCE_BYTES` (to decode UTF-8/UTF-16,
+extract frontmatter aliases, and hash) and images needing preview conversion. Keep
+`changed_after_upload` separate from `changed_after_pick`: a re-pick matching the receipt clears
+the first; it clears the second only if its size and time prove it was also the original pick.
+A matching copy proves nothing about the pick. Both contribute to "needs a look".
 
 ## Conversion
 

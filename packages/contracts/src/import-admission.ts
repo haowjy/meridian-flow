@@ -6,7 +6,6 @@ export const IMPORT_ADMISSION = {
   files: 10_000,
   totalBytes: 2 * 1024 ** 3,
   fileBytes: 50 * 1024 * 1024,
-  requestBytes: 8 * 1024 * 1024,
   partsPerRequest: 200,
   sideFileBytes: 1024 * 1024,
 } as const;

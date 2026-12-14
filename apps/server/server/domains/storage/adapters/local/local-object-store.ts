@@ -40,6 +40,7 @@ interface LocalObjectMetadata {
   mimeType: string;
   sizeBytes: number;
   updatedAt: string;
+  etag?: string;
 }
 
 export interface LocalObjectStoreOptions {
@@ -175,6 +176,7 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
           mimeType,
           sizeBytes: bytes.byteLength,
           updatedAt: this.now().toISOString(),
+          etag: crypto.randomUUID(),
         });
       } catch (error) {
         await rm(tempData, { force: true });
@@ -239,6 +241,9 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
 
     try {
       const { metadata, dataBytes } = await readObjectFooter(source.value);
+      const sourceEtag = metadata.etag ?? metadata.updatedAt;
+      if (options?.ifMatch && sourceEtag !== options.ifMatch)
+        return err("io_error", "Source object changed before copy");
       const mimeType = options?.mimeType ?? metadata.mimeType;
       const tempData = await this.tempPath();
       try {
@@ -249,6 +254,7 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
           mimeType,
           key: toKey,
           updatedAt: this.now().toISOString(),
+          etag: crypto.randomUUID(),
         });
       } catch (error) {
         await rm(tempData, { force: true });
@@ -273,10 +279,14 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
     try {
       const file = await open(target.value, "r");
       try {
-        const { dataBytes } = await readFooter(file);
+        const { metadata, dataBytes } = await readFooter(file);
         const head = Buffer.alloc(Math.min(headBytes, dataBytes));
         const { bytesRead } = await file.read(head, 0, head.length, 0);
-        return ok({ head: new Uint8Array(head.subarray(0, bytesRead)), sizeBytes: dataBytes });
+        return ok({
+          head: new Uint8Array(head.subarray(0, bytesRead)),
+          sizeBytes: dataBytes,
+          etag: metadata.etag ?? metadata.updatedAt,
+        });
       } finally {
         await file.close();
       }
@@ -294,17 +304,18 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
     const target = this.objectPath(key);
     if (!target.ok) return target;
 
+    const mimeType = "application/octet-stream";
     const exp = Math.floor(this.now().getTime() / 1000) + this.signedUrlTtlSeconds;
     const payload = encodePayload({
       key,
       exp,
       op: "put",
       size: options.sizeBytes,
-      mime: options.mimeType,
+      mime: mimeType,
     });
     return ok({
       url: `${this.signedUrlBasePath}/${payload}.${this.sign(payload)}`,
-      headers: { "Content-Type": options.mimeType },
+      headers: { "Content-Type": mimeType },
     });
   }
 
@@ -341,6 +352,7 @@ export class LocalObjectStoreAdapter implements ObjectStorePort {
         mimeType: mime ?? "application/octet-stream",
         sizeBytes: size,
         updatedAt: this.now().toISOString(),
+        etag: crypto.randomUUID(),
       });
       return ok(undefined);
     } catch (error) {
