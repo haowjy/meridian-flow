@@ -1,4 +1,4 @@
-import { matchOmittedExtension } from "@meridian/contracts";
+import { matchDocumentPath } from "@meridian/contracts";
 import {
   hiddenEntry,
   type Mount,
@@ -221,11 +221,11 @@ export function buildTreeView(input: {
     const node = projection.nodes.get(documentId);
     return shown(node) && node.kind !== "folder" ? (entryOf(node) as TreeFile) : null;
   };
-  let trashedCache: readonly { documentId: string; folder: string; leaf: string }[] | null = null;
+  let trashedCache: readonly { documentId: string; path: string }[] | null = null;
   const trashedDocuments = () => {
     if (trashedCache) return trashedCache;
     const seen = new Set<string>();
-    const list: { documentId: string; folder: string; leaf: string }[] = [];
+    const list: { documentId: string; path: string }[] = [];
     for (const entry of [...(projection.trash ?? [])].reverse()) {
       for (const id of [entry.node, ...entry.cascade]) {
         if (seen.has(id)) continue;
@@ -233,33 +233,15 @@ export function buildTreeView(input: {
         const node = projection.nodes.get(id);
         if (!node?.trashed || node.purged || (node.kind !== "document" && node.kind !== "file"))
           continue;
-        const full = pathOf(projection, node).replace(/^\/+/, "");
-        const slash = full.lastIndexOf("/");
-        list.push({
-          documentId: node.id,
-          folder: slash >= 0 ? full.slice(0, slash) : "",
-          leaf: full.slice(slash + 1),
-        });
+        list.push({ documentId: node.id, path: pathOf(projection, node).replace(/^\/+/, "") });
       }
     }
     trashedCache = list;
     return list;
   };
-  const findTrashedDocument = (path: string): string | null => {
-    const clean = path.replace(/^\/+/, "");
-    const slash = clean.lastIndexOf("/");
-    const folder = slash >= 0 ? clean.slice(0, slash) : "";
-    const leaf = clean.slice(slash + 1);
-    if (!leaf) return null;
-    const candidates = trashedDocuments().filter((entry) => entry.folder === folder);
-    if (candidates.length === 0) return null;
-    const canonical = canonicalLeaf(leaf);
-    const match =
-      candidates.find((entry) => entry.leaf === leaf) ??
-      candidates.find((entry) => entry.leaf === canonical) ??
-      matchOmittedExtension(candidates, leaf, (entry) => entry.leaf);
-    return match?.documentId ?? null;
-  };
+  const findTrashedDocument = (path: string): string | null =>
+    matchDocumentPath(trashedDocuments(), path.replace(/^\/+/, ""), (entry) => entry.path)
+      ?.documentId ?? null;
 
   return {
     list: input.list,

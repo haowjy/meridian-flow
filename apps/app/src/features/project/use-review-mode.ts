@@ -61,6 +61,7 @@ export function useHostReviewMode(
       navigateDocument(accountId, projectId, {
         documentId,
         ...(slot?.workId ? { workId: slot.workId } : {}),
+        ...(slot?.rootThreadId ? { rootThreadId: slot.rootThreadId } : {}),
         ...(slot?.mount ? { mount: slot.mount } : {}),
         ...next,
       });

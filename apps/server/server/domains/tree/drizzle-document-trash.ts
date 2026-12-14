@@ -1,14 +1,13 @@
 import {
   type DocumentId,
-  matchOmittedExtension,
+  documentPathCandidateNames,
+  matchDocumentPath,
   type ProjectId,
   serializeRemovalIdentity,
 } from "@meridian/contracts";
 import { parseToolAddress, sameMount } from "@meridian/contracts/address";
 import {
-  canonicalLeaf,
   type DocumentTrashEntry,
-  readSegment,
   sourcePathOf,
   type TrashEntryFacts,
 } from "@meridian/contracts/protocol";
@@ -169,11 +168,7 @@ export function createDrizzleDocumentTrash(deps: {
           sql`${memberRoleSql(requestProjects.id, userId)} is not null`,
           documentIds ? inArray(treeNodes.id, [...documentIds]) : undefined,
           names
-            ? or(
-                inArray(treeNodes.segment, [...names]),
-                inArray(treeNodes.name, [...names]),
-                inArray(treeNodes.stem, [...names]),
-              )
+            ? or(inArray(treeNodes.name, [...names]), inArray(treeNodes.stem, [...names]))
             : undefined,
         ),
       )
@@ -554,70 +549,38 @@ export function createDrizzleDocumentTrash(deps: {
     },
     async retainedAtUris(projectId, uris, userId, scope): Promise<ReadonlyMap<string, DocumentId>> {
       const result = new Map<string, DocumentId>();
-      if (uris.length === 0) return result;
       const requested = uris.flatMap((uri) => {
         const parsed = parseToolAddress(uri);
-        const source = parsed && sourcePathOf(parsed);
-        if (!parsed || !source?.path) return [];
-        const slash = source.path.lastIndexOf("/");
-        const folder = slash >= 0 ? source.path.slice(0, slash) : "";
-        const leaf = source.path.slice(slash + 1);
-        const canonical = canonicalLeaf(leaf);
-        return [{ uri, mount: parsed.mount, scheme: source.scheme, folder, leaf, canonical }];
+        return parsed && sourcePathOf(parsed)?.path ? [{ uri, ...parsed }] : [];
       });
       if (requested.length === 0) return result;
-      const names = new Set<string>();
-      for (const item of requested) {
-        names.add(item.leaf);
-        names.add(item.canonical);
-        names.add(readSegment(item.leaf).name);
-        names.add(readSegment(item.canonical).name);
-      }
+      const names = new Set(requested.flatMap(({ path }) => documentPathCandidateNames(path)));
       const found = await rows(projectId, userId, { names: [...names] });
       if (found.length === 0) return result;
       const addresses = await loadDocumentAddresses(deps.db, {
         ids: found.map(({ documentId }) => documentId as DocumentId),
       });
       const byId = new Map(addresses.map((address) => [address.documentId, address]));
-      const ordered = found.flatMap(({ documentId }) => {
+      const trashed = found.flatMap(({ documentId }) => {
         const address = byId.get(documentId as DocumentId);
-        if (!address) return [];
-        const slash = address.path.lastIndexOf("/");
-        return [
-          {
-            address,
-            mount: parseToolAddress(address.uri)?.mount ?? null,
-            folder: slash >= 0 ? address.path.slice(0, slash) : "",
-            leaf: address.path.slice(slash + 1),
-          },
-        ];
+        return address ? [{ address, mount: parseToolAddress(address.uri)?.mount ?? null }] : [];
       });
       for (const item of requested) {
-        const candidates = ordered.filter(({ address, mount, folder }) => {
-          if (folder !== item.folder) return false;
+        const inMount = trashed.filter(({ address, mount }) => {
           if (item.mount.kind === "space")
             return (
               address.scheme === "space" &&
               address.owner.kind === "project" &&
               address.owner.projectId === projectId
             );
-          if (item.mount.kind === "home")
-            return address.scheme === "home" && address.owner.kind === "account";
-          if (item.mount.kind === "scratch") {
-            if (item.mount.owner) return mount !== null && sameMount(mount, item.mount);
-            if (address.scheme !== "scratch") return false;
-            return scope?.rootThreadId
-              ? address.rootThreadId === scope.rootThreadId
-              : scope?.workId
-                ? address.workId === scope.workId
-                : false;
-          }
-          return false;
+          if (item.mount.kind === "home") return address.scheme === "home";
+          if (item.mount.kind !== "scratch" || address.scheme !== "scratch") return false;
+          if (item.mount.owner) return mount !== null && sameMount(mount, item.mount);
+          return scope?.rootThreadId
+            ? address.rootThreadId === scope.rootThreadId
+            : Boolean(scope?.workId) && address.workId === scope?.workId;
         });
-        const match =
-          candidates.find((candidate) => candidate.leaf === item.leaf) ??
-          candidates.find((candidate) => candidate.leaf === item.canonical) ??
-          matchOmittedExtension(candidates, item.leaf, (candidate) => candidate.leaf);
+        const match = matchDocumentPath(inMount, item.path, ({ address }) => address.path);
         if (match) result.set(item.uri, match.address.documentId);
       }
       return result;

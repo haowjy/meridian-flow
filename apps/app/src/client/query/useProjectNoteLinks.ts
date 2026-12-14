@@ -112,18 +112,10 @@ export function patchNoteChapterLinkInCache(
   projectId: string,
   noteId: string,
   update: { kind: "set"; chapterLink: string | null } | { kind: "remove" },
-  draftId?: string,
+  draftKey: string,
 ): void {
-  if (draftId !== undefined) {
-    pendingChapterLinks.delete(pendingKey(projectId, draftId, noteId));
-  } else {
-    for (const key of pendingChapterLinks.keys()) {
-      if (key.startsWith(`${projectId}\0`) && key.endsWith(`\0${noteId}`)) {
-        pendingChapterLinks.delete(key);
-      }
-    }
-  }
-  applyCachePatch(queryClient, projectId, noteId, update, draftId);
+  pendingChapterLinks.delete(pendingKey(projectId, draftKey, noteId));
+  applyCachePatch(queryClient, projectId, noteId, update, draftKey);
 }
 
 function applyCachePatch(
@@ -131,15 +123,14 @@ function applyCachePatch(
   projectId: string,
   noteId: string,
   update: { kind: "set"; chapterLink: string | null } | { kind: "remove" },
-  draftId?: string,
+  draftKey: string,
 ): void {
   const entries = queryClient.getQueriesData<NoteLinksResult>({
     queryKey: projectQueryKeys.noteLinks(projectId),
   });
   for (const [queryKey, data] of entries) {
     if (!data) continue;
-    const keyDraft = queryKey[3];
-    if (draftId !== undefined && keyDraft !== draftId) continue;
+    if (queryKey[3] !== draftKey) continue;
     if (update.kind === "remove") {
       if (!data.notes.some((item) => item.noteId === noteId)) continue;
       queryClient.setQueryData<NoteLinksResult>(queryKey, {

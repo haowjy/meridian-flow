@@ -30,7 +30,7 @@ export function useProjectThreads(
   const { data, isError, isFetching, refetch } = unwrapListQuery(
     useQuery({
       ...projectThreadsQueryOptions(projectId),
-      enabled: projectReadEnabled(Boolean(projectId) && (options?.enabled ?? true)),
+      enabled: projectReadEnabled(options?.enabled ?? true),
     }),
   );
 
