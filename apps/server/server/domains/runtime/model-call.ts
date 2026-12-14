@@ -59,19 +59,9 @@ function hasNonEmptyByoCredential(request: GenerateRequest, provider: string): b
 export type ModelCallDispatched =
   | {
       readonly kind: "dispatched";
-      readonly error: Extract<StreamEvent, { type: "error" }>;
-      readonly result: undefined;
-      readonly cost: undefined;
-    }
-  | {
-      readonly kind: "dispatched";
-      readonly responseId: string;
       readonly result: undefined;
       readonly error: Extract<StreamEvent, { type: "error" }> | undefined;
-      readonly provider: string;
-      readonly model: string;
-      readonly usage: Usage;
-      readonly cost: ComputedModelCost | undefined;
+      readonly cost: undefined;
     }
   | {
       readonly kind: "dispatched";
@@ -140,16 +130,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
         retryable: false,
       };
       await input.observe?.(error);
-      return {
-        kind: "dispatched",
-        responseId: input.responseId,
-        error,
-        result: undefined,
-        provider: model.provider,
-        model: model.id,
-        usage: { inputTokens: 0, outputTokens: 0 },
-        cost: undefined,
-      } as const;
+      return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
 
     // Refuse dispatching Flow-funded calls to a provider registered without Flow credentials (BYO-only).
@@ -210,9 +191,6 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       if (!settle) return { kind: "credits_exhausted" } as ModelCallOutcome<F>;
     }
 
-    let provider = model.provider;
-    let modelId = model.id;
-    let usage: Usage | undefined;
     let result: GenerateResult | undefined;
     let error: Extract<StreamEvent, { type: "error" }> | undefined;
     let cost: ComputedModelCost | undefined;
@@ -220,8 +198,6 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
       for await (const event of deps.gateway.stream(request)) {
-        if (event.type === "start") ({ provider, model: modelId } = event);
-        if (event.type === "usage") usage = event.usage;
         if (event.type === "end") result = event.result;
         if (event.type === "error") {
           result = event.result;
@@ -231,11 +207,13 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       }
     } finally {
       try {
-        let meteringStatus: UsageMeteringStatus | undefined;
+        // A call that ends without a result is charged nothing and leaves no row: the gateway
+        // attaches a result whenever the provider streamed output or reported usage.
         if (result) {
-          ({ provider, model: modelId } = result);
-          const { content } = result;
+          const { provider, model: modelId, content } = result;
           const streamedOutputTokens = () => estimateOutputTokens(content, model.tokenizer);
+          let usage = result.usage;
+          let meteringStatus: UsageMeteringStatus | undefined;
           if (result.meteringStatus === "missing_usage") {
             usage = {
               inputTokens: getEstimatedInputTokens(),
@@ -244,16 +222,12 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
             meteringStatus = "estimated";
           } else if (result.outputUsageIncomplete) {
             usage = {
-              ...result.usage,
-              outputTokens: Math.max(result.usage.outputTokens, streamedOutputTokens()),
+              ...usage,
+              outputTokens: Math.max(usage.outputTokens, streamedOutputTokens()),
             };
             meteringStatus = "estimated_output";
-          } else {
-            usage = result.usage;
           }
           result = { ...result, usage };
-        }
-        if (usage) {
           if (funding === "byo") {
             cost = byoModelCost({
               provider,
@@ -291,20 +265,11 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
           responseId: input.responseId,
           result,
           error,
-          provider,
-          model: modelId,
+          provider: result.provider,
+          model: result.model,
           usage: result.usage,
           cost,
         } as const)
-      : ({
-          kind: "dispatched",
-          responseId: input.responseId,
-          result: undefined,
-          error,
-          provider,
-          model: modelId,
-          usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-          cost,
-        } as const);
+      : ({ kind: "dispatched", error, result: undefined, cost: undefined } as const);
   };
 }

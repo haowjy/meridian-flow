@@ -283,8 +283,19 @@ describe("conversation summarizer", () => {
     const rig = setup({
       warm: true,
       async *events() {
-        yield { type: "usage", usage: { inputTokens: 42, outputTokens: 3 } };
+        const usage = { inputTokens: 42, outputTokens: 3 };
+        yield { type: "usage", usage };
         controller.abort();
+        yield {
+          type: "end",
+          result: reply("", {
+            model: threadModel.id,
+            provider: threadModel.provider,
+            content: [],
+            finishReason: null,
+            usage,
+          }),
+        };
       },
     });
     rig.input.signal = controller.signal;
@@ -393,12 +404,20 @@ describe("conversation summarizer", () => {
     [
       "request_too_large",
       async function* (): AsyncIterable<StreamEvent> {
-        yield { type: "usage", usage: { inputTokens: 100, outputTokens: 1 } };
+        const usage = { inputTokens: 100, outputTokens: 1 };
+        yield { type: "usage", usage };
         yield {
           type: "error",
           code: "context_overflow",
           message: "context limit exceeded",
           retryable: false,
+          result: reply("", {
+            model: threadModel.id,
+            provider: threadModel.provider,
+            content: [],
+            finishReason: "max_tokens",
+            usage,
+          }),
         };
       },
     ],
