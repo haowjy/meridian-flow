@@ -198,36 +198,6 @@ export async function persistModelResponse(input: {
   };
 }
 
-export async function settleCancelledResponse(input: {
-  deps: OrchestratorDeps;
-  runInput: RunLoopInput;
-  currentTurn: Turn;
-  responseId: string;
-  computedCost: ComputedModelCost;
-  blockSeq: number;
-  allBlocks: Block[];
-  result: GenerateResult;
-  requestMessageCount: number;
-  requestParams: JsonObject;
-  predictedCacheState: PrefixCacheState;
-}): Promise<Turn> {
-  const persistedResponse = await persistModelResponse({
-    deps: input.deps,
-    runInput: input.runInput,
-    currentTurn: input.currentTurn,
-    result: input.result,
-    requestMessageCount: input.requestMessageCount,
-    requestParams: input.requestParams,
-    predictedCacheState: input.predictedCacheState,
-    responseId: input.responseId,
-    computedCost: input.computedCost,
-    blockSeq: input.blockSeq,
-    inboxAckIds: [],
-  });
-  input.allBlocks.push(...persistedResponse.createdBlocks);
-  return persistedResponse.updatedTurn;
-}
-
 export async function publishLeasePhase(
   deps: { runClaim: Pick<RunClaim, "publish">; eventSink?: EventSink },
   lease: Lease,
