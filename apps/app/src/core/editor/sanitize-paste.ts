@@ -72,13 +72,17 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
     const commentId =
       sourceName === "span" ? commentSpanId(child.getAttribute("data-comment-id")) : null;
     const composerSkill = sourceName === "span" ? child.getAttribute("data-composer-skill") : null;
+    const isInlineComment = sourceName === "span" && child.hasAttribute("data-inline-comment");
+    const isCommentBlock = sourceName === "div" && child.hasAttribute("data-comment-block");
     const outputName = internalClipboardTarget(child.getAttribute("data-meridian-link"))
       ? "a"
-      : commentId || composerSkill
+      : commentId || composerSkill || isInlineComment
         ? "span"
-        : declaresNormalWeight(child)
-          ? undefined
-          : ELEMENT_NAMES.get(sourceName);
+        : isCommentBlock
+          ? "div"
+          : declaresNormalWeight(child)
+            ? undefined
+            : ELEMENT_NAMES.get(sourceName);
     if (!outputName) {
       appendSanitizedChildren(child, target, output);
       continue;
@@ -89,6 +93,14 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
     if (outputName === "span" && commentId) clean.setAttribute("data-comment-id", commentId);
     if (outputName === "span" && composerSkill)
       clean.setAttribute("data-composer-skill", composerSkill);
+    if (outputName === "span" && isInlineComment) {
+      clean.setAttribute("data-inline-comment", "");
+      copyCommentSyntax(child, clean);
+    }
+    if (outputName === "div" && isCommentBlock) {
+      clean.setAttribute("data-comment-block", "");
+      copyCommentSyntax(child, clean);
+    }
     if (outputName === "img" && !copyImageAttributes(child, clean)) continue;
     if (outputName === "figure") copyFigureAttributes(child, clean);
     copyNesting(child, clean);
@@ -134,6 +146,13 @@ function commentSpanId(value: string | null): string | null {
   if (!value) return null;
   const trimmed = value.trim();
   return COMMENT_ID_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+function copyCommentSyntax(source: Element, target: Element): void {
+  const syntax = source.getAttribute("data-comment-syntax");
+  if (syntax === "html" || syntax === "obsidian") {
+    target.setAttribute("data-comment-syntax", syntax);
+  }
 }
 
 function copyLinkHref(source: Element, target: Element): void {
