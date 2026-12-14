@@ -39,9 +39,11 @@ import { TextViewer } from "./viewers/TextViewer";
 export function TrashedDocument({
   projectId,
   documentId,
+  place = "main",
 }: {
   projectId: string;
   documentId: string;
+  place?: "main" | "side";
 }) {
   const { i18n } = useLingui();
   const accountId = useAccountId();
@@ -75,7 +77,7 @@ export function TrashedDocument({
   const code = format.kind === "tracked" && format.schemaType === "code";
   const text = useSessionText(binding.state.kind === "opened" ? binding.state.session : null, code);
   const { restore } = useDocumentTrashRestore();
-  useOpenOnceLiving(projectId, documentId, standing.kind === "in-tree");
+  useOpenOnceLiving(projectId, documentId, place === "main" && standing.kind === "in-tree");
 
   if (
     standing.kind === "purged" ||

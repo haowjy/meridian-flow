@@ -14,6 +14,7 @@ export type ShownMount = {
 export type ShownDocument = {
   documentId: string;
   workId?: string;
+  rootThreadId?: string;
   mount?: ShownMount;
   review?: string;
   changeId?: string;
@@ -42,6 +43,8 @@ function parseShownDocument(value: unknown): ShownDocument | undefined {
   if (!isRecord(value) || typeof value.documentId !== "string" || !value.documentId)
     return undefined;
   const workId = typeof value.workId === "string" && value.workId ? value.workId : undefined;
+  const rootThreadId =
+    typeof value.rootThreadId === "string" && value.rootThreadId ? value.rootThreadId : undefined;
   const mount = parseShownMount(value.mount);
   const review = typeof value.review === "string" && value.review ? value.review : undefined;
   const changeId =
@@ -49,6 +52,7 @@ function parseShownDocument(value: unknown): ShownDocument | undefined {
   return {
     documentId: value.documentId,
     ...(workId ? { workId } : {}),
+    ...(rootThreadId ? { rootThreadId } : {}),
     ...(mount ? { mount } : {}),
     ...(review ? { review } : {}),
     ...(changeId ? { changeId } : {}),
@@ -113,6 +117,7 @@ function sameShownDocument(a: ShownDocument | null, b: ShownDocument | null): bo
   return (
     a.documentId === b.documentId &&
     a.workId === b.workId &&
+    a.rootThreadId === b.rootThreadId &&
     a.mount?.alias === b.mount?.alias &&
     a.mount?.path === b.mount?.path &&
     a.mount?.title === b.mount?.title &&

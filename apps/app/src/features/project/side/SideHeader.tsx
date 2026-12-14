@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { ArrowLeftRight, Home } from "lucide-react";
+import { ArrowLeftRight, Home, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { hideSideDocument } from "@/client/project-shell/store";
@@ -13,6 +13,7 @@ import { useChatTitle } from "@/features/chat/ChatThreadTitle";
 import { SubagentHeader } from "@/features/chat/SubagentHeader";
 import { useThreadActivity } from "@/features/chat/useThreadActivity";
 import { fileKindIcon } from "../context/context-file-icon";
+import { useDocumentStanding } from "../context/use-document-standing";
 import { BandIconButton } from "../shell/BandIconButton";
 import { PaneHeader } from "../shell/PaneHeader";
 import { PanelToggleSpacer } from "../shell/PanelToggleButton";
@@ -91,6 +92,40 @@ export function SideDocumentHeader({
       projectId={projectId}
       name={document.name}
       icon={<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+      leading={
+        <BandIconButton
+          label={t`Browse files`}
+          onClick={() => {
+            clearBrowseFolder();
+            hideSideDocument(accountId, projectId);
+          }}
+        >
+          <Home aria-hidden />
+        </BandIconButton>
+      }
+      onOpenInMain={onOpenInMain}
+    />
+  );
+}
+
+export function SideTrashedDocumentHeader({
+  projectId,
+  documentId,
+  onOpenInMain,
+}: {
+  projectId: string;
+  documentId: string;
+  onOpenInMain: () => void;
+}) {
+  const accountId = useAccountId();
+  const clearBrowseFolder = useClearBrowseFolder();
+  const standing = useDocumentStanding(projectId, documentId);
+  const name = standing.kind === "in-trash" ? standing.node.name : t`Trash`;
+  return (
+    <SideBand
+      projectId={projectId}
+      name={name}
+      icon={<Trash2 aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       leading={
         <BandIconButton
           label={t`Browse files`}

@@ -42,9 +42,15 @@ import { UntabbedChip, useMainTabCommands } from "./shell/MainTabStrip";
 import type { PaneHeaderRailToggle } from "./shell/PaneHeader";
 import { ProjectShell } from "./shell/ProjectShell";
 import { useSidebarTabs } from "./shell/sidebar/sidebar-tabs-store";
+import { SideHistoryButtons, TabHistoryButtons } from "./shell/TabHistoryButtons";
 import { pageSheetClass } from "./shell/tab-chip";
 import { DocumentChoices } from "./side/DocumentChoices";
-import { SideChatHeader, SideDocumentHeader, SideEmptyHeader } from "./side/SideHeader";
+import {
+  SideChatHeader,
+  SideDocumentHeader,
+  SideEmptyHeader,
+  SideTrashedDocumentHeader,
+} from "./side/SideHeader";
 import {
   useBrowseFolder,
   useChatOnScreen,
@@ -115,7 +121,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     retainWhileLoading: props.retainEditorWhileLoading,
   };
   const masked = isProjectRouteMasked(mask);
-  const trashedId = useTrashNavigation().shown;
+  const trashNavigation = useTrashNavigation();
+  const trashedId = trashNavigation.shown;
   const trashed = useDocumentStanding(projectId, trashedId ?? null);
   const trashedName = trashed.kind === "in-trash" ? trashed.node.name : undefined;
   const mainTab = !mainChat && !masked && props.contextLive ? main.document.document : null;
@@ -123,6 +130,8 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   const shown = useShownDocuments(projectId);
   const side = useSideItem();
   const sideTab = side.item?.kind === "document" ? side.document : null;
+  const sideTrashedId =
+    side.item?.kind === "document" && side.trashed ? side.item.documentId : null;
   const { tabs } = useLiveTabs().lanes.document;
   const keptTab =
     shown.find(
@@ -312,6 +321,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
                     key={trashedId}
                     projectId={projectId}
                     documentId={trashedId}
+                    toolbarLeading={<TabHistoryButtons projectId={projectId} open={open} active />}
                   />
                 ) : main.document.requested ? (
                   <MainDocumentStatus main={main.document} />
@@ -328,7 +338,35 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
         </main>
       ),
     });
-  if (sideOpen && !sideChat && !(sideTab && sideTab.documentId !== mainTab?.documentId))
+  if (sideOpen && !sideChat && sideTrashedId)
+    hosts.push({
+      key: `trashed:${sideTrashedId}`,
+      slot: "side",
+      children: (
+        <div className="flex h-full min-h-0 w-full min-w-0 flex-1 flex-col">
+          <SideTrashedDocumentHeader
+            projectId={projectId}
+            documentId={sideTrashedId}
+            onOpenInMain={() => void trashNavigation.open(sideTrashedId)}
+          />
+          <div className={cn(pageSheetClass(true), "relative flex min-h-0 flex-1 flex-col")}>
+            <TrashedDocumentHost
+              key={sideTrashedId}
+              projectId={projectId}
+              documentId={sideTrashedId}
+              place="side"
+              toolbarLeading={<SideHistoryButtons projectId={projectId} active={sideOpen} />}
+            />
+          </div>
+        </div>
+      ),
+    });
+  if (
+    sideOpen &&
+    !sideChat &&
+    !sideTrashedId &&
+    !(sideTab && sideTab.documentId !== mainTab?.documentId)
+  )
     hosts.push({
       key: "side-empty",
       slot: "side",

@@ -1,9 +1,4 @@
-import {
-  type DocumentStanding,
-  listIsReadable,
-  standingAcross,
-  standingIn,
-} from "@/core/tree-list/standing";
+import { type DocumentStanding, standingAcross, standingIn } from "@/core/tree-list/standing";
 import type { TreeListHandle, TreeListRegistry } from "@/core/tree-list/tree-list-registry";
 import type { TreeListSnapshot } from "@/core/tree-list/tree-list-session";
 
@@ -71,27 +66,6 @@ export class ProjectStandings {
         this.projects.delete(projectId);
       }
     };
-  }
-
-  whenReadable(projectId: string, signal?: AbortSignal): Promise<void> {
-    return new Promise((resolve, reject) => {
-      let stop = () => {};
-      const settle = (ready: boolean) => {
-        if (!ready && !signal?.aborted) return;
-        stop();
-        if (ready) resolve();
-        else reject(signal?.reason);
-      };
-      const check = () => {
-        const watched = this.projects.get(projectId);
-        const projectStatus = watched?.handle.session?.getSnapshot().status ?? "waiting";
-        const accountStatus = watched?.account.session?.getSnapshot().status ?? "waiting";
-        settle(listIsReadable(projectStatus) && listIsReadable(accountStatus));
-      };
-      stop = this.watch(projectId, check);
-      signal?.addEventListener("abort", () => settle(false), { once: true });
-      check();
-    });
   }
 
   whenKnown(
