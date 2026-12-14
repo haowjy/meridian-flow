@@ -5,7 +5,11 @@ import { type FlatBlock, flattenSources, type Source, withNesting } from "../../
 import { inlineContentToMdast, type MdastInline, rawTextForAst } from "../../helpers.js";
 import { getRuntime } from "../../runtime.js";
 import type { ParseContext, SerializeContext } from "../../types.js";
-import { commentSyntax, extractCommentText } from "../comment-syntax.js";
+import {
+  commentSyntax,
+  EMPTY_INLINE_COMMENT_PLACEHOLDER,
+  extractCommentText,
+} from "../comment-syntax.js";
 import {
   decodeHtml,
   decodeHtmlAttribute,
@@ -534,7 +538,7 @@ function parseInlineNodes(
     if (node.type === "comment") {
       const text = extractCommentText(node.value);
       const mark = ctx.schema.marks.inline_comment.create({ syntax: "html" });
-      out.push(ctx.schema.text(text.length > 0 ? text : "\u200B", [mark]));
+      out.push(ctx.schema.text(text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]));
       continue;
     }
     if (node.type === "text") {
@@ -550,7 +554,7 @@ function parseInlineNodes(
       const text = decodeHtmlAttribute(node.attributes.get("text") ?? "");
       const syntax = commentSyntax(decodeHtmlAttribute(node.attributes.get("syntax") ?? "html"));
       const mark = ctx.schema.marks.inline_comment.create({ syntax });
-      out.push(ctx.schema.text(text.length > 0 ? text : "\u200B", [mark]));
+      out.push(ctx.schema.text(text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]));
       continue;
     }
     if (node.name === "br" && node.attributes.size === 0 && node.children.length === 0) {
@@ -652,7 +656,7 @@ function splitObsidianInlineComments(
     pushText(raw.slice(cursor, open));
     const text = extractCommentText(decodeHtml(raw.slice(open + 2, close)));
     const mark = ctx.schema.marks.inline_comment.create({ syntax: "obsidian" });
-    out.push(ctx.schema.text(text.length > 0 ? text : "\u200B", [mark]));
+    out.push(ctx.schema.text(text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]));
     cursor = close + 2;
   }
   pushText(raw.slice(cursor));

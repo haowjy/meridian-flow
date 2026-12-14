@@ -7,24 +7,16 @@ import {
   useEditorState,
 } from "@tiptap/react";
 import { ChevronUp, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback } from "react";
 import { cn } from "@/lib/utils";
-import { getInlineCommentUi } from "./inline-comment-ui";
+import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
 
 export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeViewProps) {
-  const controller = getInlineCommentUi(editor);
-  const ui = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-    controller.getSnapshot,
-  );
-
-  const pos = typeof getPos === "function" ? getPos() : undefined;
-
   const editorState = useEditorState({
     editor,
     selector: ({ editor: target }) => {
       const currentPos = typeof getPos === "function" ? getPos() : undefined;
+      const { display, expanded } = getInlineCommentState(target.state);
       let selectionInside = false;
       if (typeof currentPos === "number") {
         const { from, to } = target.state.selection;
@@ -32,27 +24,16 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
       }
       return {
         isEditable: target.isEditable,
-        selectionInside,
+        display,
+        expanded:
+          display === "expanded" ||
+          selectionInside ||
+          (typeof currentPos === "number" && expanded.has(currentPos)),
       };
     },
   });
 
-  const [localExpanded, setLocalExpanded] = useState(false);
-
-  useEffect(() => {
-    if (typeof pos !== "number") return;
-    if (ui.collapsePos !== pos) return;
-    controller.clearCollapse(pos);
-    setLocalExpanded(false);
-  }, [controller, pos, ui.collapseNonce, ui.collapsePos]);
-
-  useEffect(() => {
-    if (editorState.selectionInside) {
-      setLocalExpanded(true);
-    }
-  }, [editorState.selectionInside]);
-
-  const expanded = ui.display === "expanded" || localExpanded || editorState.selectionInside;
+  const { expanded, display } = editorState;
   const syntax = node.attrs.syntax === "obsidian" ? "obsidian" : "html";
   const openDelim = syntax === "obsidian" ? "%%" : "<!--";
   const closeDelim = syntax === "obsidian" ? "%%" : "-->";
@@ -66,27 +47,25 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
   const lineCount = fullText.length > 0 ? fullText.split("\n").length : 0;
 
   const handleExpand = useCallback(() => {
-    setLocalExpanded(true);
-    requestAnimationFrame(() => {
-      if (editor.isDestroyed) return;
-      const currentPos = typeof getPos === "function" ? getPos() : undefined;
-      if (typeof currentPos !== "number") return;
-      const targetPos = Math.min(currentPos + 1, editor.state.doc.content.size);
-      const tr = editor.state.tr.setSelection(
-        TextSelection.near(editor.state.doc.resolve(targetPos)),
-      );
-      editor.view.dispatch(tr);
-      editor.view.focus();
-    });
+    if (editor.isDestroyed) return;
+    const currentPos = typeof getPos === "function" ? getPos() : undefined;
+    if (typeof currentPos !== "number") return;
+    const targetPos = Math.min(currentPos + 1, editor.state.doc.content.size);
+    const tr = editor.state.tr
+      .setSelection(TextSelection.near(editor.state.doc.resolve(targetPos)))
+      .setMeta(inlineCommentDisplayKey, { expand: currentPos });
+    editor.view.dispatch(tr);
+    editor.view.focus();
   }, [editor, getPos]);
 
   const handleCollapse = useCallback(() => {
-    setLocalExpanded(false);
     if (editor.isDestroyed) return;
     const currentPos = typeof getPos === "function" ? getPos() : undefined;
     if (typeof currentPos !== "number") return;
     const afterPos = Math.min(currentPos + node.nodeSize, editor.state.doc.content.size);
-    const tr = editor.state.tr.setSelection(TextSelection.near(editor.state.doc.resolve(afterPos)));
+    const tr = editor.state.tr
+      .setSelection(TextSelection.near(editor.state.doc.resolve(afterPos)))
+      .setMeta(inlineCommentDisplayKey, { collapse: currentPos });
     editor.view.dispatch(tr);
   }, [editor, getPos, node.nodeSize]);
 
@@ -94,7 +73,9 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     if (!editor.isEditable || editor.isDestroyed) return;
     const currentPos = typeof getPos === "function" ? getPos() : undefined;
     if (typeof currentPos !== "number") return;
-    const tr = editor.state.tr.delete(currentPos, currentPos + node.nodeSize);
+    const tr = editor.state.tr
+      .delete(currentPos, currentPos + node.nodeSize)
+      .setMeta(inlineCommentDisplayKey, { collapse: currentPos });
     tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(currentPos, tr.doc.content.size))));
     editor.view.dispatch(tr);
     editor.view.focus();
@@ -141,7 +122,7 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
           <NodeViewContent className="meridian-comment-block-body" />
         </div>
         <span className="meridian-comment-block-actions" contentEditable={false}>
-          {ui.display !== "expanded" ? (
+          {display !== "expanded" ? (
             <button
               type="button"
               onMouseDown={(event) => event.preventDefault()}

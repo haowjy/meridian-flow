@@ -144,7 +144,7 @@ it.each(["%%\n\n[[Hidden]]\n\n%% [[Visible]]", "%% **secret** [[Hidden]] %% [[Vi
     const target = editor(DOCUMENTS);
     paste(target, { "text/plain": source });
     expect(links(target).map(([text]) => text)).toEqual(["Visible"]);
-    expect(JSON.stringify(target.getJSON())).toContain("[[Hidden]]");
+    expect(target.state.doc.textContent).toContain("[[Hidden]]");
   },
 );
 

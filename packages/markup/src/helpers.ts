@@ -28,7 +28,7 @@ import { type FlatBlock, flattenSources, type Source, withNesting } from "./flat
 import { HARD_BREAK_TAG } from "./markdown/blocks/hard-break.js";
 import { imageHtmlTag, imageWireAttributes } from "./markdown/blocks/image-html.js";
 import { referenceToMdast } from "./markdown/blocks/reference.js";
-import { commentSyntax } from "./markdown/comment-syntax.js";
+import { commentSyntax, EMPTY_INLINE_COMMENT_PLACEHOLDER } from "./markdown/comment-syntax.js";
 import { sourceRange, textSourceRange } from "./presentation-source-map.js";
 import { getRuntime } from "./runtime.js";
 import type { MarkCodec, ParseContext, SerializeContext, SourceRange } from "./types.js";
@@ -214,7 +214,7 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
           tokens.push({
             type: "inlineComment",
             syntax: commentSyntax(commentMark.attrs.syntax),
-            value: (child.text ?? "").replace(/\u200B/g, ""),
+            value: (child.text ?? "").replaceAll(EMPTY_INLINE_COMMENT_PLACEHOLDER, ""),
             marks: [],
           });
           break;
@@ -299,7 +299,9 @@ export function parseInlineChildren(
         if (!markType) throw new Error('schema missing mark "inline_comment"');
         const value = typeof child.value === "string" ? child.value : "";
         const mark = markType.create({ syntax: commentSyntax(child.syntax) });
-        out.push(ctx.schema.text(value.length > 0 ? value : "\u200B", [mark]));
+        out.push(
+          ctx.schema.text(value.length > 0 ? value : EMPTY_INLINE_COMMENT_PLACEHOLDER, [mark]),
+        );
         break;
       }
       case "break":
@@ -872,4 +874,44 @@ function visitChildren(
       stack.push({ node: children[index], index, parent: { children } });
     }
   }
+}
+
+/** Extracts visible prose text from `node` (clamped to `[from, to]`), skipping frontmatter and comments. */
+export function proseText(node: PMNode, from = 0, to = node.content.size): string {
+  if (from >= to || node.type.name === "frontmatter" || node.type.name === "comment_block") {
+    return "";
+  }
+  const chunks: string[] = [];
+  const collectTextblock = (block: PMNode, start: number, end: number) => {
+    let text = "";
+    block.nodesBetween(start, end, (child, childPos) => {
+      if (child.isText) {
+        if (child.marks.some((mark) => mark.type.name === "inline_comment")) return false;
+        const sliceFrom = Math.max(0, start - childPos);
+        const sliceTo = Math.min(child.nodeSize, end - childPos);
+        text += (child.text ?? "").slice(sliceFrom, sliceTo);
+      } else if (child.type.name === "hard_break") {
+        text += "\n";
+      } else if (child.isLeaf) {
+        text += child.type.spec.leafText?.(child) ?? "";
+      }
+      return false;
+    });
+    if (text) chunks.push(text);
+  };
+
+  if (node.isTextblock) {
+    collectTextblock(node, from, to);
+  } else {
+    node.nodesBetween(from, to, (child, pos) => {
+      if (child.type.name === "frontmatter" || child.type.name === "comment_block") return false;
+      if (!child.isTextblock) return true;
+      const blockStart = pos + 1;
+      const start = Math.max(0, from - blockStart);
+      const end = Math.min(child.content.size, to - blockStart);
+      if (start < end) collectTextblock(child, start, end);
+      return false;
+    });
+  }
+  return chunks.join("\n");
 }

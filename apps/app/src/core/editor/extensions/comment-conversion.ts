@@ -1,35 +1,91 @@
-import { markdownCodec } from "@meridian/markup";
+import { EMPTY_INLINE_COMMENT_PLACEHOLDER, markdownCodec } from "@meridian/markup";
 import { isBodyText } from "@meridian/prosemirror-schema";
 import type { Editor } from "@tiptap/core";
-import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import {
+  Fragment,
+  type Mark as PMMark,
+  type Node as PMNode,
+  type Schema,
+  Slice,
+} from "@tiptap/pm/model";
+import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { markdownClipboardSerializer } from "../markdown-paste";
-import { requestInlineCommentReveal } from "./inline-comment-ui";
 
 // A comment's text is the Markdown source of what it hides, as it sits in the file: commenting a
 // passage writes its Markdown, uncommenting reads it back, so formatting, links and lists survive.
 
-export const EMPTY_INLINE_COMMENT_PLACEHOLDER = "\u200B";
+export type InlineCommentDisplay = "collapsed" | "expanded" | "hidden";
 
-export function findInlineCommentRun(
-  doc: PMNode,
-  pos: number,
-): { from: number; to: number; text: string } | null {
+export type InlineCommentDisplayState = {
+  display: InlineCommentDisplay;
+  expanded: ReadonlySet<number>;
+};
+
+export type InlineCommentPluginMeta =
+  | { display: InlineCommentDisplay }
+  | { expand: number }
+  | { collapse: number }
+  | { clearAll: true };
+
+export const inlineCommentDisplayKey = new PluginKey<InlineCommentDisplayState>(
+  "inlineCommentDisplay",
+);
+
+const DEFAULT_DISPLAY_STATE: InlineCommentDisplayState = {
+  display: "collapsed",
+  expanded: new Set<number>(),
+};
+
+export function getInlineCommentState(state: EditorState): InlineCommentDisplayState {
+  return inlineCommentDisplayKey.getState(state) ?? DEFAULT_DISPLAY_STATE;
+}
+
+export function setInlineCommentDisplay(editor: Editor, display: InlineCommentDisplay): void {
+  if (editor.isDestroyed) return;
+  if (getInlineCommentState(editor.state).display === display) return;
+  editor.view.dispatch(editor.state.tr.setMeta(inlineCommentDisplayKey, { display }));
+}
+
+type InlineCommentStorage = { onReveal?: (() => void) | null };
+
+function inlineCommentStorage(editor: Editor): InlineCommentStorage | undefined {
+  return (editor.storage as unknown as { inline_comment?: InlineCommentStorage }).inline_comment;
+}
+
+export function setInlineCommentRevealHandler(editor: Editor, handler: (() => void) | null): void {
+  const storage = inlineCommentStorage(editor);
+  if (storage) storage.onReveal = handler;
+}
+
+export function requestInlineCommentReveal(editor: Editor): void {
+  inlineCommentStorage(editor)?.onReveal?.();
+}
+
+export type InlineCommentRun = {
+  from: number;
+  to: number;
+  text: string;
+  mark: PMMark;
+};
+
+export function findInlineCommentRun(doc: PMNode, pos: number): InlineCommentRun | null {
   const $pos = doc.resolve(pos);
   if (!$pos.parent.isTextblock) return null;
   const parentStart = $pos.start();
   let runStart = -1;
   let runEnd = -1;
   let runText = "";
+  let runMark: PMMark | null = null;
 
-  const finish = (): { from: number; to: number; text: string } | null => {
-    if (runStart !== -1 && pos >= runStart && pos <= runEnd) {
-      return { from: runStart, to: runEnd, text: runText };
+  const finish = (): InlineCommentRun | null => {
+    if (runStart !== -1 && runMark && pos >= runStart && pos <= runEnd) {
+      return { from: runStart, to: runEnd, text: runText, mark: runMark };
     }
     runStart = -1;
     runEnd = -1;
     runText = "";
+    runMark = null;
     return null;
   };
 
@@ -39,9 +95,18 @@ export function findInlineCommentRun(
     const childFrom = parentStart + offset;
     const childTo = childFrom + child.nodeSize;
     offset += child.nodeSize;
-    const hasMark = child.isText && child.marks.some((m) => m.type.name === "inline_comment");
-    if (hasMark) {
-      if (runStart === -1) runStart = childFrom;
+    const mark = child.isText
+      ? (child.marks.find((m) => m.type.name === "inline_comment") ?? null)
+      : null;
+    if (mark) {
+      if (runMark && !runMark.eq(mark)) {
+        const hit = finish();
+        if (hit) return hit;
+      }
+      if (runStart === -1) {
+        runStart = childFrom;
+        runMark = mark;
+      }
       runEnd = childTo;
       runText += child.text ?? "";
     } else {
@@ -71,8 +136,8 @@ function uncommented(schema: Schema, source: string): PMNode[] {
   return source.trim() ? markdownCodec({ schema }).parse(source).blocks : [];
 }
 
-export function uncommentedInline(schema: Schema, source: string): Fragment {
-  const cleaned = source.replace(/\u200B/g, "");
+function uncommentedInline(schema: Schema, source: string): Fragment {
+  const cleaned = source.replaceAll(EMPTY_INLINE_COMMENT_PLACEHOLDER, "");
   const blocks = uncommented(schema, cleaned);
   const only = blocks.length === 1 ? blocks[0] : undefined;
   if (only && isBodyText(only)) return only.content;
@@ -87,6 +152,7 @@ export function uncommentInlineRange(editor: Editor, from: number, to: number): 
   const tr = state.tr.replaceWith(from, to, prose);
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(from, tr.doc.content.size))));
   tr.setStoredMarks([]);
+  tr.setMeta(inlineCommentDisplayKey, { collapse: from });
   editor.view.dispatch(tr);
   return true;
 }
@@ -103,6 +169,7 @@ export function uncommentBlock(editor: Editor, pos: number): boolean {
     prose.length > 0 ? prose : state.schema.nodes.paragraph.create(),
   );
   tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos + 1, tr.doc.content.size))));
+  tr.setMeta(inlineCommentDisplayKey, { collapse: pos });
   editor.view.dispatch(tr);
   return true;
 }
@@ -144,6 +211,7 @@ export function toggleComment(editor: Editor): boolean {
     const tr = state.tr.replaceWith(from, to, schema.text(value, [mark]));
     tr.setSelection(TextSelection.create(tr.doc, from + value.length));
     tr.setStoredMarks([mark]);
+    tr.setMeta(inlineCommentDisplayKey, { expand: from });
     view.dispatch(tr);
     view.focus();
     return true;
@@ -159,6 +227,7 @@ export function toggleComment(editor: Editor): boolean {
   tr.setSelection(
     TextSelection.near(tr.doc.resolve(Math.min(range.start + 1, tr.doc.content.size))),
   );
+  tr.setMeta(inlineCommentDisplayKey, { expand: range.start });
   view.dispatch(tr);
   view.focus();
   return true;

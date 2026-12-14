@@ -1,22 +1,24 @@
+import { documentNodes } from "@meridian/prosemirror-schema";
 import { InputRule, mergeAttributes, Node } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CommentBlockNodeView } from "./CommentBlockNodeView";
-import { commentBlockOf, uncommentBlock } from "./comment-conversion";
 import {
-  getInlineCommentUi,
-  requestCommentBlockCollapse,
+  commentBlockOf,
+  getInlineCommentState,
+  inlineCommentDisplayKey,
   requestInlineCommentReveal,
-} from "./inline-comment-ui";
+  uncommentBlock,
+} from "./comment-conversion";
+
+const { attrs: _attrs, ...structure } = documentNodes.comment_block;
 
 export const CommentBlock = Node.create({
   name: "comment_block",
-  group: "block",
-  content: "text*",
-  marks: "",
-  code: true,
-  defining: true,
+  // Run ahead of TipTap's default-priority Keymap so Backspace/hidden-mode guards win.
+  priority: 200,
+  ...structure,
 
   addAttributes() {
     return {
@@ -65,6 +67,7 @@ export const CommentBlock = Node.create({
               commentBlockOf(editor.view, Fragment.from($from.parent.copy(rest)), syntax),
             );
             state.tr.setSelection(TextSelection.create(state.tr.doc, pos + 1));
+            state.tr.setMeta(inlineCommentDisplayKey, { expand: pos });
             requestInlineCommentReveal(editor);
           },
         }),
@@ -72,7 +75,7 @@ export const CommentBlock = Node.create({
   },
 
   addKeyboardShortcuts() {
-    const isHidden = () => getInlineCommentUi(this.editor).getSnapshot().display === "hidden";
+    const isHidden = () => getInlineCommentState(this.editor.state).display === "hidden";
 
     const adjacentBlock = (direction: -1 | 1) => {
       const { $from } = this.editor.state.selection;
@@ -82,6 +85,16 @@ export const CommentBlock = Node.create({
       const targetIndex = index + direction;
       if (targetIndex < 0 || targetIndex >= parent.childCount) return null;
       return { parent, index, target: parent.child(targetIndex) };
+    };
+
+    const blockDeleteIntoHidden = (direction: -1 | 1): boolean => {
+      const { $from, empty } = this.editor.state.selection;
+      if (!empty || !isHidden()) return false;
+      const atEdge =
+        direction === -1
+          ? $from.parentOffset === 0
+          : $from.parentOffset === $from.parent.content.size;
+      return atEdge && adjacentBlock(direction)?.target.type.name === this.name;
     };
 
     const jumpPastHiddenCommentBlocks = (direction: -1 | 1): boolean => {
@@ -120,27 +133,13 @@ export const CommentBlock = Node.create({
         if ($from.parent.type.name === this.name && $from.parentOffset === 0) {
           return uncommentBlock(this.editor, $from.before());
         }
-        // In Hidden / Clean prose mode, never merge a visible paragraph into an invisible comment block.
-        if (
-          isHidden() &&
-          $from.parentOffset === 0 &&
-          adjacentBlock(-1)?.target.type.name === this.name
-        ) {
-          return true;
-        }
-        return false;
+        return blockDeleteIntoHidden(-1);
       },
-      Delete: () => {
-        const { $from, empty } = this.editor.state.selection;
-        if (!empty || !isHidden()) return false;
-        if (
-          $from.parentOffset === $from.parent.content.size &&
-          adjacentBlock(1)?.target.type.name === this.name
-        ) {
-          return true;
-        }
-        return false;
-      },
+      "Alt-Backspace": () => blockDeleteIntoHidden(-1),
+      "Mod-Backspace": () => blockDeleteIntoHidden(-1),
+      Delete: () => blockDeleteIntoHidden(1),
+      "Alt-Delete": () => blockDeleteIntoHidden(1),
+      "Mod-Delete": () => blockDeleteIntoHidden(1),
       ArrowLeft: () => jumpPastHiddenCommentBlocks(-1),
       ArrowRight: () => jumpPastHiddenCommentBlocks(1),
       "Mod-Enter": () => {
@@ -161,8 +160,9 @@ export const CommentBlock = Node.create({
         if ($from.parent.type.name !== this.name) return false;
         const blockPos = $from.before();
         const afterPos = Math.min($from.after(), doc.content.size);
-        requestCommentBlockCollapse(this.editor, blockPos);
-        const tr = this.editor.state.tr.setSelection(TextSelection.near(doc.resolve(afterPos)));
+        const tr = this.editor.state.tr
+          .setSelection(TextSelection.near(doc.resolve(afterPos)))
+          .setMeta(inlineCommentDisplayKey, { collapse: blockPos });
         this.editor.view.dispatch(tr);
         return true;
       },

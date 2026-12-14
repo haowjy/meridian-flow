@@ -1,72 +1,253 @@
+import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
+import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
+import { documentMarks } from "@meridian/prosemirror-schema";
 import { InputRule, Mark, mergeAttributes } from "@tiptap/core";
-import type { Mark as PMMark, Node as PMNode } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { MarkSpec, Node as PMNode } from "@tiptap/pm/model";
+import { type EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
+import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
+import { pastSlop } from "../chrome";
 import {
-  EMPTY_INLINE_COMMENT_PLACEHOLDER,
   findInlineCommentRun,
+  getInlineCommentState,
+  type InlineCommentDisplayState,
+  type InlineCommentPluginMeta,
+  type InlineCommentRun,
+  inlineCommentDisplayKey,
+  requestInlineCommentReveal,
   uncommentInlineRange,
 } from "./comment-conversion";
-import { getInlineCommentUi, requestInlineCommentReveal } from "./inline-comment-ui";
 
-type InlineCommentPluginMeta =
-  | { expand: number }
-  | { collapse: number }
-  | { clearAll: true }
-  | boolean;
-
-const inlineCommentDisplayKey = new PluginKey<ReadonlySet<number>>("inlineCommentDisplay");
+const spec = documentMarks.inline_comment as MarkSpec;
 
 function inProse(state: EditorState): boolean {
   const { parent } = state.selection.$from;
   return parent.isTextblock && !parent.type.spec.code;
 }
 
-function inlineCommentMarkAt(doc: PMNode, from: number, to: number): PMMark | null {
-  let found: PMMark | null = null;
-  doc.nodesBetween(from, to, (node) => {
-    if (found) return false;
-    if (node.isText) {
-      const mark = node.marks.find((m) => m.type.name === "inline_comment");
-      if (mark) found = mark;
-    }
-    return false;
-  });
-  return found;
-}
-
-function activeInlineCommentRun(
-  state: EditorState,
-): { from: number; to: number; text: string } | null {
+function activeInlineCommentRun(state: EditorState): InlineCommentRun | null {
   const { $from, $to, empty } = state.selection;
   const run = findInlineCommentRun(state.doc, $from.pos);
-  if (!run) return null;
-  if ($to.pos > run.to) return null;
+  if (!run || $to.pos > run.to) return null;
   if (!empty) {
     return $from.pos >= run.from && $to.pos <= run.to ? run : null;
   }
   if ($from.pos > run.from && $from.pos < run.to) return run;
-  const expanded = inlineCommentDisplayKey.getState(state);
-  if (expanded?.has(run.from)) return run;
   const activeMarks = state.storedMarks ?? $from.marks();
   return activeMarks.some((mark) => mark.type.name === "inline_comment") ? run : null;
 }
 
-function textblockHasInlineComment(node: PMNode): boolean {
-  let found = false;
-  node.forEach((child) => {
-    if (child.isText && child.marks.some((m) => m.type.name === "inline_comment")) {
-      found = true;
+function rangeTouchesHiddenComment(doc: PMNode, from: number, to: number): boolean {
+  if (from === to) {
+    const $pos = doc.resolve(from);
+    if ($pos.parent.type.name === "comment_block") return true;
+    const run = findInlineCommentRun(doc, from);
+    return Boolean(run && from > run.from && from < run.to);
+  }
+  let touches = false;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (touches) return false;
+    if (node.type.name === "comment_block") {
+      touches = true;
+      return false;
     }
+    if (
+      node.isText &&
+      node.marks.some((m) => m.type.name === "inline_comment") &&
+      from < pos + node.nodeSize &&
+      to > pos
+    ) {
+      touches = true;
+      return false;
+    }
+    return true;
   });
-  return found;
+  return touches;
+}
+
+/** Delete only visible prose slices inside `[from, to]`, preserving hidden comments untouched. */
+function deleteVisibleInSelection(state: EditorState, view: EditorView): boolean {
+  const { from, to } = state.selection;
+  if (!rangeTouchesHiddenComment(state.doc, from, to)) return false;
+
+  const slices: Array<{ from: number; to: number }> = [];
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name === "comment_block") return false;
+    if (!node.isTextblock) return true;
+    const blockStart = pos + 1;
+    let offset = 0;
+    for (let i = 0; i < node.childCount; i++) {
+      const child = node.child(i);
+      const childFrom = blockStart + offset;
+      const childTo = childFrom + child.nodeSize;
+      offset += child.nodeSize;
+      const isComment = child.isText && child.marks.some((m) => m.type.name === "inline_comment");
+      if (isComment) continue;
+      const sliceFrom = Math.max(from, childFrom);
+      const sliceTo = Math.min(to, childTo);
+      if (sliceFrom < sliceTo) slices.push({ from: sliceFrom, to: sliceTo });
+    }
+    return false;
+  });
+
+  if (slices.length === 0) return true;
+  const tr = state.tr;
+  for (let i = slices.length - 1; i >= 0; i--) {
+    tr.delete(slices[i].from, slices[i].to);
+  }
+  const caret = Math.min(slices[0].from, tr.doc.content.size);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(caret))).setStoredMarks([]);
+  view.dispatch(tr);
+  return true;
+}
+
+/** In Hidden mode, skip contiguous hidden inline comments and delete the adjacent visible char. */
+function deleteAdjacentInHidden(state: EditorState, view: EditorView, direction: -1 | 1): boolean {
+  const { $from } = state.selection;
+  const blockStart = $from.start();
+  const blockEnd = $from.end();
+  let cursor = $from.pos;
+  let skipped = false;
+
+  while (true) {
+    const probe = direction === -1 ? cursor - 1 : cursor + 1;
+    if (probe < blockStart || probe > blockEnd) break;
+    const run = findInlineCommentRun(state.doc, probe);
+    if (!run || (direction === -1 ? run.to !== cursor : run.from !== cursor)) break;
+    cursor = direction === -1 ? run.from : run.to;
+    skipped = true;
+  }
+  if (!skipped) return false;
+
+  const tr = state.tr;
+  if (direction === -1 && cursor > blockStart) {
+    const prevChar = state.doc.textBetween(cursor - 1, cursor);
+    const code = prevChar.charCodeAt(0);
+    const step = code >= 0xdc00 && code <= 0xdfff && cursor - 2 >= blockStart ? 2 : 1;
+    tr.delete(cursor - step, cursor);
+    tr.setSelection(TextSelection.create(tr.doc, cursor - step));
+  } else if (direction === 1 && cursor < blockEnd) {
+    const nextChar = state.doc.textBetween(cursor, cursor + 1);
+    const code = nextChar.charCodeAt(0);
+    const step = code >= 0xd800 && code <= 0xdbff && cursor + 2 <= blockEnd ? 2 : 1;
+    tr.delete(cursor, cursor + step);
+    tr.setSelection(TextSelection.create(tr.doc, cursor));
+  } else {
+    tr.setSelection(TextSelection.create(tr.doc, cursor));
+  }
+  tr.setStoredMarks([]);
+  view.dispatch(tr);
+  return true;
+}
+
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+/** In Hidden mode, handle Option+Backspace / Option+Delete without touching hidden inline comments. */
+function deleteWordInHidden(state: EditorState, view: EditorView, direction: -1 | 1): boolean {
+  const { $from } = state.selection;
+  if (!$from.parent.isTextblock) return false;
+  const blockStart = $from.start();
+  const blockEnd = $from.end();
+  const limit = direction === -1 ? blockStart : blockEnd;
+  if ($from.pos === limit) return false;
+
+  let cursor = $from.pos;
+  let crossedComment = false;
+  let phase: "space" | "word" = "space";
+  const deletions: Array<{ from: number; to: number }> = [];
+
+  const pushSlice = (a: number, b: number) => {
+    const from = Math.min(a, b);
+    const to = Math.max(a, b);
+    if (from >= to) return;
+    const prev = deletions[deletions.length - 1];
+    if (prev && prev.from === to) {
+      prev.from = from;
+    } else if (prev && prev.to === from) {
+      prev.to = to;
+    } else {
+      deletions.push({ from, to });
+    }
+  };
+
+  while (cursor !== limit) {
+    const probe = direction === -1 ? cursor - 1 : cursor + 1;
+    const run = findInlineCommentRun(state.doc, probe);
+    if (run && (direction === -1 ? run.to === cursor : run.from === cursor)) {
+      crossedComment = true;
+      cursor = direction === -1 ? run.from : run.to;
+      continue;
+    }
+    const chFrom = direction === -1 ? cursor - 1 : cursor;
+    const chTo = chFrom + 1;
+    const ch = state.doc.textBetween(chFrom, chTo);
+    const isWord = WORD_CHAR.test(ch);
+    if (phase === "space") {
+      if (isWord) phase = "word";
+      pushSlice(chFrom, chTo);
+      cursor += direction;
+    } else if (isWord) {
+      pushSlice(chFrom, chTo);
+      cursor += direction;
+    } else {
+      break;
+    }
+  }
+
+  if (!crossedComment) return false;
+  if (deletions.length === 0) return true;
+  deletions.sort((a, b) => a.from - b.from);
+  const tr = state.tr;
+  for (let i = deletions.length - 1; i >= 0; i--) {
+    tr.delete(deletions[i].from, deletions[i].to);
+  }
+  const caret = Math.min(deletions[0].from, tr.doc.content.size);
+  tr.setSelection(TextSelection.create(tr.doc, caret)).setStoredMarks([]);
+  view.dispatch(tr);
+  return true;
+}
+
+function changedRangesIn(
+  transactions: readonly Transaction[],
+  docSize: number,
+): Array<{ from: number; to: number }> {
+  const ranges: Array<{ from: number; to: number }> = [];
+  for (let t = 0; t < transactions.length; t++) {
+    const tr = transactions[t];
+    if (!tr.docChanged) continue;
+    for (let s = 0; s < tr.steps.length; s++) {
+      tr.steps[s].getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+        let from = newStart;
+        let to = newEnd;
+        for (let s2 = s + 1; s2 < tr.steps.length; s2++) {
+          const map = tr.steps[s2].getMap();
+          from = map.map(from, -1);
+          to = map.map(to, 1);
+        }
+        for (let t2 = t + 1; t2 < transactions.length; t2++) {
+          from = transactions[t2].mapping.map(from, -1);
+          to = transactions[t2].mapping.map(to, 1);
+        }
+        ranges.push({
+          from: Math.max(0, Math.min(docSize, from)),
+          to: Math.max(0, Math.min(docSize, to)),
+        });
+      });
+    }
+  }
+  return ranges;
 }
 
 export const InlineComment = Mark.create({
   name: "inline_comment",
-  excludes: "_",
-  inclusive: true,
-  code: true,
+  // Run ahead of TipTap's default-priority Keymap so empty-comment Backspace beats undoInputRule.
+  priority: 200,
+  excludes: spec.excludes,
+  inclusive: spec.inclusive ?? true,
+  code: spec.code,
+
+  addStorage(): { onReveal: (() => void) | null } {
+    return { onReveal: null };
+  },
 
   addAttributes() {
     return {
@@ -89,35 +270,30 @@ export const InlineComment = Mark.create({
   },
 
   addKeyboardShortcuts() {
-    const isHidden = () => getInlineCommentUi(this.editor).getSnapshot().display === "hidden";
+    const isHidden = () => getInlineCommentState(this.editor.state).display === "hidden";
+
+    const exitAndCollapse = () => {
+      const { state, view } = this.editor;
+      const run = activeInlineCommentRun(state);
+      if (!run) return false;
+      view.dispatch(
+        state.tr
+          .setSelection(TextSelection.create(state.doc, run.to))
+          .setStoredMarks([])
+          .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
+      );
+      return true;
+    };
 
     return {
       Backspace: () => {
         const { state, view } = this.editor;
-        const { selection, doc } = state;
-        const { $from, empty } = selection;
-        if (!empty) return false;
-
-        // In Hidden / Clean prose mode, handle single-char Backspace in ProseMirror whenever the
-        // paragraph contains an inline comment so the browser never sweeps across display:none.
-        if (isHidden() && $from.parentOffset > 0 && textblockHasInlineComment($from.parent)) {
-          const prevRun = findInlineCommentRun(doc, $from.pos - 1);
-          const tr = state.tr;
-          if (prevRun && prevRun.to === $from.pos) {
-            const beforeRunOffset = prevRun.from - $from.start();
-            if (beforeRunOffset > 0) {
-              tr.delete(prevRun.from - 1, prevRun.from);
-              tr.setSelection(TextSelection.create(tr.doc, prevRun.from - 1));
-            } else {
-              tr.setSelection(TextSelection.create(tr.doc, prevRun.from));
-            }
-          } else {
-            tr.delete($from.pos - 1, $from.pos);
-            tr.setSelection(TextSelection.create(tr.doc, $from.pos - 1));
-          }
-          tr.setStoredMarks([]);
-          view.dispatch(tr);
-          return true;
+        const { $from, empty } = state.selection;
+        if (!empty) {
+          return isHidden() ? deleteVisibleInSelection(state, view) : false;
+        }
+        if (isHidden()) {
+          return deleteAdjacentInHidden(state, view, -1);
         }
 
         const run = activeInlineCommentRun(state);
@@ -140,28 +316,23 @@ export const InlineComment = Mark.create({
 
       Delete: () => {
         const { state, view } = this.editor;
-        const { $from, empty } = state.selection;
-        if (!empty || !isHidden()) return false;
-        if ($from.parentOffset >= $from.parent.content.size) return false;
-        if (!textblockHasInlineComment($from.parent)) return false;
+        if (!isHidden()) return false;
+        if (!state.selection.empty) return deleteVisibleInSelection(state, view);
+        return deleteAdjacentInHidden(state, view, 1);
+      },
 
-        const nextRun = findInlineCommentRun(state.doc, $from.pos + 1);
-        const tr = state.tr;
-        if (nextRun && nextRun.from === $from.pos) {
-          const afterRunOffset = nextRun.to - $from.start();
-          if (afterRunOffset < $from.parent.content.size) {
-            tr.delete(nextRun.to, nextRun.to + 1);
-            tr.setSelection(TextSelection.create(tr.doc, nextRun.to));
-          } else {
-            tr.setSelection(TextSelection.create(tr.doc, nextRun.to));
-          }
-        } else {
-          tr.delete($from.pos, $from.pos + 1);
-          tr.setSelection(TextSelection.create(tr.doc, $from.pos));
-        }
-        tr.setStoredMarks([]);
-        view.dispatch(tr);
-        return true;
+      "Alt-Backspace": () => {
+        const { state, view } = this.editor;
+        if (!isHidden()) return false;
+        if (!state.selection.empty) return deleteVisibleInSelection(state, view);
+        return deleteWordInHidden(state, view, -1);
+      },
+
+      "Alt-Delete": () => {
+        const { state, view } = this.editor;
+        if (!isHidden()) return false;
+        if (!state.selection.empty) return deleteVisibleInSelection(state, view);
+        return deleteWordInHidden(state, view, 1);
       },
 
       ArrowLeft: () => {
@@ -169,9 +340,16 @@ export const InlineComment = Mark.create({
         const { $from, empty } = state.selection;
         if (!empty || $from.parentOffset === 0) return false;
         if (isHidden()) {
-          const prevRun = findInlineCommentRun(state.doc, $from.pos - 1);
-          if (!prevRun || prevRun.to !== $from.pos) return false;
-          const target = Math.max($from.start(), prevRun.from - 1);
+          let cursor = $from.pos;
+          let skipped = false;
+          while (cursor > $from.start()) {
+            const prevRun = findInlineCommentRun(state.doc, cursor - 1);
+            if (!prevRun || prevRun.to !== cursor) break;
+            cursor = prevRun.from;
+            skipped = true;
+          }
+          if (!skipped) return false;
+          const target = Math.max($from.start(), cursor - 1);
           view.dispatch(
             state.tr.setSelection(TextSelection.create(state.doc, target)).setStoredMarks([]),
           );
@@ -181,16 +359,13 @@ export const InlineComment = Mark.create({
         if (!run) return false;
         // Stop at offset 0 inside the comment so Backspace can uncomment; a second ArrowLeft exits.
         if ($from.pos === run.from + 1 && run.text !== EMPTY_INLINE_COMMENT_PLACEHOLDER) {
-          const mark = inlineCommentMarkAt(state.doc, run.from, run.to);
-          if (mark) {
-            view.dispatch(
-              state.tr
-                .setSelection(TextSelection.create(state.doc, run.from))
-                .setStoredMarks([mark])
-                .setMeta(inlineCommentDisplayKey, { expand: run.from }),
-            );
-            return true;
-          }
+          view.dispatch(
+            state.tr
+              .setSelection(TextSelection.create(state.doc, run.from))
+              .setStoredMarks([run.mark])
+              .setMeta(inlineCommentDisplayKey, { expand: run.from }),
+          );
+          return true;
         }
         if ($from.pos === run.from) {
           view.dispatch(
@@ -205,127 +380,130 @@ export const InlineComment = Mark.create({
         const { state, view } = this.editor;
         const { $from, empty } = state.selection;
         if (!empty || !isHidden() || $from.parentOffset >= $from.parent.content.size) return false;
-        const nextRun = findInlineCommentRun(state.doc, $from.pos + 1);
-        if (!nextRun || nextRun.from !== $from.pos) return false;
-        const target = Math.min($from.end(), nextRun.to + 1);
+        let cursor = $from.pos;
+        let skipped = false;
+        while (cursor < $from.end()) {
+          const nextRun = findInlineCommentRun(state.doc, cursor + 1);
+          if (!nextRun || nextRun.from !== cursor) break;
+          cursor = nextRun.to;
+          skipped = true;
+        }
+        if (!skipped) return false;
+        const target = Math.min($from.end(), cursor + 1);
         view.dispatch(
           state.tr.setSelection(TextSelection.create(state.doc, target)).setStoredMarks([]),
         );
         return true;
       },
 
-      Enter: () => {
-        const { state, view } = this.editor;
-        const run = activeInlineCommentRun(state);
-        if (!run) return false;
-        view.dispatch(
-          state.tr
-            .setSelection(TextSelection.create(state.doc, run.to))
-            .setStoredMarks([])
-            .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
-        );
-        return true;
-      },
-
-      Escape: () => {
-        const { state, view } = this.editor;
-        const run = activeInlineCommentRun(state);
-        if (!run) return false;
-        view.dispatch(
-          state.tr
-            .setSelection(TextSelection.create(state.doc, run.to))
-            .setStoredMarks([])
-            .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
-        );
-        return true;
-      },
+      Enter: exitAndCollapse,
+      Escape: exitAndCollapse,
     };
   },
 
   addProseMirrorPlugins() {
-    const editor = this.editor;
-    const controller = getInlineCommentUi(editor);
     let downPoint: { x: number; y: number } | null = null;
 
     return [
-      new Plugin<ReadonlySet<number>>({
+      new Plugin<InlineCommentDisplayState>({
         key: inlineCommentDisplayKey,
         state: {
-          init: () => new Set<number>(),
+          init: () => ({ display: "collapsed", expanded: new Set<number>() }),
           apply: (tr, prev, _oldState, newState) => {
             const meta = tr.getMeta(inlineCommentDisplayKey) as InlineCommentPluginMeta | undefined;
-            if (meta && typeof meta === "object" && "clearAll" in meta) {
-              return new Set<number>();
+            const display = meta && "display" in meta ? meta.display : prev.display;
+
+            if (
+              meta &&
+              (("clearAll" in meta && meta.clearAll) ||
+                ("display" in meta && (meta.display === "collapsed" || meta.display === "hidden")))
+            ) {
+              return { display, expanded: new Set<number>() };
             }
+
             const next = new Set<number>();
-            for (const pos of prev) {
+            for (const pos of prev.expanded) {
               const mapped = tr.mapping.map(pos);
-              const run = findInlineCommentRun(newState.doc, mapped);
-              if (run) next.add(run.from);
+              if (newState.doc.nodeAt(mapped)?.type.name === "comment_block") {
+                next.add(mapped);
+              } else {
+                const run = findInlineCommentRun(newState.doc, mapped);
+                if (run) next.add(run.from);
+              }
             }
-            if (meta && typeof meta === "object" && "expand" in meta) {
-              const run = findInlineCommentRun(newState.doc, meta.expand);
-              if (run) next.add(run.from);
+
+            // Moving the caret into a comment_block expands it and keeps it open until collapsed.
+            const { $from } = newState.selection;
+            if ($from.parent.type.name === "comment_block") {
+              next.add($from.before());
             }
-            if (meta && typeof meta === "object" && "collapse" in meta) {
+
+            if (meta && "expand" in meta) {
+              if (newState.doc.nodeAt(meta.expand)?.type.name === "comment_block") {
+                next.add(meta.expand);
+              } else {
+                const run = findInlineCommentRun(newState.doc, meta.expand);
+                if (run) next.add(run.from);
+              }
+            }
+            if (meta && "collapse" in meta) {
               next.delete(meta.collapse);
             }
-            return next;
+            return { display, expanded: next };
           },
         },
-        view: (view) => {
-          const unsubscribe = controller.subscribe(() => {
-            if (!editor.isDestroyed) {
-              const display = controller.getSnapshot().display;
-              view.dispatch(
-                view.state.tr.setMeta(
-                  inlineCommentDisplayKey,
-                  display === "collapsed" ? { clearAll: true } : true,
-                ),
-              );
-            }
-          });
-          return { destroy: unsubscribe };
+        filterTransaction: (tr, state) => {
+          if (!tr.docChanged) return true;
+          if (getInlineCommentState(state).display !== "hidden") return true;
+          if (
+            tr.getMeta(loroSyncKey) === REMOTE_META ||
+            tr.getMeta("history$") ||
+            tr.getMeta(inlineCommentDisplayKey)
+          ) {
+            return true;
+          }
+          for (let i = 0; i < tr.steps.length; i++) {
+            const docBefore = tr.docs[i];
+            let blocked = false;
+            tr.steps[i].getMap().forEach((oldStart, oldEnd) => {
+              if (!blocked && rangeTouchesHiddenComment(docBefore, oldStart, oldEnd)) {
+                blocked = true;
+              }
+            });
+            if (blocked) return false;
+          }
+          return true;
         },
         appendTransaction: (transactions, _oldState, newState) => {
           if (!transactions.some((tr) => tr.docChanged)) return null;
           // Once the writer types real text into an empty inline comment, drop the placeholder ZWS.
-          const deletions: Array<{ from: number; to: number }> = [];
-          newState.doc.descendants((node, pos) => {
-            if (!node.isText || !node.text?.includes(EMPTY_INLINE_COMMENT_PLACEHOLDER)) return true;
-            if (!node.marks.some((m) => m.type.name === "inline_comment")) return false;
-            if (node.text.length <= 1) return false;
-            for (let i = 0; i < node.text.length; i++) {
-              if (node.text[i] === EMPTY_INLINE_COMMENT_PLACEHOLDER) {
-                deletions.push({ from: pos + i, to: pos + i + 1 });
+          const touched = changedRangesIn(transactions, newState.doc.content.size);
+          if (touched.length === 0) return null;
+          const deletionOffsets = new Set<number>();
+          for (const { from, to } of touched) {
+            newState.doc.nodesBetween(from, to, (node, pos) => {
+              if (!node.isText || !node.text?.includes(EMPTY_INLINE_COMMENT_PLACEHOLDER)) {
+                return true;
               }
-            }
-            return false;
-          });
-          if (deletions.length === 0) return null;
+              if (!node.marks.some((m) => m.type.name === "inline_comment")) return false;
+              if (node.text.length <= 1) return false;
+              for (let i = 0; i < node.text.length; i++) {
+                if (node.text[i] === EMPTY_INLINE_COMMENT_PLACEHOLDER) {
+                  deletionOffsets.add(pos + i);
+                }
+              }
+              return false;
+            });
+          }
+          if (deletionOffsets.size === 0) return null;
+          const sorted = [...deletionOffsets].sort((a, b) => b - a);
           const tr = newState.tr;
-          for (let i = deletions.length - 1; i >= 0; i--) {
-            const { from, to } = deletions[i];
-            tr.delete(from, to);
+          for (const offset of sorted) {
+            tr.delete(offset, offset + 1);
           }
           return tr;
         },
         props: {
-          // Run before TipTap's undoInputRule so Backspace on an empty `<!-- ` deletes the comment.
-          handleKeyDown: (view, event) => {
-            if (event.key !== "Backspace" || event.metaKey || event.ctrlKey || event.altKey) {
-              return false;
-            }
-            const run = activeInlineCommentRun(view.state);
-            if (!run || run.text !== EMPTY_INLINE_COMMENT_PLACEHOLDER) return false;
-            view.dispatch(
-              view.state.tr
-                .delete(run.from, run.to)
-                .setStoredMarks([])
-                .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
-            );
-            return true;
-          },
           // Clicking anywhere on a pill (including its ::before delimiter) expands it and keeps it open.
           handleDOMEvents: {
             mousedown: (_view, event) => {
@@ -341,7 +519,7 @@ export const InlineComment = Mark.create({
               const start = downPoint;
               downPoint = null;
               if (!start) return false;
-              if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) return false;
+              if (pastSlop(event.clientX - start.x, event.clientY - start.y)) return false;
               const target = event.target instanceof HTMLElement ? event.target : null;
               const el = target?.closest("[data-inline-comment]");
               if (!(el instanceof HTMLElement)) return false;
@@ -349,10 +527,8 @@ export const InlineComment = Mark.create({
               const domPos = view.posAtDOM(el, 0);
               const run = findInlineCommentRun(doc, domPos);
               if (!run) return false;
-              const expanded = inlineCommentDisplayKey.getState(view.state);
-              if (expanded?.has(run.from)) return false;
-              const mark = inlineCommentMarkAt(doc, run.from, run.to);
-              if (!mark) return false;
+              const uiState = getInlineCommentState(view.state);
+              if (uiState.display === "expanded" || uiState.expanded.has(run.from)) return false;
               const caretPos =
                 view.state.selection.from > run.from && view.state.selection.from <= run.to
                   ? view.state.selection.from
@@ -360,7 +536,7 @@ export const InlineComment = Mark.create({
               view.dispatch(
                 view.state.tr
                   .setSelection(TextSelection.create(doc, caretPos))
-                  .setStoredMarks([mark])
+                  .setStoredMarks([run.mark])
                   .setMeta(inlineCommentDisplayKey, { expand: run.from }),
               );
               return true;
@@ -371,9 +547,7 @@ export const InlineComment = Mark.create({
             const { state } = view;
             const run = activeInlineCommentRun(state);
             if (!run || from < run.from || to > run.to) return false;
-            const mark = inlineCommentMarkAt(state.doc, run.from, run.to);
-            if (!mark) return false;
-            const closeDelim = mark.attrs.syntax === "obsidian" ? "%%" : "-->";
+            const closeDelim = run.mark.attrs.syntax === "obsidian" ? "%%" : "-->";
             const beforeCaret = state.doc.textBetween(run.from, from, "");
             const combined = beforeCaret + text;
             if (!combined.endsWith(closeDelim)) return false;
@@ -397,11 +571,10 @@ export const InlineComment = Mark.create({
             return true;
           },
           decorations: (state) => {
-            const display = controller.getSnapshot().display;
+            const { display, expanded } = getInlineCommentState(state);
             if (display === "expanded") return DecorationSet.empty;
-            const expanded = inlineCommentDisplayKey.getState(state);
             const active = activeInlineCommentRun(state);
-            const positions = new Set<number>(expanded ?? []);
+            const positions = new Set<number>(expanded);
             if (active) positions.add(active.from);
             if (positions.size === 0) return DecorationSet.empty;
             const decorations: Decoration[] = [];
@@ -438,6 +611,7 @@ export const InlineComment = Mark.create({
             const value = text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER;
             state.tr.replaceWith(range.from, range.to, state.schema.text(value, [mark]));
             state.tr.setStoredMarks([]);
+            state.tr.setMeta(inlineCommentDisplayKey, { collapse: range.from });
             requestInlineCommentReveal(editor);
           },
         }),

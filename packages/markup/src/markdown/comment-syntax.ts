@@ -3,19 +3,19 @@ import type { Options as ToMarkdownExtension } from "mdast-util-to-markdown";
 import { htmlFlow } from "micromark-core-commonmark";
 import type { Processor } from "unified";
 
-export type Code = number | null;
-export type State = (code: Code) => State | undefined;
-export interface Effects {
+type Code = number | null;
+type State = (code: Code) => State | undefined;
+interface Effects {
   enter(type: string): unknown;
   exit(type: string): unknown;
   consume(code: Code): void;
   check(construct: Construct, ok: State, nok?: State): State;
 }
-export interface TokenizeContext {
+interface TokenizeContext {
   parser: { lazy: Record<number, boolean | undefined> };
   now(): { line: number; column: number; offset: number };
 }
-export type Tokenizer = (this: TokenizeContext, effects: Effects, ok: State, nok: State) => State;
+type Tokenizer = (this: TokenizeContext, effects: Effects, ok: State, nok: State) => State;
 export interface Construct {
   name?: string;
   partial?: boolean;
@@ -28,6 +28,9 @@ export interface MicromarkExtension {
   flow?: Record<number, Construct | Construct[]>;
   text?: Record<number, Construct | Construct[]>;
 }
+
+/** Carrier character for empty `inline_comment` marks (ProseMirror cannot mark an empty text node). */
+export const EMPTY_INLINE_COMMENT_PLACEHOLDER = "\u200B";
 
 export type CommentSyntax = "html" | "obsidian";
 
@@ -133,11 +136,19 @@ export function refuseHtmlCommentOpen(construct: Construct): Construct {
   return { ...construct, tokenize };
 }
 
-function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
+function makeCommentConstruct(syntax: CommentSyntax, kind: "block" | "inline"): Construct {
+  const isBlock = kind === "block";
   const openCodes = syntax === "obsidian" ? OBSIDIAN_DELIM : HTML_OPEN;
   const closeCodes = syntax === "obsidian" ? OBSIDIAN_DELIM : HTML_CLOSE;
   const closeCheck = syntax === "obsidian" ? closeObsidianCheck : closeHtmlCheck;
-  const blockToken = syntax === "obsidian" ? "commentBlockObsidian" : "commentBlockHtml";
+  const token = isBlock
+    ? syntax === "obsidian"
+      ? "commentBlockObsidian"
+      : "commentBlockHtml"
+    : syntax === "obsidian"
+      ? "inlineCommentObsidian"
+      : "inlineCommentHtml";
+  const dataToken = isBlock ? "commentBlockData" : "inlineCommentData";
 
   const tokenize: Tokenizer = function (this: TokenizeContext, effects, ok, nok) {
     let openIndex = 0;
@@ -146,14 +157,14 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
 
     const closeData = () => {
       if (inData) {
-        effects.exit("commentBlockData");
+        effects.exit(dataToken);
         inData = false;
       }
     };
 
     const start: State = (code) => {
       if (code !== openCodes[0]) return nok(code);
-      effects.enter(blockToken as never);
+      effects.enter(token as never);
       effects.enter("commentOpen" as never);
       effects.consume(code);
       openIndex = 1;
@@ -195,7 +206,7 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
         effects.consume(code);
         effects.exit("lineEnding");
         effects.exit("commentLineEnding" as never);
-        return lineStart;
+        return isBlock ? lineStart : body;
       }
       if (code === closeCodes[0]) {
         return effects.check(closeCheck, atClose, consumeChar)(code);
@@ -205,7 +216,7 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
 
     const consumeChar: State = (code) => {
       if (!inData) {
-        effects.enter("commentBlockData" as never);
+        effects.enter(dataToken as never);
         inData = true;
       }
       effects.consume(code);
@@ -224,6 +235,10 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
       closeIndex += 1;
       if (closeIndex < closeCodes.length) return matchClose;
       effects.exit("commentClose" as never);
+      if (!isBlock) {
+        effects.exit(token as never);
+        return ok;
+      }
       return afterClose;
     };
 
@@ -247,7 +262,7 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
 
     const lineEnd: State = (code) => {
       if (code === null || isLineEnding(code)) {
-        effects.exit(blockToken as never);
+        effects.exit(token as never);
         return ok(code);
       }
       return nok(code);
@@ -256,107 +271,13 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
     return start;
   };
 
-  return {
-    name: blockToken,
-    concrete: true,
-    tokenize,
-  };
+  return isBlock ? { name: token, concrete: true, tokenize } : { name: token, tokenize };
 }
 
-function makeInlineCommentConstruct(syntax: CommentSyntax): Construct {
-  const openCodes = syntax === "obsidian" ? OBSIDIAN_DELIM : HTML_OPEN;
-  const closeCodes = syntax === "obsidian" ? OBSIDIAN_DELIM : HTML_CLOSE;
-  const closeCheck = syntax === "obsidian" ? closeObsidianCheck : closeHtmlCheck;
-  const inlineToken = syntax === "obsidian" ? "inlineCommentObsidian" : "inlineCommentHtml";
-
-  const tokenize: Tokenizer = (effects, ok, nok) => {
-    let openIndex = 0;
-    let closeIndex = 0;
-    let inData = false;
-
-    const closeData = () => {
-      if (inData) {
-        effects.exit("inlineCommentData");
-        inData = false;
-      }
-    };
-
-    const start: State = (code) => {
-      if (code !== openCodes[0]) return nok(code);
-      effects.enter(inlineToken as never);
-      effects.enter("commentOpen" as never);
-      effects.consume(code);
-      openIndex = 1;
-      return matchOpen;
-    };
-
-    const matchOpen: State = (code) => {
-      if (code !== openCodes[openIndex]) return nok(code);
-      effects.consume(code);
-      openIndex += 1;
-      if (openIndex < openCodes.length) return matchOpen;
-      effects.exit("commentOpen" as never);
-      return body;
-    };
-
-    const body: State = (code) => {
-      if (code === null) {
-        closeData();
-        return nok(code);
-      }
-      if (isLineEnding(code)) {
-        closeData();
-        effects.enter("commentLineEnding" as never);
-        effects.enter("lineEnding");
-        effects.consume(code);
-        effects.exit("lineEnding");
-        effects.exit("commentLineEnding" as never);
-        return body;
-      }
-      if (code === closeCodes[0]) {
-        return effects.check(closeCheck, atClose, consumeChar)(code);
-      }
-      return consumeChar(code);
-    };
-
-    const consumeChar: State = (code) => {
-      if (!inData) {
-        effects.enter("inlineCommentData" as never);
-        inData = true;
-      }
-      effects.consume(code);
-      return body;
-    };
-
-    const atClose: State = (code) => {
-      closeData();
-      effects.enter("commentClose" as never);
-      closeIndex = 0;
-      return matchClose(code);
-    };
-
-    const matchClose: State = (code) => {
-      effects.consume(code);
-      closeIndex += 1;
-      if (closeIndex < closeCodes.length) return matchClose;
-      effects.exit("commentClose" as never);
-      effects.exit(inlineToken as never);
-      return ok;
-    };
-
-    return start;
-  };
-
-  return {
-    name: inlineToken,
-    tokenize,
-  };
-}
-
-const commentBlockHtml = makeCommentBlockConstruct("html");
-const commentBlockObsidian = makeCommentBlockConstruct("obsidian");
-const inlineCommentHtml = makeInlineCommentConstruct("html");
-const inlineCommentObsidian = makeInlineCommentConstruct("obsidian");
+const commentBlockHtml = makeCommentConstruct("html", "block");
+const commentBlockObsidian = makeCommentConstruct("obsidian", "block");
+const inlineCommentHtml = makeCommentConstruct("html", "inline");
+const inlineCommentObsidian = makeCommentConstruct("obsidian", "inline");
 
 function commentMicromarkExtension(): MicromarkExtension {
   return {

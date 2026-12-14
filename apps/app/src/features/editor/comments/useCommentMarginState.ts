@@ -6,7 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import type { InlineCommentDisplay } from "@/core/editor/extensions/inline-comment-ui";
+import type { InlineCommentDisplay } from "@/core/editor/extensions/comment-conversion";
 import { COMMENT_MARGIN_FIT_WIDTH } from "../editor-column";
 
 export type EditorViewMode = "writing" | "review" | "clean";

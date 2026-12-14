@@ -5,7 +5,7 @@ import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { encodeRoomVersion } from "@meridian/document-model";
-import { type PMNode, verbatimCodec } from "@meridian/markup";
+import { proseText, verbatimCodec } from "@meridian/markup";
 import { frontmatterProperties } from "@meridian/markup/frontmatter";
 import { firstBodyParagraphLinkIndex, walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
@@ -189,7 +189,7 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const occurrences = walkLinkOccurrences(nodes);
     return {
       wordCount: read.reduce(
-        (sum, { block, text }) => sum + (verbatim ? countWords(text) : proseWordCount(block.node)),
+        (sum, { block, text }) => sum + countWords(verbatim ? text : proseText(block.node)),
         0,
       ),
       properties: frontmatterProperties(nodes[0]),
@@ -207,25 +207,6 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
       firstLinkIndex: firstBodyParagraphLinkIndex(nodes, occurrences),
     };
   };
-}
-
-function proseWordCount(node: PMNode): number {
-  if (node.type.name === "frontmatter" || node.type.name === "comment_block") return 0;
-  if (node.isTextblock) {
-    let text = "";
-    node.forEach((child) => {
-      if (child.isText && child.marks.some((mark) => mark.type.name === "inline_comment")) return;
-      if (child.isText) text += child.text ?? "";
-      else if (child.type.name === "hard_break") text += "\n";
-      else if (child.isLeaf) text += child.type.spec.leafText?.(child) ?? "";
-    });
-    return countWords(text);
-  }
-  let total = 0;
-  node.forEach((child) => {
-    total += proseWordCount(child);
-  });
-  return total;
 }
 
 function sha256(text: string): Buffer {

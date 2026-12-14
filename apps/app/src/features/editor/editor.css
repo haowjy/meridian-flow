@@ -522,7 +522,7 @@
   background: var(--color-inline-comment-bg);
   color: var(--color-inline-comment-ink);
   font: inherit;
-  line-height: 1.25;
+  line-height: inherit;
   vertical-align: baseline;
   cursor: pointer;
   transition: background-color var(--default-transition-duration) ease;
@@ -534,7 +534,7 @@
 
 .meridian-editor .ProseMirror [data-inline-comment]::before,
 .meridian-editor .ProseMirror [data-inline-comment]::after {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.8em;
   color: var(--color-inline-comment-delim);
   user-select: none;
@@ -548,10 +548,10 @@
   content: "%% ";
 }
 
-.meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
-.meridian-editor .ProseMirror [data-inline-comment-active] [data-inline-comment],
-.meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active]),
-.meridian-editor .ProseMirror [data-inline-comment][data-inline-comment-active] {
+:is(
+  .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+  .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
+) {
   display: inline;
   max-width: none;
   overflow: visible;
@@ -560,43 +560,38 @@
   word-break: break-word;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  padding: 0.05em 0.35em;
+  padding: 0 0.35em;
   line-height: inherit;
   cursor: text;
 }
 
-.meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment]:hover,
-.meridian-editor .ProseMirror [data-inline-comment-active] [data-inline-comment]:hover,
-.meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active]):hover,
-.meridian-editor .ProseMirror [data-inline-comment][data-inline-comment-active]:hover {
+:is(
+  .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+  .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
+):hover {
   background: var(--color-inline-comment-bg);
 }
 
-.meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment]::after,
-.meridian-editor .ProseMirror [data-inline-comment-active] [data-inline-comment]::after,
-.meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])::after,
-.meridian-editor .ProseMirror [data-inline-comment][data-inline-comment-active]::after {
+:is(
+  .meridian-editor-shell[data-inline-comments="expanded"] .ProseMirror [data-inline-comment],
+  .meridian-editor .ProseMirror [data-inline-comment]:has([data-inline-comment-active])
+)::after {
   content: " -->";
 }
 
-.meridian-editor-shell[data-inline-comments="expanded"]
-  .ProseMirror
-  [data-inline-comment][data-comment-syntax="obsidian"]::after,
-.meridian-editor
-  .ProseMirror
-  [data-inline-comment-active]
-  [data-inline-comment][data-comment-syntax="obsidian"]::after,
-.meridian-editor
-  .ProseMirror
-  [data-inline-comment][data-comment-syntax="obsidian"]:has([data-inline-comment-active])::after,
-.meridian-editor
-  .ProseMirror
-  [data-inline-comment][data-comment-syntax="obsidian"][data-inline-comment-active]::after {
+:is(
+  .meridian-editor-shell[data-inline-comments="expanded"]
+    .ProseMirror
+    [data-inline-comment][data-comment-syntax="obsidian"],
+  .meridian-editor
+    .ProseMirror
+    [data-inline-comment][data-comment-syntax="obsidian"]:has([data-inline-comment-active])
+)::after {
   content: " %%";
 }
 
 .meridian-inline-comment-delim {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.72em;
   color: var(--color-inline-comment-delim);
   user-select: none;
@@ -683,7 +678,7 @@
 
 .meridian-comment-block-live::before {
   content: attr(data-open-delim);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
   user-select: none;
@@ -692,7 +687,7 @@
 
 .meridian-comment-block-live::after {
   content: attr(data-close-delim);
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
   user-select: none;

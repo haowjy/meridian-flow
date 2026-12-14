@@ -30,7 +30,7 @@ import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import {
   setInlineCommentDisplay,
   setInlineCommentRevealHandler,
-} from "@/core/editor/extensions/inline-comment-ui";
+} from "@/core/editor/extensions/comment-conversion";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
