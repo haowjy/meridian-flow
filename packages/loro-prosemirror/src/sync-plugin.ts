@@ -149,7 +149,9 @@ export function loroSyncPlugin(options: LoroSyncOptions): Plugin<LoroSyncState> 
           }
           const code = isCodeSchema(newState.schema);
           const fast = typing && !typing.stores ? typing : null;
-          if (recorded) history?.beforeWrite(oldState, { joins: typing !== null, composition });
+          const appended = Boolean(tr.getMeta("appendedTransaction"));
+          if (recorded)
+            history?.beforeWrite(oldState, { joins: typing !== null, composition, appended });
           else history?.endStep();
           const origin = recorded ? tracked : UNTRACKED_ORIGIN;
           const changes = fast

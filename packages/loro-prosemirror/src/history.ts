@@ -82,14 +82,27 @@ export class UndoHistory {
 
   beforeWrite(
     state: EditorState | null,
-    { joins, composition = null }: { joins: boolean; composition?: string | null },
+    {
+      joins,
+      composition = null,
+      appended = false,
+    }: { joins: boolean; composition?: string | null; appended?: boolean },
   ): void {
     this.joining = joins;
     const now = this.now();
     let step = this.open;
+    // Appended transactions belong to the edit that triggered them, even when that edit closed
+    // its step on a structural change.
+    if (appended && !step && this.undoSteps.length > 0) {
+      const last = this.undoSteps[this.undoSteps.length - 1];
+      if (last && !last.outside) {
+        step = last;
+        this.open = step;
+      }
+    }
     const sameComposition =
       composition !== null && step !== null && step.composition === composition;
-    if (!step || (!sameComposition && (!joins || now - step.at >= GROUP_MS))) {
+    if (!step || (!appended && !sameComposition && (!joins || now - step.at >= GROUP_MS))) {
       this.endStep();
       step = {
         id: ++this.ids,

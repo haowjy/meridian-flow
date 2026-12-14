@@ -451,14 +451,64 @@ export const InlineComment = Mark.create({
             return tr;
           };
 
-          // 1. In Hidden mode, restore any hidden comments swept away by a local edit (typing over
-          // a selection, paste, cut, word/line delete) so the edit succeeds and no note is lost.
+          // 1. In Hidden mode:
+          //    (a) newly inserted text never extends a hidden comment (covers typing, paste, replace);
+          //    (b) two separate hidden inline comments never merge when prose between them is deleted;
+          //    (c) any hidden comments swept away by a local edit are restored in document order.
           if (
             localDocTrs.length > 0 &&
             getInlineCommentState(oldState).display === "hidden" &&
             !transactions.some((t) => Boolean(t.getMeta(inlineCommentDisplayKey)))
           ) {
-            const swept = collectSweptHiddenComments(oldState.doc, newState.doc, localDocTrs);
+            const commentMarkType = newState.schema.marks.inline_comment;
+            const inserted = changedRangesIn(localDocTrs, newState.doc.content.size);
+            if (commentMarkType) {
+              for (const { from, to } of inserted) {
+                if (from >= to) continue;
+                if (newState.doc.rangeHasMark(from, to, commentMarkType)) {
+                  const out = ensureTr();
+                  const mappedFrom = out.mapping.map(from, -1);
+                  const mappedTo = out.mapping.map(to, 1);
+                  out.removeMark(mappedFrom, mappedTo, commentMarkType);
+                }
+              }
+            }
+
+            // Separate two previously distinct inline comments if deleting prose between them
+            // caused them to touch and merge in newState.doc.
+            for (let t = 0; t < localDocTrs.length; t++) {
+              const localTr = localDocTrs[t];
+              for (let s = 0; s < localTr.steps.length; s++) {
+                const docBefore = localTr.docs[s];
+                localTr.steps[s].getMap().forEach((oldStart, oldEnd, newStart, newEnd) => {
+                  if (oldEnd <= oldStart || newStart !== newEnd) return;
+                  const $before = docBefore.resolve(oldStart);
+                  const $after = docBefore.resolve(oldEnd);
+                  const leftIsComment = Boolean(
+                    $before.nodeBefore?.isText &&
+                      $before.nodeBefore.marks.some((m) => m.type.name === "inline_comment"),
+                  );
+                  const rightIsComment = Boolean(
+                    $after.nodeAfter?.isText &&
+                      $after.nodeAfter.marks.some((m) => m.type.name === "inline_comment"),
+                  );
+                  if (!leftIsComment || !rightIsComment) return;
+                  let mapped = newStart;
+                  for (let s2 = s + 1; s2 < localTr.steps.length; s2++) {
+                    mapped = localTr.steps[s2].getMap().map(mapped, -1);
+                  }
+                  for (let t2 = t + 1; t2 < localDocTrs.length; t2++) {
+                    mapped = localDocTrs[t2].mapping.map(mapped, -1);
+                  }
+                  const out = ensureTr();
+                  const pos = Math.max(0, Math.min(out.doc.content.size, out.mapping.map(mapped)));
+                  out.insert(pos, out.doc.type.schema.text(" "));
+                });
+              }
+            }
+
+            const docAfterUnmark: PMNode = (tr as Transaction | null)?.doc ?? newState.doc;
+            const swept = collectSweptHiddenComments(oldState.doc, docAfterUnmark, localDocTrs);
             if (swept.length > 0) {
               const out = ensureTr();
               const savedSelection = newState.selection;
@@ -482,14 +532,20 @@ export const InlineComment = Mark.create({
                   }
                   if (targetPos !== null) {
                     const $target = out.doc.resolve(targetPos);
+                    const prevNode = $target.nodeBefore;
                     const nextNode = $target.nodeAfter;
+                    const needsSpaceBefore = Boolean(
+                      prevNode?.isText &&
+                        prevNode.marks.some((m) => m.type.name === "inline_comment"),
+                    );
                     const needsSpaceAfter = Boolean(
                       nextNode?.isText &&
                         nextNode.marks.some((m) => m.type.name === "inline_comment"),
                     );
-                    const nodes = needsSpaceAfter
-                      ? [item.node, out.doc.type.schema.text(" ")]
-                      : [item.node];
+                    const nodes: PMNode[] = [];
+                    if (needsSpaceBefore) nodes.push(out.doc.type.schema.text(" "));
+                    nodes.push(item.node);
+                    if (needsSpaceAfter) nodes.push(out.doc.type.schema.text(" "));
                     out.insert(targetPos, nodes);
                   } else {
                     const para = out.doc.type.schema.nodes.paragraph?.create(null, item.node);
@@ -513,12 +569,15 @@ export const InlineComment = Mark.create({
 
           // 2. Once the writer types real text into an empty inline comment, drop the placeholder ZWS.
           if (localDocTrs.length > 0) {
-            const doc: PMNode = (tr as Transaction | null)?.doc ?? newState.doc;
-            const touched = changedRangesIn(localDocTrs, doc.content.size);
+            const currentTr = tr as Transaction | null;
+            const doc: PMNode = currentTr ? currentTr.doc : newState.doc;
+            const touched = changedRangesIn(localDocTrs, newState.doc.content.size);
             const deletionOffsets = new Set<number>();
             for (const { from, to } of touched) {
-              const clampedFrom = Math.max(0, Math.min(doc.content.size, from));
-              const clampedTo = Math.max(clampedFrom, Math.min(doc.content.size, to));
+              const mappedFrom = currentTr ? currentTr.mapping.map(from, -1) : from;
+              const mappedTo = currentTr ? currentTr.mapping.map(to, 1) : to;
+              const clampedFrom = Math.max(0, Math.min(doc.content.size, mappedFrom));
+              const clampedTo = Math.max(clampedFrom, Math.min(doc.content.size, mappedTo));
               doc.nodesBetween(clampedFrom, clampedTo, (node, pos) => {
                 if (!node.isText || !node.text?.includes(EMPTY_INLINE_COMMENT_PLACEHOLDER)) {
                   return true;
@@ -650,31 +709,9 @@ export const InlineComment = Mark.create({
               return true;
             },
           },
-          // In Hidden mode, keep typing at a hidden comment's edge unmarked; in visible modes,
-          // typing the closing delimiter (`-->` or `%%`) inside an active inline comment closes it.
+          // Typing the closing delimiter (`-->` or `%%`) inside an active inline comment closes it.
           handleTextInput: (view, from, to, text) => {
             const { state } = view;
-            if (getInlineCommentState(state).display === "hidden") {
-              if (from < to) {
-                // Replace the selection in ProseMirror directly so Chromium's contentEditable
-                // never drops unrelated display:none inline comments when merging paragraphs.
-                const tr = state.tr.insertText(text, from, to);
-                tr.removeMark(from, from + text.length, state.schema.marks.inline_comment);
-                tr.setStoredMarks([]);
-                view.dispatch(tr);
-                return true;
-              }
-              const marks = state.storedMarks ?? state.doc.resolve(from).marks();
-              if (marks.some((m) => m.type.name === "inline_comment")) {
-                const proseMarks = marks.filter((m) => m.type.name !== "inline_comment");
-                const tr = state.tr
-                  .insert(from, state.schema.text(text, proseMarks))
-                  .setStoredMarks(proseMarks);
-                view.dispatch(tr);
-                return true;
-              }
-              return false;
-            }
             const run = activeInlineCommentRun(state);
             if (!run || from < run.from || to > run.to) return false;
             const closeDelim = run.mark.attrs.syntax === "obsidian" ? "%%" : "-->";
