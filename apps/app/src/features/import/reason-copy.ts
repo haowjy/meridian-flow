@@ -6,7 +6,7 @@ import {
 } from "@meridian/contracts";
 import { UploadStorageError } from "@/client/api/direct-upload";
 import { ImportRequestError } from "@/client/api/imports-api";
-import { uploadErrorForCode } from "@/client/api/upload-request";
+import { uploadErrorForCode, uploadErrorMessage } from "@/client/api/upload-request";
 
 function failureSentence(reason: ImportEntryReason | null | undefined): string {
   switch (reason) {
@@ -53,6 +53,7 @@ export function refusalReason(error: unknown): string | undefined {
       return t`Too many files`;
     case "import_too_large":
     case "manifest_too_large":
+    case "request_too_large":
       return t`Too large`;
     case "too_many_open_imports":
       return t`Too many imports`;
@@ -84,6 +85,5 @@ export function isOfflineUploadError(error: unknown): boolean {
 }
 
 export function uploadFailureMessage(error: unknown): string {
-  if (error instanceof UploadStorageError) return error.message;
-  return refusalSentence(error);
+  return uploadErrorMessage(error, refusalSentence(error));
 }

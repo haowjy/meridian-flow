@@ -13,6 +13,7 @@ import { apiProjectPath } from "@meridian/contracts/protocol";
 import { sha256File } from "@/features/import/local-read";
 import { putFile } from "./direct-upload";
 import { apiFetch, readResponsePayload } from "./http-client";
+import { uploadNetworkMessage } from "./upload-request";
 
 export class ImportRequestError extends Error {
   readonly name = "ImportRequestError";
@@ -50,7 +51,7 @@ async function request<T>(url: string, init: RequestInit): Promise<T> {
     response = await apiFetch(url, init);
   } catch (cause) {
     if (init.signal?.aborted) throw cause;
-    throw new ImportRequestError(0, null, undefined, "The request did not get an answer.");
+    throw new ImportRequestError(0, null, undefined, uploadNetworkMessage());
   }
   const payload = await readResponsePayload(response);
   if (!response.ok) throw requestError(response.status, payload);
@@ -87,11 +88,7 @@ export async function sendImportFiles(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      entries: parts.map((part) => ({
-        entryId: part.entryId,
-        sizeBytes: part.file.size,
-        mimeType: part.file.type || "application/octet-stream",
-      })),
+      entries: parts.map((part) => ({ entryId: part.entryId, sizeBytes: part.file.size })),
     }),
     signal,
   });

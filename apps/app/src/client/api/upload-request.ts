@@ -3,9 +3,15 @@ import type { UploadIntakeError } from "@meridian/contracts/protocol";
 
 import { fileTooLargeMessage } from "@/lib/upload-limit";
 
-import { UploadRefusedError } from "./direct-upload";
+import { UploadRefusedError, UploadStorageError } from "./direct-upload";
 import { errorMessageFromPayload, readResponsePayload } from "./http-client";
 import { meridianApiErrorFromPayload } from "./meridian-error";
+
+export class UploadNetworkError extends Error {}
+
+export function uploadNetworkMessage(): string {
+  return t`Couldn't reach the server`;
+}
 
 export const jsonPost = (body: unknown): RequestInit => ({
   method: "POST",
@@ -20,9 +26,12 @@ const UPLOAD_ERRORS: Record<UploadIntakeError["code"], () => Error> = {
     new UploadRefusedError(t`Couldn't upload`, { cause: "owner_unavailable" }),
   idempotency_conflict: () =>
     new UploadRefusedError(t`Couldn't upload`, { cause: "idempotency_conflict" }),
-  storage_failed: () => new Error(t`The upload to storage failed.`, { cause: "storage_failed" }),
-  not_uploaded: () => new Error(t`The upload to storage failed.`, { cause: "not_uploaded" }),
-  size_mismatch: () => new Error(t`The upload to storage failed.`, { cause: "size_mismatch" }),
+  storage_failed: () =>
+    new UploadStorageError(t`The upload to storage failed.`, { cause: "storage_failed" }),
+  not_uploaded: () =>
+    new UploadStorageError(t`The upload to storage failed.`, { cause: "not_uploaded" }),
+  size_mismatch: () =>
+    new UploadStorageError(t`The upload to storage failed.`, { cause: "size_mismatch" }),
 };
 
 export function uploadErrorForCode(code: string): Error | null {
@@ -31,10 +40,23 @@ export function uploadErrorForCode(code: string): Error | null {
     : null;
 }
 
+export function uploadErrorMessage(error: unknown, fallback: string): string {
+  if (
+    error instanceof UploadRefusedError ||
+    error instanceof UploadStorageError ||
+    error instanceof UploadNetworkError
+  ) {
+    return error.message;
+  }
+  return fallback;
+}
+
 export async function uploadResponse<T>(request: Promise<Response>): Promise<T> {
   const value = await request.catch((cause: unknown) => {
     // `fetch` rejects with a bare TypeError ("Failed to fetch") when the network is down.
-    throw cause instanceof TypeError ? new Error(t`Couldn't reach the server`, { cause }) : cause;
+    throw cause instanceof TypeError
+      ? new UploadNetworkError(uploadNetworkMessage(), { cause })
+      : cause;
   });
   const payload = await readResponsePayload(value);
   if (!value.ok) {

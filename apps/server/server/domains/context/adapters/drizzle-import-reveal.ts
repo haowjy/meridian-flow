@@ -3,13 +3,8 @@ import { childAtSegment } from "@meridian/contracts/protocol";
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { type CreateInput, childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
-import { sql } from "drizzle-orm";
-import { chunks } from "../../../shared/chunks.js";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { AheadRegistration, LinkAheadRegistry, TreeListStore } from "../../tree/index.js";
 import type { ContextImportReveal, ImportRevealNode } from "../ports/context-import-reveal.js";
-
-const BATCH = 500;
 
 export function createDrizzleContextImportReveal(deps: {
   db: Database;
@@ -68,38 +63,6 @@ export function createDrizzleContextImportReveal(deps: {
           writer.createAll(LIVE, SYSTEM_ACTOR, inputs);
         },
       });
-
-      const tx = currentDrizzleDb(deps.db);
-      const filePatches = nodes.flatMap((node) =>
-        node.kind === "file" &&
-        (node.hasPreview || node.imageDimensions || (node.hasPreview && node.previewDimensions))
-          ? [
-              {
-                id: node.id,
-                hasPreview: node.hasPreview,
-                imageWidth: node.imageDimensions?.width ?? null,
-                imageHeight: node.imageDimensions?.height ?? null,
-                previewWidth: node.hasPreview ? (node.previewDimensions?.width ?? null) : null,
-                previewHeight: node.hasPreview ? (node.previewDimensions?.height ?? null) : null,
-              },
-            ]
-          : [],
-      );
-      for (const batch of chunks(filePatches, BATCH)) {
-        const rows = batch.map(
-          (row) =>
-            sql`(${row.id}::uuid, ${row.hasPreview}::boolean, ${row.imageWidth}::integer, ${row.imageHeight}::integer, ${row.previewWidth}::integer, ${row.previewHeight}::integer)`,
-        );
-        await tx.execute(sql`
-          UPDATE documents AS d
-          SET has_preview = v.has_preview,
-              image_width = v.image_width,
-              image_height = v.image_height,
-              preview_width = v.preview_width,
-              preview_height = v.preview_height
-          FROM (VALUES ${sql.join(rows, sql`, `)}) AS v(id, has_preview, image_width, image_height, preview_width, preview_height)
-          WHERE d.id = v.id`);
-      }
 
       const registrations: AheadRegistration[] = nodes.flatMap((node) =>
         node.kind === "document"

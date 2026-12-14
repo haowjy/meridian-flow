@@ -37,7 +37,7 @@ export function startContextUpload(
     intakeId,
     filename: file.name,
     sizeBytes: file.size,
-    // The signed PUT carries the type exactly; the server answers with the header to send.
+    // Unsigned hint for extensionless text; the signed PUT always carries application/octet-stream.
     mimeType: file.type || "application/octet-stream",
   };
   return uploadResponse<UploadStart>(apiFetch(url(target), { ...jsonPost(body), signal }));

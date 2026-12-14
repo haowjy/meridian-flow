@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import { UploadRefusedError } from "@/client/api/direct-upload";
+import { uploadErrorMessage } from "@/client/api/upload-request";
 
 import { type AnchorRange, anchorRange } from "../anchors";
 import type { UploadedImage } from "./image-ingress-ports";
@@ -66,9 +66,7 @@ export function startImageImport(
     } catch (error) {
       if (controller.signal.aborted) return;
       console.warn("[image-import] failed", filename, error);
-      storage.status.refuse(
-        error instanceof UploadRefusedError ? error.message : t`Couldn't import`,
-      );
+      storage.status.refuse(uploadErrorMessage(error, t`Couldn't import`));
       sendIngressMessage(editor, { drop: id });
     }
   })();

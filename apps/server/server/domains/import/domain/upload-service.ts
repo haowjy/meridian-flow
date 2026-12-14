@@ -11,7 +11,7 @@ import {
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
-import { type ImagePreviewFailureReason, normalizeMime } from "../../file-intake/index.js";
+import type { ImagePreviewFailureReason } from "../../file-intake/index.js";
 import type { ObjectStorePort } from "../../storage/index.js";
 import type { ImportEntry, ImportRecord, ImportRepository } from "../ports/import-repository.js";
 import type { ImportDestination } from "../ports/import-tree-writer.js";
@@ -155,10 +155,8 @@ export function createImportUploadService(deps: {
           if (item.sizeBytes > IMPORT_ADMISSION.fileBytes)
             return { entryId: item.entryId, state: "oversize" };
           const key = stagingKey(id, item.entryId);
-          const mimeType = normalizeMime(item.mimeType);
           const signed = await deps.objects.signPut(key, {
             sizeBytes: item.sizeBytes,
-            mimeType,
           });
           if (!signed.ok) throw new ImportError(502, "storage_failed");
           return { entryId: item.entryId, state: "put", objectKey: key, put: signed.value };

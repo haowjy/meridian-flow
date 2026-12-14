@@ -116,7 +116,6 @@ export interface ImportDetail extends ImportSummary {
 export interface ImportFilesStartEntry {
   entryId: number;
   sizeBytes: number;
-  mimeType: string;
 }
 export interface ImportFilesStartInput {
   entries: ImportFilesStartEntry[];
@@ -169,6 +168,8 @@ export type ImportRefusalCode =
   | "selection_mismatch"
   | "manifest_invalid"
   | "manifest_too_large"
+  | "invalid_request"
+  | "request_too_large"
   | "too_many_files"
   | "too_many_nodes"
   | "path_too_long"

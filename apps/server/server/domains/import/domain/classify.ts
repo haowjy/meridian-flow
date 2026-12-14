@@ -1,57 +1,76 @@
 import {
   classifyFiletype,
+  type Filetype,
   filetypeForKnownPath,
   splitExtension,
 } from "@meridian/contracts/protocol";
-import { classifyUpload, intakeFilename } from "../../file-intake/index.js";
+import {
+  classifyUpload,
+  decodeText,
+  intakeFilename,
+  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
+} from "../../file-intake/index.js";
 
-const utf8 = new TextDecoder("utf-8", { fatal: true });
-
-function isUtf8(bytes: Uint8Array): boolean {
-  try {
-    utf8.decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
-}
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
 export async function classify(filename: string, bytes: Uint8Array) {
   if (/\.docx$/i.test(filename)) {
-    const name = filename.slice(0, -5);
-    return {
+    return importFacts(filename, {
+      docx: true,
+      filetype: "markdown",
+      mimeType: DOCX_MIME,
       keptAsFile: false,
-      facts: {
-        kind: "docx" as const,
-        filetype: "markdown" as const,
-        name,
-        extension: "",
-        mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      },
-    };
+    });
   }
   const html = /\.html?$/i.test(filename);
   const { fileType, mimeType, sniffed } = html
     ? { fileType: "binary" as const, mimeType: "text/html", sniffed: null }
     : await classifyUpload({ filename, mimeType: "application/octet-stream", bytes });
-  let filetype = fileType;
-  const asText = classifyFiletype(filetype).kind === "tracked";
+  const asText = classifyFiletype(fileType).kind === "tracked";
   const declared = filetypeForKnownPath(filename);
-  let keptAsFile =
+  const keptAsFile =
     html ||
-    (asText && !isUtf8(bytes)) ||
+    (asText &&
+      (bytes.byteLength > TRACKED_TEXT_PERFORMANCE_FENCE_BYTES || decodeText(bytes) === null)) ||
     (!asText && !sniffed && declared !== null && classifyFiletype(declared).kind === "tracked");
-  if (keptAsFile && asText) filetype = "binary";
+  return importFacts(filename, {
+    docx: false,
+    filetype: keptAsFile && asText ? "binary" : fileType,
+    mimeType,
+    keptAsFile,
+  });
+}
+
+/** Names an import file from its classification; a name that can't be parsed keeps the file as is. */
+export function importFacts(
+  filename: string,
+  classified: { docx: boolean; filetype: Filetype; mimeType: string; keptAsFile: boolean },
+) {
+  const { mimeType } = classified;
+  if (classified.docx) {
+    return {
+      keptAsFile: false,
+      facts: {
+        kind: "docx" as const,
+        filetype: classified.filetype,
+        mimeType,
+        name: filename.slice(0, -5),
+        extension: "",
+      },
+    };
+  }
+  let { filetype, keptAsFile } = classified;
   let parsed = intakeFilename(filename, filetype, mimeType);
   if (!parsed.ok) {
     keptAsFile = true;
     filetype = "binary";
     parsed = { ok: true, value: { name: filename, extension: "", filetype: "binary" } };
   }
+  const split = splitExtension(filename);
+  const { name, extension } =
+    keptAsFile && !parsed.value.extension && split.extension ? split : parsed.value;
   const tracked = classifyFiletype(filetype);
   const kind =
     tracked.kind === "tracked" ? (tracked.schemaType === "code" ? "code" : "note") : "binary";
-  const split = splitExtension(filename);
-  const named = keptAsFile && !parsed.value.extension && split.extension ? split : {};
-  return { keptAsFile, facts: { ...parsed.value, ...named, kind, filetype, mimeType } as const };
+  return { keptAsFile, facts: { kind, filetype, mimeType, name, extension } as const };
 }

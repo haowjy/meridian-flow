@@ -16,6 +16,7 @@ import type {
 interface StoredObject {
   bytes: Uint8Array;
   mimeType: string;
+  etag: string;
 }
 
 function ok<T>(value: T): ObjectStoreResult<T> {
@@ -28,13 +29,14 @@ function notFound(): ObjectStoreResult<never> {
 
 export class InMemoryObjectStoreAdapter implements ObjectStorePort {
   private readonly objects = new Map<string, StoredObject>();
+  private nextVersion = 0;
 
   async put(
     key: string,
     bytes: Uint8Array,
     mimeType: string,
   ): Promise<ObjectStoreResult<{ storageUrl: string }>> {
-    this.objects.set(key, { bytes, mimeType });
+    this.objects.set(key, { bytes, mimeType, etag: String(++this.nextVersion) });
     return ok({ storageUrl: createObjectStorageUrl(key) });
   }
 
@@ -66,8 +68,14 @@ export class InMemoryObjectStoreAdapter implements ObjectStorePort {
   ): Promise<ObjectStoreResult<ObjectStoreCopyOutput>> {
     const stored = this.objects.get(fromKey);
     if (!stored) return notFound();
+    if (options?.ifMatch && stored.etag !== options.ifMatch) {
+      return {
+        ok: false,
+        error: { code: "io_error", message: "Source object changed before copy" },
+      };
+    }
     const mimeType = options?.mimeType ?? stored.mimeType;
-    this.objects.set(toKey, { ...stored, mimeType });
+    this.objects.set(toKey, { ...stored, mimeType, etag: String(++this.nextVersion) });
     return ok({
       storageUrl: createObjectStorageUrl(toKey),
       mimeType,
@@ -78,16 +86,20 @@ export class InMemoryObjectStoreAdapter implements ObjectStorePort {
   async readHead(key: string, headBytes: number): Promise<ObjectStoreResult<ObjectStoreHead>> {
     const stored = this.objects.get(key);
     if (!stored) return notFound();
-    return ok({ head: stored.bytes.slice(0, headBytes), sizeBytes: stored.bytes.byteLength });
+    return ok({
+      head: stored.bytes.slice(0, headBytes),
+      sizeBytes: stored.bytes.byteLength,
+      etag: stored.etag,
+    });
   }
 
   async signPut(
     key: string,
-    options: ObjectStoreSignedPutOptions,
+    _options: ObjectStoreSignedPutOptions,
   ): Promise<ObjectStoreResult<ObjectStoreSignedPut>> {
     return ok({
       url: `/memory-object-store/${encodeURIComponent(key)}`,
-      headers: { "Content-Type": options.mimeType },
+      headers: { "Content-Type": "application/octet-stream" },
     });
   }
 

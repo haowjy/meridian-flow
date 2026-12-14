@@ -20,30 +20,22 @@ import {
   splitExtension,
   UPLOAD_STALE_MS,
 } from "@meridian/contracts/protocol";
+import type { BlobRef } from "@meridian/project-tree";
 import {
   classifyUpload,
-  type ImageDimensions,
-  inspectImageHead,
+  ingestStoredObject,
   intakeFilename,
   normalizeFilename,
   normalizeMime,
-  PREVIEW_SOURCE_MAX_BYTES,
-  saveImagePreview,
-  TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "../../file-intake/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
-  createObjectStorageUrl,
   incomingObjectKey,
   type ObjectRelease,
   type ObjectStorePort,
 } from "../../storage/index.js";
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
-
-// Enough of an image's start to show its size past a phone's EXIF block; file type is judged from the first CLASSIFY_BYTES.
-const HEAD_BYTES = 64 * 1024;
-const CLASSIFY_BYTES = 8 * 1024;
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
@@ -70,7 +62,7 @@ export interface UploadReservation {
   actorUserId: string;
   documentId: string;
   filename: string;
-  /** The type the writer's browser declared; the signed PUT carries exactly this. */
+  /** Unsigned browser MIME hint for extensionless text; the signed PUT carries application/octet-stream. */
   mimeType: string;
   /** The length the writer declared; the signed PUT carries exactly this. */
   sizeBytes: number;
@@ -157,10 +149,7 @@ export interface UploadContentPort {
     actorUserId: string;
     mimeType: string;
     sizeBytes: number;
-    storageUrl: string | null;
-    hasPreview: boolean;
-    imageDimensions: ImageDimensions | null;
-    previewDimensions: ImageDimensions | null;
+    blob: BlobRef | null;
     source?: UploadSourceDestination;
   }): Promise<{ ok: true; finalPath: string } | { ok: false }>;
 }
@@ -195,71 +184,6 @@ const resultOf = (
     fileType: placed.fileType,
   };
 };
-
-function decodeText(bytes: Uint8Array): string | null {
-  const label =
-    bytes[0] === 0xff && bytes[1] === 0xfe
-      ? "utf-16le"
-      : bytes[0] === 0xfe && bytes[1] === 0xff
-        ? "utf-16be"
-        : "utf-8";
-  try {
-    return new TextDecoder(label, { fatal: true }).decode(bytes);
-  } catch {
-    return null;
-  }
-}
-
-async function classifyStored(
-  objectStore: ObjectStorePort,
-  upload: Pick<UploadReservation, "objectKey" | "filename" | "mimeType" | "sizeBytes">,
-  head: Uint8Array,
-) {
-  const { objectKey, filename, mimeType: declaredMimeType, sizeBytes } = upload;
-  let { fileType, mimeType } = await classifyUpload({
-    filename,
-    mimeType: declaredMimeType,
-    bytes: head.subarray(0, CLASSIFY_BYTES),
-  });
-  const headWasText = classifyFiletype(fileType).kind === "tracked";
-  let whole: Buffer | null = null;
-  let text: string | null = null;
-  let imageDimensions: ImageDimensions | null = null;
-  const readWhole = async () => {
-    const got = await objectStore.get(objectKey, { maxBytes: sizeBytes });
-    if (!got.ok || got.value.bytes.byteLength !== sizeBytes)
-      throw new Error("stored object could not be read whole");
-    return Buffer.from(got.value.bytes);
-  };
-  if (headWasText && sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
-    whole = await readWhole();
-    text = decodeText(whole);
-    if (text === null) fileType = "binary";
-    else
-      ({ fileType, mimeType } = await classifyUpload({
-        filename,
-        mimeType: declaredMimeType,
-        bytes: whole,
-      }));
-  } else if (headWasText) {
-    fileType = "binary";
-  } else {
-    const inspected = await inspectImageHead(head);
-    imageDimensions = inspected.dimensions;
-    if (sizeBytes <= PREVIEW_SOURCE_MAX_BYTES && inspected.needsPreview) {
-      whole = await readWhole();
-    }
-  }
-  const keptAsFile = headWasText && classifyFiletype(fileType).kind !== "tracked";
-  return {
-    fileType,
-    mimeType,
-    whole,
-    text,
-    imageDimensions,
-    parsed: uploadName({ filename, mimeType }, fileType, keptAsFile),
-  };
-}
 
 function uploadName(
   upload: Pick<UploadReservation, "filename" | "mimeType">,
@@ -354,7 +278,7 @@ export function createUploadIntake(deps: {
         case "reserved": {
           const put = await deps.objectStore.signPut(
             incomingObjectKey(reservation.projectId, documentId),
-            { sizeBytes: reservation.sizeBytes, mimeType: reservation.mimeType },
+            { sizeBytes: reservation.sizeBytes },
           );
           if (!put.ok) return storageFailed;
           return {
@@ -385,46 +309,53 @@ export function createUploadIntake(deps: {
       if (current.state === "finalized") return finalized(current);
 
       const incomingKey = incomingObjectKey(projectId, current.documentId);
-      if (current.state === "reserved") {
-        // Copy first, then read only the final key: a PUT through the signed URL after this
-        // point changes the incoming object, not the final one. Two finishes overlapping can
-        // still copy over the final key after the other read it (known limit, see CONTEXT.md).
-        const copied = await deps.objectStore.copy(incomingKey, current.objectKey);
-        if (!copied.ok) {
-          if (copied.error.code !== "not_found") return storageFailed;
-          // Another finish may have moved the intake on and removed the incoming object.
-          current = await read();
-          if (!current) return conflict;
-          if (current.state === "finalized") return finalized(current);
-          if (current.state === "reserved") return { ok: false, error: { code: "not_uploaded" } };
-        }
-      }
+      const runIngest = (reservation: UploadReservation) =>
+        ingestStoredObject({
+          objectStore: deps.objectStore,
+          ...(reservation.state === "reserved" ? { incomingKey } : {}),
+          finalKey: reservation.objectKey,
+          filename: reservation.filename,
+          sizeBytes: reservation.sizeBytes,
+          declaredMimeType: reservation.mimeType,
+          onPreviewFailure: (reason) =>
+            emitEvent(deps.eventSink, {
+              level: "warn",
+              source: "context.upload-intake",
+              name: "image_preview.failed",
+              payload: { documentId: reservation.documentId, reason },
+            }),
+        });
 
-      const stored = await deps.objectStore.readHead(current.objectKey, HEAD_BYTES);
-      if (!stored.ok) {
-        const after = stored.error.code === "not_found" ? await read() : current;
+      let ingested = await runIngest(current);
+      if (!ingested.ok && ingested.error === "not_found") {
+        // Another finish may have moved the intake on and removed the incoming object.
+        current = await read();
+        if (!current) return conflict;
+        if (current.state === "finalized") return finalized(current);
+        if (current.state === "reserved") return { ok: false, error: { code: "not_uploaded" } };
+        ingested = await runIngest(current);
+      }
+      if (!ingested.ok) {
+        if (ingested.error === "size_mismatch") {
+          await releaseAll(current);
+          return { ok: false, error: { code: "size_mismatch" } };
+        }
+        const after = ingested.error === "not_found" ? await read() : current;
         return after ? storageFailed : conflict;
       }
-      if (stored.value.sizeBytes !== current.sizeBytes) {
-        await releaseAll(current);
-        return { ok: false, error: { code: "size_mismatch" } };
-      }
 
-      const { sizeBytes } = current;
-      let classified: Awaited<ReturnType<typeof classifyStored>>;
-      try {
-        classified = await classifyStored(deps.objectStore, current, stored.value.head);
-      } catch {
-        return storageFailed;
-      }
       const {
         fileType,
         mimeType,
-        whole,
+        sizeBytes,
+        storageUrl,
+        keptAsFile,
         text,
-        imageDimensions: headDimensions,
-        parsed,
-      } = classified;
+        hasPreview,
+        imageDimensions,
+        previewDimensions,
+      } = ingested.value;
+      const parsed = uploadName({ filename: current.filename, mimeType }, fileType, keptAsFile);
       if (!parsed.ok) {
         await releaseAll(current);
         return invalidFilename;
@@ -445,25 +376,16 @@ export function createUploadIntake(deps: {
 
       const tracked = classifyFiletype(claimed.fileType).kind === "tracked";
       if (tracked && sizeBytes > 0 && text === null) return storageFailed;
-      const storageUrl = createObjectStorageUrl(claimed.objectKey);
-      const preview =
-        !tracked && whole
-          ? await saveImagePreview({
-              objectStore: deps.objectStore,
-              storageUrl,
-              bytes: whole,
-              onFailure: (reason) =>
-                emitEvent(deps.eventSink, {
-                  level: "warn",
-                  source: "context.upload-intake",
-                  name: "image_preview.failed",
-                  payload: { documentId: claimed.documentId, reason },
-                }),
-            })
-          : { hasPreview: false, dimensions: null, previewDimensions: null };
-      const hasPreview = preview.hasPreview;
-      const imageDimensions = tracked ? null : (preview.dimensions ?? headDimensions);
-      const previewDimensions = tracked ? null : preview.previewDimensions;
+      const blob: BlobRef | null = tracked
+        ? null
+        : {
+            storageKey: storageUrl,
+            mime: mimeType,
+            size: sizeBytes,
+            ...(hasPreview ? { hasPreview: true } : {}),
+            ...(imageDimensions ? { imageDimensions } : {}),
+            ...(hasPreview && previewDimensions ? { previewDimensions } : {}),
+          };
 
       const place = async (placed: PlacedUpload) => {
         return deps.repository.transaction(async () => {
@@ -493,10 +415,7 @@ export function createUploadIntake(deps: {
             actorUserId: raw.actorUserId,
             mimeType,
             sizeBytes,
-            storageUrl: tracked ? null : storageUrl,
-            hasPreview,
-            imageDimensions,
-            previewDimensions,
+            blob,
             ...(source ? { source } : {}),
           });
           if (!persisted.ok) throw new FinishFault("upload persistence failed");

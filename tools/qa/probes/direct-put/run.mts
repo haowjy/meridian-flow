@@ -82,8 +82,11 @@ async function main() {
   const corsKey = `incoming/probe-${run}/cors`;
   const type = "application/pdf";
   try {
-    const signed = unwrap(await main.signPut(incoming, { sizeBytes: 10, mimeType: type }));
-    check("signed headers name the type", signed.headers["Content-Type"] === type);
+    const signed = unwrap(await main.signPut(incoming, { sizeBytes: 10 }));
+    check(
+      "signed headers name application/octet-stream",
+      signed.headers["Content-Type"] === "application/octet-stream",
+    );
 
     const exact = await put(signed.url, bytes(10, 0x41), signed.headers);
     check("exact length and type is accepted", exact.status === 200, `status ${exact.status}`);
@@ -100,8 +103,18 @@ async function main() {
 
     const replay = await put(signed.url, bytes(10, 0x42), signed.headers);
     check("a repeated PUT replaces the object", replay.status === 200, `status ${replay.status}`);
-    unwrap(await main.copy(incoming, final));
+    const inspected = unwrap(await main.readHead(incoming, 8192));
+    check("readHead names the version it read", Boolean(inspected.etag));
+    unwrap(await main.copy(incoming, final, { mimeType: type, ifMatch: inspected.etag }));
+    const sealed = unwrap(await main.get(final));
+    check(
+      "a sealing copy sets the sniffed type",
+      sealed.mimeType === type,
+      `type ${sealed.mimeType}`,
+    );
     await put(signed.url, bytes(10, 0x43), signed.headers);
+    const stale = await main.copy(incoming, `${final}-stale`, { ifMatch: inspected.etag });
+    check("a copy of a replaced version is refused", !stale.ok);
     const finalHead = unwrap(await main.readHead(final, 8192));
     check(
       "a PUT after the copy leaves the copied object as it was",
@@ -140,7 +153,7 @@ async function main() {
       `status ${preflight.status}, allow-origin ${preflight.headers.get("access-control-allow-origin")}`,
     );
     const withOrigin = await put(
-      unwrap(await main.signPut(corsKey, { sizeBytes: 3, mimeType: type })).url,
+      unwrap(await main.signPut(corsKey, { sizeBytes: 3 })).url,
       bytes(3, 1),
       { ...signed.headers, Origin: origin },
     );
@@ -150,9 +163,7 @@ async function main() {
     );
 
     const short = store(1);
-    const expiring = unwrap(
-      await short.signPut(`incoming/probe-${run}/exp`, { sizeBytes: 3, mimeType: type }),
-    );
+    const expiring = unwrap(await short.signPut(`incoming/probe-${run}/exp`, { sizeBytes: 3 }));
     await new Promise((resolve) => setTimeout(resolve, 2500));
     const expired = await put(expiring.url, bytes(3, 1), { ...expiring.headers, Origin: origin });
     check("an expired URL is refused", expired.status === 403, `status ${expired.status}`);
@@ -176,7 +187,6 @@ async function browserCheck(main: ReturnType<typeof store>, port: number) {
   const signed = unwrap(
     await main.signPut(`incoming/probe-${run}/browser`, {
       sizeBytes: size,
-      mimeType: "application/pdf",
     }),
   );
   const page = `<!doctype html><title>direct put</title><pre id=out>working</pre><script>

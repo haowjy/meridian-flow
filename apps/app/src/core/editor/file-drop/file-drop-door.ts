@@ -16,7 +16,7 @@ import { t } from "@lingui/core/macro";
 import { MAX_UPLOAD_BYTES } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { UploadRefusedError } from "@/client/api/direct-upload";
+import { uploadErrorMessage } from "@/client/api/upload-request";
 
 import { type UploadRun, uploads } from "@/core/uploads/upload-store";
 import { fileTooLargeMessage } from "@/lib/upload-limit";
@@ -190,12 +190,7 @@ export async function dropFiles(
       if (!entry) return;
       if (!outcome.ok) {
         console.warn("[file-drop] upload refused", outcome.reason);
-        refuse(
-          editor,
-          outcome.reason instanceof UploadRefusedError
-            ? outcome.reason.message
-            : t`Couldn't upload`,
-        );
+        refuse(editor, uploadErrorMessage(outcome.reason, t`Couldn't upload`));
         return;
       }
       const node = chipFor(editor, outcome.name, entry.documentId, host);
