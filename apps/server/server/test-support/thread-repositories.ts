@@ -9,7 +9,6 @@ import { createDrizzleWorkContextRefreshPublisher } from "../domains/runtime/ada
 import { createDrizzleRepositories } from "../domains/threads/adapters/drizzle/repositories.js";
 import {
   buildLocalActiveLineage,
-  loadActiveLineage,
   loadLocalActivePath,
 } from "../domains/threads/domain/active-lineage.js";
 import type {
@@ -18,7 +17,7 @@ import type {
 } from "../domains/threads/ports/repositories.js";
 import { currentDrizzleDb } from "../shared/drizzle-transaction.js";
 
-export function quietWorkActivity(
+function quietWorkActivity(
   db: Database,
 ): Pick<WorkProjectionMutation, "touchWorks" | "recountAtCommit"> {
   return {
@@ -52,17 +51,4 @@ export async function listLocalConversationTurns(
     repos.turns.listHandedBackIds(threadId),
   ]);
   return buildLocalActiveLineage(raw, handedBack).conversation;
-}
-
-export async function findThreadMediaInclusions(
-  repos: Pick<ThreadRepositories, "threads" | "turns" | "mediaInclusions">,
-  threadId: ThreadId,
-) {
-  const thread = await repos.threads.findByIdIncludingDeleted(threadId);
-  if (!thread) return [];
-  const lineage = await loadActiveLineage(repos, thread);
-  return repos.mediaInclusions.findForTurns(
-    threadId,
-    lineage.conversationPath.map((turn) => turn.id),
-  );
 }
