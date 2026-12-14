@@ -905,6 +905,9 @@ importers:
       micromark:
         specifier: ^4.0.3
         version: 4.0.3(patch_hash=7b4dfcf2ce5cf526243b71e9c731ad52c9ee0a566616973a29bad7b97e07fbe6)(supports-color@7.2.0)
+      micromark-core-commonmark:
+        specifier: ^2.0.4
+        version: 2.0.4
       micromark-extension-gfm:
         specifier: ^3.0.0
         version: 3.0.0

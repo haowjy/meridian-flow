@@ -17,7 +17,7 @@ import {
   tableCodec,
 } from "./blocks/index.js";
 import { prepareGfmTableHardBreaks } from "./blocks/table.js";
-import { protectUnclosedHtmlComments, remarkComments } from "./comment-syntax.js";
+import { remarkMarkdownComments } from "./comment-syntax.js";
 import {
   annotationMarkCodecs,
   codeMarkCodec,
@@ -57,13 +57,8 @@ export function markdown(): MarkupPlugin {
   return {
     blocks: markdownBlockCodecs,
     marks: markdownMarkCodecs,
-    remarkPlugins: [remarkComments],
-    preprocess: (text) => {
-      const safe = protectUnclosedHtmlComments(text);
-      return safe === text
-        ? prepareGfmTableHardBreaks(text)
-        : prepareGfmTableHardBreaks(safe).value;
-    },
+    remarkPlugins: [remarkMarkdownComments],
+    preprocess: prepareGfmTableHardBreaks,
     postParse: demoteAutolinks,
   };
 }

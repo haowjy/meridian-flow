@@ -2,7 +2,7 @@ import type { Extension } from "mdast-util-from-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { type PluggableList, type Processor, unified } from "unified";
-import { remarkComments } from "./markdown/comment-syntax.js";
+import { remarkMarkdownComments } from "./markdown/comment-syntax.js";
 
 export function markdownParser(plugins: PluggableList = []) {
   return unified().use(remarkParse).use(positionedGfm).use(plugins);
@@ -23,7 +23,7 @@ function positionedGfm(this: Processor): void {
   extensions.forEach(removeLegacyAutolinks);
 }
 
-const sourceParser = markdownParser([remarkComments]).freeze();
+const sourceParser = markdownParser([remarkMarkdownComments]).freeze();
 
 export function markdownSourceBlocks(source: string): {
   start: number;

@@ -15,90 +15,67 @@ export type { InlineCommentDisplay };
 
 type MarginPreference = "open" | "folded" | null;
 
-const STORAGE_KEY = "meridian.editor.comment-margin";
-const CHANGE_EVENT = "meridian:comment-margin-change";
-const INLINE_COMMENTS_STORAGE_KEY = "meridian.editor.inline-comments";
-const INLINE_COMMENTS_CHANGE_EVENT = "meridian:inline-comments-change";
-
-function readInlineCommentPreference(): InlineCommentDisplay {
-  if (typeof window === "undefined") return "collapsed";
-  try {
-    const stored = window.localStorage.getItem(INLINE_COMMENTS_STORAGE_KEY);
-    return stored === "collapsed" || stored === "expanded" || stored === "hidden"
-      ? stored
-      : "collapsed";
-  } catch {
-    return "collapsed";
-  }
-}
-
-function writeInlineCommentPreference(next: InlineCommentDisplay): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(INLINE_COMMENTS_STORAGE_KEY, next);
-  } catch {
-    // Ignore storage failures in restricted contexts.
-  }
-  window.dispatchEvent(new Event(INLINE_COMMENTS_CHANGE_EVENT));
-}
-
-function subscribeInlineComments(listener: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === INLINE_COMMENTS_STORAGE_KEY || event.key === null) listener();
+/** One setting kept in localStorage, shared live across this tab's editors and other tabs. */
+function storedPreference<T extends string>(key: string, values: readonly T[]) {
+  const changeEvent = `meridian:${key}-change`;
+  const read = (): T | null => {
+    if (typeof window === "undefined") return null;
+    try {
+      const stored = window.localStorage.getItem(key);
+      return values.find((value) => value === stored) ?? null;
+    } catch {
+      return null;
+    }
   };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(INLINE_COMMENTS_CHANGE_EVENT, listener);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(INLINE_COMMENTS_CHANGE_EVENT, listener);
+  const write = (next: T): void => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(key, next);
+    } catch {
+      // Ignore storage failures in restricted contexts.
+    }
+    window.dispatchEvent(new Event(changeEvent));
   };
+  const subscribe = (listener: () => void): (() => void) => {
+    if (typeof window === "undefined") return () => {};
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === key || event.key === null) listener();
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(changeEvent, listener);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(changeEvent, listener);
+    };
+  };
+  return { read, write, subscribe };
 }
 
-function readPreference(): MarginPreference {
-  if (typeof window === "undefined") return null;
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === "open" || stored === "folded" ? stored : null;
-  } catch {
-    return null;
-  }
-}
-
-function writePreference(next: "open" | "folded"): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, next);
-  } catch {
-    // Ignore storage failures in restricted contexts.
-  }
-  window.dispatchEvent(new Event(CHANGE_EVENT));
-}
-
-function subscribe(listener: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY || event.key === null) listener();
-  };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(CHANGE_EVENT, listener);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(CHANGE_EVENT, listener);
-  };
-}
+const marginPreference = storedPreference("meridian.editor.comment-margin", [
+  "open",
+  "folded",
+] as const);
+const inlineCommentPreference = storedPreference<InlineCommentDisplay>(
+  "meridian.editor.inline-comments",
+  ["collapsed", "expanded", "hidden"],
+);
 
 export function useCommentMarginState(
   scrollRef: RefObject<HTMLDivElement | null>,
   hasOpenPassageComments: boolean,
   hasReferences: boolean,
 ) {
-  const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
-  const inlineCommentPreference = useSyncExternalStore<InlineCommentDisplay>(
-    subscribeInlineComments,
-    readInlineCommentPreference,
-    () => "collapsed",
+  const preference = useSyncExternalStore<MarginPreference>(
+    marginPreference.subscribe,
+    marginPreference.read,
+    () => null,
   );
+  const inlineComments =
+    useSyncExternalStore(
+      inlineCommentPreference.subscribe,
+      inlineCommentPreference.read,
+      () => null,
+    ) ?? "collapsed";
   const [viewMode, setViewModeState] = useState<EditorViewMode>("writing");
   const [paneWidth, setPaneWidth] = useState(0);
   const [wideOverride, setWideOverride] = useState<"references" | "folded" | null>(null);
@@ -167,7 +144,7 @@ export function useCommentMarginState(
     ensureCommentsVisible();
     if (fits) {
       setWideOverride(null);
-      writePreference("open");
+      marginPreference.write("open");
     } else {
       setNarrowMode("comments");
     }
@@ -177,7 +154,7 @@ export function useCommentMarginState(
     if (fits) {
       if (rightColumnMode === "comments") {
         setWideOverride(null);
-        if (hasOpenPassageComments) writePreference("folded");
+        if (hasOpenPassageComments) marginPreference.write("folded");
       } else {
         setWideOverride(hasOpenPassageComments ? "folded" : null);
       }
@@ -223,10 +200,10 @@ export function useCommentMarginState(
   }, [fits, foldRightColumn, hasReferences, rightColumnMode, setViewMode]);
 
   const effectiveInlineComments: InlineCommentDisplay =
-    viewMode === "clean" ? "hidden" : inlineCommentPreference;
+    viewMode === "clean" ? "hidden" : inlineComments;
 
   const setInlineCommentDisplay = useCallback((next: InlineCommentDisplay) => {
-    writeInlineCommentPreference(next);
+    inlineCommentPreference.write(next);
     if (next !== "hidden") {
       setViewModeState((current) => (current === "clean" ? "writing" : current));
     }
@@ -234,9 +211,7 @@ export function useCommentMarginState(
 
   const revealInlineComments = useCallback(() => {
     setViewModeState((current) => (current === "clean" ? "writing" : current));
-    if (readInlineCommentPreference() === "hidden") {
-      writeInlineCommentPreference("collapsed");
-    }
+    if (inlineCommentPreference.read() === "hidden") inlineCommentPreference.write("collapsed");
   }, []);
 
   return {

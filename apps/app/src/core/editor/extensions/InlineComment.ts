@@ -1,27 +1,12 @@
 import { InputRule, mergeAttributes, Node } from "@tiptap/core";
+import type { EditorState } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { InlineCommentNodeView } from "./InlineCommentNodeView";
 import { requestInlineCommentAutoFocus, requestInlineCommentReveal } from "./inline-comment-ui";
 
-function isInlineTriggerContext(
-  state: {
-    selection: {
-      $from: { parent: { type: { name: string }; isTextblock: boolean }; parentOffset: number };
-    };
-  },
-  matchLength: number,
-): boolean {
-  const { $from } = state.selection;
-  if (!$from.parent.isTextblock) return false;
-  if (
-    $from.parent.type.name === "code_block" ||
-    $from.parent.type.name === "comment_block" ||
-    $from.parent.type.name === "frontmatter"
-  ) {
-    return false;
-  }
-  // At offset 0 of a paragraph, CommentBlock's block-level trigger owns `<!-- ` / `%% `.
-  return $from.parentOffset > matchLength;
+function inProse(state: EditorState): boolean {
+  const { parent } = state.selection.$from;
+  return parent.isTextblock && !parent.type.spec.code;
 }
 
 export const InlineComment = Node.create({
@@ -81,65 +66,35 @@ export const InlineComment = Node.create({
 
   addInputRules() {
     const editor = this.editor;
-    return [
-      // Complete inline HTML comment: <!-- text -->
-      new InputRule({
-        find: /<!--([\s\S]+?)-->$/,
-        handler: ({ state, range, match }) => {
-          const { $from } = state.selection;
-          if (
-            $from.parent.type.name === "code_block" ||
-            $from.parent.type.name === "comment_block" ||
-            $from.parent.type.name === "frontmatter"
-          ) {
-            return null;
-          }
-          const inner = (match[1] ?? "").trim();
-          const node = this.type.create({ text: inner, syntax: "html" });
-          state.tr.replaceWith(range.from, range.to, node);
-          requestInlineCommentReveal(editor);
-        },
-      }),
-      // Complete inline Obsidian comment: %% text %%
-      new InputRule({
-        find: /%%([\s\S]+?)%%$/,
-        handler: ({ state, range, match }) => {
-          const { $from } = state.selection;
-          if (
-            $from.parent.type.name === "code_block" ||
-            $from.parent.type.name === "comment_block" ||
-            $from.parent.type.name === "frontmatter"
-          ) {
-            return null;
-          }
-          const inner = (match[1] ?? "").trim();
-          const node = this.type.create({ text: inner, syntax: "obsidian" });
-          state.tr.replaceWith(range.from, range.to, node);
-          requestInlineCommentReveal(editor);
-        },
-      }),
-      // Mid-paragraph opener: `<!-- ` creates & focuses an inline HTML comment
-      new InputRule({
-        find: /<!--\s$/,
-        handler: ({ state, range, match }) => {
-          if (!isInlineTriggerContext(state, match[0].length)) return null;
-          const node = this.type.create({ text: "", syntax: "html" });
-          state.tr.replaceWith(range.from, range.to, node);
-          requestInlineCommentReveal(editor);
-          requestInlineCommentAutoFocus(editor, range.from);
-        },
-      }),
-      // Mid-paragraph opener: `%% ` creates & focuses an inline Obsidian comment
-      new InputRule({
-        find: /%%\s$/,
-        handler: ({ state, range, match }) => {
-          if (!isInlineTriggerContext(state, match[0].length)) return null;
-          const node = this.type.create({ text: "", syntax: "obsidian" });
-          state.tr.replaceWith(range.from, range.to, node);
-          requestInlineCommentReveal(editor);
-          requestInlineCommentAutoFocus(editor, range.from);
-        },
-      }),
-    ];
+    const type = this.type;
+    return (["html", "obsidian"] as const).flatMap((syntax) => {
+      const [open, close] = syntax === "html" ? ["<!--", "-->"] : ["%%", "%%"];
+      return [
+        // A whole comment typed out: `<!-- text -->`.
+        new InputRule({
+          find: new RegExp(`${open}([\\s\\S]+?)${close}$`),
+          handler: ({ state, range, match }) => {
+            if (!inProse(state)) return null;
+            state.tr.replaceWith(
+              range.from,
+              range.to,
+              type.create({ text: (match[1] ?? "").trim(), syntax }),
+            );
+            requestInlineCommentReveal(editor);
+          },
+        }),
+        // An opener mid-paragraph opens an empty comment to type in. At the start of a
+        // paragraph, CommentBlock's rule comments the paragraph out instead.
+        new InputRule({
+          find: new RegExp(`${open}\\s$`),
+          handler: ({ state, range }) => {
+            if (!inProse(state) || range.from === state.selection.$from.start()) return null;
+            state.tr.replaceWith(range.from, range.to, type.create({ text: "", syntax }));
+            requestInlineCommentReveal(editor);
+            requestInlineCommentAutoFocus(editor, range.from);
+          },
+        }),
+      ];
+    });
   },
 });

@@ -2,12 +2,12 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
-import { remarkComments } from "./markdown/comment-syntax.js";
+import { remarkComments, remarkMarkdownComments } from "./markdown/comment-syntax.js";
 import { closesFence, type MarkdownFence, openingFenceAt } from "./markdown/container.js";
 import { remarkMdxWithHtmlVoidElements } from "./mdx/syntax.js";
 
 const RAW_HTML_CANDIDATE = /<(?:!--|!\[CDATA\[|[!?]|\/?[A-Za-z][A-Za-z0-9-]*(?=[\t\n\f\r />]))/;
-const MARKDOWN_SYNTAX_PARSER = unified().use(remarkParse);
+const MARKDOWN_SYNTAX_PARSER = unified().use(remarkParse).use(remarkMarkdownComments);
 const MDX_SYNTAX_PARSER = unified()
   .use(remarkParse)
   .use(remarkGfm)
@@ -142,12 +142,9 @@ function visitMarkdownNodes(node: unknown, visit: (node: MarkdownNode) => void):
 }
 
 function isPreservedMarkupSyntax(value: string): boolean {
-  const trimmed = value.trim();
+  const trimmed = value.trimStart();
   return (
-    /^<table(?:\s|>)/i.test(trimmed) ||
-    trimmed === "<br/>" ||
-    (trimmed.startsWith("<!--") && trimmed.endsWith("-->")) ||
-    tryConsumeJsxTag(trimmed, 0) !== null
+    /^<table(?:\s|>)/i.test(trimmed) || trimmed === "<br/>" || tryConsumeJsxTag(trimmed, 0) !== null
   );
 }
 

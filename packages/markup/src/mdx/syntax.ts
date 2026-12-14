@@ -1,22 +1,8 @@
 import type { Extension } from "mdast-util-from-markdown";
 import remarkMdx from "remark-mdx";
 import type { Processor } from "unified";
-import {
-  type Construct,
-  type MicromarkExtension,
-  openHtmlCommentCheck,
-  type Tokenizer,
-} from "../markdown/comment-syntax.js";
+import { type MicromarkExtension, refuseHtmlCommentOpen } from "../markdown/comment-syntax.js";
 import { VOID_ELEMENTS } from "../markdown/html-tag.js";
-
-function guardJsxFromHtmlComments(construct: Construct): Construct {
-  const original = construct.tokenize;
-  const tokenize: Tokenizer = function (effects, ok, nok) {
-    const start = original.call(this, effects, ok, nok);
-    return (code) => effects.check(openHtmlCommentCheck, nok, start)(code);
-  };
-  return { ...construct, tokenize };
-}
 
 export function remarkMdxWithHtmlVoidElements(this: Processor): void {
   remarkMdx.call(this);
@@ -30,10 +16,10 @@ export function remarkMdxWithHtmlVoidElements(this: Processor): void {
       if (!entry) continue;
       if (Array.isArray(entry)) {
         section[60] = entry.map((item) =>
-          item.name?.startsWith("mdxJsx") ? guardJsxFromHtmlComments(item) : item,
+          item.name?.startsWith("mdxJsx") ? refuseHtmlCommentOpen(item) : item,
         );
       } else if (entry.name?.startsWith("mdxJsx")) {
-        section[60] = guardJsxFromHtmlComments(entry);
+        section[60] = refuseHtmlCommentOpen(entry);
       }
     }
   }

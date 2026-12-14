@@ -1,5 +1,6 @@
 import type { Extension as FromMarkdownExtension } from "mdast-util-from-markdown";
 import type { Options as ToMarkdownExtension } from "mdast-util-to-markdown";
+import { htmlFlow } from "micromark-core-commonmark";
 import type { Processor } from "unified";
 
 export type Code = number | null;
@@ -23,6 +24,7 @@ export interface Construct {
   tokenize: Tokenizer;
 }
 export interface MicromarkExtension {
+  disable?: { null?: string[] };
   flow?: Record<number, Construct | Construct[]>;
   text?: Record<number, Construct | Construct[]>;
 }
@@ -61,8 +63,15 @@ export function extractCommentText(rawInner: string): string {
 }
 
 export function formatComment(text: string, syntax: CommentSyntax, block: boolean): string {
-  const open = syntax === "obsidian" ? "%%" : "<!--";
-  const close = syntax === "obsidian" ? "%%" : "-->";
+  // Neither syntax can escape its own closer, so a comment holding it is written in the other one.
+  const written =
+    syntax === "html" && text.includes("-->") && !text.includes("%%")
+      ? "obsidian"
+      : syntax === "obsidian" && text.includes("%%")
+        ? "html"
+        : syntax;
+  const open = written === "obsidian" ? "%%" : "<!--";
+  const close = written === "obsidian" ? "%%" : "-->";
   if (text.length === 0) return `${open} ${close}`;
   if (block && text.includes("\n")) return `${open}\n${text}\n${close}`;
   return `${open} ${text} ${close}`;
@@ -112,7 +121,17 @@ function makeSequenceCheck(codes: readonly number[]): Construct {
 
 const closeHtmlCheck = makeSequenceCheck(HTML_CLOSE);
 const closeObsidianCheck = makeSequenceCheck(OBSIDIAN_DELIM);
-export const openHtmlCommentCheck = makeSequenceCheck(HTML_OPEN);
+const openHtmlCommentCheck = makeSequenceCheck(HTML_OPEN);
+
+/** Make a `<`-keyed construct decline at `<!--`, which the comment constructs own. */
+export function refuseHtmlCommentOpen(construct: Construct): Construct {
+  const original = construct.tokenize;
+  const tokenize: Tokenizer = function (effects, ok, nok) {
+    const start = original.call(this, effects, ok, nok);
+    return (code) => effects.check(openHtmlCommentCheck, nok, start)(code);
+  };
+  return { ...construct, tokenize };
+}
 
 function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
   const openCodes = syntax === "obsidian" ? OBSIDIAN_DELIM : HTML_OPEN;
@@ -208,11 +227,25 @@ function makeCommentBlockConstruct(syntax: CommentSyntax): Construct {
       return afterClose;
     };
 
+    // A flow comment owns its line only when nothing but whitespace follows the close.
     const afterClose: State = (code) => {
       if (isSpace(code)) {
-        effects.consume(code);
-        return afterClose;
+        effects.enter("whitespace");
+        return trailingSpace(code);
       }
+      return lineEnd(code);
+    };
+
+    const trailingSpace: State = (code) => {
+      if (isSpace(code)) {
+        effects.consume(code);
+        return trailingSpace;
+      }
+      effects.exit("whitespace");
+      return lineEnd(code);
+    };
+
+    const lineEnd: State = (code) => {
       if (code === null || isLineEnding(code)) {
         effects.exit(blockToken as never);
         return ok(code);
@@ -405,6 +438,8 @@ function commentFromMarkdownExtension(): FromMarkdownExtension {
 
 function commentToMarkdownExtension(): ToMarkdownExtension {
   return {
+    // Literal `%%` in prose would read back as an Obsidian comment opener.
+    unsafe: [{ character: "%", after: "%" }],
     handlers: {
       commentBlock(node: MdastCommentBlock) {
         return formatComment(node.value, commentSyntax(node.syntax), true);
@@ -430,51 +465,20 @@ export function remarkComments(this: Processor): void {
   data.toMarkdownExtensions.push(commentToMarkdownExtension());
 }
 
-/**
- * Prevent CommonMark's `htmlFlow` rule 2 from swallowing the rest of the
- * document when a line-opening `<!--` has no closing `-->` anywhere after it.
- */
-export function protectUnclosedHtmlComments(text: string): string {
-  if (!text.includes("<!--")) return text;
-  const lastOpen = text.lastIndexOf("<!--");
-  const lastClose = text.lastIndexOf("-->");
-  if (lastClose > lastOpen) return text;
+// CommonMark's htmlFlow claims every line that opens with `<!--`, through the line holding `-->` or
+// to the end of the document when none does. Such a line is a comment block or a paragraph opening
+// with an inline comment, so htmlFlow is swapped for a copy that declines there. MDX disables
+// htmlFlow itself and uses `remarkComments` alone.
+const htmlFlowOutsideComments: Construct = {
+  ...refuseHtmlCommentOpen(htmlFlow as unknown as Construct),
+  name: "htmlFlowOutsideComments",
+};
 
-  const lines = text.split("\n");
-  let fenceChar: "`" | "~" | null = null;
-  let fenceLen = 0;
-  let offset = 0;
-  let changed = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    const lineStart = offset;
-    offset += line.length + 1;
-
-    const stripped = line.replace(/^[\t ]*(?:(?:>[\t ]*)|(?:[-+*][\t ]+)|(?:\d+[.)][\t ]+))*/, "");
-    if (fenceChar) {
-      const closeMatch = stripped.match(/^(`{3,}|~{3,})[\t ]*$/);
-      if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
-        fenceChar = null;
-        fenceLen = 0;
-      }
-      continue;
-    }
-    const openMatch = stripped.match(/^(`{3,}|~{3,})/);
-    if (openMatch) {
-      fenceChar = openMatch[1][0] as "`" | "~";
-      fenceLen = openMatch[1].length;
-      continue;
-    }
-
-    if (stripped.startsWith("<!--")) {
-      const openPos = lineStart + (line.length - stripped.length);
-      if (text.indexOf("-->", openPos + 4) === -1) {
-        const prefixLen = line.length - stripped.length;
-        lines[i] = `${line.slice(0, prefixLen)}\\${stripped}`;
-        changed = true;
-      }
-    }
-  }
-  return changed ? lines.join("\n") : text;
+/** `remarkComments` for CommonMark parsers, where raw HTML flow would otherwise own `<!--` lines. */
+export function remarkMarkdownComments(this: Processor): void {
+  remarkComments.call(this);
+  (this.data() as { micromarkExtensions: MicromarkExtension[] }).micromarkExtensions.push({
+    disable: { null: ["htmlFlow"] },
+    flow: { 60: htmlFlowOutsideComments },
+  });
 }

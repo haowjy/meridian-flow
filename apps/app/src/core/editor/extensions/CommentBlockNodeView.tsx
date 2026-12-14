@@ -41,24 +41,6 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
 
   useEffect(() => {
     if (typeof pos !== "number") return;
-    if (ui.autoFocusPos !== pos) return;
-    controller.clearAutoFocus(pos);
-    setLocalExpanded(true);
-    requestAnimationFrame(() => {
-      if (editor.isDestroyed) return;
-      const latestPos = typeof getPos === "function" ? getPos() : undefined;
-      if (typeof latestPos !== "number") return;
-      const targetPos = Math.min(latestPos + 1, editor.state.doc.content.size);
-      const tr = editor.state.tr.setSelection(
-        TextSelection.near(editor.state.doc.resolve(targetPos)),
-      );
-      editor.view.dispatch(tr);
-      editor.view.focus();
-    });
-  }, [controller, editor, getPos, pos, ui.autoFocusNonce, ui.autoFocusPos]);
-
-  useEffect(() => {
-    if (typeof pos !== "number") return;
     if (ui.collapsePos !== pos) return;
     controller.clearCollapse(pos);
     setLocalExpanded(false);

@@ -11,10 +11,7 @@ import {
   redoEditorHistory,
   undoEditorHistory,
 } from "@/core/editor/editor-history";
-import {
-  requestInlineCommentAutoFocus,
-  requestInlineCommentReveal,
-} from "@/core/editor/extensions/inline-comment-ui";
+import { toggleComment } from "@/core/editor/extensions/comment-conversion";
 import {
   selectedSequence,
   selectionIsQuoted,
@@ -251,81 +248,10 @@ function applyBlockType(editor: Editor, id: BlockTypeId): boolean {
     case "quote":
       return editor.chain().focus().toggleQuote().run();
     case "commentBlock":
-      return toggleInlineCommentSelection(editor);
+      return toggleComment(editor);
     default:
       return editor.chain().focus().toggleCodeBlock().run();
   }
-}
-
-function toggleInlineCommentSelection(editor: Editor): boolean {
-  const { state } = editor;
-  const { selection, schema } = state;
-  const { $from, $to } = selection;
-  const commentBlock = schema.nodes.comment_block;
-  const inlineComment = schema.nodes.inline_comment;
-  const paragraph = schema.nodes.paragraph;
-  if (!commentBlock || !paragraph) return false;
-
-  // Already in a comment_block: unwrap back to paragraph(s).
-  if ($from.sameParent($to) && $from.parent.type === commentBlock) {
-    const blockPos = $from.before();
-    const chunks = $from.parent.textContent.split(/\n{2,}/);
-    const attrs = { ...$from.parent.attrs };
-    delete attrs.syntax;
-    const nodes = chunks.map((chunk, idx) =>
-      paragraph.create(idx === 0 ? attrs : {}, chunk.length > 0 ? [schema.text(chunk)] : []),
-    );
-    const tr = state.tr.replaceWith(blockPos, blockPos + $from.parent.nodeSize, nodes);
-    tr.setSelection(
-      TextSelection.near(tr.doc.resolve(Math.min(blockPos + 1, tr.doc.content.size))),
-    );
-    editor.view.dispatch(tr);
-    editor.view.focus();
-    return true;
-  }
-
-  // Partial mid-paragraph selection: wrap into an inline_comment atom.
-  if (
-    inlineComment &&
-    !selection.empty &&
-    $from.sameParent($to) &&
-    $from.parent.type === paragraph &&
-    ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size)
-  ) {
-    const selectedText = state.doc.textBetween(selection.from, selection.to, " ").trim();
-    const node = inlineComment.create({ text: selectedText, syntax: "html" });
-    const tr = state.tr.replaceWith(selection.from, selection.to, node);
-    editor.view.dispatch(tr);
-    requestInlineCommentReveal(editor);
-    requestInlineCommentAutoFocus(editor, selection.from);
-    return true;
-  }
-
-  // Full paragraph(s) or caret: turn selected block range into one comment_block.
-  const range = $from.blockRange($to);
-  if (!range) return false;
-  const parts: string[] = [];
-  state.doc.nodesBetween(range.start, range.end, (node) => {
-    if (node.isTextblock) {
-      parts.push(node.textContent);
-      return false;
-    }
-    return undefined;
-  });
-  const joined = parts.join("\n\n");
-  const node = commentBlock.create(
-    { syntax: "html" },
-    joined.length > 0 ? [schema.text(joined)] : [],
-  );
-  const tr = state.tr.replaceWith(range.start, range.end, node);
-  tr.setSelection(
-    TextSelection.near(tr.doc.resolve(Math.min(range.start + 1, tr.doc.content.size))),
-  );
-  editor.view.dispatch(tr);
-  requestInlineCommentReveal(editor);
-  requestInlineCommentAutoFocus(editor, range.start);
-  editor.view.focus();
-  return true;
 }
 
 function turnIntoSweptCells(editor: Editor, id: BlockTypeId, selection: CellSelection): boolean {

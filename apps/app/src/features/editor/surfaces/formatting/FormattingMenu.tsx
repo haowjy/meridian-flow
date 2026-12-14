@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import { PluginKey } from "@tiptap/pm/state";
+import type { DecorationSet } from "@tiptap/pm/view";
 import {
   Bold,
   ChevronRight,
@@ -25,6 +25,7 @@ import {
   EditorMenuSubTrigger,
 } from "../../chrome";
 import { useEditorCommentActions } from "../../comments";
+import { highlightRange } from "../../range-highlight";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
 import { ClipboardMenuItems } from "./clipboard-menu";
@@ -65,22 +66,7 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
     if (!anchor || editor.isDestroyed) return;
     const { from, to, empty } = editor.state.selection;
     if (empty) return;
-    editor.registerPlugin(
-      new Plugin({
-        key: menuSelectionKey,
-        state: {
-          init: (_, state) =>
-            DecorationSet.create(state.doc, [
-              Decoration.inline(from, to, { class: "meridian-preserved-selection" }),
-            ]),
-          apply: (tr, prior) => prior.map(tr.mapping, tr.doc),
-        },
-        props: { decorations: (state) => menuSelectionKey.getState(state) },
-      }),
-    );
-    return () => {
-      if (!editor.isDestroyed) editor.unregisterPlugin(menuSelectionKey);
-    };
+    return highlightRange(editor, menuSelectionKey, from, to, "meridian-preserved-selection");
   }, [anchor, editor]);
 
   const lastModel = useRef<FormattingMenuModel | null>(null);

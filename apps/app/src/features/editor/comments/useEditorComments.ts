@@ -2,17 +2,21 @@ import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
+import { PluginKey } from "@tiptap/pm/state";
+import type { DecorationSet } from "@tiptap/pm/view";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { useDocumentComments, useRestoreComment } from "@/client/query/useComments";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { commentIdsInDoc } from "@/core/editor/comments";
+import { highlightRange } from "../range-highlight";
 import type { ChapterCommentsHandle } from "./ChapterCommentsSection";
 import type { EditorCommentActions } from "./comment-actions-context";
-import { showCommentDraftHighlight } from "./comment-draft-highlight";
 import { setNewCommentDraft, useNewCommentDraft } from "./comment-drafts";
 import { captureCommentSelection, selectWordAtCursor } from "./selection-range";
 import { useCommentMarginState } from "./useCommentMarginState";
+
+const draftHighlightKey = new PluginKey<DecorationSet>("comment-draft-highlight");
 
 const EMPTY_COMMENTS: readonly WritingCommentThread[] = [];
 const EMPTY_ID_SET: ReadonlySet<string> = new Set();
@@ -154,7 +158,7 @@ export function useEditorComments({
     if (!editor || editor.isDestroyed || !composer) return;
     const { from, to } = composer.selection;
     if (to <= from || to > editor.state.doc.content.size) return;
-    return showCommentDraftHighlight(editor, from, to);
+    return highlightRange(editor, draftHighlightKey, from, to, "meridian-comment-draft");
   }, [editor, composer]);
 
   // Keyboard shortcut: Cmd+Opt+M (macOS) / Ctrl+Alt+M (Windows/Linux) opens comment composer.

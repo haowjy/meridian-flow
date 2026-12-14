@@ -13,7 +13,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { redoEditorHistory, undoEditorHistory } from "@/core/editor/editor-history";
 import { cn } from "@/lib/utils";
+import { uncommentedInline } from "./comment-conversion";
 import { getInlineCommentUi } from "./inline-comment-ui";
 
 function commentDelimiters(syntax: unknown): { open: string; close: string; cue: string } {
@@ -92,6 +94,7 @@ export function InlineCommentNodeView({ node, editor, getPos, selected }: NodeVi
     if (!expanded || !el) return;
     if (el.textContent !== text) {
       el.textContent = text;
+      if (document.activeElement === el) placeCaretAtEnd(el);
     }
   }, [expanded, text]);
 
@@ -116,13 +119,11 @@ export function InlineCommentNodeView({ node, editor, getPos, selected }: NodeVi
       if (!editor.isEditable || editor.isDestroyed) return;
       const currentPos = typeof getPos === "function" ? getPos() : undefined;
       if (typeof currentPos !== "number") return;
-      const tr = rawText.length
-        ? editor.state.tr.replaceWith(
-            currentPos,
-            currentPos + node.nodeSize,
-            editor.state.schema.text(rawText),
-          )
-        : editor.state.tr.delete(currentPos, currentPos + node.nodeSize);
+      const tr = editor.state.tr.replaceWith(
+        currentPos,
+        currentPos + node.nodeSize,
+        uncommentedInline(editor.state.schema, rawText),
+      );
       tr.setSelection(
         TextSelection.near(tr.doc.resolve(Math.min(currentPos, tr.doc.content.size))),
       );
@@ -177,6 +178,15 @@ export function InlineCommentNodeView({ node, editor, getPos, selected }: NodeVi
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLSpanElement>) => {
+      // One undo history: the span's native one would rewind text the editor already recorded.
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && (key === "z" || key === "y")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (key === "y" || event.shiftKey) redoEditorHistory(editor);
+        else undoEditorHistory(editor);
+        return;
+      }
       if (event.key === "Escape" || event.key === "Enter") {
         event.preventDefault();
         event.stopPropagation();
@@ -205,7 +215,7 @@ export function InlineCommentNodeView({ node, editor, getPos, selected }: NodeVi
         focusProseBeside("after");
       }
     },
-    [focusProseBeside, isEditable, unwrapComment],
+    [editor, focusProseBeside, isEditable, unwrapComment],
   );
 
   const handleBlur = useCallback(() => {
@@ -242,7 +252,7 @@ export function InlineCommentNodeView({ node, editor, getPos, selected }: NodeVi
             role="textbox"
             aria-label={t`Inline comment`}
             tabIndex={0}
-            contentEditable={isEditable}
+            contentEditable={isEditable ? "plaintext-only" : false}
             suppressContentEditableWarning
             data-placeholder={placeholder}
             onInput={handleInput}
