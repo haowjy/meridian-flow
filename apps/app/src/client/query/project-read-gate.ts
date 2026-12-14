@@ -1,6 +1,7 @@
 /**
- * Pauses every TanStack query under `["projects", id, ...]`, and the project's recents, while that
- * project's create is unsettled or refused (the server has no such project yet).
+ * Pauses every TanStack query under `["projects", id, ...]`, the project's recents, and its
+ * MCP connections while that project's create is unsettled or refused (the server has no such
+ * project yet).
  * The create's own settling restarts the reads that never got data
  * (`project-commands`).
  *

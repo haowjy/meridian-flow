@@ -59,7 +59,9 @@ export function projectIdOfQueryKey(queryKey: readonly unknown[]): string | null
       ? queryKey[1] === "detail"
         ? queryKey[2]
         : queryKey[1]
-      : queryKey[0] === "account" && queryKey[2] === "recent-documents"
+      : queryKey[0] === "account" &&
+          (queryKey[2] === "recent-documents" ||
+            (queryKey[2] === "mcp-connections" && queryKey[3] !== "account"))
         ? queryKey[3]
         : null;
   return typeof id === "string" ? id : null;

@@ -2,6 +2,7 @@ import type { ContextReadResponse } from "@meridian/contracts/protocol";
 import { useQuery } from "@tanstack/react-query";
 
 import { getProjectDocumentRead } from "@/client/api/projects-api";
+import { projectReadEnabled } from "./project-read-gate";
 
 export type ContextReadStatus = {
   data: ContextReadResponse | null;
@@ -25,7 +26,7 @@ export function useProjectContextRead(
   const result = useQuery({
     queryKey: ["projects", projectId, "context", "read", documentId] as const,
     queryFn: ({ signal }) => getProjectDocumentRead(projectId, documentId ?? "", { signal }),
-    enabled: Boolean(projectId && documentId),
+    enabled: projectReadEnabled(Boolean(projectId && documentId)),
     // Signed URLs are short-lived. Re-fetch on focus / remount unless caller opts into caching.
     staleTime: options?.staleTime ?? 0,
     gcTime: options?.gcTime ?? 60_000,

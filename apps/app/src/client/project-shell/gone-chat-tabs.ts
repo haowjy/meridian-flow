@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { probeChatDestination } from "@/client/chat-submissions/thread-availability";
 import { useThreadTransport } from "@/client/providers/TransportProvider";
+import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
 import { readMainTabs } from "./main-tabs";
 
 export function useDropGoneChatTabs(
@@ -9,9 +10,11 @@ export function useDropGoneChatTabs(
   onGone: (chatId: string) => void,
 ): void {
   const transport = useThreadTransport();
+  const pendingCreation = useIsProjectPendingCreation(projectId);
   const gone = useRef(onGone);
   gone.current = onGone;
   useEffect(() => {
+    if (!projectId || pendingCreation) return;
     let active = true;
     let probing = false;
     const probe = () => {
@@ -38,5 +41,5 @@ export function useDropGoneChatTabs(
       active = false;
       unsubscribe();
     };
-  }, [accountId, projectId, transport]);
+  }, [accountId, projectId, transport, pendingCreation]);
 }

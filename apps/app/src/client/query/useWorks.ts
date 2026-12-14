@@ -17,13 +17,13 @@ export type AddressableWork = Work & { id: ParsedRequestId };
 const isAddressable = <W extends Work>(work: W): work is W & AddressableWork => isUuid(work.id);
 
 export function useWorksSnapshot(projectId: string, requested = true) {
-  const enabled = requested;
+  const enabled = requested && Boolean(projectId);
   const client = useQueryClient();
   const list = useQuery({
     queryKey: projectQueryKeys.works(projectId),
     queryFn: () => acquireWorksSnapshot(client, projectId),
     ...HINT_BACKED_QUERY,
-    enabled: projectReadEnabled(requested),
+    enabled: projectReadEnabled(enabled),
   });
   return { list, enabled };
 }

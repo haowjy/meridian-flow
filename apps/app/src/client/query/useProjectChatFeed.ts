@@ -8,6 +8,7 @@ import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectChats } from "./chat-commands";
 import { flattenChatFeed } from "./chat-projections";
 import { type ProjectChatFeedFilter, projectQueryKeys } from "./project-query-keys";
+import { projectReadEnabled } from "./project-read-gate";
 
 export type ProjectChatFeedOptions = {
   workFilter?: ChatWorkFilter;
@@ -54,7 +55,7 @@ export function projectChatFeedQueryOptions(projectId: string, options?: Project
 export function useProjectChatFeed(projectId: string, options?: ProjectChatFeedOptions) {
   const query = useInfiniteQuery({
     ...projectChatFeedQueryOptions(projectId, options),
-    enabled: (options?.enabled ?? true) && Boolean(projectId),
+    enabled: projectReadEnabled((options?.enabled ?? true) && Boolean(projectId)),
   });
   const records = useCommands();
   const items = useMemo(

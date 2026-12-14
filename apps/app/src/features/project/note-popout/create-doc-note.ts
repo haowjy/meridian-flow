@@ -1,11 +1,13 @@
 import { t } from "@lingui/core/macro";
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { documentTabKey } from "@/client/project-shell/main-tabs";
-import { patchNoteChapterLinkInCache } from "@/client/query/useProjectNoteLinks";
+import {
+  clearOptimisticNoteChapterLink,
+  setOptimisticNoteChapterLink,
+} from "@/client/query/useProjectNoteLinks";
 import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import { documentReferenceNode } from "@/core/editor/extensions/at-reference/document-link-insertion";
 import type { CreatableLinkScheme } from "@/core/editor/links";
@@ -49,7 +51,7 @@ async function writeFirstDocNote(
   noteDocumentId: string,
   target: Pick<DocNoteTarget, "documentId" | "name" | "uri">,
   draftId?: string | null,
-): Promise<void> {
+): Promise<boolean> {
   const lease = registry.admit(
     projectId as ProjectId,
     noteDocumentId as DocumentId,
@@ -60,14 +62,14 @@ async function writeFirstDocNote(
   try {
     const session = await registry.get(lease);
     await session.whenLocalPersistenceSynced();
-    if (roomContent(session.docs).textContent.trim().length > 0) return;
+    if (roomContent(session.docs).textContent.trim().length > 0) return false;
     const schema = roomSchema();
     const refNode = documentReferenceNode(schema, {
       label: target.name,
       documentId: target.documentId,
       uri: target.uri,
     });
-    if (!refNode) return;
+    if (!refNode) return false;
     const forParagraph = schema.nodes.paragraph.create({ id: crypto.randomUUID() }, [
       schema.text("For "),
       refNode,
@@ -75,6 +77,7 @@ async function writeFirstDocNote(
     const emptyParagraph = schema.nodes.paragraph.create({ id: crypto.randomUUID() });
     const doc = schema.nodes.doc.create(null, [forParagraph, emptyParagraph]);
     session.writeDocument(doc);
+    return true;
   } finally {
     registry.release(owner);
   }
@@ -82,7 +85,6 @@ async function writeFirstDocNote(
 
 export function useCreateDocNote(projectId: string, version?: TreeVersion) {
   const registry = useDocumentSessionRegistry();
-  const queryClient = useQueryClient();
   const { create, trees } = useCreateLinkedDocument(projectId, version);
   const openInEditor = useOpenInEditor(projectId);
   const draftId = version?.view.draft ?? null;
@@ -102,16 +104,21 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
       });
       if (!made) return null;
 
-      void writeFirstDocNote(registry, projectId, made.node, target, draftId);
       if (scheme === "space") {
-        patchNoteChapterLinkInCache(
-          queryClient,
-          projectId,
-          made.node,
-          { kind: "set", chapterLink: target.documentId },
-          draftId ?? "live",
-        );
+        setOptimisticNoteChapterLink(projectId, made.node, target.documentId, draftId);
       }
+      void writeFirstDocNote(registry, projectId, made.node, target, draftId).then(
+        (wrote) => {
+          if (!wrote && scheme === "space") {
+            clearOptimisticNoteChapterLink(projectId, made.node, draftId);
+          }
+        },
+        () => {
+          if (scheme === "space") {
+            clearOptimisticNoteChapterLink(projectId, made.node, draftId);
+          }
+        },
+      );
       armEditorFocus(made.node, "end");
       void openCreated(
         {
@@ -131,7 +138,7 @@ export function useCreateDocNote(projectId: string, version?: TreeVersion) {
       );
       return made;
     },
-    [create, draftId, openCreated, openInEditor, projectId, queryClient, registry, trees],
+    [create, draftId, openCreated, openInEditor, projectId, registry, trees],
   );
 
   const createUnlinkedNote = useCallback(

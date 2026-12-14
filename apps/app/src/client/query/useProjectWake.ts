@@ -17,6 +17,7 @@ import { threadQueryKeys, threadSetupQueryKeys } from "./thread-query-keys";
 import { hasPendingAgentWrite, invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
+import { useIsProjectPendingCreation } from "./useProjectCreation";
 import { patchNoteChapterLinkInCache } from "./useProjectNoteLinks";
 import { invalidateAfterWrite } from "./when-read";
 import { patchWorkLastActivity, refreshWorksSnapshotSince } from "./works-projection-acquisition";
@@ -25,8 +26,9 @@ export function useProjectWake(projectId: string): void {
   const queryClient = useQueryClient();
   const transport = useOptionalThreadTransport();
   const accountId = useAccountId();
+  const pendingCreation = useIsProjectPendingCreation(projectId);
   useEffect(() => {
-    if (!projectId || !transport) return;
+    if (!projectId || !transport || pendingCreation) return;
     // A read someone else started may predate the hint's commit, so each refresh cancels and
     // restarts it.
     let active = true;
@@ -268,5 +270,5 @@ export function useProjectWake(projectId: string): void {
         refetchType: "none",
       });
     };
-  }, [projectId, queryClient, transport, accountId]);
+  }, [projectId, queryClient, transport, accountId, pendingCreation]);
 }
