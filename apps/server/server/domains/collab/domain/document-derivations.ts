@@ -212,11 +212,14 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
 function proseWordCount(node: PMNode): number {
   if (node.type.name === "frontmatter" || node.type.name === "comment_block") return 0;
   if (node.isTextblock) {
-    return countWords(
-      node.textBetween(0, node.content.size, "\n", (leaf) =>
-        leaf.type.name === "hard_break" ? "\n" : (leaf.type.spec.leafText?.(leaf) ?? ""),
-      ),
-    );
+    let text = "";
+    node.forEach((child) => {
+      if (child.type.name === "inline_comment") return;
+      if (child.isText) text += child.text ?? "";
+      else if (child.type.name === "hard_break") text += "\n";
+      else if (child.isLeaf) text += child.type.spec.leafText?.(child) ?? "";
+    });
+    return countWords(text);
   }
   let total = 0;
   node.forEach((child) => {

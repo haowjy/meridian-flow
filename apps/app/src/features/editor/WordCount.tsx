@@ -17,11 +17,22 @@ function countRange(doc: Node, from: number, to: number): number {
     const start = Math.max(from, pos + 1);
     const end = Math.min(to, pos + node.nodeSize - 1);
     if (start < end) {
-      total += countWords(
-        doc.textBetween(start, end, "\n", (leaf) =>
-          leaf.type.name === "hard_break" ? "\n" : (leaf.type.spec.leafText?.(leaf) ?? ""),
-        ),
-      );
+      let text = "";
+      doc.nodesBetween(start, end, (child, childPos) => {
+        if (child === node) return true;
+        if (child.type.name === "inline_comment") return false;
+        if (child.isText) {
+          const sliceFrom = Math.max(0, start - childPos);
+          const sliceTo = Math.min(child.nodeSize, end - childPos);
+          text += (child.text ?? "").slice(sliceFrom, sliceTo);
+        } else if (child.type.name === "hard_break") {
+          text += "\n";
+        } else if (child.isLeaf) {
+          text += child.type.spec.leafText?.(child) ?? "";
+        }
+        return false;
+      });
+      total += countWords(text);
     }
     return false;
   });

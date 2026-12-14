@@ -4,8 +4,6 @@ export type InlineCommentDisplay = "collapsed" | "expanded" | "hidden";
 
 export type InlineCommentUiSnapshot = {
   display: InlineCommentDisplay;
-  autoFocusPos: number | null;
-  autoFocusNonce: number;
   collapsePos: number | null;
   collapseNonce: number;
 };
@@ -13,8 +11,6 @@ export type InlineCommentUiSnapshot = {
 class InlineCommentUiController {
   private snapshot: InlineCommentUiSnapshot = {
     display: "collapsed",
-    autoFocusPos: null,
-    autoFocusNonce: 0,
     collapsePos: null,
     collapseNonce: 0,
   };
@@ -33,21 +29,6 @@ class InlineCommentUiController {
   setDisplay(display: InlineCommentDisplay): void {
     if (this.snapshot.display === display) return;
     this.snapshot = { ...this.snapshot, display };
-    this.emit();
-  }
-
-  requestAutoFocus(pos: number): void {
-    this.snapshot = {
-      ...this.snapshot,
-      autoFocusPos: pos,
-      autoFocusNonce: this.snapshot.autoFocusNonce + 1,
-    };
-    this.emit();
-  }
-
-  clearAutoFocus(pos: number): void {
-    if (this.snapshot.autoFocusPos !== pos) return;
-    this.snapshot = { ...this.snapshot, autoFocusPos: null };
     this.emit();
   }
 
@@ -102,10 +83,6 @@ export function setInlineCommentRevealHandler(editor: Editor, handler: (() => vo
 
 export function requestInlineCommentReveal(editor: Editor): void {
   getInlineCommentUi(editor).requestReveal();
-}
-
-export function requestInlineCommentAutoFocus(editor: Editor, pos: number): void {
-  getInlineCommentUi(editor).requestAutoFocus(pos);
 }
 
 export function requestCommentBlockCollapse(editor: Editor, pos: number): void {

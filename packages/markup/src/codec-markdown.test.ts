@@ -214,10 +214,32 @@ describe("markdown codec round-trip corpus", () => {
     ).blocks;
     expect(walkLinkOccurrences(inlineComments)).toEqual([]);
     expect(inlineComments[0]?.child(1).type.name).toBe("inline_comment");
-    expect(inlineComments[0]?.child(1).attrs).toEqual({ text: "[label](A.md)", syntax: "html" });
+    expect(inlineComments[0]?.child(1).attrs).toEqual({ syntax: "html" });
+    expect(inlineComments[0]?.child(1).textContent).toBe("[label](A.md)");
     expect(inlineComments[0]?.child(3).type.name).toBe("inline_comment");
-    expect(inlineComments[0]?.child(3).attrs).toEqual({ text: "[[Note]]", syntax: "obsidian" });
+    expect(inlineComments[0]?.child(3).attrs).toEqual({ syntax: "obsidian" });
+    expect(inlineComments[0]?.child(3).textContent).toBe("[[Note]]");
     expectStable(codec, "Before <!-- [label](A.md) --> mid %% [[Note]] %% after");
+
+    // Line-leading inline comments, adjacent comments, literal %%, and comments containing -->.
+    expectStable(codec, "<!-- TK --> She walked down the wharf.");
+    expectStable(codec, "<!-- a --> <!-- b -->");
+    const literalPercent = codec.serialize(
+      [schema.node("paragraph", null, [schema.text("a %% b %% c")])],
+      UNSCOPED_DOCUMENT_LINKS,
+    );
+    expect(codec.parse(literalPercent).blocks[0]?.textContent).toBe("a %% b %% c");
+    const withClosingDelim = codec.serialize(
+      [
+        schema.node("paragraph", null, [
+          schema.text("Before "),
+          schema.node("inline_comment", { syntax: "html" }, [schema.text("a --> b")]),
+          schema.text(" after"),
+        ]),
+      ],
+      UNSCOPED_DOCUMENT_LINKS,
+    );
+    expect(codec.parse(withClosingDelim).blocks[0]?.child(1).textContent).toBe("a --> b");
   });
 
   it("recognizes a link after a container implicitly closes its fence", () => {

@@ -532,11 +532,13 @@ function parseInlineNodes(
   const out: PMNode[] = [];
   for (const node of nodes) {
     if (node.type === "comment") {
+      const text = extractCommentText(node.value);
       out.push(
-        ctx.schema.node("inline_comment", {
-          text: extractCommentText(node.value),
-          syntax: "html",
-        }),
+        ctx.schema.node(
+          "inline_comment",
+          { syntax: "html" },
+          text.length > 0 ? [ctx.schema.text(text)] : [],
+        ),
       );
       continue;
     }
@@ -552,7 +554,13 @@ function parseInlineNodes(
     if (node.name === INLINE_COMMENT_ELEMENT && node.children.length === 0) {
       const text = decodeHtmlAttribute(node.attributes.get("text") ?? "");
       const syntax = commentSyntax(decodeHtmlAttribute(node.attributes.get("syntax") ?? "html"));
-      out.push(ctx.schema.node("inline_comment", { text, syntax }));
+      out.push(
+        ctx.schema.node(
+          "inline_comment",
+          { syntax },
+          text.length > 0 ? [ctx.schema.text(text)] : [],
+        ),
+      );
       continue;
     }
     if (node.name === "br" && node.attributes.size === 0 && node.children.length === 0) {
@@ -652,11 +660,13 @@ function splitObsidianInlineComments(
     const close = open === -1 ? -1 : raw.indexOf("%%", open + 2);
     if (close === -1) break;
     pushText(raw.slice(cursor, open));
+    const text = extractCommentText(decodeHtml(raw.slice(open + 2, close)));
     out.push(
-      ctx.schema.node("inline_comment", {
-        text: extractCommentText(decodeHtml(raw.slice(open + 2, close))),
-        syntax: "obsidian",
-      }),
+      ctx.schema.node(
+        "inline_comment",
+        { syntax: "obsidian" },
+        text.length > 0 ? [ctx.schema.text(text)] : [],
+      ),
     );
     cursor = close + 2;
   }

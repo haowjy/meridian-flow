@@ -251,7 +251,7 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
         tokens.push({
           type: "inlineComment",
           syntax: commentSyntax(child.attrs.syntax),
-          value: String(child.attrs.text ?? ""),
+          value: child.textContent,
           marks: [],
         });
         break;

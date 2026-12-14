@@ -510,8 +510,66 @@
 }
 
 .meridian-inline-comment {
+  border: 1px dashed var(--color-inline-comment-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-inline-comment-bg);
+  color: var(--color-inline-comment-ink);
+  font-family: var(--font-sans);
+  margin-inline: 0.15em;
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-inline-comment::before,
+.meridian-inline-comment::after {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.82em;
+  color: var(--color-inline-comment-delim);
+  user-select: none;
+}
+
+.meridian-inline-comment::before {
+  content: "<!-- ";
+}
+
+.meridian-inline-comment[data-comment-syntax="obsidian"]::before {
+  content: "%% ";
+}
+
+.meridian-inline-comment[data-expanded="false"] {
+  display: inline-block;
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.06em 0.42em;
+  font-size: 0.8em;
+  line-height: 1.35;
+  vertical-align: -0.22em;
+  cursor: pointer;
+}
+
+.meridian-inline-comment[data-expanded="false"]:hover {
+  background: var(--color-inline-comment-bg-hover);
+}
+
+.meridian-inline-comment[data-expanded="true"] {
   display: inline;
-  vertical-align: baseline;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  padding: 0.08em 0.38em;
+  font-size: 0.88em;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.meridian-inline-comment[data-expanded="true"]::after {
+  content: " -->";
+}
+
+.meridian-inline-comment[data-expanded="true"][data-comment-syntax="obsidian"]::after {
+  content: " %%";
 }
 
 .meridian-inline-comment-delim {
@@ -520,98 +578,6 @@
   color: var(--color-inline-comment-delim);
   user-select: none;
   flex-shrink: 0;
-}
-
-.meridian-inline-comment-pip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-inline: 0.15em;
-  padding: 0.06em 0.42em;
-  border: 1px dashed var(--color-inline-comment-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-inline-comment-bg);
-  color: var(--color-inline-comment-ink);
-  font-family: var(--font-sans);
-  font-size: 0.8em;
-  line-height: 1.35;
-  vertical-align: 0.06em;
-  cursor: pointer;
-  transition: background-color var(--default-transition-duration) ease;
-}
-
-.meridian-inline-comment-pip:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.meridian-inline-comment-pip:hover,
-.meridian-inline-comment.is-selected .meridian-inline-comment-pip {
-  background: var(--color-inline-comment-bg-hover);
-}
-
-.meridian-inline-comment-preview {
-  max-width: 24ch;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.meridian-inline-comment-open {
-  display: inline;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
-  margin-inline: 0.15em;
-  padding: 0.08em 0.35em 0.08em 0.42em;
-  border: 1px dashed var(--color-inline-comment-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-inline-comment-bg);
-  color: var(--color-inline-comment-ink);
-  font-family: var(--font-sans);
-  font-size: 0.88em;
-  line-height: 1.45;
-  vertical-align: baseline;
-}
-
-.meridian-inline-comment-open:focus-within {
-  border-color: var(--color-focus);
-}
-
-.meridian-inline-comment-editable {
-  display: inline;
-  color: var(--color-inline-comment-ink);
-  font: inherit;
-  line-height: inherit;
-  outline: none;
-  white-space: pre-wrap;
-  word-break: break-word;
-  cursor: text;
-}
-
-.meridian-inline-comment-editable:empty::before {
-  content: attr(data-placeholder);
-  color: var(--color-inline-comment-delim);
-  pointer-events: none;
-}
-
-.meridian-inline-comment-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.125rem;
-  height: 1.125rem;
-  margin-inline-start: 0.15rem;
-  vertical-align: -0.15em;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--color-inline-comment-delim);
-  cursor: pointer;
-}
-
-.meridian-inline-comment-remove:hover {
-  background: var(--color-ink-fill-strong);
-  color: var(--color-foreground);
 }
 
 .meridian-comment-block {

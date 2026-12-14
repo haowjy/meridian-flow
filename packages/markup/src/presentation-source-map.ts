@@ -46,7 +46,13 @@ export function blockSourceMap(
   let cursor = 0;
   let valid = true;
   const visit = (node: PMNode, path: number[]) => {
-    if (node.type.name === "code_block" || node.type.name === "comment_block") return;
+    if (
+      node.type.name === "code_block" ||
+      node.type.name === "comment_block" ||
+      node.type.name === "inline_comment"
+    ) {
+      return;
+    }
     if (!node.inlineContent) {
       node.forEach((child, _offset, index) => {
         visit(child, [...path, index]);

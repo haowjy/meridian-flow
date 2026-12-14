@@ -172,14 +172,12 @@ const customNodes = {
   inline_comment: {
     group: "inline",
     inline: true,
-    atom: true,
-    selectable: true,
+    content: "text*",
     marks: "",
+    code: true,
     attrs: {
-      text: { default: "" },
       syntax: { default: "html" },
     },
-    leafText: () => "",
   },
 
   comment_block: {

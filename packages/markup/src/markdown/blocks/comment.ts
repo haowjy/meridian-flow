@@ -28,15 +28,16 @@ export const inlineCommentCodec: BlockCodec<MdastInlineComment> = {
   name: "inline_comment",
 
   serialize(node) {
-    return formatComment(String(node.attrs.text ?? ""), commentSyntax(node.attrs.syntax), false);
+    return formatComment(node.textContent, commentSyntax(node.attrs.syntax), false);
   },
 
   parse(ast, ctx) {
     if (ast.type !== "inlineComment") return null;
     const value = typeof ast.value === "string" ? ast.value : "";
-    return ctx.schema.node("inline_comment", {
-      text: value,
-      syntax: commentSyntax(ast.syntax),
-    });
+    return ctx.schema.node(
+      "inline_comment",
+      { syntax: commentSyntax(ast.syntax) },
+      value.length > 0 ? [ctx.schema.text(value)] : [],
+    );
   },
 };

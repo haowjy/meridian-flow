@@ -3835,13 +3835,9 @@
             "syntax": {
               "hasDefault": true,
               "default": "html"
-            },
-            "text": {
-              "hasDefault": true,
-              "default": ""
             }
           },
-          "content": null
+          "content": "text*"
         },
         "jsx_container": {
           "attrs": {

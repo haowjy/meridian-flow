@@ -5,7 +5,7 @@ import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/mo
 import { TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { markdownClipboardSerializer } from "../markdown-paste";
-import { requestInlineCommentAutoFocus, requestInlineCommentReveal } from "./inline-comment-ui";
+import { requestInlineCommentReveal } from "./inline-comment-ui";
 
 // A comment's text is the Markdown source of what it hides, as it sits in the file: commenting a
 // passage writes its Markdown, uncommenting reads it back, so formatting, links and lists survive.
@@ -36,6 +36,18 @@ export function uncommentedInline(schema: Schema, source: string): Fragment {
   return source ? Fragment.from(schema.text(source)) : Fragment.empty;
 }
 
+/** Replaces the inline comment at `pos` with the prose its text describes, caret at its start. */
+export function uncommentInline(editor: Editor, pos: number): boolean {
+  const { state } = editor;
+  const comment = state.doc.nodeAt(pos);
+  if (comment?.type.name !== "inline_comment") return false;
+  const prose = uncommentedInline(state.schema, comment.textContent);
+  const tr = state.tr.replaceWith(pos, pos + comment.nodeSize, prose);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos, tr.doc.content.size))));
+  editor.view.dispatch(tr);
+  return true;
+}
+
 /** Replaces the comment block at `pos` with the prose its text describes, caret at its start. */
 export function uncommentBlock(editor: Editor, pos: number): boolean {
   const { state } = editor;
@@ -64,6 +76,12 @@ export function toggleComment(editor: Editor): boolean {
     return done;
   }
 
+  if ($from.sameParent($to) && $from.parent.type.name === "inline_comment") {
+    const done = uncommentInline(editor, $from.before());
+    view.focus();
+    return done;
+  }
+
   requestInlineCommentReveal(editor);
 
   const partOfParagraph =
@@ -77,10 +95,14 @@ export function toggleComment(editor: Editor): boolean {
     while (from < to && state.doc.textBetween(from, from + 1) === " ") from += 1;
     while (to > from && state.doc.textBetween(to - 1, to) === " ") to -= 1;
     const text = commentSource(view, state.doc.slice(from, to).content);
-    view.dispatch(
-      state.tr.replaceWith(from, to, schema.nodes.inline_comment.create({ text, syntax: "html" })),
+    const commentNode = schema.nodes.inline_comment.create(
+      { syntax: "html" },
+      text ? schema.text(text) : null,
     );
-    requestInlineCommentAutoFocus(editor, from);
+    const tr = state.tr.replaceWith(from, to, commentNode);
+    tr.setSelection(TextSelection.create(tr.doc, from + 1 + text.length));
+    view.dispatch(tr);
+    view.focus();
     return true;
   }
 
