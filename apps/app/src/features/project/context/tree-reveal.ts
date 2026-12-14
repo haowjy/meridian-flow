@@ -49,12 +49,10 @@ export function expandTreePath(
   setExpandedEntryIds((current) => {
     const next = { ...current };
     for (const id of ancestorIds ?? []) next[id] = true;
-    for (let at = 1; at < segments.length; at += 1) {
+    for (let at = 1; at <= segments.length; at += 1) {
       const folder = tree.findFolder(segments.slice(0, at).join("/"));
       if (folder) next[folder.entryId] = true;
     }
-    const entry = segments.length > 0 ? tree.findPath(path) : null;
-    if (entry?.kind === "dir") next[entry.entryId] = true;
     return next;
   });
 }

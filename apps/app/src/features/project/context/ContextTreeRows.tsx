@@ -43,7 +43,6 @@ import type { DocNoteItem } from "../note-popout/note-links";
 import { useShellTreeVersion } from "../tree-version";
 import { CopyRowItem } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
-import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { EntryDestinationPicker } from "./EntryDestinationPicker";
 import { EntryNameField } from "./EntryNameField";
@@ -966,7 +965,7 @@ function DirRow({
           suffix={dir.suffix}
           onOpen={() => {
             if (env.creation?.creating) env.creation.done();
-            env.creation?.placeAt(isOpen ? parentContextEntryPath(dir.path) : dir.path);
+            env.creation?.placeAt(dir.path);
             env.toggleEntry(dir.entryId);
           }}
           selected={row.selected}

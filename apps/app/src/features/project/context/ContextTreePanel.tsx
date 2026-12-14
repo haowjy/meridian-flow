@@ -181,9 +181,11 @@ export function useContextTree({
   }, [creatingParent, revealPath]);
 
   const requestCreate = useCallback(
-    (kind: ContextCreateKind, parentPath: string) =>
-      requestTreeCreate({ scheme, kind, parentPath, ...(mountAlias ? { mountAlias } : {}) }),
-    [requestTreeCreate, scheme, mountAlias],
+    (kind: ContextCreateKind, parentPath: string) => {
+      revealPath(parentPath);
+      requestTreeCreate({ scheme, kind, parentPath, ...(mountAlias ? { mountAlias } : {}) });
+    },
+    [revealPath, requestTreeCreate, scheme, mountAlias],
   );
 
   const openCreated = useOpenCreatedDocument(undefined, { to: "main", clearPageVersion: true });
@@ -253,6 +255,7 @@ export function useContextTree({
               : undefined,
             onSelectFile: (picked, file) => {
               notices.end();
+              setPlace(null);
               onSelectFile(picked, file);
             },
             notices,
