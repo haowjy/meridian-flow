@@ -27,7 +27,9 @@ export function sourceAuthority(
   workHandle: string | null,
   ownerThreadRef?: string | null,
   chatOwned = false,
+  mountAlias?: string | null,
 ): SourceOwnerHandle {
+  if (scheme === "space" && mountAlias) return { kind: "mount", alias: mountAlias };
   if (scheme !== "scratch" && scheme !== "uploads") return { kind: "contextual" };
   if (chatOwned)
     return ownerThreadRef ? { kind: "chat", chatRef: ownerThreadRef } : { kind: "contextual" };
@@ -49,6 +51,7 @@ export function mapAuthoritativeFile(input: {
   parentPath: readonly string[];
   ownerThreadRef?: string | null;
   chatOwned?: boolean;
+  mountAlias?: string | null;
 }): CatalogFileEntry {
   const { document, scope, scheme } = input;
   const filename = document.name;
@@ -96,6 +99,7 @@ export function mapAuthoritativeFile(input: {
         input.workHandle,
         input.ownerThreadRef,
         input.chatOwned,
+        input.mountAlias,
       ),
     ).normalized,
     extension: document.extension,

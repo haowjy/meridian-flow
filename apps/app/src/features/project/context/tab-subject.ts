@@ -1,6 +1,6 @@
 import type { CopyContextEntryView } from "@meridian/contracts/protocol";
 import type { OpenDocument } from "@/client/stores";
-import type { ReferenceSubject } from "./entry-drag/reference-source";
+import type { ReferenceSubject } from "@/core/editor/landing/drag-payload";
 
 export function tabSubject(
   tab: OpenDocument,
@@ -11,6 +11,7 @@ export function tabSubject(
   return {
     ref: { kind: "file", id: tab.documentId },
     name: tab.name,
+    kind: "document",
     ...(review.view ? { view: review.view } : {}),
   };
 }

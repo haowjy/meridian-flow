@@ -34,6 +34,7 @@ import {
   ReplyRetryUnavailableError,
   WakeRefusedError,
 } from "../run-turn-port.js";
+import { readTurnPayer, withTurnPayer } from "../runner-selection.js";
 import { createThreadControls } from "../thread-controls.js";
 import type { WorkContextReader } from "../work-context.js";
 import { workContextRefreshPublisher } from "../work-context-refresh.js";
@@ -72,6 +73,7 @@ export function createRuntimeDelivery(
     resolveTurnRunner: (input: {
       thread: Pick<Thread, "kind">;
       turnRole: Turn["role"];
+      route?: import("../runner-selection.js").TurnRouteDecision;
     }) => RunnerKind;
   },
 ) {
@@ -446,6 +448,7 @@ export function createRuntimeDelivery(
         runnerKind = deps.resolveTurnRunner({
           thread: prepared.context.thread,
           turnRole: prepared.compaction?.kind === "compact" ? "compaction" : "assistant",
+          route: prepared.payer?.route,
         });
       }
       preparationFailure = prepared.successorFailure;
@@ -643,6 +646,10 @@ export function createRuntimeDelivery(
           },
           compaction,
         );
+        const nextPayer = prepared.payer ?? readTurnPayer(currentTurn);
+        if (nextPayer) {
+          next.metadata = withTurnPayer(next.metadata, nextPayer);
+        }
         const admitted = await commitReservation(lease, expectedLeaf, {
           kind: "successor",
           turnId: next.id,
@@ -704,6 +711,9 @@ export function createRuntimeDelivery(
       drain,
       preparedCurrent: adoption.preparedCurrent,
       ...(!terminal && preparationFailure === undefined ? { context: prepared.context } : {}),
+      ...(!terminal && preparationFailure === undefined && prepared.payer
+        ? { payer: prepared.payer }
+        : {}),
       next,
       split,
       terminal,
@@ -888,6 +898,7 @@ export function createRuntimeDelivery(
     selectPending: inbox.selectPending,
     readPendingProjection: inbox.readPendingProjection,
     pendingMessageThreads: inbox.pendingMessageThreads,
+    pendingCreditBlockedThreadsForUser: inbox.pendingCreditBlockedThreadsForUser,
     enqueue: (draft: MessageDraft) =>
       threadLock.withThreadLock(draft.threadId, () => enqueue(draft)),
     answerRunState: (threadId: ThreadId) =>

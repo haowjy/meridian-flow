@@ -180,6 +180,7 @@ export {
   type SetOwnedThreadTrashStateDeps,
   setOwnedThreadTrashState,
   throwThreadDeleted,
+  throwThreadNotFound,
 } from "./thread-access.js";
 export {
   createThreadEventHub,

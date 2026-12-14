@@ -70,6 +70,7 @@ export class ImportCoordinator {
   private others = new Set<string>();
   private lifetime = new AbortController();
   private polling: AbortSignal | null = null;
+  private disconnected = false;
   private mutations = 0;
   private rootMemory = new Map<string, PendingRootMemory>();
   observeRoot(summary: ImportSummary, treeHolds: boolean, reading: boolean) {
@@ -107,6 +108,17 @@ export class ImportCoordinator {
   private local(record: RecordState, patch: Partial<LocalUpload>) {
     record.view = { ...record.view, local: { ...record.view.local, ...patch } };
     this.publish();
+  }
+  // An upload stalled by a lost connection shows no error; one the server refused does, and waits for Retry.
+  private resumeStalled() {
+    for (const { view } of this.records.values())
+      if (
+        view.local.phase === "stalled" &&
+        !view.local.error &&
+        !view.local.busy &&
+        !view.local.stopAsked
+      )
+        void this.retry(view.importId);
   }
   private current(record: RecordState) {
     return !record.controller.signal.aborted && this.records.get(record.view.importId) === record;
@@ -184,6 +196,7 @@ export class ImportCoordinator {
   }
   start() {
     this.lifetime = new AbortController();
+    this.disconnected = false;
     this.channel = new BroadcastChannel("meridian-imports");
     this.channel.onmessage = () => {
       void this.refresh();
@@ -191,7 +204,12 @@ export class ImportCoordinator {
     const focus = () => {
       void this.refresh();
     };
+    const online = () => {
+      this.disconnected = true;
+      void this.refresh();
+    };
     window.addEventListener("focus", focus);
+    window.addEventListener("online", online);
     void this.refresh();
     return () => {
       this.lifetime.abort();
@@ -199,6 +217,7 @@ export class ImportCoordinator {
       this.channel?.close();
       this.channel = undefined;
       window.removeEventListener("focus", focus);
+      window.removeEventListener("online", online);
       for (const record of this.records.values()) this.retire(record);
       this.records.clear();
       this.publish();
@@ -253,7 +272,12 @@ export class ImportCoordinator {
         this.records.delete(id);
       }
       this.publish();
+      if (this.disconnected) {
+        this.disconnected = false;
+        this.resumeStalled();
+      }
     } catch {
+      if (!signal.aborted) this.disconnected = true;
     } finally {
       if (this.polling === signal) this.polling = null;
       if (!signal.aborted) {
@@ -397,7 +421,7 @@ export class ImportCoordinator {
         else
           this.local(record, {
             phase: "stalled",
-            error: refusalSentence(error),
+            error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
           });
       }
       return;
@@ -408,7 +432,7 @@ export class ImportCoordinator {
       if (this.live(record, attempt))
         this.local(record, {
           phase: "stalled",
-          error: refusalSentence(error),
+          error: isOfflineUploadError(error) ? undefined : refusalSentence(error),
         });
     }
   }

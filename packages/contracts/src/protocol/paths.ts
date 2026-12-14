@@ -272,6 +272,10 @@ export function apiBillingTransactionsPath(): string {
   return `${API_BILLING_PATH}/transactions`;
 }
 
+export function apiBillingByoUsagePath(): string {
+  return `${API_BILLING_PATH}/byo-usage`;
+}
+
 export function apiBillingProductsPath(): string {
   return `${API_BILLING_PATH}/products`;
 }

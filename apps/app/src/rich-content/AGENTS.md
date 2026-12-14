@@ -16,6 +16,8 @@ walker, with no editor instance ([chat transcript][chat-rendering]).
 - Stored Markdown a writer reads (chat turns, comment bodies) renders through `Markdown`.
   Links follow only where the surface provides `TranscriptLinkNavigationContext`, scoped to
   where those links were written; elsewhere they read as plain text.
+- Never import from `features/` here (enforced in `biome.json`). Move shared helpers into
+  `core/` or `rich-content/`, or pass feature behavior in through context.
 
 Worker protocol and writer occurrences:
 [`.context/CONTEXT.md`](.context/CONTEXT.md).

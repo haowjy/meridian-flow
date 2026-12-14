@@ -201,6 +201,13 @@ export function createLinkAnswerCache(): LinkAnswerCache {
     const already = generation.asking.get(key);
     if (already) return already.promise;
 
+    const parsedRef = parseLinkRef(question.ref);
+    if (parsedRef?.kind === "doc" && uploads.of(parsedRef.documentId) !== null) {
+      generation.answers.delete(key);
+      generation.failed.add(key);
+      return Promise.resolve(null);
+    }
+
     const local = generation.resolver.local?.(question) ?? ASK;
     if (local.kind === "answered") {
       generation.failed.delete(key);
@@ -258,7 +265,20 @@ export function createLinkAnswerCache(): LinkAnswerCache {
   return {
     subscribe(listener) {
       listeners.add(listener);
-      const unsubscribeUploads = uploads.subscribe((changed) => listener(changed));
+      const unsubscribeUploads = uploads.subscribe((changed) => {
+        if (current) {
+          for (const id of changed) {
+            if (uploads.of(id) !== null) continue;
+            const prefix = `doc:${id}\u0000`;
+            for (const key of current.failed)
+              if (key.startsWith(prefix)) current.failed.delete(key);
+            for (const key of current.answers.keys()) {
+              if (key.startsWith(prefix)) current.answers.delete(key);
+            }
+          }
+        }
+        listener(changed);
+      });
       return () => {
         listeners.delete(listener);
         unsubscribeUploads();

@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import postgres from "postgres";
 
 export const DB_TEST_FIXTURE_USER_ID_PRIMARY = "00000000-0000-4000-8000-000000000111";
@@ -6,6 +5,7 @@ export const DB_TEST_FIXTURE_USER_ID_PRIMARY = "00000000-0000-4000-8000-00000000
 const DEV_DATABASE_NAMES = new Set(["postgres", "meridian"]);
 
 const LOCAL_DEV_POSTGRES_PORT = 54423;
+const LOCAL_TEST_POSTGRES_PORT = 54424;
 
 export function dbTestFixtureEmail(suite: string): string {
   const normalized = suite
@@ -35,7 +35,7 @@ function isLocalDevPostgres(databaseUrl: string): boolean {
     const isLocalHost = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
     if (!isLocalHost) return false;
     const port = url.port ? Number.parseInt(url.port, 10) : 5432;
-    return port === LOCAL_DEV_POSTGRES_PORT;
+    return port === LOCAL_DEV_POSTGRES_PORT || port === LOCAL_TEST_POSTGRES_PORT;
   } catch {
     return false;
   }
@@ -61,7 +61,7 @@ export function assertLocalDevPostgresOrExplicitAllow(databaseUrl: string | unde
   if (!databaseUrl || process.env.TEST_DB_ALLOW_DESTRUCTIVE === "1") return;
   if (!isLocalDevPostgres(databaseUrl)) {
     throw new Error(
-      `Refusing DB tests: DATABASE_URL must target local dev Postgres (127.0.0.1:${LOCAL_DEV_POSTGRES_PORT} or localhost:${LOCAL_DEV_POSTGRES_PORT}) or set TEST_DB_ALLOW_DESTRUCTIVE=1`,
+      `Refusing DB tests: DATABASE_URL must target local Postgres (127.0.0.1:${LOCAL_DEV_POSTGRES_PORT} or ${LOCAL_TEST_POSTGRES_PORT}) or set TEST_DB_ALLOW_DESTRUCTIVE=1`,
     );
   }
 }
@@ -91,30 +91,6 @@ export async function resolveDbTestFixtureUserId(
   } finally {
     await client.end();
   }
-}
-
-type ExecutableDb = { execute: (query: ReturnType<typeof sql>) => Promise<unknown> };
-
-export async function seedUser(db: ExecutableDb, id: string, email: string): Promise<void> {
-  const externalId = `fixture-external-${id}`;
-  await db.execute(sql`
-    INSERT INTO public.users (
-      id,
-      external_id,
-      email,
-      created_at,
-      updated_at
-    )
-    VALUES (
-      ${id}::uuid,
-      ${externalId},
-      ${email},
-      now(),
-      now()
-    )
-    ON CONFLICT (id) DO UPDATE
-    SET email = EXCLUDED.email, external_id = EXCLUDED.external_id, updated_at = now()
-  `);
 }
 
 export function conformanceUserValues(id: string, suite: string) {

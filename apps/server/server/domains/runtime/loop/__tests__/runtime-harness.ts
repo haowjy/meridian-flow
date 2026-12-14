@@ -255,7 +255,10 @@ export function createRuntimeHarness(
     async send(
       threadId: string,
       text: string,
-      options: { blocks?: UserMessageBlock[]; activatedSkillSlugs?: readonly string[] } = {},
+      options: {
+        blocks?: Parameters<typeof admitted>[0];
+        activatedSkillSlugs?: readonly string[];
+      } = {},
     ) {
       const thread = await repos.threads.findById(threadId);
       if (!thread) throw new Error("Missing fixture thread");

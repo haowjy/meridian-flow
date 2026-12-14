@@ -40,6 +40,7 @@ import {
   type ReferenceRow,
   type ReferenceTerminalRow,
 } from "@/core/completion";
+import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import {
   classifyLinkTarget,
   commitLinkDraft,
@@ -104,10 +105,12 @@ export function LinkForm({
   editor,
   surface,
   form,
+  catalog,
 }: {
   editor: Editor;
   surface: LinkSurface;
   form: LinkFormRequest;
+  catalog?: ReferenceBrowserCatalog | null;
 }) {
   const [draft] = useState(() => resolveLinkDraft(editor));
   // The commit reads the range from here, never from render state: an open
@@ -133,6 +136,7 @@ export function LinkForm({
         draft={draft}
         readDraft={() => draftRef.current}
         onClose={() => surface.closeForm()}
+        catalogOverride={catalog}
       />
     </EditorPopover>
   );
@@ -143,21 +147,24 @@ function UnifiedLinkPicker({
   draft,
   readDraft,
   onClose,
+  catalogOverride,
 }: {
   editor: Editor;
   draft: LinkDraft;
   readDraft: () => LinkDraft | null;
   onClose: () => void;
+  catalogOverride?: ReferenceBrowserCatalog | null;
 }) {
   const { projectId, workId, rootThreadId, documentId, holderUri } = useEditorScope();
   const { create, openMade, trees } = useCreateAndOpenDocument();
-  const catalog = useReferenceBrowserCatalog({
-    projectId,
+  const scopeCatalog = useReferenceBrowserCatalog({
+    projectId: catalogOverride !== undefined ? null : projectId,
     workId,
     label: t`Link targets`,
     rootThreadId,
     documentId,
   });
+  const catalog = catalogOverride !== undefined ? catalogOverride : scopeCatalog;
 
   const draftLinkRef = draft.identity ? linkKeyOfAttrs(draft.identity.attrs).ref : null;
   const resolution = useLinkResolution(
@@ -271,9 +278,10 @@ function UnifiedLinkPicker({
 
   const inFolder = Boolean(snapshot.meta?.inFolder);
   const containerReference = snapshot.meta?.containerReference ?? null;
+  const supportsExternalLinks = Boolean(editor.schema.marks.link);
   const externalUrl = useMemo(
-    () => (inFolder ? null : externalUrlCandidate(query)),
-    [inFolder, query],
+    () => (inFolder || !supportsExternalLinks ? null : externalUrlCandidate(query)),
+    [inFolder, query, supportsExternalLinks],
   );
   const isTreeLoading = Boolean(snapshot.meta?.incomplete) && snapshot.items.length === 0;
   const loadFailed = Boolean(snapshot.meta?.loadFailed) && snapshot.items.length === 0;

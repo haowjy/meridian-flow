@@ -37,12 +37,14 @@ export type {
   OccurrenceSpan,
   ParseContext,
   ParsedContent,
+  ParsedContentWithBlockRanges,
   ParsedContentWithSpans,
   ParseOptions,
   PMNode,
   PresentationSourceRun,
   SerializeContext,
   SerializedBlock,
+  SourceRange,
   SpelledHref,
 } from "./types.js";
 export { codeFileBlock, verbatimCodec } from "./verbatim.js";

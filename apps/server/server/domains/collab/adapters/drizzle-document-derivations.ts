@@ -9,6 +9,7 @@ import {
   treeNodes,
 } from "@meridian/database";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { chunks } from "../../../shared/chunks.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,
@@ -75,12 +76,6 @@ export async function captureDocumentDerivation(
 const WRITE_CHUNK = 1000;
 
 const EMPTY_DOCUMENT_HASH = documentHash([], []);
-
-function chunks<T>(rows: readonly T[]): T[][] {
-  const out: T[][] = [];
-  for (let at = 0; at < rows.length; at += WRITE_CHUNK) out.push(rows.slice(at, at + WRITE_CHUNK));
-  return out;
-}
 
 /**
  * The caller holds the document owner's write key. The outputs arrive already
@@ -173,7 +168,7 @@ export async function certifyDocumentDerivation(
   );
   const kept = new Set(blockOrder);
   const removed = [...stored.keys()].filter((id) => !kept.has(id));
-  for (const ids of chunks(removed))
+  for (const ids of chunks(removed, WRITE_CHUNK))
     await tx
       .delete(documentBlocks)
       .where(and(eq(documentBlocks.roomId, roomId), inArray(documentBlocks.blockId, ids)));
@@ -181,7 +176,7 @@ export async function certifyDocumentDerivation(
   const written = outputs.blocks.filter(
     (block) => !(current && stored.get(block.id)?.equals(block.contentHash)),
   );
-  for (const rows of chunks(written))
+  for (const rows of chunks(written, WRITE_CHUNK))
     await tx
       .insert(documentBlocks)
       .values(

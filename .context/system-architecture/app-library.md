@@ -11,6 +11,7 @@ flowchart LR
   import["import<br/><small>pick files, upload, follow the import</small>"]:::feature
   export["export<br/><small>the project ZIP dialog</small>"]:::feature
   account["account<br/><small>the account menu and settings</small>"]:::feature
+  providers["providers<br/><small>AI accounts and API keys</small>"]:::feature
   connections["connections<br/><small>the writer's MCP connections</small>"]:::feature
   billing["billing<br/><small>usage and credits</small>"]:::feature
   routes["routes<br/><small>the pages</small>"]:::context
@@ -26,6 +27,8 @@ flowchart LR
   project -->|"opens the import menu"| import
   project -->|"opens the export dialog"| export
   home -->|"shows the account menu from"| account
+  account -->|"shows the AI accounts section from"| providers
+  providers -->|"saves, checks, routes and removes keys through"| client
   account -->|"shows the Connections section from"| connections
   connections -->|"adds, checks and removes connections through"| client
   project -->|"marks a connection that isn't working in a new chat with"| connections
@@ -39,6 +42,7 @@ flowchart LR
   %% at public-outputs 0 400
   %% at billing 0 600
   %% at account 330 0
+  %% at providers 645 100
   %% at connections 645 0
   %% at project 330 400
   %% at import 650 400
@@ -99,6 +103,13 @@ The account menu and the settings dialog.
 
 - Kind: feature
 - Paths: `apps/app/src/features/account`
+
+## providers
+
+The writer's AI provider accounts and routing (Anthropic API key vs Flow credits), in settings.
+
+- Kind: feature
+- Paths: `apps/app/src/features/providers`
 
 ## connections
 

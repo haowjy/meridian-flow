@@ -1,7 +1,8 @@
 import { Trans } from "@lingui/react/macro";
-import { type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { FileCard } from "@/components/app/FileCard";
+import { useSignedImage } from "@/lib/use-signed-image";
 
 export type ImageViewerProps = {
   url: string;
@@ -25,33 +26,17 @@ export function ImageViewer({
   sizeBytes,
   refresh,
 }: ImageViewerProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const refreshUsed = useRef(false);
-  const onError = () => {
-    const failed = drawUrl ?? null;
-    if (refreshUsed.current) {
-      setFailedUrl(failed);
-      return;
-    }
-    refreshUsed.current = true;
-    // Signing is deterministic to the second, so a refresh often returns the URL that just
-    // failed; React then sets no new `src` and no second `onError` would come.
-    void refresh().then((fresh) => {
-      if (fresh === undefined || fresh === failed) setFailedUrl(failed);
-    });
-  };
+  const image = useSignedImage(drawUrl, refresh);
   return (
     <div className="grid h-full min-h-0 place-items-center overflow-auto p-4 md:p-6">
-      {!drawUrl || failedUrl === drawUrl ? (
+      {!image.src ? (
         <FileCard name={name} mimeType={mimeType} sizeBytes={sizeBytes} url={url} />
       ) : (
         <img
-          src={drawUrl}
+          src={image.src}
           alt={name}
-          onLoad={() => {
-            refreshUsed.current = false;
-          }}
-          onError={onError}
+          onLoad={image.onLoad}
+          onError={image.onError}
           className="max-h-full max-w-full rounded-md border border-border bg-background object-contain shadow-float"
         />
       )}

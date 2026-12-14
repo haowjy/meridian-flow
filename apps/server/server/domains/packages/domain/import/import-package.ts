@@ -14,11 +14,11 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { MARS_VERSION } from "../mars.js";
 import { folderOf } from "../package-levels.js";
-import type { PackageSaver } from "../save-packages.js";
+import type { createPackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
-import { baselineReader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import { IMPORT_TRANSLATOR } from "./import-files.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { destination, levelImports } from "./level-imports.js";
@@ -86,10 +86,11 @@ function writesFor(level: Level, live: LevelFiles, plans: ImportPlan[]) {
 export function createPackageImporter(deps: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
-  saver: Pick<PackageSaver, "savePackages">;
+  baseline: BaselineLoader;
+  settlePackages: ReturnType<typeof createPackageSaver>["settlePackages"];
   preview: Parameters<typeof previewImport>[0];
 }) {
-  const { levelFiles, store, saver } = deps;
+  const { levelFiles, store, baseline: loadBaseline, settlePackages } = deps;
 
   async function planImport(
     fetcher: PackageFetcher,
@@ -116,10 +117,9 @@ export function createPackageImporter(deps: {
         commit: tree.commit,
         subpath: source.subpath,
         content: source.plugin?.content,
-        translator: MARS_VERSION,
+        translator: IMPORT_TRANSLATOR,
       },
     };
-    const loadBaseline = baselineReader(store);
     async function plan(
       record: ImportRecord,
       title: string,
@@ -188,7 +188,7 @@ export function createPackageImporter(deps: {
               commit,
               subpath: row.subpath,
               content: resolvedContent(row),
-              translator: MARS_VERSION,
+              translator: IMPORT_TRANSLATOR,
             },
           },
           title,
@@ -244,14 +244,18 @@ export function createPackageImporter(deps: {
         dependencies: dependencies
           .filter(({ record }) => !live.held.has(record.name))
           .map(({ record, title }) => ({ name: record.name, title })),
-        tree: {
-          repo: tree.repo,
-          used: budget.used(),
-          files: Object.entries(tree.files).map(([path, bytes]) => ({
-            path,
-            bytes: bytes.byteLength,
-          })),
-        },
+        ...(request.includeTree
+          ? {
+              tree: {
+                repo: tree.repo,
+                used: budget.used(),
+                files: Object.entries(tree.files).map(([path, bytes]) => ({
+                  path,
+                  bytes: bytes.byteLength,
+                })),
+              },
+            }
+          : {}),
       };
     },
 
@@ -294,7 +298,7 @@ export function createPackageImporter(deps: {
               await Promise.all(
                 writes.map(({ files }) => store.keepSource(UPSTREAM_COORDINATE, files)),
               );
-              const outcomes = await saver.savePackages(userId, {
+              const outcomes = await settlePackages(userId, {
                 projectId,
                 packages: writes.map(({ folder }) => ({ level, folder })),
               });
@@ -312,13 +316,24 @@ export function createPackageImporter(deps: {
                   });
                 }
               }
+              const writesByFolder = new Map(writes.map(({ folder, files }) => [folder, files]));
               return {
                 ok: true,
-                packages: outcomes.map((saved) => ({
-                  level,
-                  folder: saved.folder,
-                  outcome: saved,
-                })),
+                packages: outcomes.map(({ textFiles: liveText, ...saved }) => {
+                  const baseline = writesByFolder.get(saved.folder);
+                  const textFiles =
+                    liveText &&
+                    baseline &&
+                    saved.findings.every((item) => item.severity !== "error")
+                      ? liveText.filter((path) => Object.hasOwn(baseline, path)).sort()
+                      : undefined;
+                  return {
+                    level,
+                    folder: saved.folder,
+                    outcome: saved,
+                    ...(textFiles?.length ? { textFiles } : {}),
+                  };
+                }),
               };
             },
           };

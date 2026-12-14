@@ -24,10 +24,10 @@ export function linkableScopes({
   rootThreadId?: string | null;
   chatThreadId?: string | null;
 }): LinkableScopes | null {
-  if (!projectId || !workId) return null;
+  if (!projectId) return null;
   return {
     projectId,
-    workId,
+    workId: workId ?? null,
     rootThreadId: rootThreadId ?? null,
     chatThreadId: chatThreadId ?? null,
   };

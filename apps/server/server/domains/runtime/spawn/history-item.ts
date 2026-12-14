@@ -2,8 +2,8 @@ import type { ComponentBlockContent } from "@meridian/contracts/components";
 import { deferredCallTarget } from "@meridian/contracts/mcp";
 import {
   type DocumentRevisionEvidence,
-  referenceLabelText,
   referenceOccurrenceContent,
+  unavailableReferenceModelText,
 } from "@meridian/contracts/protocol";
 import type {
   Block,
@@ -205,8 +205,8 @@ export function describeBlock(input: {
   let text: string;
   if (modelText) text = modelText;
   else if (reference) {
-    if (reference.kind === "document" && reference.unavailable) {
-      text = `[${referenceLabelText(reference.text)}: image was not included]`;
+    if (reference.unavailable) {
+      text = unavailableReferenceModelText(reference);
     } else {
       const elidedRead =
         reference.kind === "document" && reference.read

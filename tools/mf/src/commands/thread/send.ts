@@ -18,7 +18,6 @@ import {
 import type { Turn } from "@meridian/contracts/threads";
 import {
   buildMessageDoc,
-  imageCapable,
   type MessageFate,
   messageFate,
   serializeMessageDoc,
@@ -97,7 +96,6 @@ async function resolveReferences(session: Session, threadId: string, refs: strin
       uri: document.entry.uri,
       documentId: document.documentId,
       label: document.entry.name,
-      imageCapable: !document.entry.editable && imageCapable(document.entry.fileType),
     });
   }
   return references;

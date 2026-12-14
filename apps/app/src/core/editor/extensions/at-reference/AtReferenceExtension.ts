@@ -4,11 +4,11 @@ import type {
   ReferenceCatalogPort,
   ReferenceMenuRow,
   ReferenceTerminalRow,
-  StableReferenceAuthority,
   SuggestionMenu,
 } from "@/core/completion";
 import { createReferenceBrowserController } from "@/core/completion";
 import { endUndoStep } from "../../editor-history";
+import { isImageFile } from "../../images/image-workflow";
 import { createSuggestionLane, type SuggestionLaneOptions } from "../suggestion";
 import { allowsAtTrigger } from "./at-trigger";
 import {
@@ -19,16 +19,18 @@ import {
 } from "./document-link-insertion";
 
 export type ReferenceBrowserCatalog = {
+  projectId?: string | null;
+  workId?: string | null;
+  rootThreadId?: string | null;
+  chatThreadId?: string | null;
   port: ReferenceCatalogPort;
   resolveReference: (reference: {
     kind: "file" | "folder";
     id: string;
   }) => ReferenceTerminalRow | null;
-  isReferenceMissing?: (reference: {
-    kind: "file";
-    id: string;
-    authority: StableReferenceAuthority;
-  }) => boolean;
+  resolveUri?: (uri: string) => ReferenceTerminalRow | null;
+  isComplete?: () => boolean;
+  uploadsStatus?: () => "loading" | "ready" | "error";
   openContext: () => ReferenceBrowserOpenContext | null;
   label: string;
   linkAhead?: (name: string) => { uri: string } | null;
@@ -41,7 +43,7 @@ export type AtReferenceCatalog = ReferenceBrowserCatalog & {
 export function editorReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode | null {
   if (row.kind === "folder-mention") return folderReferenceNode(schema, row.action.reference);
   const reference = row.action.reference;
-  if (row.fileKind === "asset")
+  if (row.fileKind === "asset" && isImageFile({ name: reference.label, type: row.mimeType ?? "" }))
     return (
       schema.nodes.image?.create({
         src: `asset:${reference.documentId}`,

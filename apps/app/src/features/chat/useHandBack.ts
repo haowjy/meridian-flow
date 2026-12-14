@@ -1,6 +1,4 @@
 import {
-  type ChatReferenceScope,
-  chatReferenceResolver,
   composerDocFromHandedBack,
   createHandBackOperation,
   type HandBackOperation,
@@ -21,19 +19,15 @@ export type ChatHandBack = {
   stopFacts: StopFacts;
 };
 
-export function useHandBack(input: {
-  threadId: string;
-  accountId: string;
-  scope: ChatReferenceScope | null;
-}): ChatHandBack {
-  const { threadId, accountId, scope } = input;
+export function useHandBack(input: { threadId: string; accountId: string }): ChatHandBack {
+  const { threadId, accountId } = input;
   const actions = useThreadActions();
   const failureLog = useFailureLog();
   const view = useRunState(threadId);
-  const latest = useRef({ actions, scope });
+  const latest = useRef({ actions });
   useLayoutEffect(() => {
-    latest.current = { actions, scope };
-  }, [actions, scope]);
+    latest.current = { actions };
+  }, [actions]);
   const [revision, setRevision] = useState(0);
   const redraw = useCallback(() => setRevision((n) => n + 1), []);
 
@@ -65,11 +59,8 @@ export function useHandBack(input: {
     const store: HandBackPorts["store"] = {
       pending: () => draft.handBacks,
       record: (command) => draft.recordHandBack(command),
-      accept: (requestId, handedBack) => {
-        const where = latest.current.scope;
-        const resolve = where ? chatReferenceResolver(where) : () => null;
-        return draft.receiveHandBack(requestId, composerDocFromHandedBack(handedBack, resolve));
-      },
+      accept: (requestId, handedBack) =>
+        draft.receiveHandBack(requestId, composerDocFromHandedBack(handedBack)),
       drop: (requestId) => draft.dropHandBack(requestId),
     };
     return createHandBackOperation({

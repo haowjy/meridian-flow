@@ -16,6 +16,7 @@
   "dependencies": {
     "@meridian/contracts": "workspace:*",
     "@meridian/markup": "workspace:*",
+    "@meridian/prosemirror-schema": "workspace:*",
     "jsonrepair": "3.15.0"
   },
   "devDependencies": {

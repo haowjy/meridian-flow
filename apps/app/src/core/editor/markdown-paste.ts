@@ -24,6 +24,7 @@
 
 import { markdownCodec, mdxCodec, type SerializedBlock } from "@meridian/markup";
 import { isBodyText } from "@meridian/prosemirror-schema";
+import { Extension } from "@tiptap/core";
 import {
   Fragment,
   type Node as PMNode,
@@ -31,11 +32,12 @@ import {
   type Schema,
   Slice,
 } from "@tiptap/pm/model";
+import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 
 import type { PluggableList } from "unified";
 
-import { clipboardLinkScope } from "./links";
+import { clipboardLinkScope, wikilinkPasteParsePlugins } from "./links";
 
 export function markdownPasteAddsStructure(blocks: readonly PMNode[]): boolean {
   return blocks.some((block) => !isBodyText(block) || carriesInlineStructure(block));
@@ -132,3 +134,23 @@ export const markdownClipboardSerializer: NonNullable<EditorProps["clipboardText
   }
   return entries.map((entry) => entry.gap + entry.body).join("");
 };
+
+const markdownClipboardKey = new PluginKey("markdownClipboard");
+
+export const MarkdownClipboardExtension = Extension.create({
+  name: "markdownClipboard",
+  addProseMirrorPlugins() {
+    const editor = this.editor;
+    return [
+      new Plugin({
+        key: markdownClipboardKey,
+        props: {
+          clipboardTextParser: markdownClipboardParser(undefined, () =>
+            wikilinkPasteParsePlugins(editor),
+          ),
+          clipboardTextSerializer: markdownClipboardSerializer,
+        },
+      }),
+    ];
+  },
+});

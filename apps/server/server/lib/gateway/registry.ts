@@ -1,4 +1,5 @@
-import type { Gateway, GatewayConfig, ProviderConfig } from "@meridian-flow/runtime/gateway";
+import type { UserId } from "@meridian/contracts";
+import type { Gateway, ProviderConfig } from "@meridian-flow/runtime/gateway";
 import type { AgentModels } from "../../domains/packages/index.js";
 import {
   createLayeredTokenRateSource,
@@ -6,6 +7,7 @@ import {
   type ModelTokenRate,
   type ModelTokenRateSource,
 } from "../../domains/runtime/costing/pricing.js";
+import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
 import {
   compileModelRegistry,
@@ -38,10 +40,26 @@ function pickerModel<T extends { id: string; displayName?: string }>(model: T) {
   return registeredModels.get(model.id) ?? model;
 }
 
-export function offeredModelRows(gateway: {
-  listModels(): readonly { id: string; displayName: string }[];
-}) {
-  return gateway.listModels().map(pickerModel);
+export function offeredModelRows(
+  gateway: {
+    listModels(): readonly { id: string; displayName: string; provider?: string }[];
+  },
+  flowBackedProviders?: ReadonlySet<string>,
+  activeByoProviders?: ReadonlySet<string>,
+) {
+  return gateway
+    .listModels()
+    .filter(
+      (model) =>
+        !flowBackedProviders ||
+        !model.provider ||
+        isModelUsableForWriter(
+          { provider: model.provider },
+          flowBackedProviders,
+          activeByoProviders,
+        ),
+    )
+    .map(pickerModel);
 }
 
 export function modelAliases(
@@ -77,37 +95,100 @@ export function modelFor(gateway: {
 export function agentModelUnavailableReasons(
   gateway: Pick<Gateway, "listModels">,
   model: string,
+  flowBackedProviders?: ReadonlySet<string>,
+  activeByoProviders?: ReadonlySet<string>,
 ): string[] {
-  if (!gateway.listModels().some((item) => item.id === model)) {
+  const found = gateway.listModels().find((item) => item.id === model);
+  if (!found) {
     return [`The model ${model} isn't available.`];
   }
+  if (
+    flowBackedProviders &&
+    !isModelUsableForWriter(found, flowBackedProviders, activeByoProviders)
+  ) {
+    return [`The model ${model} isn't available without your own API key.`];
+  }
   return [];
+}
+
+export interface WriterModelAvailability {
+  activeByoProviders(userId: UserId): Promise<ReadonlySet<string>>;
+  forActiveByoProviders(activeByoProviders: ReadonlySet<string>): AgentModels;
+  forUser(userId: UserId): Promise<AgentModels>;
+  isUsable(
+    model: { provider: string } | undefined,
+    activeByoProviders?: ReadonlySet<string>,
+  ): boolean;
+}
+
+export function createWriterModelAvailability(input: {
+  gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
+  flowBackedProviders: ReadonlySet<string>;
+  activeByoProvidersFor(userId: UserId): Promise<ReadonlySet<string>>;
+}): WriterModelAvailability {
+  const resolveModelNameFor = modelFor(input.gateway);
+  const forActiveByoProviders = (activeByo: ReadonlySet<string>): AgentModels => ({
+    modelFor: resolveModelNameFor,
+    offeredModels: offeredModelRows(input.gateway, input.flowBackedProviders, activeByo),
+    modelUnavailable: (model) =>
+      agentModelUnavailableReasons(input.gateway, model, input.flowBackedProviders, activeByo),
+  });
+  return {
+    activeByoProviders: (userId) => input.activeByoProvidersFor(userId),
+    forActiveByoProviders,
+    async forUser(userId): Promise<AgentModels> {
+      return forActiveByoProviders(await input.activeByoProvidersFor(userId));
+    },
+    isUsable(model, activeByoProviders) {
+      return isModelUsableForWriter(model, input.flowBackedProviders, activeByoProviders);
+    },
+  };
 }
 
 export function hasRealApiKey(key: string | undefined): boolean {
   return Boolean(key && key.length > 0 && !key.startsWith("dev-"));
 }
 
+export interface BuiltRegistryProviders {
+  providers: ProviderConfig[];
+  defaultModel: string | undefined;
+  flowBackedProviders: Set<string>;
+}
+
 export function buildFromRegistry(
   registry: ModelRegistry,
   env: Readonly<Record<string, string | number | undefined>>,
-): Pick<GatewayConfig, "providers" | "defaultModel"> {
+  options?: { anthropicBaseUrl?: string },
+): BuiltRegistryProviders {
   const providers: ProviderConfig[] = [];
+  const flowBackedProviders = new Set<string>();
 
   for (const entry of registry.providers) {
     const apiKey = env[entry.apiKeyEnv];
-    if (typeof apiKey !== "string" || !hasRealApiKey(apiKey)) continue;
-    providers.push({ ...toProviderConfig(entry), auth: { apiKey } });
+    const baseConfig = toProviderConfig(entry);
+    const config =
+      entry.id === "anthropic" && options?.anthropicBaseUrl
+        ? { ...baseConfig, baseUrl: options.anthropicBaseUrl }
+        : baseConfig;
+    if (typeof apiKey === "string" && hasRealApiKey(apiKey)) {
+      providers.push({ ...config, auth: { apiKey } });
+      flowBackedProviders.add(entry.id);
+    } else if (entry.id === "anthropic") {
+      // Register Anthropic without Flow auth so writers with their own API key can dispatch via byo_loop.
+      providers.push(config);
+    }
   }
 
-  const enabledModelIds = new Set(
-    providers.flatMap((provider) => provider.models.map((model) => model.id)),
+  const flowBackedModelIds = new Set(
+    providers
+      .filter((provider) => flowBackedProviders.has(provider.id))
+      .flatMap((provider) => provider.models.map((model) => model.id)),
   );
-  const defaultModel = enabledModelIds.has(registry.defaultModel)
+  const defaultModel = flowBackedModelIds.has(registry.defaultModel)
     ? registry.defaultModel
     : undefined;
 
-  return { providers, defaultModel };
+  return { providers, defaultModel, flowBackedProviders };
 }
 
 export function extractPinnedRates(registry: ModelRegistry): ModelTokenRate[] {

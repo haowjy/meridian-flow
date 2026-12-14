@@ -1,7 +1,7 @@
 import type { EventCorrelation, EventRecord } from "@meridian/contracts/observability";
 import {
+  LORO_CONTROL_CRDT,
   LORO_JOIN_ERROR,
-  LORO_SAVED_CRDT,
   loroRoomErrorOf,
   parseLoroRoomName,
 } from "@meridian/contracts/protocol";
@@ -42,8 +42,8 @@ function summarize(message: ProtocolMessage): {
   const channel =
     message.crdt === CrdtType.LoroEphemeralStore
       ? "presence"
-      : message.crdt === LORO_SAVED_CRDT
-        ? "saved"
+      : message.crdt === LORO_CONTROL_CRDT
+        ? "control"
         : "doc";
   switch (message.type) {
     case MessageType.JoinResponseOk:

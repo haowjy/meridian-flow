@@ -424,7 +424,7 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
       const sourceType = lotSourceForGrant(input.source);
       const expiryPredicate =
         sourceType === "subscription"
-          ? sql`${creditLots.expiresAt} > NOW()`
+          ? sql`${creditLots.expiresAt} > NOW() - make_interval(secs => ${(input.graceMs ?? 0) / 1000})`
           : sql`(${creditLots.expiresAt} IS NULL OR ${creditLots.expiresAt} > NOW())`;
       const freeTierPredicate =
         input.source === "free"

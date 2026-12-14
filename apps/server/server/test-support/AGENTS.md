@@ -6,7 +6,6 @@ Terms: [Flow glossary](../../../../.context/glossary.md) and [product vocabulary
 
 - [file isolation](db-test-file-setup.ts)
 - [table reset](drizzle-reset.ts)
-- [runtime fixtures](composed-runtime.ts)
 - [Agent fixtures](agent-fixture.ts)
 
 DB suites share a worker module cache and an owned database clone. Depth:
@@ -17,10 +16,8 @@ DB suites share a worker module cache and an owned database clone. Depth:
   own and closes them in `afterAll`: `closeTestDatabase` for `Database` clients (it
   drains detached work before a bounded pool shutdown), an explicit close for
   bespoke PostgreSQL clients. Do not mock modules or process globals.
-- Name suite-owned databases with `disposableTestDatabaseTarget`
-  ([`tools/dev/lib/test-db-lifecycle.ts`](../../../../tools/dev/lib/test-db-lifecycle.ts)). On a managed local run leave them to the
-  detached collector: every inline drop waits for a PostgreSQL checkpoint.
-  Unmanaged runs drop inline.
+- Suite-owned scratch databases drop themselves inline in `afterAll` (on `tmpfs`
+  `postgres19-test`, drops finish in milliseconds).
 - Isolate with `drizzle-reset.ts`. Single-connection suites use
   `useRollbackTestDatabase`: read `current` inside hooks and tests, build adapters
   from that transaction, never use the root connection inside a case. Rollback

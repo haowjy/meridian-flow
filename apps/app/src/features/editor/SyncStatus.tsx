@@ -76,6 +76,8 @@ export function SyncStatus({ session }: { session: DocumentSession }) {
     <Trans>Access lost (not saving to the server)</Trans>
   ) : snapshot.readOnlyWhy ? (
     workClosedSentence(snapshot.readOnlyWhy)
+  ) : snapshot.saveFailed ? (
+    <Trans>Not saved to the server (retrying)</Trans>
   ) : phase === "awaiting" ? (
     <Trans>Saved locally (offline)</Trans>
   ) : phase === "confirmed" ? (
@@ -84,7 +86,15 @@ export function SyncStatus({ session }: { session: DocumentSession }) {
   if (!label) return null;
 
   return (
-    <div className="inline-flex items-center gap-1.5 font-medium" role="status" aria-live="polite">
+    <div
+      className={
+        snapshot.saveFailed
+          ? "inline-flex items-center gap-1.5 font-medium text-destructive"
+          : "inline-flex items-center gap-1.5 font-medium"
+      }
+      role="status"
+      aria-live="polite"
+    >
       <span aria-hidden className="size-1.5 rounded-full bg-current" />
       {label}
     </div>

@@ -7,12 +7,6 @@ import {
 
 import { baseTurnFields } from "@meridian/thread-client";
 
-function isNotImage(
-  block: UserMessageBlock,
-): block is Exclude<UserMessageBlock, { type: "image" }> {
-  return block.type !== "image";
-}
-
 export function buildOptimisticUserTurn(input: {
   id: string;
   threadId: string;
@@ -38,7 +32,7 @@ export function buildOptimisticUserTurn(input: {
     ...baseTurnFields(),
     createdAt: timestamp,
     completedAt: null,
-    blocks: input.blocks.filter(isNotImage).map((block, sequence) => {
+    blocks: input.blocks.map((block, sequence) => {
       const { blockType, content } = userMessageTurnBlock(block);
       return {
         id: `${input.id}_block_${sequence + 1}`,

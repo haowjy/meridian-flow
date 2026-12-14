@@ -1,4 +1,8 @@
-import { type MountMode, PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
+import {
+  type MountMode,
+  PERSONAL_SPACE_ALIAS,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects, spaceMounts, treeNodes } from "@meridian/database/schema";
@@ -94,6 +98,15 @@ export async function projectSpaceMounts(db: Database, spaceId: string, userId: 
 export async function contextSpaceMounts(db: Database, spaceId: string, userId: string) {
   const { mounts, personalMount } = await projectSpaceMounts(db, spaceId, userId);
   return personalMount ? [personalMount, ...mounts] : mounts;
+}
+
+export function mountAliasFor(
+  mounts: readonly { targetSpaceId: string; alias: string }[] | undefined,
+  targetSpaceId: string,
+  path: string,
+): string | null {
+  if (!mounts || !visibleMountedPath(path)) return null;
+  return mounts.find((mount) => mount.targetSpaceId === targetSpaceId)?.alias ?? null;
 }
 
 export async function resolveSpaceMount(

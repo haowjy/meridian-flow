@@ -45,8 +45,14 @@
 
 :is([data-link-chip][role="link"], [data-link-chip][aria-haspopup="menu"], a[data-link-chip]):not(
   [aria-disabled="true"]
-):hover {
+):hover,
+[data-link-chip]:has(> [role="link"]:not([aria-disabled="true"])):hover,
+[data-link-chip][data-linked-hover="true"] {
   background-color: var(--color-ink-fill-strong);
+}
+
+[data-link-chip][data-linked-hover="true"] {
+  border-color: var(--color-focus);
 }
 
 :is(
@@ -73,7 +79,8 @@
   );
 }
 
-[data-link-upload="failed"] {
+[data-link-upload="failed"],
+[data-link-upload="failed"][data-linked-hover="true"] {
   border-color: var(--color-destructive);
 }
 
@@ -81,7 +88,8 @@
   color: var(--color-destructive);
 }
 
-:root[data-focus-keys] [data-link-chip]:focus-visible {
+:root[data-focus-keys] [data-link-chip]:focus-visible,
+:root[data-focus-keys] [data-link-chip] > [role="link"]:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -103,10 +111,12 @@ a[data-link-kind="external"]::after {
 /* In an editor a pill sits in a slot, an inline box as tall as the text, so a highlight around
    the pill (selection, comment) is the same band as over the words beside it, showing at its
    sides. The pill is opaque against its surface, so the band shows around it, not through it. */
-[data-link-chip-slot] [data-link-chip] {
+[data-link-chip-slot] [data-link-chip],
+[data-link-chip-slot] [data-composer-skill] {
   margin-inline: 0;
   padding: 0 0.25em;
   line-height: 1.1;
+  vertical-align: baseline;
   background-color: color-mix(
     in oklab,
     var(--color-foreground) 5%,
@@ -119,7 +129,9 @@ a[data-link-kind="external"]::after {
 }
 
 [data-link-chip-slot]
-  [data-link-chip]:is([role="link"], [aria-haspopup="menu"]):not([aria-disabled="true"]):hover {
+  [data-link-chip]:is([role="link"], [aria-haspopup="menu"]):not([aria-disabled="true"]):hover,
+[data-link-chip-slot] [data-link-chip]:has(> [role="link"]:not([aria-disabled="true"])):hover,
+[data-link-chip-slot] [data-link-chip][data-linked-hover="true"] {
   background-color: color-mix(
     in oklab,
     var(--color-foreground) 10%,

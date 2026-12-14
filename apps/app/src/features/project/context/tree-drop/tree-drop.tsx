@@ -195,7 +195,7 @@ export function useTreeDropTarget(
   const claim = useCallback((event: DragEvent): Payload | null => {
     if (!latest.current.scope || claimed.has(event.nativeEvent)) return null;
     const kind = dragPayloadKind(Array.from(event.dataTransfer?.types ?? []));
-    if (kind === "none" || !latest.current.scope.routes[kind]) return null;
+    if ((kind !== "entries" && kind !== "files") || !latest.current.scope.routes[kind]) return null;
     let payload: Payload = { kind: "files" };
     if (kind === "entries") {
       const drag = entryDragOf(event);

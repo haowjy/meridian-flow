@@ -3,6 +3,7 @@ import type { ImageDimensions } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { importEntries, imports, projects } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
+import { chunks } from "../../../shared/chunks.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { FileReceipt } from "../domain/receipt.js";
 import type {
@@ -104,11 +105,11 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
   const open = (userId: string) =>
     and(eq(imports.userId, userId), isNull(imports.acknowledgedAt), isNull(projects.deletedAt));
   const insertEntries = async (entries: ImportEntry[]) => {
-    for (let offset = 0; offset < entries.length; offset += 1000)
+    for (const batch of chunks(entries, 1000))
       await tx()
         .insert(importEntries)
         .values(
-          entries.slice(offset, offset + 1000).map(({ selection, receipt, ...entry }) => {
+          batch.map(({ selection, receipt, ...entry }) => {
             const { facts, ...columns } = receiptColumns(receipt);
             return { ...entry, ...columns, spec: { ...selection, ...facts } };
           }),
@@ -240,9 +241,8 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
         sql.identifier(`has_${name}`),
         sql.identifier(name),
       ]);
-      for (let offset = 0; offset < patches.length; offset += 500) {
-        const rows = patches
-          .slice(offset, offset + 500)
+      for (const batch of chunks(patches, 500)) {
+        const rows = batch
           .map(({ id, patch: { receipt, ...patch } }) => ({
             id,
             patch: { ...patch, ...(receipt === undefined ? {} : receiptColumns(receipt)) },
@@ -284,10 +284,10 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
         );
     },
     async writeAhead(importId, rows) {
-      for (let offset = 0; offset < rows.length; offset += 500) {
-        const values = rows
-          .slice(offset, offset + 500)
-          .map(({ id, ahead }) => sql`(${id}::uuid, ${JSON.stringify(ahead)}::jsonb)`);
+      for (const batch of chunks(rows, 500)) {
+        const values = batch.map(
+          ({ id, ahead }) => sql`(${id}::uuid, ${JSON.stringify(ahead)}::jsonb)`,
+        );
         await tx().execute(sql`
           UPDATE import_entries AS e SET ahead = v.ahead
           FROM (VALUES ${sql.join(values, sql`, `)}) AS v(id, ahead)

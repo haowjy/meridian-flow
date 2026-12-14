@@ -1,3 +1,4 @@
+import type { UserId } from "@meridian/contracts";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   ControlBody,
@@ -54,6 +55,7 @@ export interface InboxReader {
   selectPending(threadId: ThreadId): Promise<InboxMessage[]>;
   readPendingProjection(threadId: ThreadId): Promise<InboxProjection>;
   pendingMessageThreads(limit: number, afterThreadId?: ThreadId): Promise<ThreadId[]>;
+  pendingCreditBlockedThreadsForUser?(userId: UserId, limit?: number): Promise<ThreadId[]>;
 }
 
 export type InboxProjection = {

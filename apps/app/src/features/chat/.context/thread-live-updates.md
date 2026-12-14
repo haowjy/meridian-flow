@@ -47,11 +47,10 @@ the server's boundary and adoption facts are in the runtime
 [delivery context](../../../../../server/server/domains/runtime/.context/delivery.md).
 What only the app holds:
 
-- References come back as chips only when the chat proves their owner
-  (`chatReferenceResolver`): Scratch on this chat's lineage or its Work, Uploads
-  on this chat, or a Space or home reference. Anything else comes back as its link
-  text, so no content is lost. An image takes its type from the message's image
-  block, not the extension.
+- Hand-back rebuilds returned messages through the document markdown parser
+  (`composerDocFromHandedBack`) so formatting survives Stop, and keeps every
+  reference with a valid ID as a pill (mounts included); the shared link
+  resolver marks unavailable targets as "No longer available".
 - `StopStatus` belongs to the tab that pressed Stop. A failed status stays after
   the chat goes idle and with text in the composer, so Retry stays reachable.
 - A compaction divider's Stop is this Stop; only a handoff brief's own Stop uses

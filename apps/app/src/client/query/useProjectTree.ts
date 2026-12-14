@@ -1,7 +1,7 @@
 import type { Mount } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme, TreeListRef } from "@meridian/contracts/protocol";
 import { loroRoomName, parseLoroRoomName } from "@meridian/contracts/protocol";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAccountId, useOptionalTreeLists } from "@/client/account/account-context";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { buildTreeView, type TreeView } from "@/core/project-tree/tree-view";
@@ -15,32 +15,98 @@ export type TreeOwner = {
   [K in "workId" | "rootThreadId" | "rootThreadRef"]?: string | null;
 };
 
+export type TreeListState = {
+  session: TreeListSession;
+  snapshot: TreeListSnapshot;
+};
+
+const EMPTY_LISTS: readonly TreeListRef[] = [];
+const EMPTY_TREE_LIST_MAP: ReadonlyMap<string, TreeListState> = new Map();
+
+export function useTreeLists(lists: readonly TreeListRef[]): ReadonlyMap<string, TreeListState> {
+  const registry = useOptionalTreeLists();
+  const roomsKey = useMemo(() => {
+    const seen = new Set<string>();
+    for (const list of lists) seen.add(loroRoomName({ kind: "tree", list }));
+    return [...seen].join("\u0000");
+  }, [lists]);
+  const [held, setHeld] = useState<ReadonlyMap<string, TreeListHandle>>(() => new Map());
+  useEffect(() => {
+    if (!registry || !roomsKey) {
+      setHeld((current) => (current.size === 0 ? current : new Map()));
+      return;
+    }
+    const acquired = new Map<string, TreeListHandle>();
+    for (const room of roomsKey.split("\u0000")) {
+      const parsed = parseLoroRoomName(room);
+      if (parsed?.kind === "tree") acquired.set(room, registry.acquire(parsed.list));
+    }
+    setHeld(acquired);
+    return () => {
+      for (const handle of acquired.values()) handle.release();
+    };
+  }, [registry, roomsKey]);
+  const sessions = useMemo(() => {
+    if (!roomsKey || held.size === 0) return new Map<string, TreeListSession>();
+    const active = new Map<string, TreeListSession>();
+    for (const room of roomsKey.split("\u0000")) {
+      const handle = held.get(room);
+      if (handle) active.set(room, handle.session);
+    }
+    return active;
+  }, [held, roomsKey]);
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (sessions.size === 0) return () => undefined;
+      const unsubscribes = [...sessions.values()].map((session) => session.subscribe(listener));
+      return () => {
+        for (const unsubscribe of unsubscribes) unsubscribe();
+      };
+    },
+    [sessions],
+  );
+  const cacheRef = useRef<{
+    sessions: ReadonlyMap<string, TreeListSession>;
+    value: ReadonlyMap<string, TreeListState>;
+  } | null>(null);
+  const getSnapshot = useCallback((): ReadonlyMap<string, TreeListState> => {
+    if (sessions.size === 0) return EMPTY_TREE_LIST_MAP;
+    const cached = cacheRef.current;
+    if (cached && cached.sessions === sessions) {
+      let same = true;
+      for (const [room, session] of sessions) {
+        if (cached.value.get(room)?.snapshot !== session.getSnapshot()) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return cached.value;
+    }
+    const next = new Map<string, TreeListState>();
+    for (const [room, session] of sessions) {
+      next.set(room, { session, snapshot: session.getSnapshot() });
+    }
+    cacheRef.current = { sessions, value: next };
+    return next;
+  }, [sessions]);
+  return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_TREE_LIST_MAP);
+}
+
 export function useTreeList(list: TreeListRef | null): {
   session: TreeListSession | null;
   snapshot: TreeListSnapshot | null;
 } {
-  const registry = useOptionalTreeLists();
   const room = list ? loroRoomName({ kind: "tree", list }) : null;
-  const [held, setHeld] = useState<TreeListHandle | null>(null);
-  useEffect(() => {
-    const parsed = room && parseLoroRoomName(room);
-    if (!registry || !parsed || parsed.kind !== "tree") return;
-    const handle = registry.acquire(parsed.list);
-    setHeld(handle);
-    return () => handle.release();
-  }, [registry, room]);
-  const session =
-    held && loroRoomName({ kind: "tree", list: held.session.list }) === room ? held.session : null;
-  const subscribe = useCallback(
-    (listener: () => void) => session?.subscribe(listener) ?? (() => undefined),
-    [session],
+  const lists = useMemo(() => {
+    const parsed = room ? parseLoroRoomName(room) : null;
+    return parsed?.kind === "tree" ? [parsed.list] : EMPTY_LISTS;
+  }, [room]);
+  const map = useTreeLists(lists);
+  const entry = room ? map.get(room) : undefined;
+  return useMemo(
+    () => ({ session: entry?.session ?? null, snapshot: entry?.snapshot ?? null }),
+    [entry?.session, entry?.snapshot],
   );
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    () => session?.getSnapshot() ?? null,
-    () => null,
-  );
-  return useMemo(() => ({ session, snapshot }), [session, snapshot]);
 }
 
 export function scratchListOf(owner: TreeOwner): TreeListRef | null {

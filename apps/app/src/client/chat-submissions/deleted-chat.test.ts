@@ -50,7 +50,6 @@ function fixture() {
     doc: plainComposerDoc(text),
     revision: 1,
     selection: { anchor: 1, head: 1 },
-    ownedUploads: [],
   });
   const envelope = serializeComposerDraft(plainComposerDoc("Make the elder colder"));
   let records: ChatSubmission[] = [

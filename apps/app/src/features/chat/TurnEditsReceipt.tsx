@@ -297,6 +297,7 @@ function useDocumentRowDrag(document: TurnEditDocument) {
       ? {
           ref: { kind: "file", id: document.documentId },
           name: documentDisplayName(document.uri),
+          kind: "document",
           view:
             document.scope === "draft"
               ? { kind: "draft", draft: document.draft }

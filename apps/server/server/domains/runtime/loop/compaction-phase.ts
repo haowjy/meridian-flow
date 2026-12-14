@@ -23,6 +23,12 @@ import type { OrchestratorDeps } from "./orchestrator.js";
 import type { PersistenceDeps } from "./persistence.js";
 import { prepareRequestContext } from "./request-preparation.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import {
+  deriveTurnPayerForModel,
+  readTurnPayer,
+  summaryFundingForPayer,
+  type TurnPayer,
+} from "./runner-selection.js";
 import { applyPersistedBake } from "./turn-context-assembly.js";
 
 export async function executeCompaction({
@@ -30,6 +36,7 @@ export async function executeCompaction({
   input,
   thread,
   currentTurn,
+  payer,
   allTurns,
   allBlocks,
   boundary,
@@ -41,6 +48,7 @@ export async function executeCompaction({
   input: RunLoopInput;
   thread: Thread;
   currentTurn: Turn;
+  payer: TurnPayer;
   allTurns: Turn[];
   allBlocks: Block[];
   boundary: DeliveryBoundary;
@@ -48,6 +56,7 @@ export async function executeCompaction({
   recordResponses: (rows: SummaryResponse[], summarizer: SummaryOutcome["summarizer"]) => void;
   settleResponses: (rows: SummaryResponse[]) => Promise<void>;
 }) {
+  const compactionPayer = readTurnPayer(currentTurn) ?? payer;
   const projection = projectActiveHistory(allTurns, allBlocks, thread);
   const changed = await changedDocumentUris({
     threadId: input.threadId,
@@ -61,6 +70,7 @@ export async function executeCompaction({
   let summary: SummaryOutcome;
   try {
     input.signal?.throwIfAborted();
+    const summaryFunding = summaryFundingForPayer(compactionPayer);
     summary =
       decision.plan.outcome !== "planned" || decision.refusal
         ? {
@@ -85,6 +95,7 @@ export async function executeCompaction({
             writerInstructions: decision.instructions,
             changedDocuments: changed,
             requestInHand: decision.requestInHand,
+            funding: summaryFunding,
             knownTooLarge:
               decision.knownTooLarge ??
               previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id, "compaction"),
@@ -154,7 +165,13 @@ export async function executeCompaction({
       if (prepared?.kind === "failed" && decision.trigger === "auto")
         throw new CompactionFailureError(prepared.failure);
       if (prepared?.kind === "usable") {
-        return prepareCompactionContext(drain, prepared, selection);
+        const next = await prepareCompactionContext(drain, prepared, selection);
+        const successorPayer = deriveTurnPayerForModel(
+          compactionPayer,
+          next.context.resolvedModel?.id ?? next.context.generateRequest.model,
+          deps.runnerSelection?.modelMaker,
+        );
+        return { ...next, payer: successorPayer };
       }
       const completed = { ...currentTurn, status: "error" as const };
       const next = await prepareRequestContext({
@@ -174,12 +191,18 @@ export async function executeCompaction({
         pinnedRequestTurnIds: new Set(selection.outstanding.map((row) => row.id)),
         signal: input.signal,
       });
+      const successorPayer = deriveTurnPayerForModel(
+        compactionPayer,
+        next.assembled.resolvedModel?.id ?? next.assembled.generateRequest.model,
+        deps.runnerSelection?.modelMaker,
+      );
       return {
         events: next.events,
         turns: next.turns,
         blocks: next.blocks,
         requiresSplit: true,
         context: next.assembled,
+        payer: successorPayer,
         compaction: next.compaction,
       };
     },

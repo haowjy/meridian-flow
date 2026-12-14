@@ -5,7 +5,6 @@
 - [upload admission](../upload-intake.ts)
 - [durable upload](../drizzle-upload-intake.ts)
 - [upload identity](../upload-identity.ts)
-- [chat ownership](../chat-upload-verifier.ts)
 
 One chat attachment or source upload (`upload_intakes.state`). The database checks the
 state value; intake guards enforce the transitions.

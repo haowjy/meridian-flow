@@ -1,4 +1,4 @@
-import type { ProjectContextTreeScheme, UploadIntakeResult } from "@meridian/contracts/protocol";
+import type { UploadIntakeResult } from "@meridian/contracts/protocol";
 import { type Editor, Extension } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
@@ -9,12 +9,17 @@ export const FILE_DROP_NAME = "meridianFileDrop";
 
 export type FileDropHost = {
   hostDocumentId: string;
-  scheme: ProjectContextTreeScheme;
+  /** Canonical context URI for a newly reserved file chip before finish settles it. */
+  uriFor(name: string): string | null;
+  /** When false (composers), dropped images land as reference chips rather than inline image nodes. */
+  inlineImages?: boolean;
+  onCommit?: () => void;
+  onRefuse?: (message: string) => void;
+  onBegin?: (documentId: string, file: File) => void;
   /**
    * Reserves the upload on the server. It resolves before the chip is inserted, so no tab can ask
-   * about a file the server has not heard of, with the name the file would take in `assets/` now
-   * (`notes (2).zip` beside a `notes.zip`); a refusal (a name, a size) rejects with the message to
-   * show, and no chip stands.
+   * about a file the server has not heard of, with the name the file would take now; a refusal
+   * (a name, a size) rejects with the message to show, and no chip stands.
    */
   reserve(input: { documentId: string; file: File }): Promise<string>;
   send(input: {

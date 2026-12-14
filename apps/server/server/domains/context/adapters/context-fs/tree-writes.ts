@@ -18,11 +18,14 @@ import {
   type BlobRef,
   childrenOf,
   LIVE,
+  newId,
   ROOT,
   SYSTEM_ACTOR,
   segmentOf,
+  shownName,
   type TreeNode,
   type TreeProjection,
+  type TreeRecord,
   type TreeRecordInput,
   type TreeWriter,
   userActor,
@@ -116,12 +119,9 @@ function findFolder(projection: TreeProjection, dir: readonly string[]): string 
 }
 
 function indexAt(
-  projection: TreeProjection,
-  parent: string,
+  siblings: readonly { id: string }[],
   position: ContextSiblingPosition | undefined,
-  moving?: string,
 ): number {
-  const siblings = childrenOf(projection, parent).filter((node) => node.id !== moving);
   if (!position || position.kind === "end") return siblings.length;
   if (position.kind === "start") return 0;
   if (!("siblingId" in position)) return siblings.length;
@@ -284,7 +284,7 @@ export function createSourceTree(deps: {
             : input.into;
         const projection = writer.view(target.view);
         if (!visible(projection, parent)) return Err({ code: "not_found" });
-        const index = indexAt(projection, parent, input.position);
+        const index = indexAt(childrenOf(projection, parent), input.position);
         const created = writer.create(target.view, target.actor, {
           kind: input.kind,
           name: input.filename,
@@ -332,44 +332,106 @@ export function createSourceTree(deps: {
 
     async insertTree(target, input) {
       const result = await write<InsertedTrees>(lists, ([{ writer }]) => {
+        const projection = writer.view(target.view);
+        const records: TreeRecord[] = [];
         const made: MadeFolder[] = [];
+        const siblingsByParent = new Map<string, { id: string; rank: string }[]>();
+        const createdFolders = new Map<string, Map<string, string>>();
+        const createdPaths = new Map<string, string[]>();
+        const siblingsOf = (parentId: string) => {
+          let siblings = siblingsByParent.get(parentId);
+          if (!siblings) {
+            siblings = childrenOf(projection, parentId);
+            siblingsByParent.set(parentId, siblings);
+          }
+          return siblings;
+        };
+        const ensurePlannedFolders = (dir: readonly string[], from: string): string => {
+          let parent = from;
+          for (const segment of dir) {
+            const existing = childNamed(projection, parent, segment, "folder");
+            if (existing) {
+              parent = existing.id;
+              continue;
+            }
+            const name = shownName("folder", readSegment(segment).name);
+            const planned = createdFolders.get(parent)?.get(name);
+            if (planned) {
+              parent = planned;
+              continue;
+            }
+            const siblings = siblingsOf(parent);
+            const [rank] = generateNKeysBetween(siblings.at(-1)?.rank ?? null, null, 1);
+            const node = newId();
+            siblings.push({ id: node, rank: rank as string });
+            const record = writer.prepare(target.view, target.actor, {
+              type: "create",
+              kind: "folder",
+              node,
+              name,
+              parent,
+              rank: rank as string,
+            });
+            records.push(record);
+            made.push({ record: record.id, node });
+            let byName = createdFolders.get(parent);
+            if (!byName) {
+              byName = new Map();
+              createdFolders.set(parent, byName);
+            }
+            byName.set(name, node);
+            const parentPath = createdPaths.get(parent) ?? pathOf(projection, parent);
+            createdPaths.set(node, [...parentPath, name]);
+            parent = node;
+          }
+          return parent;
+        };
         const groups = input.trees.map((tree) => ({
           roots: tree.roots,
           parent: tree.parent
-            ? ensureFolders(writer, target, tree.parent.createFolders, tree.parent.folderId, made)
-            : ensureFolders(writer, target, tree.dir, ROOT, made),
+            ? ensurePlannedFolders(tree.parent.createFolders, tree.parent.folderId)
+            : ensurePlannedFolders(tree.dir, ROOT),
         }));
         const ids: string[] = [];
         for (const group of groups) {
-          const projection = writer.view(target.view);
-          if (!visible(projection, group.parent)) return Err({ code: "not_found" });
-          const at = indexAt(projection, group.parent, input.position);
-          const siblings = childrenOf(projection, group.parent);
+          const parentPath = createdPaths.get(group.parent) ?? pathOf(projection, group.parent);
+          if (deps.visiblePath && !deps.visiblePath(parentPath.join("/")))
+            return Err({ code: "not_found" });
+          const siblings = siblingsOf(group.parent);
+          const at = indexAt(siblings, input.position);
           const rootRanks = generateNKeysBetween(
             siblings[at - 1]?.rank ?? null,
             siblings[at]?.rank ?? null,
             group.roots.length,
           );
+          siblings.splice(
+            at,
+            0,
+            ...group.roots.map(({ id }, index) => ({ id, rank: rootRanks[index] as string })),
+          );
           const put = (node: NewNode, parentId: string, rank: string) => {
             ids.push(node.id);
-            writer.author(target.view, target.actor, {
-              type: "create",
-              kind: node.kind,
-              node: node.id,
-              name: node.filename,
-              parent: parentId,
-              rank,
-              ...(node.kind === "document" ? { filetype: node.filetype } : {}),
-              ...(node.kind === "file" ? { blob: node.blob } : {}),
-            } as TreeRecordInput);
+            records.push(
+              writer.prepare(target.view, target.actor, {
+                type: "create",
+                kind: node.kind,
+                node: node.id,
+                name: node.filename,
+                parent: parentId,
+                rank,
+                ...(node.kind === "document" ? { filetype: node.filetype } : {}),
+                ...(node.kind === "file" ? { blob: node.blob } : {}),
+              } as TreeRecordInput),
+            );
             if (node.kind !== "folder") return;
-            const ranks = generateNKeysBetween(null, null, node.children.length);
+            const childRanks = generateNKeysBetween(null, null, node.children.length);
             for (const [index, child] of node.children.entries())
-              put(child, node.id, ranks[index] as string);
+              put(child, node.id, childRanks[index] as string);
           };
           for (const [index, root] of group.roots.entries())
             put(root, group.parent, rootRanks[index] as string);
         }
+        if (records.length > 0) writer.appendAll(records, []);
         const landed = writer.view(target.view);
         return Ok({
           landed: new Map(ids.map((id) => [id, pathOf(landed, id).join("/")])),

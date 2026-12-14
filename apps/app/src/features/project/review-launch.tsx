@@ -351,7 +351,10 @@ export function useLinkPlacement(
 
 export function useOpenPlacedDocument(
   projectId: string | undefined,
-): (documentId: string, options?: { background?: boolean }) => Promise<OpenDocumentOutcome> {
+): (
+  documentId: string,
+  options?: { background?: boolean; uri?: string; chatId?: string },
+) => Promise<OpenDocumentOutcome> {
   const openDocument = useOpenProjectDocument(projectId);
   const place = useLinkPlacement(projectId ?? null, null);
   return useCallback(
@@ -361,6 +364,8 @@ export function useOpenPlacedDocument(
         (found, placeBeside) =>
           openDocument({
             documentId: found.documentId,
+            ...(options?.uri ? { uri: options.uri } : {}),
+            ...(options?.chatId ? { chatId: options.chatId } : {}),
             placeBeside,
             ...(found.background ? { background: true as const } : {}),
           }),

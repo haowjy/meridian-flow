@@ -1,31 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { randomInt } from "node:crypto";
 import { validateDbName } from "./dev-env";
 
 const MANAGED_TEST_SLUG_PREFIX = "test-run-";
 const MANUAL_TEST_SLUG_PREFIX = "test-manual-";
-const MANAGED_WORKER_PATTERN = /^(.*_test-run-\d+-\d+)-worker-\d+$/;
-
-export interface DisposableTestDatabaseTarget {
-  databaseName: string;
-  databaseUrl: string;
-  managedTemplate: string | undefined;
-}
-
-export function disposableTestDatabaseTarget(
-  ownerDatabaseUrl: string,
-  unmanagedDatabaseName: string,
-): DisposableTestDatabaseTarget {
-  const url = new URL(ownerDatabaseUrl);
-  const ownerName = decodeURIComponent(url.pathname.replace(/^\//, ""));
-  const managedTemplate = ownerName.match(MANAGED_WORKER_PATTERN)?.[1];
-  const databaseName = managedTemplate
-    ? `${managedTemplate}-worker-${randomInt(1000, 1_000_000)}`
-    : unmanagedDatabaseName;
-  validateDbName(databaseName);
-  url.pathname = `/${databaseName}`;
-  return { databaseName, databaseUrl: url.toString(), managedTemplate };
-}
 
 export function managedTestDatabaseUrl(
   sourceDatabaseUrl: string,
@@ -86,43 +62,6 @@ export function isProcessAlive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
-}
-
-function parentProcessId(pid: number): number | undefined {
-  try {
-    const value = execFileSync("ps", ["-o", "ppid=", "-p", String(pid)], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-    const parentPid = Number(value);
-    return Number.isSafeInteger(parentPid) && parentPid >= 0 ? parentPid : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-export function isProcessAncestor(
-  ancestorPid: number,
-  descendantPid = process.pid,
-  resolveParent = parentProcessId,
-): boolean {
-  if (
-    !Number.isSafeInteger(ancestorPid) ||
-    ancestorPid <= 1 ||
-    !Number.isSafeInteger(descendantPid) ||
-    descendantPid <= 1
-  ) {
-    return false;
-  }
-
-  const seen = new Set<number>();
-  let currentPid: number | undefined = resolveParent(descendantPid);
-  while (currentPid !== undefined && currentPid > 1 && !seen.has(currentPid)) {
-    if (currentPid === ancestorPid) return true;
-    seen.add(currentPid);
-    currentPid = resolveParent(currentPid);
-  }
-  return false;
 }
 
 export interface TestDatabaseCleanupClassification {

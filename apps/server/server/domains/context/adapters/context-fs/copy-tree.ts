@@ -306,9 +306,7 @@ function toNewTree(
       id: node.id,
       filename,
       filetype: source.filetype,
-      metadata: {
-        ...(content.copiedFrom ? { copiedFrom: content.copiedFrom } : {}),
-      },
+      ...(content.copiedFrom ? { metadata: { copiedFrom: content.copiedFrom } } : {}),
     });
   };
   const converted: NewNode[] = [];

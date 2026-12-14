@@ -328,7 +328,7 @@ function containerSourceIdsOf(context: ReferenceBrowserOpenContext): string[] {
 }
 
 function isPrimarySpaceView(view: ReferenceSourceView): boolean {
-  return view.source.scheme === "space" && !view.source.ownerLabel;
+  return view.source.scheme === "space" && view.source.authority.kind === "project";
 }
 
 function rawSourceRootLabel(view: ReferenceSourceView): string {
@@ -342,6 +342,7 @@ function sourceDisambiguator(view: ReferenceSourceView): string {
   if (authority.kind === "work") return authority.workHandle ?? "work";
   if (authority.kind === "chat") return authority.chatRef ?? "chat";
   if (authority.kind === "lineage") return authority.rootThreadRef || "scratch";
+  if (authority.kind === "mount") return authority.alias;
   return view.source.scheme;
 }
 
@@ -774,8 +775,18 @@ function rowForSource(
   if (!writerPath) return null;
   const rootLabel = resolvedRootLabel(view, roots);
   const label = source.authority.kind === "work" ? tree.root.name : rootLabel || tree.root.name;
-  const location = source.authority.kind === "work" ? rootLabel : source.ownerLabel;
-  const aliases = [source.scheme, tree.root.name, source.ownerLabel].filter(Boolean);
+  const location =
+    source.authority.kind === "work"
+      ? rootLabel
+      : source.authority.kind === "mount"
+        ? ""
+        : source.ownerLabel;
+  const aliases = [
+    source.scheme,
+    tree.root.name,
+    source.ownerLabel,
+    ...(source.authority.kind === "mount" ? [source.authority.alias] : []),
+  ].filter(Boolean);
   return {
     kind: "source",
     rowId: `source:${source.id}`,

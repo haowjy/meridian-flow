@@ -10,9 +10,13 @@ Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabul
 - [Undo ownership](editor-history.ts)
 - [extension ordering](extensions/meridian-extensions.ts)
 
-- Assemble collaborative extensions through createEditorExtensions. Node,
-  mark and attribute changes must agree with @meridian/prosemirror-schema
-  and the server Markdown adapter; the mirror test checks only names.
+- Assemble collaborative extensions through createEditorExtensions, and
+  non-collaborative profiles (standalone documents, chat and comment composers)
+  through config.ts over createProseCoreExtensions. Node, mark and attribute
+  changes must agree with @meridian/prosemirror-schema and the server Markdown
+  adapter; the mirror test checks only names. `.meridian-editor-pane` owns
+  `container-type: size`; `.meridian-editor` owns shared content rules across
+  all editors.
 - Construction facts belong in EditorMountIdentity. Apply editability
   and editorProps live instead of rebuilding the mount.
 - Hold remote-editable identity with Loro cursors, EditorAnchor or NodeHold;

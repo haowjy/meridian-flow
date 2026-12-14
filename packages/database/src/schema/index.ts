@@ -9,6 +9,7 @@ export * from "./loro";
 export * from "./mcp";
 export * from "./model-evidence";
 export * from "./outputs";
+export * from "./provider-credentials";
 export * from "./recent-documents";
 export * from "./results";
 export * from "./space-sharing";
@@ -29,6 +30,7 @@ import * as loro from "./loro";
 import * as mcp from "./mcp";
 import * as modelEvidence from "./model-evidence";
 import * as outputs from "./outputs";
+import * as providerCredentials from "./provider-credentials";
 import * as recentDocuments from "./recent-documents";
 import * as results from "./results";
 import * as spaceSharing from "./space-sharing";
@@ -50,6 +52,7 @@ export const schema = {
   ...agentDefinitionRevisions,
   ...recentDocuments,
   ...outputs,
+  ...providerCredentials,
   ...results,
   ...spaceSharing,
   ...user,

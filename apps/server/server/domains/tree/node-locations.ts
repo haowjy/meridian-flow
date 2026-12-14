@@ -1,6 +1,7 @@
 import type { Database } from "@meridian/database";
 import { documentPreviousLocations } from "@meridian/database/schema";
 import { and, eq, inArray } from "drizzle-orm";
+import { chunks } from "../../shared/chunks.js";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 
 export type VacatedLocation = { listId: string; path: string; documentId: string };
@@ -13,8 +14,7 @@ export async function recordLocationHistory(
   const tx = currentDrizzleDb(db);
   // Bound statement parameter counts, not the atomic operation. Every batch joins the same transaction.
   for (const [sourceId, entries] of bySource(history.vacated)) {
-    for (let offset = 0; offset < entries.length; offset += 500) {
-      const batch = entries.slice(offset, offset + 500);
+    for (const batch of chunks(entries, 500)) {
       await consumeClaims(db, sourceId, batch);
       await tx.insert(documentPreviousLocations).values(
         batch.map((entry) => ({
@@ -26,8 +26,8 @@ export async function recordLocationHistory(
     }
   }
   for (const [sourceId, entries] of bySource(history.claimed)) {
-    for (let offset = 0; offset < entries.length; offset += 500) {
-      await consumeClaims(db, sourceId, entries.slice(offset, offset + 500));
+    for (const batch of chunks(entries, 500)) {
+      await consumeClaims(db, sourceId, batch);
     }
   }
 }

@@ -1,6 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { type AgentFinding, type AgentsLevel, shownFindings } from "@meridian/contracts/agents";
+import {
+  type AgentFinding,
+  type AgentsLevel,
+  type SaveOutcome,
+  shownFindings,
+} from "@meridian/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeft, BookOpen, Bot, Loader2 } from "lucide-react";
 import { useEffect, useId, useRef } from "react";
@@ -47,6 +52,8 @@ import {
 } from "./agent-import-store";
 import { SentenceList } from "./FindingsChip";
 import { findingSentence, groupedFindings } from "./findings";
+import { packageLabel } from "./package-save";
+import { FileLink, FileList } from "./ResultLists";
 import { SaveResult, saveResultHeading } from "./SaveResult";
 
 export function AgentImportDialogHost({ projectId }: { projectId: string }) {
@@ -583,6 +590,46 @@ function DetailsSection({
   );
 }
 
+function TextOnlyImportResult({
+  outcome,
+  files,
+  projectId,
+  onOpenFile,
+  onClose,
+}: {
+  outcome: SaveOutcome;
+  files: readonly string[];
+  projectId: string;
+  onOpenFile: (level: AgentsLevel, path: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="px-2 py-1 text-xs text-muted-foreground">
+        <Trans>No Agents or skills to save yet. These files are in the folder as text.</Trans>
+      </p>
+      <FileList
+        className="px-2 py-1"
+        summary={plural(files.length, { one: "# file imported", other: "# files imported" })}
+      >
+        {files.map((file) => {
+          const path = `${outcome.folder}${file}`;
+          return (
+            <li key={file} className="wrap-anywhere">
+              <FileLink
+                label={path}
+                onOpen={projectId ? () => onOpenFile(outcome.level, path) : undefined}
+                className="block break-words"
+              />
+            </li>
+          );
+        })}
+      </FileList>
+      <SaveResult outcome={outcome} projectId={projectId || null} onOpen={onClose} />
+    </div>
+  );
+}
+
 function ResultStep({
   phase,
   projectId,
@@ -599,6 +646,8 @@ function ResultStep({
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <DialogBody className="flex min-h-0 flex-1 flex-col gap-3">
         {phase.packages.map((pkg) => {
+          const textFiles = pkg.textFiles;
+          const textOnly = Boolean(textFiles?.length);
           const empty =
             pkg.outcome.outcome === "unchanged" &&
             pkg.outcome.findings.length === 0 &&
@@ -606,9 +655,19 @@ function ResultStep({
           return (
             <div key={`${pkg.level}:${pkg.folder}`} className="flex flex-col gap-1">
               <p className="text-xs font-medium text-muted-foreground">
-                {saveResultHeading(pkg.outcome)}
+                {textOnly
+                  ? t`Imported as text in ${packageLabel(pkg.outcome)}`
+                  : saveResultHeading(pkg.outcome)}
               </p>
-              {empty ? (
+              {textOnly && textFiles ? (
+                <TextOnlyImportResult
+                  outcome={pkg.outcome}
+                  files={textFiles}
+                  projectId={projectId}
+                  onOpenFile={onOpenFile}
+                  onClose={onClose}
+                />
+              ) : empty ? (
                 <p className="px-2 py-1 text-xs text-muted-foreground">
                   <Trans>Already up to date.</Trans>
                 </p>

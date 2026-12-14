@@ -17,7 +17,7 @@
       "description": "pre-5eff562835 expiry-filtered pre-dispatch read lets the check pass after a committed Stop"
     },
     {
-      "main": "run_lease_main_bug",
+      "main": "run_lease_cancel_expiry_mutant",
       "invariant": "invNoDispatchCheckAfterCommittedStop",
       "description": "expiry-filtered cancelExecution/requestCancel lets the check pass after a committed cancel"
     }
@@ -110,8 +110,8 @@
     }
   ],
   "approval": {
-    "fingerprint": "e899ba380c0c34597bb24e50640ff9c7e42b6a6a2e263a54fb9cb862cbf189dc",
-    "specFingerprint": "4959f3a14ebcb3678496a73475e6929b70aeab51eb0a181aa208817a6462fddc",
+    "fingerprint": "439cb10b8d004e871b1a73b2ae5f620bf6104d11e080d5a8f03716603829187e",
+    "specFingerprint": "ead7e5076de3aa0dadbc07309044b5b556aab9f9de76ca444089eb06e6de30b8",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",
@@ -154,7 +154,7 @@
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.clearOrphanedReceipt": "f10d3f021020932667be20d4fc201f44978cebde2e5ce72a09821b3a360825ff",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.lockThreadReceipt": "d102cd6cb71b7deeceda2720df69a95a592cb01be13f1f86fe528ddd2701bc15",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.lockReceipt": "bc97f514524824d701550eacd9ab4eff1c1074936a98d18e850c98719a4914a9",
-      "apps/server/server/domains/runtime/model-call.ts#createModelCall": "0957af3c96cdbe122b8ee300164bbc23b33a287c7721356f222d73f603669990",
+      "apps/server/server/domains/runtime/model-call.ts#createModelCall": "85e05896678cef14b243c28f5444e82ac62f6c40a58f29e5a9b732f794fb0bb3",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.cancel": "00addf6f309f5789e0c169031adeacbd6d22f791595c4b1620cc32211c745d13",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.stop": "9b8760de01bc52ce2429526d6b666246f56cfa3f6f1959caaaef3de749971c4c",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.sendNow": "d72bd8953e355f77e5edd8ad23dfe401b7d0103334a869bcd65b785bf03e0601"

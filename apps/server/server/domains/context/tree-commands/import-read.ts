@@ -5,6 +5,7 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import { aliasesFromProperties, frontmatterProperties } from "@meridian/markup/frontmatter";
 import { and, eq, isNull } from "drizzle-orm";
+import { chunks } from "../../../shared/chunks.js";
 import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
@@ -106,9 +107,9 @@ export function createDrizzleContextImportRead(
         snapshot.storedProperties,
       );
       const staleIds = snapshot.markdownIds.filter((id) => !properties.has(id));
-      for (let offset = 0; offset < staleIds.length; offset += 8) {
+      for (const batch of chunks(staleIds, 8)) {
         const entries = await Promise.all(
-          staleIds.slice(offset, offset + 8).map(async (id) => {
+          batch.map(async (id) => {
             const props = await documents.readMarkdownRoom(
               { kind: "live", documentId: id },
               (doc) => Promise.resolve(frontmatterProperties(doc.project()[0]?.node)),

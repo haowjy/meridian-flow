@@ -1,3 +1,4 @@
+import { chunks } from "../../../shared/chunks.js";
 import { derivedObjectKeys, type ObjectStorePort } from "../../storage/index.js";
 import type { ImportRepository } from "../ports/import-repository.js";
 import { IMPORT_MAINTENANCE, maintenanceCutoffs } from "./maintenance-policy.js";
@@ -112,8 +113,7 @@ export async function sweepImportObjects(
     if (failed) continue;
     if (record.state === "cancelled" && input.texts) {
       const ids = entries.map((entry) => entry.id);
-      for (let offset = 0; offset < ids.length; offset += 500)
-        await input.texts.discardUnborn(ids.slice(offset, offset + 500));
+      for (const batch of chunks(ids, 500)) await input.texts.discardUnborn(batch);
     }
     await repository.transaction(
       async () => {

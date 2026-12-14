@@ -1,5 +1,6 @@
 import type {
   BillingBalanceResponse,
+  BillingByoUsageResponse,
   BillingProductsResponse,
   BillingSubscriptionResponse,
   BillingTransactionsResponse,
@@ -9,6 +10,7 @@ import type {
 } from "@meridian/contracts/protocol";
 import {
   apiBillingBalancePath,
+  apiBillingByoUsagePath,
   apiBillingCheckoutSessionsPath,
   apiBillingPortalSessionsPath,
   apiBillingProductsPath,
@@ -23,6 +25,10 @@ export function getBillingBalance(): Promise<BillingBalanceResponse> {
 
 export function getBillingTransactions(): Promise<BillingTransactionsResponse> {
   return getJson(apiBillingTransactionsPath());
+}
+
+export function getBillingByoUsage(): Promise<BillingByoUsageResponse> {
+  return getJson(apiBillingByoUsagePath());
 }
 
 export function getBillingProducts(): Promise<BillingProductsResponse> {

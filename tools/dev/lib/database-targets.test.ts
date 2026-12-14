@@ -12,7 +12,6 @@ import {
 import {
   classifyTestDatabaseCleanup,
   isManualTestDatabase,
-  isProcessAncestor,
   managedTestDatabaseOwnerPid,
   managedTestDatabaseUrl,
   managedTestDatabaseWorkerUrl,
@@ -151,22 +150,6 @@ describe("managed DB test lifecycle", () => {
       "reserved test namespace",
     );
     expect(resolveWorktreeDatabaseName("meridian", "feature-test")).toBe("meridian_feature-test");
-  });
-
-  it("authorizes only a real ancestor as the active managed-run owner", () => {
-    const parents = new Map([
-      [500, 400],
-      [400, 300],
-      [300, 1],
-    ]);
-    const parentOf = (pid: number) => parents.get(pid);
-
-    expect(isProcessAncestor(300, 500, parentOf)).toBe(true);
-    expect(isProcessAncestor(400, 500, parentOf)).toBe(true);
-    expect(isProcessAncestor(500, 500, parentOf)).toBe(false);
-    expect(isProcessAncestor(200, 500, parentOf)).toBe(false);
-    expect(isProcessAncestor(0, 500, parentOf)).toBe(false);
-    expect(isProcessAncestor(1, 500, parentOf)).toBe(false);
   });
 
   it("protects live owners and manual tests while reclaiming stopped runs", () => {

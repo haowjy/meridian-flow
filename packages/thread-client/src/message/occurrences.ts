@@ -1,22 +1,72 @@
-import { spellDocumentHref } from "@meridian/contracts";
+import { resolveDocumentHref, spellDocumentHref, storedHref } from "@meridian/contracts";
 import type { ReferenceOccurrence, SkillOccurrence } from "@meridian/contracts/protocol";
-import { classifyFiletype } from "@meridian/contracts/protocol";
 import { formatMarkdownLink } from "@meridian/markup/links";
-import type { MessageReference, MessageSkill } from "./types";
+import type {
+  MessageReferenceAttrs,
+  MessageReferenceNode,
+  MessageSkill,
+  ParsedReferenceNode,
+  ReferenceNodeInput,
+} from "./types";
 
-export function imageCapable(fileType: string | null | undefined): boolean {
-  const classification = classifyFiletype(fileType);
-  return classification.kind === "binary" && classification.fileType === "image";
+export function referenceNodeAttrs(reference: ReferenceNodeInput): MessageReferenceAttrs {
+  return {
+    href: storedHref({ kind: reference.kind, uri: reference.uri }, ""),
+    ref:
+      reference.kind === "folder" ? `folder:${reference.folderId}` : `doc:${reference.documentId}`,
+    title: null,
+    label: reference.label,
+  };
 }
 
-export function referenceSpelling(value: MessageReference): string {
+export function referenceNode(reference: ReferenceNodeInput): MessageReferenceNode {
+  return { type: "reference", attrs: referenceNodeAttrs(reference) };
+}
+
+export function parseReferenceNodeAttrs(
+  attrs: Record<string, unknown> | undefined,
+): ParsedReferenceNode | null {
+  if (!attrs) return null;
+  const href = typeof attrs.href === "string" ? attrs.href : "";
+  const rawRef = typeof attrs.ref === "string" ? attrs.ref : "";
+  const resolved = href ? resolveDocumentHref(href, null) : null;
+  if (!rawRef || !resolved) return null;
+  const label = typeof attrs.label === "string" && attrs.label ? attrs.label : resolved.uri;
+  if (rawRef.startsWith("folder:")) {
+    const folderId = rawRef.slice("folder:".length);
+    if (!folderId) return null;
+    return {
+      kind: "folder",
+      folderId,
+      uri: resolved.uri,
+      label,
+    };
+  }
+  if (rawRef.startsWith("doc:")) {
+    const documentId = rawRef.slice("doc:".length);
+    if (!documentId) return null;
+    return {
+      kind: "document",
+      documentId,
+      uri: resolved.uri,
+      label,
+    };
+  }
+  return null;
+}
+
+export function referenceSpelling(value: {
+  kind: "document" | "folder";
+  uri: string;
+  label: string;
+}): string {
   return formatMarkdownLink(
-    value.displayText ?? value.label,
+    value.label,
     spellDocumentHref(null, { kind: value.kind, uri: value.uri }),
   );
 }
 
-export function referenceOccurrence(value: MessageReference): ReferenceOccurrence {
+export function referenceOccurrence(value: ParsedReferenceNode): ReferenceOccurrence {
   return value.kind === "document"
     ? {
         type: "reference",
