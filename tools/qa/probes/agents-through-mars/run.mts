@@ -9,6 +9,7 @@ import postgres from "postgres";
 import { createDrizzleAgentRevisionStore } from "../../../../apps/server/server/domains/packages/adapters/drizzle-agent-revision-store.ts";
 import { resolveAgentConfiguration } from "../../../../apps/server/server/domains/packages/domain/agent-configuration.ts";
 import { createBoundAgentCatalog } from "../../../../apps/server/server/domains/packages/domain/bound-agent-catalog.ts";
+import { compilePackage } from "../../../../apps/server/server/domains/packages/domain/compile-package.ts";
 import { generalAgentSource } from "../../../../apps/server/server/domains/packages/domain/default-package-seeding.ts";
 import { GRAMMAR_VERSION } from "../../../../apps/server/server/domains/packages/domain/mars.ts";
 import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.ts";
@@ -130,7 +131,7 @@ try {
   await check(
     "General is built in; the saved fixture's writer and read-only reviewer can bind",
     async () => {
-      await store.installSource(general);
+      await store.installSource(compilePackage(general));
       await publishSaved(agentFixture().files);
       for (const [slug, level] of [
         ["general", "builtin"],
@@ -557,7 +558,7 @@ try {
           "agents/b1-child.md": agent("Child", "mode: subagent\n"),
         },
       };
-      const old = (await store.installSource(source, OLD_READER)).definitions.find(
+      const old = (await store.installSource(compilePackage(source, OLD_READER))).definitions.find(
         (row) => row.slug === "b1",
       );
       assert.ok(old);

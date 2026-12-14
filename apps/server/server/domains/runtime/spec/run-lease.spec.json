@@ -17,7 +17,7 @@
       "description": "pre-5eff562835 expiry-filtered pre-dispatch read lets the check pass after a committed Stop"
     },
     {
-      "main": "run_lease_main_bug",
+      "main": "run_lease_cancel_expiry_mutant",
       "invariant": "invNoDispatchCheckAfterCommittedStop",
       "description": "expiry-filtered cancelExecution/requestCancel lets the check pass after a committed cancel"
     }
@@ -111,7 +111,7 @@
   ],
   "approval": {
     "fingerprint": "79050e9a4bf51a14fcda1216031b9792c58db7057a65b26f2c3d839398bc800a",
-    "specFingerprint": "4959f3a14ebcb3678496a73475e6929b70aeab51eb0a181aa208817a6462fddc",
+    "specFingerprint": "ead7e5076de3aa0dadbc07309044b5b556aab9f9de76ca444089eb06e6de30b8",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.ownedRow": "bbb18e0b699b8db3f9d19292f04cf340a80fd914a71fbfea251ef1086ac4b02d",

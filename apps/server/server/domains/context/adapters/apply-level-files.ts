@@ -16,6 +16,8 @@ import { type CopyTreeDeps, insertPlannedTrees, planCopyTree } from "./context-f
 import { createSourceTree } from "./context-fs/tree-writes.js";
 import { levelTree } from "./level-tree.js";
 
+const DELETE_READ_BATCH_SIZE = 16;
+
 export interface ApplyLevelFilesDeps {
   db: Database;
   documentSync: CopyTreeDeps["documentSync"] &
@@ -111,6 +113,7 @@ export async function prepareLevelFiles(
       const results = new Map<string, FileChange>();
       const vacant = new Set<string>();
       const deleted = new Set<string>();
+      const deleteChecks: Array<{ path: string; documentId: DocumentId; base: string }> = [];
       for (const { path, base, target } of entries) {
         const found = paths.classify(path);
         if (found.kind === "obstructed") {
@@ -123,13 +126,7 @@ export async function prepareLevelFiles(
           if (base === undefined) {
             results.set(path, { outcome: "kept", documentId, clashes: 0 });
           } else if (target === undefined) {
-            const live = await documentSync.readSourceText(documentId);
-            if (live === base) {
-              deleted.add(documentId);
-              results.set(path, { outcome: "deleted", documentId, clashes: 0 });
-            } else {
-              results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
-            }
+            deleteChecks.push({ path, documentId, base });
           } else {
             const merged = await documentSync.mergeCodeText({ documentId, base, target, origin });
             if (!merged.ok) throw new Error(`Cannot merge a package file: ${merged.error.code}`);
@@ -139,6 +136,22 @@ export async function prepareLevelFiles(
               documentId,
               outcome: merged.value.changed ? "merged" : "unchanged",
             });
+          }
+        }
+      }
+      for (let i = 0; i < deleteChecks.length; i += DELETE_READ_BATCH_SIZE) {
+        const batch = deleteChecks.slice(i, i + DELETE_READ_BATCH_SIZE);
+        const texts = await Promise.all(
+          batch.map(({ documentId }) => documentSync.readSourceText(documentId)),
+        );
+        for (let j = 0; j < batch.length; j++) {
+          const { path, documentId, base } = batch[j];
+          const live = texts[j];
+          if (live === base) {
+            deleted.add(documentId);
+            results.set(path, { outcome: "deleted", documentId, clashes: 0 });
+          } else {
+            results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
           }
         }
       }

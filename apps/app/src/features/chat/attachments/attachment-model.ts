@@ -1,18 +1,14 @@
 import { parseLinkRef, resolveDocumentHref } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
-import {
-  classifyFiletype,
-  filetypeForKnownPath,
-  filetypeForPath,
-  readSegment,
-  splitExtension,
-} from "@meridian/contracts/protocol";
+import { classifyFiletype, filetypeForPath } from "@meridian/contracts/protocol";
 import type { WriterReferenceOccurrence } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { isUploadUri } from "@/client/chat-submissions/composer-document";
 import { isImageFile } from "@/core/editor/images/image-workflow";
-import { escapeCssIdent } from "@/lib/css-selector";
+import {
+  attachmentKeyForDocument,
+  isFileAttachmentUri,
+  uploadNameFromUri,
+} from "@/core/uploads/attachments";
 
 export type AttachmentMediaKind = {
   isImage: boolean;
@@ -28,24 +24,6 @@ export type AttachmentTileItem = {
   isImage: boolean;
   count: number;
 };
-
-export function isFileAttachmentUri(uri: string): boolean {
-  if (isUploadUri(uri)) return true;
-  const known = filetypeForKnownPath(uri);
-  if (known !== null) return classifyFiletype(known).kind === "binary";
-  return splitExtension(uploadNameFromUri(uri)).extension.length > 0;
-}
-
-export function attachmentKeyForDocument(documentId: string): string {
-  return `doc:${documentId}`;
-}
-
-export function uploadNameFromUri(uri: string, fallback = ""): string {
-  const parsed = parseToolAddress(uri);
-  if (!parsed) return fallback;
-  const segment = parsed.path.split("/").at(-1) ?? "";
-  return readSegment(segment).name || fallback;
-}
 
 export function classifyAttachmentMedia(input: {
   name: string;
@@ -68,25 +46,6 @@ export function classifyAttachmentMedia(input: {
       (byName.kind === "binary" && byName.fileType === "image"),
   );
   return { isImage, fileType };
-}
-
-export function setLinkedHover(target: Element, key: string, active: boolean): void {
-  const scope = target.closest("[data-attachment-scope]");
-  if (!scope) return;
-  for (const el of scope.querySelectorAll(`[data-attachment-key="${escapeCssIdent(key)}"]`)) {
-    if (active) el.setAttribute("data-linked-hover", "true");
-    else el.removeAttribute("data-linked-hover");
-  }
-}
-
-export function attachmentHoverProps(key: string) {
-  return {
-    "data-attachment-key": key,
-    onMouseEnter: (event: { currentTarget: Element }) =>
-      setLinkedHover(event.currentTarget, key, true),
-    onMouseLeave: (event: { currentTarget: Element }) =>
-      setLinkedHover(event.currentTarget, key, false),
-  };
 }
 
 export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {

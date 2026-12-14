@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
   documentSnapshots,
@@ -36,14 +37,13 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits, runWithEditConfirmation } from "../../../shared/edit-confirmation.js";
 import { setTestHook } from "../../../shared/test-hooks.js";
-import { waitForWrite } from "../../../test-support/lock-interleave.js";
-import { insertWorks } from "../../../test-support/work-rows.js";
 import {
-  closeDatabase,
-  createTestDatabase,
+  closeTestDatabase,
   DOCUMENT_RUNTIME_RESET_TABLES,
   deleteDrizzleRows,
-} from "../../collab/test-support/collab-postgres-harness.js";
+} from "../../../test-support/drizzle-reset.js";
+import { waitForWrite } from "../../../test-support/lock-interleave.js";
+import { insertWorks } from "../../../test-support/work-rows.js";
 import { createDrizzleLinkAheadRegistry } from "../../context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "./drizzle-tree-list-store.js";
 
@@ -58,7 +58,9 @@ const actor = userActor(ACCOUNT);
 const list = { kind: "project", projectId: PROJECT } as const;
 
 describe("the tree list store (postgres)", () => {
-  const db = createTestDatabase();
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl) throw new Error("DATABASE_URL is required for DB tests");
+  const db = createDb(databaseUrl, { max: 4 });
   const newStore = () =>
     createDrizzleTreeListStore({ db, arrivals: createDrizzleLinkAheadRegistry(db, {}) });
   let LIST = "";
@@ -86,7 +88,7 @@ describe("the tree list store (postgres)", () => {
       draftId: DRAFT,
     });
   });
-  afterAll(() => closeDatabase(db));
+  afterAll(() => closeTestDatabase(db));
 
   function client(who = actor) {
     const doc = new LoroDoc();

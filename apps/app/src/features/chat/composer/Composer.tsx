@@ -22,6 +22,7 @@ import {
   type ComposerSubmitEnvelope,
   composerReferenceContent,
   composerSkillContent,
+  isUploadUri,
   pickedReference,
   plainComposerDoc,
   serializeComposerDraft,
@@ -46,7 +47,7 @@ import { skillDragOf } from "@/features/project/context/entry-drag/drag-session"
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useOpenPlacedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
-import { ComposerAttachmentTray, isUploadUri, registerLocalUploadPreview } from "../attachments";
+import { ComposerAttachmentTray, registerLocalUploadPreview } from "../attachments";
 import { ComposerSkillAtom } from "./ComposerSkillAtom";
 import { ConnectionLine } from "./ConnectionLine";
 import {
@@ -93,8 +94,7 @@ export type ComposerProps = {
   submitDisabled?: boolean;
   busy?: boolean;
   submitDisabledReason?: string;
-  uploadScope?: ComposerUploadScope;
-  uploadPort?: ComposerUploadPort;
+  uploads?: { port: ComposerUploadPort; scope: ComposerUploadScope };
   referenceCatalog?: ReferenceBrowserCatalog | null;
   availableSkills?: readonly ComposerAvailableSkill[] | null;
   commands?: readonly ComposerChatCommand[] | null;
@@ -127,8 +127,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     submitDisabled = false,
     busy = false,
     submitDisabledReason,
-    uploadScope,
-    uploadPort,
+    uploads: uploadConfig,
     referenceCatalog = null,
     availableSkills = null,
     commands = null,
@@ -145,13 +144,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const appliedChange = useRef(props.externalChange?.seq);
   const inFlight = useRef<ComposerSubmitEnvelope | null>(null);
   const mountedRef = useRef(true);
-  const scopeRef = useRef(uploadScope);
-  scopeRef.current = uploadScope;
+  const uploadPort = uploadConfig?.port;
+  const uploadScope = uploadConfig?.scope;
+  const scopeRef = useRef<ComposerUploadScope | null>(uploadScope ?? null);
+  if (uploadScope) scopeRef.current = uploadScope;
   const availableSkillsRef = useRef(availableSkills);
   availableSkillsRef.current = availableSkills;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
-  const resolvedUploadPort = uploadPort;
   const queryClient = useQueryClient();
   const openPlacedDocument = useOpenPlacedDocument(uploadScope?.projectId);
   const openReference = (reference: { documentId: string; uri: string }) => {
@@ -260,7 +260,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
     autoFocus: autoFocus ? undefined : false,
     extraExtensions: chatExtensions,
-    filesDoor: resolvedUploadPort ? fileDropDoor : undefined,
+    filesDoor: uploadPort ? fileDropDoor : undefined,
     skillDoor,
   });
   const inMain = useOptionalPanePlace() === "main";
@@ -360,37 +360,47 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     [dropDoors.entries, dropDoors.files, dropDoors.skill, editor, readHasContent, snapshot],
   );
   useEffect(() => {
-    if (!editor || !resolvedUploadPort || !uploadScope) return;
-    const unregister = registerFileDropHost(editor, {
+    if (!editor || !uploadPort) return;
+    const initialScope = scopeRef.current;
+    if (!initialScope) return;
+    const pinnedScopes = new Map<string, ComposerUploadScope>();
+    return registerFileDropHost(editor, {
       hostDocumentId: holder,
       inlineImages: false,
       uriFor: (name) => `.meridian/uploads/${name}`,
       onCommit: () => onComposerMutateRef.current?.(),
       onRefuse: (message) => notifyFailure({ key: "composer-upload", title: message, brief: true }),
       onBegin: (documentId, file) => registerLocalUploadPreview(documentId, file),
-      reserve: async ({ documentId, file }) =>
-        resolvedUploadPort.reserve
-          ? resolvedUploadPort.reserve({ file, intakeId: documentId, scope: uploadScope })
-          : file.name,
+      reserve: async ({ documentId, file }) => {
+        const scope = scopeRef.current ?? initialScope;
+        pinnedScopes.set(documentId, scope);
+        try {
+          return uploadPort.reserve
+            ? await uploadPort.reserve({ file, intakeId: documentId, scope })
+            : file.name;
+        } catch (error) {
+          pinnedScopes.delete(documentId);
+          throw error;
+        }
+      },
       send: async ({ documentId, file, signal, onProgress }) => {
-        const ready = await resolvedUploadPort.intake({
+        const scope = pinnedScopes.get(documentId) ?? initialScope;
+        const ready = await uploadPort.intake({
           file,
           intakeId: documentId,
-          scope: uploadScope,
+          scope,
           signal,
           onProgress,
         });
+        pinnedScopes.delete(documentId);
         void queryClient.invalidateQueries({
-          queryKey: projectQueryKeys.chatUploads(uploadScope.projectId, uploadScope.chatId),
+          queryKey: projectQueryKeys.chatUploads(scope.projectId, scope.chatId),
         });
         return ready;
       },
     });
-    return () => {
-      unregister();
-      uploads.discardHeld(holder);
-    };
-  }, [editor, holder, queryClient, resolvedUploadPort, uploadScope]);
+  }, [editor, holder, queryClient, uploadPort]);
+  useEffect(() => () => uploads.discardHeld(holder), [holder]);
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -511,7 +521,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           <ConnectionLine />
           <div className="mt-[var(--chat-space-inline)] flex items-center gap-[var(--chat-space-inline)]">
             <div className="min-w-0 flex-1">{toolbarLeft}</div>
-            {resolvedUploadPort ? (
+            {uploadPort ? (
               <>
                 <input
                   ref={fileRef}

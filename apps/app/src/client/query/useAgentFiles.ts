@@ -5,8 +5,13 @@ import {
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import { sourceAddress } from "@meridian/contracts/protocol";
-import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import {
+  keepPreviousData,
+  type QueryClient,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useMemo, useRef } from "react";
 import {
   useAccountEpochSignal,
   useAccountId,
@@ -27,15 +32,35 @@ import { invalidateAfterWrite } from "./when-read";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
 
-const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-files"] as const;
+export const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-files"] as const;
+
+const pendingWrites = new Map<string, number>();
+
+export function hasPendingAgentWrite(projectId: string): boolean {
+  return (pendingWrites.get(projectId) ?? 0) > 0;
+}
+
+export async function runAgentWrite<T>(projectId: string, fn: () => Promise<T>): Promise<T> {
+  pendingWrites.set(projectId, (pendingWrites.get(projectId) ?? 0) + 1);
+  try {
+    return await fn();
+  } finally {
+    const next = (pendingWrites.get(projectId) ?? 1) - 1;
+    if (next <= 0) pendingWrites.delete(projectId);
+    else pendingWrites.set(projectId, next);
+  }
+}
 
 export function useAgentFiles(projectId: string): AgentFiles | null {
+  const queryClient = useQueryClient();
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
   const registry = useOptionalTreeLists();
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
   const project = trees.space.tree;
   const user = trees.home.tree;
+  const treesRef = useRef({ project, user });
+  treesRef.current = { project, user };
   const files = useMemo(
     () =>
       [project, user]
@@ -50,13 +75,26 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
         .join("|"),
     [project, user],
   );
+  const seenFilesRef = useRef<{ scope: string; files: string } | null>(null);
+  const treesReady = project !== null && user !== null;
+  useEffect(() => {
+    if (!projectId || !treesReady) return;
+    const scope = `${projectId}|${accountId}`;
+    const prev = seenFilesRef.current;
+    seenFilesRef.current = { scope, files };
+    if (!prev || prev.scope !== scope || prev.files === files) return;
+    if (hasPendingAgentWrite(projectId)) return;
+    void queryClient.invalidateQueries({ queryKey: [...agentFilesKey(projectId), accountId] });
+  }, [accountId, files, projectId, queryClient, treesReady]);
+
   const query = useQuery({
-    queryKey: [...agentFilesKey(projectId), accountId, files],
+    queryKey: [...agentFilesKey(projectId), accountId],
     queryFn: async ({ signal }) => {
       const readSignal = AbortSignal.any([accountSignal, signal]);
-      // This key can name a local tree edit the server hasn't received yet.
+      const { project: liveProject, user: liveUser } = treesRef.current;
+      // Wait for local tree edits to reach the server before reading Agent files.
       await Promise.all(
-        [project?.list, user?.list].map(
+        [liveProject?.list, liveUser?.list].map(
           (list) => list && registry?.opened(list)?.whenSaved(readSignal),
         ),
       );
@@ -74,7 +112,9 @@ export async function invalidateAgentReads(
   queryClient: QueryClient,
   projectId: string,
   accountId: string,
+  options: { upstream?: boolean } = {},
 ): Promise<void> {
+  const { upstream = true } = options;
   await Promise.all([
     invalidateAfterWrite(queryClient, { queryKey: agentFilesKey(projectId) }),
     invalidateAfterWrite(queryClient, { queryKey: availableSkillsKey }),
@@ -84,7 +124,9 @@ export async function invalidateAgentReads(
     }),
     queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId, projectId) }),
     queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId) }),
-    queryClient.invalidateQueries({ queryKey: ["agent-upstream-file", accountId] }),
+    ...(upstream
+      ? [queryClient.invalidateQueries({ queryKey: ["agent-upstream-file", accountId] })]
+      : []),
   ]);
 }
 

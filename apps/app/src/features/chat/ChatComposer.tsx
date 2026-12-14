@@ -116,8 +116,7 @@ function ChatComposerComponent({
         referenceCatalog={referenceCatalog}
         availableSkills={availableSkills}
         commands={chatCommands}
-        uploadPort={chatUploadPort}
-        uploadScope={{ kind: "chat", projectId, chatId }}
+        uploads={{ port: chatUploadPort, scope: { kind: "chat", projectId, chatId } }}
         onSubmit={onSubmit}
         onStop={onStop}
         toolbarLeft={

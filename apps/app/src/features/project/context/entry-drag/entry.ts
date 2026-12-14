@@ -5,27 +5,14 @@ import type {
 } from "@meridian/contracts/protocol";
 import { sourceMount } from "@meridian/contracts/protocol";
 import type { TrashEntry } from "@/client/query/useDocumentTrash";
+import type { CopyPlace, EntryRef, ReferenceSubject } from "@/core/editor/landing/drag-payload";
 import type { TreeEntry } from "@/core/project-tree/tree-view";
 
-export type EntryRef = { kind: "file" | "folder"; id: string };
+export type { CopyPlace, EntryRef };
 
 export const entryKey = (ref: EntryRef): string => `${ref.kind}:${ref.id}`;
 
-export type CopyPlace = {
-  scheme: ProjectContextTreeScheme;
-  mountAlias?: string;
-  owner: ContextOwner;
-  path: string;
-};
-
-export type DragEntry = {
-  ref: EntryRef;
-  name: string;
-  uri?: string;
-  kind: "document" | "folder" | "asset";
-  view: CopyContextEntryView;
-  copyFrom?: CopyPlace;
-};
+export type DragEntry = ReferenceSubject & { view: CopyContextEntryView };
 
 export type DragSource = "list-row" | "reference" | "trash";
 

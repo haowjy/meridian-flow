@@ -19,7 +19,7 @@ import { PACKAGES_DIR } from "../level-packages.js";
 import { MANIFEST_PATH } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import { fetchForImport } from "./fetch-import.js";
-import { baselineReader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import { type BaselineLoader, UPSTREAM_COORDINATE } from "./import-baseline.js";
 import { IMPORT_TRANSLATOR } from "./import-files.js";
 import {
   IMPORT_RECORD_PATH,
@@ -92,9 +92,11 @@ function actualPaths(result: FileChanges, folder: string, planned: ReturnType<ty
 export function createPackageUpdater({
   store,
   levelFiles,
+  baseline: load,
 }: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
+  baseline: BaselineLoader;
 }) {
   return {
     async updateImport({
@@ -104,7 +106,6 @@ export function createPackageUpdater({
       runWrite,
     }: Args & { fetcher: PackageFetcher }): Promise<UpdateImportResponse> {
       const { folder, ...scope } = { ...request, userId };
-      const load = baselineReader(store);
       const budget = createFetchBudget();
       return writeImportLevel<UpdateImportResponse>(
         levelFiles,
@@ -375,7 +376,6 @@ export function createPackageUpdater({
 
     async undoImportUpdate({ userId, request, runWrite }: Args): Promise<UndoUpdateResponse> {
       const { folder, ...scope } = { ...request, userId };
-      const load = baselineReader(store);
       return writeImportLevel<UndoUpdateResponse>(levelFiles, scope, runWrite, async (here) => {
         const target = requestedImport(here, folder);
         if (!target.ok)
@@ -431,7 +431,7 @@ export function createPackageUpdater({
       const here = levelImports(scope.level, await levelFiles.read({ ...scope, userId }));
       const record = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1))?.record;
       const file = path.slice(folder.length);
-      const baseline = await baselineReader(store)(record?.taken.baseline);
+      const baseline = await load(record?.taken.baseline);
       return {
         text: baseline && file !== IMPORT_RECORD_PATH ? (fileAt(baseline, file) ?? null) : null,
         commit: record?.taken.commit ?? null,

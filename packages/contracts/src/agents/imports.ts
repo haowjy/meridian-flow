@@ -24,22 +24,33 @@ const pinSchema = z.object({
   ref: z.string().min(1).nullable(),
   path: z.string(),
 });
+const importTargetFields = {
+  url: z.string().min(1),
+  hint: hintSchema.optional(),
+  projectId: agentsProjectIdSchema.optional(),
+  level: agentsLevelSchema,
+};
+const projectLevelCheck = ({ level, projectId }: { level: string; projectId?: string }) =>
+  level !== "project" || projectId !== undefined;
+const projectLevelError = {
+  path: ["projectId"],
+  message: "A project import needs a projectId",
+};
 export const inspectImportRequestSchema = z
   .strictObject({
-    url: z.string().min(1),
-    hint: hintSchema.optional(),
-    projectId: agentsProjectIdSchema.optional(),
-    level: agentsLevelSchema,
+    ...importTargetFields,
+    pin: pinSchema.optional(),
+    includeTree: z.boolean().optional(),
   })
-  .refine(({ level, projectId }) => level !== "project" || projectId !== undefined, {
-    path: ["projectId"],
-    message: "A project import needs a projectId",
-  });
+  .refine(projectLevelCheck, projectLevelError);
 
-export const importPackageRequestSchema = inspectImportRequestSchema.safeExtend({
-  pin: pinSchema,
-  selection: z.array(z.string().min(1)).optional(),
-});
+export const importPackageRequestSchema = z
+  .strictObject({
+    ...importTargetFields,
+    pin: pinSchema,
+    selection: z.array(z.string().min(1)).optional(),
+  })
+  .refine(projectLevelCheck, projectLevelError);
 
 export const importFetchFailureSchema = z.object({
   ok: z.literal(false),
@@ -66,16 +77,18 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
     findings: z.array(agentFindingSchema),
     dependencies: z.array(z.object({ name: z.string(), title: z.string() })),
     taken: z.array(z.object({ kind: itemSchema.shape.kind, name: z.string() })),
-    tree: z.object({
-      repo: z.string(),
-      files: z.array(z.object({ path: z.string(), bytes: z.number() })),
-      used: z.object({
-        downloadBytes: z.number(),
-        expandedBytes: z.number(),
-        entries: z.number(),
-        elapsedMs: z.number(),
-      }),
-    }),
+    tree: z
+      .object({
+        repo: z.string(),
+        files: z.array(z.object({ path: z.string(), bytes: z.number() })),
+        used: z.object({
+          downloadBytes: z.number(),
+          expandedBytes: z.number(),
+          entries: z.number(),
+          elapsedMs: z.number(),
+        }),
+      })
+      .optional(),
   }),
 ]);
 

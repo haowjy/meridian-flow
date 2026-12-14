@@ -4,6 +4,7 @@ import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
 import { classifyUnavailableReference } from "@meridian/contracts/protocol";
 import {
   createContext,
+  type DragEvent,
   isValidElement,
   type ReactNode,
   useCallback,
@@ -12,6 +13,7 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
+import { isUploadUri } from "@/client/chat-submissions/composer-document";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -20,6 +22,7 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 
+import type { ReferenceSubject } from "@/core/editor/landing/drag-payload";
 import {
   classifyLinkTarget,
   type LinkAnswerCache,
@@ -37,9 +40,7 @@ import {
   attachmentHoverProps,
   attachmentKeyForDocument,
   isFileAttachmentUri,
-  isUploadUri,
-} from "@/features/chat/attachments";
-import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
+} from "@/core/uploads/attachments";
 
 export type TranscriptLinkNavigation = {
   follow(target: LinkTarget, options?: { background?: boolean }): void;
@@ -47,6 +48,10 @@ export type TranscriptLinkNavigation = {
   canFollow(target: LinkTarget): boolean;
   resolution: LinkAnswerCache | null;
   watch: LinkRequester["watch"];
+  startDrag?: (
+    event: Pick<globalThis.DragEvent, "dataTransfer" | "stopPropagation">,
+    subject: ReferenceSubject,
+  ) => void;
 };
 
 export const TranscriptLinkNavigationContext = createContext<TranscriptLinkNavigation | undefined>(
@@ -142,16 +147,20 @@ export function TranscriptReference({
           : undefined;
   const label = authoredLabel !== "true" && resolvedLabel ? resolvedLabel : children;
   const displayName = resolvedLabel ?? plainTextOf(children).trim();
-  const drag = useReferenceDrag(
-    exact && exactAvailable
+  const startDrag = navigation?.startDrag;
+  const drag =
+    exact && exactAvailable && startDrag
       ? {
-          ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
-          name: displayName,
-          uri: resolvedUri || undefined,
-          kind: exact.kind === "folder" ? "folder" : isFilePill ? "asset" : "document",
+          draggable: true,
+          onDragStart: (event: DragEvent) =>
+            startDrag(event, {
+              ref: { kind: exact.kind === "document" ? "file" : "folder", id: exact.id },
+              name: displayName,
+              uri: resolvedUri || undefined,
+              kind: exact.kind === "folder" ? "folder" : isFilePill ? "asset" : "document",
+            }),
         }
-      : null,
-  );
+      : undefined;
   if (unfollowable) return <span title={targetHref}>{label}</span>;
   const chip = exact
     ? answer && !notSent
