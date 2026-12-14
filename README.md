@@ -56,3 +56,7 @@ Open PRs against `main` using the repo [pull request template](.github/PULL_REQU
 ## Canonical docs policy
 
 Repo-root docs are pointer-oriented. Durable product decisions live in the Meridian knowledge base; local `.context/` files capture implementation-near facts that agents should read before changing code.
+
+## License
+
+Meridian Flow's source is available under the [Functional Source License 1.1, Apache 2.0 Future License](LICENSE.md) (FSL-1.1-ALv2). You may use, change and self-host it for any purpose except offering a product or service that competes with Meridian Flow. Each version becomes available under the Apache License 2.0 two years after its release. The license does not grant rights to the Meridian Flow name or logo.

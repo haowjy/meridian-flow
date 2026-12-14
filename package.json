@@ -1,6 +1,7 @@
 {
   "name": "meridian",
   "private": true,
+  "license": "FSL-1.1-ALv2",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "engines": {
