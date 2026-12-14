@@ -331,8 +331,14 @@ function CallCard({
         <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           <Metric label="first output" value={formatMilliseconds(call.firstOutputMs)} />
           <Metric label="duration" value={formatMilliseconds(call.durationMs)} />
-          <Metric label="input tokens" value={formatCount(call.inputTokens)} />
-          <Metric label="output tokens" value={formatCount(call.outputTokens)} />
+          <Metric
+            label="input tokens"
+            value={formatCount(response?.inputTokens ?? call.inputTokens)}
+          />
+          <Metric
+            label="output tokens"
+            value={formatCount(response?.outputTokens ?? call.outputTokens)}
+          />
           {response ? (
             <>
               <Metric

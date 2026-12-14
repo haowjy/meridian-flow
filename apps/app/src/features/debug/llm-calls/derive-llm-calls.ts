@@ -49,43 +49,31 @@ export function pairLlmCallResponses(
   calls: readonly LlmCallSummary[],
   turns: Readonly<Record<string, LlmCallTurn>>,
 ): Map<string, LlmCallCacheComparison> {
-  const result = new Map<string, LlmCallCacheComparison>();
-  const byTurn = new Map<string, LlmCallSummary[]>();
-  for (const call of calls) {
-    if (!call.turnId || !call.threadId) continue;
-    const group = byTurn.get(call.turnId) ?? [];
-    group.push(call);
-    byTurn.set(call.turnId, group);
+  const byId = new Map<string, ModelResponse>();
+  for (const turn of Object.values(turns)) {
+    for (const response of turn.responses) byId.set(response.id, response);
   }
-
-  for (const [turnId, turnCalls] of byTurn) {
-    const orderedCalls = turnCalls
-      .filter((call) => call.outcome === "ok" || call.outcome === "cancelled")
-      .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
-    const available = [...(turns[turnId]?.responses ?? [])].sort((a, b) => a.sequence - b.sequence);
-    for (const call of orderedCalls) {
-      const responseIndex = available.findIndex((response) => response.model === call.model);
-      if (responseIndex < 0) continue;
-      const [response] = available.splice(responseIndex, 1);
-      if (!response) continue;
-      const hitPercent =
-        response.cacheReadTokens == null
-          ? null
-          : cacheHitPercent(response.cacheReadTokens, response.inputTokens);
-      const mismatch =
-        (response.predictedCacheState === "warm" && response.cacheReset) ||
-        (response.predictedCacheState === "cold" &&
-          response.predictedCacheReason !== "ttl_unknown" &&
-          hitPercent !== null &&
-          hitPercent >= 50);
-      result.set(call.gatewayCallId, {
-        response,
-        predictedState: response.predictedCacheState,
-        predictedReason: response.predictedCacheReason,
-        cacheHitPercent: hitPercent,
-        mismatch,
-      });
-    }
+  const result = new Map<string, LlmCallCacheComparison>();
+  for (const call of calls) {
+    const response = byId.get(call.gatewayCallId);
+    if (!response) continue;
+    const hitPercent =
+      response.cacheReadTokens == null
+        ? null
+        : cacheHitPercent(response.cacheReadTokens, response.inputTokens);
+    const mismatch =
+      (response.predictedCacheState === "warm" && response.cacheReset) ||
+      (response.predictedCacheState === "cold" &&
+        response.predictedCacheReason !== "ttl_unknown" &&
+        hitPercent !== null &&
+        hitPercent >= 50);
+    result.set(call.gatewayCallId, {
+      response,
+      predictedState: response.predictedCacheState,
+      predictedReason: response.predictedCacheReason,
+      cacheHitPercent: hitPercent,
+      mismatch,
+    });
   }
   return result;
 }

@@ -1,5 +1,5 @@
 import * as schema from "@meridian/database/schema";
-import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, ne, or, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type {
   CreateModelResponseInput,
@@ -58,9 +58,11 @@ export async function writeModelResponse(
   return { row: mapModelResponse(row), inserted: true };
 }
 
-const hasMeteredUsage = or(
-  gt(schema.modelResponses.inputTokens, 0),
-  gt(schema.modelResponses.outputTokens, 0),
+// Estimated rows carry client-side token estimates for stopped/stalled calls and never confirm a
+// provider-warmed prefix or authoritative input count, so exclude them from baseline/cache queries.
+const hasMeteredUsage = and(
+  ne(schema.modelResponses.priceSource, "estimated"),
+  or(gt(schema.modelResponses.inputTokens, 0), gt(schema.modelResponses.outputTokens, 0)),
 );
 
 const latestResponseFields = {
@@ -168,7 +170,8 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
             SELECT mr.input_tokens
             FROM active_lineage al
             JOIN model_responses mr ON mr.turn_id = al.id
-            WHERE mr.input_tokens > 0 OR mr.output_tokens > 0
+            WHERE mr.price_source <> 'estimated'
+              AND (mr.input_tokens > 0 OR mr.output_tokens > 0)
             ORDER BY al.position DESC, mr.sequence DESC
             LIMIT 1
           ) AS previous_input_tokens,

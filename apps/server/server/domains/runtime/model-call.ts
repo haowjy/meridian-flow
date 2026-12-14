@@ -1,6 +1,7 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { Usage } from "@meridian/contracts/runtime";
 import {
+  estimateOutputTokens,
   estimateRequestTokens,
   type Gateway,
   type GenerateRequest,
@@ -18,6 +19,7 @@ import {
   estimateModelMillicredits,
   type ModelTokenRateSource,
   type PriceSchedule,
+  type UsageMeteringStatus,
 } from "./costing/pricing.js";
 
 export type ModelCallFunding = "writer_credits" | "byo" | "flow_sponsored";
@@ -57,24 +59,14 @@ function hasNonEmptyByoCredential(request: GenerateRequest, provider: string): b
 export type ModelCallDispatched =
   | {
       readonly kind: "dispatched";
-      readonly error: Extract<StreamEvent, { type: "error" }>;
       readonly result: undefined;
+      readonly error: Extract<StreamEvent, { type: "error" }> | undefined;
       readonly cost: undefined;
     }
   | {
       readonly kind: "dispatched";
       readonly responseId: string;
-      readonly error: Extract<StreamEvent, { type: "error" }>;
-      readonly result: undefined;
-      readonly provider: string;
-      readonly model: string;
-      readonly usage: Usage;
-      readonly cost: undefined;
-    }
-  | {
-      readonly kind: "dispatched";
-      readonly responseId: string;
-      readonly result: GenerateResult | undefined;
+      readonly result: GenerateResult;
       readonly error: Extract<StreamEvent, { type: "error" }> | undefined;
       readonly provider: string;
       readonly model: string;
@@ -127,7 +119,6 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
     const { model, writer } = route;
-
     async function refuseBeforeDispatch(
       code: Extract<StreamEvent, { type: "error" }>["code"],
       message: string,
@@ -139,16 +130,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
         retryable: false,
       };
       await input.observe?.(error);
-      return {
-        kind: "dispatched",
-        responseId: input.responseId,
-        error,
-        result: undefined,
-        provider: model.provider,
-        model: model.id,
-        usage: { inputTokens: 0, outputTokens: 0 },
-        cost: undefined,
-      } as const;
+      return { kind: "dispatched", error, result: undefined, cost: undefined } as const;
     }
 
     // Refuse dispatching Flow-funded calls to a provider registered without Flow credentials (BYO-only).
@@ -186,16 +168,18 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       } as ModelCallOutcome<F>;
     }
 
+    let cachedEstimatedInputTokens: number | undefined;
+    const getEstimatedInputTokens = () =>
+      (cachedEstimatedInputTokens ??= Math.min(
+        estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
+        model.contextWindow,
+      ));
+
     let settle: ((millicredits: string) => Promise<void>) | null = null;
     if (funding === "writer_credits") {
-      const inputTokens =
-        Math.min(
-          estimateRequestTokens({ request, baseline: null, tokenizer: model.tokenizer }),
-          model.contextWindow,
-        ) + 1024;
       const estimate = estimateModelMillicredits(
         writer,
-        inputTokens,
+        getEstimatedInputTokens() + 1024,
         model.maxOutputTokens,
         deps.margin,
       );
@@ -207,9 +191,6 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       if (!settle) return { kind: "credits_exhausted" } as ModelCallOutcome<F>;
     }
 
-    let provider = model.provider;
-    let modelId = model.id;
-    let usage: Usage | undefined;
     let result: GenerateResult | undefined;
     let error: Extract<StreamEvent, { type: "error" }> | undefined;
     let cost: ComputedModelCost | undefined;
@@ -217,8 +198,6 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
       for await (const event of deps.gateway.stream(request)) {
-        if (event.type === "start") ({ provider, model: modelId } = event);
-        if (event.type === "usage") usage = event.usage;
         if (event.type === "end") result = event.result;
         if (event.type === "error") {
           result = event.result;
@@ -228,49 +207,69 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
       }
     } finally {
       try {
-        if (result) ({ provider, model: modelId } = result);
-        if (result && !result.meteringStatus) usage = result.usage;
-        const resolvedUsage = usage ?? { inputTokens: 0, outputTokens: 0 };
-        const meteringStatus = usage ? undefined : ("missing_usage" as const);
-        if (funding === "byo") {
-          cost = byoModelCost({
-            provider,
-            model: modelId,
-            usage: resolvedUsage,
-            meteringStatus,
-            rateSource: deps.rateSource,
-          });
-        } else {
-          const base = computeModelCost({
-            provider,
-            model: modelId,
-            usage: resolvedUsage,
-            meteringStatus,
-            rateSource: deps.rateSource,
-            margin: deps.margin,
-          });
-          cost =
-            funding === "flow_sponsored"
-              ? {
-                  ...base,
-                  millicredits: "0",
-                  pricingSnapshot: { ...base.pricingSnapshot, billing: "flow_sponsored" },
-                }
-              : base;
+        // A call that ends without a result is charged nothing and leaves no row: the gateway
+        // attaches a result whenever the provider streamed output or reported usage.
+        if (result) {
+          const { provider, model: modelId, content } = result;
+          const streamedOutputTokens = () => estimateOutputTokens(content, model.tokenizer);
+          let usage = result.usage;
+          let meteringStatus: UsageMeteringStatus | undefined;
+          if (result.meteringStatus === "missing_usage") {
+            usage = {
+              inputTokens: getEstimatedInputTokens(),
+              outputTokens: streamedOutputTokens(),
+            };
+            meteringStatus = "estimated";
+          } else if (result.outputUsageIncomplete) {
+            usage = {
+              ...usage,
+              outputTokens: Math.max(usage.outputTokens, streamedOutputTokens()),
+            };
+            meteringStatus = "estimated_output";
+          }
+          result = { ...result, usage };
+          if (funding === "byo") {
+            cost = byoModelCost({
+              provider,
+              model: modelId,
+              usage,
+              meteringStatus,
+              rateSource: deps.rateSource,
+            });
+          } else {
+            const base = computeModelCost({
+              provider,
+              model: modelId,
+              usage,
+              meteringStatus,
+              rateSource: deps.rateSource,
+              margin: deps.margin,
+            });
+            cost =
+              funding === "flow_sponsored"
+                ? {
+                    ...base,
+                    millicredits: "0",
+                    pricingSnapshot: { ...base.pricingSnapshot, billing: "flow_sponsored" },
+                  }
+                : base;
+          }
         }
       } finally {
         if (settle) await settle(cost?.millicredits ?? "0");
       }
     }
-    return {
-      kind: "dispatched",
-      responseId: input.responseId,
-      result,
-      error,
-      provider,
-      model: modelId,
-      usage: usage ?? { inputTokens: 0, outputTokens: 0 },
-      cost: cost as ComputedModelCost,
-    };
+    return result && cost
+      ? ({
+          kind: "dispatched",
+          responseId: input.responseId,
+          result,
+          error,
+          provider: result.provider,
+          model: result.model,
+          usage: result.usage,
+          cost,
+        } as const)
+      : ({ kind: "dispatched", error, result: undefined, cost: undefined } as const);
   };
 }

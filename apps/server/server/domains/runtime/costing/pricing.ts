@@ -31,7 +31,7 @@ export interface ModelTokenRate {
   providerCost?: ProviderCost;
 }
 
-export type ModelTokenRateLayer = "pinned" | "override" | "unmetered";
+export type ModelTokenRateLayer = "pinned" | "override";
 
 export interface ResolvedModelTokenRate extends ModelTokenRate {
   sourceLayer: ModelTokenRateLayer;
@@ -192,23 +192,6 @@ export function extraInputMillicredits(
   return cost(coldRate) - cost(rates.cache_read ?? rates.input);
 }
 
-function computeMissingUsageCost(input: { provider: string; model: string }): ComputedModelCost {
-  return {
-    costUsd: "0.000000",
-    millicredits: "0",
-    priceSource: "unknown",
-    pricingSnapshot: {
-      provider: input.provider,
-      model: input.model,
-      source: "unknown",
-      sourceLayer: "unmetered",
-      sourceDetail: `${input.provider}.meteringStatus.missing_usage`,
-      usageMeteringStatus: "missing_usage",
-      unit: "unmetered",
-    },
-  };
-}
-
 export function findModelTokenRate(
   provider: string,
   model: string,
@@ -221,19 +204,19 @@ export function findModelTokenRate(
   return rate;
 }
 
+export type UsageMeteringStatus = "estimated" | "estimated_output";
+
 export function byoModelCost(input: {
   provider: string;
   model: string;
   usage: Usage;
-  meteringStatus?: "missing_usage";
+  meteringStatus?: UsageMeteringStatus;
   rateSource: ModelTokenRateSource;
 }): ComputedModelCost {
   assertValidUsage(input.usage);
 
-  const rate =
-    input.meteringStatus === "missing_usage"
-      ? undefined
-      : input.rateSource.findRate(input.provider, input.model);
+  const estimated = input.meteringStatus !== undefined;
+  const rate = input.rateSource.findRate(input.provider, input.model);
   const providerSchedule = rate?.providerCost;
   if (!rate || !providerSchedule) {
     return {
@@ -247,9 +230,7 @@ export function byoModelCost(input: {
         model: input.model,
         estimatedListPriceUsd: "0.000000",
         source: "unknown",
-        ...(input.meteringStatus === "missing_usage"
-          ? { usageMeteringStatus: "missing_usage" }
-          : {}),
+        ...(estimated ? { usageMeteringStatus: input.meteringStatus } : {}),
       },
     };
   }
@@ -270,7 +251,7 @@ export function byoModelCost(input: {
   return {
     costUsd,
     millicredits: "0",
-    priceSource: "computed",
+    priceSource: estimated ? "estimated" : "computed",
     pricingSnapshot: {
       billing: "byo",
       authMode: "api_key",
@@ -278,6 +259,7 @@ export function byoModelCost(input: {
       model: rate.model,
       estimatedListPriceUsd: costUsd,
       source: providerSchedule.source,
+      ...(estimated ? { usageMeteringStatus: input.meteringStatus } : {}),
     },
   };
 }
@@ -286,16 +268,13 @@ export function computeModelCost(input: {
   provider: string;
   model: string;
   usage: Usage;
-  meteringStatus?: "missing_usage";
+  meteringStatus?: UsageMeteringStatus;
   rateSource: ModelTokenRateSource;
   margin: CostMargin;
 }): ComputedModelCost {
   assertValidUsage(input.usage);
 
-  if (input.meteringStatus === "missing_usage") {
-    return computeMissingUsageCost({ provider: input.provider, model: input.model });
-  }
-
+  const estimated = input.meteringStatus !== undefined;
   const rate = findModelTokenRate(input.provider, input.model, input.rateSource);
   const cacheReadTokens = input.usage.cacheReadTokens ?? 0;
   const cacheWriteTokens = input.usage.cacheWriteTokens ?? 0;
@@ -314,7 +293,7 @@ export function computeModelCost(input: {
   return {
     costUsd: formatUsdFromMicros(writerMicros),
     millicredits: meteredMillicredits(writerMicros, input.margin).toString(),
-    priceSource: "computed",
+    priceSource: estimated ? "estimated" : "computed",
     pricingSnapshot: {
       provider: rate.provider,
       model: rate.model,
@@ -331,6 +310,7 @@ export function computeModelCost(input: {
       source: pricingSnapshotSource(rate),
       sourceLayer: rate.sourceLayer,
       sourceDetail: rate.writerSource,
+      ...(estimated ? { usageMeteringStatus: input.meteringStatus } : {}),
       unit: "usd_per_1m_tokens",
     },
   };

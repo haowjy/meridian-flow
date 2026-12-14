@@ -230,7 +230,7 @@ export function createConversationSummarizer(
             throw new SummaryRejection("credits_exhausted", "Your credits are used up");
           }
           const { result, error } = call;
-          if (call.cost) {
+          if (call.result) {
             const { usage } = call;
             modelResponses.push({
               id: call.responseId,
@@ -249,8 +249,8 @@ export function createConversationSummarizer(
               predictedCacheState: prediction.state,
               predictedCacheReason: prediction.reason,
               requestStartedAt,
-              finishReason: result?.finishReason ?? "error",
-              ...(result ? modelResponseTimingFields(result) : {}),
+              finishReason: call.result.finishReason,
+              ...modelResponseTimingFields(call.result),
             });
           }
           input.signal.throwIfAborted();
