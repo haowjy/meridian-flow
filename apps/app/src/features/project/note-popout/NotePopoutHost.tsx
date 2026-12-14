@@ -54,6 +54,7 @@ import {
 import { tabStripScrollerClass } from "../shell/tab-chip";
 import { useDocumentPaint } from "../views";
 import { NotePopoutHome } from "./NotePopoutHome";
+import { useResolvedNoteLinks } from "./note-links";
 import {
   type ContainerBounds,
   clampGeometry,
@@ -313,6 +314,13 @@ export function NotePopoutHost({
   const activeFailed =
     !resolvedDirect && described?.documentId === activeId && described.done && !described.document;
   const paint = useDocumentPaint(projectId, activeDocument);
+  const spaceSource = trees.sources.find((source) => source.scheme === "space");
+  const spaceTree = spaceSource ? trees.tree(spaceSource.id) : null;
+  const activeDraftId = paint.draft?.draftId ?? activeVersion.view.draft ?? null;
+  const noteLinks = useResolvedNoteLinks(projectId, activeDraftId, spaceTree, {
+    enabled: open && activeId !== null,
+  });
+  const activeNoteInfo = activeId ? noteLinks.noteInfo(activeId) : null;
 
   const resolveNoteTitle = useCallback(
     (documentId: string, fallback?: string) => {
@@ -566,19 +574,39 @@ export function NotePopoutHost({
   );
 
   const body = (
-    <div className="page-sheet relative rounded-none border-x-0">
+    <div className="page-sheet relative flex min-h-0 flex-1 flex-col rounded-none border-x-0">
       {activeId === null ? (
         <NotePopoutHome projectId={projectId} visibleDocumentId={visibleDocumentId} />
       ) : activeDocument ? (
-        <DocumentHost
-          key={activeDocument.documentId}
-          projectId={projectId}
-          document={activeDocument}
-          place="popout"
-          visible
-          presentation="desktop"
-          editorWorkId={editorWorkId}
-        />
+        <>
+          {activeNoteInfo ? (
+            <div
+              data-note-popout-location
+              className="flex shrink-0 items-center justify-between gap-2 border-b border-border-subtle px-3 py-1.5 text-[11px]"
+            >
+              <span className="min-w-0 truncate text-muted-foreground/80">
+                {activeNoteInfo.folder ? `${activeNoteInfo.folder}/.context` : ".context"}
+              </span>
+              <span
+                data-note-popout-association
+                className="shrink-0 font-medium text-muted-foreground"
+              >
+                {activeNoteInfo.forLabel}
+              </span>
+            </div>
+          ) : null}
+          <div className="relative min-h-0 flex-1">
+            <DocumentHost
+              key={activeDocument.documentId}
+              projectId={projectId}
+              document={activeDocument}
+              place="popout"
+              visible
+              presentation="desktop"
+              editorWorkId={editorWorkId}
+            />
+          </div>
+        </>
       ) : activeFailed ? (
         <div className="grid h-full place-items-center px-4 text-center text-xs text-muted-foreground">
           {t`Couldn't open this note.`}

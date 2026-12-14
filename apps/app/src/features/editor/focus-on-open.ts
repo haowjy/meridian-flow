@@ -1,15 +1,18 @@
 import { focusIsFree, holdFocus } from "@/lib/focus-follow";
 
-let armed: string | null = null;
+export type ArmedFocusPosition = "start" | "end";
 
-export function armEditorFocus(documentId: string): void {
-  armed = documentId;
+let armed: { documentId: string; position: ArmedFocusPosition } | null = null;
+
+export function armEditorFocus(documentId: string, position: ArmedFocusPosition = "start"): void {
+  armed = { documentId, position };
 }
 
-export function claimEditorFocus(documentId: string | undefined): boolean {
-  if (documentId === undefined || armed !== documentId) return false;
+export function claimEditorFocus(documentId: string | undefined): ArmedFocusPosition | null {
+  if (documentId === undefined || armed?.documentId !== documentId) return null;
+  const { position } = armed;
   armed = null;
-  return true;
+  return position;
 }
 
 const mainSurfaces = new Map<HTMLElement, { text: boolean }>();

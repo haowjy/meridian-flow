@@ -398,13 +398,14 @@ function ActiveSessionEditorView({
 
   useEffect(() => {
     if (!editor || !active) return;
-    const made = effectiveEditable && claimEditorFocus(focusKey);
-    if (!made && !inMain) return;
+    const focusPosition = effectiveEditable ? claimEditorFocus(focusKey) : null;
+    if (!focusPosition && !inMain) return;
     let release: (() => void) | null = null;
     let mounted = true;
     afterPaintRelease(() => {
       if (!mounted || editor.isDestroyed) return;
-      if (made && focusIsFree()) editor.commands.focus("start", { scrollIntoView: false });
+      if (focusPosition && focusIsFree())
+        editor.commands.focus(focusPosition, { scrollIntoView: false });
       if (inMain) release = joinMain(editor.view.dom, { text: true });
     });
     return () => {
