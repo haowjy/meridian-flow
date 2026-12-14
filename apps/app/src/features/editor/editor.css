@@ -522,7 +522,7 @@
   background: var(--color-inline-comment-bg);
   color: var(--color-inline-comment-ink);
   font: inherit;
-  line-height: inherit;
+  line-height: 1.25;
   vertical-align: baseline;
   cursor: pointer;
   transition: background-color var(--default-transition-duration) ease;
@@ -560,7 +560,7 @@
   word-break: break-word;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  padding: 0 0.35em;
+  padding: 0.025em 0.35em;
   line-height: inherit;
   cursor: text;
 }
