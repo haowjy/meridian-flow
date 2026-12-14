@@ -53,7 +53,6 @@ export function useProject(
     queryKey: projectQueryKeys.detail(projectId),
     queryFn: () => getProject(projectId),
     initialData: initialProject ?? listProject,
-    staleTime: 30_000,
   });
   const records = useCommands();
   const project = listProject ?? detail.data ?? initialProject ?? undefined;

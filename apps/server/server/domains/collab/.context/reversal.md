@@ -11,7 +11,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 An inverse appends a receipt in the original room; it never rewrites the original.
 Take out what survives of the edit and put back what it deleted, retaining later
-typing. History lost to compaction cannot be taken back. The model's effective stack
+typing. History lost to compaction cannot be taken back; when Live history compacts,
+compaction clears `delta` and `edit` on Live `document_edit_parts` below the cutoff
+while keeping the receipt row so the chat card still lists the document and shows a
+quiet "Too old to undo" state. The model's effective stack
 excludes press receipts and original writes a card already took back. The card follows
 [the reply press](press.md#reply-undo-and-redo), not the model stack.
 

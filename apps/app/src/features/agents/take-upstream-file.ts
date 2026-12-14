@@ -74,7 +74,7 @@ export function useTakeUpstreamFile(projectId: string) {
           const owner = `take-upstream:${documentId}`;
           registry.retain(owner, [lease]);
           try {
-            const session = registry.get(lease);
+            const session = await registry.get(lease);
             await session.replaceCodeText(upstream.text);
           } finally {
             registry.release(owner);

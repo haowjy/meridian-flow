@@ -7,7 +7,6 @@ import { countSignOut, countSignOutsExcept } from "../account-sign-outs";
 import { type CrossContextLockManager, deferred, nativeLocks } from "../cross-context-locks";
 import { treeListCopyAccount, treeListCopyPrefix } from "../local-copy/copy-names";
 import { type LoadedCopy, openCopyDatabase, readCopy } from "../local-copy/local-copy-store";
-import { storedWordsBeyond } from "./unsent-words";
 
 const LIVE_PREFIX = `meridian:loro:${collabSchemaKeyTag()}:live/`;
 const HOLD_WAIT_MS = 10_000;
@@ -236,7 +235,10 @@ export class LocalDocumentCopies {
     for (const name of names) {
       try {
         const loaded = await load(idb, name);
-        words ||= loaded !== null && storedWordsBeyond(loaded);
+        if (loaded !== null) {
+          const { storedWordsBeyond } = await import("./unsent-words");
+          words ||= storedWordsBeyond(loaded);
+        }
       } catch (error) {
         reportError(error);
       }
@@ -258,7 +260,10 @@ export class LocalDocumentCopies {
       await Promise.all(
         names.map(async (name) => {
           const loaded = this.idb && (await load(this.idb, name));
-          if (loaded && storedWordsBeyond(loaded)) drop();
+          if (loaded) {
+            const { storedWordsBeyond } = await import("./unsent-words");
+            if (storedWordsBeyond(loaded)) drop();
+          }
         }),
       );
       await this.deleteCopies(documentId, names);

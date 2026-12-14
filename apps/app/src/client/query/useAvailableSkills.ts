@@ -20,7 +20,7 @@ export function useThreadAvailableSkills(threadId: string | null): AvailableSkil
       queryKey: [...availableSkillsKey, "thread", threadId],
       queryFn: async ({ signal }) =>
         (await listThreadAvailableSkills(threadId as string, signal)).skills,
-      staleTime: 15_000,
+      staleTime: 5 * 60_000,
       enabled,
     }),
   );
@@ -40,7 +40,7 @@ export function useSelectionAvailableSkills(
       queryKey: [...availableSkillsKey, "project", projectId ?? null],
       queryFn: async ({ signal }) =>
         (await listSelectionAvailableSkills({ projectId }, signal)).skills,
-      staleTime: 15_000,
+      staleTime: 5 * 60_000,
       enabled,
     }),
   );

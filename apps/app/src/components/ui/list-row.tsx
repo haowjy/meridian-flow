@@ -18,7 +18,9 @@ export const ICON_SLOT_PX = 16 + 8;
 type ControlProps = Omit<
   HTMLAttributes<HTMLElement>,
   "onClick" | "className" | "style" | "aria-current" | "aria-describedby"
->;
+> & {
+  [key: `data-${string}`]: string | number | boolean | undefined;
+};
 
 type FrameProps = Omit<HTMLAttributes<HTMLDivElement>, "className" | "style" | "children"> & {
   [key: `data-${string}`]: string | number | boolean | undefined;

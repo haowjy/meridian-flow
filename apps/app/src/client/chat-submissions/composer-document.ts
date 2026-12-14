@@ -1,6 +1,7 @@
 import { classifyLinkTarget, isInternalLinkTarget, parseLinkRef } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
+import { buildComposerSchema } from "@meridian/prosemirror-schema";
 import {
   type MessageSkill,
   parseReferenceNodeAttrs,
@@ -8,12 +9,10 @@ import {
   referenceNode,
   serializeMessageDoc,
 } from "@meridian/thread-client";
-import type { Editor, JSONContent } from "@tiptap/core";
-import { getSchema, mergeAttributes, Node } from "@tiptap/core";
+import type { JSONContent } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import type { AuthoritativeReference, ReferenceTerminalRow } from "@/core/completion";
-import { createComposerEditorExtensions } from "@/core/editor/config";
 
 export type ComposerDraftRevision = number;
 export type ComposerSelection = Readonly<{ anchor: number; head: number }>;
@@ -61,7 +60,7 @@ export function pickedReference(reference: AuthoritativeReference): ReferenceNod
   };
 }
 
-function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
+export function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
   if (!raw) return null;
   let value: ComposerSkillAttrs;
   try {
@@ -81,44 +80,6 @@ function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | null {
   return { slug: value.slug, name: value.name, description: value.description };
 }
 
-export const ComposerSkillNode = Node.create({
-  name: "composerSkill",
-  group: "inline pill",
-  inline: true,
-  atom: true,
-  selectable: true,
-  draggable: true,
-  addAttributes: () => ({
-    slug: { default: "", rendered: false },
-    name: { default: "", rendered: false },
-    description: { default: "", rendered: false },
-  }),
-  parseHTML: () => [
-    {
-      tag: "span[data-composer-skill]",
-      getAttrs: (element) =>
-        parseClipboardSkill(
-          element instanceof HTMLElement ? element.getAttribute("data-composer-skill") : null,
-        ) ?? false,
-    },
-  ],
-  renderText: ({ node }) => `/${(node.attrs as ComposerSkillAttrs).slug}`,
-  renderHTML: ({ node, HTMLAttributes }) => {
-    const value = node.attrs as ComposerSkillAttrs;
-    return [
-      "span",
-      mergeAttributes(HTMLAttributes, {
-        "data-composer-skill": JSON.stringify({
-          slug: value.slug,
-          name: value.name,
-          description: value.description,
-        }),
-      }),
-      `/${value.slug}`,
-    ];
-  },
-});
-
 export function composerReferenceContent(reference: ReferenceNodeInput): JSONContent {
   return referenceNode(reference);
 }
@@ -129,14 +90,6 @@ export function composerSkillContent(skill: ComposerSkillAttrs): JSONContent {
 
 export function composerSelection(selection: Selection): ComposerSelection {
   return { anchor: selection.anchor, head: selection.head };
-}
-
-export function restoreComposerSelection(editor: Editor, selection: ComposerSelection): void {
-  editor.view.dispatch(
-    editor.state.tr.setSelection(
-      TextSelection.create(editor.state.doc, selection.anchor, selection.head),
-    ),
-  );
 }
 
 export function isUploadUri(uri: string): boolean {
@@ -218,13 +171,9 @@ export function plainComposerDoc(text: string): JSONContent {
     .toJSON();
 }
 
-let restorableDraftSchema: ReturnType<typeof getSchema> | null = null;
-function restorableSchema(): ReturnType<typeof getSchema> {
-  restorableDraftSchema ??= getSchema(
-    createComposerEditorExtensions({
-      extraExtensions: [ComposerSkillNode],
-    }),
-  );
+let restorableDraftSchema: ReturnType<typeof buildComposerSchema> | null = null;
+function restorableSchema() {
+  restorableDraftSchema ??= buildComposerSchema();
   return restorableDraftSchema;
 }
 

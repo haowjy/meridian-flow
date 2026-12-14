@@ -20,9 +20,9 @@ function isExactTimestamp(value: string): boolean {
 }
 
 export function encodeProjectChatCursor(key: ProjectChatCursorKey): string {
-  return Buffer.from(JSON.stringify({ v: 1, a: key.sortAt, i: key.threadId })).toString(
-    "base64url",
-  );
+  return Buffer.from(
+    JSON.stringify({ v: 1, f: key.isFavorite, a: key.sortAt, i: key.threadId }),
+  ).toString("base64url");
 }
 
 export function decodeProjectChatCursor(cursor: string): ProjectChatCursorKey {
@@ -32,16 +32,17 @@ export function decodeProjectChatCursor(cursor: string): ProjectChatCursorKey {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
     const record = value as Record<string, unknown>;
     if (
-      Object.keys(record).sort().join(",") !== "a,i,v" ||
-      record.v !== 1 ||
-      typeof record.a !== "string" ||
-      !isExactTimestamp(record.a) ||
-      typeof record.i !== "string" ||
-      !isUuid(record.i)
+      Object.keys(record).sort().join(",") === "a,f,i,v" &&
+      record.v === 1 &&
+      (record.f === null || typeof record.f === "boolean") &&
+      typeof record.a === "string" &&
+      isExactTimestamp(record.a) &&
+      typeof record.i === "string" &&
+      isUuid(record.i)
     ) {
-      throw new Error();
+      return { sortAt: record.a, threadId: record.i.toLowerCase(), isFavorite: record.f };
     }
-    return { sortAt: record.a, threadId: record.i.toLowerCase() };
+    throw new Error();
   } catch {
     throw new Error("Invalid Project chat cursor");
   }

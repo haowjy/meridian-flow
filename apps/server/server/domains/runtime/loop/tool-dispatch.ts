@@ -35,6 +35,7 @@ import {
   type CreditedBlocks,
   type FrontierRecordingDeps,
   frontierLookup,
+  frontierLookupMany,
   recordStoredResult,
   shownLookup,
   shownNamesLookup,
@@ -379,6 +380,7 @@ export async function dispatchToolCall(
       request,
       frontiers: {
         recording: frontierLookup(deps, () => ctx.credited.ids(), correlation),
+        recordingMany: frontierLookupMany(deps, () => ctx.credited.ids(), correlation),
         planning: frontierLookup(deps, () => ctx.planningBlockIds, correlation),
         planningShown: shownLookup(
           deps,

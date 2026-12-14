@@ -25,9 +25,23 @@ export type SelectionGroup = {
   crossesLists: boolean;
 };
 
+export type SelectionSource = {
+  order(): readonly string[];
+  entry(key: string): { entry: DragEntry; active: boolean } | null;
+  grant(
+    key: string,
+  ): { entry: DragEntry; grants: readonly SelectionGrant[]; list: EntryList } | null;
+  openKey?(): string | null;
+  scrollTo?(key: string): void;
+  container?(): HTMLElement | null;
+};
+
+export type SelectionRun = "single" | "start" | "middle" | "end";
+
 export type EntrySelection = {
   draggable: boolean;
   isSelected(key: string): boolean;
+  runOf(key: string): SelectionRun | undefined;
   click(entry: DragEntry, event: MouseEvent | KeyboardEvent): boolean;
   dragged(entry: DragEntry): DragEntry[];
   group(entry: DragEntry): SelectionGroup | null;
@@ -41,8 +55,7 @@ export type EntrySelection = {
    * keyed reorder moves a focused row's node, which blurs it without remounting it.
    */
   settleFocus(): void;
-  register(entry: DragEntry, active: boolean): () => void;
-  grant(entry: DragEntry, grants: readonly SelectionGrant[], list: EntryList): () => void;
+  registerSource(source: SelectionSource): () => void;
   root: RefObject<HTMLDivElement | null>;
 };
 
@@ -57,50 +70,32 @@ export function leaveSelections(refs: readonly EntryRef[]) {
   for (const leave of departures) leave(keys);
 }
 
+function orderedSources(sources: ReadonlySet<SelectionSource>): SelectionSource[] {
+  const list = [...sources];
+  if (list.length <= 1) return list;
+  return list.sort((a, b) => {
+    const elA = a.container?.();
+    const elB = b.container?.();
+    if (!elA || !elB || elA === elB) return 0;
+    const pos = elA.compareDocumentPosition(elB);
+    if (pos & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
+    if (pos & Node.DOCUMENT_POSITION_PRECEDING) return 1;
+    return 0;
+  });
+}
+
 export function useEntrySelection(): EntrySelection {
   const [explicit, setExplicit] = useState<ReadonlySet<string> | null>(null);
+  const [sourceVersion, setSourceVersion] = useState(0);
   const anchor = useRef<string | null>(null);
-  const registry = useRef(new Map<string, { entry: DragEntry; active: boolean }>());
-  const granted = useRef(
-    new Map<string, { entry: DragEntry; grants: readonly SelectionGrant[]; list: EntryList }>(),
-  );
+  const sources = useRef(new Set<SelectionSource>());
+  const renderedOrderKey = useRef("");
   const root = useRef<HTMLDivElement>(null);
   const focusUntil = useRef(0);
   const parked = useRef<HTMLElement | null>(null);
   const shown = useRef<ReadonlySet<string> | null>(null);
   shown.current = explicit;
-  const painting = useRef(false);
   const settling = useRef(false);
-
-  const paintRuns = useCallback(() => {
-    if (painting.current) return;
-    painting.current = true;
-    queueMicrotask(() => {
-      painting.current = false;
-      const rows = Array.from(
-        root.current?.querySelectorAll<HTMLElement>(`[${KEY_ATTRIBUTE}]`) ?? [],
-      );
-      const on = rows.map((row) => shown.current?.has(row.getAttribute(KEY_ATTRIBUTE) ?? ""));
-      const boxes = rows.map((row, index) => (on[index] ? row.getBoundingClientRect() : null));
-      const touches = (a: number, b: number) => {
-        const upper = boxes[a];
-        const lower = boxes[b];
-        return Boolean(upper && lower && Math.abs(lower.top - upper.bottom) < 1);
-      };
-      rows.forEach((row, index) => {
-        if (!on[index]) {
-          row.removeAttribute(RUN_ATTRIBUTE);
-          return;
-        }
-        const above = touches(index - 1, index);
-        const below = touches(index, index + 1);
-        row.setAttribute(
-          RUN_ATTRIBUTE,
-          above && below ? "middle" : above ? "end" : below ? "start" : "single",
-        );
-      });
-    });
-  }, []);
   const draggable = usePhoneShell() !== true;
 
   const settleFocus = useCallback(() => {
@@ -119,6 +114,10 @@ export function useEntrySelection(): EntrySelection {
     });
   }, []);
 
+  useLayoutEffect(() => {
+    settleFocus();
+  }, [explicit, settleFocus]);
+
   useEffect(() => {
     const leave = (keys: ReadonlySet<string>) => {
       if (anchor.current && keys.has(anchor.current)) anchor.current = null;
@@ -135,17 +134,56 @@ export function useEntrySelection(): EntrySelection {
     };
   }, []);
 
-  const screenOrder = useCallback((): string[] => {
-    const nodes = root.current?.querySelectorAll<HTMLElement>(`[${KEY_ATTRIBUTE}]`) ?? [];
-    return Array.from(nodes, (node) => node.getAttribute(KEY_ATTRIBUTE) ?? "");
+  const allOrder = useCallback((): string[] => {
+    const keys: string[] = [];
+    for (const source of orderedSources(sources.current)) {
+      for (const key of source.order()) keys.push(key);
+    }
+    return keys;
   }, []);
 
-  const openKey = useCallback(() => {
-    for (const [key, row] of registry.current) if (row.active) return key;
+  const registerSource = useCallback(
+    (source: SelectionSource) => {
+      sources.current.add(source);
+      if (shown.current !== null) {
+        const nextKey = allOrder().join("\0");
+        if (nextKey !== renderedOrderKey.current) {
+          renderedOrderKey.current = nextKey;
+          setSourceVersion((version) => version + 1);
+        }
+      }
+      return () => {
+        sources.current.delete(source);
+      };
+    },
+    [allOrder],
+  );
+
+  const openKey = useCallback((): string | null => {
+    for (const source of sources.current) {
+      const open = source.openKey?.();
+      if (open) return open;
+    }
     return null;
   }, []);
 
   return useMemo<EntrySelection>(() => {
+    void sourceVersion;
+    renderedOrderKey.current = explicit ? allOrder().join("\0") : "";
+    const findEntry = (key: string) => {
+      for (const source of sources.current) {
+        const hit = source.entry(key);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const findGrant = (key: string) => {
+      for (const source of sources.current) {
+        const hit = source.grant(key);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
     const current = (): ReadonlySet<string> => {
       if (explicit) return explicit;
       const open = openKey();
@@ -154,8 +192,9 @@ export function useEntrySelection(): EntrySelection {
     const selectedRows = (entry: DragEntry) => {
       const selected = current();
       if (!selected.has(entryKey(entry.ref))) return null;
-      return screenOrder().flatMap((key) => {
-        const row = selected.has(key) ? registry.current.get(key) : undefined;
+      return allOrder().flatMap((key) => {
+        if (!selected.has(key)) return [];
+        const row = findEntry(key);
         return row ? [row] : [];
       });
     };
@@ -163,10 +202,22 @@ export function useEntrySelection(): EntrySelection {
       draggable,
       root,
       isSelected: (key) => explicit?.has(key) ?? false,
+      runOf(key) {
+        if (!explicit?.has(key)) return undefined;
+        for (const source of sources.current) {
+          const order = source.order();
+          const index = order.indexOf(key);
+          if (index < 0) continue;
+          const above = index > 0 && explicit.has(order[index - 1] as string);
+          const below = index + 1 < order.length && explicit.has(order[index + 1] as string);
+          return above && below ? "middle" : above ? "end" : below ? "start" : "single";
+        }
+        return "single";
+      },
       click(entry, event) {
         const key = entryKey(entry.ref);
         if (event.shiftKey) {
-          const order = screenOrder();
+          const order = allOrder();
           const to = order.indexOf(key);
           let from = anchor.current ? order.indexOf(anchor.current) : -1;
           if (from < 0) {
@@ -202,7 +253,7 @@ export function useEntrySelection(): EntrySelection {
       group(entry) {
         const rows = selectedRows(entry);
         if (!rows || rows.length < 2) return null;
-        const grantsOf = rows.map((row) => granted.current.get(entryKey(row.entry.ref)));
+        const grantsOf = rows.map((row) => findGrant(entryKey(row.entry.ref)));
         return {
           entries: rows.map((row) => row.entry),
           grants: (["move", "delete", "restore"] as const).filter((grant) =>
@@ -226,34 +277,30 @@ export function useEntrySelection(): EntrySelection {
       focus() {
         const list = root.current;
         const rows = list?.querySelectorAll<HTMLElement>(`[${KEY_ATTRIBUTE}]`) ?? [];
+        const selected = current();
         const first = Array.from(rows).find((row) =>
-          current().has(row.getAttribute(KEY_ATTRIBUTE) ?? ""),
+          selected.has(row.getAttribute(KEY_ATTRIBUTE) ?? ""),
         );
+        if (!first) {
+          for (const source of sources.current) {
+            const offscreen = source.order().find((key) => selected.has(key));
+            if (offscreen) {
+              source.scrollTo?.(offscreen);
+              break;
+            }
+          }
+        }
         const target = first ?? rows[0];
         target?.focus();
         parked.current = first ? null : (target ?? null);
         focusUntil.current = Date.now() + FOCUS_RECLAIM_MS;
       },
       settleFocus,
-      register(entry, active) {
-        const key = entryKey(entry.ref);
-        registry.current.set(key, { entry, active });
-        paintRuns();
-        settleFocus();
-        return () => {
-          if (registry.current.get(key)?.entry === entry) registry.current.delete(key);
-          paintRuns();
-        };
-      },
-      grant(entry, grants, list) {
-        const key = entryKey(entry.ref);
-        granted.current.set(key, { entry, grants, list });
-        return () => {
-          if (granted.current.get(key)?.entry === entry) granted.current.delete(key);
-        };
-      },
+      registerSource,
     };
-  }, [explicit, draggable, screenOrder, openKey, paintRuns, settleFocus]);
+    // `sourceVersion` is read via `sources.current` so a source mounting under an already-active
+    // selection refreshes `runOf`.
+  }, [explicit, sourceVersion, draggable, allOrder, openKey, settleFocus, registerSource]);
 }
 
 const SelectionContext = createContext<EntrySelection | null>(null);
@@ -293,14 +340,18 @@ export function EntrySelectionProvider({
   );
 }
 
-export function useEntrySelectionRow(entry: DragEntry, active: boolean) {
+export function useEntrySelectionRow(entry: DragEntry) {
   const selection = useContext(SelectionContext);
   const key = entryKey(entry.ref);
-  useLayoutEffect(() => selection?.register(entry, active), [selection, entry, active]);
   const selected = selection?.isSelected(key) ?? false;
+  const run = selection?.runOf(key);
   return {
     selection,
     selected,
-    rowProps: { [KEY_ATTRIBUTE]: key, "aria-pressed": selected || undefined },
+    rowProps: {
+      [KEY_ATTRIBUTE]: key,
+      ...(run ? { [RUN_ATTRIBUTE]: run } : {}),
+      "aria-pressed": selected || undefined,
+    },
   };
 }

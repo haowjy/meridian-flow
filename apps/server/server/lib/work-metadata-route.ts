@@ -6,7 +6,6 @@ import { createError } from "nitro/h3";
 import {
   requireWorkOwner,
   updateWorkTransition,
-  type WorkContextNotices,
   WorkNameRequiredError,
   type WorkRepository,
 } from "../domains/projects/index.js";
@@ -20,7 +19,6 @@ export async function updateWorkMetadataForWriter(
     commands: CommandStore;
     works: WorkRepository;
     projects: ProjectRepository;
-    workContextNotices: Pick<WorkContextNotices, "workChanged">;
   },
   input: {
     commandId: CommandId;

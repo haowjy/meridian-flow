@@ -34,7 +34,6 @@ export function useOutputs(projectId: string, options?: { enabled?: boolean }) {
     queryKey: projectQueryKeys.outputs(projectId),
     queryFn: ({ signal }) => listOutputs(projectId, { signal }),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   return {
     outputs: query.data ?? EMPTY_OUTPUTS,
@@ -53,7 +52,6 @@ export function useOutputSnapshots(
     queryKey: projectQueryKeys.outputSnapshots(projectId, outputId ?? ""),
     queryFn: ({ signal }) => listOutputSnapshots(projectId, outputId ?? "", { signal }),
     enabled: Boolean(projectId && outputId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   return {
     snapshots: query.data ?? EMPTY_SNAPSHOTS,
@@ -72,7 +70,6 @@ export function useOutputTokens(
     queryKey: projectQueryKeys.outputTokens(projectId, outputId ?? ""),
     queryFn: ({ signal }) => listOutputTokens(projectId, outputId ?? "", { signal }),
     enabled: Boolean(projectId && outputId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   return {
     tokens: query.data ?? EMPTY_TOKENS,

@@ -15,18 +15,20 @@ import {
 } from "../../../../shared/work-lifecycle.js";
 import type { WorkProjectionMutation } from "../../../projects/index.js";
 import {
+  type ChatHintPublisher,
   ThreadMembershipUnavailableError,
   ThreadWorkProjectMismatchError,
   type ThreadWorksRepository,
 } from "../../ports/repositories.js";
+import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 
 export function createDrizzleThreadWorksRepository(
   db: DrizzleDatabase,
   workCounts: Pick<WorkProjectionMutation, "recountAtCommit">,
-  threadChanged: (threadId: ThreadId) => Promise<void>,
+  chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): ThreadWorksRepository {
   async function carry(projectId: ProjectId, threadId: ThreadId, workId: WorkId) {
-    const moved = await carryRootDraft(db, threadId, workId, threadChanged);
+    const moved = await carryRootDraft(db, threadId, workId);
     if (moved.length > 0)
       workCounts.recountAtCommit(projectId, { workIds: moved, lineageRootIds: [] });
   }
@@ -105,7 +107,10 @@ export function createDrizzleThreadWorksRepository(
             target: [schema.threadWorks.threadId, schema.threadWorks.workId],
             set: { projectId, isPrimary },
           });
-        if (isPrimary) await carry(projectId, threadId, workId);
+        if (isPrimary) {
+          await carry(projectId, threadId, workId);
+          chatHints.publishChatRow(threadId);
+        }
       });
     },
 
@@ -138,6 +143,7 @@ export function createDrizzleThreadWorksRepository(
               set: { projectId, isPrimary: true },
             });
           await carry(projectId, threadId, workId);
+          chatHints.publishChatRow(threadId);
           return { previousWorkId: currentWorkId, changed: true };
         },
       );
@@ -174,6 +180,7 @@ export function createDrizzleThreadWorksRepository(
           set: { projectId: thread.projectId, isPrimary: true },
         });
       await carry(thread.projectId, threadId, workId);
+      chatHints.publishChatRow(threadId);
     },
 
     async listByThread(threadId: ThreadId) {

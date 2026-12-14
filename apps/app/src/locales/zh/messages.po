@@ -8180,6 +8180,10 @@ msgstr "正在撤销…"
 msgid "Undone"
 msgstr "已撤销"
 
+#: src/features/chat/UndoCell.tsx
+msgid "Too old to undo"
+msgstr "时间过久，无法撤销"
+
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/context/IdentityChips.tsx

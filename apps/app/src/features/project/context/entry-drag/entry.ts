@@ -1,3 +1,4 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   ContextOwner,
   CopyContextEntryView,
@@ -42,6 +43,21 @@ export function dragEntry(node: TreeEntry, draft?: string): DragEntry {
     name: node.name,
     kind: node.kind === "dir" ? "folder" : node.editable ? "document" : "asset",
     view: draft === undefined ? LIVE_VIEW : { kind: "draft", draft },
+  };
+}
+
+export function buildDragEntry(
+  node: TreeEntry,
+  scheme: ProjectContextTreeScheme,
+  owner: ContextOwner,
+  draftId: string | undefined,
+): DragEntry {
+  const mount = parseToolAddress(node.uri)?.mount;
+  const draft = mount?.kind === "space" ? draftId : undefined;
+  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
+  return {
+    ...dragEntry(node, draft),
+    ...(mountAlias ? { copyFrom: { scheme, mountAlias, owner, path: node.path } } : {}),
   };
 }
 

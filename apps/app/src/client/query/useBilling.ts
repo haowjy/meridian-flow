@@ -26,7 +26,6 @@ export function useBillingBalance() {
   return useQuery({
     queryKey: billingQueryKeys.balance,
     queryFn: getBillingBalance,
-    staleTime: 30_000,
   });
 }
 
@@ -34,7 +33,6 @@ export function useBillingTransactions() {
   return useQuery({
     queryKey: billingQueryKeys.transactions,
     queryFn: getBillingTransactions,
-    staleTime: 30_000,
   });
 }
 
@@ -58,7 +56,6 @@ export function useBillingSubscription() {
   return useQuery({
     queryKey: billingQueryKeys.subscription,
     queryFn: getBillingSubscription,
-    staleTime: 30_000,
   });
 }
 

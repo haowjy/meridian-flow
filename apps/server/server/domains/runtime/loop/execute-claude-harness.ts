@@ -32,6 +32,7 @@ import type { SandboxHost, SandboxLease } from "../sandbox/sandbox-host.js";
 import { formatInvokedSkills } from "./activated-skills.js";
 import { resolveThreadPreloadedSkills } from "./available-skills.js";
 import { formatFlowToolReceipt, toCanonicalTurns } from "./canonical-history.js";
+import { WORKSPACE_SYSTEM_INSTRUCTION } from "./composed-system-prompt.js";
 import { LostRunError } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
@@ -159,23 +160,20 @@ export async function executeClaudeHarness({
   const requestedResumeSessionId =
     startDecision.mode === "resume" ? startDecision.sessionId : undefined;
 
-  const [workContextResult, preloadedSkills, pendingProjection, existingTurnBlocks] =
-    await Promise.all([
-      deps.workContext.renderForThread(input.threadId),
-      resolveThreadPreloadedSkills({ thread, agentRevisions: deps.agentRevisions }),
-      initialInboxAckIds
-        ? Promise.resolve(null)
-        : deps.delivery.readPendingProjection(input.threadId),
-      deps.repos.blocks.listByTurn(currentTurn.id),
-    ]);
+  const [preloadedSkills, pendingProjection, existingTurnBlocks] = await Promise.all([
+    resolveThreadPreloadedSkills({ thread, agentRevisions: deps.agentRevisions }),
+    initialInboxAckIds
+      ? Promise.resolve(null)
+      : deps.delivery.readPendingProjection(input.threadId),
+    deps.repos.blocks.listByTurn(currentTurn.id),
+  ]);
 
   const appendSystemPrompt = [
     preparedContext.agentContext.agentBody,
     preparedContext.agentContext.appendPrompt,
-    workContextResult.text,
     preparedContext.agentContext.permissionGuidance,
+    WORKSPACE_SYSTEM_INSTRUCTION,
     preloadedSkills.length > 0 ? formatInvokedSkills(preloadedSkills) : undefined,
-    preparedContext.livePaths,
     FLOW_SPACE_TOOLS_NOTE,
   ]
     .filter((section): section is string => Boolean(section && section.trim().length > 0))

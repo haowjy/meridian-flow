@@ -42,7 +42,6 @@ export function useRecentDocuments(projectId: string): RecentDocumentsStatus {
     queryKey: accountQueryKeys.recentDocuments(accountId ?? "", projectId),
     queryFn: ({ signal }) => fetchRecentList(accountId ?? "", projectId, signal),
     enabled: projectReadEnabled(accountId !== null),
-    staleTime: 0,
   });
   useEffect(() => {
     const fetched = query.data;

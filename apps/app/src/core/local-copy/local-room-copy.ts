@@ -1,9 +1,5 @@
-import {
-  type DocKey,
-  type DocVersion,
-  encodeEnvelope,
-  type RoomVersion,
-} from "@meridian/document-model";
+import type { DocKey, DocVersion, RoomVersion } from "@meridian/document-model";
+import { encodeEnvelope } from "@meridian/document-model/envelope";
 import type { TransportedCopy } from "../transport/loro-room-transport";
 import { type CopyOwner, type LoadedCopy, LocalCopyStore } from "./local-copy-store";
 

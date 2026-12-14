@@ -3,11 +3,8 @@ import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
 import { createLinkSettlements, useOptionalLinkSettlements } from "@/client/link-settlements";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
-import {
-  getLinkAnswerCache,
-  getLinkSurface,
-  type InternalLinkNavigator,
-} from "@/core/editor/links";
+import type { InternalLinkNavigator } from "@/core/editor/links";
+import { getLinkAnswerCache, getLinkSurface } from "@/core/editor/links/editor";
 import { createProjectLinkResolver } from "@/features/links/project-link-resolver";
 import { useLinkableDocuments } from "@/features/links/useLinkableDocuments";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";

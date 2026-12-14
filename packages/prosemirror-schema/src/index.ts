@@ -211,3 +211,45 @@ export const documentMarks = {
 export function buildDocumentSchema(): Schema {
   return new Schema({ nodes: documentNodes, marks: documentMarks });
 }
+
+function withoutBlockId(spec: NodeSpec): NodeSpec {
+  if (!spec.attrs || !("id" in spec.attrs)) return spec;
+  const { id: _id, ...attrs } = spec.attrs;
+  return { ...spec, attrs };
+}
+
+export const composerSkillNodeSpec = {
+  group: "inline pill",
+  inline: true,
+  atom: true,
+  selectable: true,
+  draggable: true,
+  attrs: {
+    slug: { default: "" },
+    name: { default: "" },
+    description: { default: "" },
+  },
+} satisfies NodeSpec;
+
+export const composerNodes = {
+  doc: { content: "block+" },
+  paragraph: withoutBlockId(documentNodes.paragraph),
+  text: documentNodes.text,
+  hard_break: documentNodes.hard_break,
+  horizontal_rule: withoutBlockId(documentNodes.horizontal_rule),
+  code_block: withoutBlockId(documentNodes.code_block),
+  reference: documentNodes.reference,
+  composerSkill: composerSkillNodeSpec,
+} satisfies Record<string, NodeSpec>;
+
+export const composerMarks = {
+  strong: documentMarks.strong,
+  em: documentMarks.em,
+  code: documentMarks.code,
+  link: documentMarks.link,
+  strike: documentMarks.strike,
+} satisfies Record<string, MarkSpec>;
+
+export function buildComposerSchema(): Schema {
+  return new Schema({ nodes: composerNodes, marks: composerMarks });
+}

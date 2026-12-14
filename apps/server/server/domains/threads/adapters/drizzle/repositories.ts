@@ -7,10 +7,15 @@ import {
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import type { WorkProjectionMutation } from "../../../projects/index.js";
 import { TurnStartConflictError } from "../../domain/turn-start-transition.js";
-import type { ChatStateReader, InternalThreadRepositories } from "../../ports/repositories.js";
+import type {
+  ChatHintPublisher,
+  ChatStateReader,
+  InternalThreadRepositories,
+} from "../../ports/repositories.js";
 import { createDrizzleAskRepository } from "./ask-repository.js";
 import { createDrizzleBlockRepository } from "./block-repository.js";
 import { createDrizzleProjectChatFeedRepository } from "./chat-feed-repository.js";
+import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { createDrizzleExecutionReportRepository } from "./execution-report-repository.js";
 import { createDrizzleThreadMediaInclusionRepository } from "./media-inclusion-repository.js";
@@ -26,16 +31,16 @@ export function createDrizzleRepositories(
   db: DrizzleDatabase,
   workActivity: Pick<WorkProjectionMutation, "touchWorks" | "recountAtCommit">,
   lineageScratch: LineageScratchLifecycle,
-  threadWorkContextChanged: (threadId: ThreadId) => Promise<void>,
   chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
+  chatHints: ChatHintPublisher = NOOP_CHAT_HINT_PUBLISHER,
 ): InternalThreadRepositories {
   return {
     asks: createDrizzleAskRepository(db),
     chatStates: chatStateReader,
-    threads: createDrizzleThreadRepository(db, { chatStateReader, lineageScratch }),
+    threads: createDrizzleThreadRepository(db, { chatStateReader, lineageScratch, chatHints }),
     chatFeed: createDrizzleProjectChatFeedRepository(db, chatStateReader),
-    threadUserState: createDrizzleThreadUserStateRepository(db),
-    threadWorks: createDrizzleThreadWorksRepository(db, workActivity, threadWorkContextChanged),
+    threadUserState: createDrizzleThreadUserStateRepository(db, chatHints),
+    threadWorks: createDrizzleThreadWorksRepository(db, workActivity, chatHints),
     turns: createDrizzleTurnRepository(db, workActivity),
     promptBakes: createDrizzlePromptBakeRepository(db),
     blocks: createDrizzleBlockRepository(db),

@@ -1,5 +1,9 @@
 import { t } from "@lingui/core/macro";
-import { isToolNotRunResult, type JsonValue } from "@meridian/contracts/protocol";
+import {
+  blockContentRecord,
+  isToolNotRunResult,
+  type JsonValue,
+} from "@meridian/contracts/protocol";
 import type { ToolView } from "@meridian/thread-client";
 import {
   documentTarget,
@@ -11,9 +15,12 @@ import {
   toolCommand,
   toolInputObject,
 } from "@meridian/thread-client";
+import { useQuery } from "@tanstack/react-query";
 import { FileText, Folder } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { getThreadBlock } from "@/client/api/threads-api";
 import { returnedWriteCopy, returnedWriteNoticeCopy } from "@/client/query/owner-fate-copy";
+import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Chip } from "@/components/ui/chip";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
@@ -45,6 +52,7 @@ import { PassageDoor } from "./PassageDoor";
 import {
   type OutlineHeading,
   type ReadFile,
+  readPayloadElided,
   readPayloadFile,
   readPayloadMarkup,
   readPayloadOutline,
@@ -73,7 +81,11 @@ export type ToolExpand = () => ReactNode;
 
 export type ToolRenderer = {
   title: (tool: ToolView) => ReactNode;
-  expand?: (tool: ToolView, renderRow: (tool: ToolView) => ReactNode) => ToolExpand | null;
+  expand?: (
+    tool: ToolView,
+    renderRow: (tool: ToolView) => ReactNode,
+    threadId?: string,
+  ) => ToolExpand | null;
 };
 
 function inputObject(tool: ToolView): Record<string, JsonValue> {
@@ -370,7 +382,10 @@ function DocumentToolTitle({ tool }: { tool: ToolView }) {
   );
 }
 
-const COMMAND_EXPANDS: Record<CommandExpand, (tool: ToolView) => ToolExpand | null> = {
+const COMMAND_EXPANDS: Record<
+  CommandExpand,
+  (tool: ToolView, threadId?: string) => ToolExpand | null
+> = {
   none: () => null,
   renderer: () => null,
   "result-preview": resultPreview,
@@ -378,13 +393,17 @@ const COMMAND_EXPANDS: Record<CommandExpand, (tool: ToolView) => ToolExpand | nu
   "submitted-content": submittedContent,
 };
 
-function documentExpand(tool: ToolView): ToolExpand | null {
+function documentExpand(
+  tool: ToolView,
+  _renderRow?: (tool: ToolView) => ReactNode,
+  threadId?: string,
+): ToolExpand | null {
   if (documentToolFailed(tool) && !returnedWriteNotice(tool)) {
     return () => <DocumentFailureText tool={tool} />;
   }
   const file = readPayloadFile(tool.result);
   if (file) {
-    const text = COMMAND_EXPANDS[descriptorFor(tool).expand](tool);
+    const text = COMMAND_EXPANDS[descriptorFor(tool).expand](tool, threadId);
     return () => (
       <>
         <p className="text-sm text-muted-foreground">{fileGivenLine(file)}</p>
@@ -392,7 +411,7 @@ function documentExpand(tool: ToolView): ToolExpand | null {
       </>
     );
   }
-  return COMMAND_EXPANDS[descriptorFor(tool).expand](tool);
+  return COMMAND_EXPANDS[descriptorFor(tool).expand](tool, threadId);
 }
 
 function fileGivenLine(file: ReadFile): string {
@@ -422,16 +441,66 @@ function readPath(tool: ToolView): string | undefined {
   return documentTarget(inputObject(tool));
 }
 
-function resultPreview(tool: ToolView): ToolExpand | null {
+function LazyReadPreview({
+  threadId,
+  blockId,
+  mode,
+  path,
+}: {
+  threadId: string;
+  blockId: string;
+  mode: "preview" | "outline";
+  path?: string;
+}) {
+  const query = useQuery({
+    queryKey: ["threads", threadId, "blocks", blockId],
+    queryFn: ({ signal }) => getThreadBlock(threadId, blockId, signal),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+  if (query.isPending) {
+    return <p className="text-xs text-muted-foreground">{t`Loading…`}</p>;
+  }
+  if (query.isError) {
+    return (
+      <InlineErrorRow message={t`Couldn't load preview.`} onRetry={() => void query.refetch()} />
+    );
+  }
+  const fullResult = blockContentRecord(query.data).result ?? null;
+  if (mode === "outline") {
+    const headings = readPayloadOutline(fullResult);
+    if (headings) {
+      const outline = capList(headings, LISTING_CAP);
+      return <OutlineRows outline={outline} />;
+    }
+  }
+  const markup = readPayloadMarkup(fullResult);
+  if (!markup) return null;
+  return <QuotedPreview markup={markup} path={path} />;
+}
+
+function resultPreview(tool: ToolView, threadId?: string): ToolExpand | null {
+  const path = readPath(tool);
+  if (readPayloadElided(tool.result) && threadId && tool.resultBlockId) {
+    const blockId = tool.resultBlockId;
+    return () => (
+      <LazyReadPreview threadId={threadId} blockId={blockId} mode="preview" path={path} />
+    );
+  }
   const markup = readPayloadMarkup(tool.result);
   if (!markup) return null;
-  const path = readPath(tool);
   return () => <QuotedPreview markup={markup} path={path} />;
 }
 
-function resultOutline(tool: ToolView): ToolExpand | null {
+function resultOutline(tool: ToolView, threadId?: string): ToolExpand | null {
+  const path = readPath(tool);
+  if (readPayloadElided(tool.result) && threadId && tool.resultBlockId) {
+    const blockId = tool.resultBlockId;
+    return () => (
+      <LazyReadPreview threadId={threadId} blockId={blockId} mode="outline" path={path} />
+    );
+  }
   const headings = readPayloadOutline(tool.result);
-  if (!headings) return resultPreview(tool);
+  if (!headings) return resultPreview(tool, threadId);
   const outline = capList(headings, LISTING_CAP);
   return () => <OutlineRows outline={outline} />;
 }

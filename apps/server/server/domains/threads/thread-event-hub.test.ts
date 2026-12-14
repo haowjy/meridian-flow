@@ -592,16 +592,11 @@ describe("thread event hub complete replay", () => {
     replay.unsubscribe();
   });
 
-  it("does not treat legal sequence gaps as a missing replay page", async () => {
+  it("never marks a sparse journal as caught up", async () => {
     const rowCount = 23_081;
     const headJournalSeq = BigInt(rowCount);
-    const replay = await createCappedHub(rowCount, headJournalSeq, true).catchupAndSubscribe(
-      THREAD_ID,
-      0n,
-      () => {},
-    );
-    expect(replay.catchup).toHaveLength(rowCount - 23);
-    expect(replay.catchup.at(-1)?.seq).toBe(headJournalSeq * 1_000n);
-    replay.unsubscribe();
+    await expect(
+      createCappedHub(rowCount, headJournalSeq, true).catchupAndSubscribe(THREAD_ID, 0n, () => {}),
+    ).rejects.toMatchObject({ name: "ThreadEventReplayGapError" });
   });
 });

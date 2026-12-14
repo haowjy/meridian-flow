@@ -1,7 +1,8 @@
 import type { Editor } from "@tiptap/core";
 import { useMemo, useSyncExternalStore } from "react";
 
-import { getLinkSurface, type LinkSurface, type LinkSurfaceState } from "@/core/editor/links";
+import type { LinkSurface, LinkSurfaceState } from "@/core/editor/links";
+import { getLinkSurface } from "@/core/editor/links/editor";
 
 const NO_SURFACE: LinkSurfaceState = {
   hint: null,

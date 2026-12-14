@@ -34,18 +34,15 @@ import { joinPath } from "../../domains/context/index.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
 import type { UnifiedContextPortFactory } from "../../domains/context/unified-context-port-factory.js";
 import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
-import type { NoticePort } from "../../domains/notices/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { BoundAgentCatalog } from "../../domains/packages/index.js";
-import type {
-  ProjectWorkAuthorityResolver,
-  WorkContextNotices,
-  WorkRepository,
-} from "../../domains/projects/index.js";
+import type { ProjectWorkAuthorityResolver, WorkRepository } from "../../domains/projects/index.js";
 import {
+  type ConnectionsPort,
   SKILLS_URI_ROOT,
   type SkillFilesDeps,
   type ThreadControls,
+  type WorkContextReader,
 } from "../../domains/runtime/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
 import type {
@@ -68,8 +65,6 @@ export interface ToolWiringDeps {
   threadWorks: Pick<ThreadWorksRepository, "rebindPrimary">;
   works: WorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
-  workContextNotices: Pick<WorkContextNotices, "workChanged" | "threadChanged">;
-  notices: Pick<NoticePort, "record">;
   controls: Pick<ThreadControls, "enqueueControl">;
   transaction: ThreadRepositories["transaction"];
   // `threadIds` must be parents first (`parentsFirst`), or a Stop deadlocks against cancellation

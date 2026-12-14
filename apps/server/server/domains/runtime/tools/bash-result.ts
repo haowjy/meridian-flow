@@ -16,7 +16,8 @@ function receipt(files: readonly BashFileChange[]): string[] {
     if (done.length === 0) continue;
     const items = done.map((file) => {
       const named = file.from ? `${file.from} → ${file.path}` : file.path;
-      return file.edit ? `${named} (${file.edit})` : named;
+      const meta = [file.edit, file.destination].filter(Boolean).join(", ");
+      return meta ? `${named} (${meta})` : named;
     });
     const noun =
       change === "folder" ? "" : done.length === 1 ? " 1 file:" : ` ${done.length} files:`;

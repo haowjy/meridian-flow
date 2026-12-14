@@ -29,7 +29,8 @@ import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/doc
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { getLinkSurface, isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { getLinkSurface } from "@/core/editor/links/editor";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";

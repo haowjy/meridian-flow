@@ -192,6 +192,7 @@ export function mcpRun(tool: ToolView): McpRunView {
       streamedOutput: null,
       connectionCalls: null,
       metadata: null,
+      resultBlockId: null,
       keyBlock: tool.keyBlock,
     })),
   };

@@ -21,6 +21,10 @@ export default defineEventHandler(async (event) => {
         draftId,
         userId: user.userId,
       });
+      await app.projectWakeHub.publish({
+        type: "project-chats-hint",
+        projectId: work.projectId,
+      });
       return null;
     },
   );

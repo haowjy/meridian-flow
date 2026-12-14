@@ -28,7 +28,15 @@ import {
   waitingWriterMessages,
 } from "@meridian/thread-client";
 import { visibleTurns } from "@meridian/thread-client/sync";
-import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { announce } from "@/client/announcements";
 import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
@@ -90,7 +98,7 @@ import {
   useDerivationStatus,
 } from "./derivation/derive-conversation";
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
-import { optimisticForkPrefix, useInheritedView } from "./derivation/inherited-view";
+import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { InlineEditComposer } from "./InlineEditComposer";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
@@ -120,8 +128,8 @@ import { useThreadActivity } from "./useThreadActivity";
 import { useThreadNavigationAnnounce } from "./useThreadNavigationAnnounce";
 import { useThreadWorkProjections } from "./useThreadWorkProjections";
 
-const EMPTY_TURNS: Turn[] = [];
 const NO_ITEMS: PendingInboxItem[] = [];
+const NO_TURNS: Turn[] = [];
 
 export type ChatViewProps = {
   threadId: string;
@@ -131,15 +139,6 @@ export type ChatViewProps = {
   activeWork?: Work | null;
   snapshotLiveState?: ThreadLiveState | null;
   snapshotNextSeq?: string | null;
-  snapshotThreadUsage?: {
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheReportedInputTokens: number;
-    cacheReportedCalls: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-    cacheResets: number;
-  } | null;
   historySettled: boolean;
   composerStrip?: ReactNode;
   active?: boolean;
@@ -152,13 +151,12 @@ export function ChatView({
   snapshotWriteMode,
   activeWork = null,
   snapshotLiveState = null,
-  snapshotThreadUsage = null,
   historySettled,
   composerStrip,
   active = true,
 }: ChatViewProps) {
   const actions = useThreadActions();
-  useThreadWorkProjections({ threadId, projectId, active });
+  useThreadWorkProjections({ threadId, projectId });
   const composerRef = useRef<ComposerHandle>(null);
   useRegisterChatComposer(threadId, composerRef);
   const accountId = useAccountId();
@@ -184,11 +182,15 @@ export function ChatView({
   const navigation = useChatNavigation();
   const pendingCreation = useIsThreadPendingCreation(threadId);
   const derivation = useDerivationStatus(threadId);
-  const inherited = useInheritedView(activeThread, derivation?.inherited ?? null);
+  const inheritedView = useInheritedView(activeThread, derivation?.inherited ?? null);
+  const olderTurns = useOlderTurns(threadId);
   const storedTurns = useThreadStore((state) => {
     const cell = state.syncedByThread[threadId];
-    return cell ? visibleTurns(cell) : EMPTY_TURNS;
+    return cell ? visibleTurns(cell) : NO_TURNS;
   });
+  const threadUsage = useThreadStore(
+    (state) => state.syncedByThread[threadId]?.threadUsage ?? null,
+  );
   const brief = useHandoffBrief({ threadId, storedTurns });
   const { view: runState, history } = useRunStateSlice(threadId);
   const asks = useThreadAsks(threadId);
@@ -219,7 +221,7 @@ export function ChatView({
     () => switchState(runState)?.rows.some((row) => row.awaitsRun) ?? false,
     [runState],
   );
-  const inheritedTranscript = inherited.view?.transcript ?? null;
+  const inheritedTranscript = inheritedView?.transcript ?? null;
   const opening = useMemo(
     () =>
       intent?.kind === "handoff" &&
@@ -588,7 +590,6 @@ export function ChatView({
       pendingCreation,
       canOpen: openThread !== null,
     });
-  const inheritedView = inherited.view;
   const { overrides, boundAgent, pendingAgent } = useThreadSetup(
     threadId,
     activeThread?.overrides ?? NO_OVERRIDES,
@@ -695,11 +696,25 @@ export function ChatView({
     if (handoffCutoff) handoffTurn(handoffCutoff, choice);
   });
   const setThreadSetup = useSetThreadSetup(threadId, projectId);
+  const [swapCheckThreadId, setSwapCheckThreadId] = useState<string | null>(null);
+  const requestSwapCheck = useCallback(() => setSwapCheckThreadId(threadId), [threadId]);
+  const handleSetupChange = useCallback<typeof setThreadSetup>(
+    (next) => {
+      setSwapCheckThreadId(threadId);
+      setThreadSetup(next);
+    },
+    [setThreadSetup, threadId],
+  );
   const chatState = useChatState(projectId, threadId);
   const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
+  const swapUiActive =
+    swapCheckThreadId === threadId ||
+    pendingAgent !== undefined ||
+    overrides.model !== null ||
+    overrides.effort !== null;
   const swapPreview = useThreadSwapPreview({
     threadId,
-    enabled: canEditSetup && !running && latestCompleteTurnId !== null,
+    enabled: canEditSetup && !running && latestCompleteTurnId !== null && swapUiActive,
     coldAt: chatState.coldAt,
     boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
@@ -747,15 +762,17 @@ export function ChatView({
       bound: boundAgent,
       overrides,
       cold: swapCold,
-      onSetupChange: setThreadSetup,
+      onSetupChange: handleSetupChange,
       onHandoff: handoffCutoff ? handoffFromLatest : undefined,
+      onPanelOpen: requestSwapCheck,
     }),
     [
       boundAgent,
+      handleSetupChange,
       handoffCutoff,
       handoffFromLatest,
       overrides,
-      setThreadSetup,
+      requestSwapCheck,
       swapCold,
       projectId,
       threadId,
@@ -950,8 +967,11 @@ export function ChatView({
                           isStandIn={isStandIn}
                           busy={running}
                           inherited={inheritedView}
-                          onRetryInherited={inherited.failed ? inherited.retry : null}
-                          threadUsage={snapshotThreadUsage}
+                          hasOlderTurns={olderTurns.hasOlderTurns}
+                          loadingOlderTurns={olderTurns.loading}
+                          olderTurnsFailed={olderTurns.failed}
+                          onLoadOlderTurns={olderTurns.loadMore}
+                          threadUsage={threadUsage}
                         />
                       </div>
                     </SubagentStopScope>

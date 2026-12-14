@@ -187,7 +187,7 @@ export function usePressCommands({
       for (const list of candidates)
         for (const draft of drafts) {
           const handle = treeLists.acquire(list);
-          const name = handle.session.replay({ draft }).nodes.get(node)?.name;
+          const name = handle.session?.replay({ draft }).nodes.get(node)?.name;
           handle.release();
           if (name) return name;
         }

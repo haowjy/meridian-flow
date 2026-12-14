@@ -7,7 +7,6 @@ import Placeholder from "@tiptap/extension-placeholder";
 import { Plugin, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
-import { common, createLowlight } from "lowlight";
 import { BlockDragExtension } from "./blocks";
 import { ChromeKernelExtension } from "./chrome";
 import { COLLABORATION_CURSOR_COLORS, resolveCollaborationColor } from "./collaboration-colors";
@@ -54,13 +53,21 @@ import { FileDropExtension, fileDropDoor } from "./file-drop";
 import { ImageIngressExtension } from "./images";
 import type { DropDoor } from "./landing/drop-plan";
 import { LandingExtension } from "./landing/LandingExtension";
-import { LinkSurfaceExtension, WikilinkPasteExtension, type WikilinkPasteOptions } from "./links";
+import {
+  LinkSurfaceExtension,
+  WikilinkPasteExtension,
+  type WikilinkPasteOptions,
+} from "./links/editor";
 import type { LocalPresenceFields, Peers } from "./local-presence";
+import { common as lowlightCommon } from "./lowlight-common";
+import { lowlight, lowlightAs, registerLowlightCommon } from "./lowlight-loader";
 import { MarkdownClipboardExtension } from "./markdown-paste";
 import { ObjectPhysicsExtension } from "./objects";
 import { sanitizePastedHTML } from "./sanitize-paste";
 import { editorSuggestionHost } from "./suggestion-host";
 import { UploadPresenceExtension } from "./upload-presence";
+
+registerLowlightCommon(lowlightCommon);
 
 export type EditorUser = {
   accountId: string;
@@ -107,24 +114,6 @@ export type CreateEditorConfigOptions = CreateEditorExtensionsOptions & {
   placeholder?: string;
   editorProps?: EditorOptions["editorProps"];
 };
-
-const lowlight = createLowlight(common);
-
-/**
- * The lowlight grammar a filetype paints with, where its name differs: lowlight's `shell` is a
- * terminal session (`#` is a prompt), and CSV has no grammar, so it would be detected as code.
- */
-const GRAMMAR_FOR_FILETYPE: Partial<Record<Filetype, string>> = {
-  shell: "bash",
-  csv: "plaintext",
-};
-
-function lowlightAs(filetype: Filetype | undefined): typeof lowlight {
-  const grammar = filetype && (GRAMMAR_FOR_FILETYPE[filetype] ?? filetype);
-  if (!grammar || !lowlight.registered(grammar)) return lowlight;
-  const paint = (value: string) => lowlight.highlight(grammar, value);
-  return { ...lowlight, highlight: (_language, value) => paint(value), highlightAuto: paint };
-}
 
 /**
  * Chrome extension registration list — the append-only seam every surface
@@ -401,12 +390,13 @@ export function createStandaloneEditorExtensions({
   | "wikilinkPaste"
 > = {}): Extensions {
   if (schemaType === "code") {
+    const codeLowlight = lowlightAs(filetype);
     return [
       StarterKit.configure(DOCUMENT_STARTER_KIT_OPTIONS),
       CodeDocument,
       BlockIdExtension,
       MeridianCodeBlockLowlight.configure({
-        lowlight: lowlightAs(filetype),
+        lowlight: codeLowlight,
         defaultLanguage: filetype ?? null,
       }),
       AutoPairExtension,

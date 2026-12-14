@@ -113,6 +113,5 @@ export async function provisionAuthenticatedUser(
 
   await deps.projects.ensureDefaultBootstrapReady(provisioned.id);
   deps.ensureWritingPack(provisioned);
-
   return provisioned.id;
 }

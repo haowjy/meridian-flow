@@ -1,10 +1,10 @@
-import type { Thread, TranscriptPageResponse, Turn } from "@meridian/contracts/protocol";
+import type { Thread, Turn } from "@meridian/contracts/protocol";
 import { inConversation } from "@meridian/contracts/threads";
 import type { InheritedTranscript } from "@meridian/thread-client";
-import { queryOptions, useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { EMPTY_OLDER_TURNS } from "@meridian/thread-client/sync";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { readThreadTranscript } from "@/client/api/threads-api";
-import { useIsThreadPendingCreation } from "@/client/stores";
+import { useThreadActions, useThreadStore } from "@/client/stores";
 
 export type SourceOwner = {
   threadId: string;
@@ -17,87 +17,104 @@ export type InheritedView = {
   owners: ReadonlyMap<string, SourceOwner>;
 };
 
-const PAGE_LIMIT = 200;
-const MAX_PAGES = 100;
-
-export function inheritedQueryKey(threadId: string) {
-  return ["threads", threadId, "inherited-transcript"] as const;
-}
-
-export function inheritedViewFromPages(pages: readonly TranscriptPageResponse[]): InheritedView {
-  const turns: Turn[] = [];
-  const ownerByTurnId = new Map<string, string>();
-  const owners = new Map<string, SourceOwner>();
-  for (const page of pages) {
-    for (const owner of page.owners)
-      owners.set(owner.threadId, {
-        threadId: owner.threadId,
-        title: owner.title,
-        trashed: owner.trashed,
-      });
-    for (const entry of page.entries) {
-      if (ownerByTurnId.has(entry.turn.id)) continue;
-      turns.push({ ...entry.turn, blocks: entry.blocks });
-      ownerByTurnId.set(entry.turn.id, entry.ownerThreadId);
-    }
-  }
-  return { transcript: { turns, ownerByTurnId }, owners };
-}
-
-export function inheritedQueryOptions(threadId: string) {
-  return queryOptions({
-    queryKey: inheritedQueryKey(threadId),
-    queryFn: async ({ signal }) => {
-      const pages: TranscriptPageResponse[] = [];
-      let cursor: string | undefined;
-      for (let index = 0; index < MAX_PAGES; index += 1) {
-        const page = await readThreadTranscript(
-          threadId,
-          {
-            range: "inherited",
-            order: "oldest_first",
-            unit: "turn",
-            limit: PAGE_LIMIT,
-            ...(cursor ? { cursor } : {}),
-          },
-          signal,
-        );
-        pages.push(page);
-        if (!page.hasMore || !page.nextCursor) break;
-        cursor = page.nextCursor;
-      }
-      return inheritedViewFromPages(pages);
-    },
-    staleTime: 60_000,
-  });
-}
-
-export type InheritedViewState = {
-  view: InheritedView | null;
-  failed: boolean;
-  retry: () => void;
-};
-
-const NOT_A_FORK: InheritedViewState = { view: null, failed: false, retry: () => undefined };
+const OLDER_PAGE_LIMIT = 50;
 
 export function useInheritedView(
   thread: Pick<Thread, "id" | "originType"> | null,
   optimistic: InheritedView | null,
-): InheritedViewState {
+): InheritedView | null {
   const isFork = thread?.originType === "fork";
-  const pendingCreation = useIsThreadPendingCreation(thread?.id ?? null);
-  const query = useQuery({
-    ...inheritedQueryOptions(thread?.id ?? ""),
-    enabled: isFork && !pendingCreation,
-  });
-  const { refetch } = query;
-  const retry = useCallback(() => void refetch(), [refetch]);
-  if (!isFork) return NOT_A_FORK;
-  const view = query.data ?? optimistic;
+  const threadId = thread?.id ?? "";
+  const inherited = useThreadStore((state) =>
+    isFork ? state.syncedByThread[threadId]?.inherited : undefined,
+  );
+
+  return useMemo<InheritedView | null>(() => {
+    if (!isFork) return null;
+    if (inherited && (inherited.turns.length > 0 || inherited.owners.size > 0)) {
+      const ownerByTurnId = new Map<string, string>();
+      for (const turn of inherited.turns) {
+        ownerByTurnId.set(turn.id, turn.threadId);
+      }
+      return {
+        transcript: { turns: [...inherited.turns], ownerByTurnId },
+        owners: inherited.owners,
+      };
+    }
+    return optimistic;
+  }, [inherited, isFork, optimistic]);
+}
+
+export type OlderTurnsLoader = {
+  hasOlderTurns: boolean;
+  loading: boolean;
+  failed: boolean;
+  loadMore: () => void;
+};
+
+export function useOlderTurns(threadId: string): OlderTurnsLoader {
+  const actions = useThreadActions();
+  const older = useThreadStore(
+    (state) => state.syncedByThread[threadId]?.older ?? EMPTY_OLDER_TURNS,
+  );
+  const inFlightRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    inFlightRef.current?.abort();
+    inFlightRef.current = null;
+    return () => {
+      if (inFlightRef.current) {
+        inFlightRef.current.abort();
+        inFlightRef.current = null;
+        actions.setOlderStatus(threadId, "more");
+      }
+    };
+  }, [actions, threadId]);
+
+  const loadMore = useCallback(() => {
+    if (older.status === "exhausted" || older.status === "loading" || !older.cursor) return;
+    if (inFlightRef.current) return;
+    const controller = new AbortController();
+    inFlightRef.current = controller;
+    actions.setOlderStatus(threadId, "loading");
+    void readThreadTranscript(
+      threadId,
+      {
+        range: "effective",
+        order: "newest_first",
+        unit: "turn",
+        limit: OLDER_PAGE_LIMIT,
+        cursor: older.cursor,
+        crossSegments: true,
+      },
+      controller.signal,
+    )
+      .then((page) => {
+        if (controller.signal.aborted) return;
+        actions.prependOlderTurns(threadId, {
+          turns: page.entries.map((entry) => ({ ...entry.turn, blocks: entry.blocks })),
+          owners: page.owners,
+          hasMore: page.hasMore,
+          nextCursor: page.hasMore ? (page.nextCursor ?? null) : null,
+        });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        actions.setOlderStatus(threadId, "failed");
+      })
+      .finally(() => {
+        if (inFlightRef.current === controller) {
+          inFlightRef.current = null;
+        }
+      });
+  }, [actions, older.cursor, older.status, threadId]);
+
   return {
-    view,
-    failed: query.isError && view === null,
-    retry,
+    hasOlderTurns: older.status !== "exhausted",
+    loading: older.status === "loading",
+    failed: older.status === "failed",
+    loadMore,
   };
 }
 

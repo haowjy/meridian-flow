@@ -9,7 +9,7 @@ import {
 } from "@meridian/thread-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { deserializeThreadSnapshot, postCommand } from "@/client/api/threads-api";
+import { postCommand } from "@/client/api/threads-api";
 import { composerSessionDraft } from "@/client/chat-submissions/composer-drafts";
 import { useFailureLog } from "@/client/failures/failure-log";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
@@ -77,10 +77,7 @@ export function useHandBack(input: { threadId: string; accountId: string }): Cha
         removeTurns: (ids, version) => latest.current.actions.removeTurns(threadId, ids, version),
         applySnapshot: (snapshot) => {
           latest.current.actions.applyThreadSnapshot(threadId, snapshot);
-          latest.current.queryClient.setQueryData(
-            threadQueryKeys.snapshot(threadId),
-            deserializeThreadSnapshot(snapshot),
-          );
+          latest.current.queryClient.setQueryData(threadQueryKeys.snapshot(threadId), snapshot);
         },
         store,
       },

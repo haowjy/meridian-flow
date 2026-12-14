@@ -10,6 +10,7 @@ import {
   type CompactionFailureOutcome,
   type CompactionFailurePhase,
   type CompactionFailureReason,
+  classifyHistoryItem,
   compactionFailedCopy,
   isCompactionSummaryTurn,
 } from "../../../threads/index.js";
@@ -152,7 +153,7 @@ export function decideCompaction(input: {
   const canCompact =
     plan.outcome === "planned" &&
     projectCompactedHistory(input.activeHistory, plan).turns.some(
-      (turn) => !isCompactionSummaryTurn(turn),
+      (turn) => !isCompactionSummaryTurn(turn) && classifyHistoryItem(turn).kind !== "work_update",
     );
   if (!canCompact) {
     return mode.kind === "overflow" ? { kind: "too_large", plan } : { kind: "generate" };

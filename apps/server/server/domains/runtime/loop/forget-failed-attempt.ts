@@ -1,10 +1,10 @@
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import { isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/threads";
+import { type Block, isClosingRow, retryTargetOf, type Turn } from "@meridian/contracts/threads";
 import { deliveriesUnder, replyDrawsNothing } from "@meridian/thread-client/view";
 import {
   type BlockRepository,
   loadLocalActivePath,
-  toClientSafeBlock,
+  toClientSafeBlocks,
 } from "../../threads/index.js";
 import { type LatestRowTurns, latestRowAt } from "./latest-row.js";
 
@@ -170,10 +170,12 @@ export async function loadForgettingFacts(
   const wanted = new Map<string, Turn>();
   for (const turn of chain) if (turn.forgottenBy == null) wanted.set(turn.id, turn);
   for (const visited of visitedBy.values()) for (const turn of visited) wanted.set(turn.id, turn);
-  const blocksByTurn = new Map<string, ReturnType<typeof toClientSafeBlock>[]>();
-  for (const block of await deps.blocks.listByTurnIds([...wanted.keys()] as TurnId[])) {
+  const blocksByTurn = new Map<string, Block[]>();
+  for (const block of toClientSafeBlocks(
+    await deps.blocks.listByTurnIds([...wanted.keys()] as TurnId[]),
+  )) {
     const list = blocksByTurn.get(block.turnId) ?? [];
-    list.push(toClientSafeBlock(block));
+    list.push(block);
     blocksByTurn.set(block.turnId, list);
   }
   const withBlocks = (turn: Turn): Turn => ({ ...turn, blocks: blocksByTurn.get(turn.id) ?? [] });

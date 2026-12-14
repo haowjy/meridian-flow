@@ -13,8 +13,6 @@ export default defineEventHandler(async (event) => {
       threads: app.threadRepos.threads,
       threadWorks: app.threadRepos.threadWorks,
       works: app.workRepo,
-      workContextNotices: app.workContextNotices,
-      notices: app.notices,
       transaction: app.threadRepos.transaction,
     },
     {

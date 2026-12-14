@@ -46,49 +46,61 @@ export function useTreeLists(lists: readonly TreeListRef[]): ReadonlyMap<string,
       for (const handle of acquired.values()) handle.release();
     };
   }, [registry, roomsKey]);
-  const sessions = useMemo(() => {
-    if (!roomsKey || held.size === 0) return new Map<string, TreeListSession>();
-    const active = new Map<string, TreeListSession>();
+  const activeHandles = useMemo(() => {
+    if (!roomsKey || held.size === 0) return new Map<string, TreeListHandle>();
+    const active = new Map<string, TreeListHandle>();
     for (const room of roomsKey.split("\u0000")) {
       const handle = held.get(room);
-      if (handle) active.set(room, handle.session);
+      if (handle) active.set(room, handle);
     }
     return active;
   }, [held, roomsKey]);
   const subscribe = useCallback(
     (listener: () => void) => {
-      if (sessions.size === 0) return () => undefined;
-      const unsubscribes = [...sessions.values()].map((session) => session.subscribe(listener));
+      if (activeHandles.size === 0) return () => undefined;
+      const unsubscribes = [...activeHandles.values()].map((handle) => handle.subscribe(listener));
       return () => {
         for (const unsubscribe of unsubscribes) unsubscribe();
       };
     },
-    [sessions],
+    [activeHandles],
   );
   const cacheRef = useRef<{
-    sessions: ReadonlyMap<string, TreeListSession>;
+    handles: ReadonlyMap<string, TreeListHandle>;
     value: ReadonlyMap<string, TreeListState>;
   } | null>(null);
   const getSnapshot = useCallback((): ReadonlyMap<string, TreeListState> => {
-    if (sessions.size === 0) return EMPTY_TREE_LIST_MAP;
+    if (activeHandles.size === 0) return EMPTY_TREE_LIST_MAP;
     const cached = cacheRef.current;
-    if (cached && cached.sessions === sessions) {
+    if (cached && cached.handles === activeHandles) {
       let same = true;
-      for (const [room, session] of sessions) {
-        if (cached.value.get(room)?.snapshot !== session.getSnapshot()) {
+      let count = 0;
+      for (const [room, handle] of activeHandles) {
+        const session = handle.session;
+        if (!session) {
+          if (cached.value.has(room)) {
+            same = false;
+            break;
+          }
+          continue;
+        }
+        count += 1;
+        const entry = cached.value.get(room);
+        if (!entry || entry.session !== session || entry.snapshot !== session.getSnapshot()) {
           same = false;
           break;
         }
       }
-      if (same) return cached.value;
+      if (same && count === cached.value.size) return cached.value;
     }
     const next = new Map<string, TreeListState>();
-    for (const [room, session] of sessions) {
-      next.set(room, { session, snapshot: session.getSnapshot() });
+    for (const [room, handle] of activeHandles) {
+      const session = handle.session;
+      if (session) next.set(room, { session, snapshot: session.getSnapshot() });
     }
-    cacheRef.current = { sessions, value: next };
+    cacheRef.current = { handles: activeHandles, value: next };
     return next;
-  }, [sessions]);
+  }, [activeHandles]);
   return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_TREE_LIST_MAP);
 }
 

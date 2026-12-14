@@ -44,6 +44,15 @@ export function installTreeListDebugHook(
   };
   const read = (kind: TreeListRef["kind"], id: string) => {
     const { session } = handleOf(kind, id);
+    if (!session)
+      return {
+        status: "waiting",
+        readOnly: undefined,
+        peer: "",
+        records: 0,
+        dropped: [],
+        rows: [],
+      };
     const { doc, status, readOnly } = session.getSnapshot();
     const live = replayView(doc, LIVE);
     const rows = [...projectedRows(live).values()].map((row) => ({
@@ -68,13 +77,15 @@ export function installTreeListDebugHook(
   };
   const api: Api = {
     async open(kind, id) {
-      handleOf(kind, id);
+      const session = await handleOf(kind, id).ready;
+      if (session) await session.loaded;
       return read(kind, id);
     },
     read,
     append(kind, id, sourceId, name) {
-      const { doc } = handleOf(kind, id).session.getSnapshot();
-      return new TreeWriter(doc).create(LIVE, userActor(accountId), {
+      const session = handleOf(kind, id).session;
+      if (!session) throw new Error("Tree list is still loading.");
+      return new TreeWriter(session.getSnapshot().doc).create(LIVE, userActor(accountId), {
         kind: "document",
         name,
         parent: ROOT,
@@ -82,9 +93,14 @@ export function installTreeListDebugHook(
       }).id;
     },
     appendForged(kind, id) {
-      const { doc } = handleOf(kind, id).session.getSnapshot();
+      const session = handleOf(kind, id).session;
+      if (!session) throw new Error("Tree list is still loading.");
       const node = crypto.randomUUID();
-      new TreeWriter(doc).purge(userActor(accountId), { id: crypto.randomUUID(), node }, [node]);
+      new TreeWriter(session.getSnapshot().doc).purge(
+        userActor(accountId),
+        { id: crypto.randomUUID(), node },
+        [node],
+      );
     },
     close() {
       for (const handle of handles.values()) handle.release();

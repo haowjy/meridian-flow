@@ -1,3 +1,4 @@
+import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, threads } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -12,6 +13,7 @@ type Subscriber = {
 
 export type ProjectWakeHub = ProjectWakePort & {
   subscribe(input: Subscriber): () => void;
+  hasSubscribers(): boolean;
   publishToUser(userId: string, hintFor: (projectId: string) => ProjectHint): void;
 };
 
@@ -26,6 +28,7 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
   };
   return {
     async publish(hint, privateTo) {
+      if (subscribers.size === 0) return;
       if ("draft" in hint && hint.draft) {
         const [draft] = await currentDrizzleDb(db)
           .select({
@@ -56,6 +59,9 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
       subscribers.add(input);
       return () => subscribers.delete(input);
     },
+    hasSubscribers() {
+      return subscribers.size > 0;
+    },
   };
 }
 
@@ -76,5 +82,7 @@ export function createProjectHints(wake: ProjectWakePort): ProjectHintPort {
     publishDraftHints: publishLossy,
     publishChatUploadsHint: (projectId, privateTo) =>
       publishLossy([{ type: "chat-uploads-hint", projectId }], privateTo),
+    publishProjectWorksHint: (projectId) =>
+      publishLossy([{ type: "project-works-hint", projectId: projectId as ProjectId }]),
   };
 }

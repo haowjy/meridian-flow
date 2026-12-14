@@ -12,11 +12,16 @@ One mounted subscriber per thread is the only run-state feed.
 
 ## Snapshot revalidation
 
-Publish a snapshot only after sync applies it inside the query function. A
-cancelled autocompaction emits no `RUN_FINISHED`, so execution changes also need
-a refresh. A passive tab learns another client's waiting message from the snapshot,
-not a user-turn frame. Check gaps at refresh time so this tab's acknowledged
-send need not refetch. Missing targets request history, not synthetic turns.
+Publish a snapshot only after sync applies it inside the query function. Normal
+run lifecycle events (`RUN_STARTED`, `RUN_FINISHED`, `RUN_ERROR`, `meridian.usage`,
+`meridian.turn.created`, `meridian.thread.status`) update the cell in place without
+refetching the full snapshot: `meridian.usage` carries both the settled `ModelResponse`
+(upserted onto the turn's `responses`) and running `threadUsage` totals, every
+non-assistant turn (user, handoff seed, compaction, system) arrives as
+`meridian.turn.created` (or `meridian.write_mode.switched` for mode
+dividers), and cancelled autocompactions and settled handoffs emit `RUN_FINISHED` /
+`RUN_ERROR`. Snapshot refetches are only for replay gaps and unanchored dividers.
+Missing targets request history, not synthetic turns.
 
 Don't gate refreshes on a mount-scoped latch or move the snapshot fetch behind a cache
 window: either breaks live updates for a background child's report or another client's
@@ -29,8 +34,9 @@ Reconciliation mechanics are in the app-level
 
 Join from the newer of the first accepted snapshot's cursor or the held
 delivery cursor; later reads don't rewind. Do not join a pending creation.
-Activity and Work projections that join without a cursor refresh on acknowledgement
-and gaps to cover missed changes.
+Work projections refresh on live receipt events and gaps (with `skipSnapshot: true`);
+a chat Work move patches the cached thread list, feeds, and snapshot via the
+project-chats row hint rather than invalidating `/threads`.
 
 ## Live CUSTOM events
 

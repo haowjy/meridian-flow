@@ -18,6 +18,7 @@ function tool(toolName: string, command?: string): ToolView {
     streamedOutput: null,
     connectionCalls: null,
     metadata: null,
+    resultBlockId: null,
     keyBlock: {
       id: "call-1",
       turnId: "turn",

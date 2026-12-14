@@ -6,16 +6,14 @@ import { useEntrySelectionRow } from "./selection";
 export function useEntryRow(
   entry: DragEntry,
   {
-    active,
     draggable = true,
     source = "list-row",
   }: {
-    active: boolean;
     draggable?: boolean;
     source?: DragSource;
-  },
+  } = {},
 ) {
-  const { selection, selected, rowProps } = useEntrySelectionRow(entry, active);
+  const { selection, selected, rowProps } = useEntrySelectionRow(entry);
   return {
     selected,
     rowProps: {

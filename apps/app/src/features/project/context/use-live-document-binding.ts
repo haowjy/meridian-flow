@@ -1,5 +1,6 @@
+import { loroRoomName, parseLoroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useAccountEpochSignal } from "@/client/account/account-context";
+import { useAccountEpochSignal, useTreeLists } from "@/client/account/account-context";
 import type { DocumentSession } from "@/core/editor/document-session";
 import type {
   LiveDocumentBinding,
@@ -30,14 +31,17 @@ export function useLiveDocumentBinding({
   owner,
   trashed,
   draftId,
+  list,
 }: {
   projectId: string;
   documentId: string | null;
   owner: "desktop-document-host" | "mobile-project-document-host" | "trash-view";
   trashed?: true;
   draftId?: string;
+  list?: TreeListRef;
 }): LiveDocumentHostBinding {
   const opener = useProjectDocumentLiveOpener();
+  const lists = useTreeLists();
   const accountSignal = useAccountEpochSignal();
   const hostId = useRef(`${owner}:${++hostSequence}`);
   const attemptRef = useRef(0);
@@ -45,12 +49,16 @@ export function useLiveDocumentBinding({
   const [state, setState] = useState<LiveDocumentBindingState>(
     documentId ? { kind: "opening", documentId } : { kind: "absent" },
   );
+  const listRoom = list ? loroRoomName({ kind: "tree", list }) : null;
 
   useEffect(() => {
     if (!documentId) {
       setState({ kind: "absent" });
       return;
     }
+    // A Scratch note's standing comes from its Scratch list, which nothing else may have mounted.
+    const parsed = listRoom ? parseLoroRoomName(listRoom) : null;
+    const held = parsed?.kind === "tree" ? lists.acquire(parsed.list) : null;
     const abort = new AbortController();
     let binding: LiveDocumentBinding | null = null;
     let stopSession = () => {};
@@ -99,8 +107,19 @@ export function useLiveDocumentBinding({
       abort.abort();
       stopSession();
       binding?.release();
+      held?.release();
     };
-  }, [accountSignal, documentId, draftId, opener, projectId, retryGeneration, trashed]);
+  }, [
+    accountSignal,
+    documentId,
+    draftId,
+    listRoom,
+    lists,
+    opener,
+    projectId,
+    retryGeneration,
+    trashed,
+  ]);
 
   const retry = useCallback(() => setRetryGeneration((value) => value + 1), []);
   return useMemo(() => ({ state, retry }), [retry, state]);

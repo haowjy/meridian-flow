@@ -5,7 +5,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
-import { followLinkFrom } from "@/core/editor/links";
+import { followLinkFrom } from "@/core/editor/links/editor";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import { ReferenceCard } from "@/features/editor/references/ReferenceCard";
 import { linkKindIcon } from "@/features/editor/surfaces/link/link-helpers";

@@ -15,7 +15,6 @@ import { AgentSelectionError, canStartChat } from "../../packages/index.js";
 import {
   type ProjectRepository,
   requireSpaceRole,
-  type WorkContextNotices,
   type WorkRepository,
 } from "../../projects/index.js";
 import type { EventJournalWriter } from "../ports/event-journal.js";
@@ -38,7 +37,6 @@ export interface ThreadAgentSwapDeps {
   transaction: InternalThreadRepositories["transaction"];
   projects: Pick<ProjectRepository, "findForMember">;
   works: Pick<WorkRepository, "findNoWork">;
-  workContextNotices: Pick<WorkContextNotices, "threadChanged">;
   agentCatalog: BoundAgentCatalog;
   agentRevisions: AgentRevisionStore;
   eventWriter: EventJournalWriter;
@@ -468,7 +466,6 @@ async function bindDerivedPrimary(
   for (const reference of Object.values(binding.invokedSkills)) {
     await deps.agentRevisions.recordInvokedSkill(target.id, reference);
   }
-  if (target.initialPromptBakeId != null) await deps.workContextNotices.threadChanged(target.id);
   return target;
 }
 

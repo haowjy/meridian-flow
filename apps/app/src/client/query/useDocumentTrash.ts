@@ -87,7 +87,6 @@ export function useDocumentTrash(projectId: string) {
   const query = useQuery({
     queryKey: projectQueryKeys.trash(projectId),
     queryFn: ({ signal }) => getTrash(projectId, { signal }),
-    staleTime: 30_000,
   });
   const kept = useMemo(
     () => new Map((query.data?.entries ?? []).map((entry) => [entry.nodeId, entry])),
@@ -114,6 +113,5 @@ export function useTrashedDocument(projectId: string, documentId: string | null)
     queryKey: projectQueryKeys.trashedDocument(projectId, documentId ?? ""),
     queryFn: ({ signal }) => getTrashedDocument(projectId, documentId as string, { signal }),
     enabled: projectReadEnabled(documentId !== null),
-    staleTime: 30_000,
   });
 }

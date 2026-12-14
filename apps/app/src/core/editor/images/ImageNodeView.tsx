@@ -11,7 +11,7 @@ import type { UploadState } from "@/core/uploads/upload-store";
 import { cn } from "@/lib/utils";
 
 import { useAssetImageRenderState } from "../asset-image-render-state";
-import { mountedLinks } from "../links";
+import { mountedLinks } from "../links/editor";
 import { objectSelectedInDecorations } from "../objects";
 import { ImageResizeHandles } from "./ImageResizeHandles";
 import { imageWidthAttr } from "./image-resize";

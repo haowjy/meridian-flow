@@ -19,10 +19,9 @@ import {
   type ThreadAsk,
   threadAskSchema,
 } from "@meridian/contracts/threads";
-import { WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { askingTurnStatus } from "../asks/asks";
 import { eventH, nextBlockSequence, readString, toBlockContent } from "./state-helpers";
-import { switchDividerTurn } from "./turn-ops";
+import { type EnsureAssistantTurnOptions, switchDividerTurn } from "./turn-ops";
 
 type CustomBlockUpsertPayload = {
   block: {
@@ -45,11 +44,7 @@ type PositionalBlockIdentity = {
 
 export type TurnStore = {
   turns(threadId: string): Turn[] | undefined;
-  ensureAssistantTurn(
-    threadId: string,
-    turnId: string,
-    opts?: { createdAt?: string; prevTurnId?: string | null; writeMode?: Turn["writeMode"] },
-  ): void;
+  ensureAssistantTurn(threadId: string, turnId: string, opts?: EnsureAssistantTurnOptions): void;
   ensureDividerTurn(threadId: string, turn: Turn, seq: string): void;
   upsertAssistantBlock(threadId: string, turnId: string, block: Block): void;
   patchTurnStatus(
@@ -531,8 +526,8 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
         }
         store.ensureAssistantTurn(threadId, event.runId, {
           createdAt: now(),
+          ...readRunStartedMeta(event.rawEvent),
           ...(prevTurnId !== undefined ? { prevTurnId } : {}),
-          writeMode: readRunStartedMeta(event.rawEvent).writeMode,
         });
         return;
       }
@@ -1010,7 +1005,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
             );
           return;
         }
-        if (event.name === WORK_CONTEXT_PROJECTION_EVENT || event.name === RUN_STATE_EVENT) {
+        if (event.name === RUN_STATE_EVENT) {
           return;
         }
         const turn = activeAssistantTurn(store, threadId);
@@ -1073,9 +1068,15 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_ERROR: {
-        const runId = "runId" in event ? readString(event.runId) : undefined;
-        const turn = runId
-          ? turnById(store, threadId, runId)
+        const targetTurnId =
+          event.rawEvent &&
+          typeof event.rawEvent === "object" &&
+          "turnId" in event.rawEvent &&
+          typeof event.rawEvent.turnId === "string"
+            ? event.rawEvent.turnId
+            : null;
+        const turn = targetTurnId
+          ? turnById(store, threadId, targetTurnId)
           : activeAssistantTurn(store, threadId);
         if (!turn) return;
         store.patchTurnStatus(threadId, turn.id, "error", {

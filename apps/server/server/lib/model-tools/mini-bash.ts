@@ -224,6 +224,7 @@ async function flush(
     ctx.frontiers || bases.size > 0
       ? {
           recording: ctx.frontiers?.recording ?? (async () => null),
+          recordingMany: ctx.frontiers?.recordingMany ?? (async () => new Map()),
           planning: async (documentId: string) => {
             const base = bases.get(documentId)?.frontier;
             return base
@@ -295,6 +296,7 @@ function settled(change: BashFileChange, outcome: unknown): BashFileChange {
     ...change,
     ...(result.path ? { path: result.path } : {}),
     ...(result.write?.id ? { edit: result.write.id } : {}),
+    ...(result.destination ? { destination: result.destination } : {}),
   };
 }
 

@@ -39,6 +39,7 @@ export function useTurnRevealLanding({
   turns,
   resolveTurnId,
   historySettled,
+  onMissingTurn,
   viewportRef,
   scrollToIndex,
 }: {
@@ -50,6 +51,7 @@ export function useTurnRevealLanding({
     subagentBlock?: SubagentRevealBlock,
   ) => string;
   historySettled: boolean;
+  onMissingTurn?: (() => void) | null;
   viewportRef: RefObject<HTMLElement | null>;
   scrollToIndex: (index: number) => void;
 }): void {
@@ -70,6 +72,7 @@ export function useTurnRevealLanding({
     const index = turns.findIndex((turn) => turn.id === targetTurnId);
     if (index < 0) {
       if (historySettled) request.unavailable();
+      else onMissingTurn?.();
       return;
     }
     const viewport = viewportRef.current;
@@ -112,7 +115,7 @@ export function useTurnRevealLanding({
       observer.observe(viewport);
     }
     return () => observer?.disconnect();
-  }, [historySettled, request, turns, viewportRef]);
+  }, [historySettled, onMissingTurn, request, turns, viewportRef]);
 
   useEffect(() => () => blockReveal.current?.(), []);
 }

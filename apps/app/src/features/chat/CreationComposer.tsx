@@ -3,7 +3,7 @@ import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { type Ref, useCallback, useEffect, useMemo, useRef } from "react";
+import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
@@ -117,11 +117,27 @@ export function CreationComposer({
       )
     : null;
   const work = selected && (selected.isNoWork || !isWorkArchived(selected)) ? selected : null;
+  const [uploadedDraftChatId, setUploadedDraftChatId] = useState<string | null>(null);
+  const draftUploads = useMemo(
+    () => ({
+      port: {
+        ...chatUploadPort,
+        intake: async (...args: Parameters<typeof chatUploadPort.intake>) => {
+          const result = await chatUploadPort.intake(...args);
+          setUploadedDraftChatId(creation.draft.chatId);
+          return result;
+        },
+      },
+      scope: { kind: "chat" as const, projectId, chatId: creation.draft.chatId },
+      holder: creation.draft.key,
+    }),
+    [creation.draft.chatId, creation.draft.key, projectId],
+  );
   const references = useReferenceBrowserCatalog({
     projectId,
     workId: work?.id,
     label: t`Reference a file`,
-    chatThreadId: creation.draft.chatId,
+    chatThreadId: uploadedDraftChatId === creation.draft.chatId ? creation.draft.chatId : null,
   });
   const openDocument = useOpenInEditor(projectId);
   const folders = useMemo<FolderMenuHost>(
@@ -199,11 +215,7 @@ export function CreationComposer({
         onOpenReference={(reference) => {
           void openDocument({ documentId: reference.documentId, uri: reference.uri });
         }}
-        uploads={{
-          port: chatUploadPort,
-          scope: { kind: "chat", projectId, chatId: creation.draft.chatId },
-          holder: creation.draft.key,
-        }}
+        uploads={draftUploads}
         submitDisabled={!choicesReady}
         submitDisabledReason={
           unavailableMessage ??

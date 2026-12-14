@@ -22,6 +22,7 @@ import type {
   BlockStatus,
   BlockType,
   ChatState,
+  ChatWorkFilter,
   ExecutionSide,
   ExternalSessionRef,
   FinishReason,
@@ -32,7 +33,6 @@ import type {
   PriceSource,
   ProjectChatItem,
   PromptBake,
-  PromptBakeWorkBinding,
   RunState,
   SpawnStatus,
   Thread,
@@ -41,6 +41,8 @@ import type {
   ThreadListItem,
   ThreadOverrides,
   ThreadStatus,
+  ThreadVisibility,
+  ThreadWorkBinding,
   Turn,
   TurnDelivery,
   TurnOrigin,
@@ -150,15 +152,6 @@ export interface ModelResponseRepository {
   listByTurn(turnId: TurnId): Promise<ModelResponse[]>;
   listByTurnIds(turnIds: readonly TurnId[]): Promise<ModelResponse[]>;
   listByThread(threadId: ThreadId): Promise<ModelResponse[]>;
-  sumUsageByThread(threadId: ThreadId): Promise<{
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheReportedInputTokens: number;
-    cacheReportedCalls: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-    cacheResets: number;
-  }>;
   cacheResetContext(
     threadId: ThreadId,
   ): Promise<{ hasCacheActivity: boolean; previousInputTokens: number | null }>;
@@ -252,8 +245,8 @@ export interface UpdateSpawnLifecycleInput {
 
 export interface PromptBakeContent {
   agent?: PromptBake["agent"];
-  workBinding?: PromptBakeWorkBinding | null;
-  composedSystemPrompt: string;
+  workBinding?: ThreadWorkBinding | null;
+  staticSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: PromptBake["bakedToolAccess"];
@@ -344,9 +337,26 @@ export interface ChatStateReader {
   readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
 }
 
+export type ChatHintAudience =
+  | { visibility: ThreadVisibility; userId: string }
+  | { privateTo: string };
+
+export interface ChatHintPublisher {
+  publishChatRow(threadId: ThreadId): void;
+  publishChatListChanged(
+    projectId: ProjectId,
+    options?: {
+      removedChatIds?: ThreadId[];
+      threadSetupChanged?: ThreadId;
+      audience?: ChatHintAudience;
+    },
+  ): void;
+}
+
 export interface ProjectChatCursorKey {
   sortAt: string;
   threadId: ThreadId;
+  isFavorite: boolean | null;
 }
 
 export interface ProjectChatFeedRepository {
@@ -355,8 +365,8 @@ export interface ProjectChatFeedRepository {
     userId: UserId;
     after: ProjectChatCursorKey | null;
     limit: number;
-    favorite: boolean;
-    workId: WorkId | null;
+    workFilter: ChatWorkFilter;
+    pinnedFirst?: boolean;
     search: string | null;
   }): Promise<ProjectChatItem[]>;
 }
@@ -458,6 +468,10 @@ export interface TurnRepository {
   listByExecution(threadId: ThreadId, executionId: string): Promise<Turn[]>;
   findRetryReservation(threadId: ThreadId, replyTurnId: TurnId): Promise<Turn | null>;
   listHandedBackIds(threadId: ThreadId): Promise<ReadonlySet<string>>;
+  listSiblingIdsByParents(
+    threadId: ThreadId,
+    prevTurnIds: readonly (TurnId | null)[],
+  ): Promise<Map<TurnId | null, string[]>>;
   /**
    * Whether a later turn in the lineage (a fork, or a branch an edit forgot) went on in the
    * harness session `ref` ends at, so resuming it would replay turns not on that branch.

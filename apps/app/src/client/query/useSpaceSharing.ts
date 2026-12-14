@@ -88,7 +88,6 @@ export function useSpaceMembers(projectId: string, options?: { enabled?: boolean
     queryKey: projectQueryKeys.members(projectId),
     queryFn: ({ signal }) => listSpaceMembers(projectId, { signal }),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   const members = query.data ?? EMPTY_MEMBERS;
   return {
@@ -105,7 +104,6 @@ export function useSpaceInvites(projectId: string, options?: { enabled?: boolean
     queryKey: projectQueryKeys.invites(projectId),
     queryFn: ({ signal }) => listSpaceInvites(projectId, { signal }),
     enabled: Boolean(projectId) && (options?.enabled ?? true),
-    staleTime: 30_000,
   });
   return {
     invites: query.data ?? EMPTY_INVITES,

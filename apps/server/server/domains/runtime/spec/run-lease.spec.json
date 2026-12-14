@@ -160,7 +160,7 @@
     }
   ],
   "approval": {
-    "fingerprint": "01e0dac9ffa0645d7e4fe47020a0daa7c620195096565c80acdc0036cff55277",
+    "fingerprint": "cfb9e17e60eb1cfb0eedb15276f292957b6a247c131d7e3f6ad9c4338f183e4d",
     "specFingerprint": "5c1e32f1508f281db95583281a7c2651d4206847ed26891f536f0a9fcef5a31a",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
@@ -193,8 +193,8 @@
       "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.ackWithResponse": "f0dd57bba57169ec894775c6c17e1046a0b3422f3fda1f0d9fb195f8bea0ae8c",
       "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.settleStaleExecution": "41ea6f43704723af460b92bcccaed903b620392e433f3e856d0122a830736e9d",
       "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement.releaseExecution": "8a894934a0ac8c506a8124ec82af475397067838908bd5a7c4ecf6c5ee0ed8ca",
-      "apps/server/server/domains/runtime/loop/delivery/delivery-service.ts#createRuntimeDelivery.commitReservation": "5a18b50ce99511f8dab66f3b5c6fe0edcb3e7b99dacfd144d696ad4d85068e21",
-      "apps/server/server/domains/runtime/loop/delivery/delivery-service.ts#createRuntimeDelivery.close": "9a57d9aa1e36f4f46e406f11f6bc7415ba4a5efe11b8c298f2ad40a2ee7b7491",
+      "apps/server/server/domains/runtime/loop/delivery/delivery-service.ts#createRuntimeDelivery.commitReservation": "991bb8d7315b22c42f50f0d6d27040ef3a2517ddda951ea28b32c167314acf30",
+      "apps/server/server/domains/runtime/loop/delivery/delivery-service.ts#createRuntimeDelivery.close": "89fa187fd707e9bfde903c47b58e954ec9568dca7234764c51a1160cd3065abd",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.cancellationRequested": "066a92838cea294fd63b26cf20c877d7fb31631765c72773c2587f9db0e117ab",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.beforeDispatch": "8b663ac8e41ca81dd9659d47a1d9a9a5b69e392264502d9d397fdf113bc13c92",
       "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop.closeRun": "1a7ccb0875c53e42b7d55a51384077dcb400b2e75f6b13aee6b82b39ec8f1c04",

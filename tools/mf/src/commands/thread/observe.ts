@@ -188,6 +188,7 @@ export function createObserver(options: ObserverOptions): Observer {
       }
       case "turn":
         streamed.add(observation.turnId);
+        if (isTerminalTurnStatus(observation.status)) request("fresh");
         break;
       case "check":
         checks.set(observation.turnId, observation);

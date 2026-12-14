@@ -6,7 +6,7 @@ import type { ControlBody } from "./control-body.js";
 import type { HandBackResult, RunState } from "./run-state.js";
 import type { Thread } from "./thread.js";
 import type { Block, ModelResponse, Turn } from "./turn.js";
-import type { PromptBakeWorkBinding } from "./work-binding.js";
+import type { ThreadWorkBinding } from "./work-binding.js";
 
 export type {
   ArtifactId,
@@ -18,12 +18,8 @@ export type {
   UserId,
   WorkId,
 } from "../runtime/ids.js";
-export {
-  type PromptBakeWorkBinding,
-  promptBakeWorkBindingSchema,
-  type ThreadWorkBinding,
-  threadWorkBindingSchema,
-} from "./work-binding.js";
+export { type ThreadUsage, threadUsageSchema } from "./turn.js";
+export { type ThreadWorkBinding, threadWorkBindingSchema } from "./work-binding.js";
 
 export type { JsonValue };
 
@@ -242,8 +238,8 @@ export interface PromptBake {
   agent?: PromptBakeAgent | null;
   id: PromptBakeId;
   ownerThreadId: ThreadId;
-  workBinding?: PromptBakeWorkBinding | null;
-  composedSystemPrompt: string;
+  workBinding?: ThreadWorkBinding | null;
+  staticSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
   bakedToolAccess?: BakedToolAccess | null;
@@ -274,7 +270,6 @@ export type {
   BlockUpsertedRow,
   ModelResponseReceivedRow,
   OrchestratorEvent,
-  WorkContextChangedEvent,
 } from "./orchestrator-events.js";
 export type {
   PrefixCachePredictionReason,

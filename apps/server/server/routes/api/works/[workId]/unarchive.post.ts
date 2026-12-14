@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
       () =>
         orReturnedWhenDeleted(app.workRepo, workId, async () => {
           const { after, changed } = await setWorkArchived(
-            { works: app.workRepo, workContextNotices: app.workContextNotices },
+            { works: app.workRepo },
             workId,
             false,
             work.projectId,

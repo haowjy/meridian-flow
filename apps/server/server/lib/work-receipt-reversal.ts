@@ -14,7 +14,6 @@ import type { PressWork } from "../domains/collab/adapters/drizzle-press.js";
 import {
   setWorkArchived,
   updateWorkTransition,
-  type WorkContextNotices,
   type WorkRepository,
 } from "../domains/projects/index.js";
 import type {
@@ -31,7 +30,6 @@ type WorkReceiptReversalDeps = {
   turns: Pick<TurnRepository, "findById">;
   threads: Pick<ThreadRepository, "findById">;
   works: WorkRepository;
-  workContextNotices: Pick<WorkContextNotices, "workChanged">;
   stopThreads: (threadIds: readonly ThreadId[]) => Promise<void>;
 };
 
@@ -50,7 +48,6 @@ export function workReceiptPress(app: AppServices): PressWork {
       turns: app.threadRepos.turns,
       threads: app.threadRepos.threads,
       works: app.workRepo,
-      workContextNotices: app.workContextNotices,
       stopThreads: app.stopThreads,
     };
     const context = await reversalContext(deps, { threadId: scope.thread, turnId: scope.turn });
@@ -67,7 +64,6 @@ export function workReceiptPress(app: AppServices): PressWork {
         if (!receipt) continue;
         if (receipt.operation === "create") {
           await deps.works.restore(receipt.workId, thread.projectId);
-          await deps.workContextNotices.workChanged(receipt.workId);
         } else if (receipt.operation === "delete") {
           await deps.works.softDelete(receipt.workId, thread.projectId, deps.stopThreads);
         } else if (receipt.after) {
@@ -186,7 +182,7 @@ function workFate(
 }
 
 async function applyStep(
-  deps: Pick<WorkReceiptReversalDeps, "works" | "workContextNotices" | "stopThreads">,
+  deps: Pick<WorkReceiptReversalDeps, "works" | "stopThreads">,
   receipt: ReversibleWorkReceipt,
   projectId: ProjectId,
 ): Promise<void> {
@@ -197,26 +193,19 @@ async function applyStep(
     await applyState(deps, receipt.workId, receipt.before);
   } else {
     await deps.works.restore(receipt.workId, projectId);
-    await deps.workContextNotices.workChanged(receipt.workId);
   }
 }
 
 async function applyState(
-  deps: Pick<WorkReceiptReversalDeps, "works" | "workContextNotices">,
+  deps: Pick<WorkReceiptReversalDeps, "works">,
   workId: WorkId,
   state: WorkReceiptState,
 ) {
   let current = await deps.works.findById(workId);
   if (!current) throw new Error(`Work not found: ${workId}`);
   if (!state.archived && isWorkArchived(current)) {
-    current = (
-      await setWorkArchived(
-        { works: deps.works, workContextNotices: deps.workContextNotices },
-        workId,
-        false,
-        current.projectId,
-      )
-    ).after;
+    current = (await setWorkArchived({ works: deps.works }, workId, false, current.projectId))
+      .after;
   }
   if (
     current.name !== state.name ||
@@ -225,7 +214,7 @@ async function applyState(
   ) {
     current = (
       await updateWorkTransition(
-        { works: deps.works, workContextNotices: deps.workContextNotices },
+        { works: deps.works },
         workId,
         { name: state.name, goal: state.goal, status: state.status },
         current.projectId,
@@ -233,12 +222,7 @@ async function applyState(
     ).after;
   }
   if (state.archived && !isWorkArchived(current)) {
-    await setWorkArchived(
-      { works: deps.works, workContextNotices: deps.workContextNotices },
-      workId,
-      true,
-      current.projectId,
-    );
+    await setWorkArchived({ works: deps.works }, workId, true, current.projectId);
   }
 }
 

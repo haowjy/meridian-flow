@@ -2,6 +2,7 @@ import type { CommandBody } from "@meridian/contracts/commands";
 import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
 import type {
   ChatUploadsResult,
+  ChatWorkFilter,
   DocumentTrashEntry,
   EmptyTrashRequest,
   EmptyTrashResponse,
@@ -52,15 +53,22 @@ function urlFor(path: string, init?: RequestInitOptions): string {
 
 export function getProjectChatFeed(
   projectId: string,
-  cursor?: string | null,
-  signal?: AbortSignal,
-  favorite = false,
-  search: string | null = null,
-  workId: string | null = null,
+  options?: {
+    cursor?: string | null;
+    search?: string | null;
+    workFilter?: ChatWorkFilter;
+    pinnedFirst?: boolean;
+    signal?: AbortSignal;
+  },
 ): Promise<ProjectChatFeedPage> {
   return getJson<ProjectChatFeedPage>(
-    apiProjectChatFeedPath(projectId, { cursor, favorite, search, workId }),
-    { signal },
+    apiProjectChatFeedPath(projectId, {
+      cursor: options?.cursor,
+      search: options?.search,
+      workFilter: options?.workFilter,
+      pinnedFirst: options?.pinnedFirst,
+    }),
+    { signal: options?.signal },
   );
 }
 

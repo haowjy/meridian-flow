@@ -135,7 +135,9 @@ export function TurnEditsReceipt({
               ? { kind: redo ? "redo" : "undo", pending: busy, onPress: () => void changeReply() }
               : receipt?.undone
                 ? { kind: "undone" }
-                : null
+                : receipt?.compacted
+                  ? { kind: "compacted" }
+                  : null
           }
         />
       </div>

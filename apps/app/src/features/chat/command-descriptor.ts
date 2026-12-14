@@ -618,6 +618,7 @@ export function liveToolActivityLabel(
     streamedOutput: null,
     connectionCalls: null,
     metadata: null,
+    resultBlockId: null,
     keyBlock: {} as ToolView["keyBlock"],
   };
   return toolActivityAnnouncement(descriptorFor(tool).phrases(tool).active);

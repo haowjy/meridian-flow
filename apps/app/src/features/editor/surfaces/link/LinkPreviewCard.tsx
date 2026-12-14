@@ -8,16 +8,14 @@ import { IconButton } from "@/components/ui/icon-button";
 import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
 import {
   canFollowLink,
-  followLinkFrom,
   goneLinkDocumentId,
   type LinkRange,
   type LinkResolutionEntry,
   type LinkTarget,
   linkTargetHref,
   linkTargetLabel,
-  openLinkForm,
-  removeLinkAt,
 } from "@/core/editor/links";
+import { followLinkFrom, openLinkForm, removeLinkAt } from "@/core/editor/links/editor";
 import { useEditorScope } from "@/features/editor/editor-scope";
 import { cn } from "@/lib/utils";
 

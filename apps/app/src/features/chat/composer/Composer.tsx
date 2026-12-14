@@ -18,7 +18,6 @@ import {
 import {
   type ComposerDraftChange,
   type ComposerDraftSnapshot,
-  ComposerSkillNode,
   type ComposerSubmitEnvelope,
   composerReferenceContent,
   composerSkillContent,
@@ -50,7 +49,7 @@ import { useOpenInEditor } from "@/features/project/context/open-project-documen
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { cn } from "@/lib/utils";
 import { ComposerAttachmentTray, registerLocalUploadPreview } from "../attachments";
-import { ComposerSkillAtom } from "./ComposerSkillAtom";
+import { ComposerSkillAtom, ComposerSkillNode } from "./ComposerSkillAtom";
 import { ConnectionLine } from "./ConnectionLine";
 import {
   type ComposerAvailableSkill,

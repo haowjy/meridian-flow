@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 
 import { useAssetImageRenderState } from "./asset-image-render-state";
 import { RemoteImagePlaceholder } from "./images/RemoteImagePlaceholder";
-import { mountedLinks } from "./links";
+import { mountedLinks } from "./links/editor";
 
 type MeridianFigureExtensionOptions = {
   projectId?: string;

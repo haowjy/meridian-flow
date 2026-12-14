@@ -4,7 +4,6 @@ import { hasSpaceRole } from "../../../shared/space-membership.js";
 import type {
   ProjectRepository,
   ProjectWorkAuthorityResolver,
-  WorkContextNotices,
   WorkRepository,
 } from "../../projects/index.js";
 import type { ThreadRepositories } from "../ports/repositories.js";
@@ -28,7 +27,6 @@ interface TransitionThreadTrashDeps {
   repos: Pick<ThreadRepositories, "threads" | "threadWorks" | "transaction">;
   projects: Pick<ProjectRepository, "findForMember">;
   works: Pick<WorkRepository, "findById" | "findNoWork">;
-  workContextNotices: Pick<WorkContextNotices, "threadChanged">;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   stopThreads(threadIds: readonly ThreadId[]): Promise<void>;
 }
@@ -74,7 +72,6 @@ export async function transitionThreadTrash(
           await deps.repos.threadWorks.rebindPrimaryForRestore(input.threadId, noWork.id);
         }
         const thread = await deps.repos.threads.setTrashState(input.threadId, "visible");
-        await deps.workContextNotices.threadChanged(input.threadId);
         return { thread, changed: true };
       },
       { projectId, label: "thread.restore" },

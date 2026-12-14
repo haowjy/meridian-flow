@@ -16,7 +16,7 @@ import {
   selectionIsQuoted,
   selectionListKind,
 } from "@/core/editor/extensions/nesting";
-import { linkAttributesAtSelection } from "@/core/editor/links";
+import { linkAttributesAtSelection } from "@/core/editor/links/editor";
 
 import {
   alignableBlocksInSelection,

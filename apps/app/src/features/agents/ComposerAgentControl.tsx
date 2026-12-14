@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { Cpu } from "lucide-react";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import {
@@ -42,7 +42,15 @@ export type ComposerAgentControlProps =
       cold?: boolean;
       onSetupChange: (next: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
       onHandoff?: (choice: AgentChoice) => void;
+      onPanelOpen?: () => void;
     };
+
+function NotifyPanelOpen({ onOpen }: { onOpen?: () => void }) {
+  useEffect(() => {
+    onOpen?.();
+  }, [onOpen]);
+  return null;
+}
 
 export function useComposerAgentToolbarControl(
   props: ComposerAgentControlProps | null,
@@ -153,31 +161,34 @@ export function useComposerAgentToolbarControl(
         fallback: "content",
       },
       render: ({ terminalClose }) => (
-        <AgentPickerPanel
-          focusRefs={{ search: searchRef, retry: retryRef }}
-          status={catalog}
-          current={{
-            slug: currentSlug ?? null,
-            overrides,
-          }}
-          mode={
-            props.mode === "interactive"
-              ? {
-                  kind: "new",
-                  onChoose: props.onChoose,
-                  rememberedOverrides: props.rememberedOverrides,
-                }
-              : {
-                  kind: "chat",
-                  threadId: props.threadId,
-                  onChoose: props.onSetupChange,
-                  onHandoff: props.onHandoff,
-                }
-          }
-          modelQuery={modelQuery}
-          projectId={props.projectId ?? ""}
-          onClose={terminalClose}
-        />
+        <>
+          {props.mode === "chat" ? <NotifyPanelOpen onOpen={props.onPanelOpen} /> : null}
+          <AgentPickerPanel
+            focusRefs={{ search: searchRef, retry: retryRef }}
+            status={catalog}
+            current={{
+              slug: currentSlug ?? null,
+              overrides,
+            }}
+            mode={
+              props.mode === "interactive"
+                ? {
+                    kind: "new",
+                    onChoose: props.onChoose,
+                    rememberedOverrides: props.rememberedOverrides,
+                  }
+                : {
+                    kind: "chat",
+                    threadId: props.threadId,
+                    onChoose: props.onSetupChange,
+                    onHandoff: props.onHandoff,
+                  }
+            }
+            modelQuery={modelQuery}
+            projectId={props.projectId ?? ""}
+            onClose={terminalClose}
+          />
+        </>
       ),
     },
   };

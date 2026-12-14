@@ -10,7 +10,7 @@ import {
   dropdownRowVariants,
 } from "@/components/ui/dropdown-presentation";
 import { usePortalContainer } from "@/components/ui/portal-container";
-import { followLinkFrom } from "@/core/editor/links";
+import { followLinkFrom } from "@/core/editor/links/editor";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import { cn } from "@/lib/utils";
 import { useOpenInEditor } from "../context/open-project-document";

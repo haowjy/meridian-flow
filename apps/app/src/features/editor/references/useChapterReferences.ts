@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from "react";
 
 import {
   classifyLinkTarget,
-  getLinkAnswerCache,
   type LinkRange,
   type LinkResolutionEntry,
   type LinkTarget,
@@ -15,6 +14,7 @@ import {
   linkTargetHref,
   linkTargetLabel,
 } from "@/core/editor/links";
+import { getLinkAnswerCache } from "@/core/editor/links/editor";
 import {
   documentLocationLabel,
   isCurrentSpaceDocument,

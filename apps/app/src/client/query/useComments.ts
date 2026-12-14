@@ -12,6 +12,7 @@ import {
   restoreWritingComment,
   setWritingCommentStatus,
 } from "@/client/api/comments-api";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectQueryKeys } from "./project-query-keys";
 
 const EMPTY_COMMENTS: readonly WritingCommentThread[] = [];
@@ -41,7 +42,7 @@ export function useDocumentComments(scope: CommentScope, enabled: boolean) {
     queryFn: ({ signal }) =>
       listWritingComments(projectId, { documentId, ...viewOf(scope) }, { signal }),
     enabled,
-    staleTime: 10_000,
+    ...HINT_BACKED_QUERY,
   });
   const pendingDeletes = useMutationState({
     filters: { mutationKey: deleteKey(scope), exact: true, status: "pending" },

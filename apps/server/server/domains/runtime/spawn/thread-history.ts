@@ -401,7 +401,7 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
         if (include.has("system_prompt") && page.opensSegment && page.segment.bakeId) {
           const bake = await repos.promptBakes.findById(page.segment.bakeId);
           if (bake) {
-            const capped = cap(bake.composedSystemPrompt, 4000);
+            const capped = cap(bake.staticSystemPrompt, 4000);
             systemPrompt = `${capped.text}${capped.truncated ? "\n[prompt truncated]" : ""}`;
             used += tokens(systemPrompt);
           }

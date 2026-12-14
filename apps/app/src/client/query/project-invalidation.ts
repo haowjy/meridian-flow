@@ -23,19 +23,9 @@ export async function invalidateWriteModeReads(
   ]);
 }
 
-export function invalidateProjectChatFeed(client: QueryClient, projectId: string): Promise<void> {
-  return client.invalidateQueries({
-    queryKey: projectQueryKeys.chatFeed(projectId),
-  });
-}
-
-export function invalidateWorkThreads(
+export async function invalidateProjectChatFeed(
   client: QueryClient,
   projectId: string,
-  workId: string,
 ): Promise<void> {
-  return client.invalidateQueries({
-    queryKey: projectQueryKeys.chatFeedFilter(projectId, { workId }),
-    exact: true,
-  });
+  await client.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) });
 }

@@ -55,6 +55,7 @@ export interface TranscriptPageInput {
   limit: number;
   cursor?: string;
   range?: TranscriptRange;
+  crossSegments?: boolean;
 }
 
 export interface TranscriptSpanResolution {
@@ -387,7 +388,7 @@ export async function readTranscriptPage(
     opensSegment: _opens,
     segmentCount: _count,
     ...page
-  } = await readTranscriptPageForProjection(repos, thread, input);
+  } = await readTranscriptPageCore(repos, thread, input, { includeSiblingIds: true });
   return page;
 }
 
@@ -395,6 +396,15 @@ export async function readTranscriptPageForProjection(
   repos: Pick<ThreadRepositories, "readSnapshot" | "threads" | "turns" | "blocks">,
   thread: Thread,
   input: TranscriptPageInput,
+): Promise<TranscriptProjectionPage> {
+  return readTranscriptPageCore(repos, thread, input, { includeSiblingIds: false });
+}
+
+async function readTranscriptPageCore(
+  repos: Pick<ThreadRepositories, "readSnapshot" | "threads" | "turns" | "blocks">,
+  thread: Thread,
+  input: TranscriptPageInput,
+  options: { includeSiblingIds: boolean },
 ): Promise<TranscriptProjectionPage> {
   const range = input.range ?? "effective";
   if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 200) {
@@ -511,18 +521,45 @@ export async function readTranscriptPageForProjection(
       : anchor
         ? segmentFor(anchor.position, boundaries)
         : 0;
-    const sameSegment = selected.filter(
-      (row) => segmentFor(row.turn.position, boundaries) === pageSegmentIndex,
-    );
+    const sameSegment = input.crossSegments
+      ? selected
+      : selected.filter((row) => segmentFor(row.turn.position, boundaries) === pageSegmentIndex);
     const overflowFirst = pageUnits[remaining]?.[0];
-    const segmentBoundary =
-      sameSegment.length < selected.length ||
-      Boolean(
-        overflowFirst && segmentFor(overflowFirst.turn.position, boundaries) !== pageSegmentIndex,
-      );
+    const segmentBoundary = input.crossSegments
+      ? false
+      : sameSegment.length < selected.length ||
+        Boolean(
+          overflowFirst && segmentFor(overflowFirst.turn.position, boundaries) !== pageSegmentIndex,
+        );
     const headerPosition = sameSegment[0]?.turn.position ?? anchor?.position ?? null;
     const segment = segmentHeader(headerPosition, boundaries, firstBakeId);
-    const entries = groupRows(sameSegment);
+    let entries = groupRows(sameSegment);
+    let tail = tailRows.length > 0 ? unsettledTail(tailRows) : undefined;
+    if (options.includeSiblingIds) {
+      const localParents = [...entries, ...(tail ?? [])]
+        .filter((entry) => entry.turn.threadId === pageThread.id)
+        .map((entry) => (entry.turn.prevTurnId ?? null) as TurnId | null);
+      if (localParents.length > 0) {
+        const siblingsByParent = await repos.turns.listSiblingIdsByParents(
+          pageThread.id as ThreadId,
+          localParents,
+        );
+        const withSiblings = <E extends { turn: Turn }>(entry: E): E =>
+          entry.turn.threadId === pageThread.id
+            ? {
+                ...entry,
+                turn: {
+                  ...entry.turn,
+                  siblingIds: siblingsByParent.get(
+                    (entry.turn.prevTurnId ?? null) as TurnId | null,
+                  ) ?? [entry.turn.id],
+                },
+              }
+            : entry;
+        entries = entries.map(withSiblings);
+        if (tail) tail = tail.map(withSiblings);
+      }
+    }
     const chainHasMore =
       segmentBoundary || queryMore || (!cursor && Boolean(anchor) && remaining === 0);
 
@@ -567,7 +604,7 @@ export async function readTranscriptPageForProjection(
       segmentCount: boundaries.length + 1,
       hasMore: chainHasMore,
       ...(nextCursor ? { endCursor: nextCursor, ...(chainHasMore ? { nextCursor } : {}) } : {}),
-      ...(tailRows.length > 0 ? { unsettledTail: unsettledTail(tailRows) } : {}),
+      ...(tail ? { unsettledTail: tail } : {}),
     };
   });
 }

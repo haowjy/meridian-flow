@@ -12,7 +12,6 @@ import { createDrizzleWorkDrafts } from "../../../../apps/server/server/domains/
 import { createPostgresDocumentRooms } from "../../../../apps/server/server/domains/collab/rooms/postgres-document-rooms.ts";
 import { createDrizzleLinkAheadRegistry } from "../../../../apps/server/server/domains/context/adapters/drizzle-link-ahead-registry.ts";
 import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.ts";
-import { createDrizzleWorkContextRefreshPublisher } from "../../../../apps/server/server/domains/runtime/adapters/drizzle-inbox.ts";
 import { createDrizzleThreadWorksRepository } from "../../../../apps/server/server/domains/threads/adapters/drizzle/thread-works-repository.ts";
 import { createDrizzleTreeListStore } from "../../../../apps/server/server/domains/tree/adapters/drizzle-tree-list-store.ts";
 import { createTestWorkProjectionMutation } from "../../../../apps/server/server/test-support/work-projection.ts";
@@ -42,14 +41,12 @@ const treeLists = createDrizzleTreeListStore({
   db,
   arrivals: createDrizzleLinkAheadRegistry(db, {}),
 });
-const threadChanged = createDrizzleWorkContextRefreshPublisher(db);
 const drafts = createDrizzleWorkDrafts(db, {
   workProjection,
   treeLists,
-  threadChanged,
   endRooms: (ended) => rooms.endRooms(ended),
 });
-const threadWorks = createDrizzleThreadWorksRepository(db, workProjection, threadChanged);
+const threadWorks = createDrizzleThreadWorksRepository(db, workProjection);
 
 async function typeInFork(draftId: DraftId, documentId: DocumentId, text: string) {
   const fork = { kind: "fork", draftId, documentId } as const;

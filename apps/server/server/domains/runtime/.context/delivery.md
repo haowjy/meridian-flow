@@ -25,7 +25,7 @@ commits; the sweep recovers enqueues a dead process didn't wake.
 
 Derive RunState from rows, not wall-clock expiry. Mark every changed input
 under the thread lock to journal one whole record in the same transaction.
-Work notices aren't inputs. Distinguish the event cursor from the
+Distinguish the event cursor from the
 head cursor: the latter includes every projected frame at that journal
 sequence. A user-admission replay keeps its original version.
 
@@ -88,18 +88,13 @@ Setup failures before adoption don't immediately wake themselves into a loop.
 Adopt existing writer turns without a second append. Activated skills add
 sibling system turns, not blocks on the writer's turn.
 
-Enqueue a Work refresh in the mutation transaction for each affected
-effective binding, including invisible threads. Creating or deleting a
-Work targets none. A tool that updates, archives or unarchives its bound
-Work skips its own thread because it already returned the new value;
-a switch still refreshes its own thread. Idle delivery materializes
-without starting a model call. Every run must give the model the current Work
-and write mode on whichever branch runs, without rebaking the prompt: run start
-reconciles the active path against current setup (after any due write-mode
-switch), and writer-send prefix materialization defers Work refreshes to that
-single check so branch edits and linear sends follow one rule. Tools keep the
-Work and draft shown in their request even if the writer or agent changes the
-binding mid-reply.
+Workspace changes (Work edits or rebinds, draft changes, write-mode switches,
+and attached Space changes) are not fanned out on mutation; request preparation
+appends the workspace block whenever the active branch has not been shown one or
+its fingerprint differs from the current workspace, so branch edits and linear
+sends follow one rule without rebaking the prompt (see
+[request assembly](request-assembly.md)). Tools keep the Work and draft shown in
+their request even if the writer or agent changes the binding mid-reply.
 
 ## References and images
 

@@ -22,7 +22,7 @@ import { insertNoWork } from "../../../../shared/insert-no-work.js";
 import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
-import type { LineageScratchLifecycle } from "../../../context/index.js";
+import type { LineageScratchLifecycle, ProjectHintPort } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../../../tree/index.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
@@ -70,6 +70,7 @@ export interface DrizzleWorkRepositoryDeps {
   projectionMutation: WorkProjectionMutation;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
   lineageScratch: LineageScratchLifecycle;
+  hints: Pick<ProjectHintPort, "publishProjectWorksHint">;
   arrivals?: Pick<LinkAheadRegistry, "settleArrivals">;
   now?: () => Date;
 }
@@ -155,6 +156,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       .where(and(eq(works.id, id), isNull(works.deletedAt)))
       .returning(workColumns);
     if (!row) throw new Error(`Work not found: ${id}`);
+    deps.hints.publishProjectWorksHint(row.projectId);
     return mapWork(row);
   }
 
@@ -209,6 +211,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             })
             .returning();
           if (!row) throw new Error("Failed to create work");
+          deps.hints.publishProjectWorksHint(row.projectId);
           return mapWork({ ...row, draftId });
         },
       );
@@ -325,6 +328,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           })
           .where(and(eq(works.id, id), isNull(works.deletedAt)));
         await lifecycleChanged(before, "work_deleted");
+        deps.hints.publishProjectWorksHint(before.projectId);
         const after = await findWorkById(id);
         await lineageScratch.reconcile(lockedTree.threadIds);
         return { before, after };
@@ -365,6 +369,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         await lineageScratch.reconcile(lockedTree.threadIds);
         if (arriving.length > 0) await deps.arrivals?.settleArrivals(arriving);
         await lifecycleChanged(existing, existing.archivedAt ? "work_archived" : undefined);
+        deps.hints.publishProjectWorksHint(existing.projectId);
         return { before: existing, after: mapWork(row), changed: true };
       });
     },
@@ -383,7 +388,9 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
           })
           .where(and(eq(works.id, id), ne(works.defaultAiWriteMode, mode)))
           .returning({ projectId: works.projectId });
-        if (updated) requireWriteKeys({ projects: [updated.projectId] });
+        if (!updated) return;
+        requireWriteKeys({ projects: [updated.projectId] });
+        deps.hints.publishProjectWorksHint(updated.projectId);
       });
     },
     async touch(id, projectId) {

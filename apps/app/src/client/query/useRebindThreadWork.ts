@@ -21,7 +21,7 @@ export function useRebindThreadWork(projectId: string, threadId: string) {
       accountSignal.throwIfAborted();
       return rebindThreadWork(threadId, { workId: work.id });
     },
-    onSettled: () => {
+    onError: () => {
       if (accountSignal.aborted) return;
       invalidateThreadProjectionDependencies(client, { projectId, threadId });
     },

@@ -23,6 +23,7 @@ import {
   readThreadAgent,
   readUpstreamAgentFile,
 } from "@/client/api/agents-api";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
 import { agentCatalogQueryKey } from "./useAgentCatalog";
@@ -103,7 +104,7 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
     },
     enabled: projectReadEnabled(Boolean(projectId)),
     placeholderData: keepPreviousData,
-    staleTime: 5_000,
+    ...HINT_BACKED_QUERY,
   });
   return query.data ?? null;
 }
@@ -175,7 +176,7 @@ export function useUpstreamAgentFile(
           : { level: "user", path: "" },
       ),
     enabled: file !== null,
-    staleTime: 30_000,
+    ...HINT_BACKED_QUERY,
   });
 }
 

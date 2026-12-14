@@ -1,4 +1,9 @@
-import { apiThreadSnapshotPath, threadSnapshotSchema } from "@meridian/contracts/protocol";
+import {
+  apiThreadSnapshotPath,
+  apiThreadTranscriptPath,
+  type TranscriptPageResponse,
+  threadSnapshotSchema,
+} from "@meridian/contracts/protocol";
 import {
   type CommandSpec,
   flag,
@@ -6,7 +11,7 @@ import {
   requirePositional,
   stringOption,
 } from "../../core/command";
-import { jsonResponse } from "../../core/session";
+import { jsonResponse, unknownJsonResponse } from "../../core/session";
 import { blockTimings, renderBlocks } from "./block-timing";
 import { chatSnapshot, projectChatView, renderChatView, selectRows } from "./chat-view";
 import { resolveThreadId, THREAD_TARGET_OPTIONS } from "./resolve";
@@ -47,16 +52,50 @@ export const threadViewCommand: CommandSpec = {
       requirePositional(ctx, 0, "<thread>"),
       stringOption(ctx, "project"),
     );
-    const snapshot = await session.request("GET", apiThreadSnapshotPath(threadId), undefined, {
-      decode: jsonResponse(threadSnapshotSchema),
-    });
-    const shown = chatSnapshot(snapshot, snapshot.turns);
-    const { view } = shown;
     const selection = {
       full: flag(ctx, "full"),
       turnId: stringOption(ctx, "turn"),
       last: intOption(ctx, "last", 20),
     };
+    const snapshot = await session.request("GET", apiThreadSnapshotPath(threadId), undefined, {
+      decode: jsonResponse(threadSnapshotSchema),
+    });
+    let turns = snapshot.turns;
+    let cursor = snapshot.hasOlderTurns ? (snapshot.olderCursor ?? null) : null;
+    while (cursor) {
+      if (
+        !selection.full &&
+        (selection.turnId
+          ? turns.some(
+              (turn) =>
+                turn.id === selection.turnId || turn.id.startsWith(selection.turnId as string),
+            )
+          : chatSnapshot(snapshot, turns).view.rows.length >= selection.last)
+      ) {
+        break;
+      }
+      const page = (await session.request(
+        "GET",
+        apiThreadTranscriptPath(threadId, {
+          order: "newest_first",
+          unit: "turn",
+          range: "effective",
+          crossSegments: true,
+          limit: 200,
+          cursor,
+        }),
+        undefined,
+        { decode: unknownJsonResponse },
+      )) as TranscriptPageResponse;
+      const localEntries = page.entries
+        .filter((entry) => entry.ownerThreadId === threadId)
+        .map((entry) => ({ ...entry.turn, blocks: entry.blocks }));
+      if (localEntries.length === 0) break;
+      turns = [...localEntries, ...turns];
+      cursor = page.hasMore ? (page.nextCursor ?? null) : null;
+    }
+    const shown = chatSnapshot(snapshot, turns);
+    const { view } = shown;
     if (flag(ctx, "blocks")) {
       const { rows } = selectRows(view.rows, selection);
       ctx.out.result(

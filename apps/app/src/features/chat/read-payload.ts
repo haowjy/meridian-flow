@@ -25,6 +25,10 @@ export function readPayloadFile(result: JsonValue | null | undefined): ReadFile 
   return { documentId: file.documentId, name: file.name, given: file.given };
 }
 
+export function readPayloadElided(result: JsonValue | null | undefined): boolean {
+  return isRecord(result) && result.schema === READ_RESULT_SCHEMA && result.blocksElided === true;
+}
+
 export function readPayloadMarkup(result: JsonValue | null | undefined): string {
   const bodies = documentBodies(result);
   return bodies === null ? "" : bodies.join("\n\n").trim();

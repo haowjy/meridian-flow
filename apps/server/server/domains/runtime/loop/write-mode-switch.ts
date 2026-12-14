@@ -1,38 +1,19 @@
-import type { AgentPermission } from "@meridian/contracts/agents";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { BlockUpsertedRow, Turn } from "@meridian/contracts/threads";
-import { type AiWriteMode, workLifecycleState } from "@meridian/contracts/works";
+import type { AiWriteMode } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
-import { type ThreadWorksRepository, writeModeSwitchMetadata } from "../../threads/index.js";
+import { writeModeSwitchMetadata } from "../../threads/index.js";
 import { contentForBlockInput } from "./block-helpers.js";
 import { createLocalTurn } from "./local-turn.js";
-import { mayChangeWorks } from "./permissions/action-policy.js";
-import { writeModeSwitchNotice } from "./work-context.js";
-
-export { writeModeSwitchNotice };
 
 export interface WriteModeSwitchPort {
-  renderNotice(threadId: ThreadId, mode: AiWriteMode): Promise<string>;
   setWorkDefault(workId: WorkId, mode: AiWriteMode, projectId: string): Promise<void>;
 }
 
 export function createWriteModeSwitchPort(deps: {
-  works: Pick<WorkRepository, "findById" | "setDefaultAiWriteMode">;
-  threadWorks: Pick<ThreadWorksRepository, "findPrimary">;
-  readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
+  works: Pick<WorkRepository, "setDefaultAiWriteMode">;
 }): WriteModeSwitchPort {
   return {
-    async renderNotice(threadId, mode) {
-      const primary = await deps.threadWorks.findPrimary(threadId);
-      const work = primary ? await deps.works.findById(primary.workId) : null;
-      if (!work || workLifecycleState(work) === "deleted")
-        throw new Error(`Thread primary Work is unavailable: ${threadId}`);
-      return writeModeSwitchNotice(
-        work,
-        mode,
-        mayChangeWorks(await deps.readChainPermission(threadId)),
-      );
-    },
     setWorkDefault: (workId, mode, projectId) =>
       deps.works.setDefaultAiWriteMode(workId, mode, projectId),
   };
@@ -44,7 +25,6 @@ export function writeModeSwitchTurn(input: {
   position: number;
   mode: AiWriteMode;
   controlMessageId?: string;
-  notice: string;
 }): { turn: Turn; block: BlockUpsertedRow } {
   const turn = {
     ...createLocalTurn({
@@ -66,7 +46,7 @@ export function writeModeSwitchTurn(input: {
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: input.notice,
+    textContent: `Write mode: ${input.mode === "direct" ? "auto-apply" : "draft"}`,
     sequence: 0,
     status: "complete",
   });

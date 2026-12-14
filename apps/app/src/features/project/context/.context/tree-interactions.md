@@ -12,7 +12,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 
 ## Shared nested rows
 
-Search filters visible ids with ancestor closure, not the replay. Move and
+Only Files virtualizes: it is the list that measured slow (457 rows). Attached spaces and Scratch render plain trees with the same rows and the same drop store, so a row behaves the same in all three. A draft's Changes above the Files tree scrolls with it (it can list dozens of files), so the virtualizer measures where the tree starts in the scroller. Rows renaming, creating, focused or with an open picker stay mounted while scrolled away. Drop state lives in an external store, not React context, so a hover re-renders only the rows whose state changed. Search filters visible ids with ancestor closure, not the replay. Move and
 rename must see hidden siblings, and search disclosure must not overwrite
 normal expansion. Scratch needs a resolved Work or lineage; don't fall back
 to a project query. Earlier notes expands an owner tree; it isn't a mutable
@@ -69,8 +69,8 @@ not the picker's old trigger.
 
 Selection keys have kind and id but no location, so a move retains selection.
 Delete and Restore remove keys across lists (including descendants) because
-Trash uses the same keys. Shift selection follows visible DOM order, not the
-full tree beneath it. Don't silently drop selected rows lacking a grant or
+Trash uses the same keys. Shift selection follows visible expanded tree order supplied by each list's `SelectionSource` (`registerSource`), not
+the collapsed tree beneath it. Don't silently drop selected rows lacking a grant or
 that disappear during the gesture.
 
 Browser drag data can be unreadable until drop. Read entryDragOf from the event;

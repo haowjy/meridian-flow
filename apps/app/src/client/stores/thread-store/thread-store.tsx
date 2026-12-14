@@ -82,6 +82,8 @@ function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
     applyThreadSnapshot: state.applyThreadSnapshot,
     acknowledgeUserTurn: state.acknowledgeUserTurn,
     removeOptimisticUserTurn: state.removeOptimisticUserTurn,
+    prependOlderTurns: state.prependOlderTurns,
+    setOlderStatus: state.setOlderStatus,
     invalidateThreadSnapshot: state.invalidateThreadSnapshot,
     patchOptimisticTurnStatus: state.patchOptimisticTurnStatus,
     pruneStaleAssistantTurns: state.pruneStaleAssistantTurns,
@@ -112,14 +114,14 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
 
         const turnChanged = (threadId: string, status: TurnStatus) => {
           const patch = liveThreadListPatchForTurnStatus(status);
-          if (patch) threadCache.patchThread(threadId, patch);
+          if (patch) {
+            threadCache.patchThread(threadId, patch);
+            return;
+          }
           if (!isTerminalTurnStatus(status)) return;
-          const state = get();
-          threadCache.invalidateThread(
-            threadId,
-            state.streamingThreadId === threadId ? state.streamingProjectId : null,
-            { snapshot: false },
-          );
+          threadCache.patchThread(threadId, {
+            chatState: { state: "your_turn", reason: null },
+          });
         };
         const readApplied = (_threadId: string, read: ThreadSnapshotResponse) => {
           threadCache.upsertThread(read.thread, {
@@ -205,6 +207,10 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
                 nextSeq: snapshot.nextSeq,
                 runningTurnId: runState.execution?.currentTurnId ?? null,
                 runState,
+                threadUsage: snapshot.threadUsage,
+                hasOlderTurns: snapshot.hasOlderTurns,
+                olderCursor: snapshot.olderCursor,
+                inherited: snapshot.inherited,
               });
               if (!next) return synced;
               applied = true;
@@ -226,7 +232,19 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           },
 
           removeOptimisticUserTurn(threadId, optimisticTurnId) {
-            update(threadId, (synced) => sync.removeLocalUserTurn(synced, optimisticTurnId));
+            const before = cellOf(threadId);
+            const next = sync.removeLocalUserTurn(before, optimisticTurnId);
+            if (next === before) return false;
+            writeCell(threadId, next);
+            return true;
+          },
+
+          prependOlderTurns(threadId, page) {
+            update(threadId, (synced) => sync.prependOlderTurns(synced, threadId, page));
+          },
+
+          setOlderStatus(threadId, status) {
+            update(threadId, (synced) => sync.setOlderStatus(synced, status));
           },
 
           invalidateThreadSnapshot(threadId) {

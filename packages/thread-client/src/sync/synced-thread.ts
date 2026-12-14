@@ -1,9 +1,14 @@
 import type { FailureOccurrence } from "@meridian/contracts/failures";
 import type { Block } from "@meridian/contracts/protocol";
-import { compareSeq, parseSeq, type Turn, type TurnStatus } from "@meridian/contracts/protocol";
-import type { RunState, ThreadAsk } from "@meridian/contracts/threads";
+import {
+  compareSeq,
+  parseSeq,
+  type Turn,
+  type TurnStatus,
+  type UsageEventValue,
+} from "@meridian/contracts/protocol";
+import type { RunState, ThreadAsk, ThreadUsage } from "@meridian/contracts/threads";
 import { type ChatAsks, EMPTY_CHAT_ASKS, receiveAsks } from "../asks/asks";
-import { unheldWriterMessages } from "../run-state/fold-messages";
 import {
   INITIAL_RUN_STATE_SLICE,
   type RunStateAction,
@@ -30,6 +35,42 @@ import {
 } from "../turns/turn-ops";
 import { isOptimisticTurnId } from "../view/optimistic-turn-id";
 
+export type InheritedOwnerInfo = {
+  threadId: string;
+  ref: string;
+  title: string | null;
+  trashed: boolean;
+};
+
+export type OlderTurnsStatus = "exhausted" | "more" | "loading" | "failed";
+
+export type OlderTurnsState = {
+  status: OlderTurnsStatus;
+  cursor: string | null;
+};
+
+export const EMPTY_OLDER_TURNS: OlderTurnsState = {
+  status: "exhausted",
+  cursor: null,
+};
+
+export type InheritedHistory = {
+  turns: readonly Turn[];
+  owners: ReadonlyMap<string, InheritedOwnerInfo>;
+};
+
+export const EMPTY_INHERITED_HISTORY: InheritedHistory = {
+  turns: [],
+  owners: new Map(),
+};
+
+export type OlderHistoryPage = {
+  turns: readonly Turn[];
+  owners: readonly InheritedOwnerInfo[];
+  hasMore: boolean;
+  nextCursor: string | null;
+};
+
 export type OptimisticTurnEntry = {
   turn: Turn;
   editOfTurnId?: string;
@@ -45,9 +86,13 @@ export type SyncedThread = {
   floor: string | null;
   durableCursor: string | null;
   deliveryCursor: string | null;
+  replayGapThrough: string | null;
   eventsApplied: number;
   runState: RunStateSlice;
   asks: ChatAsks;
+  threadUsage: ThreadUsage | null;
+  older: OlderTurnsState;
+  inherited: InheritedHistory;
 };
 
 export const EMPTY_SYNCED_THREAD: SyncedThread = {
@@ -60,9 +105,13 @@ export const EMPTY_SYNCED_THREAD: SyncedThread = {
   floor: null,
   durableCursor: null,
   deliveryCursor: null,
+  replayGapThrough: null,
   eventsApplied: 0,
   runState: INITIAL_RUN_STATE_SLICE,
   asks: EMPTY_CHAT_ASKS,
+  threadUsage: null,
+  older: EMPTY_OLDER_TURNS,
+  inherited: EMPTY_INHERITED_HISTORY,
 };
 
 function editOverlay(visible: readonly Turn[], targetIndex: number, turn: Turn): Turn {
@@ -130,11 +179,21 @@ export type ReadFacts = {
   nextSeq: string;
   runningTurnId: string | null;
   runState: RunState;
+  threadUsage?: ThreadUsage;
+  hasOlderTurns?: boolean;
+  olderCursor?: string | null;
+  inherited?: {
+    turns: readonly Turn[];
+    owners: readonly InheritedOwnerInfo[];
+  };
 };
 
 export function acceptsSnapshot(synced: SyncedThread, nextSeq: string): boolean {
   if (parseSeq(nextSeq) === null) return false;
-  return synced.floor === null || compareSeq(nextSeq, synced.floor) >= 0;
+  return (
+    (synced.floor === null || compareSeq(nextSeq, synced.floor) >= 0) &&
+    (synced.replayGapThrough === null || compareSeq(nextSeq, synced.replayGapThrough) > 0)
+  );
 }
 
 export function raiseDeliveryCursor(synced: SyncedThread, seq: string): SyncedThread {
@@ -143,11 +202,43 @@ export function raiseDeliveryCursor(synced: SyncedThread, seq: string): SyncedTh
   return { ...synced, deliveryCursor: seq };
 }
 
+function ownersMap(owners: readonly InheritedOwnerInfo[]): ReadonlyMap<string, InheritedOwnerInfo> {
+  if (owners.length === 0) return EMPTY_INHERITED_HISTORY.owners;
+  const map = new Map<string, InheritedOwnerInfo>();
+  for (const owner of owners) map.set(owner.threadId, owner);
+  return map;
+}
+
+function mergeOwners(
+  existing: ReadonlyMap<string, InheritedOwnerInfo>,
+  incoming: readonly InheritedOwnerInfo[],
+): ReadonlyMap<string, InheritedOwnerInfo> {
+  if (incoming.length === 0) return existing;
+  let next: Map<string, InheritedOwnerInfo> | null = null;
+  for (const owner of incoming) {
+    const prev = existing.get(owner.threadId);
+    if (
+      !prev ||
+      prev.ref !== owner.ref ||
+      prev.title !== owner.title ||
+      prev.trashed !== owner.trashed
+    ) {
+      next ??= new Map(existing);
+      next.set(owner.threadId, owner);
+    }
+  }
+  return next ?? existing;
+}
+
+function sameTurns(left: readonly Turn[], right: readonly Turn[]): boolean {
+  return left.length === right.length && left.every((turn, index) => turn === right[index]);
+}
+
 export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread | null {
   const { nextSeq } = read;
   if (!acceptsSnapshot(synced, nextSeq)) return null;
   const applied = applySnapshotTo(synced, read.turns, nextSeq);
-  const serverTurns = reconcileSnapshotTurns(synced.serverTurns, applied.turns, {
+  const reconciledWindow = reconcileSnapshotTurns(synced.serverTurns, applied.turns, {
     runningTurnId: read.runningTurnId,
   });
   const awaitingAdmission = synced.optimisticTurns.length > 0;
@@ -157,6 +248,58 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     (synced.durableCursor === null || compareSeq(coveredSeq, synced.durableCursor) > 0)
       ? coveredSeq
       : synced.durableCursor;
+
+  const readOlder: OlderTurnsState =
+    read.hasOlderTurns && read.olderCursor
+      ? { status: "more", cursor: read.olderCursor }
+      : EMPTY_OLDER_TURNS;
+
+  const windowFirstPrev = reconciledWindow[0]?.prevTurnId ?? null;
+  const serverJoinIndex =
+    windowFirstPrev !== null
+      ? synced.serverTurns.findIndex((turn) => turn.id === windowFirstPrev)
+      : -1;
+
+  let serverTurns: Turn[];
+  let inherited: InheritedHistory;
+  let older: OlderTurnsState;
+
+  if (serverJoinIndex >= 0) {
+    const joined = [...synced.serverTurns.slice(0, serverJoinIndex + 1), ...reconciledWindow];
+    serverTurns = sameTurns(joined, synced.serverTurns) ? synced.serverTurns : joined;
+    inherited = read.inherited
+      ? {
+          turns: synced.inherited.turns,
+          owners: mergeOwners(synced.inherited.owners, read.inherited.owners),
+        }
+      : synced.inherited;
+    older = synced.older;
+  } else {
+    serverTurns = reconciledWindow;
+    const firstReadPrev = (read.inherited?.turns[0] ?? reconciledWindow[0])?.prevTurnId ?? null;
+    const inheritedJoinIndex =
+      read.inherited && firstReadPrev !== null
+        ? synced.inherited.turns.findIndex((turn) => turn.id === firstReadPrev)
+        : -1;
+    if (read.inherited && inheritedJoinIndex >= 0) {
+      const joinedInherited = [
+        ...synced.inherited.turns.slice(0, inheritedJoinIndex + 1),
+        ...read.inherited.turns,
+      ];
+      const nextOwners = mergeOwners(synced.inherited.owners, read.inherited.owners);
+      inherited =
+        sameTurns(joinedInherited, synced.inherited.turns) && nextOwners === synced.inherited.owners
+          ? synced.inherited
+          : { turns: joinedInherited, owners: nextOwners };
+      older = synced.older;
+    } else {
+      inherited = read.inherited
+        ? { turns: read.inherited.turns, owners: ownersMap(read.inherited.owners) }
+        : EMPTY_INHERITED_HISTORY;
+      older = synced.older.status === "loading" ? synced.older : readOlder;
+    }
+  }
+
   return {
     ...synced,
     serverTurns,
@@ -164,19 +307,68 @@ export function applyRead(synced: SyncedThread, read: ReadFacts): SyncedThread |
     dividers: applied.dividers,
     forgotten: applied.forgotten,
     floor: nextSeq,
+    replayGapThrough: null,
     durableCursor,
     runState: reduceRunState(synced.runState, { type: "history", runState: read.runState }),
     asks: receiveAsks(synced.asks, read.asks),
+    threadUsage: read.threadUsage ?? synced.threadUsage,
+    older,
+    inherited,
+  };
+}
+
+export function setOlderStatus(synced: SyncedThread, status: OlderTurnsStatus): SyncedThread {
+  if (synced.older.status === status) return synced;
+  return { ...synced, older: { ...synced.older, status } };
+}
+
+export function prependOlderTurns(
+  synced: SyncedThread,
+  threadId: string,
+  page: OlderHistoryPage,
+): SyncedThread {
+  let serverTurns = synced.serverTurns;
+  let inheritedTurns = synced.inherited.turns;
+
+  if (page.turns.length > 0) {
+    const existingServerIds = new Set(synced.serverTurns.map((turn) => turn.id));
+    const existingInheritedIds = new Set(synced.inherited.turns.map((turn) => turn.id));
+    const addedLocal: Turn[] = [];
+    const addedInherited: Turn[] = [];
+    for (const turn of page.turns) {
+      if (turn.threadId === threadId) {
+        if (!existingServerIds.has(turn.id)) addedLocal.push(turn);
+      } else if (!existingInheritedIds.has(turn.id)) {
+        addedInherited.push(turn);
+      }
+    }
+    if (addedLocal.length > 0) serverTurns = [...addedLocal, ...synced.serverTurns];
+    if (addedInherited.length > 0) inheritedTurns = [...addedInherited, ...synced.inherited.turns];
+  }
+
+  const nextOwners = mergeOwners(synced.inherited.owners, page.owners);
+  const inherited =
+    inheritedTurns === synced.inherited.turns && nextOwners === synced.inherited.owners
+      ? synced.inherited
+      : { turns: inheritedTurns, owners: nextOwners };
+
+  const older: OlderTurnsState =
+    page.hasMore && page.nextCursor
+      ? { status: "more", cursor: page.nextCursor }
+      : EMPTY_OLDER_TURNS;
+
+  return {
+    ...synced,
+    serverTurns,
+    inherited,
+    older,
   };
 }
 
 export function missing(synced: SyncedThread): boolean {
-  if (dividersAwaitingAnchorIn({ turns: synced.serverTurns, dividers: synced.dividers }).length > 0)
-    return true;
-  const { record } = synced.runState.view;
-  if (!record) return false;
-  const held = new Set(synced.serverTurns.map((turn) => turn.id));
-  return unheldWriterMessages(record, (id) => held.has(id)).length > 0;
+  return (
+    dividersAwaitingAnchorIn({ turns: synced.serverTurns, dividers: synced.dividers }).length > 0
+  );
 }
 
 export function acceptDurableBlockSeq(synced: SyncedThread, seq: string): SyncedThread | null {
@@ -243,6 +435,37 @@ export function applyBranchTrim(
     dividers: synced.dividers.size === 0 ? synced.dividers : new Map(),
     forgotten: synced.forgotten.size === 0 ? synced.forgotten : new Map(),
   };
+}
+
+export function receiveTurn(synced: SyncedThread, turn: Turn): SyncedThread {
+  if (synced.tombstones.has(turn.id)) return synced;
+  const index = synced.serverTurns.findIndex((existing) => existing.id === turn.id);
+  if (index < 0) return { ...synced, serverTurns: [...synced.serverTurns, turn] };
+  const serverTurns = synced.serverTurns.slice();
+  serverTurns[index] = turn;
+  return { ...synced, serverTurns };
+}
+
+export function receiveUsage(synced: SyncedThread, usage: UsageEventValue): SyncedThread {
+  const { response, threadUsage } = usage;
+  if (!response) return { ...synced, threadUsage };
+  const index = synced.serverTurns.findIndex((turn) => turn.id === response.turnId);
+  if (index < 0) return { ...synced, threadUsage };
+  const turn = synced.serverTurns[index];
+  if (!turn) return { ...synced, threadUsage };
+  const existing = turn.responses.findIndex((entry) => entry.id === response.id);
+  const responses =
+    existing >= 0
+      ? turn.responses.map((entry, at) => (at === existing ? response : entry))
+      : [...turn.responses, response].sort((a, b) => a.sequence - b.sequence);
+  const serverTurns = synced.serverTurns.slice();
+  serverTurns[index] = {
+    ...turn,
+    responses,
+    responseCount: responses.length,
+    model: response.model,
+  };
+  return { ...synced, serverTurns, threadUsage };
 }
 
 export function acknowledgeAdmission(
@@ -420,7 +643,7 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
 
     patchTurnStatus(threadId, turnId, status, patch) {
       const synced = read(threadId);
-      const before = findServerTurn(synced, turnId);
+      const before = synced.serverTurns.find((turn) => turn.id === turnId);
       if (!before) return;
       write(threadId, patchTurnStatus(synced, turnId, status, patch));
       options.onStatusPatched?.(threadId, turnId, status, before);

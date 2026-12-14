@@ -3,7 +3,7 @@ import { parseLinkRef, resolveDocumentHref, storedHref } from "@meridian/contrac
 import { formatMarkdownLink } from "@meridian/markup/links";
 import { type AnyExtension, type Editor, Extension } from "@tiptap/core";
 import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorProps } from "@tiptap/pm/view";
 import { useEditor, useEditorState } from "@tiptap/react";
 import { Maximize2, Minimize2 } from "lucide-react";
@@ -20,12 +20,12 @@ import {
   type ComposerDraftChange,
   type ComposerDraftRevision,
   type ComposerDraftSnapshot,
+  type ComposerSelection,
   composerDocHasContent,
   composerReferenceContent,
   composerSelection,
   pickedRowReference,
   plainComposerDoc,
-  restoreComposerSelection,
   snapshotComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
@@ -48,6 +48,14 @@ import { type OpenComposerReference, useComposerLinkRuntime } from "./useCompose
 import { useLiveReferences } from "./useLiveReferences";
 
 const EMPTY_COMPOSER_DOC = { type: "doc", content: [{ type: "paragraph" }] };
+
+export function restoreComposerSelection(editor: Editor, selection: ComposerSelection): void {
+  editor.view.dispatch(
+    editor.state.tr.setSelection(
+      TextSelection.create(editor.state.doc, selection.anchor, selection.head),
+    ),
+  );
+}
 
 export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
   return schema.nodeFromJSON(composerReferenceContent(pickedRowReference(row)));

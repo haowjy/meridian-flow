@@ -1,4 +1,4 @@
-import type { AdmittedMessageBlock } from "@meridian/contracts/protocol";
+import { type AdmittedMessageBlock, blockPlainText } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { BlockUpsertedRow, JsonValue, OrchestratorEvent } from "@meridian/contracts/threads";
 import type { DeliveryTransaction } from "./delivery/runtime-delivery.js";
@@ -55,6 +55,18 @@ export async function persistWriterTurn(input: {
           sequence: userBlockCount + index,
         })),
       );
+      userTurn.blocks = blocks.map((block) => ({
+        id: block.id,
+        turnId: block.turnId,
+        responseId: block.responseId ?? null,
+        blockType: block.blockType,
+        sequence: block.sequence,
+        content: block.content,
+        textContent: blockPlainText(block.blockType, block.content),
+        provider: block.provider ?? null,
+        status: block.status,
+        createdAt: userTurn.createdAt,
+      }));
       input.afterTurnCreated?.(userTurn.id);
       return {
         result: { userTurn },

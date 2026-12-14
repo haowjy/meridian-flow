@@ -15,7 +15,6 @@ export default defineEventHandler(async (event) => {
       toolRegistry: app.toolRegistry,
       toolExecutor: app.toolExecutor,
       workContext: app.workContext,
-      listSpaceMounts: app.spaceMounts.list,
       gateway: app.gateway,
       connections: app.connections,
       promptHintsFor: app.promptHintsFor,

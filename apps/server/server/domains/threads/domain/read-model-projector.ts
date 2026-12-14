@@ -2,6 +2,7 @@ import type { TurnId } from "@meridian/contracts/runtime";
 import {
   type BlockUpsertedRow,
   blockPlainText,
+  type ModelResponse,
   type ModelResponseReceivedRow,
   type OrchestratorEvent,
   type Turn,
@@ -96,13 +97,17 @@ function turnToLifecycleStatusUpdate(turn: Turn): UpdateTurnStatusInput {
   };
 }
 
+export type ProjectedReadModel =
+  | { kind: "turn"; turn: Turn }
+  | { kind: "model_response"; response: ModelResponse };
+
 export async function projectReadModelEvent(
   repos: ReadModelProjectorRepositories,
   event: OrchestratorEvent,
-): Promise<Turn | null> {
+): Promise<ProjectedReadModel | null> {
   switch (event.type) {
     case "turn.created":
-      return repos.turns.create(turnToCreateInput(event.turn));
+      return { kind: "turn", turn: await repos.turns.create(turnToCreateInput(event.turn)) };
     case "turn.completed":
     case "turn.cancelled":
     case "turn.error":
@@ -113,10 +118,11 @@ export async function projectReadModelEvent(
     case "model.response_received": {
       const response = responseToCreateInput(event.response);
       const result = await repos.modelResponses.create(response);
-      if (!result.inserted) return null;
-      const turn = await repos.turns.recomputeRollups(event.response.turnId);
-      await repos.threads.recomputeCostFromModelResponses(turn.threadId);
-      return null;
+      if (result.inserted) {
+        const turn = await repos.turns.recomputeRollups(event.response.turnId);
+        await repos.threads.recomputeCostFromModelResponses(turn.threadId);
+      }
+      return { kind: "model_response", response: result.row };
     }
     case "block.upserted":
       await repos.blocks.upsert(blockToUpsertInput(event.block));

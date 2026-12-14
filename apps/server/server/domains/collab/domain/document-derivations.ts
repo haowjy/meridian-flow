@@ -32,21 +32,18 @@ export type CutRead = {
   bytes: number;
 };
 
+const DERIVE_BATCH_SIZE = 64;
+
 export function createDocumentDerivationService(input: {
   store: DocumentDerivationStore;
   readCut: ReadCut;
   outsideTransaction<T>(operation: () => T): T;
   deferred(documentId: DocumentId): void;
   failed(documentId: DocumentId, cause: unknown): void;
+  onMore?: () => void;
 }): DocumentDerivationService {
   let sweepCursor: DocumentId | undefined;
   let aheadCursor: string | undefined;
-
-  const derive = async (documentId: DocumentId, at?: Date) => {
-    const result = await deriveDocument(input, documentId, at);
-    if (result.status === "deferred") input.deferred(documentId);
-    return result;
-  };
 
   const scheduled = createKeyedCoalescer<DocumentId>({
     debounceMs: 2000,
@@ -59,25 +56,72 @@ export function createDocumentDerivationService(input: {
     onError: input.failed,
   });
 
-  async function recover(ids: DocumentId[]): Promise<void> {
-    for (const id of ids) {
+  const derive = async (documentId: DocumentId, at?: Date) => {
+    const result = await deriveDocument(input, documentId, at);
+    if (result.status === "derived") scheduled.cancel(documentId);
+    else if (result.status === "deferred") input.deferred(documentId);
+    return result;
+  };
+
+  async function deriveBatch(documentIds: readonly DocumentId[], at = new Date()): Promise<void> {
+    const unique = [...new Set(documentIds)];
+    for (const id of unique) scheduled.cancel(id);
+    for (let offset = 0; offset < unique.length; offset += DERIVE_BATCH_SIZE) {
+      const slice = unique.slice(offset, offset + DERIVE_BATCH_SIZE);
+      let cuts: DocumentDerivationCut[];
       try {
-        await derive(id);
+        const captured = await input.store.captureBatch(slice);
+        for (const { documentId, cause } of captured.failed) input.failed(documentId, cause);
+        cuts = captured.cuts;
       } catch (cause) {
-        input.failed(id, cause);
+        for (const id of slice) input.failed(id, cause);
+        continue;
+      }
+      const prepared: { cut: DocumentDerivationCut; outputs: DocumentDerivationOutputs }[] = [];
+      try {
+        for (const cut of cuts) {
+          try {
+            const outputs = await deriveDocumentOutputs(cut, input.readCut);
+            prepared.push({ cut, outputs });
+          } catch (cause) {
+            input.failed(cut.documentId, cause);
+          }
+        }
+      } finally {
+        for (const cut of cuts) cut.doc.docs.free();
+      }
+      if (prepared.length === 0) continue;
+      let certified: boolean[];
+      try {
+        certified = await input.store.certifyBatch(prepared, at);
+      } catch (cause) {
+        for (const { cut } of prepared) input.failed(cut.documentId, cause);
+        continue;
+      }
+      for (let i = 0; i < prepared.length; i++) {
+        const entry = prepared[i] as (typeof prepared)[number];
+        if (certified[i]) {
+          scheduled.cancel(entry.cut.documentId);
+          if (hasAheads(entry.cut, entry.outputs))
+            await input.store.registerAheads(entry.cut.documentId);
+        } else {
+          input.deferred(entry.cut.documentId);
+        }
       }
     }
   }
 
   return {
     derive,
+    deriveBatch,
     schedule: scheduled.schedule,
     sweep() {
       return input.outsideTransaction(async () => {
         const ids = await input.store.stale({ after: sweepCursor, limit: 100 });
         sweepCursor = ids.length === 100 ? ids.at(-1) : undefined;
-        await recover(ids);
+        await deriveBatch(ids);
         aheadCursor = (await input.store.recoverAheads(aheadCursor)).next ?? undefined;
+        if (sweepCursor !== undefined || aheadCursor !== undefined) input.onMore?.();
         return ids.length;
       });
     },
@@ -85,6 +129,10 @@ export function createDocumentDerivationService(input: {
       await scheduled.stop();
     },
   };
+}
+
+function hasAheads(cut: DocumentDerivationCut, outputs: DocumentDerivationOutputs): boolean {
+  return cut.holderUri !== null && outputs.links.some((row) => row.aheadId && row.address);
 }
 
 async function deriveDocument(
@@ -99,8 +147,7 @@ async function deriveDocument(
       const version = encodeRoomVersion(cut.doc.docs.version());
       const outputs = await deriveDocumentOutputs(cut, input.readCut);
       if (await input.store.certify(cut, outputs, at)) {
-        if (cut.holderUri !== null && outputs.links.some((row) => row.aheadId && row.address))
-          await input.store.registerAheads(documentId);
+        if (hasAheads(cut, outputs)) await input.store.registerAheads(documentId);
         return { status: "derived", version };
       }
     } finally {

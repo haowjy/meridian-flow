@@ -58,7 +58,7 @@ async function writeFirstDocNote(
   const owner = `first-note:${noteDocumentId}`;
   registry.retain(owner, [lease]);
   try {
-    const session = registry.get(lease);
+    const session = await registry.get(lease);
     await session.whenLocalPersistenceSynced();
     if (roomContent(session.docs).textContent.trim().length > 0) return;
     const schema = roomSchema();

@@ -50,7 +50,6 @@ function fixture(initial: WorkId = SOURCE_ID, target: Work | null = work(TARGET_
   const source = work(SOURCE_ID, "Source");
   const locked = noWorkRow();
   let current: WorkId | null = initial;
-  const threadChanged = vi.fn(async () => {});
   const deps = {
     threads: {
       findById: async () =>
@@ -69,9 +68,8 @@ function fixture(initial: WorkId = SOURCE_ID, target: Work | null = work(TARGET_
         return { previousWorkId, changed };
       },
     },
-    workContextNotices: { threadChanged },
   };
-  return { deps, threadChanged };
+  return { deps };
 }
 
 describe("rebindThreadWork", () => {

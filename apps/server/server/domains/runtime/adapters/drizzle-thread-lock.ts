@@ -22,9 +22,11 @@ export function createDrizzleThreadLock(
         db,
         { label: options?.label ?? "thread.lock", writeKeys },
         async () => {
-          noteThreadLock(threadId);
-          const thread = await lockThreadAsRuntime(db, threadId);
-          if (projectId && thread) requireWriteKeys({ projects: [thread.projectId] });
+          const { alreadyHeld } = noteThreadLock(threadId);
+          if (!alreadyHeld) {
+            const thread = await lockThreadAsRuntime(db, threadId);
+            if (projectId && thread) requireWriteKeys({ projects: [thread.projectId] });
+          }
           noteThreadLocked(threadId, events && { db, events });
           return operation();
         },
@@ -42,20 +44,18 @@ export function asMultiThreadLocker<T>(operation: () => Promise<T>): Promise<T> 
 
 const assertLockOrder = process.env.NODE_ENV !== "production";
 
-function noteThreadLock(threadId: string): void {
+function noteThreadLock(threadId: string): { alreadyHeld: boolean; later: boolean } {
   let locked = getDrizzleTransactionLocal<Set<string>>(lockedThreads);
   if (!locked) {
     locked = new Set();
     setDrizzleTransactionLocal(lockedThreads, locked);
   }
-  if (
-    assertLockOrder &&
-    locked.size > 0 &&
-    !locked.has(threadId) &&
-    multiThreadLocker.getStore() !== true
-  )
+  const alreadyHeld = locked.has(threadId);
+  const later = locked.size > 0;
+  if (assertLockOrder && later && !alreadyHeld && multiThreadLocker.getStore() !== true)
     throw new Error(
       `Thread lock ${threadId} taken while holding ${[...locked].join(", ")}: only lineage cancellation may lock several threads`,
     );
   locked.add(threadId);
+  return { alreadyHeld, later };
 }

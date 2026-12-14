@@ -47,7 +47,6 @@ import {
   persistPreparedPromptBake,
   threadModelId,
 } from "./turn-context-assembly.js";
-import type { RenderedWorkContext } from "./work-context.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
 async function readParentTurnPayer(
@@ -164,8 +163,6 @@ export async function prepareLoop(
   });
   let reservedTurnId: TurnId | undefined;
   const userTurn = await deps.delivery.withThreadLock(input.threadId, async (producer) => {
-    const thread = await deps.repos.threads.findById(input.threadId);
-    if (!thread) throw new Error(`Thread not found: ${input.threadId}`);
     return persistWriterTurn({
       persistence: deps,
       threadId: input.threadId,
@@ -223,8 +220,7 @@ async function runDrainTurn(
     signal: input.signal,
     retryOf: input.retryOf,
     async prepare(selection) {
-      const setupThread = await deps.repos.threads.findById(input.threadId);
-      if (!setupThread) throw new Error(`Thread not found: ${input.threadId}`);
+      const setupThread = selection.thread;
       const batch = selection.batch;
       const control = selection.next.kind === "control" ? selection.next.control : null;
       const hint = control?.body.kind === "ask_resolved" ? control.body : null;
@@ -255,16 +251,7 @@ async function runDrainTurn(
           return { retire: [requestControl.id] };
         }
       }
-      let currentWork: RenderedWorkContext | undefined;
       let preparationError: Error | MeridianError | null = ctx.contextError;
-      if (!preparationError) {
-        try {
-          currentWork = await deps.workContext.renderForThread(setupThread.id as ThreadId);
-        } catch (error) {
-          if (input.signal?.aborted) throw error;
-          preparationError = asPreparationFailure(error);
-        }
-      }
       const forgetting = anchoredCompact
         ? { forget: [], reason: null, ends: [] }
         : decideForgetting(
@@ -397,8 +384,6 @@ async function runDrainTurn(
               ],
             },
             baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
-            currentWork,
-            syncSetup: !anchoredCompact,
             signal: input.signal,
           };
           preflight = await prepareBoundaryRequest(prepareInput);
@@ -573,17 +558,14 @@ async function runDrainTurn(
               },
             }
           : {}),
-        setupStillCurrent: async () => {
-          const [current, binding] = await Promise.all([
-            deps.repos.threads.findById(input.threadId),
-            deps.agentRevisions.readThreadBinding(input.threadId),
-          ]);
+        setupStillCurrent: async (currentThread) => {
+          const binding = await deps.agentRevisions.readThreadBinding(input.threadId);
           return !(
-            current?.overrides.model !== setupThread.overrides.model ||
-            current?.overrides.effort !== setupThread.overrides.effort ||
-            current?.aiWriteMode !== setupThread.aiWriteMode ||
-            current?.workId !== setupThread.workId ||
-            current?.draftId !== setupThread.draftId ||
+            currentThread.overrides.model !== setupThread.overrides.model ||
+            currentThread.overrides.effort !== setupThread.overrides.effort ||
+            currentThread.aiWriteMode !== setupThread.aiWriteMode ||
+            currentThread.workId !== setupThread.workId ||
+            currentThread.draftId !== setupThread.draftId ||
             binding?.revision?.id !== selectedBinding?.revision?.id ||
             binding?.configuration.catalogSlug !== selectedBinding?.configuration.catalogSlug
           );
@@ -600,7 +582,7 @@ async function runDrainTurn(
                 if (!saved) throw new Error("Prompt epoch did not write its boundary turn");
                 Object.assign(epochBoundary, saved);
                 preflight.assembled.pendingBake = undefined;
-                applyPersistedBake(preflight.assembled, bake, rebake.refreshedWorkBinding);
+                applyPersistedBake(preflight.assembled, bake);
                 // The epoch was appended under the same lock, just before these planned turns.
                 for (const event of events) {
                   if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {

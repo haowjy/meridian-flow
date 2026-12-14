@@ -1,5 +1,4 @@
-import type { WorkId } from "@meridian/contracts/runtime";
-import type { ProjectChatFeedPage } from "@meridian/contracts/threads";
+import type { ChatWorkFilter, ProjectChatFeedPage } from "@meridian/contracts/threads";
 import { workLifecycleState } from "@meridian/contracts/works";
 import type { WorkRepository } from "../../projects/index.js";
 import type { ProjectChatFeedRepository } from "../ports/repositories.js";
@@ -16,35 +15,37 @@ export class ProjectChatFeedWorkUnavailableError extends Error {
 }
 
 export async function getProjectChatFeedPage(input: {
-  repository: ProjectChatFeedRepository;
+  repository: Pick<ProjectChatFeedRepository, "queryPage">;
   works: Pick<WorkRepository, "findById">;
   projectId: string;
   userId: string;
   cursor?: string | null;
-  favorite?: boolean;
   search?: string | null;
-  workId: WorkId | null;
+  workFilter?: ChatWorkFilter;
+  pinnedFirst?: boolean;
 }): Promise<ProjectChatFeedPage> {
-  const workId = input.workId;
-  if (workId) {
-    const work = await input.works.findById(workId);
+  const workFilter: ChatWorkFilter = input.workFilter ?? { kind: "all" };
+  if (workFilter.kind === "work") {
+    const work = await input.works.findById(workFilter.workId);
     if (!work || work.projectId !== input.projectId || workLifecycleState(work) === "deleted") {
       throw new ProjectChatFeedWorkUnavailableError();
     }
   }
   const search = input.search?.trim().slice(0, MAX_SEARCH_LENGTH) || null;
+  const pinnedFirst = input.pinnedFirst ?? false;
   return getChatFeedPage({
     cursor: input.cursor,
     invalidCursorMessage: "Invalid Project chat cursor",
     pageSize: PAGE_SIZE,
+    pinnedFirst,
     fetchPage: (after, limit) =>
       input.repository.queryPage({
         projectId: input.projectId,
         userId: input.userId,
         after,
         limit,
-        favorite: input.favorite ?? false,
-        workId,
+        workFilter,
+        pinnedFirst,
         search,
       }),
   });

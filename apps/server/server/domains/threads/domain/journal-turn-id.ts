@@ -6,6 +6,5 @@ export function deriveJournalTurnId(event: OrchestratorEvent): string | null {
   if ("turn" in event) return event.turn.id;
   if ("response" in event) return event.response.turnId;
   if ("block" in event) return event.block.turnId;
-  if ("turnId" in event) return event.turnId ?? null;
   return null;
 }

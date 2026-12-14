@@ -18,6 +18,7 @@ import { MainSurface } from "@/features/editor/MainSurface";
 import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
+import { cn } from "@/lib/utils";
 import { RecencyGroupedList } from "../RecencyGroupedList";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { projectAddressHref } from "../routing/project-address";
@@ -33,17 +34,11 @@ export function RecentChatsLanding({ projectId }: { projectId: string }) {
 function ChatsLanding({ projectId }: { projectId: string }) {
   const chat = useChatNavigation();
   const [search, setSearch] = useState<string | null>(null);
-  const feed = useProjectChatFeed(projectId, false, search);
+  const feed = useProjectChatFeed(projectId, { search });
   const now = useClock(60_000);
   const startChat = () => void chat.openNewChat();
 
-  if (
-    !search &&
-    !feed.isPending &&
-    !feed.isError &&
-    !feed.isPlaceholderData &&
-    feed.items.length === 0
-  )
+  if (!search && !feed.isPending && !feed.isError && feed.items.length === 0)
     return (
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 text-center">
         <p className="font-medium text-foreground">
@@ -125,14 +120,19 @@ function RecentChats({
         onRetry={() => void feed.refetch()}
       />
     );
-  if (search && feed.items.length === 0 && !feed.hasNextPage && !feed.isPlaceholderData)
+  if (search && feed.items.length === 0 && !feed.hasNextPage)
     return (
       <ListLine density="menu">
         <Trans>No chats match “{search}”.</Trans>
       </ListLine>
     );
   return (
-    <>
+    <div
+      className={cn(
+        "flex flex-col gap-2 transition-opacity",
+        feed.isPlaceholderData && "opacity-60",
+      )}
+    >
       <RecencyGroupedList
         items={feed.items}
         now={now}
@@ -158,7 +158,7 @@ function RecentChats({
           <ListRow
             density="menu"
             onOpen={() => void feed.fetchNextPage()}
-            disabled={feed.isFetchingNextPage}
+            disabled={feed.isFetchingNextPage || feed.isPlaceholderData}
             title={
               <span className={role.secondary}>
                 {feed.isFetchingNextPage ? <Trans>Loading more…</Trans> : <Trans>Show more</Trans>}
@@ -167,7 +167,7 @@ function RecentChats({
           />
         </div>
       ) : null}
-    </>
+    </div>
   );
 }
 

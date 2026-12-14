@@ -19,6 +19,7 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
+import { useScrollContainer, useVirtualList, VirtualList } from "@/components/ui/virtual-list";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { withoutHiddenEntries } from "@/core/project-tree/tree-view";
@@ -28,12 +29,18 @@ import { type PickKind, useOptionalImports } from "@/features/import/ImportProvi
 import { canPickFolders } from "@/features/import/SelectionPicker";
 import { rowId, rowKind } from "@/features/import/tree-rows";
 import { useImportedTree } from "@/features/import/use-imported-tree";
+import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useCreateDocNote } from "../note-popout/create-doc-note";
 import { useResolvedNoteLinks } from "../note-popout/note-links";
 import { useOpenCreatedDocument } from "../review-launch";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion } from "../tree-version";
-import { TreeChildren, type TreeEnv, TreeEnvProvider, type TreeNotesEnv } from "./ContextTreeRows";
+import {
+  type TreeEnv,
+  type TreeNotesEnv,
+  VirtualContextTree,
+  type VirtualTreeHandle,
+} from "./ContextTreeRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
@@ -45,7 +52,7 @@ import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOpenInEditor } from "./open-project-document";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
-import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "./tree-reveal";
+import { revealPlaced, useTreeReveal } from "./tree-reveal";
 import { useDeleteContextEntries } from "./use-delete-context-entries";
 import type { EntryCapabilities } from "./use-entry-interaction";
 import { useTreeExpansion } from "./use-tree-expansion";
@@ -132,8 +139,6 @@ export function useContextTree({
   );
   const shell = useShellTreeVersion();
   const changed = shell?.showing === "live" && shell.offered ? shell.changed : null;
-  const activeLocationPath =
-    (activeDocumentId && tree?.findDocument(activeDocumentId)?.path) || null;
   const [pendingOpen, setPendingOpen] = useState<{ id: string; live: boolean } | null>(null);
   const openWhenListed = useCallback((id: string, options?: { live?: true }) => {
     setPendingOpen({ id, live: options?.live === true });
@@ -142,53 +147,33 @@ export function useContextTree({
   const [place, setPlace] = useState<{ folderPath: string; activePath: string | null } | null>(
     null,
   );
-  const revealed = useRef<string | null>(null);
-
-  const revealPath = useCallback(
-    (path: string) => {
-      if (!tree) return;
-      const segments = path.split("/").filter(Boolean);
-      if (segments.length === 0) return;
-      setExpandedEntryIds((current) => {
-        const next = { ...current };
-        for (let at = 1; at < segments.length; at += 1) {
-          const folder = tree.findFolder(segments.slice(0, at).join("/"));
-          if (folder) next[folder.entryId] = true;
-        }
-        const entry = tree.findPath(path);
-        if (entry?.kind === "dir") next[entry.entryId] = true;
-        return next;
-      });
-    },
-    [tree, setExpandedEntryIds],
-  );
-
-  const openFolder = useCallback(
-    (folderId: string) => {
-      const entry = tree?.entry(folderId);
-      if (entry?.kind !== "dir") return;
-      revealPath(entry.path);
-    },
-    [tree, revealPath],
-  );
-
-  const onReveal = useRef<(event: TreeReveal) => void>(() => undefined);
-  onReveal.current = ({ folderId, openSidebar }) => {
-    if (tree?.entry(folderId)?.kind !== "dir") return;
-    openFolder(folderId);
-    if (openSidebar) requestAnimationFrame(() => focusRow(`folder:${folderId}`));
-  };
-  useEffect(() => subscribeTreeReveal((event) => onReveal.current(event)), []);
-
-  useEffect(() => {
-    if (!activeLocationPath) {
-      revealed.current = null;
-      return;
+  const treeHandle = useRef<VirtualTreeHandle | null>(null);
+  const queuedFocus = useRef<string | null>(null);
+  const setTreeHandle = useCallback((handle: VirtualTreeHandle | null) => {
+    treeHandle.current = handle;
+    if (handle && queuedFocus.current) {
+      const key = queuedFocus.current;
+      queuedFocus.current = null;
+      handle.focusKey(key, "start");
     }
-    if (revealed.current === activeLocationPath) return;
-    revealed.current = activeLocationPath;
-    revealPath(parentContextEntryPath(activeLocationPath));
-  }, [activeLocationPath, tree, revealPath]);
+  }, []);
+  const focusRow = useCallback((key: string) => {
+    if (treeHandle.current) {
+      queuedFocus.current = null;
+      treeHandle.current.focusKey(key, "start");
+    } else {
+      queuedFocus.current = key;
+    }
+  }, []);
+
+  const { revealPath, openFolder, activeLocationPath } = useTreeReveal({
+    tree,
+    activeDocumentId,
+    setExpandedEntryIds,
+    onFolderRevealed: ({ folderId, openSidebar }) => {
+      if (openSidebar) focusRow(`folder:${folderId}`);
+    },
+  });
 
   const creatingParent = creating?.parentPath;
   useEffect(() => {
@@ -359,43 +344,51 @@ export function useContextTree({
     openFolder,
     revealPath,
     openWhenListed,
+    setTreeHandle,
+    focusRow,
   };
 }
 
 export function ContextTreeBody({
   tree,
+  label,
   emptyLine = <Trans>No files yet.</Trans>,
 }: {
   tree: ContextTree;
+  label?: string;
   emptyLine?: ReactNode;
 }) {
   const { env, rootFolder, rootPath } = tree;
   const creatingAtMissingRoot =
     rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
+  const showTree = Boolean(
+    env && tree.tree && (rootPath === "" || rootFolder || creatingAtMissingRoot),
+  );
+  const rootParent = useMemo(
+    () =>
+      rootFolder
+        ? {
+            entryId: rootFolder.entryId,
+            path: rootFolder.path,
+            uri: rootFolder.uri,
+            name: rootFolder.name,
+          }
+        : null,
+    [rootFolder],
+  );
   return (
     <>
-      {env && tree.tree && (rootPath === "" || rootFolder || creatingAtMissingRoot) ? (
-        <TreeEnvProvider value={env}>
-          <div className="px-2">
-            <TreeChildren
-              parentId={
-                rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId)
-              }
-              parentPath={rootPath}
-              depth={0}
-              parent={
-                rootFolder
-                  ? {
-                      entryId: rootFolder.entryId,
-                      path: rootFolder.path,
-                      uri: rootFolder.uri,
-                      name: rootFolder.name,
-                    }
-                  : null
-              }
-            />
-          </div>
-        </TreeEnvProvider>
+      {showTree && env && tree.tree ? (
+        <div className="px-2">
+          <VirtualContextTree
+            env={env}
+            rootId={rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId)}
+            rootPath={rootPath}
+            rootParent={rootParent}
+            label={label ?? schemeLabel(tree.scheme)}
+            handleRef={tree.setTreeHandle}
+          />
+        </div>
       ) : null}
       {tree.isError ? (
         <InlineErrorRow message={t`You can't open these files.`} />
@@ -448,6 +441,7 @@ export function ContextTreePanel({
     () => new Set(),
   );
   const revealPathRef = useRef<((path: string) => void) | null>(null);
+  const focusRowRef = useRef<((key: string) => void) | null>(null);
 
   const notesEnv = useMemo<TreeNotesEnv | undefined>(() => {
     if (!showSpaceNotes) return undefined;
@@ -488,7 +482,7 @@ export function ContextTreePanel({
           next.add(folder);
           return next;
         });
-        requestAnimationFrame(() => focusRow(`file:${file.entryId}`));
+        requestAnimationFrame(() => focusRowRef.current?.(`file:${file.entryId}`));
       },
       createNoteFor: canCreateNotes
         ? (file) => {
@@ -543,6 +537,7 @@ export function ContextTreePanel({
     onExtractToSpace: canExtract ? setExtractingFolder : undefined,
   });
   revealPathRef.current = tree.revealPath;
+  focusRowRef.current = tree.focusRow;
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
   const creationActions = tree.creates ? (
     <>
@@ -599,13 +594,13 @@ export function ContextTreePanel({
           onOpenFolder={(folderId) => {
             setSearch(null);
             tree.openFolder(folderId);
-            focusRow(`folder:${folderId}`);
+            tree.focusRow(`folder:${folderId}`);
           }}
         />
       ) : (
         <>
-          {beforeTree}
-          <ContextTreeBody tree={tree} />
+          {beforeTree ? <div className="shrink-0">{beforeTree}</div> : null}
+          <ContextTreeBody tree={tree} label={paneLabel} />
         </>
       )}
       <ExtractToSpaceDialog
@@ -634,16 +629,37 @@ function FoundEntries({
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
 }) {
+  const scrollElement = useScrollContainer();
+  const coarse = useCoarsePointer();
   const prefix = rootPath ? `${rootPath}/` : null;
-  const found = matchFileSuggestions(
-    treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
-      if (prefix ? !path.startsWith(prefix) : path === "/") return false;
-      const relativePath = prefix ? path.slice(prefix.length) : path;
-      return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
-    }),
-    search,
-  );
-  if (found.length === 0)
+  const entries = useMemo(() => {
+    const found = matchFileSuggestions(
+      treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
+        if (prefix ? !path.startsWith(prefix) : path === "/") return false;
+        const relativePath = prefix ? path.slice(prefix.length) : path;
+        return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
+      }),
+      search,
+    );
+    return found.flatMap((match) => {
+      const entry = tree.entry(match.entryId);
+      return entry ? [{ entry, parent: match.parents.at(-1) }] : [];
+    });
+  }, [tree, scheme, prefix, search]);
+
+  const virtualizer = useVirtualList({
+    count: entries.length,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => (coarse ? 44 : 28),
+    getItemKey: (index) => {
+      const item = entries[index];
+      if (!item) return index;
+      return item.entry.kind === "dir" ? item.entry.entryId : item.entry.documentId;
+    },
+    overscan: 8,
+  });
+
+  if (entries.length === 0)
     return (
       <div className="px-2">
         <ListLine iconSlot>
@@ -653,40 +669,34 @@ function FoundEntries({
     );
   return (
     <div className="px-2">
-      {found.map((match) => {
-        const entry = tree.entry(match.entryId);
-        if (!entry) return null;
-        if (entry.kind === "dir")
+      <VirtualList
+        virtualizer={virtualizer}
+        renderItem={(virtualItem) => {
+          const item = entries[virtualItem.index];
+          if (!item) return null;
+          const { entry, parent } = item;
+          if (entry.kind === "dir")
+            return (
+              <ListRow
+                icon={Folder}
+                title={entry.name}
+                suffix={entry.suffix}
+                meta={parent}
+                onOpen={() => onOpenFolder(entry.entryId)}
+              />
+            );
           return (
             <ListRow
-              key={entry.entryId}
-              icon={Folder}
+              icon={fileKindIcon(entry)}
               title={entry.name}
               suffix={entry.suffix}
-              meta={match.parents.at(-1)}
-              onOpen={() => onOpenFolder(entry.entryId)}
+              meta={parent}
+              current={entry.documentId === activeDocumentId}
+              onOpen={() => onOpen(entry)}
             />
           );
-        return (
-          <ListRow
-            key={entry.documentId}
-            icon={fileKindIcon(entry)}
-            title={entry.name}
-            suffix={entry.suffix}
-            meta={match.parents.at(-1)}
-            current={entry.documentId === activeDocumentId}
-            onOpen={() => onOpen(entry)}
-          />
-        );
-      })}
+        }}
+      />
     </div>
   );
-}
-
-function focusRow(key: string) {
-  requestAnimationFrame(() => {
-    const row = document.querySelector<HTMLElement>(`[data-entry-key="${CSS.escape(key)}"]`);
-    row?.scrollIntoView({ block: "start" });
-    row?.focus({ preventScroll: true });
-  });
 }

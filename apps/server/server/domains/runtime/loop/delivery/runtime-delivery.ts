@@ -1,5 +1,11 @@
 import type { TurnId } from "@meridian/contracts/runtime";
-import type { Block, HandBackResponse, OrchestratorEvent, Turn } from "@meridian/contracts/threads";
+import type {
+  Block,
+  HandBackResponse,
+  OrchestratorEvent,
+  Thread,
+  Turn,
+} from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
 import type { CompactionDecision } from "../compaction/decision.js";
 import type { TerminalCause } from "../execution-finalizer.js";
@@ -10,7 +16,6 @@ import type { InboxMessage, Lease, MessageDraft } from "../ports.js";
 import type { ReferenceEvidence } from "../reference-context.js";
 import type { TurnPayer } from "../runner-selection.js";
 import type { AssembledNextTurnContext } from "../turn-context-assembly.js";
-import type { RenderedWorkContext } from "../work-context.js";
 import type { createRuntimeDelivery } from "./delivery-service.js";
 
 export class HandBackConflictError extends Error {
@@ -94,7 +99,7 @@ export type RunStartBoundary<T> = {
         completedControlIds?: string[];
         preparationFailure?: unknown;
         expectedForgetting?: ForgettingDecision;
-        setupStillCurrent?: () => Promise<boolean>;
+        setupStillCurrent?: (currentThread: Thread) => Promise<boolean>;
         persistPromptBake?: () => Promise<void>;
         claimExistingTurn?: () => Promise<void>;
         admit?: () => Promise<void>;
@@ -147,12 +152,12 @@ export type DeliverySelectionFields = {
   outstanding: InboxMessage[];
   notices: Notice[];
   activeLeafTurnId: TurnId | null;
+  thread: Thread;
 };
 export type DeliverySelection = DeliverySelectionFields & {
   next: InboxWorkSelection;
 };
 export type DeliveryBoundarySelection = DeliverySelectionFields & {
-  workContext?: RenderedWorkContext;
   yieldReply: boolean;
 };
 export type AdoptedBatch<TCurrent = undefined> = {

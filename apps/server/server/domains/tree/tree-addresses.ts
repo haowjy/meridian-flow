@@ -349,31 +349,33 @@ export async function spellNodeAddresses(
       db,
       locations.map((location) => location.folderId),
     ));
+  type SourceRow = {
+    id: string;
+    project_id: string | null;
+    account_id: string | null;
+    user_id: string | null;
+    scheme: string;
+    work_id: string | null;
+    work_handle: string | null;
+    is_no_work: boolean | null;
+    root_thread_id: string | null;
+    root_thread_ref: string | null;
+  };
   const sourceIds = [...new Set(locations.map((location) => location.listId))].filter(isUuid);
-  const sources = new Map(
-    (sourceIds.length === 0
+  const sources = new Map<string, SourceRow>(
+    sourceIds.length === 0
       ? []
-      : await currentDrizzleDb(db).execute<{
-          id: string;
-          project_id: string | null;
-          account_id: string | null;
-          user_id: string | null;
-          scheme: string;
-          work_id: string | null;
-          work_handle: string | null;
-          is_no_work: boolean | null;
-          root_thread_id: string | null;
-          root_thread_ref: string | null;
-        }>(sql`
-          SELECT tl.id::text AS id, ${listProjectIdSql}::text AS project_id,
-            tl.user_id::text AS account_id, COALESCE(tl.user_id, p.user_id)::text AS user_id,
-            ${listMountSql} AS scheme, tl.work_id::text AS work_id,
-            w.handle AS work_handle, w.is_no_work, tl.root_thread_id::text AS root_thread_id,
-            root.ref AS root_thread_ref
-          FROM tree_lists tl
-          ${listOwnerJoins}
-          WHERE tl.id IN (${uuidList(sourceIds)})`)
-    ).map((row) => [row.id, row]),
+      : (
+          await currentDrizzleDb(db).execute<SourceRow>(sql`
+            SELECT tl.id::text AS id, ${listProjectIdSql}::text AS project_id,
+              tl.user_id::text AS account_id, COALESCE(tl.user_id, p.user_id)::text AS user_id,
+              ${listMountSql} AS scheme, tl.work_id::text AS work_id,
+              w.handle AS work_handle, w.is_no_work, tl.root_thread_id::text AS root_thread_id,
+              root.ref AS root_thread_ref
+            FROM tree_lists tl
+            ${listOwnerJoins}
+            WHERE tl.id IN (${uuidList(sourceIds)})`)
+        ).map((row) => [row.id, row]),
   );
   return locations.map((location) => {
     const source = sources.get(location.listId);
@@ -432,7 +434,7 @@ export async function loadDocumentPlacements(
     ) p
     WHERE p.file_type IS NOT NULL
     ORDER BY p.id, p.ord`);
-  return new Map(
+  return new Map<DocumentId, DocumentPlacement>(
     rows.map((row) => [
       row.id as DocumentId,
       { listId: row.source_id as TreeListId, fileType: row.file_type },

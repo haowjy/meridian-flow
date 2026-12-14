@@ -37,7 +37,8 @@ import type { EditorProps } from "@tiptap/pm/view";
 
 import type { PluggableList } from "unified";
 
-import { clipboardLinkScope, wikilinkPasteParsePlugins } from "./links";
+import { clipboardLinkScope } from "./links";
+import { wikilinkPasteParsePlugins } from "./links/editor";
 
 export function markdownPasteAddsStructure(blocks: readonly PMNode[]): boolean {
   return blocks.some((block) => !isBodyText(block) || carriesInlineStructure(block));

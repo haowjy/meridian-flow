@@ -11,9 +11,10 @@ import { EndedCallTitle, rendererFor } from "./tool-renderers";
 
 export type ToolRowProps = {
   tool: ToolView;
+  threadId?: string;
 };
 
-function ToolRowComponent({ tool }: ToolRowProps) {
+function ToolRowComponent({ tool, threadId }: ToolRowProps) {
   if (isNotesStepHeldResult(tool.result)) {
     return (
       <div data-tool-call-id={tool.toolCallId ?? undefined}>
@@ -21,26 +22,24 @@ function ToolRowComponent({ tool }: ToolRowProps) {
       </div>
     );
   }
-  return <ExecutedToolRow tool={tool} />;
+  return <ExecutedToolRow tool={tool} threadId={threadId} />;
 }
 
-const renderChild = (child: ToolView) => <ToolRow tool={child} />;
-
-function ExecutedToolRow({ tool }: ToolRowProps) {
+function ExecutedToolRow({ tool, threadId }: ToolRowProps) {
   const renderer = rendererFor(tool.toolName);
   const ended = isToolNotRunResult(tool.result) || isToolStoppedResult(tool.result);
   const status: ActivityRowStatus =
     tool.status === "partial" ? "running" : toolFailed(tool) ? "error" : "done";
-  const presentation = useMemo(
-    () =>
-      ended
-        ? { title: <EndedCallTitle tool={tool} />, expand: undefined }
-        : {
-            title: renderer.title(tool),
-            expand: renderer.expand?.(tool, renderChild) ?? errorMessageExpand(tool) ?? undefined,
-          },
-    [renderer, tool, ended],
-  );
+  const presentation = useMemo(() => {
+    const renderChild = (child: ToolView) => <ToolRow tool={child} threadId={threadId} />;
+    return ended
+      ? { title: <EndedCallTitle tool={tool} />, expand: undefined }
+      : {
+          title: renderer.title(tool),
+          expand:
+            renderer.expand?.(tool, renderChild, threadId) ?? errorMessageExpand(tool) ?? undefined,
+        };
+  }, [renderer, tool, ended, threadId]);
   return (
     <div data-tool-call-id={tool.toolCallId ?? undefined}>
       <ActivityRow

@@ -2,6 +2,7 @@ import type { DocumentDraftHint } from "@meridian/contracts/drafts";
 import { useQuery } from "@tanstack/react-query";
 
 import { listDocumentDraftHints } from "@/client/api/drafts-api";
+import { HINT_BACKED_QUERY } from "./AppQueryProvider";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 
@@ -16,7 +17,7 @@ export function useDocumentDraftHints(
     queryKey: projectQueryKeys.documentDraftHints(projectId, documentId),
     queryFn: () => listDocumentDraftHints(projectId, documentId).then((answer) => answer.items),
     enabled: projectReadEnabled(options.enabled && Boolean(projectId) && Boolean(documentId)),
-    staleTime: 15_000,
+    ...HINT_BACKED_QUERY,
   });
   return data ?? NONE;
 }

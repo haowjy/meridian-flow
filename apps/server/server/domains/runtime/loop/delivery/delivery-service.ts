@@ -12,7 +12,6 @@ import {
   hasCompletedReplyInLineage,
   isOnActiveLineage,
   nextTurnPosition,
-  SystemUpdateMetadataCodec,
   toIsoString,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
@@ -41,7 +40,6 @@ import { readTurnPayer, withTurnPayer } from "../runner-selection.js";
 import { handBackFingerprint } from "../stop-rule.js";
 import { createThreadControls } from "../thread-controls.js";
 import type { WorkContextReader } from "../work-context.js";
-import { workContextRefreshPublisher } from "../work-context-refresh.js";
 import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../write-mode-switch.js";
 import type { HandBackStore } from "./delivery-ports.js";
 import { createExecutionSettlement, type ExecutionSettlementDeps } from "./execution-settlement.js";
@@ -88,12 +86,11 @@ export function createRuntimeDelivery(
       deps.backgroundTasks.track(Promise.resolve().then(task), "runtime delivery callback"),
     );
   const settlement = createExecutionSettlement({ ...deps, schedulePostCommit });
-  const { ack, deliveredBy, endExecution, settleStaleExecution } = settlement;
+  const { ack, deliveredBy, endExecution } = settlement;
   type SelectedDelivery<TSelection> = {
     selection: TSelection;
     pendingBatch: InboxMessage[];
     offPathIds: string[];
-    work: Awaited<ReturnType<typeof workBatch>>;
     requiresLock?: boolean;
     eligibilityKey: string;
   };
@@ -106,13 +103,11 @@ export function createRuntimeDelivery(
     threadId: ThreadId,
     at: "boundary" | "prefix",
     retry?: boolean,
-    workMode?: "render" | "defer",
   ): Promise<SelectedDelivery<DeliveryBoundarySelection>>;
   async function selectForPreparation(
     threadId: ThreadId,
     at: "run_start" | "boundary" | "prefix",
     retry = false,
-    workMode: "render" | "defer" = "render",
   ): Promise<SelectedDelivery<DeliverySelection | DeliveryBoundarySelection>> {
     const { pendingBatch, boundIds, eligible, offPathIds, eligibilityKey } =
       await eligiblePending(threadId);
@@ -121,14 +116,13 @@ export function createRuntimeDelivery(
     const control = at === "run_start" && nextWork.kind === "control" ? nextWork.control : null;
     const rows = nextWork.kind === "batch" || nextWork.kind === "control" ? nextWork.rows : [];
     const selectedIds = new Set([...rows.map((row) => row.id), ...(control ? [control.id] : [])]);
-    const [work, notices, thread] = await Promise.all([
-      workBatch(threadId, rows, at === "run_start" ? "ack_only" : workMode),
+    const [notices, thread] = await Promise.all([
       deps.notices.peek(threadId),
       deps.repos.threads.findById(threadId),
     ]);
     if (!thread) throw new Error(`Thread not found: ${threadId}`);
     const selectionFields = {
-      batch: work.batch,
+      batch: rows,
       deferred: pendingBatch.filter(
         (row) => row.intent === "message" && !boundIds.has(row.id) && !selectedIds.has(row.id),
       ),
@@ -137,16 +131,13 @@ export function createRuntimeDelivery(
       ),
       notices,
       activeLeafTurnId: thread.activeLeafTurnId,
+      thread,
     };
     const selection: DeliverySelection | DeliveryBoundarySelection =
       at === "run_start"
         ? { ...selectionFields, next: nextWork }
-        : {
-            ...selectionFields,
-            workContext: work.workContext,
-            yieldReply: nextWork.kind === "yield",
-          };
-    return { selection, pendingBatch, offPathIds, work, eligibilityKey };
+        : { ...selectionFields, yieldReply: nextWork.kind === "yield" };
+    return { selection, pendingBatch, offPathIds, eligibilityKey };
   }
   async function partitionBranchBoundNotifications(
     threadId: ThreadId,
@@ -177,20 +168,22 @@ export function createRuntimeDelivery(
     };
   }
   async function eligiblePending(threadId: ThreadId) {
-    const [pendingBatch, projection] = await Promise.all([
-      inbox.selectPending(threadId),
-      inbox.readPendingProjection(threadId),
-    ]);
+    const projection = await inbox.readPendingProjection(threadId);
+    const pendingBatch = projection.messages;
     const { onPath, offPathIds } = await partitionBranchBoundNotifications(threadId, pendingBatch);
     const boundIds = new Set(projection.run?.messageIds ?? []);
     const continuation = onPath.find(isAskResolved);
-    const openAsk = continuation ? null : await deps.repos.asks.findOpenByThread(threadId);
+    const hasOpenAsk = continuation ? false : projection.hasOpenAsk;
     return {
       pendingBatch,
       boundIds,
       offPathIds,
-      eligibilityKey: continuation ? `continuation:${continuation.id}` : openAsk ? "open" : "free",
-      eligible: openAsk
+      eligibilityKey: continuation
+        ? `continuation:${continuation.id}`
+        : hasOpenAsk
+          ? "open"
+          : "free",
+      eligible: hasOpenAsk
         ? []
         : continuation
           ? onPath.filter((row) => row.id === continuation.id || !boundIds.has(row.id))
@@ -200,17 +193,19 @@ export function createRuntimeDelivery(
   async function selectionStillCurrent(
     threadId: ThreadId,
     selected: SelectedDelivery<DeliverySelectionFields>,
-  ) {
+  ): Promise<{ current: boolean; thread: Thread }> {
     const [eligibility, thread] = await Promise.all([
       eligiblePending(threadId),
       deps.repos.threads.findById(threadId),
     ]);
     if (!thread) throw new Error(`Thread not found: ${threadId}`);
-    return (
-      thread.activeLeafTurnId === selected.selection.activeLeafTurnId &&
-      sameInboxBatch(eligibility.pendingBatch, selected.pendingBatch) &&
-      eligibility.eligibilityKey === selected.eligibilityKey
-    );
+    return {
+      thread,
+      current:
+        thread.activeLeafTurnId === selected.selection.activeLeafTurnId &&
+        sameInboxBatch(eligibility.pendingBatch, selected.pendingBatch) &&
+        eligibility.eligibilityKey === selected.eligibilityKey,
+    };
   }
 
   async function prepareAndCommit<
@@ -221,15 +216,11 @@ export function createRuntimeDelivery(
     lease: Lease;
     select: (lockHeld: boolean) => Promise<SelectedDelivery<TSelection>>;
     signal?: AbortSignal;
-    prepare: (
-      selection: TSelection,
-      work: Awaited<ReturnType<typeof workBatch>>,
-    ) => Promise<TPrepared>;
+    prepare: (selection: TSelection) => Promise<TPrepared>;
     hasPreparationFailure: (prepared: TPrepared) => boolean;
-    preparedStillCurrent?: (prepared: TPrepared) => Promise<boolean>;
+    preparedStillCurrent?: (prepared: TPrepared, currentThread: Thread) => Promise<boolean>;
     commit: (
       selection: TSelection,
-      work: Awaited<ReturnType<typeof workBatch>>,
       prepared: TPrepared,
       receiptIds: readonly string[],
     ) => Promise<TResult>;
@@ -243,13 +234,15 @@ export function createRuntimeDelivery(
         const selected = await input.select(false);
         if (selected.requiresLock) break;
         input.signal?.throwIfAborted();
-        const prepared = await input.prepare(selected.selection, selected.work);
+        const prepared = await input.prepare(selected.selection);
         input.signal?.throwIfAborted();
         const result = await threadLock.withThreadLock(threadId, async () => {
           input.signal?.throwIfAborted();
+          const check = await selectionStillCurrent(threadId, selected);
           if (
-            !(await selectionStillCurrent(threadId, selected)) ||
-            (input.preparedStillCurrent && !(await input.preparedStillCurrent(prepared)))
+            !check.current ||
+            (input.preparedStillCurrent &&
+              !(await input.preparedStillCurrent(prepared, check.thread)))
           )
             return { retry: true as const };
           return { retry: false as const, value: await commitSelected(selected, prepared) };
@@ -259,7 +252,7 @@ export function createRuntimeDelivery(
       return threadLock.withThreadLock(threadId, async () => {
         const selected = await input.select(true);
         input.signal?.throwIfAborted();
-        const prepared = await input.prepare(selected.selection, selected.work);
+        const prepared = await input.prepare(selected.selection);
         input.signal?.throwIfAborted();
         return commitSelected(selected, prepared);
       });
@@ -276,7 +269,7 @@ export function createRuntimeDelivery(
       if (selected.offPathIds.length > 0) {
         await ack(threadId, selected.offPathIds, null);
       }
-      const result = await input.commit(selected.selection, selected.work, prepared, receipt.ids);
+      const result = await input.commit(selected.selection, prepared, receipt.ids);
       if (!input.hasPreparationFailure(prepared)) {
         await deps.notices.consume(selected.selection.notices.map(({ id }) => id));
       }
@@ -293,51 +286,23 @@ export function createRuntimeDelivery(
       deps.scheduleWake(() => deps.runStarter.start(draft.threadId));
     return message;
   };
-  let workCursor: ThreadId | undefined;
-  async function workBatch(
-    threadId: ThreadId,
-    batch: InboxMessage[],
-    mode: "render" | "ack_only" | "defer",
-  ) {
-    const ids = batch
-      .filter((message) => message.body.kind === "work_context_refresh")
-      .map(({ id }) => id);
-    if (mode !== "render") {
-      return {
-        ids: mode === "ack_only" ? ids : [],
-        workContext: undefined,
-        batch: batch.filter((message) => message.body.kind !== "work_context_refresh"),
-      };
-    }
-    const visible = ids.length > 0 && (await inbox.canMaterializeWork(threadId));
-    let first = true;
-    return {
-      ids: visible ? ids : [],
-      workContext: visible ? await deps.workContext.renderForThread(threadId) : undefined,
-      batch: batch.filter((message) => {
-        if (message.body.kind !== "work_context_refresh") return true;
-        if (!visible || !first) return false;
-        first = false;
-        return true;
-      }),
-    };
-  }
-  async function materializePrefix(threadId: ThreadId, workMode: "render" | "defer" = "render") {
-    const selected = await selectForPreparation(threadId, "prefix", false, workMode);
+  async function materializePrefix(threadId: ThreadId) {
+    const selected = await selectForPreparation(threadId, "prefix");
     if (selected.offPathIds.length > 0) {
       await ack(threadId, selected.offPathIds, null);
     }
-    const { selection, work } = selected;
+    const { selection } = selected;
     const leaf = selection.activeLeafTurnId;
     const [turns, leafTurn] = await Promise.all([
-      Promise.all(work.batch.map((message) => turnGraph(deps.repos.turns).findById(message.id))),
+      Promise.all(
+        selection.batch.map((message) => turnGraph(deps.repos.turns).findById(message.id)),
+      ),
       leaf ? turnGraph(deps.repos.turns).findById(leaf) : null,
     ]);
     if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
     const plan = planMessageTurns({
       threadId,
-      batch: work.batch,
-      workContext: work.workContext,
+      batch: selection.batch,
       prevTurnId: leaf,
       prevTurnPosition: leafTurn?.position ?? null,
       knownTurnIds: new Set(turns.flatMap((turn) => (turn ? [turn.id] : []))),
@@ -347,21 +312,7 @@ export function createRuntimeDelivery(
         result: undefined,
         events: plan.events,
       }));
-      await ack(threadId, work.ids);
     }
-  }
-  async function materializeIdle(threadId: ThreadId) {
-    await deps.runClaim.withExclusiveThread(threadId, async () => {
-      await settleStaleExecution(threadId);
-      await threadLock.withThreadLock(threadId, async () => {
-        if (await inbox.canMaterializeWork(threadId)) await materializePrefix(threadId);
-      });
-    });
-    return (await inbox.selectPending(threadId)).some(
-      (message) => message.body.kind === "work_context_refresh",
-    )
-      ? ("pending" as const)
-      : ("delivered" as const);
   }
   async function selectRunStart(
     threadId: ThreadId,
@@ -402,7 +353,6 @@ export function createRuntimeDelivery(
       position: nextTurnPosition(leafTurn),
       mode,
       controlMessageId: control.id,
-      notice: await deps.writeModeSwitch.renderNotice(threadId, mode),
     });
     await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => {
       await deps.repos.threads.setAiWriteMode(threadId, mode);
@@ -417,12 +367,9 @@ export function createRuntimeDelivery(
     });
     await ack(threadId, [control.id]);
   }
-  const threadChanged = workContextRefreshPublisher(inbox);
   type PreparedAdoption<TCurrent> = {
     kind: "adopt";
     batch: InboxMessage[];
-    work: Awaited<ReturnType<typeof workBatch>>;
-    committedWorkIds: string[];
     expectedLeaf: TurnId | null;
     expectedLeafPosition: number | null;
     drain: Awaited<ReturnType<typeof drainInbox>>;
@@ -437,13 +384,11 @@ export function createRuntimeDelivery(
   async function prepareAdoption<TCurrent>(
     input: DeliveryBoundary<TCurrent>,
     selection: DeliveryBoundarySelection,
-    work: Awaited<ReturnType<typeof workBatch>>,
   ): Promise<PreparedAdoption<TCurrent>> {
     const { lease } = input;
     const batch = selection.batch;
     const threadId = lease.threadId;
     const committed: InboxMessage[] = [];
-    const committedWorkIds: string[] = [];
     const expectedLeaf = selection.activeLeafTurnId as TurnId | null;
     const expectedLeafTurn = expectedLeaf
       ? await turnGraph(deps.repos.turns).findById(expectedLeaf)
@@ -456,22 +401,7 @@ export function createRuntimeDelivery(
       if (isPendingPlaceholder(turn))
         throw new Error("Unexpected pending placeholder in adoption tail");
       const message = batch.find((entry) => entry.id === turn.id);
-      const systemUpdate = SystemUpdateMetadataCodec.safeParse(turn.metadata);
       if (message) committed.unshift(message);
-      else if (systemUpdate.success && systemUpdate.data.section === "work_context") {
-        committedWorkIds.push(turn.id);
-        committed.unshift({
-          id: turn.id,
-          threadId,
-          seq: 0,
-          intent: "notice",
-          provenance: { kind: "system", source: "work_context" },
-          body: { kind: "work_context_refresh" },
-          idempotencyKey: turn.id,
-          enqueuedAt: turn.createdAt,
-          deliveredAt: turn.createdAt,
-        });
-      }
       leaf = (turn.prevTurnId as TurnId | null | undefined) ?? null;
     }
     const committedIds = new Set(committed.map((message) => message.id));
@@ -479,12 +409,9 @@ export function createRuntimeDelivery(
       ...committed,
       ...batch.filter((message) => !committedIds.has(message.id)),
     ];
-    const split =
-      !!work.workContext ||
-      committedWorkIds.length > 0 ||
-      orderedBatch.some(
-        (message) => message.intent === "message" && !input.knownTurnIds.has(message.id),
-      );
+    const split = orderedBatch.some(
+      (message) => message.intent === "message" && !input.knownTurnIds.has(message.id),
+    );
     let drain: Awaited<ReturnType<typeof drainInbox>>;
     let prepared: Awaited<ReturnType<DeliveryBoundary["prepareNextContext"]>>;
     let runnerKind: Turn["runnerKind"] | undefined;
@@ -498,7 +425,6 @@ export function createRuntimeDelivery(
         notices: selection.notices,
         threadId,
         batch: orderedBatch,
-        workContext: work.workContext,
       });
       prepared = await input.prepareNextContext(drain, preparedCurrent, {
         ...selection,
@@ -520,7 +446,6 @@ export function createRuntimeDelivery(
         notices: [],
         threadId,
         batch: orderedBatch,
-        workContext: work.workContext,
         knownTurnIds: input.knownTurnIds,
         expectedLeafTurnId: expectedLeaf,
       });
@@ -531,8 +456,6 @@ export function createRuntimeDelivery(
       batch: orderedBatch,
       selection,
       preparedCurrent,
-      work,
-      committedWorkIds,
       expectedLeaf,
       expectedLeafPosition: expectedLeafTurn?.position ?? null,
       drain,
@@ -560,7 +483,6 @@ export function createRuntimeDelivery(
             persistPromptBake?: () => Promise<void>;
             claimExistingTurn?: () => Promise<void>;
             admit?: () => Promise<void>;
-            workIds: string[];
             controlIds: string[];
           }
         | {
@@ -599,7 +521,6 @@ export function createRuntimeDelivery(
           },
     );
     if (reservation.kind === "start") {
-      await ack(lease.threadId, reservation.workIds);
       await ack(lease.threadId, reservation.controlIds);
       await bind();
     }
@@ -614,8 +535,6 @@ export function createRuntimeDelivery(
     const { lease, currentTurn } = input;
     const threadId = lease.threadId;
     const {
-      work,
-      committedWorkIds,
       expectedLeaf,
       expectedLeafPosition,
       drain,
@@ -637,9 +556,7 @@ export function createRuntimeDelivery(
       await input.recordEvidence(turnId, drain.evidence);
     };
 
-    drain.ackIds = [...new Set([...receiptIds, ...drain.ackIds])].filter(
-      (id) => !work.ids.includes(id) && !committedWorkIds.includes(id),
-    );
+    drain.ackIds = [...new Set([...receiptIds, ...drain.ackIds])];
     let terminal = false;
     let executionSelector: TurnId | undefined;
     let completedBlocks: Block[] = [];
@@ -743,7 +660,6 @@ export function createRuntimeDelivery(
       });
     }
 
-    await ack(threadId, work.ids);
     if (
       !split &&
       batch.length > 0 &&
@@ -840,11 +756,11 @@ export function createRuntimeDelivery(
       lease: input.lease,
       select: () => selectForPreparation(input.lease.threadId, "boundary"),
       signal: input.signal,
-      prepare: (selection, work): Promise<PreparedAdoption<TCurrent> | PreparedYield<TCurrent>> =>
-        selection.yieldReply ? prepareYield(input) : prepareAdoption(input, selection, work),
+      prepare: (selection): Promise<PreparedAdoption<TCurrent> | PreparedYield<TCurrent>> =>
+        selection.yieldReply ? prepareYield(input) : prepareAdoption(input, selection),
       hasPreparationFailure: (prepared) =>
         prepared.kind === "yield" || prepared.preparationFailure !== undefined,
-      commit: async (_selection, _work, prepared, receiptIds) =>
+      commit: async (_selection, prepared, receiptIds) =>
         prepared.kind === "yield"
           ? commitYield(input, prepared)
           : commitAdoption(input, prepared, receiptIds),
@@ -858,11 +774,13 @@ export function createRuntimeDelivery(
       select: (lockHeld) => selectRunStart(lease.threadId, input.retryOf, lockHeld),
       signal: input.signal,
       prepare: input.prepare,
-      preparedStillCurrent: async (prepared) =>
-        !prepared || "retire" in prepared || ((await prepared.setupStillCurrent?.()) ?? true),
+      preparedStillCurrent: async (prepared, currentThread) =>
+        !prepared ||
+        "retire" in prepared ||
+        ((await prepared.setupStillCurrent?.(currentThread)) ?? true),
       hasPreparationFailure: (prepared) =>
         !prepared || "retire" in prepared || prepared.preparationFailure !== undefined,
-      commit: async (selection, work, prepared) => {
+      commit: async (selection, prepared) => {
         if (!prepared) return null;
         if ("retire" in prepared) {
           await ack(lease.threadId, [...prepared.retire]);
@@ -872,11 +790,8 @@ export function createRuntimeDelivery(
         await commitReservation(lease, selection.activeLeafTurnId, {
           ...prepared,
           kind: "start",
-          workIds: work.ids,
           controlIds,
-          messageIds: prepared.messageIds.filter(
-            (id) => !work.ids.includes(id) && !controlIds.includes(id),
-          ),
+          messageIds: prepared.messageIds.filter((id) => !controlIds.includes(id)),
         });
         await inbox.setBlockedReason(lease.threadId, null);
         return { value: prepared.value };
@@ -991,26 +906,8 @@ export function createRuntimeDelivery(
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
     }),
-    threadChanged,
-    async workChanged(workId: WorkId, origin?: { originThreadId?: ThreadId }) {
-      const mutationId = crypto.randomUUID();
-      for (const threadId of await inbox.workNoticeTargets(workId)) {
-        if (threadId === origin?.originThreadId) continue;
-        await threadChanged(threadId, mutationId);
-      }
-    },
-    materializeIdle,
     async yieldsAtBoundary(threadId: ThreadId) {
       return next((await eligiblePending(threadId)).eligible, "boundary").kind === "yield";
-    },
-    async sweepWorkNotices() {
-      let threads = await inbox.pendingWorkThreads(100, workCursor);
-      if (threads.length === 0 && workCursor) threads = await inbox.pendingWorkThreads(100);
-      workCursor = threads.at(-1);
-      const results = await Promise.allSettled(threads.map(materializeIdle));
-      const failed = results.find((result) => result.status === "rejected");
-      if (failed?.status === "rejected") throw failed.reason;
-      return threads.length;
     },
     retireOrphanedReply: settlement.retireOrphanedReply,
     clearOrphanedTurn: settlement.clearOrphanedTurn,
@@ -1030,7 +927,7 @@ export function createRuntimeDelivery(
     withThreadLock: <T>(threadId: ThreadId, operation: (tx: DeliveryTransaction) => Promise<T>) =>
       threadLock.withThreadLock(threadId, () =>
         operation({
-          materializePrefix: () => materializePrefix(threadId, "defer"),
+          materializePrefix: () => materializePrefix(threadId),
           publishRunState: () => inbox.publishRunState(threadId),
           departAndBranch: (input) =>
             departAndBranch(threadId, {
@@ -1067,10 +964,7 @@ export function createRuntimeDelivery(
         const cause = settlement.closeCause(input, receipt);
         if (input.continueOnPending && cause.kind === "success") {
           const { selection } = await selectForPreparation(threadId, "boundary");
-          if (
-            selection.batch.some((message) => message.intent === "message") ||
-            selection.workContext
-          ) {
+          if (selection.batch.some((message) => message.intent === "message")) {
             return { kind: "continue" as const };
           }
         }

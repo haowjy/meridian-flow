@@ -8,6 +8,7 @@ export type EnsureAssistantTurnOptions = {
   createdAt?: string;
   prevTurnId?: string | null;
   writeMode?: Turn["writeMode"];
+  retryOf?: string;
 };
 
 export type TurnStatusPatch = Partial<
@@ -50,6 +51,7 @@ export function createAssistantTurn(
     promptBakeId: null,
     finishReason: null,
     ...baseTurnFields(),
+    ...(opts?.retryOf !== undefined ? { metadata: { retryOf: opts.retryOf } } : {}),
     error: null,
     createdAt: opts?.createdAt ?? createdAt,
     completedAt: null,
