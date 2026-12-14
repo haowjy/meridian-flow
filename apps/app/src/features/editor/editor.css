@@ -31,6 +31,19 @@
   outline: none;
 }
 
+[data-note-popout] .meridian-editor .ProseMirror,
+[data-note-window] .meridian-editor .ProseMirror {
+  --prose-lead: 1rem;
+  --prose-trail: 1rem;
+  padding-top: 0.75rem;
+  padding-bottom: 3rem;
+}
+
+[data-note-popout] .meridian-editor .ProseMirror > :first-child,
+[data-note-window] .meridian-editor .ProseMirror > :first-child {
+  margin-top: 0;
+}
+
 .meridian-editor .ProseMirror .meridian-typing-target {
   position: absolute;
   width: 0;

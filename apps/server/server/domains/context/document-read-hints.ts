@@ -1,4 +1,4 @@
-import { classifyDocumentKind } from "@meridian/contracts/address";
+import { classifyDocumentKind, classifyTreeEntry } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   type DocumentRoom,
@@ -21,7 +21,8 @@ const PLACES = 5000;
 type Place =
   | { kind: "agent"; projectId: ProjectId }
   | { kind: "account-agent"; userId: string }
-  | { kind: "comment"; projectId: ProjectId };
+  | { kind: "comment"; projectId: ProjectId }
+  | { kind: "note"; projectId: ProjectId };
 
 export function createDocumentReadHints(deps: {
   db: Database;
@@ -42,6 +43,8 @@ export function createDocumentReadHints(deps: {
     let place: Place | null = null;
     if (address?.owner.kind === "project" && classifyDocumentKind(address.path) === "comment") {
       place = { kind: "comment", projectId: address.owner.projectId as ProjectId };
+    } else if (address?.owner.kind === "project" && classifyTreeEntry(address.path) === "note") {
+      place = { kind: "note", projectId: address.owner.projectId as ProjectId };
     } else if (
       room.kind === "live" &&
       address &&
@@ -68,6 +71,14 @@ export function createDocumentReadHints(deps: {
         await deps.wake.publish({
           type: "comments-hint",
           projectId: place.projectId,
+          ...(room.kind === "fork" ? { draft: room.draftId } : {}),
+        });
+        break;
+      case "note":
+        await deps.wake.publish({
+          type: "notes-hint",
+          projectId: place.projectId,
+          note: room.documentId,
           ...(room.kind === "fork" ? { draft: room.draftId } : {}),
         });
         break;

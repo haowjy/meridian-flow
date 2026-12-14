@@ -1,8 +1,17 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { classifyTreeEntry, visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { Folder, FolderOpen, LoaderCircle, type LucideIcon } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  LoaderCircle,
+  type LucideIcon,
+  Pencil,
+  StickyNote,
+} from "lucide-react";
 import {
   createContext,
   type ReactNode,
@@ -15,10 +24,14 @@ import {
 import { withGone } from "@/components/app/RowWord";
 import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
+import type { RowMenu, RowMenuEntry } from "@/components/ui/row-menu";
 import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import { owningFolderOfPath } from "@/features/editor/surfaces/link/link-location";
 import { useRevealImport } from "@/features/import/ImportProvider";
 import { type ImportedTree, type PendingRow, plainTree, rowId } from "@/features/import/tree-rows";
 import { focusWhenFree } from "@/lib/focus-follow";
+import { cn } from "@/lib/utils";
+import type { DocNoteItem } from "../note-popout/note-links";
 import { CopyRows, CopyRowsProvider } from "./CopyRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
@@ -38,6 +51,18 @@ import {
 import { useRenameEntryForm } from "./use-rename-entry-form";
 import type { TreeRowFeedback } from "./use-tree-feedback";
 
+export type TreeNotesEnv = {
+  notesFor: (docId: string) => readonly DocNoteItem[];
+  storedNotesIn: (folderPath: string) => readonly TreeFile[];
+  isDocExpanded: (docId: string) => boolean;
+  toggleDoc: (docId: string) => void;
+  isFolderNotesExpanded: (folderPath: string) => boolean;
+  toggleFolderNotes: (folderPath: string) => void;
+  openNote: (documentId: string, options?: { fromDocumentId?: string; title?: string }) => void;
+  showInFolder: (file: TreeFile) => void;
+  createNoteFor?: (file: TreeFile) => void;
+};
+
 export type TreeEnv = {
   projectId: string;
   owner: ContextOwner;
@@ -48,6 +73,7 @@ export type TreeEnv = {
   meta?: (file: TreeFile) => ReactNode;
   crossedOut?: (file: TreeFile) => boolean;
   folderEnd?: (dir: TreeDirectory, open: boolean) => ReactNode;
+  notes?: TreeNotesEnv;
   creation?: {
     creating: { kind: ContextCreateKind; parentPath: string } | null;
     request: EntryCreation;
@@ -157,6 +183,9 @@ export function TreeChildren({
           parent={parentPath}
           depth={depth}
         />
+      ) : null}
+      {env.notes ? (
+        <FolderNotesSection folderPath={parentPath.replace(/^\/+/, "")} depth={depth} />
       ) : null}
     </>
   );
@@ -293,6 +322,7 @@ function FileRow({
   parent: DropFolder | null;
 }) {
   const env = useTreeEnv();
+  const isNormal = classifyTreeEntry(file.path) === "normal";
   const drop = useTreeDropTarget(
     { scheme: env.scheme, treeRootId: env.tree.root.entryId, folder: parent },
     { edges: { folder: parent, siblingId: file.entryId, band: FILE_EDGE_BAND, after: true } },
@@ -305,12 +335,18 @@ function FileRow({
     capabilities: env.capabilities,
     onRequestDelete: env.onRequestDelete,
     onEditCopy: env.editCopy?.(file) ?? undefined,
+    onNewNote:
+      isNormal && env.notes?.createNoteFor ? () => env.notes?.createNoteFor?.(file) : undefined,
   });
   const active = file.documentId === env.activeDocumentId;
   const row = useEntryRow(interaction.entry, { active });
   if (interaction.renaming) {
     return <RenameRow options={interaction.rename} depth={depth} icon={fileKindIcon(file)} />;
   }
+
+  const docNotes = isNormal && env.notes ? env.notes.notesFor(file.documentId) : [];
+  const notesOpen = docNotes.length > 0 && Boolean(env.notes?.isDocExpanded(file.documentId));
+  const docFolder = owningFolderOfPath(file.path);
 
   return (
     <EntryDestinationPicker {...interaction.picker}>
@@ -328,6 +364,197 @@ function FileRow({
         selected={row.selected}
         controlProps={row.rowProps}
         frameProps={drop.dropProps}
+        menu={interaction.menu}
+        revealActions
+        accessory={
+          docNotes.length > 0 ? (
+            <button
+              type="button"
+              data-doc-notes-toggle={file.documentId}
+              aria-expanded={notesOpen}
+              aria-label={
+                notesOpen ? t`Hide notes for ${file.name}` : t`Show notes for ${file.name}`
+              }
+              onClick={(event) => {
+                event.stopPropagation();
+                env.notes?.toggleDoc(file.documentId);
+              }}
+              className={cn(
+                "focus-ring interactive mr-0.5 inline-flex h-6 shrink-0 cursor-pointer items-center gap-0.5 rounded-md px-1.5 text-[11px] tabular-nums transition-colors",
+                notesOpen ? "text-foreground" : "text-muted-foreground/75 hover:text-foreground",
+              )}
+            >
+              <StickyNote className="size-2.5 opacity-75" aria-hidden />
+              <span>{docNotes.length}</span>
+              {notesOpen ? (
+                <ChevronDown className="size-2.5" aria-hidden />
+              ) : (
+                <ChevronRight className="size-2.5" aria-hidden />
+              )}
+            </button>
+          ) : null
+        }
+        notice={env.notices.word(file.entryId)}
+        trailing={env.changed?.has(file.documentId) ? <DraftChangeMark /> : null}
+      />
+      {notesOpen ? (
+        <TreeGroup depth={depth + 1}>
+          {docNotes.map((item) => (
+            <NoteReferenceRow
+              key={`noteref:${file.documentId}:${item.documentId}`}
+              holderDocId={file.documentId}
+              holderFolder={docFolder}
+              item={item}
+              depth={depth + 1}
+            />
+          ))}
+        </TreeGroup>
+      ) : null}
+    </EntryDestinationPicker>
+  );
+}
+
+function NoteReferenceRow({
+  holderDocId,
+  holderFolder,
+  item,
+  depth,
+}: {
+  holderDocId: string;
+  holderFolder: string;
+  item: DocNoteItem;
+  depth: number;
+}) {
+  const env = useTreeEnv();
+  const [renaming, setRenaming] = useState(false);
+  const canRename = Boolean(item.file && env.capabilities.includes("rename"));
+
+  if (renaming && item.file) {
+    return (
+      <RenameRow
+        options={{
+          projectId: env.projectId,
+          entryId: item.file.entryId,
+          currentName: item.file.name,
+          row: item.file,
+          kind: "file",
+          onDone: () => setRenaming(false),
+        }}
+        depth={depth}
+        icon={StickyNote}
+      />
+    );
+  }
+
+  const actions: RowMenuEntry[] = [
+    { id: "open", label: <Trans>Open</Trans>, icon: StickyNote },
+    ...(item.file
+      ? [{ id: "show-in-folder", label: <Trans>Show in folder</Trans>, icon: FolderOpen }]
+      : []),
+    ...(canRename ? [{ id: "rename", label: <Trans>Rename</Trans>, icon: Pencil }] : []),
+  ];
+
+  const menu: RowMenu = {
+    groups: [actions],
+    onSelect: (id) => {
+      if (id === "open") {
+        env.notes?.openNote(item.documentId, {
+          fromDocumentId: holderDocId,
+          title: item.title,
+        });
+      } else if (id === "show-in-folder" && item.file) {
+        env.notes?.showInFolder(item.file);
+      } else if (id === "rename" && canRename) {
+        setRenaming(true);
+      }
+    },
+  };
+
+  const folderHint =
+    item.folder !== holderFolder ? (item.folder ? item.folder : t`space`) : undefined;
+
+  return (
+    <ListRow
+      depth={depth}
+      dimmed
+      icon={StickyNote}
+      title={item.title}
+      meta={folderHint}
+      onOpen={() =>
+        env.notes?.openNote(item.documentId, {
+          fromDocumentId: holderDocId,
+          title: item.title,
+        })
+      }
+      frameProps={{ "data-note-ref-row": `${holderDocId}:${item.documentId}` }}
+      menu={menu}
+      revealActions
+    />
+  );
+}
+
+function FolderNotesSection({ folderPath, depth }: { folderPath: string; depth: number }) {
+  const env = useTreeEnv();
+  const notes = env.notes?.storedNotesIn(folderPath) ?? [];
+  if (notes.length === 0) return null;
+  const isOpen = Boolean(env.notes?.isFolderNotesExpanded(folderPath));
+  return (
+    <>
+      <ListRow
+        depth={depth}
+        dimmed
+        icon={isOpen ? ChevronDown : ChevronRight}
+        leading={<StickyNote className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />}
+        title={t`Notes`}
+        meta={notes.length}
+        onOpen={() => env.notes?.toggleFolderNotes(folderPath)}
+        controlProps={{
+          "aria-expanded": isOpen,
+        }}
+        frameProps={{
+          "data-folder-notes-row": folderPath || "__root__",
+        }}
+      />
+      {isOpen ? (
+        <TreeGroup depth={depth + 1}>
+          {notes.map((noteFile) => (
+            <StoredNoteRow key={noteFile.entryId} file={noteFile} depth={depth + 1} />
+          ))}
+        </TreeGroup>
+      ) : null}
+    </>
+  );
+}
+
+function StoredNoteRow({ file, depth }: { file: TreeFile; depth: number }) {
+  const env = useTreeEnv();
+  const interaction = useEntryInteraction({
+    projectId: env.projectId,
+    node: file,
+    owner: env.owner,
+    scheme: env.scheme,
+    capabilities: env.capabilities,
+    onRequestDelete: env.onRequestDelete,
+    onEditCopy: env.editCopy?.(file) ?? undefined,
+  });
+  const row = useEntryRow(interaction.entry, { active: false });
+  if (interaction.renaming) {
+    return <RenameRow options={interaction.rename} depth={depth} icon={StickyNote} />;
+  }
+
+  return (
+    <EntryDestinationPicker {...interaction.picker}>
+      <ListRow
+        ref={interaction.controlRef}
+        depth={depth}
+        dimmed
+        icon={StickyNote}
+        title={file.name}
+        suffix={file.suffix}
+        onOpen={() => env.notes?.openNote(file.documentId, { title: file.name })}
+        selected={row.selected}
+        controlProps={row.rowProps}
+        frameProps={{ "data-stored-note-row": file.documentId }}
         menu={interaction.menu}
         revealActions
         notice={env.notices.word(file.entryId)}

@@ -144,6 +144,7 @@ export function LinkPreviewCard({
       {...chromeAttrs}
       data-link-hint
       data-link-preview-card
+      data-note-surface={isNote || undefined}
       data-state={visible ? "open" : "closed"}
       style={style}
       onPointerEnter={onPointerEnter}

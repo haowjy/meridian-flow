@@ -310,6 +310,15 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
       .regex(/^[0-9a-z]{12}$/)
       .optional(),
   }),
+  z.object({
+    type: z.literal("notes-hint"),
+    projectId: z.string().min(1),
+    note: z.string().min(1).optional(),
+    draft: z
+      .string()
+      .regex(/^[0-9a-z]{12}$/)
+      .optional(),
+  }),
   wsAskAnswerOkSchema,
   wsAskAnswerErrorSchema,
   z.object({

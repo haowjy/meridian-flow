@@ -8,6 +8,11 @@
   /* Paper body ink must hold 7:1 and muted foreground 4.5:1 on the paper surface */
   --color-paper: oklch(0.978 0.005 80);
   --color-paper-ink: oklch(0.25 0.008 60);
+  --color-note-paper: oklch(0.974 0.026 93);
+  --color-note-chrome: oklch(0.946 0.034 91);
+  --color-note-border: oklch(0.83 0.044 89);
+  --color-note-chip: oklch(0.946 0.036 92);
+  --color-note-chip-hover: oklch(0.92 0.048 91);
 
   --color-foreground: oklch(0.21 0.006 60);
   --color-muted-foreground: oklch(0.46 0.006 60);

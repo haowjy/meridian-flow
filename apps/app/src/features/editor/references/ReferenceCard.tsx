@@ -28,7 +28,7 @@ export function ReferenceCard({
   projectId: string | null;
   documentId: string | null;
   title: string;
-  subtitle?: string | null;
+  subtitle?: ReactNode;
   icon: LucideIcon;
   ariaLabel: string;
   onClick: () => void;

@@ -6,7 +6,7 @@ import { commentFrontmatter, parseCommentMarkdown } from "@meridian/markup/comme
 import type { CollabDomain } from "../collab/index.js";
 import { hasSpaceRole } from "../projects/index.js";
 import {
-  createCommentChapters,
+  createChapterLinks,
   isWritingComment,
   type TreeReader,
   type VisibleDocument,
@@ -21,10 +21,14 @@ export function writingReads(deps: {
   access: ReturnType<typeof commentScope>;
 }) {
   const { access, collab, tree } = deps;
-  const reader = createCommentChapters(deps.db, {
-    readRoom: collab.readMarkdownRoom,
-    summaries: collab.readCommentSummaries,
-  });
+  const reader = createChapterLinks(
+    deps.db,
+    {
+      readRoom: collab.readMarkdownRoom,
+      summaries: collab.readChapterLinkSummaries,
+    },
+    "comment",
+  );
 
   async function locate(
     scope: Scope,

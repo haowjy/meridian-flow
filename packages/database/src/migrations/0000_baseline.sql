@@ -1040,7 +1040,7 @@ CREATE TABLE "draft_tree_nodes" (
 	"changed" boolean NOT NULL,
 	CONSTRAINT "draft_tree_nodes_draft_id_id_pk" PRIMARY KEY("draft_id","id"),
 	CONSTRAINT "draft_tree_nodes_kind_valid" CHECK ("draft_tree_nodes"."kind" IN ('folder', 'document', 'mount')),
-	CONSTRAINT "draft_tree_nodes_kind_in_tree_valid" CHECK ("draft_tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment')),
+	CONSTRAINT "draft_tree_nodes_kind_in_tree_valid" CHECK ("draft_tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment', 'note')),
 	CONSTRAINT "draft_tree_nodes_file_type_of_document" CHECK (("draft_tree_nodes"."kind" = 'document') = ("draft_tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "draft_tree_nodes_rank_present" CHECK ("draft_tree_nodes"."rank" <> '')
 );
@@ -1070,7 +1070,7 @@ CREATE TABLE "tree_nodes" (
 	"trashed_by" text,
 	CONSTRAINT "tree_nodes_id_list" UNIQUE("id","list_id"),
 	CONSTRAINT "tree_nodes_kind_valid" CHECK ("tree_nodes"."kind" IN ('folder', 'document', 'mount')),
-	CONSTRAINT "tree_nodes_kind_in_tree_valid" CHECK ("tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment')),
+	CONSTRAINT "tree_nodes_kind_in_tree_valid" CHECK ("tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment', 'note')),
 	CONSTRAINT "tree_nodes_file_type_of_document" CHECK (("tree_nodes"."kind" = 'document') = ("tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "tree_nodes_rank_present" CHECK ("tree_nodes"."rank" <> ''),
 	CONSTRAINT "tree_nodes_trash_shape" CHECK (("tree_nodes"."trash_record" IS NULL) = ("tree_nodes"."trashed_at" IS NULL)),
@@ -1369,13 +1369,13 @@ CREATE INDEX "asks_held_by_thread" ON "asks" USING btree ("thread_id") WHERE "as
 CREATE UNIQUE INDEX "asks_one_live_per_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open');--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_list" ON "draft_tree_nodes" USING btree ("list_id","draft_id");--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_id_list" ON "draft_tree_nodes" USING btree ("id","list_id");--> statement-breakpoint
-CREATE INDEX "draft_tree_nodes_comments" ON "draft_tree_nodes" USING btree ("draft_id","list_id","id") WHERE "draft_tree_nodes"."kind" = 'document' AND "draft_tree_nodes"."kind_in_tree" = 'comment' AND NOT "draft_tree_nodes"."deleted";--> statement-breakpoint
+CREATE INDEX "draft_tree_nodes_comments_and_notes" ON "draft_tree_nodes" USING btree ("draft_id","list_id","id") WHERE "draft_tree_nodes"."kind" = 'document' AND "draft_tree_nodes"."kind_in_tree" IN ('comment', 'note') AND NOT "draft_tree_nodes"."deleted";--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_walk" ON "draft_tree_nodes" USING btree ("draft_id","list_id","parent_id","segment");--> statement-breakpoint
 CREATE INDEX "tree_node_ids_list" ON "tree_node_ids" USING btree ("list_id");--> statement-breakpoint
 CREATE INDEX "tree_nodes_walk" ON "tree_nodes" USING btree ("list_id","parent_id","segment");--> statement-breakpoint
 CREATE INDEX "tree_nodes_by_name" ON "tree_nodes" USING btree ("name","list_id");--> statement-breakpoint
 CREATE INDEX "tree_nodes_by_stem" ON "tree_nodes" USING btree ("stem","list_id");--> statement-breakpoint
-CREATE INDEX "tree_nodes_comments" ON "tree_nodes" USING btree ("list_id","id") WHERE "tree_nodes"."kind" = 'document' AND "tree_nodes"."kind_in_tree" = 'comment' AND "tree_nodes"."trash_record" IS NULL;--> statement-breakpoint
+CREATE INDEX "tree_nodes_comments_and_notes" ON "tree_nodes" USING btree ("list_id","id") WHERE "tree_nodes"."kind" = 'document' AND "tree_nodes"."kind_in_tree" IN ('comment', 'note') AND "tree_nodes"."trash_record" IS NULL;--> statement-breakpoint
 CREATE INDEX "tree_nodes_trashed" ON "tree_nodes" USING btree ("trashed_at") WHERE "tree_nodes"."trashed_at" IS NOT NULL;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION consume_credit_lots_fifo(

@@ -1,5 +1,5 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
-import type { DocumentId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
   documentBlockRooms,
@@ -87,6 +87,7 @@ export async function certifyDocumentDerivation(
   cut: DocumentDerivationCut,
   outputs: DocumentDerivationOutputs,
   at: Date,
+  onLinksChanged?: (projectId: ProjectId) => void,
 ): Promise<boolean> {
   const w = cut.watermark;
   const [content] = await tx
@@ -195,11 +196,27 @@ export async function certifyDocumentDerivation(
         },
       });
 
+  const previousLinks = await tx
+    .select({ linkKey: documentLinks.linkKey })
+    .from(documentLinks)
+    .where(eq(documentLinks.sourceDocumentId, cut.documentId));
+  const previousKeys = previousLinks.map((row) => row.linkKey).sort();
+  const nextKeys = outputs.links.map((row) => row.linkKey).sort();
+  const linksChanged =
+    previousKeys.length !== nextKeys.length ||
+    previousKeys.some((key, index) => key !== nextKeys[index]);
+
   await tx.delete(documentLinks).where(eq(documentLinks.sourceDocumentId, cut.documentId));
   if (outputs.links.length)
     await tx
       .insert(documentLinks)
       .values(outputs.links.map((row) => ({ ...row, sourceDocumentId: cut.documentId })));
+  if (linksChanged && cut.owner.projectId && onLinksChanged) {
+    const projectId = cut.owner.projectId as ProjectId;
+    await runAfterDrizzleCommit(() => {
+      onLinksChanged(projectId);
+    });
+  }
   return true;
 }
 
@@ -217,6 +234,7 @@ export function createDrizzleDocumentDerivationStore(
   lastAddress: DocumentLastAddress,
   readLive: ReadLiveCopy,
   aheads?: { registry: AheadRegistrationRecovery; eventSink?: EventSink },
+  onLinksChanged?: (projectId: ProjectId) => void,
 ): DocumentDerivationStore {
   const page = async (
     scope: Parameters<AheadRegistrationRecovery["registerUnregistered"]>[0],
@@ -266,7 +284,7 @@ export function createDrizzleDocumentDerivationStore(
       const writeKeys = keysForOwner(cut.owner);
       return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
-        return certifyDocumentDerivation(tx, cut, outputs, at);
+        return certifyDocumentDerivation(tx, cut, outputs, at, onLinksChanged);
       });
     },
     async stale(page) {

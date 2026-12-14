@@ -1,6 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { hiddenEntry, searchableProsePath, UNFILED_ROOT } from "@meridian/contracts/address";
+import {
+  classifyTreeEntry,
+  hiddenEntry,
+  searchableProsePath,
+  UNFILED_ROOT,
+} from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
@@ -14,17 +19,21 @@ import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { withoutHiddenEntries } from "@/core/project-tree/tree-view";
+import { owningFolderOfPath } from "@/features/editor/surfaces/link/link-location";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
 import { type PickKind, useOptionalImports } from "@/features/import/ImportProvider";
 import { canPickFolders } from "@/features/import/SelectionPicker";
 import { rowId, rowKind } from "@/features/import/tree-rows";
 import { useImportedTree } from "@/features/import/use-imported-tree";
+import { useCreateDocNote } from "../note-popout/create-doc-note";
+import { useResolvedNoteLinks } from "../note-popout/note-links";
 import { useOpenCreatedDocument } from "../review-launch";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion } from "../tree-version";
-import { TreeChildren, type TreeEnv, TreeEnvProvider } from "./ContextTreeRows";
+import { TreeChildren, type TreeEnv, TreeEnvProvider, type TreeNotesEnv } from "./ContextTreeRows";
 import type { ContextCreateKind } from "./context-create-kind";
 import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
@@ -33,6 +42,7 @@ import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import type { DragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
 import { ImportHeaderAction } from "./ImportHeaderAction";
+import { useOpenInEditor } from "./open-project-document";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "./tree-reveal";
@@ -62,6 +72,7 @@ type ContextTreeInput = {
   folderEnd?: TreeEnv["folderEnd"];
   crossedOut?: TreeEnv["crossedOut"];
   editCopy?: TreeEnv["editCopy"];
+  notes?: TreeNotesEnv;
   expandDelete?: (entries: readonly DragEntry[]) => readonly DragEntry[];
   onExtractToSpace?: TreeEnv["onExtractToSpace"];
 };
@@ -83,6 +94,7 @@ export function useContextTree({
   folderEnd,
   crossedOut,
   editCopy,
+  notes,
   expandDelete,
   onExtractToSpace,
 }: ContextTreeInput) {
@@ -242,6 +254,7 @@ export function useContextTree({
             meta,
             folderEnd,
             crossedOut,
+            notes,
             creation: creates
               ? {
                   creating,
@@ -290,6 +303,7 @@ export function useContextTree({
       meta,
       folderEnd,
       crossedOut,
+      notes,
       creating,
       createdFolder,
       onSelectFile,
@@ -316,10 +330,14 @@ export function useContextTree({
   const inRoot = (path: string | null): path is string =>
     path !== null && (rootPath === "" || path === rootPath || path.startsWith(`${rootPath}/`));
   const here = inRoot(placed) && tree?.findFolder(placed) ? placed : rootPath;
+  const rootHasStoredNotes = Boolean(
+    notes && rootPath === "" && notes.storedNotesIn("").length > 0,
+  );
   const empty = Boolean(
     env &&
       isComplete &&
       importedTree &&
+      !rootHasStoredNotes &&
       (!rootFolder || importedTree.rows(rootFolder.entryId).length === 0),
   );
   return {
@@ -339,6 +357,7 @@ export function useContextTree({
     importScheme,
     pickImport,
     openFolder,
+    revealPath,
     openWhenListed,
   };
 }
@@ -402,7 +421,10 @@ export function ContextTreePanel({
   beforeTree,
   showAgentFolders = false,
   ...input
-}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "editCopy" | "onExtractToSpace"> & {
+}: Omit<
+  ContextTreeInput,
+  "meta" | "folderEnd" | "crossedOut" | "editCopy" | "notes" | "onExtractToSpace"
+> & {
   drop: SourceDrop;
   label?: string;
   extraActions?: ReactNode;
@@ -412,6 +434,94 @@ export function ContextTreePanel({
   const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
   const full = input.treeState.tree;
   const { scheme: paneScheme } = input;
+  const showSpaceNotes = paneScheme === "space" && !input.mountAlias && !input.rootPath;
+  const shell = useShellTreeVersion();
+  const version = shell?.version ?? LIVE_VERSION;
+  const draftId = shell?.showing === "draft" ? shell.draftId : null;
+  const noteLinks = useResolvedNoteLinks(input.projectId, draftId, full, {
+    enabled: showSpaceNotes,
+  });
+  const openInEditor = useOpenInEditor(input.projectId);
+  const { createNoteForDoc } = useCreateDocNote(input.projectId, version);
+  const [expandedNoteDocs, setExpandedNoteDocs] = useState<ReadonlySet<string>>(() => new Set());
+  const [expandedFolderNotes, setExpandedFolderNotes] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const revealPathRef = useRef<((path: string) => void) | null>(null);
+
+  const notesEnv = useMemo<TreeNotesEnv | undefined>(() => {
+    if (!showSpaceNotes) return undefined;
+    const canCreateNotes = input.writable && version.ended === undefined;
+    return {
+      notesFor: noteLinks.notesFor,
+      storedNotesIn: noteLinks.storedNotesIn,
+      isDocExpanded: (docId) => expandedNoteDocs.has(docId),
+      toggleDoc: (docId) =>
+        setExpandedNoteDocs((current) => {
+          const next = new Set(current);
+          if (next.has(docId)) next.delete(docId);
+          else next.add(docId);
+          return next;
+        }),
+      isFolderNotesExpanded: (folderPath) => expandedFolderNotes.has(folderPath),
+      toggleFolderNotes: (folderPath) =>
+        setExpandedFolderNotes((current) => {
+          const next = new Set(current);
+          if (next.has(folderPath)) next.delete(folderPath);
+          else next.add(folderPath);
+          return next;
+        }),
+      openNote: (documentId, options) => {
+        void openInEditor({
+          documentId,
+          ...(draftId ? { draftId } : {}),
+          ...(options?.fromDocumentId ? { fromDocumentId: options.fromDocumentId } : {}),
+          ...(options?.title ? { title: options.title } : {}),
+        });
+      },
+      showInFolder: (file) => {
+        const folder = owningFolderOfPath(file.path);
+        if (folder) revealPathRef.current?.(folder);
+        setExpandedFolderNotes((current) => {
+          if (current.has(folder)) return current;
+          const next = new Set(current);
+          next.add(folder);
+          return next;
+        });
+        requestAnimationFrame(() => focusRow(`file:${file.entryId}`));
+      },
+      createNoteFor: canCreateNotes
+        ? (file) => {
+            const made = createNoteForDoc({
+              documentId: file.documentId,
+              name: file.name,
+              path: file.path,
+              uri: file.uri,
+              scheme: "space",
+            });
+            if (made) {
+              setExpandedNoteDocs((current) => {
+                if (current.has(file.documentId)) return current;
+                const next = new Set(current);
+                next.add(file.documentId);
+                return next;
+              });
+            }
+          }
+        : undefined,
+    };
+  }, [
+    showSpaceNotes,
+    input.writable,
+    version.ended,
+    noteLinks,
+    expandedNoteDocs,
+    expandedFolderNotes,
+    openInEditor,
+    draftId,
+    createNoteForDoc,
+  ]);
+
   const treeForPane = useMemo(() => {
     if (!full) return full;
     if (paneScheme !== "space" && paneScheme !== "home") return full;
@@ -429,8 +539,10 @@ export function ContextTreePanel({
   const tree = useContextTree({
     ...input,
     treeState: { ...input.treeState, tree: treeForPane },
+    notes: notesEnv,
     onExtractToSpace: canExtract ? setExtractingFolder : undefined,
   });
+  revealPathRef.current = tree.revealPath;
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
   const creationActions = tree.creates ? (
     <>
@@ -477,7 +589,13 @@ export function ContextTreePanel({
           rootPath={input.rootPath}
           search={search}
           activeDocumentId={input.activeDocumentId}
-          onOpen={(file) => input.onSelectFile(scheme, file, { focus: true })}
+          onOpen={(file) => {
+            if (showSpaceNotes && classifyTreeEntry(file.path) === "note") {
+              notesEnv?.openNote(file.documentId, { title: file.name });
+              return;
+            }
+            input.onSelectFile(scheme, file, { focus: true });
+          }}
           onOpenFolder={(folderId) => {
             setSearch(null);
             tree.openFolder(folderId);

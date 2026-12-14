@@ -13,7 +13,13 @@ import {
 } from "@meridian/database";
 import { and, eq, inArray, isNotNull, isNull, lte, ne, not, or, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { type CommentSummary, LIVE_TREE, listIdOf, visibleDocuments } from "../../tree/index.js";
+import {
+  type ChapterLinkSummary,
+  LIVE_TREE,
+  listIdOf,
+  visibleDocuments,
+  visibleDocumentsSql,
+} from "../../tree/index.js";
 import type { BlockText } from "../domain/ports/block-text.js";
 import { DOCUMENT_EXTRACTOR_VERSION } from "../domain/ports/document-derivations.js";
 
@@ -115,7 +121,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
           row.properties !== null,
       );
     },
-    async commentSummaries({ listId, view, ownerIds }) {
+    async chapterLinkSummaries({ kind, listId, view, ownerIds }) {
       if (ownerIds && !ownerIds.length) return { fresh: [], staleIds: [] };
       const tx = currentDrizzleDb(db);
       const visible = visibleDocuments(view);
@@ -123,21 +129,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
       const freshCondition = draft
         ? (and(not(staleForReaders), unforked(draft)) as SQL)
         : not(staleForReaders);
-      // Matches documentLinkTargets precedence: doc: target, else link_ahead_refs (settled then
-      // draft binding), else the key's fallback id only when no link_ahead_refs row exists.
-      const fallbackOwner = sql`nullif(split_part(${documentLinks.linkKey}, ':', 3), '')::uuid`;
-      const resolvedAhead = draft
-        ? sql`coalesce(${linkAheadRefs.settledDocumentId}, nullif(${linkAheadRefs.draftBindings} ->> ${draft}, '')::uuid)`
-        : sql`${linkAheadRefs.settledDocumentId}`;
-      const ownerExpr = sql<DocumentId | null>`case
-        when ${documentLinks.targetDocumentId} is not null then ${documentLinks.targetDocumentId}
-        when ${documentLinks.aheadId} is not null then
-          case
-            when ${linkAheadRefs.aheadId} is not null then ${resolvedAhead}
-            else ${fallbackOwner}
-          end
-        else null
-      end`;
+      const ownerExpr = linkTarget(draft);
       const ownerFilter = ownerIds
         ? or(
             not(freshCondition),
@@ -147,7 +139,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
             )})`,
           )
         : undefined;
-      // Visible comment files, freshness watermark, owner link, and properties from one snapshot.
+      // Visible files of this kind, freshness watermark, owner link, and properties from one snapshot.
       const rows = await tx
         .select({
           id: visible.id,
@@ -167,12 +159,12 @@ export function createDrizzleBlockText(db: Database): BlockText {
           and(
             eq(visible.listId, listId),
             eq(visible.fileType, "markdown"),
-            eq(visible.kindInTree, "comment"),
+            eq(visible.kindInTree, kind),
             ownerFilter,
           ),
         )
         .orderBy(visible.id);
-      const fresh: CommentSummary[] = [];
+      const fresh: ChapterLinkSummary[] = [];
       const staleIds: DocumentId[] = [];
       for (const row of rows) {
         if (row.fresh) {
@@ -183,5 +175,44 @@ export function createDrizzleBlockText(db: Database): BlockText {
       }
       return { fresh, staleIds };
     },
+    async proseNoteLinks({ listId, view }) {
+      const draft = view.kind === "draft" ? view.draftId : null;
+      // Live derived rows only: a document forked in a Work counts its Live text until Apply.
+      const rows = await currentDrizzleDb(db).execute<{
+        document_id: DocumentId;
+        note_id: DocumentId;
+      }>(
+        sql`select distinct source.id as document_id, note.id as note_id
+          from ${visibleDocumentsSql(view)} source
+          join ${documentLinks} on ${documentLinks.sourceDocumentId} = source.id
+          left join ${linkAheadRefs} on ${linkAheadRefs.aheadId} = ${documentLinks.aheadId}
+          join ${visibleDocumentsSql(view)} note on note.id = ${linkTarget(draft)}
+          where source.list_id = ${listId} and source.kind_in_tree = 'normal'
+            and source.file_type = 'markdown'
+            and note.list_id = ${listId} and note.kind_in_tree = 'note'`,
+      );
+      return rows.map((row) => ({ documentId: row.document_id, noteId: row.note_id }));
+    },
   };
+}
+
+/**
+ * The document a `document_links` row names in a view; needs `link_ahead_refs` left-joined on
+ * `ahead_id`. Matches documentLinkTargets precedence: doc: target, else link_ahead_refs (settled
+ * then draft binding), else the key's fallback id only when no link_ahead_refs row exists.
+ */
+function linkTarget(draft: DraftId | null) {
+  const fallback = sql`nullif(split_part(${documentLinks.linkKey}, ':', 3), '')::uuid`;
+  const resolvedAhead = draft
+    ? sql`coalesce(${linkAheadRefs.settledDocumentId}, nullif(${linkAheadRefs.draftBindings} ->> ${draft}, '')::uuid)`
+    : sql`${linkAheadRefs.settledDocumentId}`;
+  return sql<DocumentId | null>`case
+    when ${documentLinks.targetDocumentId} is not null then ${documentLinks.targetDocumentId}
+    when ${documentLinks.aheadId} is not null then
+      case
+        when ${linkAheadRefs.aheadId} is not null then ${resolvedAhead}
+        else ${fallback}
+      end
+    else null
+  end`;
 }

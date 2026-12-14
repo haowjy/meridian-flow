@@ -2,7 +2,7 @@ import { renderFilename } from "@meridian/contracts/protocol";
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
-import type { ReadCommentRoom, TreeView } from "../../../tree/index.js";
+import type { ReadChapterLinkRoom, TreeView } from "../../../tree/index.js";
 import { joinPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 import type {
@@ -24,8 +24,8 @@ type ContextFsCopyDeps = CopyTreeDeps & {
   store: ContextDocumentStore;
   visiblePath?: (path: string) => boolean;
   documentSync: CopyTreeDeps["documentSync"] &
-    Pick<EffectiveDocumentReader, "writeWorkCreatedContent" | "readCommentSummaries"> & {
-      readMarkdownRoom: ReadCommentRoom;
+    Pick<EffectiveDocumentReader, "writeWorkCreatedContent" | "readChapterLinkSummaries"> & {
+      readMarkdownRoom: ReadChapterLinkRoom;
     };
 };
 
@@ -67,7 +67,7 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
         ),
         {
           readRoom: deps.documentSync.readMarkdownRoom,
-          summaries: deps.documentSync.readCommentSummaries,
+          summaries: deps.documentSync.readChapterLinkSummaries,
         },
       )) ?? [];
     const childrenOf = new Map<string, CopySourceFile[]>();

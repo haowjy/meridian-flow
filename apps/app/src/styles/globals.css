@@ -590,6 +590,13 @@
   color: var(--color-paper-ink);
 }
 
+[data-note-popout],
+[data-note-window] {
+  --color-paper: var(--color-note-paper);
+  --color-chrome: var(--color-note-chrome);
+  --color-page-edge: var(--color-note-border);
+}
+
 @utility chrome-field {
   overflow: hidden;
   border-top-left-radius: var(--chrome-corner, var(--radius-md));

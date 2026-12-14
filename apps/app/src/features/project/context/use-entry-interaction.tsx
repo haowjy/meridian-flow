@@ -13,7 +13,13 @@ import type { UseRenameEntryFormOptions } from "./use-rename-entry-form";
 
 export type EntryCapabilities = readonly Exclude<
   EntryAction,
-  "new-file" | "new-folder" | "import-folder" | "import-files" | "edit-copy" | "extract-to-space"
+  | "new-file"
+  | "new-folder"
+  | "new-note"
+  | "import-folder"
+  | "import-files"
+  | "edit-copy"
+  | "extract-to-space"
 >[];
 export type EntryCreation = (kind: ContextCreateKind, parentPath: string) => void;
 
@@ -25,6 +31,7 @@ export function entryActions(
   importHere?: ImportHere,
   canExtract?: boolean,
   canEditCopy?: boolean,
+  canNewNote?: boolean,
 ): readonly EntryAction[] {
   const manage: EntryAction[] = [
     ...(canEditCopy ? (["edit-copy"] as const) : []),
@@ -35,11 +42,12 @@ export function entryActions(
     ? [
         "new-file",
         "new-folder",
+        ...(canNewNote ? (["new-note"] as const) : []),
         ...(importHere?.folders ? (["import-folder"] as const) : []),
         ...(importHere ? (["import-files"] as const) : []),
         ...manage,
       ]
-    : manage;
+    : [...(canNewNote ? (["new-note"] as const) : []), ...manage];
 }
 
 export function useEntryInteraction({
@@ -55,6 +63,7 @@ export function useEntryInteraction({
   importHere,
   onEditCopy,
   onExtractToSpace,
+  onNewNote,
 }: {
   projectId: string;
   node: TreeEntry;
@@ -68,6 +77,7 @@ export function useEntryInteraction({
   importHere?: ImportHere;
   onEditCopy?: () => void;
   onExtractToSpace?: (dir: TreeDirectory) => void;
+  onNewNote?: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const control = useRef<HTMLElement | null>(null);
@@ -112,6 +122,7 @@ export function useEntryInteraction({
     node.kind === "dir" ? importHere : undefined,
     node.kind === "dir" && Boolean(onExtractToSpace),
     Boolean(onEditCopy),
+    node.kind === "file" && Boolean(onNewNote),
   );
   const onAction = (action: EntryAction) => {
     if (!actions.includes(action)) return;
@@ -119,6 +130,7 @@ export function useEntryInteraction({
     else if (action === "move" || action === "copy") setPicking(action);
     else if (action === "edit-copy") onEditCopy?.();
     else if (action === "extract-to-space" && node.kind === "dir") onExtractToSpace?.(node);
+    else if (action === "new-note") onNewNote?.();
     else if (action === "import-folder") importHere?.start("folder");
     else if (action === "import-files") importHere?.start("files");
     else if (action === "new-file" || action === "new-folder")
