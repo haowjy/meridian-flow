@@ -50,10 +50,12 @@ export function useTreeFeedback(tree: TreeView | null): TreeRowFeedback {
       },
       deleted: (parent) =>
         [...gone].flatMap(([node, was]) =>
-          was.parent === parent ? [{ key: node, row: was, after: was.after }] : [],
+          was.parent === parent && !tree?.entry(node)
+            ? [{ key: node, row: was, after: was.after }]
+            : [],
         ),
     };
-  }, [session, draft, revision]);
+  }, [tree, session, draft, revision]);
 }
 
 function bounceSaying(bounce: Bounce): {
