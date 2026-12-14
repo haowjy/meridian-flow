@@ -23,11 +23,10 @@ export type InlineCommentDisplayState = {
 };
 
 export type InlineCommentPluginMeta =
-  | { display: InlineCommentDisplay; clearAll?: true }
+  | { display: InlineCommentDisplay }
   | { expand: number; keepInlineIn?: { from: number; to: number } }
   | { collapse: number }
-  | { keepInlineIn: { from: number; to: number } }
-  | { clearAll: true };
+  | { keepInlineIn: { from: number; to: number } };
 
 export const inlineCommentDisplayKey = new PluginKey<InlineCommentDisplayState>(
   "inlineCommentDisplay",
@@ -47,10 +46,7 @@ export function setInlineCommentDisplay(editor: Editor, display: InlineCommentDi
   const current = getInlineCommentState(editor.state);
   if (current.display === display && display !== "collapsed") return;
   const { state } = editor;
-  const tr = state.tr.setMeta(inlineCommentDisplayKey, {
-    display,
-    ...(display === "collapsed" || display === "hidden" ? { clearAll: true as const } : {}),
-  });
+  const tr = state.tr.setMeta(inlineCommentDisplayKey, { display });
   // When collapsing or hiding comments, eject a caret parked inside a comment back to prose.
   if (display === "collapsed" || display === "hidden") {
     const { $from } = state.selection;

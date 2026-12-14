@@ -98,6 +98,8 @@ export class UndoHistory {
       if (last && !last.outside) {
         step = last;
         this.open = step;
+        // A reopened structural step must close again after recording the appended write.
+        this.joining = false;
       }
     }
     const sameComposition =
