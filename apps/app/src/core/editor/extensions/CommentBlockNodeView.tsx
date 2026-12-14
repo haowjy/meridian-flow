@@ -27,9 +27,10 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
         isEditable: target.isEditable,
         display,
         expanded:
-          display === "expanded" ||
-          selectionInside ||
-          (typeof currentPos === "number" && expanded.has(currentPos)),
+          display !== "hidden" &&
+          (display === "expanded" ||
+            selectionInside ||
+            (typeof currentPos === "number" && expanded.has(currentPos))),
       };
     },
   });

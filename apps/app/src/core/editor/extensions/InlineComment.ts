@@ -474,14 +474,6 @@ export const InlineComment = Mark.create({
               }
             }
 
-            // Moving the caret into a comment_block expands it (except when hidden).
-            if (display !== "hidden") {
-              const { $from } = newState.selection;
-              if ($from.parent.type.name === "comment_block") {
-                next.add($from.before());
-              }
-            }
-
             if (meta && "expand" in meta) {
               if (newState.doc.nodeAt(meta.expand)?.type.name === "comment_block") {
                 next.add(meta.expand);

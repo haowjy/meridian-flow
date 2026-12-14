@@ -203,9 +203,7 @@ export const CommentBlock = Node.create({
         if (!view.endOfTextblock("up")) return false;
         const adj = adjacentBlock(-1);
         if (!adj || adj.target.type.name !== this.name) return false;
-        const prevPos = $from.before() - adj.target.nodeSize;
-        const targetPos = prevPos + adj.target.nodeSize - 1;
-        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, targetPos)));
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.before() - 1)));
         return true;
       },
       ArrowDown: () => {
