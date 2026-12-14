@@ -32,7 +32,7 @@ export interface DocumentLinkRouteDeps {
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   fileAccess: Pick<FileAccess, "listAccess">;
   drafts: Pick<Drafts, "viewForDraft">;
-  documentTrash: Pick<DocumentTrash, "retained">;
+  documentTrash: Pick<DocumentTrash, "retained" | "retainedAtUris">;
   files: Pick<UploadIdentityPort, "lookupDocuments">;
 }
 
@@ -188,6 +188,21 @@ export async function handleDocumentLinkResolveRequest(
   }
   if (unanswered.length > 0) {
     await answerFromDraftView(deps, { projectId, userId, view, unanswered, answers });
+  }
+  const missing = answers.flatMap((answer, index) =>
+    answer?.state === "missing" ? [{ index, uri: answer.uri }] : [],
+  );
+  if (missing.length > 0) {
+    const trashed = await deps.documentTrash.retainedAtUris(
+      projectId as ProjectId,
+      [...new Set(missing.map(({ uri }) => uri))],
+      userId,
+      { workId, rootThreadId: request.rootThreadId },
+    );
+    for (const { index, uri } of missing) {
+      const trashedDocumentId = trashed.get(uri);
+      if (trashedDocumentId) answers[index] = { state: "gone", trashedDocumentId };
+    }
   }
   await addFileFacts(deps.files, answers);
   return holderUri === undefined ? { answers } : { answers, holderUri };

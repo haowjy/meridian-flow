@@ -101,6 +101,14 @@ export function indexedFolderAt<T extends LinkAssignmentFolder>(
   return index.folders.find((folder) => folder.folderId === folderId) ?? null;
 }
 
+export function indexedTrashedDocumentAt(
+  index: { trees: readonly TreeView[] },
+  uri: string,
+): string | null {
+  const at = treeAt(index.trees, uri);
+  return at?.tree.findTrashedDocument?.(at.path) ?? null;
+}
+
 export function assignPastedSlice(slice: Slice, scope: LinkAssignmentScope): Slice {
   const { holderUri, index } = scope;
   const assignments = new Map<string, AssignedLink>();

@@ -21,6 +21,12 @@ export type DocumentTrash = {
     documentIds: readonly DocumentId[],
     userId: UserId,
   ): Promise<ReadonlySet<DocumentId>>;
+  retainedAtUris(
+    projectId: ProjectId,
+    uris: readonly string[],
+    userId: UserId,
+    scope?: { workId?: string | null; rootThreadId?: string | null },
+  ): Promise<ReadonlyMap<string, DocumentId>>;
   list(projectId: ProjectId, userId: UserId): Promise<readonly TrashEntryFacts[]>;
   read(
     projectId: ProjectId,

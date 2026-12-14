@@ -87,7 +87,7 @@ export function useLinkableDocuments({
       documents,
       folders,
       trees,
-      revision: `${projectTreeVersion ?? ""}\n${treeRevision(documents, folders)}`,
+      revision: `${projectTreeVersion ?? ""}\n${treeRevision(documents, folders, trees)}`,
       resolutionEpoch,
       complete,
     };
@@ -114,10 +114,12 @@ export function useLinkableDocuments({
 function treeRevision(
   documents: readonly LinkableDocument[],
   folders: readonly LinkableFolder[],
+  trees: readonly TreeView[],
 ): string {
   return [
     ...documents.map((entry) => `${entry.documentId} ${entry.presence ?? "live"} ${entry.uri}`),
     ...folders.map((entry) => `${entry.folderId} ${entry.uri}/`),
+    ...trees.flatMap((tree) => (tree.trashedDocumentIds?.() ?? []).map((id) => `trash:${id}`)),
   ].join("\n");
 }
 

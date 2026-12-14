@@ -13,6 +13,7 @@ import type { LinkSettlements } from "@/client/link-settlements";
 import {
   type DocumentAnswer,
   type InternalLinkResolver,
+  indexedTrashedDocumentAt,
   type LinkAnswer,
   type LocalLinkAnswer,
   linkTargetHref,
@@ -99,6 +100,9 @@ export function createProjectLinkResolver(
         if (answer) {
           if (answer.document.file?.sizeBytes === null) provisional = answer;
           else return answered(answer);
+        } else if (index.complete && address?.kind === "document") {
+          const trashedDocumentId = indexedTrashedDocumentAt(index, address.uri);
+          if (trashedDocumentId) return answered({ ...GONE, trashedDocumentId });
         }
       }
       if (resolution.kind === "document") {
