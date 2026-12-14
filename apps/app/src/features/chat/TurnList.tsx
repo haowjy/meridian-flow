@@ -10,7 +10,12 @@ import {
   type ViewRow,
   type WriterText,
 } from "@meridian/thread-client";
-import { useVirtualizer, type VirtualItem } from "@tanstack/react-virtual";
+import {
+  defaultRangeExtractor,
+  type Range,
+  useVirtualizer,
+  type VirtualItem,
+} from "@tanstack/react-virtual";
 import { ArrowDownIcon } from "lucide-react";
 import {
   type MutableRefObject,
@@ -176,6 +181,19 @@ export function TurnList({
     [rowOffset, noticeAt],
   );
   const [restored] = useState(() => readChatViewRecord(threadId));
+  const editTurnId = inlineEdit?.target.turnId;
+  const editRowIdx = editTurnId ? rows.findIndex((row) => row.turn.id === editTurnId) : -1;
+  const editListIdx = editRowIdx >= 0 ? listIndexOf(editRowIdx) : -1;
+  // The inline edit Composer owns its in-flight uploads and focus; unmounting it on
+  // scroll-out would abort them, so its row stays rendered wherever the viewport is.
+  const rangeExtractor = useCallback(
+    (range: Range) => {
+      const indexes = defaultRangeExtractor(range);
+      if (editListIdx < 0 || indexes.includes(editListIdx)) return indexes;
+      return [...indexes, editListIdx].sort((a, b) => a - b);
+    },
+    [editListIdx],
+  );
   const virtualizer = useVirtualizer({
     count: listRows.length,
     getScrollElement: () => viewportRef.current,
@@ -187,6 +205,7 @@ export function TurnList({
       return row.kind === "queued-controls" ? row.key : row.renderKey;
     },
     overscan: 8,
+    rangeExtractor,
     paddingStart: TOP_INSET,
     paddingEnd: bottomInset,
     initialMeasurementsCache: restored?.measurements,

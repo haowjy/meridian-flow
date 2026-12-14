@@ -1,7 +1,7 @@
 import { type Turn, userMessageBlocksFromTurn } from "@meridian/contracts/protocol";
 import { readCompactionFacts } from "@meridian/contracts/threads";
 import { composerDocFromHandedBack, projectWriterText } from "@meridian/thread-client";
-import { type RefObject, useEffect, useMemo, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   type ComposerDraftSnapshot,
   composerDocEnd,
@@ -100,12 +100,26 @@ export function useMessageEdit(input: {
   const cancelEdit = useCommittedEvent(() => {
     if (!draft.editSession) return;
     draft.exitEdit();
-    requestAnimationFrame(() => composer.current?.focus());
   });
 
   const finishEdit = useCommittedEvent(() => {
     draft.exitEdit();
   });
+
+  // However the inline edit closes (Cancel, Send, Escape, or involuntarily), its Composer
+  // unmounts; if it held focus, focus would fall to <body>, so hand it to the bottom composer.
+  const editOpen = target !== null;
+  const wasOpen = useRef(editOpen);
+  useEffect(() => {
+    const closed = wasOpen.current && !editOpen;
+    wasOpen.current = editOpen;
+    if (!closed) return;
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) composer.current?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [composer, editOpen]);
 
   // Exit edit mode if the target turn leaves the active branch after history settles,
   // preserving any typed edit changes onto the normal draft.
