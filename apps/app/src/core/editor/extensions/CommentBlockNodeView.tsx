@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { TextSelection } from "@tiptap/pm/state";
+import { Selection, TextSelection } from "@tiptap/pm/state";
 import {
   NodeViewContent,
   type NodeViewProps,
@@ -9,6 +9,7 @@ import {
 import { Trash2 } from "lucide-react";
 import { useCallback } from "react";
 import { cn } from "@/lib/utils";
+import { exitFence } from "../objects";
 import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
 
 export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeViewProps) {
@@ -62,10 +63,20 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     if (editor.isDestroyed) return;
     const currentPos = typeof getPos === "function" ? getPos() : undefined;
     if (typeof currentPos !== "number") return;
-    const afterPos = Math.min(currentPos + node.nodeSize, editor.state.doc.content.size);
-    const tr = editor.state.tr
-      .setSelection(TextSelection.near(editor.state.doc.resolve(afterPos)))
-      .setMeta(inlineCommentDisplayKey, { collapse: currentPos });
+    const { state } = editor;
+    const { from, to } = state.selection;
+    const selectionInside = from >= currentPos + 1 && to <= currentPos + node.nodeSize - 1;
+    const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: currentPos });
+    if (selectionInside) {
+      const afterPos = currentPos + node.nodeSize;
+      if (afterPos < state.doc.content.size) {
+        tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
+      } else if (currentPos > 0) {
+        tr.setSelection(Selection.near(state.doc.resolve(currentPos), -1));
+      } else {
+        exitFence(tr);
+      }
+    }
     editor.view.dispatch(tr);
   }, [editor, getPos, node.nodeSize]);
 
