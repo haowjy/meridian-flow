@@ -86,8 +86,12 @@ export async function prepareReceipts(
       candidates.push({ kind: "oversize", entryId: part.entryId });
       continue;
     }
-    const prefix = `imports/${record.id}/${part.entryId}/`;
-    if (!part.objectKey.startsWith(prefix) || !Number.isFinite(stagingKeyTime(part.objectKey))) {
+    const incomingPrefix = `incoming/imports/${record.id}/${part.entryId}/`;
+    const legacyPrefix = `imports/${record.id}/${part.entryId}/`;
+    if (
+      (!part.objectKey.startsWith(incomingPrefix) && !part.objectKey.startsWith(legacyPrefix)) ||
+      !Number.isFinite(stagingKeyTime(part.objectKey))
+    ) {
       throw new ImportError(400, "invalid_import_file_parts");
     }
     const finalKey = stagingKey(record.id, part.entryId);

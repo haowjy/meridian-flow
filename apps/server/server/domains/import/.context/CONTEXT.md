@@ -19,12 +19,13 @@ settles cross-account conflicts.
 ## Upload receipts
 
 Files upload directly to object storage via signed PUTs (`POST …/files/start`), then receipt in
-`POST …/files`. Every start mints a fresh staging key, and receipt seals it into a fresh
-server-only key with the same rules as chat uploads (see the uploads
+`POST …/files`. Every start mints a fresh `incoming/imports/` key so the bucket `incoming/`
+lifecycle rule expires abandoned PUTs; receipt seals it into a fresh server-only `imports/` key
+with the same rules as chat uploads (see the uploads
 [CONTEXT](../../context/uploads/.context/CONTEXT.md)), so a late PUT through the signed URL cannot
-change receipted bytes. Receipt only an awaiting entry under its import row lock, using database
-time to reject stale keys. Replays never replace received bytes. Oversize files are reported
-without uploading bytes.
+change receipted bytes and lifecycle expiry never touches sealed objects. Receipt only an awaiting
+entry under its import row lock, using database time to reject stale keys. Replays never replace
+received bytes. Oversize files are reported without uploading bytes.
 
 Binary receipts inspect only the 64 KiB head (measuring image dimensions and checking whether a
 preview is needed) and store the browser-computed SHA-256; full bytes are read back only for
