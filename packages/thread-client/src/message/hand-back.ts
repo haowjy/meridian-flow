@@ -1,32 +1,16 @@
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { HandBackResult } from "@meridian/contracts/threads";
-import { type MarkupCodec, markdownCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
-import { buildDocumentSchema } from "@meridian/prosemirror-schema";
+import { UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import {
+  COMPOSER_MARKS,
+  createSentinel,
+  isPlainParagraph,
+  messageMarkdownCodec,
+  type Sentinel,
+} from "./codec";
 import { referenceNode } from "./occurrences";
 import type { MessageDoc, MessageInlineNode, MessageMark } from "./types";
-
-let cachedCodec: MarkupCodec | null = null;
-function documentMarkdownCodec(): MarkupCodec {
-  if (!cachedCodec) cachedCodec = markdownCodec({ schema: buildDocumentSchema() });
-  return cachedCodec;
-}
-
-const COMPOSER_MARKS = new Set(["strong", "em", "code", "strike", "link"]);
-
-type Sentinel = {
-  format(id: number): string;
-  re: RegExp;
-};
-
-function createSentinel(rawText: string): Sentinel {
-  let tag = "M";
-  while (rawText.includes(`\uE000${tag}`)) tag += "M";
-  return {
-    format: (id: number) => `\uE000${tag}:${id}\uE001`,
-    re: new RegExp(`\uE000${tag}:(\\d+)\uE001`, "g"),
-  };
-}
 
 type InlinePlaceholder = {
   node: MessageInlineNode;
@@ -146,12 +130,6 @@ function normalizeCodeBlock(
   };
 }
 
-function isPlainParagraph(node: MessageDoc | undefined): boolean {
-  if (node?.type !== "paragraph") return false;
-  if (node.attrs?.level != null) return false;
-  return typeof node.attrs?.path !== "string" || node.attrs.path.length === 0;
-}
-
 function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   const rawText = blocks.map((block) => (block.type === "text" ? block.text : "")).join("");
   const sentinel = createSentinel(rawText);
@@ -204,7 +182,7 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   }
 
   if (!markdown) return [{ type: "paragraph" }];
-  const codec = documentMarkdownCodec();
+  const codec = messageMarkdownCodec();
   const parsed = codec.parseWithBlockRanges(markdown);
   if (parsed.blocks.length === 0) return [{ type: "paragraph" }];
 
