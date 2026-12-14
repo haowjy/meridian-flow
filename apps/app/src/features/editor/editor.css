@@ -651,8 +651,10 @@
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: color-mix(in oklab, var(--color-inline-comment-bg) 55%, transparent);
   color: var(--color-inline-comment-ink);
-  padding: 0.35rem 3.25rem 0.35rem 0.65rem;
-  transition: background-color var(--default-transition-duration) ease;
+  padding: 0.35rem 2rem 0.35rem 0.65rem;
+  transition:
+    background-color var(--default-transition-duration) ease,
+    border-color var(--default-transition-duration) ease;
 }
 
 .meridian-comment-block-expanded:hover,
@@ -662,6 +664,29 @@
 
 .meridian-comment-block-expanded:focus-within {
   border-left-color: var(--color-focus);
+}
+
+.meridian-comment-block-expanded:has(.meridian-comment-block-rail:hover) {
+  border-left-style: solid;
+  border-left-color: var(--color-inline-comment-ink);
+}
+
+.meridian-comment-block-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7px;
+  width: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.meridian-comment-block-rail:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+  border-radius: var(--radius-xs);
 }
 
 .meridian-comment-block-content-hidden {

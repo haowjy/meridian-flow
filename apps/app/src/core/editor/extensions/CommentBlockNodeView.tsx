@@ -6,7 +6,7 @@ import {
   NodeViewWrapper,
   useEditorState,
 } from "@tiptap/react";
-import { ChevronUp, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { useCallback } from "react";
 import { cn } from "@/lib/utils";
 import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
@@ -114,6 +114,17 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
           !expanded && "meridian-comment-block-content-hidden",
         )}
       >
+        {display !== "expanded" ? (
+          <button
+            type="button"
+            contentEditable={false}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={handleCollapse}
+            className="meridian-comment-block-rail"
+            aria-label={t`Collapse comment`}
+            title={t`Collapse comment`}
+          />
+        ) : null}
         <div
           className="meridian-comment-block-live"
           data-open-delim={`${openDelim} `}
@@ -121,20 +132,8 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
         >
           <NodeViewContent className="meridian-comment-block-body" />
         </div>
-        <span className="meridian-comment-block-actions" contentEditable={false}>
-          {display !== "expanded" ? (
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={handleCollapse}
-              className="meridian-comment-block-icon-btn"
-              aria-label={t`Collapse comment`}
-              title={t`Collapse comment`}
-            >
-              <ChevronUp className="h-3.5 w-3.5" aria-hidden />
-            </button>
-          ) : null}
-          {editorState.isEditable ? (
+        {editorState.isEditable ? (
+          <span className="meridian-comment-block-actions" contentEditable={false}>
             <button
               type="button"
               onMouseDown={(event) => event.preventDefault()}
@@ -145,8 +144,8 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden />
             </button>
-          ) : null}
-        </span>
+          </span>
+        ) : null}
       </div>
     </NodeViewWrapper>
   );
