@@ -366,15 +366,33 @@ export const InlineComment = Mark.create({
 
       Delete: () => {
         const { state, view } = this.editor;
-        if (!isHidden() || !state.selection.empty) return false;
-        return deleteAdjacentInHidden(state, view, 1);
+        if (!state.selection.empty) return false;
+        if (isHidden()) return deleteAdjacentInHidden(state, view, 1);
+        const run = activeInlineCommentRun(state);
+        if (!run) return false;
+        if (run.text === EMPTY_INLINE_COMMENT_PLACEHOLDER) {
+          view.dispatch(
+            state.tr
+              .delete(run.from, run.to)
+              .setStoredMarks([])
+              .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
+          );
+          return true;
+        }
+        // End of a non-empty inline comment (right before `-->` / `%%`) uncomments it back into prose.
+        if (state.selection.$from.pos === run.to) {
+          return uncommentInlineRange(this.editor, run.from, run.to);
+        }
+        return false;
       },
 
       ArrowLeft: () => {
         const { state, view } = this.editor;
         const { $from, empty } = state.selection;
-        if (!empty || $from.parentOffset === 0) return false;
-        if (isHidden()) return movePastHiddenInline(state, view, -1);
+        if (!empty) return false;
+        if (isHidden()) {
+          return $from.parentOffset === 0 ? false : movePastHiddenInline(state, view, -1);
+        }
         const run = activeInlineCommentRun(state);
         if (!run) return false;
         // Stop at offset 0 inside the comment so Backspace can uncomment; a second ArrowLeft exits.
@@ -399,8 +417,22 @@ export const InlineComment = Mark.create({
       ArrowRight: () => {
         const { state, view } = this.editor;
         const { $from, empty } = state.selection;
-        if (!empty || !isHidden() || $from.parentOffset >= $from.parent.content.size) return false;
-        return movePastHiddenInline(state, view, 1);
+        if (!empty) return false;
+        if (isHidden()) {
+          return $from.parentOffset >= $from.parent.content.size
+            ? false
+            : movePastHiddenInline(state, view, 1);
+        }
+        const run = activeInlineCommentRun(state);
+        if (!run || $from.pos !== run.to) return false;
+        // Exit the inclusive inline_comment mark so prose can be typed immediately after it.
+        view.dispatch(
+          state.tr
+            .setSelection(TextSelection.create(state.doc, run.to))
+            .setStoredMarks([])
+            .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
+        );
+        return true;
       },
 
       Enter: exitAndCollapse,
@@ -439,14 +471,6 @@ export const InlineComment = Mark.create({
                 if (run && (!keepRange || (run.from >= keepRange.from && run.to <= keepRange.to))) {
                   next.add(run.from);
                 }
-              }
-            }
-
-            // Moving the caret into a comment_block expands it (except when hidden).
-            if (display !== "hidden") {
-              const { $from } = newState.selection;
-              if ($from.parent.type.name === "comment_block") {
-                next.add($from.before());
               }
             }
 

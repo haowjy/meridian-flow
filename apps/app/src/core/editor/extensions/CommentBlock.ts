@@ -1,8 +1,10 @@
+import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
 import { documentNodes } from "@meridian/prosemirror-schema";
 import { InputRule, mergeAttributes, Node } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { TextSelection } from "@tiptap/pm/state";
+import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
+import { exitFence } from "../objects";
 import { CommentBlockNodeView } from "./CommentBlockNodeView";
 import {
   commentBlockOf,
@@ -42,6 +44,48 @@ export const CommentBlock = Node.create({
 
   addNodeView() {
     return ReactNodeViewRenderer(CommentBlockNodeView);
+  },
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleTextInput(view, from, to, text) {
+            const { state } = view;
+            const $from = state.doc.resolve(from);
+            if ($from.parent.type.name !== "comment_block") return false;
+            const block = $from.parent;
+            if (block.textContent.includes("\n")) return false;
+            const syntax = block.attrs.syntax === "obsidian" ? "obsidian" : "html";
+            const closer = syntax === "obsidian" ? "%%" : "-->";
+            const startOffset = from - $from.start();
+            const endOffset = to - $from.start();
+            const prefix = block.textContent.slice(0, startOffset) + text;
+            if (!prefix.endsWith(closer)) return false;
+            const body = prefix.slice(0, -closer.length).trim();
+            const suffix = block.textContent.slice(endOffset);
+            const { paragraph } = state.schema.nodes;
+            const markType = state.schema.marks.inline_comment;
+            if (!paragraph || !markType) return false;
+            const mark = markType.create({ syntax });
+            const commentText = body.length > 0 ? body : EMPTY_INLINE_COMMENT_PLACEHOLDER;
+            const children =
+              suffix.length > 0
+                ? [state.schema.text(commentText, [mark]), state.schema.text(suffix)]
+                : [state.schema.text(commentText, [mark])];
+            const paraNode = paragraph.create(null, children);
+            const blockPos = $from.before();
+            const tr = state.tr
+              .replaceWith(blockPos, $from.after(), paraNode)
+              .setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+            const caretPos = blockPos + 1 + commentText.length;
+            tr.setSelection(TextSelection.create(tr.doc, caretPos)).setStoredMarks([]);
+            view.dispatch(tr);
+            return true;
+          },
+        },
+      }),
+    ];
   },
 
   addInputRules() {
@@ -137,33 +181,91 @@ export const CommentBlock = Node.create({
       },
       "Alt-Backspace": () => blockDeleteIntoHidden(-1),
       "Mod-Backspace": () => blockDeleteIntoHidden(-1),
-      Delete: () => blockDeleteIntoHidden(1),
+      Delete: () => {
+        const { $from, empty } = this.editor.state.selection;
+        if (!empty) return false;
+        if (
+          $from.parent.type.name === this.name &&
+          $from.parentOffset === $from.parent.content.size
+        ) {
+          return uncommentBlock(this.editor, $from.before());
+        }
+        return blockDeleteIntoHidden(1);
+      },
       "Alt-Delete": () => blockDeleteIntoHidden(1),
       "Mod-Delete": () => blockDeleteIntoHidden(1),
       ArrowLeft: () => jumpPastHiddenCommentBlocks(-1),
       ArrowRight: () => jumpPastHiddenCommentBlocks(1),
+      ArrowUp: () => {
+        const { state, view } = this.editor;
+        const { empty, $from } = state.selection;
+        if (!empty || isHidden() || $from.parent.type.name === this.name) return false;
+        if (!view.endOfTextblock("up")) return false;
+        const adj = adjacentBlock(-1);
+        if (!adj || adj.target.type.name !== this.name) return false;
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.before() - 1)));
+        return true;
+      },
+      ArrowDown: () => {
+        const { state, view } = this.editor;
+        const { empty, $from } = state.selection;
+        if (!empty) return false;
+        if ($from.parent.type.name === this.name) {
+          if ($from.parentOffset !== $from.parent.content.size) return false;
+          const blockPos = $from.before();
+          const after = state.doc.nodeAt($from.after());
+          const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+          if (!after) {
+            if (!exitFence(tr)) return false;
+          } else {
+            tr.setSelection(Selection.near(tr.doc.resolve($from.after()), 1));
+          }
+          view.dispatch(tr);
+          return true;
+        }
+        if (isHidden() || !view.endOfTextblock("down")) return false;
+        const adj = adjacentBlock(1);
+        if (!adj || adj.target.type.name !== this.name) return false;
+        const nextPos = $from.after();
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, nextPos + 1)));
+        return true;
+      },
+      Enter: () => {
+        const { state, view } = this.editor;
+        const { empty, $from } = state.selection;
+        if (!empty || $from.parent.type.name !== this.name) return false;
+        if ($from.parentOffset !== $from.parent.content.size) return false;
+        if (!$from.parent.textContent.endsWith("\n\n")) return false;
+        const blockPos = $from.before();
+        const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+        if (!exitFence(tr)) return false;
+        tr.delete($from.pos - 2, $from.pos);
+        view.dispatch(tr);
+        return true;
+      },
       "Mod-Enter": () => {
-        const { selection, schema } = this.editor.state;
-        const { $from } = selection;
+        const { state, view } = this.editor;
+        const { $from } = state.selection;
         if ($from.parent.type.name !== this.name) return false;
-        const paragraph = schema.nodes.paragraph;
-        if (!paragraph) return false;
-        const afterPos = $from.after();
-        const tr = this.editor.state.tr.insert(afterPos, paragraph.create());
-        tr.setSelection(TextSelection.near(tr.doc.resolve(afterPos + 1)));
-        this.editor.view.dispatch(tr);
+        const blockPos = $from.before();
+        const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+        if (!exitFence(tr)) return false;
+        view.dispatch(tr);
         return true;
       },
       Escape: () => {
-        const { selection, doc } = this.editor.state;
-        const { $from } = selection;
+        const { state, view } = this.editor;
+        const { $from } = state.selection;
         if ($from.parent.type.name !== this.name) return false;
         const blockPos = $from.before();
-        const afterPos = Math.min($from.after(), doc.content.size);
-        const tr = this.editor.state.tr
-          .setSelection(TextSelection.near(doc.resolve(afterPos)))
-          .setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        this.editor.view.dispatch(tr);
+        const afterPos = $from.after();
+        const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+        if (state.doc.nodeAt(afterPos)) {
+          tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
+        } else if (!exitFence(tr)) {
+          return false;
+        }
+        view.dispatch(tr);
         return true;
       },
     };
