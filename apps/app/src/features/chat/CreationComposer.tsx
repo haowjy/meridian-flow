@@ -129,8 +129,9 @@ export function CreationComposer({
         },
       },
       scope: { kind: "chat" as const, projectId, chatId: creation.draft.chatId },
+      holder: creation.draft.key,
     }),
-    [creation.draft.chatId, projectId],
+    [creation.draft.chatId, creation.draft.key, projectId],
   );
   const references = useReferenceBrowserCatalog({
     projectId,
@@ -198,7 +199,6 @@ export function CreationComposer({
         key={creation.draft.key}
         initialDraft={creation.draft.normalDraft}
         externalChange={creation.draft.externalChange}
-        draftSlots={creation.draft.uploadSlots}
         ref={setComposerRef}
         autoFocus={false}
         onSubmit={async (envelope) => {

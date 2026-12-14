@@ -1,8 +1,7 @@
 import { markdownParser, markdownPlainText } from "@meridian/markup";
 import { type HandBackCommand, type MessageDoc, prependMessageDoc } from "@meridian/thread-client";
-import type { JSONContent } from "@tiptap/core";
 import { browserRecord, isRecord, type StorageSource } from "@/client/storage/browser-record";
-import { uploads } from "@/core/uploads/upload-store";
+import { type UploadWatch, uploads } from "@/core/uploads/upload-store";
 import type { ComposerDraftChange, ComposerDraftSnapshot } from "./composer-document";
 import {
   canonicalComposerDoc,
@@ -10,7 +9,7 @@ import {
   composerDocHasContent,
   hasUploadReferences,
   parseRestorableComposerDraft,
-  referencedDocumentIds,
+  referencedUploadIds,
 } from "./composer-document";
 
 export type ComposerDraftScope = { kind: "chat" | "new-chat" | "side-new-chat"; id: string };
@@ -118,6 +117,7 @@ function isPendingHandBack(value: unknown): value is PendingHandBack {
 export class ComposerSessionDraft {
   readonly key: string;
   private readonly record: ReturnType<typeof browserRecord<StoredComposerDraft>>;
+  private readonly uploadWatch: UploadWatch | null;
   private current: ComposerDraftSnapshot | null;
   private activeEdit: StoredEditSession | null = null;
   private revisionFloor = 0;
@@ -451,6 +451,7 @@ export class ComposerSessionDraft {
     this.activeEdit = nextEdit;
     this.current = draft;
     this.dirty = false;
+    this.uploadWatch?.changed();
     this.publish();
     return true;
   }
@@ -547,7 +548,13 @@ export class ComposerSessionDraft {
     this.chatId = saved?.chatId ?? crypto.randomUUID();
     this.parked = saved?.parked ?? [];
     this.project = saved?.project ?? null;
+    this.uploadWatch =
+      typeof window === "undefined" ? null : uploads.watch(this.key, () => this.heldUploadIds());
   }
+
+  dispose = (): void => {
+    this.uploadWatch?.release();
+  };
 
   get initialDraft(): ComposerDraftSnapshot | null {
     return this.current;
@@ -571,48 +578,13 @@ export class ComposerSessionDraft {
     return snapshots;
   }
 
-  readonly normalUploadSlots = {
-    hiddenDocumentIds: (): Set<string> => {
-      const ids = new Set<string>();
-      if (this.activeEdit) referencedDocumentIds(this.activeEdit.draft.doc, ids);
-      for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
-      return ids;
-    },
-    discardSentUploads: (holder: string, sentDoc: JSONContent): void => {
-      this.discardSentUploads(holder, sentDoc);
-    },
-    subscribe: (listener: () => void) => this.subscribe(listener),
-  };
-
-  readonly editUploadSlots = {
-    hiddenDocumentIds: (): Set<string> => {
-      const ids = new Set<string>();
-      if (this.current) referencedDocumentIds(this.current.doc, ids);
-      for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
-      return ids;
-    },
-    discardSentUploads: (holder: string, sentDoc: JSONContent): void => {
-      this.discardSentUploads(holder, sentDoc);
-    },
-    subscribe: (listener: () => void) => this.subscribe(listener),
-  };
-
-  private heldDocumentIds(): Set<string> {
+  private heldUploadIds(): Set<string> {
     const ids = new Set<string>();
-    if (this.current) referencedDocumentIds(this.current.doc, ids);
-    if (this.activeEdit) referencedDocumentIds(this.activeEdit.draft.doc, ids);
-    for (const entry of this.parked) referencedDocumentIds(entry.draft.doc, ids);
+    if (this.current) referencedUploadIds(this.current.doc, ids);
+    if (this.activeEdit) referencedUploadIds(this.activeEdit.draft.doc, ids);
+    for (const entry of this.parked) referencedUploadIds(entry.draft.doc, ids);
     return ids;
   }
-
-  discardSentUploads = (holder: string, sentDoc: JSONContent): void => {
-    const stillHeld = this.heldDocumentIds();
-    const discard = new Set<string>();
-    for (const id of referencedDocumentIds(sentDoc)) {
-      if (!stillHeld.has(id)) discard.add(id);
-    }
-    if (discard.size > 0) uploads.discardHeld(holder, discard);
-  };
 
   private scheduleFlush(hasContent: boolean): void {
     this.dirty = true;
@@ -624,6 +596,7 @@ export class ComposerSessionDraft {
   updateDraft = (change: ComposerDraftChange): void => {
     this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
     this.current = change.snapshot;
+    this.uploadWatch?.changed();
     this.scheduleFlush(change.hasContent);
   };
 
@@ -631,6 +604,7 @@ export class ComposerSessionDraft {
     if (!this.activeEdit) return;
     this.revisionFloor = Math.max(this.revisionFloor, change.snapshot.revision);
     this.activeEdit = { ...this.activeEdit, draft: change.snapshot };
+    this.uploadWatch?.changed();
     this.scheduleFlush(change.hasContent);
   };
 
@@ -642,6 +616,7 @@ export class ComposerSessionDraft {
     this.chatId = next ? next.chatId : crypto.randomUUID();
     this.dirty = true;
     this.flush();
+    this.uploadWatch?.changed();
     this.publish();
   }
 

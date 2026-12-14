@@ -30,15 +30,17 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - A reference atom's label tracks renames while it still matches the previous default
   name, outside Undo. Server admission re-addresses every reference by ID and derives
   image parts for admitted picture files, so the client never rewrites `href`.
-- An upload is a `reference` atom from the moment it is reserved (`ref: "doc:<intakeId>"`),
-  and stays alive while either the visible editor or the composer's hidden draft slot
-  references it. Send never waits on uploads: once the send is recorded, it cancels only
-  the in-flight uploads that the sent message referenced and no remaining draft slot still
-  holds (an abort racing the finish request can still finalize, and the 24-hour intake
-  sweep drops abandoned `reserved` or `object_stored` rows), and server admission marks any
-  unadmitted reference `unavailable: true` so the sent pill shows "Image wasn't sent" /
-  "File wasn't sent" / "No longer available" and the writer can re-attach. Unmounting also
-  discards in-flight uploads.
+- An upload is a `reference` atom from the moment it is reserved (`ref: "doc:<intakeId>"`).
+  Its upload-store holder is the `ComposerSessionDraft` key (`draft.key`), which owns one
+  `uploads.watch` over all draft slots (`current`, `activeEdit`, `parked`) and registers a
+  server upload-status check while a composer is mounted. An upload stays alive as long as
+  any draft slot references it—including when the composer unmounts while switching chats
+  or closing a pane—and stops through the store's normal grace path once no slot references
+  it (pill removed, edit canceled, or Send recorded and the sent slot cleared). Send never
+  waits on uploads: server admission marks any unadmitted reference `unavailable: true` so
+  the sent pill shows "Image wasn't sent" / "File wasn't sent" / "No longer available" and
+  the writer can re-attach. After a page reload, the status check polls the server so an
+  unfinished upload pill and its attachment tile show uploading or failed rather than ready.
 - Send records the exact structured fingerprint before clearing unchanged words.
   If local recording fails, the live draft stays and Send again is the retry.
 - Stop-and-send lives in the queue, not the composer.

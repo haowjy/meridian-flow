@@ -1,4 +1,8 @@
-import { startContextUpload, uploadContextFile } from "@/client/api/context-upload-api";
+import {
+  getContextUploadStatus,
+  startContextUpload,
+  uploadContextFile,
+} from "@/client/api/context-upload-api";
 import type { ComposerUploadPort } from "./Composer";
 
 export const chatUploadPort: ComposerUploadPort = {
@@ -22,4 +26,6 @@ export const chatUploadPort: ComposerUploadPort = {
       signal,
       onProgress,
     }),
+  checkStatus: ({ projectId, intakeId, signal }) =>
+    getContextUploadStatus({ projectId, intakeId, signal }),
 };
