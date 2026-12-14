@@ -2,6 +2,7 @@ import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
 import { documentMarks } from "@meridian/prosemirror-schema";
 import { InputRule, Mark, mergeAttributes } from "@tiptap/core";
+import { joinBackward, joinForward } from "@tiptap/pm/commands";
 import type { MarkSpec, Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { type EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
@@ -80,6 +81,19 @@ function deleteAdjacentInHidden(state: EditorState, view: EditorView, direction:
     tr.delete(cursor, cursor + step);
     tr.setSelection(TextSelection.create(tr.doc, cursor));
   } else {
+    const parent = $from.depth >= 1 ? $from.node($from.depth - 1) : null;
+    const targetIdx = parent ? $from.index($from.depth - 1) + direction : -1;
+    const adjBlock =
+      parent && targetIdx >= 0 && targetIdx < parent.childCount ? parent.child(targetIdx) : null;
+    if (adjBlock?.type.name !== "comment_block") {
+      const moved = state.apply(
+        state.tr.setSelection(TextSelection.create(state.doc, cursor)).setStoredMarks([]),
+      );
+      const join = direction === -1 ? joinBackward : joinForward;
+      if (join(moved, (joinTr) => view.dispatch(joinTr.setStoredMarks([])), view)) {
+        return true;
+      }
+    }
     tr.setSelection(TextSelection.create(tr.doc, cursor));
   }
   tr.setStoredMarks([]);
@@ -215,11 +229,11 @@ function collectSweptHiddenComments(
   let maxNew = -1;
 
   for (const ch of stepChanges) {
+    if (ch.finalFrom < minNew) minNew = ch.finalFrom;
+    if (ch.finalTo > maxNew) maxNew = ch.finalTo;
     if (ch.oldEnd <= ch.oldStart) continue;
     if (ch.origFrom < minOld) minOld = ch.origFrom;
     if (ch.origTo > maxOld) maxOld = ch.origTo;
-    if (ch.finalFrom < minNew) minNew = ch.finalFrom;
-    if (ch.finalTo > maxNew) maxNew = ch.finalTo;
   }
 
   if (maxOld <= minOld) return [];
@@ -480,8 +494,10 @@ export const InlineComment = Mark.create({
               for (const ch of stepChanges) {
                 if (ch.finalFrom >= ch.finalTo) continue;
                 const $before = ch.docBefore.resolve(ch.oldStart);
+                const $after = ch.docBefore.resolve(ch.oldEnd);
                 if (
-                  isInlineCommentText($before.nodeBefore) &&
+                  (isInlineCommentText($before.nodeBefore) ||
+                    isInlineCommentText($after.nodeAfter)) &&
                   isEntirelyInlineCommentText(newState.doc, ch.finalFrom, ch.finalTo)
                 ) {
                   const out = ensureTr();
@@ -556,12 +572,12 @@ export const InlineComment = Mark.create({
                   } else {
                     const para = out.doc.type.schema.nodes.paragraph?.create(null, item.node);
                     if (para) {
-                      const blockInsert = $pos.depth >= 1 ? $pos.after(1) : out.doc.content.size;
+                      const blockInsert = $pos.depth >= 1 ? $pos.after(1) : mapped;
                       out.insert(blockInsert, para);
                     }
                   }
                 } else {
-                  const blockInsert = $pos.depth >= 1 ? $pos.after(1) : out.doc.content.size;
+                  const blockInsert = $pos.depth >= 1 ? $pos.after(1) : mapped;
                   out.insert(blockInsert, item.node);
                 }
               }
