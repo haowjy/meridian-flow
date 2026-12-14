@@ -78,59 +78,128 @@ function deleteAdjacentInHidden(state: EditorState, view: EditorView, direction:
   return true;
 }
 
-type SweptHidden =
-  | { kind: "inline"; pos: number; node: PMNode }
-  | { kind: "block"; pos: number; node: PMNode };
+type HiddenCommentItem = {
+  kind: "inline" | "block";
+  key: string;
+  from: number;
+  node: PMNode;
+};
 
-/** Collect hidden inline comments and comment blocks removed by local edits, mapped into `newDoc`. */
+function hiddenCommentsInRange(doc: PMNode, from: number, to: number): HiddenCommentItem[] {
+  const items: HiddenCommentItem[] = [];
+  const clampedFrom = Math.max(0, Math.min(doc.content.size, from));
+  const clampedTo = Math.max(clampedFrom, Math.min(doc.content.size, to));
+  if (clampedFrom >= clampedTo) return items;
+
+  doc.nodesBetween(clampedFrom, clampedTo, (node, pos) => {
+    if (node.type.name === "comment_block") {
+      items.push({
+        kind: "block",
+        key: `block:${String(node.attrs.syntax ?? "html")}:${node.textContent}`,
+        from: pos,
+        node,
+      });
+      return false;
+    }
+    if (
+      node.isText &&
+      node.marks.some((m) => m.type.name === "inline_comment") &&
+      clampedFrom < pos + node.nodeSize &&
+      clampedTo > pos
+    ) {
+      const mark = node.marks.find((m) => m.type.name === "inline_comment");
+      if (!mark) return false;
+      const text = node.text ?? "";
+      if (text.length > 0) {
+        items.push({
+          kind: "inline",
+          key: `inline:${String(mark.attrs.syntax ?? "html")}:${text}`,
+          from: pos,
+          node: doc.type.schema.text(text, node.marks),
+        });
+      }
+      return false;
+    }
+    return true;
+  });
+  return items;
+}
+
+type SweptHidden = { kind: "inline" | "block"; pos: number; node: PMNode };
+
+/** Collect only hidden comments that were in `oldDoc` and are actually missing from `newDoc`. */
 function collectSweptHiddenComments(
+  oldDoc: PMNode,
+  newDoc: PMNode,
   transactions: readonly Transaction[],
-  docSize: number,
 ): SweptHidden[] {
-  const swept: SweptHidden[] = [];
+  let minOld = Number.POSITIVE_INFINITY;
+  let maxOld = -1;
+  let minNew = Number.POSITIVE_INFINITY;
+  let maxNew = -1;
+
   for (let t = 0; t < transactions.length; t++) {
     const tr = transactions[t];
     if (!tr.docChanged) continue;
     for (let s = 0; s < tr.steps.length; s++) {
-      const docBefore = tr.docs[s];
-      tr.steps[s].getMap().forEach((oldStart, oldEnd, newStart) => {
+      tr.steps[s].getMap().forEach((oldStart, oldEnd, newStart, newEnd) => {
         if (oldEnd <= oldStart) return;
-        let mappedPos = newStart;
+        let origFrom = oldStart;
+        let origTo = oldEnd;
+        for (let s2 = s - 1; s2 >= 0; s2--) {
+          const inv = tr.steps[s2].getMap().invert();
+          origFrom = inv.map(origFrom, -1);
+          origTo = inv.map(origTo, 1);
+        }
+        for (let t2 = t - 1; t2 >= 0; t2--) {
+          const inv = transactions[t2].mapping.invert();
+          origFrom = inv.map(origFrom, -1);
+          origTo = inv.map(origTo, 1);
+        }
+        let finalFrom = newStart;
+        let finalTo = newEnd;
         for (let s2 = s + 1; s2 < tr.steps.length; s2++) {
-          mappedPos = tr.steps[s2].getMap().map(mappedPos, -1);
+          const map = tr.steps[s2].getMap();
+          finalFrom = map.map(finalFrom, -1);
+          finalTo = map.map(finalTo, 1);
         }
         for (let t2 = t + 1; t2 < transactions.length; t2++) {
-          mappedPos = transactions[t2].mapping.map(mappedPos, -1);
+          finalFrom = transactions[t2].mapping.map(finalFrom, -1);
+          finalTo = transactions[t2].mapping.map(finalTo, 1);
         }
-        mappedPos = Math.max(0, Math.min(docSize, mappedPos));
-
-        docBefore.nodesBetween(oldStart, oldEnd, (node, pos) => {
-          if (node.type.name === "comment_block") {
-            swept.push({ kind: "block", pos: mappedPos, node });
-            return false;
-          }
-          if (
-            node.isText &&
-            node.marks.some((m) => m.type.name === "inline_comment") &&
-            oldStart < pos + node.nodeSize &&
-            oldEnd > pos
-          ) {
-            const sliceFrom = Math.max(0, oldStart - pos);
-            const sliceTo = Math.min(node.nodeSize, oldEnd - pos);
-            const text = (node.text ?? "").slice(sliceFrom, sliceTo);
-            if (text.length > 0) {
-              swept.push({
-                kind: "inline",
-                pos: mappedPos,
-                node: docBefore.type.schema.text(text, node.marks),
-              });
-            }
-            return false;
-          }
-          return true;
-        });
+        if (origFrom < minOld) minOld = origFrom;
+        if (origTo > maxOld) maxOld = origTo;
+        if (finalFrom < minNew) minNew = finalFrom;
+        if (finalTo > maxNew) maxNew = finalTo;
       });
     }
+  }
+
+  if (maxOld <= minOld) return [];
+  const oldItems = hiddenCommentsInRange(oldDoc, minOld, maxOld);
+  if (oldItems.length === 0) return [];
+
+  const remainingInNew = new Map<string, number>();
+  for (const item of hiddenCommentsInRange(newDoc, minNew, maxNew)) {
+    remainingInNew.set(item.key, (remainingInNew.get(item.key) ?? 0) + 1);
+  }
+
+  const swept: SweptHidden[] = [];
+  for (const item of oldItems) {
+    const count = remainingInNew.get(item.key) ?? 0;
+    if (count > 0) {
+      remainingInNew.set(item.key, count - 1);
+      continue;
+    }
+    let mappedPos = item.from;
+    for (const tr of transactions) {
+      mappedPos = tr.mapping.map(mappedPos, -1);
+    }
+    swept.push({
+      kind: item.kind,
+      pos: Math.max(0, Math.min(newDoc.content.size, mappedPos)),
+      node: item.node,
+    });
   }
   return swept;
 }
@@ -389,19 +458,45 @@ export const InlineComment = Mark.create({
             getInlineCommentState(oldState).display === "hidden" &&
             !transactions.some((t) => Boolean(t.getMeta(inlineCommentDisplayKey)))
           ) {
-            const swept = collectSweptHiddenComments(localDocTrs, newState.doc.content.size);
+            const swept = collectSweptHiddenComments(oldState.doc, newState.doc, localDocTrs);
             if (swept.length > 0) {
               const out = ensureTr();
               const savedSelection = newState.selection;
-              for (const item of swept) {
+              // Insert in reverse document order so multiple items at the same point keep order.
+              for (let i = swept.length - 1; i >= 0; i--) {
+                const item = swept[i];
                 const mapped = Math.max(
                   0,
                   Math.min(out.doc.content.size, out.mapping.map(item.pos, -1)),
                 );
                 const $pos = out.doc.resolve(mapped);
                 if (item.kind === "inline") {
+                  let targetPos: number | null = null;
                   if ($pos.parent.isTextblock && !$pos.parent.type.spec.code) {
-                    out.insert(mapped, item.node);
+                    targetPos = mapped;
+                  } else {
+                    const near = TextSelection.near($pos);
+                    if (near.$from.parent.isTextblock && !near.$from.parent.type.spec.code) {
+                      targetPos = near.$from.pos;
+                    }
+                  }
+                  if (targetPos !== null) {
+                    const $target = out.doc.resolve(targetPos);
+                    const nextNode = $target.nodeAfter;
+                    const needsSpaceAfter = Boolean(
+                      nextNode?.isText &&
+                        nextNode.marks.some((m) => m.type.name === "inline_comment"),
+                    );
+                    const nodes = needsSpaceAfter
+                      ? [item.node, out.doc.type.schema.text(" ")]
+                      : [item.node];
+                    out.insert(targetPos, nodes);
+                  } else {
+                    const para = out.doc.type.schema.nodes.paragraph?.create(null, item.node);
+                    if (para) {
+                      const blockInsert = $pos.depth >= 1 ? $pos.after(1) : out.doc.content.size;
+                      out.insert(blockInsert, para);
+                    }
                   }
                 } else {
                   const blockInsert = $pos.depth >= 1 ? $pos.after(1) : out.doc.content.size;
@@ -469,6 +564,25 @@ export const InlineComment = Mark.create({
           // Clicking a pill (including its ::before delimiter) expands it; a plain click into a
           // different paragraph collapses expanded inline pills while leaving drags and blocks intact.
           handleDOMEvents: {
+            // If Chromium retained a stale DOM anchor inside a now-hidden comment span while a
+            // popover held focus, resync the DOM selection to ProseMirror's visible prose pos.
+            focus: (view) => {
+              if (getInlineCommentState(view.state).display !== "hidden") return false;
+              const domSel = view.dom.ownerDocument.getSelection();
+              const anchor = domSel?.anchorNode;
+              const el = anchor instanceof Element ? anchor : (anchor?.parentElement ?? null);
+              if (el?.closest("[data-inline-comment], [data-comment-block]")) {
+                const { selection, doc } = view.state;
+                const pos = Math.max(0, Math.min(doc.content.size, selection.from));
+                domSel?.removeAllRanges();
+                view.dispatch(
+                  view.state.tr
+                    .setSelection(TextSelection.near(doc.resolve(pos)))
+                    .setStoredMarks([]),
+                );
+              }
+              return false;
+            },
             mousedown: (_view, event) => {
               downPoint = { x: event.clientX, y: event.clientY };
               return false;

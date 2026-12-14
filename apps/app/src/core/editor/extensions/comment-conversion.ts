@@ -60,7 +60,17 @@ export function setInlineCommentDisplay(editor: Editor, display: InlineCommentDi
     } else {
       const run = findInlineCommentRun(state.doc, $from.pos);
       if (run) {
-        tr.setSelection(TextSelection.create(state.doc, run.to)).setStoredMarks([]);
+        // When hiding, land inside adjacent visible prose (not on the display:none span boundary)
+        // so Chromium doesn't keep a stale DOM anchor inside the hidden span when focus returns.
+        const target =
+          display === "hidden"
+            ? run.to < $from.end()
+              ? run.to + 1
+              : run.from > $from.start()
+                ? run.from - 1
+                : run.to
+            : run.to;
+        tr.setSelection(TextSelection.create(state.doc, target)).setStoredMarks([]);
       }
     }
   }
