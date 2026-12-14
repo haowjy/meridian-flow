@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { devAuthAppliesToRequest } from "@meridian/contracts/dev-auth";
 import type { ProjectId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   isTerminalTurnStatus,
@@ -646,8 +647,11 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     return { kind: "account", userId, clientLabel };
   }
 
-  async function authorizeDevToken(token: string): Promise<Authorized | Response | null> {
-    if (!deps.devAuth?.enabled) return null;
+  async function authorizeDevToken(
+    token: string,
+    request: Request,
+  ): Promise<Authorized | Response | null> {
+    if (!deps.devAuth?.enabled || !devAuthAppliesToRequest(request)) return null;
     if (deps.devAuth.token && token === deps.devAuth.token && deps.devAuth.defaultExternalUserId) {
       const user = await deps.users.findByExternalId(deps.devAuth.defaultExternalUserId);
       if (!user) return plainUnauthorizedResponse();
@@ -673,7 +677,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     if (token.startsWith("fmcp1.")) {
       return authorizeHosted(token);
     }
-    const devResult = await authorizeDevToken(token);
+    const devResult = await authorizeDevToken(token, request);
     if (devResult) return devResult;
 
     if (!verifyWorkOsJwt) {

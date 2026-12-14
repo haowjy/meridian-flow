@@ -6,7 +6,7 @@ Connect Claude Code (`claude`), Codex (`codex`), or OpenCode (`opencode`) direct
 
 ## 1. Add the Flow MCP server
 
-Replace `<flow-origin>` with your Meridian Flow URL (for example, `https://app.meridianflow.ai`).
+Replace `<flow-origin>` with your Meridian Flow host (for example, `app.meridianflow.ai`).
 
 ### Claude Code
 

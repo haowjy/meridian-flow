@@ -33,7 +33,9 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
      `BillingUsagePolicy.isSubscribed(userId)`. Unsubscribed accounts receive `403` JSON (never
      `401` with `resource_metadata`, which would loop OAuth clients).
    - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
-     `DEV_AUTH_BYPASS=1` in local development.
+     `DEV_AUTH_BYPASS=1` in local development, and only on requests `devAuthAppliesToRequest`
+     accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as
+     any user, since a same-origin request needs no CORS preflight to send `Authorization`.
 
 ## Space addressing and external change log
 
