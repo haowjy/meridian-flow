@@ -16,8 +16,8 @@ const { attrs: _attrs, ...structure } = documentNodes.comment_block;
 
 export const CommentBlock = Node.create({
   name: "comment_block",
-  // Run ahead of TipTap's default-priority Keymap so Backspace/hidden-mode guards win.
-  priority: 200,
+  // Run ahead of MarkdownAutoformatExtension (200) and TipTap's default Keymap (100).
+  priority: 250,
   ...structure,
 
   addAttributes() {

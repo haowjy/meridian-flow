@@ -23,7 +23,7 @@ export type InlineCommentDisplayState = {
 };
 
 export type InlineCommentPluginMeta =
-  | { display: InlineCommentDisplay }
+  | { display: InlineCommentDisplay; clearAll?: true }
   | { expand: number; keepInlineIn?: { from: number; to: number } }
   | { collapse: number }
   | { keepInlineIn: { from: number; to: number } }
@@ -44,8 +44,27 @@ export function getInlineCommentState(state: EditorState): InlineCommentDisplayS
 
 export function setInlineCommentDisplay(editor: Editor, display: InlineCommentDisplay): void {
   if (editor.isDestroyed) return;
-  if (getInlineCommentState(editor.state).display === display) return;
-  editor.view.dispatch(editor.state.tr.setMeta(inlineCommentDisplayKey, { display }));
+  const current = getInlineCommentState(editor.state);
+  if (current.display === display && display !== "collapsed") return;
+  const { state } = editor;
+  const tr = state.tr.setMeta(inlineCommentDisplayKey, {
+    display,
+    ...(display === "collapsed" || display === "hidden" ? { clearAll: true as const } : {}),
+  });
+  // When collapsing or hiding comments, eject a caret parked inside a comment back to prose.
+  if (display === "collapsed" || display === "hidden") {
+    const { $from } = state.selection;
+    if ($from.parent.type.name === "comment_block") {
+      const afterPos = Math.min($from.after(), state.doc.content.size);
+      tr.setSelection(TextSelection.near(state.doc.resolve(afterPos))).setStoredMarks([]);
+    } else {
+      const run = findInlineCommentRun(state.doc, $from.pos);
+      if (run) {
+        tr.setSelection(TextSelection.create(state.doc, run.to)).setStoredMarks([]);
+      }
+    }
+  }
+  editor.view.dispatch(tr);
 }
 
 type InlineCommentStorage = { onReveal?: (() => void) | null };

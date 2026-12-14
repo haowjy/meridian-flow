@@ -641,7 +641,10 @@ function ActiveSessionEditorView({
                   }
                   onInlineCommentDisplayChange={
                     showCommentsBar && identity.schemaType === "document"
-                      ? editorComments.setInlineCommentDisplay
+                      ? (next) => {
+                          editorComments.setInlineCommentDisplay(next);
+                          if (editor && !editor.isDestroyed) setInlineCommentDisplay(editor, next);
+                        }
                       : undefined
                   }
                 />

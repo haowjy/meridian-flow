@@ -503,12 +503,6 @@
 }
 
 /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
-.meridian-editor-shell[data-inline-comments="hidden"]
-  .ProseMirror
-  :is([data-inline-comment], .meridian-comment-block) {
-  display: none;
-}
-
 .meridian-editor .ProseMirror [data-inline-comment] {
   display: inline-block;
   max-width: 24ch;
@@ -596,6 +590,12 @@
   color: var(--color-inline-comment-delim);
   user-select: none;
   flex-shrink: 0;
+}
+
+.meridian-editor-shell[data-inline-comments="hidden"]
+  .ProseMirror
+  :is([data-inline-comment], .meridian-comment-block) {
+  display: none;
 }
 
 .meridian-comment-block {
