@@ -1,7 +1,7 @@
 import type { Thread, Turn } from "@meridian/contracts/protocol";
 import { inConversation } from "@meridian/contracts/threads";
 import type { InheritedTranscript } from "@meridian/thread-client";
-import { EMPTY_OLDER_TURNS, projectVisibleTurns } from "@meridian/thread-client/sync";
+import { EMPTY_OLDER_TURNS } from "@meridian/thread-client/sync";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { readThreadTranscript } from "@/client/api/threads-api";
 import { useThreadActions, useThreadStore } from "@/client/stores";
@@ -18,31 +18,6 @@ export type InheritedView = {
 };
 
 const OLDER_PAGE_LIMIT = 50;
-const EMPTY_TURNS: Turn[] = [];
-
-export function useLocalTurns(threadId: string): Turn[] {
-  const serverTurns = useThreadStore((state) => state.syncedByThread[threadId]?.serverTurns);
-  const optimisticTurns = useThreadStore(
-    (state) => state.syncedByThread[threadId]?.optimisticTurns,
-  );
-  const pagedPrefix = useThreadStore((state) => state.syncedByThread[threadId]?.pagedPrefix);
-  return useMemo(() => {
-    const live = serverTurns ?? EMPTY_TURNS;
-    const optimistic = optimisticTurns ?? [];
-    if (!pagedPrefix || pagedPrefix.length === 0) {
-      return optimistic.length === 0 ? live : projectVisibleTurns(live, optimistic);
-    }
-    const serverIds = new Set(live.map((turn) => turn.id));
-    const olderLocal: Turn[] = [];
-    for (const entry of pagedPrefix) {
-      if (entry.ownerThreadId === threadId && !serverIds.has(entry.turn.id)) {
-        olderLocal.push(entry.turn);
-      }
-    }
-    const base = olderLocal.length > 0 ? [...olderLocal, ...live] : live;
-    return optimistic.length === 0 ? base : projectVisibleTurns(base, optimistic);
-  }, [optimisticTurns, pagedPrefix, serverTurns, threadId]);
-}
 
 export function useInheritedView(
   thread: Pick<Thread, "id" | "originType"> | null,
@@ -50,32 +25,24 @@ export function useInheritedView(
 ): InheritedView | null {
   const isFork = thread?.originType === "fork";
   const threadId = thread?.id ?? "";
-  const pagedPrefix = useThreadStore((state) =>
-    isFork ? state.syncedByThread[threadId]?.pagedPrefix : undefined,
-  );
-  const pagedOwners = useThreadStore((state) =>
-    isFork ? state.syncedByThread[threadId]?.pagedOwners : undefined,
+  const inherited = useThreadStore((state) =>
+    isFork ? state.syncedByThread[threadId]?.inherited : undefined,
   );
 
   return useMemo<InheritedView | null>(() => {
     if (!isFork) return null;
-    if (pagedPrefix && pagedOwners) {
-      const turns: Turn[] = [];
+    if (inherited && (inherited.turns.length > 0 || inherited.owners.size > 0)) {
       const ownerByTurnId = new Map<string, string>();
-      for (const entry of pagedPrefix) {
-        if (entry.ownerThreadId === threadId) continue;
-        turns.push(entry.turn);
-        ownerByTurnId.set(entry.turn.id, entry.ownerThreadId);
+      for (const turn of inherited.turns) {
+        ownerByTurnId.set(turn.id, turn.threadId);
       }
-      if (turns.length > 0 || pagedOwners.size > 0) {
-        return {
-          transcript: { turns, ownerByTurnId },
-          owners: pagedOwners,
-        };
-      }
+      return {
+        transcript: { turns: [...inherited.turns], ownerByTurnId },
+        owners: inherited.owners,
+      };
     }
     return optimistic;
-  }, [isFork, pagedOwners, pagedPrefix, optimistic, threadId]);
+  }, [inherited, isFork, optimistic]);
 }
 
 export type OlderTurnsLoader = {
@@ -125,10 +92,7 @@ export function useOlderTurns(threadId: string): OlderTurnsLoader {
       .then((page) => {
         if (controller.signal.aborted) return;
         actions.prependOlderTurns(threadId, {
-          entries: page.entries.map((entry) => ({
-            turn: { ...entry.turn, blocks: entry.blocks },
-            ownerThreadId: entry.ownerThreadId,
-          })),
+          turns: page.entries.map((entry) => ({ ...entry.turn, blocks: entry.blocks })),
           owners: page.owners,
           hasMore: page.hasMore,
           nextCursor: page.hasMore ? (page.nextCursor ?? null) : null,

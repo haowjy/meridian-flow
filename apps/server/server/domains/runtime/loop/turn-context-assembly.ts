@@ -3,7 +3,6 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   Block,
   PromptBake,
-  PromptBakeWorkBinding,
   Thread,
   ThreadWorkBinding,
   Turn,
@@ -277,7 +276,7 @@ export async function prepareNextTurnContext(
 
   let tools = agentContext.tools;
   let staticSystemPrompt: string;
-  let bakedWorkBinding: PromptBakeWorkBinding | null | undefined;
+  let bakedWorkBinding: ThreadWorkBinding | null | undefined;
   let pendingBake: AssembledNextTurnContext["pendingBake"];
   let held: HeldToolSurface;
   let pendingToolUpdate: PendingToolUpdate | undefined;

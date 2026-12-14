@@ -1068,15 +1068,13 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_ERROR: {
-        const runId = "runId" in event ? readString(event.runId) : undefined;
-        const rawTurnId =
+        const targetTurnId =
           event.rawEvent &&
           typeof event.rawEvent === "object" &&
           "turnId" in event.rawEvent &&
           typeof event.rawEvent.turnId === "string"
             ? event.rawEvent.turnId
             : null;
-        const targetTurnId = runId ?? rawTurnId;
         const turn = targetTurnId
           ? turnById(store, threadId, targetTurnId)
           : activeAssistantTurn(store, threadId);

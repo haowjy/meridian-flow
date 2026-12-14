@@ -240,7 +240,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           },
 
           prependOlderTurns(threadId, page) {
-            update(threadId, (synced) => sync.prependOlderTurns(synced, page));
+            update(threadId, (synced) => sync.prependOlderTurns(synced, threadId, page));
           },
 
           setOlderStatus(threadId, status) {

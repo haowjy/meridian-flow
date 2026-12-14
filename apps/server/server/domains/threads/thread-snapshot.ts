@@ -20,7 +20,6 @@ import type {
   ThreadStatusReader,
   TurnRepository,
 } from "./ports/index.js";
-import { turnGraph } from "./ports/turn-graph.js";
 import type { ThreadEventHub } from "./thread-event-hub.js";
 
 export interface ThreadSnapshotRepositories extends Pick<ThreadRepositories, "readSnapshot"> {
@@ -181,8 +180,6 @@ export async function buildThreadSnapshot(
     const [
       headSeq,
       page,
-      graph,
-      handedBack,
       deliveries,
       responses,
       projectionWatermark,
@@ -198,8 +195,6 @@ export async function buildThreadSnapshot(
         limit,
         crossSegments: true,
       }),
-      turnGraph(repos.turns).listByThread(threadId),
-      repos.turns.listHandedBackIds(threadId),
       repos.turns.listMessageDeliveries(threadId),
       repos.modelResponses.listByThread(threadId),
       hub.readModelProjectionWatermark(threadId),
@@ -215,26 +210,16 @@ export async function buildThreadSnapshot(
     const responsesByTurn = groupBy(responses, (response) => response.turnId);
     const localEntries: { turn: Turn; blocks: Block[] }[] = [];
     const inheritedTurns: Turn[] = [];
-    const inheritedOwnerByTurnId: Record<string, string> = {};
 
     const unsettledOldestFirst = [...(page.unsettledTail ?? [])].reverse();
     for (const { turn, blocks } of [...page.entries, ...unsettledOldestFirst]) {
       if (turn.threadId === threadId) {
-        if (!handedBack.has(turn.id)) {
-          localEntries.push({ turn, blocks });
-        }
+        localEntries.push({ turn, blocks });
       } else {
-        inheritedOwnerByTurnId[turn.id] = turn.threadId;
         inheritedTurns.push({ ...turn, blocks: toClientSafeBlocks(blocks) });
       }
     }
 
-    // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
-    const nonHandedBack = graph.filter((turn) => !handedBack.has(turn.id));
-    const siblings = groupBy(nonHandedBack, (turn) => turn.prevTurnId);
-    const siblingIds = new Map(
-      [...siblings].map(([parent, children]) => [parent, children.map((turn) => turn.id)]),
-    );
     const activeTurnIds = localEntries.map(({ turn }) => turn.id as TurnId);
     const activeTurnIdSet = new Set<string>(activeTurnIds);
     const forgottenIds = forgottenIdsOnPath(localEntries.map(({ turn }) => turn));
@@ -255,7 +240,6 @@ export async function buildThreadSnapshot(
         forgottenBy: forgottenIds.has(turn.id) ? turn.forgottenBy : null,
         blocks: toClientSafeBlocks(blocks),
         responses: responsesByTurn.get(turn.id) ?? [],
-        siblingIds: siblingIds.get(turn.prevTurnId) ?? [turn.id],
         delivery,
       };
     });
@@ -264,7 +248,6 @@ export async function buildThreadSnapshot(
       thread.originType === "fork"
         ? {
             turns: inheritedTurns,
-            ownerByTurnId: inheritedOwnerByTurnId,
             owners: page.owners,
           }
         : undefined;

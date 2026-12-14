@@ -53,7 +53,6 @@ export {
 } from "./domain/orchestrator-event-projector.js";
 export {
   hashPromptBakeContent,
-  hashWorkContext,
   hashWorkspaceState,
 } from "./domain/prompt-bake-hash.js";
 export {

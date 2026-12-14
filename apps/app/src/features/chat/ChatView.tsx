@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
-import type { Thread, ThreadLiveState, Work } from "@meridian/contracts/protocol";
+import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import {
   answeredControlIds,
   type HandBackResult,
@@ -27,6 +27,7 @@ import {
   viewTranscript,
   waitingWriterMessages,
 } from "@meridian/thread-client";
+import { visibleTurns } from "@meridian/thread-client/sync";
 import {
   type ReactNode,
   useCallback,
@@ -97,12 +98,7 @@ import {
   useDerivationStatus,
 } from "./derivation/derive-conversation";
 import { optimisticHandoffSeed } from "./derivation/handoff-seed";
-import {
-  optimisticForkPrefix,
-  useInheritedView,
-  useLocalTurns,
-  useOlderTurns,
-} from "./derivation/inherited-view";
+import { optimisticForkPrefix, useInheritedView, useOlderTurns } from "./derivation/inherited-view";
 import { useHandoffBrief } from "./derivation/useHandoffBrief";
 import { InlineEditComposer } from "./InlineEditComposer";
 import { reportPersistedContractFailure } from "./persisted-contract-debug";
@@ -133,6 +129,7 @@ import { useThreadNavigationAnnounce } from "./useThreadNavigationAnnounce";
 import { useThreadWorkProjections } from "./useThreadWorkProjections";
 
 const NO_ITEMS: PendingInboxItem[] = [];
+const NO_TURNS: Turn[] = [];
 
 export type ChatViewProps = {
   threadId: string;
@@ -187,7 +184,10 @@ export function ChatView({
   const derivation = useDerivationStatus(threadId);
   const inheritedView = useInheritedView(activeThread, derivation?.inherited ?? null);
   const olderTurns = useOlderTurns(threadId);
-  const storedTurns = useLocalTurns(threadId);
+  const storedTurns = useThreadStore((state) => {
+    const cell = state.syncedByThread[threadId];
+    return cell ? visibleTurns(cell) : NO_TURNS;
+  });
   const threadUsage = useThreadStore(
     (state) => state.syncedByThread[threadId]?.threadUsage ?? null,
   );

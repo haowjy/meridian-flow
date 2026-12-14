@@ -295,17 +295,12 @@ export function childCompletionMetadata(input: {
 export const WorkUpdateMetadataCodec = SystemUpdateMetadataCodec.extend({
   section: z.literal("work_context"),
   binding: threadWorkBindingSchema,
-  workContextHash: z.string().min(1).optional(),
 });
 
-export function workUpdateMetadata(
-  binding: ThreadWorkBinding,
-  workContextHash?: string,
-): JsonObject {
+export function workUpdateMetadata(binding: ThreadWorkBinding): JsonObject {
   return {
     ...systemUpdateMetadata("work_context"),
     binding,
-    ...(workContextHash ? { workContextHash } : {}),
   };
 }
 

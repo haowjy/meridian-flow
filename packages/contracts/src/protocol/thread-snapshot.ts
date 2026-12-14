@@ -7,7 +7,6 @@ import { threadLiveStateSchema } from "./ws-protocol.js";
 
 export const threadSnapshotInheritedSchema = z.object({
   turns: z.array(turnSchema),
-  ownerByTurnId: z.record(z.string(), z.string()),
   owners: z.array(
     z.object({
       threadId: z.string(),

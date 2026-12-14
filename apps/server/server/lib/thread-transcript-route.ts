@@ -1,5 +1,5 @@
 import type { TranscriptPageResponse } from "@meridian/contracts/protocol";
-import type { TurnId, UserId } from "@meridian/contracts/runtime";
+import type { UserId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import {
   InvalidTranscriptCursorError,
@@ -69,40 +69,18 @@ export async function handleReadThreadTranscript(
   });
   try {
     const page = await readTranscriptPage(deps.repos, thread, pageInput);
-    const allEntries = [...page.entries, ...(page.unsettledTail ?? [])];
-    const localParents = allEntries
-      .filter((entry) => entry.turn.threadId === thread.id)
-      .map((entry) => (entry.turn.prevTurnId ?? null) as TurnId | null);
-    const siblingsByParent =
-      localParents.length > 0
-        ? await deps.repos.turns.listSiblingIdsByParents(thread.id, localParents)
-        : new Map<TurnId | null, string[]>();
-    const mapEntry = <
-      E extends {
-        turn: (typeof page.entries)[number]["turn"];
-        blocks: (typeof page.entries)[number]["blocks"];
-      },
-    >(
-      entry: E,
-    ): E => ({
-      ...entry,
-      turn:
-        entry.turn.threadId === thread.id
-          ? {
-              ...entry.turn,
-              siblingIds: siblingsByParent.get(
-                (entry.turn.prevTurnId ?? null) as TurnId | null,
-              ) ?? [entry.turn.id],
-            }
-          : entry.turn,
-      blocks: toClientSafeBlocks(entry.blocks),
-    });
     return {
       ...page,
-      entries: page.entries.map(mapEntry),
+      entries: page.entries.map((entry) => ({
+        ...entry,
+        blocks: toClientSafeBlocks(entry.blocks),
+      })),
       ...(page.unsettledTail
         ? {
-            unsettledTail: page.unsettledTail.map(mapEntry),
+            unsettledTail: page.unsettledTail.map((entry) => ({
+              ...entry,
+              blocks: toClientSafeBlocks(entry.blocks),
+            })),
           }
         : {}),
     };
