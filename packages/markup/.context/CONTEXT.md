@@ -91,6 +91,12 @@ inert. Preserve an angle delimiter inside a resource only if the MDX syntax
 probe sees the same resource. Use the same void-tag-aware syntax in the probe
 and codec; adding stock remark-mdx afterward replaces that behavior.
 
+`<!-- … -->` and `%% … %%` are comments, never raw HTML. Every CommonMark parser
+here (the codec, `markdownSourceBlocks`, the MDX ingress probe) uses
+`remarkMarkdownComments`, which keeps htmlFlow off lines that open with `<!--`;
+a parser without it reads `<!-- TK --> prose` as an HTML block and disagrees
+with the codec about block boundaries.
+
 ## Hard breaks and emphasis
 
 A trailing hard break needs `<br/>` because CommonMark reads a final backslash
