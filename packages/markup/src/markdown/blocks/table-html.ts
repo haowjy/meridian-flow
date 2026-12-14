@@ -5,6 +5,7 @@ import { type FlatBlock, flattenSources, type Source, withNesting } from "../../
 import { inlineContentToMdast, type MdastInline, rawTextForAst } from "../../helpers.js";
 import { getRuntime } from "../../runtime.js";
 import type { ParseContext, SerializeContext } from "../../types.js";
+import { commentSyntax, extractCommentText } from "../comment-syntax.js";
 import {
   decodeHtml,
   decodeHtmlAttribute,
@@ -20,6 +21,7 @@ import { imageHtmlTag, parseRawImageHtmlAttributes } from "./image-html.js";
 
 const ALIGNMENTS = new Set(["left", "center", "right"]);
 const DELEGATED_BLOCK_ELEMENT = "meridian-block";
+const INLINE_COMMENT_ELEMENT = "meridian-comment";
 const DELEGATED_BLOCK_KIND_ATTRIBUTE = "kind";
 const DELEGATED_BLOCK_SOURCE_ATTRIBUTE = "source";
 const NATIVE_CELL_BLOCK_KINDS = new Set(["paragraph", "code_block", "horizontal_rule"]);
@@ -438,6 +440,12 @@ function inlineNodeToHtml(node: MdastInline): string {
     }
     case "html":
       return String((node as { value?: unknown }).value ?? "");
+    case "inlineComment": {
+      const comment = node as { syntax?: unknown; value?: unknown };
+      const syntax = commentSyntax(comment.syntax);
+      const text = typeof comment.value === "string" ? comment.value : "";
+      return `<${INLINE_COMMENT_ELEMENT} syntax="${syntax}" text="${escapeHtmlAttribute(text)}" />`;
+    }
     default:
       throw new Error(`pm->html: unsupported table inline node "${node.type}"`);
   }
@@ -522,9 +530,31 @@ function parseInlineNodes(
 ): PMNode[] | null {
   const out: PMNode[] = [];
   for (const node of nodes) {
+    if (node.type === "comment") {
+      out.push(
+        ctx.schema.node("inline_comment", {
+          text: extractCommentText(node.value),
+          syntax: "html",
+        }),
+      );
+      continue;
+    }
     if (node.type === "text") {
       const value = decodeHtml(node.value);
-      if (value.length > 0) out.push(ctx.schema.text(value, marks));
+      if (value.length > 0) {
+        const isCode = marks.some((mark) => mark.type.name === "code");
+        if (isCode || !value.includes("%%")) {
+          out.push(ctx.schema.text(value, marks));
+        } else {
+          out.push(...splitObsidianInlineComments(value, ctx, marks));
+        }
+      }
+      continue;
+    }
+    if (node.name === INLINE_COMMENT_ELEMENT && node.children.length === 0) {
+      const text = decodeHtmlAttribute(node.attributes.get("text") ?? "");
+      const syntax = commentSyntax(decodeHtmlAttribute(node.attributes.get("syntax") ?? "html"));
+      out.push(ctx.schema.node("inline_comment", { text, syntax }));
       continue;
     }
     if (node.name === "br" && node.attributes.size === 0 && node.children.length === 0) {
@@ -594,14 +624,45 @@ function parseHtmlLink(
 function htmlPlainText(nodes: readonly HtmlNode[]): string | null {
   let out = "";
   for (const node of nodes) {
+    if (node.type === "comment") continue;
     if (node.type === "text") {
       out += decodeHtml(node.value);
-    } else if (node.name === "br") {
+    } else if (node.name === "br" || node.name === INLINE_COMMENT_ELEMENT) {
     } else {
       const inner = htmlPlainText(node.children);
       if (inner === null) return null;
       out += inner;
     }
+  }
+  return out;
+}
+
+function splitObsidianInlineComments(
+  text: string,
+  ctx: ParseContext,
+  marks: readonly Mark[],
+): PMNode[] {
+  const out: PMNode[] = [];
+  let cursor = 0;
+  while (cursor < text.length) {
+    const open = text.indexOf("%%", cursor);
+    if (open === -1) {
+      out.push(ctx.schema.text(text.slice(cursor), marks));
+      break;
+    }
+    const close = text.indexOf("%%", open + 2);
+    if (close === -1) {
+      out.push(ctx.schema.text(text.slice(cursor), marks));
+      break;
+    }
+    if (open > cursor) out.push(ctx.schema.text(text.slice(cursor, open), marks));
+    out.push(
+      ctx.schema.node("inline_comment", {
+        text: extractCommentText(text.slice(open + 2, close)),
+        syntax: "obsidian",
+      }),
+    );
+    cursor = close + 2;
   }
   return out;
 }

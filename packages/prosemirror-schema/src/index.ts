@@ -168,6 +168,32 @@ const customNodes = {
     atom: true,
     defining: true,
   },
+
+  inline_comment: {
+    group: "inline",
+    inline: true,
+    atom: true,
+    selectable: true,
+    marks: "",
+    attrs: {
+      text: { default: "" },
+      syntax: { default: "html" },
+    },
+    leafText: () => "",
+  },
+
+  comment_block: {
+    group: "block",
+    content: "text*",
+    marks: "",
+    code: true,
+    defining: true,
+    isolating: true,
+    attrs: {
+      syntax: { default: "html" },
+      ...blockAttrs,
+    },
+  },
 } satisfies Record<string, NodeSpec>;
 
 const basicMarkDefaults = {

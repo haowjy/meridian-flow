@@ -123,8 +123,8 @@ A comment's or note's chapter link is the first `kind: "link"` occurrence in its
 first body paragraph (`firstBodyParagraphLink` / `firstBodyParagraphLinkIndex`
 in `link-occurrences.ts`, shared by the comment and note readers and link-row
 derivation). The first body paragraph is the first top-level block after front
-matter, leading headings and empty paragraphs, so an Agent's `# Title` above
-`For [Chapter 1](…)` doesn't hide it; a list, quote or other paragraph there
+matter, comment blocks, leading headings and empty paragraphs, so an Agent's `# Title` or leading
+comment above `For [Chapter 1](…)` doesn't hide it; a list, quote or other paragraph there
 means no chapter link. `parseCommentMarkdown` strips the opening paragraph from
 `body` and `preview` only when it is solely the `On [<label>](<href>):`
 wrapper. Passage quotes over 400 UTF-16 chars are bounded to first 200 +

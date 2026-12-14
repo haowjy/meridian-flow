@@ -1,4 +1,5 @@
 export { codeBlockCodec } from "./code-block.js";
+export { commentBlockCodec, inlineCommentCodec } from "./comment.js";
 export { hardBreakCodec } from "./hard-break.js";
 export { horizontalRuleCodec } from "./horizontal-rule.js";
 export { imageCodec } from "./image.js";

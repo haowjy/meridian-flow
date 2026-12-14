@@ -98,6 +98,7 @@ export type MarkdownDocumentEngine = {
   readForExport(
     documentId: string,
     scope: DocumentLinkScope | ((links: HolderLinkScope) => DocumentLinkScope),
+    options?: { stripComments?: boolean },
   ): Promise<
     Result<
       {
@@ -407,7 +408,7 @@ export function createMarkdownDocumentEngine<Tx>(
 
     serializeVersionedDocument: versionedRead,
 
-    async readForExport(documentId, scope) {
+    async readForExport(documentId, scope, options) {
       const id = documentId as DocumentId;
       const format = await documentFormat(id);
       if (!format.ok) return format;
@@ -416,7 +417,12 @@ export function createMarkdownDocumentEngine<Tx>(
           liveRoom(id),
           format.value.schemaType === "code" ? format.value.filetype : null,
           async (doc) => {
-            const blocks = blocksOf(doc);
+            const rawBlocks = blocksOf(doc);
+            const code = format.value.schemaType === "code";
+            const blocks =
+              !code && options?.stripComments
+                ? stripCommentNodes(rawBlocks, doc.schema)
+                : rawBlocks;
             const markdown =
               typeof scope === "function"
                 ? serializeForSchema(
@@ -426,12 +432,11 @@ export function createMarkdownDocumentEngine<Tx>(
                     deps.exportCodec,
                   )
                 : serializeForSchema(blocks, format.value.schemaType, scope);
-            const code = format.value.schemaType === "code";
             return {
               markdown,
               version: encodeRoomVersion(doc.docs.shownVersion()),
               commentQuotes: code ? new Map() : extractFirstRangeCommentQuotes(doc.top()),
-              chapterRef: code ? null : (firstBodyParagraphLink(blocks)?.attrs.ref ?? null),
+              chapterRef: code ? null : (firstBodyParagraphLink(rawBlocks)?.attrs.ref ?? null),
             };
           },
         ),
@@ -646,4 +651,79 @@ function extractFirstRangeCommentQuotes(blocks: readonly ShapeBlock[]): Map<stri
     );
   }
   return quotes;
+}
+
+export function stripCommentNodes(blocks: readonly PMNode[], schema: Schema): PMNode[] {
+  const out = stripBlockList(blocks, schema);
+  return out.length > 0 ? out : [schema.node("paragraph")];
+}
+
+function stripBlockList(blocks: readonly PMNode[], schema: Schema): PMNode[] {
+  const out: PMNode[] = [];
+  for (const block of blocks) {
+    const stripped = stripNode(block, schema);
+    if (stripped) out.push(stripped);
+  }
+  return out;
+}
+
+function stripNode(node: PMNode, schema: Schema): PMNode | null {
+  if (node.type.name === "comment_block") return null;
+  if (node.isAtom || node.isLeaf) return node;
+  if (node.inlineContent) return stripInlineBlock(node, schema);
+
+  const children: PMNode[] = [];
+  let changed = false;
+  node.forEach((child) => {
+    const stripped = stripNode(child, schema);
+    if (stripped !== child) changed = true;
+    if (stripped) children.push(stripped);
+  });
+  if (!changed) return node;
+  if (children.length === 0) {
+    if (node.type.contentMatch.matchType(schema.nodes.paragraph)) {
+      return node.type.create(node.attrs, [schema.node("paragraph")], node.marks);
+    }
+    return null;
+  }
+  return node.type.create(node.attrs, children, node.marks);
+}
+
+function stripInlineBlock(node: PMNode, schema: Schema): PMNode | null {
+  const children: PMNode[] = [];
+  let droppedAny = false;
+  let justDropped = false;
+
+  node.forEach((child) => {
+    if (child.type.name === "inline_comment") {
+      droppedAny = true;
+      justDropped = true;
+      return;
+    }
+    if (justDropped && child.isText && child.text?.startsWith(" ")) {
+      const prev = children[children.length - 1];
+      if (!prev || (prev.isText && prev.text?.endsWith(" "))) {
+        const trimmed = child.text.slice(1);
+        justDropped = false;
+        if (trimmed.length > 0) children.push(schema.text(trimmed, child.marks));
+        return;
+      }
+    }
+    justDropped = false;
+    children.push(child);
+  });
+
+  if (!droppedAny) return node;
+  if (justDropped) {
+    const last = children[children.length - 1];
+    if (last?.isText && last.text?.endsWith(" ")) {
+      const trimmed = last.text.slice(0, -1);
+      if (trimmed.length > 0) children[children.length - 1] = schema.text(trimmed, last.marks);
+      else children.pop();
+    }
+  }
+
+  const onlyWhitespace = children.every((child) => child.isText && /^\s*$/.test(child.text ?? ""));
+  if (children.length === 0 || onlyWhitespace) return null;
+  return node.type.create(node.attrs, children, node.marks);
 }

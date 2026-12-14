@@ -5,6 +5,7 @@ import { escapeProseForMdxIngress } from "../escape.js";
 import { demoteAutolinks } from "../helpers.js";
 import { joinBreakLines } from "../markdown/blocks/hard-break.js";
 import { hardBreakCodec, imageCodec, tableCodec } from "../markdown/blocks/index.js";
+import { remarkComments } from "../markdown/comment-syntax.js";
 import { markdownBlockCodecs, markdownMarkCodecs } from "../markdown/index.js";
 import { normalizeGfmTableHardBreaks } from "../markdown/table-ingress.js";
 import type { BlockCodec, MarkupPlugin } from "../types.js";
@@ -35,7 +36,7 @@ export function mdx(options?: { components?: ComponentRegistry }): MarkupPlugin 
   return {
     blocks: mdxBlockCodecs(options?.components),
     marks: markdownMarkCodecs,
-    remarkPlugins: [remarkMdxWithHtmlVoidElements],
+    remarkPlugins: [remarkMdxWithHtmlVoidElements, remarkComments],
     preprocess: (text) => escapeProseForMdxIngress(normalizeGfmTableHardBreaks(text)),
     postParse: (root, source) => joinBreakLines(demoteAutolinks(root, source)),
     postSerializeBlock: serializeLayoutBlock,

@@ -78,7 +78,9 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
         });
       } else {
         const scope = new SnapshotLinkScope(captured, makeAddress({ kind: "space" }, path));
-        const cut = await deps.collab.readForExport(file.sourceDocumentId, scope);
+        const cut = await deps.collab.readForExport(file.sourceDocumentId, scope, {
+          stripComments: true,
+        });
         if (!cut.ok)
           throw createError({ statusCode: 409, message: "Could not read an included document" });
         excludedLinkCount += scope.excludedLinkCount;

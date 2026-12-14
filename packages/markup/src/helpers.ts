@@ -7,6 +7,7 @@ import type {
   MdastBreak,
   MdastImage,
   MdastInline,
+  MdastInlineComment,
   MdastJsxFlow,
   MdastJsxText,
   MdastLink,
@@ -27,6 +28,7 @@ import { type FlatBlock, flattenSources, type Source, withNesting } from "./flat
 import { HARD_BREAK_TAG } from "./markdown/blocks/hard-break.js";
 import { imageHtmlTag, imageWireAttributes } from "./markdown/blocks/image-html.js";
 import { referenceToMdast } from "./markdown/blocks/reference.js";
+import { commentSyntax } from "./markdown/comment-syntax.js";
 import { sourceRange, textSourceRange } from "./presentation-source-map.js";
 import { getRuntime } from "./runtime.js";
 import type { MarkCodec, ParseContext, SerializeContext, SourceRange } from "./types.js";
@@ -242,6 +244,16 @@ export function inlineContentToMdast(node: PMNode, ctx: SerializeContext): Mdast
             ? child.marks.filter((mark) => mark.type.name !== "code")
             : child.marks;
         tokens.push({ ...mdast, marks } as InlineToken);
+        break;
+      }
+      case "inline_comment": {
+        ensureBlockCodecRegistered("inline_comment", ctx);
+        tokens.push({
+          type: "inlineComment",
+          syntax: commentSyntax(child.attrs.syntax),
+          value: String(child.attrs.text ?? ""),
+          marks: [],
+        });
         break;
       }
       default:
@@ -564,6 +576,7 @@ type InlineToken =
   | (MdastBreak & { marks: readonly Mark[] })
   | (MdastImage & { marks: readonly Mark[] })
   | (MdastLink & { marks: readonly Mark[] })
+  | (MdastInlineComment & { marks: readonly Mark[] })
   | { type: "html"; value: string; marks: readonly Mark[] };
 
 const EDGE_TRIM_MARKS = new Set(["strong", "em", "strike"]);
@@ -686,7 +699,7 @@ function addRegisteredMark(
   return null;
 }
 
-const INLINE_ATOM_CODECS = ["hard_break", "image", "reference"] as const;
+const INLINE_ATOM_CODECS = ["hard_break", "image", "reference", "inline_comment"] as const;
 
 function parseInlineAtom(ast: unknown, ctx: ParseContext): PMNode | null {
   const blockMap = getRuntime(ctx).blockMap;

@@ -13,7 +13,12 @@
 
 import { parseEntities } from "parse-entities";
 
-export type HtmlNode = HtmlElement | HtmlText;
+export type HtmlNode = HtmlElement | HtmlText | HtmlComment;
+
+export interface HtmlComment {
+  type: "comment";
+  value: string;
+}
 
 export interface HtmlElement {
   type: "element";
@@ -92,6 +97,17 @@ export function parseHtml(
       stack.at(-1)?.children.push({ type: "text", value: source.slice(offset, tagStart) });
     }
 
+    if (source.startsWith("<!--", tagStart)) {
+      const commentEnd = source.indexOf("-->", tagStart + 4);
+      if (commentEnd === -1) return null;
+      stack.at(-1)?.children.push({
+        type: "comment",
+        value: source.slice(tagStart + 4, commentEnd),
+      });
+      offset = commentEnd + 3;
+      continue;
+    }
+
     const parsed = parseTag(source, tagStart);
     if (!parsed) return null;
     offset = parsed.end;
@@ -158,6 +174,7 @@ export function elementChildren(element: HtmlElement): HtmlElement[] | null {
       if (decodeHtml(child.value).trim().length > 0) return null;
       continue;
     }
+    if (child.type === "comment") return null;
     children.push(child);
   }
   return children;

@@ -1,10 +1,42 @@
 import type { Extension } from "mdast-util-from-markdown";
 import remarkMdx from "remark-mdx";
 import type { Processor } from "unified";
+import {
+  type Construct,
+  type MicromarkExtension,
+  openHtmlCommentCheck,
+  type Tokenizer,
+} from "../markdown/comment-syntax.js";
 import { VOID_ELEMENTS } from "../markdown/html-tag.js";
+
+function guardJsxFromHtmlComments(construct: Construct): Construct {
+  const original = construct.tokenize;
+  const tokenize: Tokenizer = function (effects, ok, nok) {
+    const start = original.call(this, effects, ok, nok);
+    return (code) => effects.check(openHtmlCommentCheck, nok, start)(code);
+  };
+  return { ...construct, tokenize };
+}
 
 export function remarkMdxWithHtmlVoidElements(this: Processor): void {
   remarkMdx.call(this);
+  const data = this.data() as {
+    micromarkExtensions?: MicromarkExtension[];
+    fromMarkdownExtensions?: (Extension | Extension[])[];
+  };
+  for (const ext of data.micromarkExtensions ?? []) {
+    for (const section of [ext.flow, ext.text]) {
+      const entry = section?.[60];
+      if (!entry) continue;
+      if (Array.isArray(entry)) {
+        section[60] = entry.map((item) =>
+          item.name?.startsWith("mdxJsx") ? guardJsxFromHtmlComments(item) : item,
+        );
+      } else if (entry.name?.startsWith("mdxJsx")) {
+        section[60] = guardJsxFromHtmlComments(entry);
+      }
+    }
+  }
   const extend = (extension: Extension | Extension[]): void => {
     if (Array.isArray(extension)) {
       extension.forEach(extend);
@@ -25,5 +57,5 @@ export function remarkMdxWithHtmlVoidElements(this: Processor): void {
       };
     }
   };
-  this.data().fromMarkdownExtensions?.forEach(extend);
+  data.fromMarkdownExtensions?.forEach(extend);
 }

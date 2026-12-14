@@ -2,6 +2,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { remarkComments } from "./markdown/comment-syntax.js";
 import { closesFence, type MarkdownFence, openingFenceAt } from "./markdown/container.js";
 import { remarkMdxWithHtmlVoidElements } from "./mdx/syntax.js";
 
@@ -10,7 +11,8 @@ const MARKDOWN_SYNTAX_PARSER = unified().use(remarkParse);
 const MDX_SYNTAX_PARSER = unified()
   .use(remarkParse)
   .use(remarkGfm)
-  .use(remarkMdxWithHtmlVoidElements);
+  .use(remarkMdxWithHtmlVoidElements)
+  .use(remarkComments);
 
 export function escapeProseForMdxIngress(text: string): string {
   const protectedText = protectRawHtmlLiterals(text);
@@ -42,6 +44,7 @@ function escapePreparedMdxIngress(
   const out: string[] = [];
   let fence: MarkdownFence | null = null;
   let htmlTableEnd = -1;
+  let openCommentClose: "-->" | "%%" | null = null;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index] ?? "";
@@ -56,7 +59,10 @@ function escapePreparedMdxIngress(
       continue;
     }
 
-    if (/^[\t ]*(?:(?:>[\t ]*)|(?:[-+*][\t ]+)|(?:\d+[.)][\t ]+))*<table(?:\s|>)/i.test(line)) {
+    if (
+      openCommentClose === null &&
+      /^[\t ]*(?:(?:>[\t ]*)|(?:[-+*][\t ]+)|(?:\d+[.)][\t ]+))*<table(?:\s|>)/i.test(line)
+    ) {
       const end = matchingHtmlTableEnd(lines, index);
       if (end !== null) {
         htmlTableEnd = end;
@@ -65,14 +71,24 @@ function escapePreparedMdxIngress(
       }
     }
 
-    const openingFence = openingFenceAt(lines, index);
-    if (openingFence) {
-      fence = openingFence;
-      out.push(line);
-      continue;
+    if (openCommentClose === null) {
+      const openingFence = openingFenceAt(lines, index);
+      if (openingFence) {
+        fence = openingFence;
+        out.push(line);
+        continue;
+      }
     }
 
-    out.push(escapeProseSegment(line, lineStarts[index] ?? 0, enclosedDestinationStarts));
+    const escaped = escapeProseSegment(
+      line,
+      lineStarts[index] ?? 0,
+      enclosedDestinationStarts,
+      text,
+      openCommentClose,
+    );
+    out.push(escaped.line);
+    openCommentClose = escaped.openCommentClose;
   }
   return out.join("\n");
 }
@@ -126,9 +142,12 @@ function visitMarkdownNodes(node: unknown, visit: (node: MarkdownNode) => void):
 }
 
 function isPreservedMarkupSyntax(value: string): boolean {
-  const trimmed = value.trimStart();
+  const trimmed = value.trim();
   return (
-    /^<table(?:\s|>)/i.test(trimmed) || trimmed === "<br/>" || tryConsumeJsxTag(trimmed, 0) !== null
+    /^<table(?:\s|>)/i.test(trimmed) ||
+    trimmed === "<br/>" ||
+    (trimmed.startsWith("<!--") && trimmed.endsWith("-->")) ||
+    tryConsumeJsxTag(trimmed, 0) !== null
   );
 }
 
@@ -298,9 +317,22 @@ function escapeProseSegment(
   segment: string,
   segmentOffset: number,
   enclosedDestinationStarts: ReadonlySet<number>,
-): string {
+  fullText: string,
+  initialCommentClose: "-->" | "%%" | null,
+): { line: string; openCommentClose: "-->" | "%%" | null } {
   let out = "";
   let i = 0;
+  let openCommentClose = initialCommentClose;
+
+  if (openCommentClose !== null) {
+    const closeIdx = segment.indexOf(openCommentClose);
+    if (closeIdx === -1) return { line: segment, openCommentClose };
+    const end = closeIdx + openCommentClose.length;
+    out += segment.slice(0, end);
+    i = end;
+    openCommentClose = null;
+  }
+
   while (i < segment.length) {
     if (segment[i] === "\\" && i + 1 < segment.length) {
       out += segment[i] + segment[i + 1];
@@ -314,6 +346,35 @@ function escapeProseSegment(
         i += len;
         continue;
       }
+    }
+    if (segment.startsWith("<!--", i)) {
+      const closeInFull = fullText.indexOf("-->", segmentOffset + i + 4);
+      if (closeInFull !== -1) {
+        const sameLine = segment.indexOf("-->", i + 4);
+        if (sameLine !== -1) {
+          out += segment.slice(i, sameLine + 3);
+          i = sameLine + 3;
+          continue;
+        }
+        out += segment.slice(i);
+        return { line: out, openCommentClose: "-->" };
+      }
+    }
+    if (segment.startsWith("%%", i)) {
+      const closeInFull = fullText.indexOf("%%", segmentOffset + i + 2);
+      if (closeInFull !== -1) {
+        const sameLine = segment.indexOf("%%", i + 2);
+        if (sameLine !== -1) {
+          out += segment.slice(i, sameLine + 2);
+          i = sameLine + 2;
+          continue;
+        }
+        out += segment.slice(i);
+        return { line: out, openCommentClose: "%%" };
+      }
+      out += "%%";
+      i += 2;
+      continue;
     }
     if (segment[i] === "<") {
       if (enclosedDestinationStarts.has(segmentOffset + i)) {
@@ -344,7 +405,7 @@ function escapeProseSegment(
     out += segment[i];
     i++;
   }
-  return out;
+  return { line: out, openCommentClose };
 }
 
 function findEnclosedDestinations(text: string): {

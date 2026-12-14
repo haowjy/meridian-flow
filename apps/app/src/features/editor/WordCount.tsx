@@ -9,9 +9,23 @@ const COUNT_DELAY_MS = 300;
 
 /** A newline between blocks, or the last word of one and the first of the next would count as one. */
 function countRange(doc: Node, from: number, to: number): number {
-  const first = doc.firstChild;
-  const start = first?.type.name === "frontmatter" ? Math.max(from, first.nodeSize) : from;
-  return start < to ? countWords(doc.textBetween(start, to, "\n")) : 0;
+  if (from >= to) return 0;
+  let total = 0;
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name === "frontmatter" || node.type.name === "comment_block") return false;
+    if (!node.isTextblock) return true;
+    const start = Math.max(from, pos + 1);
+    const end = Math.min(to, pos + node.nodeSize - 1);
+    if (start < end) {
+      total += countWords(
+        doc.textBetween(start, end, "\n", (leaf) =>
+          leaf.type.name === "hard_break" ? "\n" : (leaf.type.spec.leafText?.(leaf) ?? ""),
+        ),
+      );
+    }
+    return false;
+  });
+  return total;
 }
 
 const countAll = (editor: Editor) => {

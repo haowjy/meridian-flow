@@ -45,7 +45,7 @@ export function firstBodyParagraphLinkIndex(
 }
 
 function isLeadingNonBody(block: PMNode): boolean {
-  if (block.type.name === "frontmatter") return true;
+  if (block.type.name === "frontmatter" || block.type.name === "comment_block") return true;
   if (block.type.name !== "paragraph" || block.attrs.path) return false;
   return block.attrs.level != null || block.childCount === 0;
 }

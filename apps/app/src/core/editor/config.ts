@@ -21,6 +21,8 @@ import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
 import { MarkdownAutoformatExtension } from "./extensions/MarkdownAutoformatExtension";
 import {
+  CommentBlock,
+  InlineComment,
   MeridianCode,
   MeridianCodeBlockLowlight,
   MeridianEm,
@@ -418,6 +420,8 @@ export function createStandaloneEditorExtensions({
     FrontmatterEntry,
     BlockIdExtension,
     CommentMark,
+    InlineComment,
+    CommentBlock,
     MeridianTable,
     MeridianTableRow,
     MeridianTableHeader,
