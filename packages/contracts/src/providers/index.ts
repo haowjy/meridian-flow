@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export type ProviderCredentialId = string;
 
-export const AI_PROVIDERS = ["anthropic"] as const;
+export const AI_PROVIDERS = ["anthropic", "openrouter", "openai", "google"] as const;
 export type AiProviderId = (typeof AI_PROVIDERS)[number];
 
 export const PROVIDER_CREDENTIAL_KINDS = ["api_key"] as const;
@@ -33,7 +33,6 @@ export interface ProviderAccountView {
   provider: AiProviderId;
   route: ProviderRoute;
   apiKey: ProviderApiKeyView | null;
-  isSubscribed: boolean;
 }
 
 export interface ProvidersListResponse {

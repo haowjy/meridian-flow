@@ -113,7 +113,7 @@ describe("createModelCall BYO funding guard", () => {
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-1",
-      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      funding: { kind: "byo", provider: "anthropic", credentialId: CREDENTIAL_ID },
       request: {
         model: ANTHROPIC_MODEL.id,
         promptCacheRetention: "none",
@@ -130,7 +130,7 @@ describe("createModelCall BYO funding guard", () => {
     expect(h.wasCreditReserved()).toBe(false);
   });
 
-  it("refuses funding=byo when resolved model is not Anthropic", async () => {
+  it("refuses funding=byo when direct provider key does not match resolved model provider", async () => {
     const h = makeHarness(OPENAI_MODEL, {
       apiKey: "sk-ant-valid-key",
       version: 1,
@@ -139,7 +139,7 @@ describe("createModelCall BYO funding guard", () => {
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-2",
-      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      funding: { kind: "byo", provider: "anthropic", credentialId: CREDENTIAL_ID },
       request: {
         model: OPENAI_MODEL.id,
         promptCacheRetention: "none",
@@ -166,7 +166,7 @@ describe("createModelCall BYO funding guard", () => {
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-3",
-      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      funding: { kind: "byo", provider: "anthropic", credentialId: CREDENTIAL_ID },
       request: callerRequest,
     });
 

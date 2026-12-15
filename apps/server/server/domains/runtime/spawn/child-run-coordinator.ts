@@ -131,9 +131,7 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
 
     const parentTurn = await deps.repos.turns.findById(input.parentTurnId);
     const parentPayer = readTurnPayer(parentTurn);
-    const parentByoProviders = parentPayer?.anthropicByo
-      ? new Set<string>(["anthropic"])
-      : new Set<string>();
+    const parentByoProviders = new Set<string>(Object.keys(parentPayer?.byo ?? {}));
     const writerModels = deps.modelsForByoProviders
       ? deps.modelsForByoProviders(parentByoProviders)
       : deps;

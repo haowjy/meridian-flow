@@ -1,10 +1,15 @@
 import type { UserId } from "@meridian/contracts";
-import type { AiProviderId, ProviderCredentialId } from "@meridian/contracts/providers";
+import {
+  AI_PROVIDERS,
+  type AiProviderId,
+  type ProviderCredentialId,
+} from "@meridian/contracts/providers";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type { JsonObject, JsonValue, Turn } from "@meridian/contracts/threads";
 import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { z } from "zod";
+import { openrouterSlugFor } from "../../../shared/model-availability.js";
 import type { ActiveProviderRoute } from "../../providers/index.js";
 import type { TurnRepository } from "../../threads/index.js";
 import type { ModelCallByoFunding } from "../model-call.js";
@@ -13,58 +18,78 @@ import { byoCachePartition, FLOW_CACHE_PARTITION } from "./thread-setup.js";
 
 export type ModelMaker = (modelId: string | undefined) => string | undefined;
 
-export type PinnedAnthropicByo = {
+export type PinnedByo = {
   authMode: "api_key";
   credentialId: ProviderCredentialId;
 };
 
 export type TurnPayer = {
-  anthropicByo: PinnedAnthropicByo | null;
+  byo: Partial<Record<AiProviderId, PinnedByo>>;
 };
 
 export type TurnRoute =
   | { kind: "flow_credits" }
-  | ({ kind: "anthropic_api_key" } & PinnedAnthropicByo);
+  | ({ kind: "byo_api_key"; provider: AiProviderId } & PinnedByo);
 
-const pinnedAnthropicByoSchema = z.object({
+const DIRECT_BYO_PROVIDERS = new Set<string>(["anthropic", "openai", "google"]);
+
+const pinnedByoSchema = z.object({
   authMode: z.literal("api_key"),
   credentialId: z.string(),
 });
 
-// Strips any pre-cleanup `route` property persisted by earlier builds; route is derived per model.
 const turnPayerSchema = z.object({
-  anthropicByo: pinnedAnthropicByoSchema.nullable(),
+  byo: z.partialRecord(z.enum(AI_PROVIDERS), pinnedByoSchema),
+});
+
+// Backward compatibility for turns persisted before multi-provider BYOK.
+const legacyTurnPayerSchema = z.object({
+  anthropicByo: pinnedByoSchema.nullable(),
 });
 
 export const FLOW_CREDITS_ROUTE: TurnRoute = { kind: "flow_credits" };
 
 export function flowCreditsPayer(): TurnPayer {
-  return { anthropicByo: null };
+  return { byo: {} };
 }
 
-export function isAnthropicModel(modelId: string | undefined, modelMaker: ModelMaker): boolean {
-  return modelMaker(modelId) === "anthropic";
+export function directByoProviderForMaker(maker: string | undefined): AiProviderId | null {
+  if (!maker || !DIRECT_BYO_PROVIDERS.has(maker)) return null;
+  return maker as AiProviderId;
 }
 
 export function deriveTurnRoute(
   payer: TurnPayer,
   modelId: string | undefined,
   modelMaker: ModelMaker,
+  isOpenRouterModel?: (modelId: string | undefined) => boolean,
 ): TurnRoute {
-  if (payer.anthropicByo && isAnthropicModel(modelId, modelMaker)) {
-    return { kind: "anthropic_api_key", ...payer.anthropicByo };
+  const maker = modelMaker(modelId);
+  const directProvider = directByoProviderForMaker(maker);
+  if (directProvider) {
+    const pinned = payer.byo[directProvider];
+    if (pinned) {
+      return { kind: "byo_api_key", provider: directProvider, ...pinned };
+    }
+  }
+  const openrouter = payer.byo.openrouter;
+  const openrouterSupported = isOpenRouterModel
+    ? isOpenRouterModel(modelId)
+    : openrouterSlugFor(modelId, maker) !== null;
+  if (openrouter && openrouterSupported) {
+    return { kind: "byo_api_key", provider: "openrouter", ...openrouter };
   }
   return FLOW_CREDITS_ROUTE;
 }
 
 export function fundingForRoute(route: TurnRoute): "writer_credits" | ModelCallByoFunding {
-  return route.kind === "anthropic_api_key"
-    ? { kind: "byo", credentialId: route.credentialId }
+  return route.kind === "byo_api_key"
+    ? { kind: "byo", provider: route.provider, credentialId: route.credentialId }
     : "writer_credits";
 }
 
 export function summaryFundingForRoute(route: TurnRoute): "flow_sponsored" | "writer_credits" {
-  return route.kind === "anthropic_api_key" ? "flow_sponsored" : "writer_credits";
+  return route.kind === "byo_api_key" ? "flow_sponsored" : "writer_credits";
 }
 
 export function withTurnPayer(metadata: Turn["metadata"], payer: TurnPayer): JsonObject {
@@ -86,13 +111,34 @@ export function readTurnPayer(turn: Pick<Turn, "metadata"> | null | undefined): 
     return null;
   }
   const parsed = turnPayerSchema.safeParse(metadata.payer);
-  if (!parsed.success) return null;
-  const { anthropicByo } = parsed.data;
-  return {
-    anthropicByo: anthropicByo
-      ? { ...anthropicByo, credentialId: anthropicByo.credentialId as ProviderCredentialId }
-      : null,
-  };
+  if (parsed.success) {
+    const byo: Partial<Record<AiProviderId, PinnedByo>> = {};
+    for (const provider of AI_PROVIDERS) {
+      const entry = parsed.data.byo[provider];
+      if (entry) {
+        byo[provider] = {
+          authMode: entry.authMode,
+          credentialId: entry.credentialId as ProviderCredentialId,
+        };
+      }
+    }
+    return { byo };
+  }
+  const legacy = legacyTurnPayerSchema.safeParse(metadata.payer);
+  if (legacy.success) {
+    const { anthropicByo } = legacy.data;
+    return {
+      byo: anthropicByo
+        ? {
+            anthropic: {
+              authMode: anthropicByo.authMode,
+              credentialId: anthropicByo.credentialId as ProviderCredentialId,
+            },
+          }
+        : {},
+    };
+  }
+  return null;
 }
 
 export interface ClaudeModelEndpoint {
@@ -151,12 +197,27 @@ export function resolveEffectiveModelRoute(input: {
   };
 }
 
-function pinnedAnthropicByo(active: ActiveProviderRoute): PinnedAnthropicByo | null {
-  if (active.route !== "api_key") return null;
-  return {
-    authMode: "api_key",
-    credentialId: active.credential.id,
-  };
+async function readActiveByoRoutes(
+  readActiveRoute: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>,
+  userId: UserId,
+): Promise<{
+  payer: TurnPayer;
+  versions: Partial<Record<AiProviderId, number>>;
+}> {
+  const results = await Promise.all(
+    AI_PROVIDERS.map(
+      async (provider) => [provider, await readActiveRoute(userId, provider)] as const,
+    ),
+  );
+  const byo: Partial<Record<AiProviderId, PinnedByo>> = {};
+  const versions: Partial<Record<AiProviderId, number>> = {};
+  for (const [provider, active] of results) {
+    if (active.route === "api_key") {
+      byo[provider] = { authMode: "api_key", credentialId: active.credential.id };
+      versions[provider] = active.credential.version;
+    }
+  }
+  return { payer: { byo }, versions };
 }
 
 /**
@@ -172,8 +233,8 @@ export async function adoptTurnPayer(
   },
   userId: UserId,
 ): Promise<TurnPayer> {
-  const active = await deps.providerCredentials.readActiveRoute(userId, "anthropic");
-  return { anthropicByo: pinnedAnthropicByo(active) };
+  const { payer } = await readActiveByoRoutes(deps.providerCredentials.readActiveRoute, userId);
+  return payer;
 }
 
 /** Resolve handoff brief funding once when the writer starts a handoff. */
@@ -189,12 +250,14 @@ export async function resolveHandoffPayerFunding(
     modelIds: readonly (string | undefined)[];
   },
 ): Promise<"writer_credits" | "flow_sponsored"> {
-  const touchesAnthropic = input.modelIds.some((modelId) =>
-    isAnthropicModel(modelId, deps.modelMaker),
+  const { payer } = await readActiveByoRoutes(
+    deps.providerCredentials.readActiveRoute,
+    input.userId,
   );
-  if (!touchesAnthropic) return "writer_credits";
-  const active = await deps.providerCredentials.readActiveRoute(input.userId, "anthropic");
-  return active.route === "api_key" ? "flow_sponsored" : "writer_credits";
+  const usesByo = input.modelIds.some(
+    (modelId) => deriveTurnRoute(payer, modelId, deps.modelMaker).kind === "byo_api_key",
+  );
+  return usesByo ? "flow_sponsored" : "writer_credits";
 }
 
 /** Read-only candidate route preview for swap preview UI (never used by turn execution). */
@@ -204,20 +267,13 @@ export async function previewSwapTurnRoute(input: {
   readActiveRoute: (userId: UserId, provider: AiProviderId) => Promise<ActiveProviderRoute>;
   modelMaker: ModelMaker;
 }): Promise<{ route: TurnRoute; cachePartition: string }> {
-  if (!isAnthropicModel(input.modelId, input.modelMaker)) {
-    return { route: FLOW_CREDITS_ROUTE, cachePartition: FLOW_CACHE_PARTITION };
-  }
-  const active = await input.readActiveRoute(input.userId, "anthropic");
-  const route = deriveTurnRoute(
-    { anthropicByo: pinnedAnthropicByo(active) },
-    input.modelId,
-    input.modelMaker,
-  );
+  const { payer, versions } = await readActiveByoRoutes(input.readActiveRoute, input.userId);
+  const route = deriveTurnRoute(payer, input.modelId, input.modelMaker);
   return {
     route,
     cachePartition:
-      active.route === "api_key"
-        ? byoCachePartition(active.credential.id, active.credential.version)
+      route.kind === "byo_api_key"
+        ? byoCachePartition(route.credentialId, versions[route.provider] ?? 0)
         : FLOW_CACHE_PARTITION,
   };
 }

@@ -279,6 +279,11 @@ import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/model-catalog.js";
 import {
+  buildOpenRouterMediaModel,
+  createOpenRouterModalitiesCache,
+  openrouterSlugFor,
+} from "./gateway/openrouter.js";
+import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
   createWriterModelAvailability,
@@ -465,6 +470,7 @@ export async function createProductionApp(input: {
   });
   const {
     gateway: rawGateway,
+    openrouterGateway: rawOpenrouterGateway,
     resolveDispatchModel,
     defaultModel,
     flowBackedProviders,
@@ -497,13 +503,15 @@ export async function createProductionApp(input: {
   const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
     catalogCompactionPolicyFor(liveTestModel ?? id);
   const builtins = readBuiltinPackages(defaultModel);
-  const gateway = createInstrumentedGateway(rawGateway, {
+  const gatewayObs = {
     sink: eventSink,
     verbose: resolveObsVerbose({
       rawNodeEnv: environment.NODE_ENV,
       obsVerbose: environment.OBS_VERBOSE,
     }),
-  });
+  };
+  const gateway = createInstrumentedGateway(rawGateway, gatewayObs);
+  const openrouterGateway = createInstrumentedGateway(rawOpenrouterGateway, gatewayObs);
   const web = createWebFromEnv(environment, eventSink);
   const db = input.db;
   const givenAddresses = createDrizzleGivenAddresses(db);
@@ -649,7 +657,6 @@ export async function createProductionApp(input: {
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
     cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
-    isSubscribed: billingUsage.isSubscribed,
     backgroundTasks,
     anthropicBaseUrl: isProductionEnv
       ? undefined
@@ -901,9 +908,11 @@ export async function createProductionApp(input: {
     chats: createDrizzleChatUploadsOwners(db),
     uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
+  const openrouterModalities = createOpenRouterModalitiesCache();
   const rateSource = registryTokenRateSource();
   const modelCall = createModelCall({
     gateway,
+    openrouterGateway,
     flowBackedProviders,
     providerCredentials,
     credits: billingUsage,
@@ -1399,6 +1408,13 @@ export async function createProductionApp(input: {
     runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
+    resolveOpenRouterMediaModel: async (resolvedModel, modelId) => {
+      const effectiveId = resolvedModel?.id ?? modelId;
+      const slug = openrouterSlugFor(effectiveId, modelMaker(effectiveId));
+      if (!slug) return resolvedModel;
+      const liveModalities = await openrouterModalities.getModalities(slug);
+      return buildOpenRouterMediaModel(resolvedModel, slug, liveModalities);
+    },
     promptHintsFor,
     compactionPolicyFor,
     modelMaker,

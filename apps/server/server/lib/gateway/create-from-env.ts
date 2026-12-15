@@ -15,6 +15,7 @@ import {
 import { mockModelDefaultResponseSchema } from "@meridian-flow/runtime/gateway/mock-script";
 import { isProductionEnv } from "../production-env.js";
 import { withLiveTestModel } from "./live-test-model.js";
+import { createOpenRouterGateway } from "./openrouter.js";
 import {
   buildProviderConfigs,
   defaultGatewayOptions,
@@ -25,6 +26,7 @@ import { MODEL_REGISTRY } from "./registry.js";
 
 export interface GatewayFromEnv {
   gateway: Gateway;
+  openrouterGateway: Gateway;
   resolveDispatchModel(id: string | undefined): ModelInfo | undefined;
   defaultModel: string;
   flowBackedProviders: ReadonlySet<string>;
@@ -161,11 +163,16 @@ export async function createGatewayFromEnv(
     onWarning: options?.onWarning,
   };
   const gateway: Gateway = createGateway(baseGatewayConfig);
+  const openrouterGateway: Gateway = createOpenRouterGateway(MODEL_REGISTRY, {
+    attemptStallMs: baseGatewayConfig.attemptStallMs,
+    attemptCeilingMs: baseGatewayConfig.attemptCeilingMs,
+  });
 
   const dispatchModels = new Map(gateway.listModels().map((model) => [model.id, model]));
   return {
     resolveDispatchModel: (id) => dispatchModels.get(liveTestModel ?? id ?? defaultModel),
     gateway: liveTestModel ? withLiveTestModel(gateway, liveTestModel) : gateway,
+    openrouterGateway,
     defaultModel,
     flowBackedProviders,
     cleanup,

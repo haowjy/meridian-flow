@@ -791,7 +791,7 @@ export async function executeLoop({
         return stop;
       }
       const cachePartition =
-        route.kind === "anthropic_api_key"
+        route.kind === "byo_api_key"
           ? byoCachePartition(route.credentialId, call.credentialVersion ?? 0)
           : FLOW_CACHE_PARTITION;
       const requestParams: RequestParams = { ...step.requestParams, cachePartition };

@@ -9,10 +9,12 @@ import {
 } from "@meridian/contracts/threads";
 import {
   fitMedia,
+  inlineMediaBytes,
   type MediaCandidate,
   type MediaPart,
   type ModelInfo,
   mediaKind,
+  PDF_PAGE_TOKENS,
 } from "@meridian-flow/runtime/gateway";
 import type { MediaContextBreak } from "../../threads/index.js";
 import {
@@ -23,6 +25,73 @@ import {
 } from "../ports/media-resolver.js";
 
 const REMOVED_FOR_LIMITS = "Removed from the request to stay within the model's media limits.";
+
+const PDF_CONTEXT_SHARE = 0.5;
+
+/**
+ * Permissive fallback for unknown or custom model slugs: allows all media modalities
+ * while keeping a conservative pre-flight image resize cap so oversized images use previews.
+ */
+const PERMISSIVE_UNKNOWN_MODEL: MediaModel = {
+  id: "unknown",
+  wire: "openai-compatible",
+  imageLinks: true,
+  inputModalities: ["text", "image", "pdf", "audio", "video"],
+  contextWindow: 128_000,
+  mediaLimits: {
+    maxSide: 2048,
+    maxImageBytes: 7_500_000,
+  },
+};
+
+function refusalReason(model: MediaModel, candidate: MediaCandidate, inlineLimit: number): string {
+  const kind = mediaKind(candidate.mediaType);
+  if (kind === null) {
+    return `Not sent: ${candidate.mediaType} files are not supported.`;
+  }
+  if (!model.inputModalities.includes(kind)) {
+    if (kind === "image") {
+      return "Not sent: this model does not accept image input. Tell the writer, or switch to a vision model.";
+    }
+    if (kind === "pdf") {
+      return "Not sent: this model does not accept PDF input. Tell the writer, or switch to a model that accepts PDFs.";
+    }
+    return `Not sent: this model does not accept ${kind} input.`;
+  }
+  if (
+    kind === "pdf" &&
+    candidate.pages !== undefined &&
+    candidate.pages * PDF_PAGE_TOKENS > model.contextWindow * PDF_CONTEXT_SHARE
+  ) {
+    return "Not sent: this PDF has too many pages for this model's context window.";
+  }
+  const limits = model.mediaLimits;
+  const sizeBytes = candidate.sizeBytes ?? 0;
+  if (
+    (kind === "image" &&
+      ((limits?.maxImageBytes !== undefined && sizeBytes > limits.maxImageBytes) ||
+        (limits?.maxTotalImageBytes !== undefined && sizeBytes > limits.maxTotalImageBytes))) ||
+    (model.maxLinkBytes !== undefined && sizeBytes > model.maxLinkBytes) ||
+    inlineMediaBytes(sizeBytes) > inlineLimit
+  ) {
+    return "Not sent: exceeds this model's file size limit.";
+  }
+  if (
+    kind === "image" &&
+    candidate.longSide !== undefined &&
+    ((limits?.maxSide !== undefined && candidate.longSide > limits.maxSide) ||
+      (limits?.manyImages !== undefined && candidate.longSide > limits.manyImages.maxSide))
+  ) {
+    return "Not sent: image dimensions exceed this model's limit.";
+  }
+  if (candidate.inToolResult) {
+    return "Not sent: this model cannot read this file inside a tool result.";
+  }
+  if (kind === "image") {
+    return `Not sent: this model does not accept ${candidate.mediaType} images.`;
+  }
+  return "Not sent: this file cannot be sent to this model.";
+}
 
 /**
  * Flow's own bound on inline media in one request, not a provider fact: it keeps server memory and
@@ -235,8 +304,8 @@ export async function projectMediaBlocksForModel(input: {
     }
   }
 
-  const model = input.model;
-  const limits = model?.mediaLimits;
+  const model = input.model ?? PERMISSIVE_UNKNOWN_MODEL;
+  const limits = model.mediaLimits;
   // A longer side is read from storage (once per file, then remembered), and only for a model with
   // a rule that depends on it.
   const sides = new Map<ResolvedMedia, { original?: number; preview?: number }>();
@@ -279,15 +348,19 @@ export async function projectMediaBlocksForModel(input: {
   let textBytesMemo: number | undefined;
   const textBytes = () => (textBytesMemo ??= input.textBytes?.() ?? 0);
   const fitOf = (set: readonly Pick<Entry, "file" | "unit">[], share = 1) =>
-    // Callers pass only entries of a model: with none there are no entries.
-    fitMedia(model as MediaModel, set.map(candidateOf), {
+    fitMedia(model, set.map(candidateOf), {
       textBytes,
       inlineBytes: INLINE_MEDIA_BYTES,
       share,
     });
-  const refuse = (blockId: string, unit: MediaUnit) => {
+  const refuse = (blockId: string, unit: MediaUnit, file: ResolvedMedia) => {
     const key = mediaUnitKey(blockId, unit.partIndex);
-    descriptions.set(key, describeMedia(unit.part, "Unsupported file."));
+    const inlineLimit =
+      limits?.maxRequestBytes === undefined
+        ? INLINE_MEDIA_BYTES
+        : Math.max(0, limits.maxRequestBytes - textBytes());
+    const reason = refusalReason(model, candidateOf({ file, unit }), inlineLimit);
+    descriptions.set(key, describeMedia(unit.part, reason));
     cantView.add(key);
   };
 
@@ -298,8 +371,8 @@ export async function projectMediaBlocksForModel(input: {
       if (!candidate.reAdmissionCandidate) throw fault;
       continue;
     }
-    const choice = model ? fitOf([candidate]).choices[0] : ({ send: "none" } as const);
-    if (choice?.send === "none") refuse(candidate.block.id, candidate.unit);
+    const choice = fitOf([candidate]).choices[0];
+    if (choice?.send === "none") refuse(candidate.block.id, candidate.unit, candidate.file);
     else entries.push({ ...candidate, order: entries.length });
   }
 
@@ -377,7 +450,7 @@ export async function projectMediaBlocksForModel(input: {
       if (choice.send === "none") {
         entry.included = false;
         if (entry.reAdmissionCandidate) reAdmissionByKey.delete(entryOf(entry));
-        else refuse(entry.block.id, entry.unit);
+        else refuse(entry.block.id, entry.unit, entry.file);
         return;
       }
       const source = await entry.file.source(choice.send, choice.transport);

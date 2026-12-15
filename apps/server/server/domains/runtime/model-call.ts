@@ -1,6 +1,10 @@
 import type { UserId } from "@meridian/contracts";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ProviderCredentialId, ProviderCredentialStatus } from "@meridian/contracts/providers";
+import type {
+  AiProviderId,
+  ProviderCredentialId,
+  ProviderCredentialStatus,
+} from "@meridian/contracts/providers";
 import type { Usage } from "@meridian/contracts/runtime";
 import {
   estimateOutputTokens,
@@ -11,13 +15,14 @@ import {
   type ModelInfo,
   type StreamEvent,
 } from "@meridian-flow/runtime/gateway";
-import { isModelUsableForWriter } from "../../shared/model-availability.js";
+import { gatewayProviderForByo, isModelUsableForWriter } from "../../shared/model-availability.js";
 import type { ModelUsageOwner } from "../../shared/usage-owner.js";
 import {
-  classifyAnthropicByoError,
+  classifyByoError,
   type ProviderCredentialsService,
   type ProviderErrorSummary,
-  sanitizeAnthropicByoError,
+  providerDisplayName,
+  sanitizeByoError,
 } from "../providers/index.js";
 import {
   byoModelCost,
@@ -32,6 +37,7 @@ import {
 
 export type ModelCallByoFunding = {
   readonly kind: "byo";
+  readonly provider: AiProviderId;
   readonly credentialId: ProviderCredentialId;
 };
 
@@ -55,6 +61,7 @@ export const creditsExhaustedError = () =>
 
 interface ModelCallDeps {
   gateway: Pick<Gateway, "stream">;
+  openrouterGateway?: Pick<Gateway, "stream">;
   resolveModel(id: string | undefined): { model: ModelInfo; writer: PriceSchedule } | undefined;
   flowBackedProviders: ReadonlySet<string>;
   providerCredentials: Pick<ProviderCredentialsService, "decryptApiKey" | "markStatusIfVersion">;
@@ -168,42 +175,83 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     }
 
     const userId = input.owner.userId as UserId;
+    let dispatchGateway = deps.gateway;
     let dispatchRequest = request;
     let byoCredential: {
+      provider: AiProviderId;
       id: ProviderCredentialId;
       version: number;
       status: ProviderCredentialStatus;
     } | null = null;
 
     if (isByo) {
-      if (model.provider !== "anthropic") {
-        return {
-          kind: "byo_unavailable",
-          responseId: input.responseId,
-          provider: model.provider,
-          model: model.id,
-          message: "Your Anthropic API key isn't available for this model.",
-        } as ModelCallOutcome<F>;
+      const byoProvider = funding.provider;
+      const providerLabel = providerDisplayName(byoProvider);
+      if (byoProvider === "openrouter") {
+        if (!deps.openrouterGateway) {
+          return {
+            kind: "byo_unavailable",
+            responseId: input.responseId,
+            provider: "openrouter",
+            model: model.id,
+            message: "Your OpenRouter API key isn't available for this model.",
+          } as ModelCallOutcome<F>;
+        }
+        const decrypted = funding.credentialId
+          ? await deps.providerCredentials.decryptApiKey(userId, "openrouter", funding.credentialId)
+          : null;
+        if (!decrypted) {
+          return {
+            kind: "byo_unavailable",
+            responseId: input.responseId,
+            provider: "openrouter",
+            model: model.id,
+            message: "Your OpenRouter API key isn't available for this model.",
+          } as ModelCallOutcome<F>;
+        }
+        byoCredential = {
+          provider: "openrouter",
+          id: funding.credentialId,
+          version: decrypted.version,
+          status: decrypted.status,
+        };
+        dispatchGateway = deps.openrouterGateway;
+        dispatchRequest = { ...request, auth: { openrouter: { apiKey: decrypted.apiKey } } };
+      } else {
+        const expectedGatewayProvider = gatewayProviderForByo(byoProvider);
+        if (model.provider !== expectedGatewayProvider) {
+          return {
+            kind: "byo_unavailable",
+            responseId: input.responseId,
+            provider: model.provider,
+            model: model.id,
+            message: `Your ${providerLabel} API key isn't available for this model.`,
+          } as ModelCallOutcome<F>;
+        }
+        // Decrypt writer key strictly at exec time on a shallow copy; caller's request stays secret-free.
+        const decrypted = funding.credentialId
+          ? await deps.providerCredentials.decryptApiKey(userId, byoProvider, funding.credentialId)
+          : null;
+        if (!decrypted) {
+          return {
+            kind: "byo_unavailable",
+            responseId: input.responseId,
+            provider: model.provider,
+            model: model.id,
+            message: `Your ${providerLabel} API key isn't available for this model.`,
+          } as ModelCallOutcome<F>;
+        }
+        byoCredential = {
+          provider: byoProvider,
+          id: funding.credentialId,
+          version: decrypted.version,
+          status: decrypted.status,
+        };
+        dispatchRequest = {
+          ...request,
+          auth: { [model.provider]: { apiKey: decrypted.apiKey } },
+        };
       }
-      // Decrypt writer key strictly at exec time on a shallow copy; caller's request stays secret-free.
-      const decrypted = funding.credentialId
-        ? await deps.providerCredentials.decryptApiKey(userId, "anthropic", funding.credentialId)
-        : null;
-      if (!decrypted) {
-        return {
-          kind: "byo_unavailable",
-          responseId: input.responseId,
-          provider: model.provider,
-          model: model.id,
-          message: "Your Anthropic API key isn't available for this model.",
-        } as ModelCallOutcome<F>;
-      }
-      byoCredential = {
-        id: funding.credentialId,
-        version: decrypted.version,
-        status: decrypted.status,
-      };
-      dispatchRequest = { ...request, auth: { anthropic: { apiKey: decrypted.apiKey } } };
     }
 
     let cachedEstimatedInputTokens: number | undefined;
@@ -235,7 +283,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     try {
       await input.beforeDispatch?.();
       request.signal?.throwIfAborted();
-      for await (const event of deps.gateway.stream(dispatchRequest)) {
+      for await (const event of dispatchGateway.stream(dispatchRequest)) {
         if (event.type === "end") result = event.result;
         if (event.type === "error") {
           result = event.result;
@@ -268,7 +316,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
           result = { ...result, usage };
           if (isByo) {
             cost = byoModelCost({
-              provider,
+              provider: byoCredential?.provider === "openrouter" ? model.provider : provider,
               model: modelId,
               usage,
               meteringStatus,
@@ -301,7 +349,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     if (isByo && byoCredential && !request.signal?.aborted) {
       if (error) {
         if (error.code !== "context_overflow") {
-          const classified = classifyAnthropicByoError(error);
+          const classified = classifyByoError(byoCredential.provider, error);
           if (classified) {
             if (classified.nextStatus) {
               await deps.providerCredentials
@@ -325,7 +373,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
               ...(result && cost ? { result, cost } : {}),
             } as ModelCallOutcome<F>;
           }
-          error = sanitizeAnthropicByoError(error);
+          error = sanitizeByoError(byoCredential.provider, error);
         }
       } else if (result && result.finishReason !== "error" && byoCredential.status !== "accepted") {
         await deps.providerCredentials

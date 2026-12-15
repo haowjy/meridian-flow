@@ -16,10 +16,15 @@ import type {
   ProviderCredentialsStore,
   StoredProviderCredential,
 } from "../ports/credentials-store.js";
+import { providerDisplayName } from "./byo-errors.js";
 
 const DEFAULT_ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com";
+const DEFAULT_GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com";
 const CHECK_TIMEOUT_MS = 5_000;
 const ANTHROPIC_API_VERSION = "2023-06-01";
+const KEY_HINT_PREFIXES = ["sk-ant-", "sk-or-", "sk-", "AIza"] as const;
 
 export class ProviderCredentialError extends Error {
   constructor(
@@ -49,22 +54,20 @@ export type ActiveProviderRoute =
 export interface ProviderCredentialsServiceDeps {
   store: ProviderCredentialsStore;
   cipher: SecretCipher;
-  isSubscribed: (userId: UserId) => Promise<boolean>;
   backgroundTasks?: DetachedWorkTracker;
   anthropicBaseUrl?: string;
+  openrouterBaseUrl?: string;
+  openaiBaseUrl?: string;
+  googleBaseUrl?: string;
   fetchImpl?: typeof fetch;
   onApiKeyActivated?: (userId: UserId, provider: AiProviderId) => void;
-}
-
-function effectiveProviderRoute(storedRoute: ProviderRoute, isSubscribed: boolean): ProviderRoute {
-  return storedRoute === "api_key" && isSubscribed ? "api_key" : "flow";
 }
 
 export function formatKeyHint(rawKey: string): string {
   const trimmed = rawKey.trim();
   if (trimmed.length < 12) return "••••";
   const last4 = trimmed.slice(-4);
-  const prefix = trimmed.startsWith("sk-ant-") ? "sk-ant-" : "";
+  const prefix = KEY_HINT_PREFIXES.find((candidate) => trimmed.startsWith(candidate)) ?? "";
   return `${prefix}…${last4}`;
 }
 
@@ -89,16 +92,14 @@ function toApiKeyView(row: StoredProviderCredential): ProviderApiKeyView {
 
 function buildProviderView(
   provider: AiProviderId,
-  storedRoute: ProviderRoute,
+  route: ProviderRoute,
   credentials: readonly StoredProviderCredential[],
-  isSubscribed: boolean,
 ): ProviderAccountView {
   const apiKeyRow = credentials.find((c) => c.provider === provider && c.kind === "api_key");
   return {
     provider,
-    route: effectiveProviderRoute(storedRoute, isSubscribed),
+    route: apiKeyRow && route === "api_key" ? "api_key" : "flow",
     apiKey: apiKeyRow ? toApiKeyView(apiKeyRow) : null,
-    isSubscribed,
   };
 }
 
@@ -137,32 +138,139 @@ export async function checkAnthropicApiKey(
   }
 }
 
+export async function checkOpenRouterApiKey(
+  apiKey: string,
+  options?: { baseUrl?: string; fetchImpl?: typeof fetch },
+): Promise<ApiKeyCheckResult> {
+  const baseUrl = (options?.baseUrl ?? DEFAULT_OPENROUTER_BASE_URL).replace(/\/+$/, "");
+  const fetchFn = options?.fetchImpl ?? fetch;
+  try {
+    const response = await fetchFn(`${baseUrl}/auth/key`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    if (response.status === 200) {
+      return { status: "accepted", statusReason: null };
+    }
+    if (response.status === 401 || response.status === 403) {
+      return { status: "invalid", statusReason: "OpenRouter rejected this key." };
+    }
+    return { status: "error", statusReason: "Couldn't reach OpenRouter to check this key." };
+  } catch {
+    return { status: "error", statusReason: "Couldn't reach OpenRouter to check this key." };
+  }
+}
+
+export async function checkOpenAIApiKey(
+  apiKey: string,
+  options?: { baseUrl?: string; fetchImpl?: typeof fetch },
+): Promise<ApiKeyCheckResult> {
+  const baseUrl = (options?.baseUrl ?? DEFAULT_OPENAI_BASE_URL).replace(/\/+$/, "");
+  const fetchFn = options?.fetchImpl ?? fetch;
+  try {
+    const response = await fetchFn(`${baseUrl}/v1/models`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    if (response.status === 200) {
+      return { status: "accepted", statusReason: null };
+    }
+    if (response.status === 401) {
+      return { status: "invalid", statusReason: "OpenAI rejected this key." };
+    }
+    if (response.status === 403) {
+      return {
+        status: "invalid",
+        statusReason: "This OpenAI account or organization doesn't have API access.",
+      };
+    }
+    return { status: "error", statusReason: "Couldn't reach OpenAI to check this key." };
+  } catch {
+    return { status: "error", statusReason: "Couldn't reach OpenAI to check this key." };
+  }
+}
+
+export async function checkGoogleApiKey(
+  apiKey: string,
+  options?: { baseUrl?: string; fetchImpl?: typeof fetch },
+): Promise<ApiKeyCheckResult> {
+  const baseUrl = (options?.baseUrl ?? DEFAULT_GOOGLE_BASE_URL).replace(/\/+$/, "");
+  const fetchFn = options?.fetchImpl ?? fetch;
+  try {
+    const response = await fetchFn(`${baseUrl}/v1beta/models?pageSize=1`, {
+      method: "GET",
+      headers: {
+        "x-goog-api-key": apiKey,
+      },
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    if (response.status === 200) {
+      return { status: "accepted", statusReason: null };
+    }
+    // Google returns 400 (API_KEY_INVALID) as well as 401/403 for bad keys.
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      return { status: "invalid", statusReason: "Google Gemini rejected this key." };
+    }
+    return { status: "error", statusReason: "Couldn't reach Google Gemini to check this key." };
+  } catch {
+    return { status: "error", statusReason: "Couldn't reach Google Gemini to check this key." };
+  }
+}
+
+export async function checkProviderApiKey(
+  provider: AiProviderId,
+  apiKey: string,
+  options?: { baseUrl?: string; fetchImpl?: typeof fetch },
+): Promise<ApiKeyCheckResult> {
+  switch (provider) {
+    case "anthropic":
+      return checkAnthropicApiKey(apiKey, options);
+    case "openrouter":
+      return checkOpenRouterApiKey(apiKey, options);
+    case "openai":
+      return checkOpenAIApiKey(apiKey, options);
+    case "google":
+      return checkGoogleApiKey(apiKey, options);
+  }
+}
+
 export function createProviderCredentialsService(deps: ProviderCredentialsServiceDeps) {
+  function baseUrlFor(provider: AiProviderId): string | undefined {
+    switch (provider) {
+      case "anthropic":
+        return deps.anthropicBaseUrl;
+      case "openrouter":
+        return deps.openrouterBaseUrl;
+      case "openai":
+        return deps.openaiBaseUrl;
+      case "google":
+        return deps.googleBaseUrl;
+    }
+  }
+
   async function readProviderView(
     userId: UserId,
     provider: AiProviderId,
   ): Promise<ProviderAccountView> {
-    const [{ credentials, routing }, isSubscribed] = await Promise.all([
-      deps.store.findForProvider(userId, provider),
-      deps.isSubscribed(userId),
-    ]);
-    return buildProviderView(provider, routing?.route ?? "flow", credentials, isSubscribed);
+    const { credentials, routing } = await deps.store.findForProvider(userId, provider);
+    return buildProviderView(provider, routing?.route ?? "flow", credentials);
   }
 
   return {
     async listProviders(userId: UserId): Promise<ProviderAccountView[]> {
-      const [{ credentials, routings }, isSubscribed] = await Promise.all([
-        deps.store.listForUser(userId),
-        deps.isSubscribed(userId),
-      ]);
+      const { credentials, routings } = await deps.store.listForUser(userId);
       const routingByProvider = new Map(routings.map((row) => [row.provider, row.route]));
       return AI_PROVIDERS.map((provider) =>
-        buildProviderView(
-          provider,
-          routingByProvider.get(provider) ?? "flow",
-          credentials,
-          isSubscribed,
-        ),
+        buildProviderView(provider, routingByProvider.get(provider) ?? "flow", credentials),
       );
     },
 
@@ -180,23 +288,20 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       }
       const ciphertext = deps.cipher.seal(trimmed, credentialAad(userId, provider, "api_key"));
       const keyHint = formatKeyHint(trimmed);
-      const [saved, isSubscribed] = await Promise.all([
-        deps.store.saveApiKeyAtomic({
-          userId,
-          provider,
-          ciphertext,
-          keyHint,
-        }),
-        deps.isSubscribed(userId),
-      ]);
-      if (effectiveProviderRoute(saved.route, isSubscribed) === "api_key") {
+      const saved = await deps.store.saveApiKeyAtomic({
+        userId,
+        provider,
+        ciphertext,
+        keyHint,
+      });
+      if (saved.route === "api_key") {
         deps.onApiKeyActivated?.(userId, provider);
       }
 
       const runBackgroundCheck = async () => {
         try {
-          const check = await checkAnthropicApiKey(trimmed, {
-            baseUrl: deps.anthropicBaseUrl,
+          const check = await checkProviderApiKey(provider, trimmed, {
+            baseUrl: baseUrlFor(provider),
             fetchImpl: deps.fetchImpl,
           });
           await deps.store.updateStatusIfVersion({
@@ -217,7 +322,7 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
         void runBackgroundCheck();
       }
 
-      return buildProviderView(provider, saved.route, [saved.credential], isSubscribed);
+      return buildProviderView(provider, saved.route, [saved.credential]);
     },
 
     async checkApiKey(userId: UserId, provider: AiProviderId): Promise<ProviderAccountView> {
@@ -229,11 +334,11 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       const apiKey = deps.cipher
         .open(row.ciphertext, credentialAad(userId, provider, "api_key"))
         .trim();
-      const check = await checkAnthropicApiKey(apiKey, {
-        baseUrl: deps.anthropicBaseUrl,
+      const check = await checkProviderApiKey(provider, apiKey, {
+        baseUrl: baseUrlFor(provider),
         fetchImpl: deps.fetchImpl,
       });
-      // /v1/models cannot see account balance; keep out-of-credit status until a model call succeeds or the key is replaced.
+      // Key-check endpoints cannot see account balance; keep out-of-credit status until a model call succeeds or the key is replaced.
       const keepOutOfCredit = row.status === "out_of_credit" && check.status !== "invalid";
       if (!keepOutOfCredit) {
         await deps.store.updateStatusIfVersion({
@@ -262,7 +367,7 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
       if (!result.ok) {
         throw new ProviderCredentialError(
           "route_target_missing",
-          "Save an Anthropic API key before switching Claude models to it.",
+          `Save a ${providerDisplayName(provider)} API key before switching to it.`,
         );
       }
       const view = await readProviderView(userId, provider);
@@ -273,11 +378,8 @@ export function createProviderCredentialsService(deps: ProviderCredentialsServic
     },
 
     async readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute> {
-      const [apiKeyRow, isSubscribed] = await Promise.all([
-        deps.store.findActiveApiKey(userId, provider),
-        deps.isSubscribed(userId),
-      ]);
-      if (!apiKeyRow || !isSubscribed) return { route: "flow" };
+      const apiKeyRow = await deps.store.findActiveApiKey(userId, provider);
+      if (!apiKeyRow) return { route: "flow" };
       return {
         route: "api_key",
         credential: {

@@ -24,7 +24,7 @@ import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvid
 import type { AgentCatalogStatus } from "@/client/query/useAgentCatalog";
 import { useThreadAgent } from "@/client/query/useAgentFiles";
 import type { useModelOptions } from "@/client/query/useModelOptions";
-import { useAnthropicProvider } from "@/client/query/useProviders";
+import { type ModelPayerKind, useActiveByoProviders } from "@/client/query/useProviders";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { handleListKeys } from "@/components/ui/list-keys";
@@ -82,7 +82,7 @@ export function AgentPickerPanel({
   focusRefs,
 }: AgentPickerPanelProps) {
   const options = modelQuery.data;
-  const { isApiKeyActive: anthropicApiKeyActive } = useAnthropicProvider();
+  const { payerForModel } = useActiveByoProviders();
   const accountSettings = useSharedAccountSettings();
   const favAgentList = accountSettings.value.favoriteAgents ?? [];
   const favModelList = accountSettings.value.favoriteModels ?? [];
@@ -505,7 +505,7 @@ export function AgentPickerPanel({
                     agent={shown}
                     runsOn={runsOn}
                     models={options?.models ?? null}
-                    anthropicApiKeyActive={anthropicApiKeyActive}
+                    payerForModel={payerForModel}
                     favoriteModels={favModels}
                     onToggleFavoriteModel={toggleFavoriteModel}
                     failed={modelQuery.isError}
@@ -732,7 +732,7 @@ function ModelChoices({
   agent,
   runsOn,
   models,
-  anthropicApiKeyActive,
+  payerForModel,
   favoriteModels,
   onToggleFavoriteModel,
   failed,
@@ -744,7 +744,7 @@ function ModelChoices({
   agent: AgentCatalogItem;
   runsOn: string | null;
   models: ModelOption[] | null;
-  anthropicApiKeyActive: boolean;
+  payerForModel: (maker: string | null | undefined) => ModelPayerKind;
   favoriteModels: ReadonlySet<string>;
   onToggleFavoriteModel: (id: string) => void;
   failed: boolean;
@@ -856,9 +856,13 @@ function ModelChoices({
                   <Trans>Default</Trans>
                 </span>
               ) : null}
-              {anthropicApiKeyActive && option.maker === "anthropic" && option.available ? (
+              {option.available && payerForModel(option.maker) === "direct" ? (
                 <span className="shrink-0 text-[11px] text-muted-foreground">
-                  <Trans>Your API key</Trans>
+                  <Trans>Own key</Trans>
+                </span>
+              ) : option.available && payerForModel(option.maker) === "openrouter" ? (
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  <Trans>OpenRouter</Trans>
                 </span>
               ) : null}
             </div>

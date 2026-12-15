@@ -9,6 +9,7 @@ import {
 } from "../../domains/runtime/costing/pricing.js";
 import { isModelUsableForWriter } from "../../shared/model-availability.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
+import { openrouterSlugFor } from "./openrouter.js";
 import {
   compileModelRegistry,
   type ModelRegistry,
@@ -36,6 +37,11 @@ export const registeredModels = new Map(
   ),
 );
 
+export function isOpenRouterSupportedModel(modelId: string | undefined): boolean {
+  if (!modelId) return false;
+  return openrouterSlugFor(modelId, registeredModels.get(modelId)?.maker) !== null;
+}
+
 function pickerModel<T extends { id: string; displayName?: string }>(model: T) {
   return registeredModels.get(model.id) ?? model;
 }
@@ -53,9 +59,10 @@ export function offeredModelRows(
       (model) =>
         !model.provider ||
         isModelUsableForWriter(
-          { provider: model.provider },
+          { id: model.id, provider: model.provider },
           flowBackedProviders,
           activeByoProviders,
+          isOpenRouterSupportedModel,
         ),
     )
     .map(pickerModel);
@@ -101,7 +108,14 @@ export function agentModelUnavailableReasons(
   if (!found) {
     return [`The model ${model} isn't available.`];
   }
-  if (!isModelUsableForWriter(found, flowBackedProviders, activeByoProviders)) {
+  if (
+    !isModelUsableForWriter(
+      found,
+      flowBackedProviders,
+      activeByoProviders,
+      isOpenRouterSupportedModel,
+    )
+  ) {
     return [`The model ${model} isn't available without your own API key.`];
   }
   return [];
@@ -112,7 +126,7 @@ export interface WriterModelAvailability {
   forActiveByoProviders(activeByoProviders: ReadonlySet<string>): AgentModels;
   forUser(userId: UserId): Promise<AgentModels>;
   isUsable(
-    model: { provider: string } | undefined,
+    model: { id?: string; provider: string } | undefined,
     activeByoProviders?: ReadonlySet<string>,
   ): boolean;
 }
@@ -136,7 +150,12 @@ export function createWriterModelAvailability(input: {
       return forActiveByoProviders(await input.activeByoProvidersFor(userId));
     },
     isUsable(model, activeByoProviders) {
-      return isModelUsableForWriter(model, input.flowBackedProviders, activeByoProviders);
+      return isModelUsableForWriter(
+        model,
+        input.flowBackedProviders,
+        activeByoProviders,
+        isOpenRouterSupportedModel,
+      );
     },
   };
 }
@@ -150,6 +169,8 @@ export interface BuiltRegistryProviders {
   defaultModel: string | undefined;
   flowBackedProviders: Set<string>;
 }
+
+const BYO_DIRECT_GATEWAY_PROVIDERS = new Set(["anthropic", "openai", "gemini"]);
 
 export function buildFromRegistry(
   registry: ModelRegistry,
@@ -169,8 +190,8 @@ export function buildFromRegistry(
     if (typeof apiKey === "string" && hasRealApiKey(apiKey)) {
       providers.push({ ...config, auth: { apiKey } });
       flowBackedProviders.add(entry.id);
-    } else if (entry.id === "anthropic") {
-      // Register Anthropic without Flow auth so writers with their own API key can dispatch via byo_loop.
+    } else if (BYO_DIRECT_GATEWAY_PROVIDERS.has(entry.id)) {
+      // Register direct BYO providers without Flow auth so writers with their own API keys can dispatch.
       providers.push(config);
     }
   }

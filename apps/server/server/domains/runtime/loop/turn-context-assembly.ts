@@ -58,6 +58,7 @@ import {
 import {
   type CompactionMediaProjectionMode,
   type MediaInclusionDecision,
+  type MediaModel,
   mediaUnitKey,
   projectMediaBlocksForModel,
 } from "./media-context.js";
@@ -82,6 +83,10 @@ export interface AssembleNextTurnContextInput {
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
   compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
+  resolveMediaModel?: (
+    model: ModelInfo | null,
+    modelId: string | undefined,
+  ) => Promise<MediaModel | null>;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findForTurns">;
   mediaProjectionMode?: CompactionMediaProjectionMode;
@@ -362,6 +367,9 @@ export async function prepareNextTurnContext(
       thread.id as ThreadId,
       input.turns.map((turn) => turn.id as TurnId),
     )) ?? [];
+  const mediaModel = input.resolveMediaModel
+    ? await input.resolveMediaModel(resolvedModel ?? null, gatewayParams.model)
+    : (resolvedModel ?? null);
   const mediaProjection = await projectMediaBlocksForModel({
     thread,
     blocks: activeHistory.blocks,
@@ -371,7 +379,7 @@ export async function prepareNextTurnContext(
         included,
       ]),
     ),
-    model: resolvedModel ?? null,
+    model: mediaModel,
     textBytes: () =>
       new TextEncoder().encode(
         `${rendered.systemPrompt}${JSON.stringify(rendered.tools)}${JSON.stringify(activeHistory.blocks)}`,

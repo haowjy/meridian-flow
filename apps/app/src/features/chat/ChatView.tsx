@@ -46,7 +46,7 @@ import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useBillingBalance } from "@/client/query/useBilling";
-import { useAnthropicProvider, useSetProviderRouting } from "@/client/query/useProviders";
+import { useProviders, useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -493,14 +493,13 @@ export function ChatView({
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
   const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
   const billingBalance = useBillingBalance();
-  const anthropicProvider = useAnthropicProvider();
+  const providers = useProviders();
+  const anthropicAccount = providers.data?.find((item) => item.provider === "anthropic") ?? null;
   const setProviderRouting = useSetProviderRouting("anthropic");
   const canSwitchToFlowCredits =
-    (billingBalance.data?.canStartTurn ?? false) && anthropicProvider.account?.route === "api_key";
+    (billingBalance.data?.canStartTurn ?? false) && anthropicAccount?.route === "api_key";
   const hasPausedAnthropicKey =
-    Boolean(anthropicProvider.account?.apiKey) &&
-    anthropicProvider.account?.route === "flow" &&
-    anthropicProvider.isSubscribed;
+    Boolean(anthropicAccount?.apiKey) && anthropicAccount?.route === "flow";
   const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
     setProviderRouting.mutate("flow", {
       onSuccess: () => retryReplyCard(turnId),
