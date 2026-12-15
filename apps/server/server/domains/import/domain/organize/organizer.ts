@@ -123,14 +123,17 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         .filter((node) => node.state === "planned" && node.kind !== "folder")
         .map((node) => node.id as DocumentId),
     );
+    const roots = new Map(
+      plannedRoots({ roots: record.roots } as never).map((root) => [root.rootId, root]),
+    );
     const selected: ImportLinkCandidate[] = tree.nodes.flatMap((node) =>
       node.state === "planned" && node.kind !== "folder"
         ? [
             {
               id: node.id,
               uri: uris.get(node.id) ?? "",
-              path: node.path,
-              rootId: node.rootId,
+              path: node.path || node.filename,
+              rootId: roots.get(node.rootId)?.kind === "file" ? null : node.rootId,
               aliases: node.aliases ?? [],
               kind: node.kind,
               filetype: node.filetype,
@@ -152,9 +155,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       ),
       index: createLinkIndex(selected, existing),
       selectedById: new Map(selected.map((candidate) => [candidate.id, candidate])),
-      roots: new Map(
-        plannedRoots({ roots: record.roots } as never).map((root) => [root.rootId, root]),
-      ),
+      roots,
     };
   }
 
