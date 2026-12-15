@@ -11,7 +11,6 @@ import type { ObjectStorePort } from "../storage/index.js";
 import { createContextImportTreeWriter } from "./adapters/context-tree-writer.js";
 import { createDrizzleImportRepository } from "./adapters/drizzle-import-repository.js";
 import { createDrizzleOrganizeQueue } from "./adapters/drizzle-organize-queue.js";
-import { createMammothDocumentConverter } from "./adapters/mammoth-document-converter.js";
 import { sweepImportObjects } from "./domain/object-sweep.js";
 import { createImportOrganizer } from "./domain/organize/organizer.js";
 import { createImportAdmission } from "./domain/receive-admission.js";
@@ -37,7 +36,6 @@ export function createProductionImportOrganizer(deps: {
     repository: createDrizzleImportRepository(deps.db),
     queue: createDrizzleOrganizeQueue(deps.db),
     objects: deps.objects,
-    converter: createMammothDocumentConverter(),
     binder: deps.documents.importBinder,
     documents: deps.documents,
     read: (record) => {

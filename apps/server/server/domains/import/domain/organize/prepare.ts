@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
 import { IMPORT_ADMISSION, importNodeId } from "@meridian/contracts";
 import { numberedName } from "@meridian/contracts/protocol";
-import { type ImagePreviewFailureReason, saveImagePreview } from "../../../file-intake/index.js";
+import {
+  type ConvertedDocx,
+  convertDocx,
+  type ImagePreviewFailureReason,
+  saveImagePreview,
+} from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
-import type { ConvertedDocument, DocumentConverterPort } from "../../ports/document-converter.js";
 import type { ImportEntry, ImportEntryPatch } from "../../ports/import-repository.js";
 import { classify } from "../classify.js";
 import { derivedNodePath } from "../plan.js";
@@ -32,15 +36,14 @@ async function storedKeys(objects: ObjectStorePort, importId: string): Promise<S
 }
 
 async function convertBesideTaken(
-  converter: DocumentConverterPort,
   bytes: Uint8Array,
   name: string,
   directory: string[],
   taken: ReadonlySet<string>,
-): Promise<{ document: ConvertedDocument; folder: string }> {
+): Promise<{ document: ConvertedDocx; folder: string }> {
   for (let attempt = 1; attempt <= MAX_FOLDER_ATTEMPTS; attempt++) {
     const folder = numberedName(name, attempt, "folder");
-    const document = await converter.convert(bytes, folder);
+    const document = await convertDocx(bytes, { imageFolder: folder });
     if (!document.images.some((image) => taken.has([...directory, folder, image.name].join("/"))))
       return { document, folder };
   }
@@ -50,7 +53,6 @@ async function convertBesideTaken(
 export async function prepareImportEntries(
   deps: {
     objects: ObjectStorePort;
-    converter: DocumentConverterPort;
     previewFailed(reason: ImagePreviewFailureReason): void;
   },
   input: { importId: string; projectId: string; entries: readonly ImportEntry[] },
@@ -106,11 +108,10 @@ export async function prepareImportEntries(
     const directory = entry.selection.path.split("/").slice(0, -1);
     const original = await deps.objects.get(entry.receipt.objectKey);
     if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
-    let document: ConvertedDocument;
+    let document: ConvertedDocx;
     let folder: string;
     try {
       ({ document, folder } = await convertBesideTaken(
-        deps.converter,
         original.value.bytes,
         entry.receipt.facts.name,
         directory,
@@ -176,7 +177,11 @@ export async function prepareImportEntries(
       });
     }
     const key = stagingKey(input.importId, entry.entryId);
-    const markdown = await deps.objects.put(key, Buffer.from(document.markdown), "text/markdown");
+    const markdown = await deps.objects.put(
+      key,
+      Buffer.from(document.markdownAccepted),
+      "text/markdown",
+    );
     if (!markdown.ok) throw new Error(`Could not store converted import object ${key}`);
     createdKeys.push(key);
     patches.push({ id: entry.id, patch: { convertedKey: key, reason: null } });

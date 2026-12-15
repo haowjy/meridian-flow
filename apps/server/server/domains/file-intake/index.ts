@@ -4,6 +4,14 @@ export {
   normalizeFilename,
   TRACKED_TEXT_PERFORMANCE_FENCE_BYTES,
 } from "./classify.js";
+export {
+  type ConvertDocxOptions,
+  type ConvertedDocx,
+  convertDocx,
+  type DocxComment,
+  type ExtractedImage,
+  type TrackedChangeSummary,
+} from "./docx/index.js";
 export { createHtmlToMarkdown } from "./html-markdown.js";
 export {
   type ImageDimensions,

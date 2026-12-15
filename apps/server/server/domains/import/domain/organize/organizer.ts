@@ -15,7 +15,6 @@ import type {
 } from "../../../context/index.js";
 import { decodeText, type ImagePreviewFailureReason } from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
-import type { DocumentConverterPort } from "../../ports/document-converter.js";
 import type {
   EntryAhead,
   ImportEntry,
@@ -39,7 +38,6 @@ type OrganizerDeps = {
   repository: ImportRepository;
   queue: OrganizeQueue;
   objects: ObjectStorePort;
-  converter: DocumentConverterPort;
   read(record: ImportRecord): ContextImportRead;
   binder: ImportLinkBinder;
   documents: Pick<MarkdownDocumentStore, "encodeSeed" | "installSeeds"> &
