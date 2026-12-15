@@ -194,7 +194,7 @@ export function draftOnlyAt(
       file.draftOnly &&
       (boundDocumentId
         ? file.documentId === boundDocumentId
-        : file.contextLocation?.scheme === destination.scheme &&
-          canonicalDocumentPath(file.contextLocation.path) === path),
+        : file.openLocation?.scheme === destination.scheme &&
+          canonicalDocumentPath(file.openLocation.path) === path),
   );
 }

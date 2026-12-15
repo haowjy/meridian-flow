@@ -21,8 +21,8 @@ import {
   READ_ON_CLOSE,
 } from "./import-presentation";
 import { readDropped } from "./read-dropped";
-import { readPicked } from "./read-picked";
-import { PickInputs } from "./SelectionPicker";
+import { hasExportMarker, pickedFolder, readDirectoryHandle, readPicked } from "./read-picked";
+import { hasDirectoryPicker, PickInputs, pickDirectory } from "./SelectionPicker";
 import { refusalOf } from "./selection-limits";
 
 export { useImportsSnapshot };
@@ -93,6 +93,7 @@ export function ImportProvider({
     kind: PickKind | "drop",
     read: SelectionRead,
     rootName?: string,
+    options?: { commentsHidden?: boolean },
   ) =>
     coordinator.begin(
       projectId,
@@ -105,7 +106,7 @@ export function ImportProvider({
         return selection;
       },
       rootName,
-      workIdRef.current,
+      { ...options, workId: workIdRef.current },
     );
   const { imports } = useImportsSnapshot(coordinator);
   const own = useMemo(
@@ -148,6 +149,20 @@ export function ImportProvider({
       coordinator,
       projectId,
       pick(destination, kind) {
+        if (kind === "folder" && hasDirectoryPicker()) {
+          void pickDirectory().then(async (handle) => {
+            if (!handle) return;
+            const isExport = await hasExportMarker(handle);
+            begin(
+              destination,
+              handle.name,
+              "folder",
+              (options) => readDirectoryHandle(handle, options),
+              isExport ? undefined : handle.name,
+            );
+          });
+          return;
+        }
         choice.current = { destination, kind };
         (kind === "folder" ? folder : files).current?.click();
       },
@@ -176,23 +191,16 @@ export function ImportProvider({
         onPick={(picked) => {
           const request = choice.current;
           choice.current = null;
-          if (request)
-            begin(
-              request.destination,
-              request.kind === "folder"
-                ? (picked[0]?.webkitRelativePath.split("/")[0] ?? t`your files`)
-                : t`your files`,
-              request.kind,
-              () => readPicked(picked),
-              request.kind === "folder" &&
-                !picked.some(
-                  (file) =>
-                    file.webkitRelativePath.split("/").length === 2 &&
-                    file.name === "meridian-export.json",
-                )
-                ? picked[0]?.webkitRelativePath.split("/")[0]
-                : undefined,
-            );
+          if (!request) return;
+          const folder = request.kind === "folder" ? pickedFolder(picked) : null;
+          begin(
+            request.destination,
+            folder?.name ?? t`your files`,
+            request.kind,
+            () => readPicked(picked),
+            folder && !folder.isExport ? folder.name : undefined,
+            { commentsHidden: !!folder?.isExport && !folder.hasComments },
+          );
         }}
       />
     </Context.Provider>

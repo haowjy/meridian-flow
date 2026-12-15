@@ -9,23 +9,19 @@ import {
   type GoneTreeEntry,
   subscribeTreeFeedback,
   treeBounces,
-  treeFeedback,
   treeFeedbackRevision,
 } from "@/core/project-tree/tree-undo";
-import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
 
 export type TreeRowFeedback = {
   word: (node: string) => ReactNode;
-  deleted: (parent: string) => GoneRow<GoneTreeEntry>[];
+  gone: (parent: string) => GoneRow<GoneTreeEntry>[];
   end: () => void;
 };
 
 export function useTreeFeedback(tree: TreeView | null): TreeRowFeedback {
   const list = tree?.list;
   const { session } = useTreeList(list ?? null);
-  const { view } = useTreeVersion();
-  const draft = list?.kind === "project" ? view.draft : null;
   const revision = useSyncExternalStore(
     subscribeTreeFeedback,
     treeFeedbackRevision,
@@ -33,8 +29,7 @@ export function useTreeFeedback(tree: TreeView | null): TreeRowFeedback {
   );
   return useMemo(() => {
     void revision;
-    const held = treeFeedback(session);
-    const gone = new Map(held?.draft === draft ? held.gone : []);
+    const gone = new Map<string, GoneTreeEntry>();
     const bounces = new Map<string, Bounce>();
     for (const bounce of treeBounces(session)) {
       bounces.set(bounce.record.node, bounce);
@@ -48,14 +43,14 @@ export function useTreeFeedback(tree: TreeView | null): TreeRowFeedback {
         const bounce = bounces.get(node);
         return bounce ? <BounceWord bounce={bounce} /> : null;
       },
-      deleted: (parent) =>
+      gone: (parent) =>
         [...gone].flatMap(([node, was]) =>
           was.parent === parent && !tree?.entry(node)
             ? [{ key: node, row: was, after: was.after }]
             : [],
         ),
     };
-  }, [tree, session, draft, revision]);
+  }, [tree, session, revision]);
 }
 
 function bounceSaying(bounce: Bounce): {

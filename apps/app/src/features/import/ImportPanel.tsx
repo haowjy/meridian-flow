@@ -19,9 +19,9 @@ import { cn } from "@/lib/utils";
 import { type PickKind, useOptionalImports } from "./ImportProvider";
 import type { TrackedImport } from "./import-coordinator";
 import { type ImportStatus, importPresentation, importScheme } from "./import-presentation";
-import { readPicked } from "./read-picked";
+import { pickedFolder, readDirectoryHandle, readPicked } from "./read-picked";
 import { problemSentences } from "./reason-copy";
-import { canPickFolders, PickInputs } from "./SelectionPicker";
+import { canPickFolders, hasDirectoryPicker, PickInputs, pickDirectory } from "./SelectionPicker";
 
 export function importLabel(status: ImportStatus | null): string {
   if (status === "running") return t`Import, in progress`;
@@ -48,7 +48,15 @@ function ImportCard({
   if (!coordinator) return null;
   const presentation = importPresentation(summary, local);
   const { state, title, progress } = presentation;
-  const pick = () => (summary.label.kind === "files" ? files : folder).current?.click();
+  const pick = () => {
+    if (summary.label.kind === "files" || !hasDirectoryPicker()) {
+      (summary.label.kind === "files" ? files : folder).current?.click();
+      return;
+    }
+    void pickDirectory().then(
+      async (handle) => handle && coordinator.continue(importId, await readDirectoryHandle(handle)),
+    );
+  };
   const button = (label: string, run: () => void, primary = false) => (
     <Button
       key={label}
@@ -118,6 +126,14 @@ function ImportCard({
       )}
       <div className="mt-2 space-y-2 text-xs text-muted-foreground empty:hidden">
         {presentation.fallback ? <p>{presentation.fallback}</p> : null}
+        {local.commentsHidden && state !== "stop" && state !== "expired" ? (
+          <p>
+            <Trans>
+              This browser's folder picker hides .comments/ folders. Drag and drop the folder to
+              include comments.
+            </Trans>
+          </p>
+        ) : null}
         {local.stopLost ? (
           <p>
             <Trans>Already finished</Trans>
@@ -190,7 +206,12 @@ function ImportCard({
         folderRef={folder}
         filesRef={files}
         onPick={(picked) => {
-          void readPicked(picked).then((selection) => coordinator.continue(importId, selection));
+          const repick = summary.label.kind === "files" ? null : pickedFolder(picked);
+          const commentsHidden =
+            !!repick && !repick.hasComments && (repick.isExport || summary.label.kind === "export");
+          void readPicked(picked).then((selection) =>
+            coordinator.continue(importId, selection, { commentsHidden }),
+          );
         }}
       />
     </li>
@@ -237,6 +258,14 @@ export function ImportPanelBody({
         ) : null}
         {canPickFolders() ? pickRow("folder", Folder, <Trans>Folder…</Trans>) : null}
         {pickRow("files", Files, <Trans>Files…</Trans>)}
+        {canPickFolders() && !hasDirectoryPicker() ? (
+          <p className="px-2 pt-1.5 pb-1 text-xs text-muted-foreground">
+            <Trans>
+              This browser's folder picker hides .comments/ folders. Drag and drop a folder to
+              include comments.
+            </Trans>
+          </p>
+        ) : null}
       </div>
     </>
   );

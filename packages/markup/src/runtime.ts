@@ -29,7 +29,7 @@ export interface CodecRuntime {
   markMap: ReadonlyMap<string, MarkCodec>;
   parseMarkdown(content: string): MdastRoot;
   parseBlocks(content: string, ctx: ParseContext): PMNode[];
-  stringifyMarkdown(root: MdastRoot): string;
+  stringifyMarkdown(root: MdastRoot, inListItem?: boolean): string;
   serializeBlock(node: PMNode, ctx: SerializeContext): string;
   serializeSequence(nodes: readonly PMNode[], ctx: SerializeContext): string;
 }

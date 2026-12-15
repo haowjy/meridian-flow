@@ -47,9 +47,9 @@ where the create will append so Enter doesn't move it.
 Delete in the view that supplied the row, not necessarily the sidebar version.
 One gesture removes the selected outermost entries with their descendants with
 no confirmation, because Trash is the undo for deletes
-([Existence and Removal](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/existence-and-removal.md#the-trash)). Strike through a deleted sidebar row where it stood, and
-return focus to the sidebar shortcut owner if the focused row goes. Delete
-notices outside the tree don't offer Undo; see
+([Existence and Removal](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/existence-and-removal.md#the-trash)). A deleted sidebar row leaves at once; return focus to
+the sidebar shortcut owner if the focused row goes. Delete notices outside the tree don't offer
+Undo; see
 [sidebar Undo and Trash](../../.context/tree-version-state-machine.md#rules).
 Closed Work disables new actions; already-sent records still land if their
 draft and source survive. A dropped stamp is feedback for a new settlement,

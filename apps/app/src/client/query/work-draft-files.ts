@@ -8,7 +8,7 @@ import { treeRouteLocation } from "@/lib/tree-address";
 export type ReviewFileTarget = {
   documentId: string;
   documentName: string | null;
-  contextLocation: TreeLocation | null;
+  openLocation: TreeLocation | null;
   item: DraftItem;
   draftOnly: boolean;
   canApply: boolean;
@@ -60,7 +60,7 @@ export function projectWorkDraftFiles(
           : live
             ? (addressTitle(live.uri) ?? item.documentName)
             : item.documentName,
-        contextLocation: baseLocation
+        openLocation: baseLocation
           ? { ...baseLocation, ...(mountAlias ? { mountAlias } : {}) }
           : null,
         item,
@@ -76,13 +76,13 @@ export function sortDraftFiles<
   T extends {
     documentId: string;
     documentName: string | null;
-    contextLocation: TreeLocation | null;
+    openLocation: TreeLocation | null;
   },
 >(files: readonly T[]): T[] {
   const key = (file: T) =>
     (
       file.documentName ??
-      documentBasename(file.contextLocation?.path) ??
+      documentBasename(file.openLocation?.path) ??
       file.documentId
     ).toLowerCase();
   return [...files].sort(

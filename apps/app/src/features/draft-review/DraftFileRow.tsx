@@ -15,7 +15,7 @@ import { draftCopyView } from "./copy-view";
 import { DraftImagePreview } from "./DraftImagePreview";
 import { ReviewActions } from "./ReviewActions";
 import { landingFaultSentence } from "./tree-groups";
-import { fileChangeSummary, opensAsDocument, treeLineOf } from "./tree-line";
+import { fileChangeLine, opensAsDocument } from "./tree-line";
 import type { WorkDraftCommands } from "./usePressCommands";
 
 export function DraftFileRow({
@@ -56,10 +56,10 @@ export function DraftFileRow({
       listId: file.item.listId,
     });
   };
-  const comment = isReservedCommentPath(file.contextLocation?.path ?? "");
+  const comment = isReservedCommentPath(file.openLocation?.path ?? "");
   const name = comment
     ? commentFileLabel(file.documentName)
-    : file.documentName || file.contextLocation?.path || t`Untitled document`;
+    : file.documentName || file.openLocation?.path || t`Untitled document`;
   const copyView = draftCopyView(file, draftId);
   const drag = useReferenceDrag(
     !comment && copyView
@@ -73,7 +73,7 @@ export function DraftFileRow({
   );
   const reviewable = opensAsDocument(file.item);
   const imageOpenable = file.item.binary;
-  const opens = !comment && Boolean(file.contextLocation) && (reviewable || imageOpenable);
+  const opens = !comment && Boolean(file.openLocation) && (reviewable || imageOpenable);
   const review = () => {
     if (comment) return;
     if (reviewable) {
@@ -81,8 +81,7 @@ export function DraftFileRow({
       onPicked?.();
     } else if (imageOpenable) setPreviewing(true);
   };
-  const line = treeLineOf(file.item);
-  const deleted = line?.kind === "delete";
+  const deleted = file.item.tree?.deleted === true;
   return (
     <li data-change-row={file.documentId}>
       <ListRow
@@ -91,9 +90,13 @@ export function DraftFileRow({
         current={active}
         disabled={!opens}
         controlProps={drag}
-        icon={comment ? MessageSquare : fileKindIcon(file.contextLocation?.path ?? name)}
+        icon={
+          comment
+            ? MessageSquare
+            : fileKindIcon(file.item.contextLocation?.path ?? file.openLocation?.path ?? name)
+        }
         title={<span className={cn("truncate", deleted && "line-through")}>{name}</span>}
-        detail={changeSummary(file)}
+        detail={fileChangeLine(file.item)}
         actions={
           canDiscard || canApply ? (
             <ReviewActions
@@ -132,15 +135,5 @@ export function DraftFileRow({
         onClose={() => setPreviewing(false)}
       />
     </li>
-  );
-}
-
-function changeSummary(file: ReviewFileTarget) {
-  const summary = fileChangeSummary(file.item);
-  if (!summary) return null;
-  return (
-    <span className="flex min-w-0 flex-wrap gap-x-2">
-      <span className="min-w-0 truncate">{summary}</span>
-    </span>
   );
 }

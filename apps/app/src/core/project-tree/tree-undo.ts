@@ -24,7 +24,6 @@ type Records = {
 
 export type DeleteStep = Records & {
   kind: "delete";
-  gone: ReadonlyMap<string, GoneTreeEntry>;
   onEnd?: () => void;
 };
 
@@ -44,17 +43,11 @@ export type UndoOutcome =
   | { kind: "nothing" };
 
 const stacks = new WeakMap<TreeListSession, TreeStep[]>();
-const feedback = new WeakMap<TreeListSession, DeleteStep>();
 const bounces = new WeakMap<TreeListSession, readonly Bounce[]>();
 const listeners = new Set<() => void>();
 let revision = 0;
 
 export const treeFeedbackRevision = () => revision;
-
-export function treeFeedback(session: TreeListSession | null): DeleteStep | null {
-  const held = (session && feedback.get(session)) ?? null;
-  return session && held && rests(session, held) ? null : held;
-}
 
 export function subscribeTreeFeedback(listener: () => void): () => void {
   listeners.add(listener);
@@ -79,15 +72,7 @@ export function addBounces(session: TreeListSession, added: readonly Bounce[]): 
 }
 
 export function clearTreeFeedback(session: TreeListSession): void {
-  replaceFeedback(session, null);
-}
-
-function replaceFeedback(session: TreeListSession, next: DeleteStep | null) {
-  const hadBounces = bounces.delete(session);
-  const previous = feedback.get(session) ?? null;
-  if (next) feedback.set(session, next);
-  else feedback.delete(session);
-  if (hadBounces || previous !== next) changed();
+  if (bounces.delete(session)) changed();
 }
 
 function stackOf(session: TreeListSession): TreeStep[] {
@@ -102,7 +87,7 @@ function stackOf(session: TreeListSession): TreeStep[] {
 export function rememberTreeStep(session: TreeListSession, step: TreeStep): void {
   if (step.records.length === 0) return;
   stackOf(session).push(step);
-  replaceFeedback(session, step.kind === "edit" ? null : step);
+  clearTreeFeedback(session);
 }
 
 export async function undoLatest(
@@ -143,7 +128,6 @@ export function endWhenRestored(session: TreeListSession, step: DeleteStep): voi
       if (rests(session, step) === resting) return;
       resting = !resting;
       if (resting) step.onEnd?.();
-      if (feedback.get(session) === step) changed();
       return;
     }
     stop();
@@ -151,10 +135,6 @@ export function endWhenRestored(session: TreeListSession, step: DeleteStep): voi
     const at = stack.indexOf(step);
     if (at < 0) return;
     stack.splice(at, 1);
-    if (feedback.get(session) === step) {
-      feedback.delete(session);
-      changed();
-    }
     step.onEnd?.();
   });
 }

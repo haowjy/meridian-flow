@@ -259,7 +259,7 @@ function DocumentRow({
   const drafted = useOwnerDrafts(projectId ?? null, draftId).fileForDocument(document.documentId);
   const { openDraftFile, openReviewFile } = useItemLauncher();
   const open = () => {
-    if (draftId && drafted?.contextLocation) {
+    if (draftId && drafted?.openLocation) {
       if (drafted.item.pending) openReviewFile(drafted, draftId, document.block);
       else openDraftFile(drafted, draftId);
     } else onOpenContextUri?.(document.uri);
@@ -267,7 +267,7 @@ function DocumentRow({
   const openable =
     !document.folder &&
     !document.removed &&
-    (drafted?.contextLocation || (onOpenContextUri && canOpenContextUri?.(document.uri)));
+    (drafted?.openLocation || (onOpenContextUri && canOpenContextUri?.(document.uri)));
   if (!openable) {
     return (
       <span

@@ -57,7 +57,7 @@ export type {
 export const EMPTY_PARAGRAPH_SENTINEL = "\u00a0";
 
 export function stringifyBlock(ctx: SerializeContext, block: MdastBlock): string {
-  return getRuntime(ctx).stringifyMarkdown({ type: "root", children: [block] });
+  return getRuntime(ctx).stringifyMarkdown({ type: "root", children: [block] }, ctx.leadsListItem);
 }
 
 export function pmBlockChildrenToMdast(node: PMNode, ctx: SerializeContext): MdastBlock[] {

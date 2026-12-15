@@ -37,6 +37,7 @@ export type LocalUpload = {
   busy?: boolean;
   stopLost?: boolean;
   elsewhere?: boolean;
+  commentsHidden?: boolean;
 };
 export type TrackedImport = {
   importId: string;
@@ -308,7 +309,7 @@ export class ImportCoordinator {
     label: string,
     read: SelectionRead,
     rootName?: string,
-    workId?: string,
+    options?: { commentsHidden?: boolean; workId?: string },
   ) {
     const importId = crypto.randomUUID();
     const record = this.make({
@@ -342,8 +343,9 @@ export class ImportCoordinator {
     record.creation = "local";
     record.read = read;
     record.destination = destination;
-    record.workId = workId;
+    record.workId = options?.workId;
     record.view.local.phase = "reading";
+    if (options?.commentsHidden) record.view.local.commentsHidden = options.commentsHidden;
     this.records.set(importId, record);
     this.publish();
     void this.run(record, (attempt) => this.prepare(record, attempt));
@@ -629,9 +631,11 @@ export class ImportCoordinator {
       }),
     );
   }
-  async continue(id: string, selection: Selection) {
+  async continue(id: string, selection: Selection, options?: { commentsHidden?: boolean }) {
     const record = this.records.get(id);
     if (!record) return;
+    if (!!options?.commentsHidden !== !!record.view.local.commentsHidden)
+      this.local(record, { commentsHidden: options?.commentsHidden });
     await this.command(record, () =>
       this.run(record, async (attempt) => {
         const detail = await this.fresh(record);
