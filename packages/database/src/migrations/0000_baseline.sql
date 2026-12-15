@@ -762,7 +762,8 @@ CREATE TABLE "connected_apps" (
 	"user_id" uuid NOT NULL,
 	"client_id" text NOT NULL,
 	"client_label" text NOT NULL,
-	"grant_sid" text,
+	"active_sids" text[] DEFAULT '{}'::text[] NOT NULL,
+	"revoked_sids" text[] DEFAULT '{}'::text[] NOT NULL,
 	"connected_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"last_used_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"revoked_at" timestamp with time zone

@@ -2,7 +2,7 @@ import type { UserId } from "@meridian/contracts";
 import type { ConnectedAppId } from "@meridian/contracts/mcp";
 import type { Database } from "@meridian/database";
 import { connectedApps } from "@meridian/database/schema";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
 import type {
   ConnectedAppRecord,
@@ -65,7 +65,8 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
             userId,
             clientId,
             clientLabel,
-            grantSid,
+            activeSids: grantSid ? [grantSid] : [],
+            revokedSids: [],
             connectedAt: now,
             lastUsedAt: now,
             revokedAt: null,
@@ -77,44 +78,34 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
         if (!existing) return { allowed: false };
       }
 
-      if (existing.revokedAt !== null) {
-        if (grantSid !== null && grantSid !== existing.grantSid) {
-          // Guard on the observed revoked_at so a concurrent disconnect wins.
-          const reenabled = await conn
-            .update(connectedApps)
-            .set({
-              revokedAt: null,
-              grantSid,
-              clientLabel,
-              connectedAt: now,
-              lastUsedAt: now,
-            })
-            .where(
-              and(
-                eq(connectedApps.id, existing.id),
-                eq(connectedApps.revokedAt, existing.revokedAt),
-              ),
-            )
-            .returning({ id: connectedApps.id });
-          return { allowed: reenabled.length > 0 };
-        }
+      if (grantSid !== null && existing.revokedSids.includes(grantSid)) {
         return { allowed: false };
       }
 
-      if (grantSid !== null && grantSid !== existing.grantSid) {
-        const updated = await conn
+      if (existing.revokedAt !== null) {
+        if (grantSid === null) {
+          return { allowed: false };
+        }
+        // Guard on the observed revoked_at so a concurrent disconnect wins.
+        const reenabled = await conn
           .update(connectedApps)
           .set({
-            grantSid,
+            revokedAt: null,
+            activeSids: [grantSid],
             clientLabel,
+            connectedAt: now,
             lastUsedAt: now,
           })
-          .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
+          .where(
+            and(eq(connectedApps.id, existing.id), eq(connectedApps.revokedAt, existing.revokedAt)),
+          )
           .returning({ id: connectedApps.id });
-        return { allowed: updated.length > 0 };
+        return { allowed: reenabled.length > 0 };
       }
 
+      const needsSid = grantSid !== null && !existing.activeSids.includes(grantSid);
       if (
+        needsSid ||
         clientLabel !== existing.clientLabel ||
         now.getTime() - existing.lastUsedAt.getTime() >= LAST_USED_UPDATE_INTERVAL_MS
       ) {
@@ -122,6 +113,11 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
           .update(connectedApps)
           .set({
             lastUsedAt: now,
+            ...(needsSid
+              ? {
+                  activeSids: sql`CASE WHEN ${grantSid} = ANY(${connectedApps.activeSids}) THEN ${connectedApps.activeSids} ELSE array_append(${connectedApps.activeSids}, ${grantSid}) END`,
+                }
+              : {}),
             ...(existing.clientLabel !== clientLabel ? { clientLabel } : {}),
           })
           .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
@@ -136,7 +132,11 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
       const conn = currentDrizzleDb(db);
       const updated = await conn
         .update(connectedApps)
-        .set({ revokedAt: new Date() })
+        .set({
+          revokedAt: new Date(),
+          revokedSids: sql`ARRAY(SELECT DISTINCT s FROM unnest(${connectedApps.revokedSids} || ${connectedApps.activeSids}) AS s)`,
+          activeSids: [],
+        })
         .where(
           and(
             eq(connectedApps.id, id),

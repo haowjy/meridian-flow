@@ -33,11 +33,13 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
      `BillingUsagePolicy.isSubscribed(userId)`, and tracked in `connected_apps` keyed by
      `(user_id, client_id)` (`"dev:local"` for dev bypass tokens). Unsubscribed accounts receive
      `403` JSON (never `401` with `resource_metadata`, which would loop OAuth clients). Revoking an
-     app in **Settings → Connected apps** stamps `revoked_at`, and revocation keys on WorkOS's
-     grant `sid` (`connected_apps.grant_sid`): subsequent requests carrying the revoked `sid`
-     (including access tokens freshly minted via `refresh_token`) or lacking a `sid` (such as dev
-     tokens) receive a `401` OAuth challenge. Only a fresh browser sign-in that mints a new grant
-     `sid` clears `revoked_at` and restores access.
+     app in **Settings → Connected apps** stamps `revoked_at`, moves `active_sids` into
+     `revoked_sids`, and clears `active_sids` per `(user_id, client_id)` so multi-device grants all
+     revoke on Disconnect and stay revoked even if another device reconnects. Subsequent requests
+     carrying any revoked `sid` (including access tokens freshly minted via `refresh_token`) or
+     lacking a `sid` (such as dev tokens) when revoked receive a `401` OAuth challenge. Only a
+     fresh browser sign-in that mints a new grant `sid` not in `revoked_sids` clears `revoked_at`
+     and restores access.
    - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
      `DEV_AUTH_BYPASS=1` in local development, and only on requests `devAuthAppliesToRequest`
      accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as

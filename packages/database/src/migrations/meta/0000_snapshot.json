@@ -7475,11 +7475,19 @@
           "primaryKey": false,
           "notNull": true
         },
-        "grant_sid": {
-          "name": "grant_sid",
-          "type": "text",
+        "active_sids": {
+          "name": "active_sids",
+          "type": "text[]",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "revoked_sids": {
+          "name": "revoked_sids",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
         },
         "connected_at": {
           "name": "connected_at",
