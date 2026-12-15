@@ -279,10 +279,6 @@ export interface ThreadRepository {
     | null
   >;
   findLiveByProjectRef(projectId: ProjectId, ref: string): Promise<Thread | null>;
-  findLiveMcpChangeLogsByRef(
-    userId: UserId,
-    ref: string,
-  ): Promise<Array<{ thread: Thread; spaceName: string }>>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

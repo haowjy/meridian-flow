@@ -27,11 +27,75 @@ import { createThreadForProject } from "../thread-creation.js";
 
 const db = useCommittedThreadDatabase();
 
+const UNKNOWN_CHAT_ERROR =
+  'Unknown or deleted chat. Call space(command: "open") to open a Space and start a new session.';
+
+function chatRef(chatHandle: string): string {
+  const parts = chatHandle.split(":");
+  if (parts.length !== 2 || !parts[1]) {
+    throw new Error(`Expected "<prefix>:<ref>" chat handle, got: ${chatHandle}`);
+  }
+  return parts[1];
+}
+
+function spacePrefix(projectId: string, len = 4): string {
+  return projectId.replace(/-/g, "").toLowerCase().slice(0, len);
+}
+
 type McpToolCallResult = {
   isError: boolean;
   text: string;
   meta?: Record<string, unknown>;
 };
+
+async function listMcpTools(app: AppServices, userId: UserId) {
+  const response = await app.flowMcp.fetch(
+    new Request("http://localhost:3000/mcp", {
+      method: "POST",
+      headers: {
+        host: "localhost:3000",
+        authorization: `Bearer dev:${userId}`,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        "mcp-protocol-version": "2026-07-28",
+        "mcp-method": "tools/list",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/list",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+          },
+        },
+      }),
+    }),
+  );
+  if (response.status !== 200) {
+    throw new Error(`MCP HTTP ${response.status}: ${await response.text()}`);
+  }
+  const contentType = response.headers.get("content-type") ?? "";
+  let payload: Record<string, unknown>;
+  if (contentType.includes("text/event-stream")) {
+    const raw = await response.text();
+    const dataLine = raw
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.startsWith("data:"));
+    if (!dataLine) throw new Error(`Missing SSE data line in MCP response: ${raw}`);
+    payload = JSON.parse(dataLine.slice("data:".length).trim()) as Record<string, unknown>;
+  } else {
+    payload = (await response.json()) as Record<string, unknown>;
+  }
+  return payload.result as {
+    tools: Array<{
+      name: string;
+      inputSchema: { properties?: Record<string, unknown>; required?: string[] };
+    }>;
+  };
+}
 
 async function callMcpTool(
   app: AppServices,
@@ -231,7 +295,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const lsRes = await callMcpTool(app, userId, "ls", { chat });
     expect(lsRes.isError).toBe(false);
 
-    const mcpThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, chat);
+    const mcpThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat));
     expect(mcpThread).not.toBeNull();
     expect(mcpThread?.turnCount).toBe(0);
 
@@ -336,34 +400,47 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     );
     expect(normalChat.metadata).toBeNull();
 
+    // Core tools expose ONLY required `chat` and omit `space`
+    const listed = await listMcpTools(app, userId);
+    const lsTool = listed.tools.find((t) => t.name === "ls");
+    expect(lsTool).toBeDefined();
+    expect(lsTool?.inputSchema.required).toContain("chat");
+    expect(lsTool?.inputSchema.properties?.chat).toBeDefined();
+    expect(lsTool?.inputSchema.properties?.space).toBeUndefined();
+
     // Missing chat handle returns teaching error
     const missingRes = await callMcpTool(app, userId, "ls", {});
     expect(missingRes.isError).toBe(true);
     expect(missingRes.text).toBe(
-      'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "c14"), then pass it in the `chat` argument.',
+      'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "a3f2:c14"), then pass it in the `chat` argument.',
     );
+
+    // Malformed chat handles return teaching error
+    for (const badChat of [
+      "c999",
+      "abc:c1",
+      "zzzz:c1",
+      `${spacePrefix(projectId)}:`,
+      `${spacePrefix(projectId)}:c1:extra`,
+    ]) {
+      const badRes = await callMcpTool(app, userId, "ls", { chat: badChat });
+      expect(badRes.isError).toBe(true);
+      expect(badRes.text).toBe(UNKNOWN_CHAT_ERROR);
+    }
 
     // Unknown chat handle returns teaching error
-    const unknownRes = await callMcpTool(app, userId, "ls", { chat: "c999" });
-    expect(unknownRes.isError).toBe(true);
-    expect(unknownRes.text).toBe(
-      'Unknown or deleted chat "c999". Call space(command: "open") to open a Space and start a new session.',
-    );
-
-    // Normal in-app Flow chat handle is rejected both without `space` and with `space`
-    const normalNoSpace = await callMcpTool(app, userId, "ls", { chat: normalChat.ref });
-    expect(normalNoSpace.isError).toBe(true);
-    expect(normalNoSpace.text).toBe(
-      `Unknown or deleted chat "${normalChat.ref}". Call space(command: "open") to open a Space and start a new session.`,
-    );
-    const normalWithSpace = await callMcpTool(app, userId, "ls", {
-      chat: normalChat.ref,
-      space: projectId,
+    const unknownRes = await callMcpTool(app, userId, "ls", {
+      chat: `${spacePrefix(projectId)}:c999`,
     });
-    expect(normalWithSpace.isError).toBe(true);
-    expect(normalWithSpace.text).toBe(
-      `Unknown or deleted chat "${normalChat.ref}". Call space(command: "open") to open a Space and start a new session.`,
-    );
+    expect(unknownRes.isError).toBe(true);
+    expect(unknownRes.text).toBe(UNKNOWN_CHAT_ERROR);
+
+    // Normal in-app Flow chat handle is rejected
+    const normalRes = await callMcpTool(app, userId, "ls", {
+      chat: `${spacePrefix(projectId)}:${normalChat.ref}`,
+    });
+    expect(normalRes.isError).toBe(true);
+    expect(normalRes.text).toBe(UNKNOWN_CHAT_ERROR);
 
     const openA = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
@@ -383,12 +460,20 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     };
     expect(openA.session).toBeUndefined();
     expect(openB.session).toBeUndefined();
+    expect(openA.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
+    expect(openB.chat).toMatch(/^[0-9a-f]{4}:c\d+$/);
     expect(openA.chat).not.toBe(openB.chat);
     expect(openA.workspace).toContain("Write mode: auto-apply");
 
-    // Leading "@" on chat handle is stripped cleanly
-    const atPrefixRes = await callMcpTool(app, userId, "ls", { chat: `@${openA.chat}` });
+    // Leading "@" on ref and full UUID prefixes (with or without hyphens) resolve cleanly
+    const [prefixA, refA] = openA.chat.split(":") as [string, string];
+    const atPrefixRes = await callMcpTool(app, userId, "ls", { chat: `${prefixA}:@${refA}` });
     expect(atPrefixRes.isError).toBe(false);
+    const fullUuidRes = await callMcpTool(app, userId, "ls", {
+      chat: `${projectId}:${refA}`,
+      space: "ignored-legacy-space-arg",
+    });
+    expect(fullUuidRes.isError).toBe(false);
 
     // Mutate Session A: switch Work and write_mode to draft
     expect(
@@ -418,63 +503,99 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(listB.isError).toBe(false);
     expect(listB.text).toContain("Current Work: None · Write mode: auto-apply");
 
-    const threadA = await app.threadRepos.threads.findLiveByProjectRef(projectId, openA.chat);
-    const threadB = await app.threadRepos.threads.findLiveByProjectRef(projectId, openB.chat);
+    const threadA = await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(openA.chat),
+    );
+    const threadB = await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(openB.chat),
+    );
     expect(threadA).not.toBeNull();
     expect(threadB).not.toBeNull();
     expect(threadA!.id).not.toBe(threadB!.id);
   });
 
-  it("3. resolves unique chat handles across Spaces, disambiguates duplicate cN handles with space, and returns 403 for Viewers", async () => {
-    const { userId, projectId: spaceAId } = await seedUserAndSpace("Space A");
-    const spaceB = await app.projectRepo.create({ userId, title: "Space B" });
+  it("3. resolves <spacePrefix>:<cN> handles across Spaces without collisions, disambiguates later prefix collisions, and returns 403 for Viewers", async () => {
+    const userId = randomUUID() as UserId;
+    await db.insert(schema.users).values(conformanceUserValues(userId, `ext-${userId}`));
 
+    const spaceAId = "a3f21000-0000-4000-8000-000000000001" as ProjectId;
+    const spaceBId = "9d010000-0000-4000-8000-000000000002" as ProjectId;
+    const spaceCId = "a3f29000-0000-4000-8000-000000000003" as ProjectId;
+
+    await app.projectRepo.create({ id: spaceAId, userId, title: "Space A" });
+    await app.projectRepo.create({ id: spaceBId, userId, title: "Space B" });
+
+    // Both Space A and Space B allocate c1, but distinct 4-hex prefixes avoid any collision
     const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "Space A" });
     expect(openedA.isError).toBe(false);
     const { chat: chatA } = JSON.parse(openedA.text) as { chat: string };
+    expect(chatA).toBe("a3f2:c1");
 
-    // When `chatA` (c1) exists only in Space A, omitting `space` resolves cleanly
-    const writeA = await callMcpTool(app, userId, "write", {
-      chat: chatA,
-      path: "OnlyInA",
-      content: "Hello Space A",
-    });
-    expect(writeA.isError).toBe(false);
-    const lsAUnique = await callMcpTool(app, userId, "ls", { chat: chatA });
-    expect(lsAUnique.isError).toBe(false);
-    expect(lsAUnique.text).toContain("OnlyInA");
-
-    // Open Space B -> also allocates c1; now omitting `space` returns a disambiguation error
     const openedB = await callMcpTool(app, userId, "space", { command: "open", space: "Space B" });
     expect(openedB.isError).toBe(false);
     const { chat: chatB } = JSON.parse(openedB.text) as { chat: string };
-    expect(chatB).toBe(chatA);
+    expect(chatB).toBe("9d01:c1");
 
-    const ambiguous = await callMcpTool(app, userId, "ls", { chat: chatA });
-    expect(ambiguous.isError).toBe(true);
-    expect(ambiguous.text).toContain(`Multiple Spaces have an active MCP chat "${chatA}":`);
-    expect(ambiguous.text).toContain(`Space A (id: ${spaceAId})`);
-    expect(ambiguous.text).toContain(`Space B (id: ${spaceB.id})`);
-    expect(ambiguous.text).toContain("Pass the `space` argument alongside `chat`.");
+    expect(
+      (
+        await callMcpTool(app, userId, "write", {
+          chat: chatA,
+          path: "OnlyInA",
+          content: "Hello Space A",
+        })
+      ).isError,
+    ).toBe(false);
+    expect(
+      (
+        await callMcpTool(app, userId, "write", {
+          chat: chatB,
+          path: "OnlyInB",
+          content: "Hello Space B",
+        })
+      ).isError,
+    ).toBe(false);
 
-    // Passing `space` disambiguates cleanly to each Space
-    const writeB = await callMcpTool(app, userId, "write", {
-      chat: chatB,
-      space: "Space B",
-      path: "OnlyInB",
-      content: "Hello Space B",
-    });
-    expect(writeB.isError).toBe(false);
-
-    const lsA = await callMcpTool(app, userId, "ls", { chat: chatA, space: "Space A" });
+    const lsA = await callMcpTool(app, userId, "ls", { chat: chatA });
     expect(lsA.isError).toBe(false);
     expect(lsA.text).toContain("OnlyInA");
     expect(lsA.text).not.toContain("OnlyInB");
 
-    const lsB = await callMcpTool(app, userId, "ls", { chat: chatB, space: "Space B" });
+    const lsB = await callMcpTool(app, userId, "ls", { chat: chatB });
     expect(lsB.isError).toBe(false);
     expect(lsB.text).toContain("OnlyInB");
     expect(lsB.text).not.toContain("OnlyInA");
+
+    // Create a third Space C sharing the 4-hex prefix "a3f2" with Space A
+    await app.projectRepo.create({ id: spaceCId, userId, title: "Space C" });
+
+    // Before Space C has a live MCP c1, the older 4-char handle "a3f2:c1" still resolves to Space A
+    const lsAStillWorks = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
+    expect(lsAStillWorks.isError).toBe(false);
+    expect(lsAStillWorks.text).toContain("OnlyInA");
+
+    // Opening Space C mints a 5-hex handle "a3f29:c1"
+    const openedC = await callMcpTool(app, userId, "space", { command: "open", space: "Space C" });
+    expect(openedC.isError).toBe(false);
+    const { chat: chatC } = JSON.parse(openedC.text) as { chat: string };
+    expect(chatC).toBe("a3f29:c1");
+
+    // Now the older 4-char handle "a3f2:c1" matches both Space A (c1) and Space C (c1) -> disambiguation error
+    const ambiguous = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
+    expect(ambiguous.isError).toBe(true);
+    expect(ambiguous.text).toContain('Multiple Spaces match chat handle "a3f2:c1":');
+    expect(ambiguous.text).toContain('"a3f21:c1"');
+    expect(ambiguous.text).toContain('"a3f29:c1"');
+
+    // Disambiguated 5-char handles resolve cleanly to each Space
+    const lsADisambig = await callMcpTool(app, userId, "ls", { chat: "a3f21:c1" });
+    expect(lsADisambig.isError).toBe(false);
+    expect(lsADisambig.text).toContain("OnlyInA");
+
+    const lsCDisambig = await callMcpTool(app, userId, "ls", { chat: "a3f29:c1" });
+    expect(lsCDisambig.isError).toBe(false);
+    expect(lsCDisambig.text).not.toContain("OnlyInA");
 
     // Viewer calling space(command: "open") receives clean 403 tool error
     const viewerId = randomUUID() as UserId;
@@ -498,7 +619,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
 
-    const firstThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, firstChat);
+    const firstThread = await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(firstChat),
+    );
     expect(firstThread).not.toBeNull();
 
     // Soft-delete the first thread
@@ -510,16 +634,17 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     // Calling with the deleted chat returns the unknown/deleted teaching error
     const deletedCall = await callMcpTool(app, userId, "ls", { chat: firstChat });
     expect(deletedCall.isError).toBe(true);
-    expect(deletedCall.text).toBe(
-      `Unknown or deleted chat "${firstChat}". Call space(command: "open") to open a Space and start a new session.`,
-    );
+    expect(deletedCall.text).toBe(UNKNOWN_CHAT_ERROR);
 
     // Opening a new session succeeds with a fresh permanent handle and thread
     const { chat: secondChat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as { chat: string };
     expect(secondChat).not.toBe(firstChat);
-    const secondThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, secondChat);
+    const secondThread = await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(secondChat),
+    );
     expect(secondThread).not.toBeNull();
     expect(secondThread!.id).not.toBe(firstThread!.id);
 
@@ -533,7 +658,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     // Restored thread's old handle works again cleanly
     const restoredCall = await callMcpTool(app, userId, "ls", { chat: firstChat });
     expect(restoredCall.isError).toBe(false);
-    const foundFirst = await app.threadRepos.threads.findLiveByProjectRef(projectId, firstChat);
+    const foundFirst = await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(firstChat),
+    );
     expect(foundFirst?.id).toBe(firstThread!.id);
   });
 
@@ -640,7 +768,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const linksAfter = await app.documentSync
       .modelEvidence()
       .forDocument(
-        (await app.threadRepos.threads.findLiveByProjectRef(projectId, openA.chat))!.id,
+        (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(openA.chat)))!.id,
         chapterDocId!,
       );
     expect(linksAfter.length).toBeGreaterThan(0);
@@ -665,10 +793,13 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       edits: [{ oldText: "Paragraph one opening.", newText: "Paragraph one rewritten." }],
     });
     expect(editA2.isError).toBe(false);
-    expect(editA2.text).toContain(`agent (${openB.chat}) changed 4`);
+    expect(editA2.text).toContain(`agent (${chatRef(openB.chat)}) changed 4`);
 
     // Per-room 64-row cap: insert 70 rows for docA and 2 rows for docB on one MCP thread -> docB is not starved
-    const threadA = (await app.threadRepos.threads.findLiveByProjectRef(projectId, openA.chat))!;
+    const threadA = (await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(openA.chat),
+    ))!;
     const docAId = randomUUID() as DocumentId;
     const docBId = randomUUID() as DocumentId;
     const evidence = app.documentSync.modelEvidence();
@@ -746,7 +877,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       ).isError,
     ).toBe(false);
 
-    const mcpThread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chat))!;
+    const mcpThread = (await app.threadRepos.threads.findLiveByProjectRef(
+      projectId,
+      chatRef(chat),
+    ))!;
     const nodes = await db
       .select({ documentId: schema.documents.id, name: schema.treeNodes.name })
       .from(schema.treeNodes)
@@ -826,7 +960,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(modeRes.text).toBe("AI write mode is now draft. Your next edit will use it.");
 
     // Thread's aiWriteMode is already drained to "draft" before the call returned
-    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chat))!;
+    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
     expect(thread.aiWriteMode).toBe("draft");
 
     // Immediate work list (active) shows current Work handle + Write mode: draft
