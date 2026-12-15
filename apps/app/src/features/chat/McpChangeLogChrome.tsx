@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
-import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import { AnchoredCards } from "./ChatCards";
 import { ChatColumn } from "./ChatColumn";
 import { ChatComposerToolbar } from "./ChatComposerToolbar";
@@ -55,7 +54,6 @@ export function McpChangeLogFooter({
   projectId,
   active,
   activeWork,
-  agent,
   generating,
   writeMode,
   onWriteModeChange,
@@ -68,7 +66,6 @@ export function McpChangeLogFooter({
   projectId: string;
   active: boolean;
   activeWork: Work | null;
-  agent: ComposerAgentControlProps | null;
   generating: boolean;
   writeMode: AiWriteMode;
   onWriteModeChange: (mode: AiWriteMode) => void;
@@ -100,7 +97,7 @@ export function McpChangeLogFooter({
                 projectId={projectId}
                 threadId={threadId}
                 work={activeWork}
-                agent={agent}
+                agent={null}
                 writeMode={writeMode}
                 onWriteModeChange={onWriteModeChange}
               />
@@ -110,7 +107,7 @@ export function McpChangeLogFooter({
             {canFork ? (
               <Button type="button" size="sm" onClick={onFork}>
                 <GitFork className="size-3.5" aria-hidden />
-                <Trans>Fork to chat</Trans>
+                <Trans>Continue in chat</Trans>
               </Button>
             ) : (
               <Tooltip>
@@ -118,12 +115,12 @@ export function McpChangeLogFooter({
                   <span className="inline-flex">
                     <Button type="button" size="sm" disabled>
                       <GitFork className="size-3.5" aria-hidden />
-                      <Trans>Fork to chat</Trans>
+                      <Trans>Continue in chat</Trans>
                     </Button>
                   </span>
                 </TooltipTrigger>
                 <TooltipContent side="top">
-                  <Trans>Nothing to fork yet</Trans>
+                  <Trans>No edits to continue from yet</Trans>
                 </TooltipContent>
               </Tooltip>
             )}

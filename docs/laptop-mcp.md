@@ -77,7 +77,7 @@ description: Read and edit documents in Meridian Flow Spaces over the meridian-f
 ## What happens in Meridian Flow
 
 - Read-only calls (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run without adding noise to your chat list.
-- Editing calls appear in a per-Space **Local edits** thread named after your CLI. From there you can switch the **Work**, **Draft / Auto-apply** mode, or **Agent**, review drafts in the **Draft dock**, undo edits, or click **Fork to chat** to continue the session inside Meridian Flow.
+- Editing calls appear in a per-Space **Local edits** thread named after your CLI. From there you can switch the **Work** or **Draft / Auto-apply** mode, review drafts in the **Draft dock**, undo edits, or click **Continue in chat** to carry on inside Meridian Flow. Your CLI hears about a Work or mode switch, or an undo, in a `<system_update>` block on its next tool call.
 
 ## Disconnect an app
 

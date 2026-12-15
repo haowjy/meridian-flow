@@ -303,6 +303,7 @@ export interface ThreadRepository {
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;
   setAiWriteMode(id: ThreadId, mode: AiWriteMode): Promise<void>;
+  setMcpWorkspaceFingerprint(id: ThreadId, fingerprint: string): Promise<void>;
   setActiveLeaf(id: ThreadId, leafTurnId: TurnId | null): Promise<void>;
   bakeInitialPrompt(
     id: ThreadId,

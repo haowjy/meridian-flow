@@ -572,17 +572,35 @@ export function ChatView({
       definitionRevisionId: activeThread?.agentDefinitionRevisionId ?? null,
     },
   );
-  const latestCompleteTurnId =
-    storedTurns.findLast((turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id))
+  const latestNonQueuedTurnId =
+    storedTurns.findLast((turn) => !queuedWriterTurnIds.has(turn.id) && turn.status === "complete")
       ?.id ?? null;
-  const handoffCutoff = canDerive ? latestCompleteTurnId : null;
+  const latestForkableTurnId =
+    storedTurns.findLast(
+      (turn) =>
+        !queuedWriterTurnIds.has(turn.id) &&
+        ((turn.role === "assistant" && isSettledTurnStatus(turn.status)) ||
+          (turn.role === "compaction" && turn.status === "complete")),
+    )?.id ?? null;
+  const latestHandoffTurnId =
+    storedTurns.findLast(
+      (turn) =>
+        !queuedWriterTurnIds.has(turn.id) &&
+        ((turn.role === "assistant" && isSettledTurnStatus(turn.status)) ||
+          (turn.role === "user" && turn.origin === "writer" && turn.status === "complete")),
+    )?.id ?? null;
+  const handoffCutoff = canDerive ? latestHandoffTurnId : null;
   const primaryChat = activeThread?.kind === "primary";
-  const canEditSetup = primaryChat && !readOnlyChat;
-  const agentCatalog = useAgentCatalog(canEditSetup || handoffCutoff !== null, projectId);
+  const canEditSetup = primaryChat && !readOnlyChat && !isMcpChangeLog;
+  const agentCatalog = useAgentCatalog(
+    canEditSetup || isSharedReadOnly || isMcpChangeLog || handoffCutoff !== null,
+    projectId,
+  );
   const catalogAgents = agentCatalog.agents ?? [];
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
-    const pickable = isSharedReadOnly ? pickableAgents(catalogAgents) : [];
+    const pickFreshDefaultAgent = isSharedReadOnly || isMcpChangeLog;
+    const pickable = pickFreshDefaultAgent ? pickableAgents(catalogAgents) : [];
     const selected = pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG) ?? pickable[0];
     const agent = selected ? creationAgentOf(selected) : null;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
@@ -600,8 +618,8 @@ export function ChatView({
         draftId: activeThread.draftId,
         originTurnId,
         agent,
-        agentName: isSharedReadOnly ? (agent?.name ?? null) : activeThread.agentName,
-        overrides: isSharedReadOnly ? NO_OVERRIDES : overrides,
+        agentName: pickFreshDefaultAgent ? (agent?.name ?? null) : activeThread.agentName,
+        overrides: pickFreshDefaultAgent ? NO_OVERRIDES : overrides,
       },
       {
         ...deps,
@@ -664,7 +682,7 @@ export function ChatView({
   ]);
 
   const forkFromLatest = useCommittedEvent(() => {
-    if (latestCompleteTurnId) forkTurn(latestCompleteTurnId);
+    if (latestForkableTurnId) forkTurn(latestForkableTurnId);
   });
   const handoffFromLatest = useCommittedEvent((choice: AgentChoice) => {
     if (handoffCutoff) handoffTurn(handoffCutoff, choice);
@@ -737,8 +755,7 @@ export function ChatView({
     overrides.effort !== null;
   const swapPreview = useThreadSwapPreview({
     threadId,
-    enabled:
-      canEditSetup && !isMcpChangeLog && !running && latestCompleteTurnId !== null && swapUiActive,
+    enabled: canEditSetup && !running && latestNonQueuedTurnId !== null && swapUiActive,
     coldAt: chatState.coldAt,
     boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
@@ -746,7 +763,7 @@ export function ChatView({
       modelId: overrides.model,
       effort: overrides.effort,
     },
-    turnKey: latestCompleteTurnId,
+    turnKey: latestNonQueuedTurnId,
   });
   const swapCold = isSwapBannerVisible(swapPreview);
   const handleRevertWarmSetup = useCommittedEvent(
@@ -919,7 +936,7 @@ export function ChatView({
                 isSharedReadOnly ? (
                   <SharedChatReadOnlyBar
                     canEditSpace={canEditSpace}
-                    canFork={Boolean(canDerive && latestCompleteTurnId)}
+                    canFork={Boolean(canDerive && latestForkableTurnId)}
                     onFork={forkFromLatest}
                   />
                 ) : !canEditSpace ? (
@@ -932,13 +949,12 @@ export function ChatView({
                     projectId={projectId}
                     active={active}
                     activeWork={activeWork}
-                    agent={primaryChat ? composerAgent : null}
                     generating={generating}
                     writeMode={controls.writeMode}
                     onWriteModeChange={handleWriteModeChange}
                     composerStrip={composerStrip}
                     hasComposerCards={composerCards.length > 0}
-                    canFork={Boolean(canDerive && latestCompleteTurnId)}
+                    canFork={Boolean(canDerive && latestForkableTurnId)}
                     onFork={forkFromLatest}
                   />
                 ) : (
@@ -1071,6 +1087,10 @@ function SharedChatReadOnlyBar({
       ) : null}
     </div>
   );
+}
+
+function isSettledTurnStatus(status: string): boolean {
+  return status === "complete" || status === "error" || status === "cancelled";
 }
 
 function sameStringSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
