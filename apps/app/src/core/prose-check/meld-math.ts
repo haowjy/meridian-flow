@@ -515,6 +515,8 @@ export function reconstructUtf16Offsets(
 /**
  * Slides a 4-token window over content `c_tok` scores, snaps to word boundaries in
  * canonical UTF-16 coordinates, and returns up to `limit` non-overlapping hotspot spans.
+ * The highest window is always returned, even under `floor`: a paragraph scoring 50%+ can
+ * have no window that clears it, and the underline is that paragraph's only mark.
  */
 export function extractMeldHotspots(
   canonicalText: string,
@@ -547,7 +549,6 @@ export function extractMeldHotspots(
     let sum = 0;
     for (let j = 0; j < effectiveWindow; j++) sum += contentScores[i + j]!;
     const avg = sum / effectiveWindow;
-    if (avg < floor) continue;
 
     const phrase = canonicalText.slice(start, end);
     if (!LETTER_RE.test(phrase)) continue;
@@ -559,6 +560,7 @@ export function extractMeldHotspots(
 
   const picked: CanonicalHotspot[] = [];
   for (const cand of candidates) {
+    if (picked.length > 0 && cand.avg < floor) break;
     if (picked.some((u) => !(cand.end <= u.start || cand.start >= u.end))) continue;
     picked.push(cand);
     if (picked.length >= limit) break;
