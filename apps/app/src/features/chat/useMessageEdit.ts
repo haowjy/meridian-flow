@@ -1,6 +1,6 @@
 import { type Turn, userMessageBlocksFromTurn } from "@meridian/contracts/protocol";
 import { readCompactionFacts } from "@meridian/contracts/threads";
-import { composerDocFromHandedBack, projectWriterText } from "@meridian/thread-client";
+import { composerDocFromHandedBack, writerTurnPreview } from "@meridian/thread-client";
 import { type RefObject, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import {
   type ComposerDraftSnapshot,
@@ -60,16 +60,7 @@ export function useMessageEdit(input: {
         })),
       ) as ComposerDraftSnapshot["doc"];
       const end = composerDocEnd(doc);
-      const preview = oneLinePreview(
-        turnsToLoad
-          .map((item) => {
-            const projected = projectWriterText(item);
-            return (
-              projected.text.trim() || projected.folded.map((folded) => folded.summary).join(" ")
-            );
-          })
-          .join("\n\n"),
-      );
+      const preview = oneLinePreview(turnsToLoad.map(writerTurnPreview).join("\n\n"));
       const batchTurnIds = turnsToLoad.length > 1 ? turnsToLoad.map((item) => item.id) : undefined;
       draft.startEdit(
         {

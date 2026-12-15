@@ -7,7 +7,11 @@ import type { DecorationSet } from "@tiptap/pm/view";
 import { EditorContent } from "@tiptap/react";
 import { ArrowUp } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
+import {
+  type ComposerFoldedAttrs,
+  composerDocHasContent,
+  serializeComposerDraft,
+} from "@/client/chat-submissions/composer-document";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { IconButton } from "@/components/ui/icon-button";
 import { getEditorChrome } from "@/core/editor/chrome";
@@ -26,8 +30,8 @@ import { highlightRange } from "../../range-highlight";
 export type AskAiOpenRequest = {
   /** ProseMirror range in the host editor to anchor to and highlight. */
   range: { from: number; to: number };
-  /** Pre-attached folded chip (summary + full text). */
-  folded: ComposerFoldedAttrs;
+  /** Optional pre-attached folded chip (summary + full text). Omit when no passage is selected. */
+  folded?: ComposerFoldedAttrs | null;
   /** Optional short badge shown in the context strip (defaults to document title). */
   badge?: string;
   /** Optional short excerpt shown beside the badge (defaults to folded summary). */
@@ -161,9 +165,11 @@ function AskAiComposerBody({
   });
 
   const docTitle = documentDisplayName(holderUri);
+  const hasFolded = Boolean(request.folded);
   const badge = request.badge ?? docTitle;
-  const quote = request.quote ?? request.folded.summary;
-  const placeholder = request.placeholder ?? t`Ask AI about this passage…`;
+  const quote = request.quote ?? request.folded?.summary ?? null;
+  const placeholder =
+    request.placeholder ?? (hasFolded ? t`Ask AI about this passage…` : t`Ask AI…`);
 
   const submitRef = useRef<() => void>(() => undefined);
 
@@ -187,6 +193,21 @@ function AskAiComposerBody({
   });
 
   const handleSubmit = useCallback(() => {
+    const noteDoc = snapshot().doc;
+    if (!request.folded) {
+      if (!composerDocHasContent(noteDoc)) return;
+      const envelope = serializeComposerDraft(noteDoc);
+      const sent = sendToOpenChat({ envelope, titleHint: envelope.text });
+      if (!sent) {
+        notifyFailure({
+          key: "ask-ai-send",
+          title: t`Couldn't send message`,
+        });
+        return;
+      }
+      onClose();
+      return;
+    }
     const reference: ReferenceNodeInput = {
       kind: "document",
       documentId,
@@ -198,7 +219,7 @@ function AskAiComposerBody({
       text: request.folded.text,
     };
     const envelope = buildFoldedMessageEnvelope({
-      noteDoc: snapshot().doc,
+      noteDoc,
       reference,
       folded,
     });
@@ -231,12 +252,14 @@ function AskAiComposerBody({
       onMouseDown={focusFromFrame}
       className="flex flex-col gap-2"
     >
-      <div className="flex min-w-0 items-center gap-1.5 rounded-md bg-ink-fill px-2 py-1 text-xs text-muted-foreground">
-        <span className="shrink-0 whitespace-nowrap rounded-sm bg-primary/12 px-1.5 py-0.5 text-[11px] font-medium text-jade-text">
-          {badge}
-        </span>
-        <span className="min-w-0 flex-1 truncate">{quote}</span>
-      </div>
+      {hasFolded ? (
+        <div className="flex min-w-0 items-center gap-1.5 rounded-md bg-ink-fill px-2 py-1 text-xs text-muted-foreground">
+          <span className="shrink-0 whitespace-nowrap rounded-sm bg-primary/12 px-1.5 py-0.5 text-[11px] font-medium text-jade-text">
+            {badge}
+          </span>
+          <span className="min-w-0 flex-1 truncate">{quote}</span>
+        </div>
+      ) : null}
       <div
         data-expanded={expanded ? "" : undefined}
         data-multiline={multiline ? "" : undefined}
@@ -267,6 +290,7 @@ function AskAiComposerBody({
             size="xs"
             variant="default"
             label={t`Send`}
+            disabled={!hasFolded && editorEmpty}
             className="mt-auto mb-0.5"
             onMouseDown={(event) => event.preventDefault()}
             onClick={handleSubmit}

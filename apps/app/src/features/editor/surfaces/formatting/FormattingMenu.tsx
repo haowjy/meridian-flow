@@ -19,6 +19,7 @@ import { type ComponentType, useEffect, useRef, useState } from "react";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { openLinkForm } from "@/core/editor/links/editor";
 import { documentDisplayName } from "@/features/chat/document-display-name";
+import { formatPassageFoldedText } from "@/features/chat/send-to-open-chat";
 import { cn } from "@/lib/utils";
 import {
   EditorMenu,
@@ -81,15 +82,15 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
       }
     }
     const passage = state.doc.textBetween(from, to, "\n\n").trim();
+    if (!passage) {
+      openAskAiComposer(editor, { range: { from, to } });
+      return;
+    }
     const docTitle = documentDisplayName(scope.holderUri);
-    const summary = passage
-      ? clampFoldedSummary(t`Passage from ${docTitle}`)
-      : clampFoldedSummary(docTitle);
-    const text = passage || docTitle;
+    const summary = clampFoldedSummary(t`Passage from ${docTitle}`);
+    const text = formatPassageFoldedText(docTitle, passage);
     const compactQuote = passage.replace(/\s+/g, " ");
-    const quote = compactQuote
-      ? `“${compactQuote.length > 100 ? `${compactQuote.slice(0, 100)}…` : compactQuote}”`
-      : docTitle;
+    const quote = `“${compactQuote.length > 100 ? `${compactQuote.slice(0, 100)}…` : compactQuote}”`;
     openAskAiComposer(editor, {
       range: { from, to },
       folded: { summary, text },

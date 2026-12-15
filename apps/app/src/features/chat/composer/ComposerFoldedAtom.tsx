@@ -2,10 +2,12 @@ import { composerFoldedNodeSpec } from "@meridian/prosemirror-schema";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { ChevronRight } from "lucide-react";
+import { useState } from "react";
 import {
   type ComposerFoldedAttrs,
   parseClipboardFolded,
 } from "@/client/chat-submissions/composer-document";
+import { cn } from "@/lib/utils";
 
 export const ComposerFoldedNode = Node.create({
   name: "composerFolded",
@@ -48,19 +50,58 @@ export const ComposerFoldedNode = Node.create({
 
 export function ComposerFoldedAtom({ node }: NodeViewProps) {
   const folded = node.attrs as ComposerFoldedAttrs;
+  const [expanded, setExpanded] = useState(false);
+
   return (
     <NodeViewWrapper
       as="span"
-      className="inline-block max-w-full align-baseline"
+      className={cn("max-w-full align-baseline", expanded ? "my-1 block w-full" : "inline-block")}
       contentEditable={false}
     >
       <span
         data-composer-folded-chip=""
-        title={folded.summary}
-        className="inline-flex max-w-full items-center gap-1 rounded-md border border-border-subtle bg-ink-fill px-2 py-0.5 text-xs font-medium text-foreground"
+        data-folded-block=""
+        data-expanded={expanded ? "" : undefined}
+        className={cn(
+          "overflow-hidden rounded-md border border-border-subtle",
+          expanded ? "block w-full bg-card/70" : "inline-flex max-w-full bg-ink-fill",
+        )}
       >
-        <span className="truncate">{folded.summary}</span>
-        <ChevronRight className="size-3 shrink-0 text-muted-foreground" aria-hidden />
+        <button
+          type="button"
+          data-folded-toggle=""
+          aria-expanded={expanded}
+          title={folded.summary}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded((open) => !open);
+          }}
+          className={cn(
+            "focus-ring flex items-center gap-1 text-left text-xs font-medium text-foreground transition-colors hover:bg-ink-fill-strong/50",
+            expanded ? "w-full justify-between px-2.5 py-1.5" : "max-w-full px-2 py-0.5",
+          )}
+        >
+          <span className="truncate">{folded.summary}</span>
+          <ChevronRight
+            className={cn(
+              "size-3 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+              expanded && "rotate-90",
+            )}
+            aria-hidden
+          />
+        </button>
+        {expanded ? (
+          <span
+            data-folded-block-body=""
+            className="block max-h-48 overflow-y-auto border-t border-border-subtle px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground select-text"
+          >
+            {folded.text}
+          </span>
+        ) : null}
       </span>
     </NodeViewWrapper>
   );

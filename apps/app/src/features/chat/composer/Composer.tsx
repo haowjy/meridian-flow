@@ -203,6 +203,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ReactNodeViewRenderer(ComposerFoldedAtom, {
             attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
+            stopEvent: ({ event }) =>
+              event.target instanceof Element &&
+              Boolean(event.target.closest("[data-folded-toggle], [data-folded-block-body]")),
           }),
       }),
       ComposerCommandExtension.configure({
