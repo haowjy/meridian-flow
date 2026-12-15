@@ -124,12 +124,11 @@ export function ComposerToolbar({
         getBoundingClientRect: () => {
           const host = resolveAnchorHost();
           if (!host) return new DOMRect();
-          const trigger = host.getBoundingClientRect();
-          const box = host.closest("[data-composer]")?.getBoundingClientRect();
-          if (box && coversBox.current) return box;
-          return box
-            ? new DOMRect(trigger.x, box.top, trigger.width, trigger.bottom - box.top)
-            : trigger;
+          if (coversBox.current) {
+            const box = host.closest("[data-composer]")?.getBoundingClientRect();
+            if (box) return box;
+          }
+          return host.getBoundingClientRect();
         },
       },
     }),
