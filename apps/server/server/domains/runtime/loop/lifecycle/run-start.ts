@@ -43,6 +43,7 @@ import {
   adoptTurnPayer,
   deriveTurnRoute,
   flowCreditsPayer,
+  parseTurnPayer,
   readTurnPayer,
   type TurnPayer,
   withTurnPayer,
@@ -95,7 +96,8 @@ async function resolveAdoptedPayer(
       (message) => message.intent === "control" && message.body.kind === "ask_resolved",
     );
     if (askControl?.body.kind === "ask_resolved") {
-      if (askControl.body.payer) return askControl.body.payer;
+      const queuedPayer = parseTurnPayer(askControl.body.payer);
+      if (queuedPayer) return queuedPayer;
       // Backward-compatible read for pre-cleanup in-flight ask_resolved messages.
       const ask = await deps.repos.asks.findById(askControl.body.askId);
       const askTurn = ask ? await deps.repos.turns.findById(ask.askingTurnId) : null;
@@ -105,8 +107,9 @@ async function resolveAdoptedPayer(
       const latestMessage = [...pending.messages]
         .reverse()
         .find((message) => message.intent === "message");
-      if (latestMessage?.body.kind === "text" && latestMessage.body.payer) {
-        return latestMessage.body.payer;
+      if (latestMessage?.body.kind === "text") {
+        const queuedPayer = parseTurnPayer(latestMessage.body.payer);
+        if (queuedPayer) return queuedPayer;
       }
       // Backward-compatible read for pre-cleanup in-flight subagent messages.
       if (latestMessage?.provenance.kind === "agent") {
@@ -386,6 +389,7 @@ async function runDrainTurn(
             retryReservedFor,
             turns: [...inheritedTurns, ...localTurns],
             blocks: [...inheritedBlocks, ...previousBlocks],
+            payer: adoptedPayer,
             drain: {
               turns: [...(skillBody ? [skillBody.turn] : []), ...plan.turns],
               blocks: [

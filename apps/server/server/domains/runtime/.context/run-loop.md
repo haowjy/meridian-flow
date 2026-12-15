@@ -42,8 +42,8 @@ stays on the document side.
 All Flow-credit paid requests take the account's hold. After waiting for it, recheck
 the owned lease before dispatch; the debit is independent of the publishing
 transaction and can survive lost ownership. A last response that spent into
-debt may still close successfully if nothing else needs a call. BYO Anthropic
-API-key (`byo_loop`) calls and Flow-sponsored compaction on BYO threads skip
+debt may still close successfully if nothing else needs a call. BYO API-key
+calls (`anthropic`, `openrouter`, `openai`, `google`) and Flow-sponsored compaction on BYO threads skip
 turn-start credit admission and model-call holds, recording `millicredits: "0"`
 with estimated list price in `costUsd` (`pricingSnapshot.billing = "byo"` or
 `"flow_sponsored"`).
@@ -74,9 +74,12 @@ Runner choice (`'loop'` or `'claude'`) is decided at turn reservation (in
 (defaulting to `'loop'` when disabled). Compaction and subagent turns always
 run on `'loop'`; hosted Claude turns never bill Flow credits.
 
-Payer pinning (`TurnPayer`: `{ anthropicByo }`) is resolved once per writer request
+Payer pinning (`TurnPayer`: `{ byo }`)
+is resolved once per writer request across all 4 providers (`anthropic`, `openrouter`, `openai`, `google`)
 and persisted on `turn.metadata.payer`; continuations, compaction, ask resumes, and
-subagents inherit it and never re-query the live account route. On BYO calls, decrypt
+subagents inherit it and never re-query the live account route. For any model turn, `deriveTurnRoute`
+applies fixed priority: direct maker key (`anthropic` / `openai` / `google`) → OpenRouter key (plain
+`https://openrouter.ai/api/v1`, no custom provider routing overrides) → Flow credits. On BYO calls, decrypt
 the key onto a shallow copy of the request at exec time (never mutate `built.request`
 or log keys to `modelRequestDebug`), persist only HTTP status and classified reason
 on failure, and never fall back to Flow's key or credits. Compaction and handoff briefs

@@ -1,15 +1,16 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {
+  type AiProviderId,
   MAX_PROVIDER_API_KEY_LENGTH,
+  type ProviderAccountView,
   type ProviderApiKeyView,
 } from "@meridian/contracts/providers";
-import { Link } from "@tanstack/react-router";
 import { ExternalLink, TriangleAlert } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import {
-  useAnthropicProvider,
   useCheckProviderApiKey,
+  useProviders,
   useRemoveProviderApiKey,
   useSaveProviderApiKey,
   useSetProviderRouting,
@@ -20,8 +21,46 @@ import { Input } from "@/components/ui/input";
 import { role } from "@/components/ui/roles";
 import { i18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { providerName as providerNameFor } from "./provider-names";
 
-const CLAUDE_CONSOLE_KEYS_URL = "https://console.anthropic.com/settings/keys";
+interface ProviderDisplayConfig {
+  id: AiProviderId;
+  description: () => string;
+  placeholder: string;
+  consoleUrl: string;
+  consoleLabel: () => string;
+}
+
+const PROVIDER_CARDS: readonly ProviderDisplayConfig[] = [
+  {
+    id: "openrouter",
+    description: () => t`Covers Claude, GPT, Gemini, and more with one key.`,
+    placeholder: "sk-or-...",
+    consoleUrl: "https://openrouter.ai/keys",
+    consoleLabel: () => t`Get an OpenRouter key`,
+  },
+  {
+    id: "anthropic",
+    description: () => t`Direct billing for Claude models.`,
+    placeholder: "sk-ant-...",
+    consoleUrl: "https://console.anthropic.com/settings/keys",
+    consoleLabel: () => t`Get a key from Claude Console`,
+  },
+  {
+    id: "openai",
+    description: () => t`Direct billing for GPT models.`,
+    placeholder: "sk-...",
+    consoleUrl: "https://platform.openai.com/api-keys",
+    consoleLabel: () => t`Get an OpenAI key`,
+  },
+  {
+    id: "google",
+    description: () => t`Direct billing for Gemini models.`,
+    placeholder: "AIza...",
+    consoleUrl: "https://aistudio.google.com/apikey",
+    consoleLabel: () => t`Get a Gemini key`,
+  },
+];
 
 function formatCheckedAt(iso: string): string {
   const date = new Date(iso);
@@ -38,19 +77,67 @@ function formatCheckedAt(iso: string): string {
 }
 
 export function AiAccountsSection() {
-  const provider = useAnthropicProvider();
-  const saveKey = useSaveProviderApiKey("anthropic");
-  const checkKey = useCheckProviderApiKey("anthropic");
-  const removeKey = useRemoveProviderApiKey("anthropic");
-  const setRouting = useSetProviderRouting("anthropic");
+  const providers = useProviders();
+  const byId = new Map((providers.data ?? []).map((item) => [item.provider, item]));
+
+  return (
+    <div>
+      <header className="mb-5">
+        <h2 className={role.sectionHeading}>
+          <Trans>AI accounts</Trans>
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          <Trans>Use your own API keys to pay for models in Flow.</Trans>
+        </p>
+      </header>
+
+      {providers.isError && !providers.data ? (
+        <InlineErrorRow
+          message={t`Couldn't load AI accounts.`}
+          onRetry={() => void providers.refetch()}
+          className="px-0"
+        />
+      ) : providers.isPending ? (
+        <p className={role.emptyLine}>
+          <Trans>Loading AI accounts…</Trans>
+        </p>
+      ) : (
+        <section aria-label={t`API keys`} className="space-y-3">
+          <p className="text-xs text-muted-foreground">
+            <Trans>Direct provider keys are used first, then OpenRouter, then Flow credits.</Trans>
+          </p>
+
+          {PROVIDER_CARDS.map((config) => (
+            <ProviderKeyCard
+              key={config.id}
+              config={config}
+              account={byId.get(config.id) ?? null}
+            />
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ProviderKeyCard({
+  config,
+  account,
+}: {
+  config: ProviderDisplayConfig;
+  account: ProviderAccountView | null;
+}) {
+  const saveKey = useSaveProviderApiKey(config.id);
+  const checkKey = useCheckProviderApiKey(config.id);
+  const removeKey = useRemoveProviderApiKey(config.id);
+  const setRouting = useSetProviderRouting();
 
   const [editing, setEditing] = useState(false);
   const [draftKey, setDraftKey] = useState("");
 
-  const account = provider.account;
+  const providerName = providerNameFor(config.id);
   const route = account?.route ?? "flow";
   const apiKey = account?.apiKey ?? null;
-  const isSubscribed = provider.isSubscribed;
   const trimmedDraft = draftKey.trim();
   const keyTooLong = trimmedDraft.length > MAX_PROVIDER_API_KEY_LENGTH;
   const busy =
@@ -85,7 +172,7 @@ export function AiAccountsSection() {
 
   const switchRoute = (next: "flow" | "api_key") => {
     setRouting.reset();
-    setRouting.mutate(next);
+    setRouting.mutate({ provider: config.id, route: next });
   };
 
   const handleCheck = () => {
@@ -109,263 +196,191 @@ export function AiAccountsSection() {
       ? { message: t`Couldn't remove this key.`, retry: handleRemove }
       : setRouting.isError
         ? {
-            message: t`Couldn't update billing for Claude models.`,
+            message: t`Couldn't update routing for ${providerName}.`,
             retry: () => {
-              if (setRouting.variables) switchRoute(setRouting.variables);
+              if (setRouting.variables) switchRoute(setRouting.variables.route);
             },
           }
         : null;
 
   return (
-    <div>
-      <header className="mb-5">
-        <h2 className={role.sectionHeading}>
-          <Trans>AI accounts</Trans>
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          <Trans>Choose how Claude models are billed.</Trans>
-        </p>
-      </header>
-
-      {provider.isError && !provider.data ? (
-        <InlineErrorRow
-          message={t`Couldn't load AI accounts.`}
-          onRetry={() => void provider.refetch()}
-          className="px-0"
-        />
-      ) : provider.isPending ? (
-        <p className={role.emptyLine}>
-          <Trans>Loading AI accounts…</Trans>
-        </p>
-      ) : (
-        <section aria-label={t`Claude models`} className="space-y-3">
-          <h3 className={role.groupLabel}>
-            <Trans>Claude models</Trans>
-          </h3>
-
-          <article
-            className={cn(
-              "rounded-lg border px-4 py-3.5",
-              route === "flow" ? "border-border bg-card" : "border-border-subtle bg-ink-fill",
-            )}
-          >
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  <Trans>Flow credits</Trans>
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  <Trans>Uses your Flow credit balance.</Trans>
-                </p>
-              </div>
-              {route === "flow" ? (
-                <StatusBadge active label={t`Active`} />
-              ) : (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  aria-busy={
-                    setRouting.isPending && setRouting.variables === "flow" ? true : undefined
-                  }
-                  onClick={() => switchRoute("flow")}
-                >
-                  <Trans>Use Flow credits</Trans>
-                </Button>
-              )}
-            </div>
-          </article>
-
-          <article
-            className={cn(
-              "rounded-lg border px-4 py-3.5",
-              route === "api_key" && apiKey
-                ? "border-border bg-card"
-                : "border-border-subtle bg-ink-fill",
-            )}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-foreground">
-                  <Trans>Anthropic API key</Trans>
-                </p>
-                {!apiKey && !editing ? (
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {isSubscribed ? (
-                      <Trans>Model usage bills directly to Anthropic.</Trans>
-                    ) : (
-                      <Trans>
-                        Model usage bills directly to Anthropic. Requires an active Flow
-                        subscription.
-                      </Trans>
-                    )}
-                  </p>
-                ) : null}
-              </div>
-              {apiKey ? (
-                <StatusBadge
-                  active={route === "api_key"}
-                  label={
-                    route === "api_key" ? t`Active` : isSubscribed ? t`Paused` : t`Needs a plan`
-                  }
-                />
-              ) : null}
-            </div>
-
-            {editing ? (
-              <form onSubmit={submitKey} className="mt-3 space-y-2.5">
-                <Input
-                  type="password"
-                  value={draftKey}
-                  onChange={(event) => {
-                    if (saveKey.isError) saveKey.reset();
-                    setDraftKey(event.target.value);
-                  }}
-                  placeholder="sk-ant-..."
-                  aria-label={t`Anthropic API key`}
-                  aria-invalid={keyTooLong || undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  autoFocus
-                  disabled={saveKey.isPending}
-                />
-                {keyTooLong ? (
-                  <p role="alert" className="text-xs text-destructive">
-                    <Trans>
-                      API key is too long (maximum {MAX_PROVIDER_API_KEY_LENGTH} characters).
-                    </Trans>
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={trimmedDraft.length === 0 || keyTooLong || saveKey.isPending}
-                    aria-busy={saveKey.isPending || undefined}
-                  >
-                    {saveKey.isPending ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={saveKey.isPending}
-                    onClick={closeEditor}
-                  >
-                    <Trans>Cancel</Trans>
-                  </Button>
-                </div>
-                {saveKey.isError && !keyTooLong ? (
-                  <InlineErrorRow
-                    className="px-0"
-                    message={t`Couldn't save this key.`}
-                    onRetry={saveDraftKey}
-                  />
-                ) : null}
-              </form>
-            ) : apiKey ? (
-              <div className="mt-2.5 space-y-3">
-                <ApiKeyStatus apiKey={apiKey} checking={checkKey.isPending} />
-                {!isSubscribed ? (
-                  <p className="text-xs text-muted-foreground">
-                    <Trans>
-                      Requires an active Flow subscription.{" "}
-                      <Link
-                        to="/billing"
-                        className="focus-ring rounded-sm font-medium text-jade-text underline-offset-2 hover:underline"
-                      >
-                        View plans
-                      </Link>
-                    </Trans>
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2">
-                  {route === "flow" && isSubscribed ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      aria-busy={
-                        setRouting.isPending && setRouting.variables === "api_key"
-                          ? true
-                          : undefined
-                      }
-                      onClick={() => switchRoute("api_key")}
-                    >
-                      <Trans>Use this key</Trans>
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    aria-busy={checkKey.isPending || undefined}
-                    onClick={handleCheck}
-                  >
-                    {checkKey.isPending ? <Trans>Checking…</Trans> : <Trans>Check</Trans>}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={openEditor}
-                  >
-                    <Trans>Replace</Trans>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="text-destructive hover:text-destructive"
-                    disabled={busy}
-                    aria-busy={removeKey.isPending || undefined}
-                    onClick={handleRemove}
-                  >
-                    {removeKey.isPending ? <Trans>Removing…</Trans> : <Trans>Remove</Trans>}
-                  </Button>
-                </div>
-                {actionError ? (
-                  <InlineErrorRow
-                    className="px-0"
-                    message={actionError.message}
-                    onRetry={actionError.retry}
-                  />
-                ) : null}
-              </div>
-            ) : (
-              <div className="mt-3 flex flex-wrap items-center gap-3">
-                <Button type="button" size="sm" variant="outline" onClick={openEditor}>
-                  <Trans>Add API key</Trans>
-                </Button>
-                <a
-                  href={CLAUDE_CONSOLE_KEYS_URL}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="focus-ring inline-flex items-center gap-1 rounded-sm text-xs font-medium text-jade-text underline-offset-2 hover:underline"
-                >
-                  <Trans>Get a key from Claude Console</Trans>
-                  <ExternalLink className="size-3" aria-hidden />
-                </a>
-              </div>
-            )}
-          </article>
-        </section>
+    <article
+      className={cn(
+        "rounded-lg border px-4 py-3.5",
+        route === "api_key" && apiKey
+          ? "border-border bg-card"
+          : "border-border-subtle bg-ink-fill",
       )}
-    </div>
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-foreground">{providerName}</p>
+          {!apiKey && !editing ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">{config.description()}</p>
+          ) : null}
+        </div>
+        {apiKey ? (
+          <StatusBadge
+            tone={
+              route === "api_key" ? (apiKey.status === "invalid" ? "invalid" : "active") : "paused"
+            }
+            label={
+              route === "api_key"
+                ? apiKey.status === "invalid"
+                  ? t`Invalid`
+                  : t`Active`
+                : t`Paused`
+            }
+          />
+        ) : null}
+      </div>
+
+      {editing ? (
+        <form onSubmit={submitKey} className="mt-3 space-y-2.5">
+          <Input
+            type="password"
+            value={draftKey}
+            onChange={(event) => {
+              if (saveKey.isError) saveKey.reset();
+              setDraftKey(event.target.value);
+            }}
+            placeholder={config.placeholder}
+            aria-label={t`${providerName} API key`}
+            aria-invalid={keyTooLong || undefined}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            disabled={saveKey.isPending}
+          />
+          {keyTooLong ? (
+            <p role="alert" className="text-xs text-destructive">
+              <Trans>API key is too long (maximum {MAX_PROVIDER_API_KEY_LENGTH} characters).</Trans>
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="submit"
+              size="sm"
+              disabled={trimmedDraft.length === 0 || keyTooLong || saveKey.isPending}
+              aria-busy={saveKey.isPending || undefined}
+            >
+              {saveKey.isPending ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={saveKey.isPending}
+              onClick={closeEditor}
+            >
+              <Trans>Cancel</Trans>
+            </Button>
+          </div>
+          {saveKey.isError && !keyTooLong ? (
+            <InlineErrorRow
+              className="px-0"
+              message={t`Couldn't save this key.`}
+              onRetry={saveDraftKey}
+            />
+          ) : null}
+        </form>
+      ) : apiKey ? (
+        <div className="mt-2.5 space-y-3">
+          <ApiKeyStatus apiKey={apiKey} providerName={providerName} checking={checkKey.isPending} />
+          <div className="flex flex-wrap items-center gap-2">
+            {route === "api_key" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                aria-busy={
+                  setRouting.isPending && setRouting.variables?.route === "flow" ? true : undefined
+                }
+                onClick={() => switchRoute("flow")}
+              >
+                <Trans>Use Flow credits</Trans>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                aria-busy={
+                  setRouting.isPending && setRouting.variables?.route === "api_key"
+                    ? true
+                    : undefined
+                }
+                onClick={() => switchRoute("api_key")}
+              >
+                <Trans>Use this key</Trans>
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              aria-busy={checkKey.isPending || undefined}
+              onClick={handleCheck}
+            >
+              {checkKey.isPending ? <Trans>Checking…</Trans> : <Trans>Check</Trans>}
+            </Button>
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={openEditor}>
+              <Trans>Replace</Trans>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="text-destructive hover:text-destructive"
+              disabled={busy}
+              aria-busy={removeKey.isPending || undefined}
+              onClick={handleRemove}
+            >
+              {removeKey.isPending ? <Trans>Removing…</Trans> : <Trans>Remove</Trans>}
+            </Button>
+          </div>
+          {actionError ? (
+            <InlineErrorRow
+              className="px-0"
+              message={actionError.message}
+              onRetry={actionError.retry}
+            />
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button type="button" size="sm" variant="outline" onClick={openEditor}>
+            <Trans>Add API key</Trans>
+          </Button>
+          <a
+            href={config.consoleUrl}
+            target="_blank"
+            rel="noreferrer"
+            className="focus-ring inline-flex items-center gap-1 rounded-sm text-xs font-medium text-jade-text underline-offset-2 hover:underline"
+          >
+            <span>{config.consoleLabel()}</span>
+            <ExternalLink className="size-3" aria-hidden />
+          </a>
+        </div>
+      )}
+    </article>
   );
 }
 
-function StatusBadge({ active, label }: { active: boolean; label: string }) {
+function StatusBadge({ tone, label }: { tone: "active" | "paused" | "invalid"; label: string }) {
   return (
     <span
-      aria-current={active ? "true" : undefined}
+      aria-current={tone === "active" ? "true" : undefined}
       className={cn(
         "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
-        active ? "bg-ink-fill-strong text-jade-text" : "bg-ink-fill text-muted-foreground",
+        tone === "active"
+          ? "bg-ink-fill-strong text-jade-text"
+          : tone === "invalid"
+            ? "bg-destructive-tint text-destructive"
+            : "bg-ink-fill text-muted-foreground",
       )}
     >
       {label}
@@ -373,7 +388,15 @@ function StatusBadge({ active, label }: { active: boolean; label: string }) {
   );
 }
 
-function ApiKeyStatus({ apiKey, checking }: { apiKey: ProviderApiKeyView; checking: boolean }) {
+function ApiKeyStatus({
+  apiKey,
+  providerName,
+  checking,
+}: {
+  apiKey: ProviderApiKeyView;
+  providerName: string;
+  checking: boolean;
+}) {
   const checkedLabel = apiKey.checkedAt ? formatCheckedAt(apiKey.checkedAt) : null;
 
   return (
@@ -393,7 +416,7 @@ function ApiKeyStatus({ apiKey, checking }: { apiKey: ProviderApiKeyView; checki
       ) : apiKey.status === "invalid" ? (
         <p className="flex items-start gap-1.5 text-xs text-destructive">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          <span>{apiKey.statusReason ?? t`Anthropic rejected this key.`}</span>
+          <span>{apiKey.statusReason ?? t`${providerName} rejected this key.`}</span>
         </p>
       ) : (
         <p className="flex items-start gap-1.5 text-xs text-warning-ink">
@@ -401,8 +424,8 @@ function ApiKeyStatus({ apiKey, checking }: { apiKey: ProviderApiKeyView; checki
           <span>
             {apiKey.statusReason ??
               (apiKey.status === "out_of_credit"
-                ? t`Your Anthropic account is out of credit.`
-                : t`Couldn't reach Anthropic to check this key.`)}
+                ? t`Your ${providerName} account is out of credit.`
+                : t`Couldn't reach ${providerName} to check this key.`)}
           </span>
         </p>
       )}

@@ -1,4 +1,5 @@
 import type { Failure } from "@meridian/contracts/failures";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { Occurrence } from "../commands";
 
 export type ChatCardCopy =
@@ -56,6 +57,8 @@ export type ChatCard = {
   count: number;
   text: string | null;
   requestId: string | null;
+  /** The writer's own key a `byo_recovery` card is about; null on every other card. */
+  byoProvider: AiProviderId | null;
 };
 
 export type ChatCards = {

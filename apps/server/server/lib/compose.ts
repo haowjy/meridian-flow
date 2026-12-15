@@ -468,6 +468,7 @@ export async function createProductionApp(input: {
   });
   const {
     gateway: rawGateway,
+    openrouterGateway: rawOpenrouterGateway,
     resolveDispatchModel,
     defaultModel,
     flowBackedProviders,
@@ -500,13 +501,15 @@ export async function createProductionApp(input: {
   const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
     catalogCompactionPolicyFor(liveTestModel ?? id);
   const builtins = readBuiltinPackages(defaultModel);
-  const gateway = createInstrumentedGateway(rawGateway, {
+  const gatewayObs = {
     sink: eventSink,
     verbose: resolveObsVerbose({
       rawNodeEnv: environment.NODE_ENV,
       obsVerbose: environment.OBS_VERBOSE,
     }),
-  });
+  };
+  const gateway = createInstrumentedGateway(rawGateway, gatewayObs);
+  const openrouterGateway = createInstrumentedGateway(rawOpenrouterGateway, gatewayObs);
   const web = createWebFromEnv(environment, eventSink);
   const db = input.db;
   const givenAddresses = createDrizzleGivenAddresses(db);
@@ -649,14 +652,14 @@ export async function createProductionApp(input: {
     env: environment,
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
+  const anthropicBaseUrl = isProductionEnv
+    ? undefined
+    : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined;
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
     cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
-    isSubscribed: billingUsage.isSubscribed,
     backgroundTasks,
-    anthropicBaseUrl: isProductionEnv
-      ? undefined
-      : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
+    baseUrls: anthropicBaseUrl ? { anthropic: anthropicBaseUrl } : undefined,
     onApiKeyActivated: (userId) => wakeCreditBlockedForUser?.(userId),
   });
   const modelAvailability = createWriterModelAvailability({
@@ -907,6 +910,7 @@ export async function createProductionApp(input: {
   const rateSource = registryTokenRateSource();
   const modelCall = createModelCall({
     gateway,
+    openrouterGateway,
     flowBackedProviders,
     providerCredentials,
     credits: billingUsage,
@@ -1404,6 +1408,7 @@ export async function createProductionApp(input: {
     runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
+    openrouterGateway,
     promptHintsFor,
     compactionPolicyFor,
     modelMaker,

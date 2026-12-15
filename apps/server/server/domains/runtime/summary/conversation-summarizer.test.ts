@@ -92,6 +92,7 @@ function setup(
     flowBackedProviders,
     modelCall: createModelCall({
       gateway,
+      openrouterGateway: gateway,
       flowBackedProviders,
       providerCredentials: {
         decryptApiKey: async () => null,

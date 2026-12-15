@@ -1,20 +1,21 @@
 export { createDrizzleProviderCredentialsStore } from "./adapters/drizzle/credentials-store.js";
 export {
-  type AnthropicByoFailure,
-  classifyAnthropicByoError,
+  type ByoFailure,
+  classifyByoError,
   type ProviderErrorSummary,
-  sanitizeAnthropicByoError,
-} from "./domain/anthropic-byo.js";
+  sanitizeByoError,
+} from "./domain/byo-errors.js";
 export {
   type ActiveProviderRoute,
   type ApiKeyCheckResult,
-  checkAnthropicApiKey,
+  checkProviderApiKey,
   createProviderCredentialsService,
   formatKeyHint,
   ProviderCredentialError,
   type ProviderCredentialsService,
   type ProviderCredentialsServiceDeps,
 } from "./domain/credentials-service.js";
+export { providerDisplayName } from "./domain/provider-display.js";
 export type {
   ProviderCredentialsStore,
   StoredProviderCredential,

@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import {
   answeredControlIds,
   type HandBackResult,
@@ -46,7 +47,8 @@ import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useBillingBalance } from "@/client/query/useBilling";
-import { useAnthropicProvider, useSetProviderRouting } from "@/client/query/useProviders";
+import { useModelOptions } from "@/client/query/useModelOptions";
+import { useProviders, useSetProviderRouting } from "@/client/query/useProviders";
 import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
@@ -75,6 +77,7 @@ import { useReferenceBrowserCatalog } from "@/features/editor/references/useRefe
 import { LinkFollowDialog } from "@/features/links";
 import { FolderMenuContext } from "@/features/project/context/FolderMenu";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
+import { providerName } from "@/features/providers/provider-names";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { prewarmMarkdownStreaming } from "@/rich-content/markdown-stream-service";
 import { TranscriptLinkNavigationContext } from "@/rich-content/TranscriptReference";
@@ -493,78 +496,45 @@ export function ChatView({
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
   const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
   const billingBalance = useBillingBalance();
-  const anthropicProvider = useAnthropicProvider();
-  const setProviderRouting = useSetProviderRouting("anthropic");
-  const canSwitchToFlowCredits =
-    (billingBalance.data?.canStartTurn ?? false) && anthropicProvider.account?.route === "api_key";
-  const hasPausedAnthropicKey =
-    Boolean(anthropicProvider.account?.apiKey) &&
-    anthropicProvider.account?.route === "flow" &&
-    anthropicProvider.isSubscribed;
-  const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
-    setProviderRouting.mutate("flow", {
-      onSuccess: () => retryReplyCard(turnId),
-      onError: (error) => {
-        notifyFailure({
-          key: "byo-switch-flow",
-          title: t`Couldn't switch to Flow credits`,
-          detail: error instanceof Error ? error.message : String(error),
-        });
-      },
-    });
-  });
-  const useAnthropicApiKeyCard = useCommittedEvent(() => {
-    setProviderRouting.mutate("api_key", {
-      onError: (error) => {
-        notifyFailure({
-          key: "byo-switch-api-key",
-          title: t`Couldn't switch to your Anthropic API key`,
-          detail: error instanceof Error ? error.message : String(error),
-        });
-      },
-    });
-  });
-  const cardHandlers = useMemo<ChatCardHandlers>(
-    () => ({
-      retryReply: retryReplyCard,
-      editMessage: editMessageCard,
-      tryAgainCompaction: retryCompactionCard,
-      retryLost: retryLostCard,
-      retryBriefStop: retryBriefStopCard,
-      handBack: { retry: retryHandBackCard, dismiss: dismissHandBackCard },
-      sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
-      control: { retry: retryControlCard, stop: stopControlCard },
-      addUsage: addUsageCard,
-      byo: {
-        openAiAccounts: openAiAccountsCard,
-        switchToFlowCredits: switchToFlowCreditsCard,
-        useAnthropicApiKey: useAnthropicApiKeyCard,
-        hasPausedAnthropicKey,
-        canSwitchToFlowCredits,
-        switchingToFlowCredits: setProviderRouting.isPending,
-      },
-    }),
-    [
-      addUsageCard,
-      canSwitchToFlowCredits,
-      dismissHandBackCard,
-      dismissSendNowCard,
-      editMessageCard,
-      hasPausedAnthropicKey,
-      openAiAccountsCard,
-      retryBriefStopCard,
-      retryCompactionCard,
-      retryControlCard,
-      retryHandBackCard,
-      retryLostCard,
-      retryReplyCard,
-      retrySendNowCard,
-      setProviderRouting.isPending,
-      stopControlCard,
-      switchToFlowCreditsCard,
-      useAnthropicApiKeyCard,
-    ],
+  const providerAccounts = useProviders().data;
+  const setProviderRouting = useSetProviderRouting();
+  const canStartFlowTurn = billingBalance.data?.canStartTurn ?? false;
+  const canSwitchToFlowCredits = useCallback(
+    (provider: AiProviderId) =>
+      canStartFlowTurn &&
+      providerAccounts?.find((item) => item.provider === provider)?.route === "api_key",
+    [canStartFlowTurn, providerAccounts],
   );
+  const switchToFlowCreditsCard = useCommittedEvent((turnId: string, provider: AiProviderId) => {
+    setProviderRouting.mutate(
+      { provider, route: "flow" },
+      {
+        onSuccess: () => retryReplyCard(turnId),
+        onError: (error) => {
+          notifyFailure({
+            key: "byo-switch-flow",
+            title: t`Couldn't switch to Flow credits`,
+            detail: error instanceof Error ? error.message : String(error),
+          });
+        },
+      },
+    );
+  });
+  const usePausedApiKeyCard = useCommittedEvent((provider: AiProviderId) => {
+    const name = providerName(provider);
+    setProviderRouting.mutate(
+      { provider, route: "api_key" },
+      {
+        onError: (error) => {
+          notifyFailure({
+            key: "byo-switch-api-key",
+            title: t`Couldn't switch to your ${name} API key`,
+            detail: error instanceof Error ? error.message : String(error),
+          });
+        },
+      },
+    );
+  });
 
   const view = useMemo(
     () =>
@@ -711,6 +681,55 @@ export function ChatView({
   );
   const chatState = useChatState(projectId, threadId);
   const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
+  const hasUsageBlockedCard = failureCards.cards.some((card) => card.action === "add_usage");
+  const modelOptions = useModelOptions(hasUsageBlockedCard);
+  const currentModelId =
+    overrides.model ?? boundCatalogAgent?.model ?? modelOptions.data?.defaultModelId ?? null;
+  const pausedByoProvider = currentModelId
+    ? (modelOptions.data?.models.find((model) => model.id === currentModelId)?.pausedByoProvider ??
+      null)
+    : null;
+  const cardHandlers = useMemo<ChatCardHandlers>(
+    () => ({
+      retryReply: retryReplyCard,
+      editMessage: editMessageCard,
+      tryAgainCompaction: retryCompactionCard,
+      retryLost: retryLostCard,
+      retryBriefStop: retryBriefStopCard,
+      handBack: { retry: retryHandBackCard, dismiss: dismissHandBackCard },
+      sendNow: { retry: retrySendNowCard, dismiss: dismissSendNowCard },
+      control: { retry: retryControlCard, stop: stopControlCard },
+      addUsage: addUsageCard,
+      byo: {
+        openAiAccounts: openAiAccountsCard,
+        switchToFlowCredits: switchToFlowCreditsCard,
+        usePausedApiKey: usePausedApiKeyCard,
+        pausedByoProvider,
+        canSwitchToFlowCredits,
+        switchingToFlowCredits: setProviderRouting.isPending,
+      },
+    }),
+    [
+      addUsageCard,
+      canSwitchToFlowCredits,
+      dismissHandBackCard,
+      dismissSendNowCard,
+      editMessageCard,
+      openAiAccountsCard,
+      pausedByoProvider,
+      retryBriefStopCard,
+      retryCompactionCard,
+      retryControlCard,
+      retryHandBackCard,
+      retryLostCard,
+      retryReplyCard,
+      retrySendNowCard,
+      setProviderRouting.isPending,
+      stopControlCard,
+      switchToFlowCreditsCard,
+      usePausedApiKeyCard,
+    ],
+  );
   const swapUiActive =
     swapCheckThreadId === threadId ||
     pendingAgent !== undefined ||

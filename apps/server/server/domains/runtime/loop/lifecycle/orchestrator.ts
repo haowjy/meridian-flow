@@ -101,6 +101,7 @@ export interface OrchestratorDeps {
   handoffBriefs: HandoffBriefStopper;
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;
+  openrouterGateway?: Pick<ModelDiscovery, "listModels">;
   mediaLinkWindowSeconds?: number;
   promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;

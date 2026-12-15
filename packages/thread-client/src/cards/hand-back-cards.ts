@@ -24,6 +24,7 @@ export function handBackCards(
         count: entry.request.waiting.length,
         text: null,
         requestId: null,
+        byoProvider: null,
       });
       continue;
     }
@@ -54,6 +55,7 @@ export function handBackCards(
       count: entry.count,
       text: null,
       requestId: entry.requestId,
+      byoProvider: null,
     });
   }
   return cards;

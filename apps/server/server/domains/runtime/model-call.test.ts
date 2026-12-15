@@ -64,25 +64,27 @@ function makeHarness(
 ) {
   let dispatchedRequest: GenerateRequest | undefined;
   let creditReserved = false;
-  const modelCall = createModelCall({
-    gateway: {
-      async *stream(request): AsyncIterable<StreamEvent> {
-        dispatchedRequest = request;
-        yield { type: "start", model: model.id, provider: model.provider };
-        yield { type: "usage", usage: { inputTokens: 1_000_000, outputTokens: 100_000 } };
-        yield {
-          type: "end",
-          result: {
-            provider: model.provider,
-            model: model.id,
-            content: [{ type: "text", text: "ok" }],
-            toolCalls: [],
-            finishReason: "end_turn",
-            usage: { inputTokens: 1_000_000, outputTokens: 100_000 },
-          },
-        };
-      },
+  const gateway = {
+    async *stream(request: GenerateRequest): AsyncIterable<StreamEvent> {
+      dispatchedRequest = request;
+      yield { type: "start", model: model.id, provider: model.provider };
+      yield { type: "usage", usage: { inputTokens: 1_000_000, outputTokens: 100_000 } };
+      yield {
+        type: "end",
+        result: {
+          provider: model.provider,
+          model: model.id,
+          content: [{ type: "text", text: "ok" }],
+          toolCalls: [],
+          finishReason: "end_turn",
+          usage: { inputTokens: 1_000_000, outputTokens: 100_000 },
+        },
+      };
     },
+  };
+  const modelCall = createModelCall({
+    gateway,
+    openrouterGateway: gateway,
     resolveModel: () => ({ model, writer: { input: 3, output: 15 } }),
     flowBackedProviders: new Set(["anthropic", "openai"]),
     providerCredentials: {
@@ -113,7 +115,7 @@ describe("createModelCall BYO funding guard", () => {
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-1",
-      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      funding: { kind: "byo", provider: "anthropic", credentialId: CREDENTIAL_ID },
       request: {
         model: ANTHROPIC_MODEL.id,
         promptCacheRetention: "none",
@@ -130,7 +132,7 @@ describe("createModelCall BYO funding guard", () => {
     expect(h.wasCreditReserved()).toBe(false);
   });
 
-  it("refuses funding=byo when resolved model is not Anthropic", async () => {
+  it("refuses funding=byo when direct provider key does not match resolved model provider", async () => {
     const h = makeHarness(OPENAI_MODEL, {
       apiKey: "sk-ant-valid-key",
       version: 1,
@@ -139,7 +141,7 @@ describe("createModelCall BYO funding guard", () => {
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-2",
-      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      funding: { kind: "byo", provider: "anthropic", credentialId: CREDENTIAL_ID },
       request: {
         model: OPENAI_MODEL.id,
         promptCacheRetention: "none",
@@ -166,7 +168,7 @@ describe("createModelCall BYO funding guard", () => {
     const outcome = await h.modelCall({
       owner: OWNER,
       responseId: "resp-3",
-      funding: { kind: "byo", credentialId: CREDENTIAL_ID },
+      funding: { kind: "byo", provider: "anthropic", credentialId: CREDENTIAL_ID },
       request: callerRequest,
     });
 

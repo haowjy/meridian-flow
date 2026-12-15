@@ -3,6 +3,7 @@ import { type AgentSelection, agentSelectionSchema } from "../agents/index.js";
 import type { StoredResult } from "../commands/index.js";
 import { type DraftId, isDraftId, type UserId, type WorkId } from "../ids.js";
 import type { ProjectDto, ProjectListItem } from "../projects/index.js";
+import { aiProviderIdSchema } from "../providers/index.js";
 import type {
   Block,
   BlockType,
@@ -266,12 +267,15 @@ export const modelTierSchema = z.enum(["primary", "experimental"]);
 export const modelListSchema = z.object({
   aliases: z.record(z.string(), z.string()).default({}),
   reasoningLevels: z.array(z.string()),
+  defaultModelId: z.string().nullable().default(null),
   models: z.array(
     z.object({
       id: z.string(),
       name: z.string(),
       available: z.boolean(),
       maker: z.string().nullable(),
+      byoProvider: aiProviderIdSchema.nullable().default(null),
+      pausedByoProvider: aiProviderIdSchema.nullable().default(null),
       efforts: z.array(z.string()),
       tier: modelTierSchema,
       newest: z.boolean(),

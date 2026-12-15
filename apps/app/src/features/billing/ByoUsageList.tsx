@@ -2,7 +2,7 @@ import { Trans } from "@lingui/react/macro";
 import type { BillingByoUsageEntry } from "@meridian/contracts/protocol";
 import { useBillingByoUsage } from "@/client/query/useBilling";
 import { useModelOptions } from "@/client/query/useModelOptions";
-import { useAnthropicProvider } from "@/client/query/useProviders";
+import { useActiveByoProviders } from "@/client/query/useProviders";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { role } from "@/components/ui/roles";
 import { i18n } from "@/lib/i18n";
@@ -40,10 +40,9 @@ function formatEntryDate(iso: string): string {
 export function ByoUsageList({ variant }: { variant: "compact" | "full" }) {
   const usage = useBillingByoUsage();
   const models = useModelOptions();
-  const anthropic = useAnthropicProvider();
+  const { hasAnyKey: hasConnectedKey } = useActiveByoProviders();
 
   const entries = usage.data?.entries ?? [];
-  const hasConnectedKey = Boolean(anthropic.account?.apiKey);
 
   if (variant === "compact" && !usage.isError && entries.length === 0) {
     return null;

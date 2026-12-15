@@ -43,6 +43,7 @@ import {
 } from "../compaction/index.js";
 import { reasoningBeforeAgentSwap } from "../controls/thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "../execution/tool-updates.js";
+import { deriveTurnRoute, type ModelMaker, type TurnPayer } from "../lifecycle/runner-selection.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "../prefix-cache-state.js";
 import {
   resolveThreadModelAvailableSkills,
@@ -79,6 +80,9 @@ export interface AssembleNextTurnContextInput {
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
+  openrouterGateway?: Pick<Gateway, "listModels">;
+  modelMaker?: ModelMaker;
+  payer?: TurnPayer | null;
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
   compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
@@ -362,6 +366,7 @@ export async function prepareNextTurnContext(
       thread.id as ThreadId,
       input.turns.map((turn) => turn.id as TurnId),
     )) ?? [];
+  const mediaModel = mediaModelForTurn(input, resolvedModel, gatewayParams.model);
   const mediaProjection = await projectMediaBlocksForModel({
     thread,
     blocks: activeHistory.blocks,
@@ -371,7 +376,7 @@ export async function prepareNextTurnContext(
         included,
       ]),
     ),
-    model: resolvedModel ?? null,
+    model: mediaModel,
     textBytes: () =>
       new TextEncoder().encode(
         `${rendered.systemPrompt}${JSON.stringify(rendered.tools)}${JSON.stringify(activeHistory.blocks)}`,
@@ -447,6 +452,25 @@ export async function prepareNextTurnContext(
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function mediaModelForTurn(
+  input: Pick<AssembleNextTurnContextInput, "payer" | "openrouterGateway" | "modelMaker">,
+  resolvedModel: ModelInfo | undefined,
+  modelId: string | undefined,
+): ModelInfo | null {
+  const effectiveId = resolvedModel?.id ?? modelId;
+  if (effectiveId && input.payer && input.openrouterGateway && input.modelMaker) {
+    const route = deriveTurnRoute(input.payer, effectiveId, input.modelMaker);
+    if (route.kind === "byo_api_key" && route.provider === "openrouter") {
+      return (
+        input.openrouterGateway.listModels().find((model) => model.id === effectiveId) ??
+        resolvedModel ??
+        null
+      );
+    }
+  }
+  return resolvedModel ?? null;
 }
 
 function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {

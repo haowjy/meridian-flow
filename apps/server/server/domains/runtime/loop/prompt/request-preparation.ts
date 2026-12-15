@@ -23,6 +23,7 @@ import { toolUpdateTurn } from "../execution/tool-updates.js";
 import { frontierLookup } from "../lifecycle/frontier-recording.js";
 import type { ControlMessage } from "../lifecycle/next-inbox-work.js";
 import type { OrchestratorDeps, OrchestratorRepositories } from "../lifecycle/orchestrator.js";
+import type { TurnPayer } from "../lifecycle/runner-selection.js";
 import { createPrefixCacheStateService } from "../prefix-cache-state.js";
 import type { CompactionMediaProjectionMode, MediaInclusionDecision } from "./media-context.js";
 import {
@@ -48,6 +49,7 @@ export type PrepareRequestInput = {
   currentTurnId: TurnId;
   turns: Turn[];
   blocks: Block[];
+  payer: TurnPayer | null;
   baseTools?: Tool[];
   agentContext?: AssembleNextTurnContextInput["agentContext"];
   readReferences?: boolean;
@@ -110,6 +112,9 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
+    openrouterGateway: input.deps.openrouterGateway,
+    modelMaker: input.deps.modelMaker,
+    payer: input.payer,
     promptHintsFor: input.deps.promptHintsFor,
     compactionPolicyFor: input.deps.compactionPolicyFor,
     mediaResolver: input.deps.mediaResolver,

@@ -26,6 +26,7 @@ export type TurnStatusPatch = Partial<
     | "totalCostUsd"
     | "totalMillicredits"
     | "responseCount"
+    | "metadata"
   >
 >;
 

@@ -55,12 +55,13 @@ export function useProviders() {
   });
 }
 
-export function useAnthropicProvider() {
+export function useActiveByoProviders() {
   const query = useProviders();
-  const account = query.data?.find((item) => item.provider === "anthropic") ?? null;
-  const isApiKeyActive = account?.route === "api_key" && account.apiKey !== null;
-  const isSubscribed = account?.isSubscribed ?? false;
-  return { ...query, account, isApiKeyActive, isSubscribed };
+  const hasAnyKey = (query.data ?? []).some((item) => item.apiKey !== null);
+  return {
+    ...query,
+    hasAnyKey,
+  };
 }
 
 function useProviderMutation<TVariables>(
@@ -77,24 +78,25 @@ function useProviderMutation<TVariables>(
   });
 }
 
-export function useSaveProviderApiKey(provider: AiProviderId = "anthropic") {
+export function useSaveProviderApiKey(provider: AiProviderId) {
   return useProviderMutation((apiKey: string) => saveProviderApiKey(provider, { apiKey }));
 }
 
-export function useCheckProviderApiKey(provider: AiProviderId = "anthropic") {
+export function useCheckProviderApiKey(provider: AiProviderId) {
   return useProviderMutation<void>(() => checkProviderApiKey(provider));
 }
 
-export function useRemoveProviderApiKey(provider: AiProviderId = "anthropic") {
+export function useRemoveProviderApiKey(provider: AiProviderId) {
   return useProviderMutation<void>(() => removeProviderApiKey(provider));
 }
 
-export function useSetProviderRouting(provider: AiProviderId = "anthropic") {
+export function useSetProviderRouting() {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
-    mutationFn: (route: ProviderRoute) => setProviderRouting(provider, { route }),
-    onMutate: async (route) => {
+    mutationFn: ({ provider, route }: { provider: AiProviderId; route: ProviderRoute }) =>
+      setProviderRouting(provider, { route }),
+    onMutate: async ({ provider, route }) => {
       await queryClient.cancelQueries({ queryKey: providersQueryKey(accountId) });
       const previous = queryClient.getQueryData<ProviderAccountView[]>(
         providersQueryKey(accountId),
@@ -104,7 +106,7 @@ export function useSetProviderRouting(provider: AiProviderId = "anthropic") {
       );
       return { previous };
     },
-    onError: (_error, _route, context) => {
+    onError: (_error, _variables, context) => {
       if (context?.previous) {
         queryClient.setQueryData(providersQueryKey(accountId), context.previous);
       }

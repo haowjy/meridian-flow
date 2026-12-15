@@ -316,6 +316,7 @@ export async function executeLoop({
               )
             : allTurns,
           blocks: allBlocks,
+          payer,
           drain,
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
@@ -795,7 +796,7 @@ export async function executeLoop({
         return stop;
       }
       const cachePartition =
-        route.kind === "anthropic_api_key"
+        route.kind === "byo_api_key"
           ? byoCachePartition(route.credentialId, call.credentialVersion ?? 0)
           : FLOW_CACHE_PARTITION;
       const requestParams: RequestParams = { ...step.requestParams, cachePartition };
@@ -851,6 +852,7 @@ export async function executeLoop({
             reason: call.kind,
             error: meridianErrorFromSystem(call.kind, call.message),
             ...(call.providerError ? { providerError: call.providerError } : {}),
+            ...(route.kind === "byo_api_key" ? { byoProvider: route.provider } : {}),
           });
         return stop;
       }

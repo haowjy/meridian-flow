@@ -93,6 +93,7 @@ export function createRuntimeHarness(
   ]);
   const modelCall = createModelCall({
     gateway,
+    openrouterGateway: gateway,
     flowBackedProviders,
     providerCredentials: {
       decryptApiKey: async () => null,

@@ -51,7 +51,7 @@ export type TurnStore = {
     threadId: string,
     turnId: string,
     status: Turn["status"],
-    patch?: Partial<Pick<Turn, "completedAt" | "error" | "finishReason">>,
+    patch?: Partial<Pick<Turn, "completedAt" | "error" | "finishReason" | "metadata">>,
   ): void;
   removeTurns(threadId: string, ids: readonly string[], seq: string): void;
   markForgotten(threadId: string, ids: readonly string[], byTurnId: string, seq?: string): void;
@@ -1068,13 +1068,17 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       }
 
       case EventType.RUN_ERROR: {
-        const targetTurnId =
-          event.rawEvent &&
-          typeof event.rawEvent === "object" &&
-          "turnId" in event.rawEvent &&
-          typeof event.rawEvent.turnId === "string"
-            ? event.rawEvent.turnId
+        const rawEvent =
+          event.rawEvent && typeof event.rawEvent === "object" && !Array.isArray(event.rawEvent)
+            ? (event.rawEvent as Record<string, unknown>)
             : null;
+        const targetTurnId =
+          rawEvent && typeof rawEvent.turnId === "string" ? rawEvent.turnId : null;
+        const rawMetadata = rawEvent?.metadata;
+        const metadata =
+          rawMetadata && typeof rawMetadata === "object" && !Array.isArray(rawMetadata)
+            ? (rawMetadata as Turn["metadata"])
+            : undefined;
         const turn = targetTurnId
           ? turnById(store, threadId, targetTurnId)
           : activeAssistantTurn(store, threadId);
@@ -1083,6 +1087,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
           completedAt: now(),
           error: event.message,
           finishReason: "error",
+          ...(metadata !== undefined ? { metadata } : {}),
         });
         return;
       }
