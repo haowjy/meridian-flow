@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { BinaryFallbackViewer } from "./BinaryFallbackViewer";
 
 export type PdfViewerProps = {
@@ -9,7 +8,6 @@ export type PdfViewerProps = {
 };
 
 export function PdfViewer({ url, downloadUrl, name, sizeBytes }: PdfViewerProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const fallback = (
     <BinaryFallbackViewer
       url={downloadUrl}
@@ -18,19 +16,9 @@ export function PdfViewer({ url, downloadUrl, name, sizeBytes }: PdfViewerProps)
       sizeBytes={sizeBytes}
     />
   );
-
-  if (!url || failedUrl === url) {
-    return fallback;
-  }
-
+  if (!url) return fallback;
   return (
-    <object
-      data={url}
-      type="application/pdf"
-      aria-label={name}
-      onError={() => setFailedUrl(url)}
-      className="h-full w-full"
-    >
+    <object data={url} type="application/pdf" aria-label={name} className="h-full w-full">
       {fallback}
     </object>
   );

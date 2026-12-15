@@ -195,19 +195,11 @@ export async function ingestStoredObject(
           previewDimensions = preview.previewDimensions;
         }
       }
+      // A file named or declared as a raster image whose bytes carry no image signature.
       if (
-        !unreadable &&
         sniffed === null &&
         (BINARY_IMAGE_EXT.test(input.filename) ||
-          (fileType === "image" && mimeType !== "image/svg+xml" && !/\.svg$/i.test(input.filename)))
-      ) {
-        unreadable = true;
-      } else if (
-        !unreadable &&
-        sniffed?.startsWith("image/") &&
-        !inspected.needsPreview &&
-        !imageDimensions &&
-        head.byteLength >= input.sizeBytes
+          (mimeType.startsWith("image/") && mimeType !== "image/svg+xml"))
       ) {
         unreadable = true;
       }
