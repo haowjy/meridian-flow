@@ -50,11 +50,22 @@ type Block = {
 
 type Job = { generation: number; blockId: string; textHash: string; maxTokens: number };
 
+/** Canonical, so identical paragraphs share a cache entry and its ignored keys. */
 function findingKey(hotspot: CanonicalHotspot): string {
   return `${hotspot.start}:${hotspot.end}`;
 }
 
+/** Finding ids are unique in the document: the underline, its popover anchor and Ignore all address one. */
+function findingId(blockId: string, key: string): string {
+  return `${blockId}/${key}`;
+}
+
+function keyOfFinding(blockId: string, id: string): string {
+  return id.slice(blockId.length + 1);
+}
+
 function projectFindings(
+  blockId: string,
   rawText: string,
   prep: Prepared,
   pAi: number,
@@ -65,12 +76,12 @@ function projectFindings(
   const ignored = score.ignoredKeys?.length ? new Set(score.ignoredKeys) : null;
   const findings: FlaggedSpan[] = [];
   for (const hs of score.canonicalHotspots) {
-    const id = findingKey(hs);
-    if (ignored?.has(id)) continue;
+    const key = findingKey(hs);
+    if (ignored?.has(key)) continue;
     const [start, end] = mapCanonicalSpanToRaw(hs.start, hs.end, prep.canonToRaw, rawText);
     if (end <= start) continue;
     findings.push({
-      id,
+      id: findingId(blockId, key),
       start,
       end,
       excerpt: rawText.slice(start, end),
@@ -167,14 +178,15 @@ export class DocumentCheckScheduler {
     this.pump();
   };
 
-  ignore = (blockId: string, findingId: string): void => {
+  ignore = (blockId: string, id: string): void => {
     const block = this.blocks.get(blockId);
     if (!block?.score) return;
-    const ignoredKeys = [...(block.score.ignoredKeys ?? []), findingId];
+    const key = keyOfFinding(blockId, id);
+    const ignoredKeys = [...(block.score.ignoredKeys ?? []), key];
     block.score = { ...block.score, ignoredKeys };
     this.setResult(block);
     this.flush();
-    void addIgnoredFindingKey(block.score.key, findingId);
+    void addIgnoredFindingKey(block.score.key, key);
   };
 
   private wire(): void {
@@ -431,7 +443,7 @@ export class DocumentCheckScheduler {
           pAi,
           band: probabilityToBand(pAi),
         },
-        findings: projectFindings(block.rawText, prep, pAi, score),
+        findings: projectFindings(blockId, block.rawText, prep, pAi, score),
       };
     } else {
       const scoring = this.job?.blockId === blockId && this.job.textHash === prep.textHash;

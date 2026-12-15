@@ -1,6 +1,7 @@
 export type CheckBand = "low" | "moderate" | "high"; // <50% | 50-79% | 80%+
 
 export type FlaggedSpan = {
+  /** Unique in the document. */
   id: string;
   /** UTF-16 character offsets in the block's extracted plain text (mapped to PM positions). */
   start: number;
