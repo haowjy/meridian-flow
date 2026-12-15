@@ -3,7 +3,11 @@ import { titleFromPath } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
-import { type DisplayLocation, describeMove } from "@/features/chat/document-display-name";
+import {
+  type DisplayLocation,
+  describeMove,
+  folderOf,
+} from "@/features/chat/document-display-name";
 import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 import type { FolderChange } from "./tree-groups";
 
@@ -18,11 +22,6 @@ export type FileChangeView = "changes" | "draft" | "live";
 
 const nameOf = (location: DisplayLocation | null | undefined) =>
   (location && titleFromPath(location.path)) || t`Untitled document`;
-
-const folderOf = (path: string) => {
-  const trimmed = path.replace(/^\/+/, "");
-  return trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
-};
 
 function folderSegmentsOf(location: NonNullable<DraftItem["contextLocation"]>): string[] {
   const { area, rest } = areaOf(location.scheme, location.path);
@@ -79,22 +78,24 @@ export function fileChangeLine(
 ): string | null {
   if (item.isNew) {
     if (view !== "changes") return t`New in this draft`;
-    const place = item.contextLocation
+    const folder = item.contextLocation
       ? folderPlaceOf(folderSegmentsOf(item.contextLocation))
       : null;
-    return place?.kind === "folder" ? t`New in ${place.name}` : t`New`;
+    if (folder?.kind !== "folder") return t`New`;
+    const place = folder.name;
+    return t`New in ${place}`;
   }
   if (item.tree?.deleted) return t`Deleted`;
   const parts: string[] = [];
   if (item.tree?.movedFrom && item.contextLocation) {
     const from = item.tree.movedFrom;
     const to = item.contextLocation;
-    const oldName = nameOf(from);
+    const was = nameOf(from);
     const newName = nameOf(to);
-    const renamed = oldName !== newName;
+    const renamed = was !== newName;
     const moved = from.scheme !== to.scheme || folderOf(from.path) !== folderOf(to.path);
     if (renamed) {
-      parts.push(view === "live" ? t`Renaming to ${newName}` : t`Was ${oldName}`);
+      parts.push(view === "live" ? t`Renaming to ${newName}` : t`Was ${was}`);
     }
     if (moved) {
       const fromSegments = folderSegmentsOf(from);

@@ -61,7 +61,7 @@ function inArea(
   return `${area}/${rest}`;
 }
 
-const folderOf = (path: string) => {
+export const folderOf = (path: string) => {
   const trimmed = path.replace(/^\/+/, "");
   return trimmed.slice(0, trimmed.lastIndexOf("/") + 1);
 };
