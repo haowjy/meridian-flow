@@ -1,8 +1,19 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ConnectedAppView } from "@meridian/contracts/mcp";
-import { Check, Copy, Laptop } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Braces,
+  Check,
+  Code2,
+  Copy,
+  Laptop,
+  MousePointer2,
+  Sparkles,
+  Terminal,
+  TerminalSquare,
+  Wind,
+} from "lucide-react";
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
 import { useConnectedApps, useDisconnectConnectedApp } from "@/client/query/useConnectedApps";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -22,6 +33,69 @@ const SETUP_CLIENTS: ReadonlyArray<{ id: SetupClient; label: string }> = [
   { id: "other", label: "Other" },
 ];
 
+const PLUGIN_INSTALL_GUIDE_URL =
+  "https://github.com/haowjy/meridian-flow-plugin/blob/main/INSTALL.md";
+
+const CLAUDE_CODE_PLUGIN_COMMANDS = [
+  "/plugin marketplace add haowjy/meridian-flow-plugin",
+  "/plugin install meridian-flow@meridian-flow-plugin",
+].join("\n");
+
+interface AppBadgeStyle {
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  className: string;
+}
+
+const KNOWN_APP_BADGES: Readonly<Record<string, AppBadgeStyle>> = {
+  "claude code": {
+    icon: Terminal,
+    className: "border-note-border bg-warning-tint text-cinnabar",
+  },
+  codex: {
+    icon: Code2,
+    className: "border-primary/25 bg-primary/10 text-jade-text",
+  },
+  claude: {
+    icon: Sparkles,
+    className: "border-note-border bg-note-chip text-warning-ink",
+  },
+  cursor: {
+    icon: MousePointer2,
+    className: "border-inline-comment-border bg-inline-comment-bg text-inline-comment-ink",
+  },
+  opencode: {
+    icon: TerminalSquare,
+    className: "border-border bg-ink-fill text-foreground",
+  },
+  windsurf: {
+    icon: Wind,
+    className: "border-primary/25 bg-primary/10 text-syntax-builtin",
+  },
+  "vs code": {
+    icon: Braces,
+    className: "border-inline-comment-border bg-inline-comment-bg text-syntax-builtin",
+  },
+};
+
+const DEFAULT_APP_BADGE: AppBadgeStyle = {
+  icon: Laptop,
+  className: "border-border-subtle bg-ink-fill text-muted-foreground",
+};
+
+function ConnectedAppBadge({ clientLabel }: { clientLabel: string }) {
+  const key = clientLabel.trim().toLowerCase();
+  const badge = KNOWN_APP_BADGES[key] ?? DEFAULT_APP_BADGE;
+  const Icon = badge.icon;
+  return (
+    <span
+      className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg border ${badge.className}`}
+      aria-hidden
+    >
+      <Icon className="size-4" aria-hidden />
+    </span>
+  );
+}
+
 function matchSetupClient(app: ConnectedAppView): SetupClient {
   const label = app.clientLabel.trim().toLowerCase();
   if (label === "claude code") return "claude-code";
@@ -40,53 +114,171 @@ function formatConnectedDate(iso: string): string {
   }).format(date);
 }
 
-const PLUGIN_INSTALL_GUIDE_URL =
-  "https://github.com/haowjy/meridian-flow-plugin/blob/main/INSTALL.md";
+function CopyableBlock({ text, kind }: { text: string; kind: "code" | "prompt" }) {
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+  const copyTimer = useRef<number | null>(null);
+  const copied = copiedText === text;
 
-function setupContent(
-  client: SetupClient,
-  mode: SetupMode,
-  mcpUrl: string,
-): { text: string; note?: string } {
+  useEffect(() => {
+    return () => {
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedText(text);
+      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedText(null), 2000);
+    } catch (error) {
+      notifyFailure({
+        key: "connected-apps:copy",
+        title: t`Couldn't copy`,
+        brief: true,
+        detail: error,
+      });
+    }
+  };
+
+  if (kind === "code") {
+    return (
+      <div className="flex items-start justify-between gap-3 rounded-md border border-border-subtle bg-ink-fill px-3 py-2.5">
+        <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
+          <code>{text}</code>
+        </pre>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="shrink-0 bg-card"
+          onClick={() => void handleCopy()}
+        >
+          {copied ? (
+            <Check className="size-3.5" aria-hidden />
+          ) : (
+            <Copy className="size-3.5" aria-hidden />
+          )}
+          {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">{text}</p>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="shrink-0"
+        onClick={() => void handleCopy()}
+      >
+        {copied ? (
+          <Check className="size-3.5" aria-hidden />
+        ) : (
+          <Copy className="size-3.5" aria-hidden />
+        )}
+        {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
+      </Button>
+    </div>
+  );
+}
+
+function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): ReactNode {
   if (mode === "prompt") {
-    switch (client) {
-      case "claude-code":
-        return {
-          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
-          note: t`Paste this into Claude Code to install the plugin and sign in.`,
-        };
-      case "codex":
-        return {
-          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
-          note: t`Paste this into Codex to connect Meridian Flow and sign in.`,
-        };
-      case "claude":
-      case "other":
-        break;
+    if (client === "claude-code") {
+      return (
+        <>
+          <CopyableBlock
+            kind="prompt"
+            text={`Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`}
+          />
+          <p className="mt-2 text-xs text-muted-foreground">
+            <Trans>Paste this into Claude Code to install the plugin and sign in.</Trans>
+          </p>
+        </>
+      );
+    }
+    if (client === "codex") {
+      return (
+        <>
+          <CopyableBlock
+            kind="prompt"
+            text={`Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`}
+          />
+          <p className="mt-2 text-xs text-muted-foreground">
+            <Trans>Paste this into Codex to connect Meridian Flow and sign in.</Trans>
+          </p>
+        </>
+      );
     }
   }
 
   switch (client) {
     case "claude-code":
-      return {
-        text: `claude mcp add --transport http meridian-flow ${mcpUrl}`,
-        note: t`Run in your terminal, then run /mcp in Claude Code to sign in.`,
-      };
+      return (
+        <div className="space-y-3.5">
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-foreground">
+              <Trans>Install the Meridian Flow plugin in Claude Code (recommended)</Trans>
+            </p>
+            <CopyableBlock kind="code" text={CLAUDE_CODE_PLUGIN_COMMANDS} />
+          </div>
+          <div>
+            <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+              <Trans>Or add only the MCP server, from your terminal</Trans>
+            </p>
+            <CopyableBlock
+              kind="code"
+              text={`claude mcp add --transport http meridian-flow ${mcpUrl}`}
+            />
+          </div>
+          <p className="text-xs text-muted-foreground">
+            <Trans>
+              Run <code className="font-mono text-foreground">/mcp</code> in Claude Code and approve
+              access in your browser. No API key to copy.
+            </Trans>
+          </p>
+        </div>
+      );
     case "codex":
-      return {
-        text: `codex mcp add meridian-flow --url ${mcpUrl} && codex mcp login meridian-flow`,
-        note: t`Run in your terminal and approve access in the browser window that opens.`,
-      };
+      return (
+        <div className="space-y-2.5">
+          <CopyableBlock
+            kind="code"
+            text={[
+              `codex mcp add meridian-flow --url ${mcpUrl}`,
+              "codex mcp login meridian-flow",
+            ].join("\n")}
+          />
+          <p className="text-xs text-muted-foreground">
+            <Trans>
+              Run in your terminal and approve access in the browser window that opens. No API key
+              to copy.
+            </Trans>
+          </p>
+        </div>
+      );
     case "claude":
-      return {
-        text: mcpUrl,
-        note: t`Paste into Claude Settings → Connectors → Add custom connector.`,
-      };
+      return (
+        <div className="space-y-2">
+          <CopyableBlock kind="code" text={mcpUrl} />
+          <p className="text-xs text-muted-foreground">
+            <Trans>Paste into Claude Settings → Connectors → Add custom connector.</Trans>
+          </p>
+        </div>
+      );
     case "other":
-      return {
-        text: mcpUrl,
-        note: t`Streamable HTTP MCP endpoint with OAuth sign-in.`,
-      };
+      return (
+        <div className="space-y-2">
+          <CopyableBlock kind="code" text={mcpUrl} />
+          <p className="text-xs text-muted-foreground">
+            <Trans>Streamable HTTP MCP endpoint with OAuth sign-in.</Trans>
+          </p>
+        </div>
+      );
   }
 }
 
@@ -147,8 +339,8 @@ export function ConnectedAppsSection() {
               return (
                 <li key={app.id} className="py-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <div className="flex min-w-0 items-center gap-3">
+                      <ConnectedAppBadge clientLabel={app.clientLabel} />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-foreground">
                           {app.clientLabel}
@@ -197,51 +389,16 @@ export function ConnectedAppsSection() {
 function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now: number }) {
   const [client, setClient] = useState<SetupClient>("claude-code");
   const [mode, setMode] = useState<SetupMode>("prompt");
-  const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    };
-  }, []);
 
   const mcpUrl = typeof window !== "undefined" ? `${window.location.origin}/mcp` : "/mcp";
   const supportsPrompt = client === "claude-code" || client === "codex";
   const effectiveMode: SetupMode = supportsPrompt ? mode : "manual";
-  const content = setupContent(client, effectiveMode, mcpUrl);
   const connectedByClient = new Map<SetupClient, ConnectedAppView>();
   for (const app of apps) {
     const bucket = matchSetupClient(app);
     if (!connectedByClient.has(bucket)) connectedByClient.set(bucket, app);
   }
   const matchedApp = connectedByClient.get(client) ?? null;
-
-  const handleSelectClient = (next: SetupClient) => {
-    setClient(next);
-    setCopied(false);
-  };
-
-  const handleSelectMode = (next: SetupMode) => {
-    setMode(next);
-    setCopied(false);
-  };
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(content.text);
-      setCopied(true);
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      notifyFailure({
-        key: "connected-apps:copy",
-        title: t`Couldn't copy`,
-        brief: true,
-        detail: error,
-      });
-    }
-  };
 
   return (
     <section className="mt-6 border-t border-border-subtle pt-5" aria-label={t`Connect an app`}>
@@ -253,7 +410,7 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
         <SegmentedTabs
           label={t`App client`}
           value={client}
-          onChange={handleSelectClient}
+          onChange={setClient}
           options={SETUP_CLIENTS.map((item) => {
             const isConnected = connectedByClient.has(item.id);
             const label = item.id === "other" ? t`Other` : item.label;
@@ -274,7 +431,7 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
           <SegmentedTabs
             label={t`Setup method`}
             value={mode}
-            onChange={handleSelectMode}
+            onChange={setMode}
             options={[
               { value: "prompt", label: t`Prompt` },
               { value: "manual", label: t`Manual` },
@@ -283,31 +440,8 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
         ) : null}
       </div>
 
-      <div className="mt-3 rounded-lg border border-border bg-card p-3">
-        <div className="flex items-start justify-between gap-3">
-          {effectiveMode === "manual" ? (
-            <code className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-foreground">
-              {content.text}
-            </code>
-          ) : (
-            <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">{content.text}</p>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="shrink-0"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? (
-              <Check className="size-3.5" aria-hidden />
-            ) : (
-              <Copy className="size-3.5" aria-hidden />
-            )}
-            {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
-          </Button>
-        </div>
-        {content.note ? <p className="mt-2 text-xs text-muted-foreground">{content.note}</p> : null}
+      <div className="mt-3 rounded-lg border border-border bg-card p-3.5">
+        {renderSetupBody(client, effectiveMode, mcpUrl)}
         <div className="mt-3 flex items-center gap-1.5 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
           <span
             className={

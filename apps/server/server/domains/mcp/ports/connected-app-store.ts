@@ -13,12 +13,19 @@ export interface ConnectedAppRecord {
 export interface VerifyConnectedAppAccessInput {
   userId: UserId;
   clientId: string;
-  clientLabel: string;
+  /** Specific client label when known on this request; null preserves any existing label. */
+  clientLabel: string | null;
   grantSid: string | null;
 }
 
+export type VerifyConnectedAppAccessResult =
+  | { allowed: true; clientLabel: string }
+  | { allowed: false };
+
 export interface ConnectedAppStore {
   listActive(userId: UserId): Promise<ConnectedAppRecord[]>;
-  verifyAndRecordAccess(input: VerifyConnectedAppAccessInput): Promise<{ allowed: boolean }>;
+  verifyAndRecordAccess(
+    input: VerifyConnectedAppAccessInput,
+  ): Promise<VerifyConnectedAppAccessResult>;
   revoke(userId: UserId, id: ConnectedAppId): Promise<boolean>;
 }

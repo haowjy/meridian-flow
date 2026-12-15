@@ -8,9 +8,17 @@ import type {
   ConnectedAppRecord,
   ConnectedAppStore,
   VerifyConnectedAppAccessInput,
+  VerifyConnectedAppAccessResult,
 } from "../../ports/connected-app-store.js";
 
 const LAST_USED_UPDATE_INTERVAL_MS = 60_000;
+const FALLBACK_CLIENT_LABEL = "Local";
+
+function specificClientLabel(label: string | null | undefined): string | null {
+  const trimmed = label?.trim();
+  if (!trimmed || trimmed === FALLBACK_CLIENT_LABEL) return null;
+  return trimmed;
+}
 
 type ConnectedAppRow = typeof connectedApps.$inferSelect;
 
@@ -53,18 +61,20 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
       clientId,
       clientLabel,
       grantSid,
-    }: VerifyConnectedAppAccessInput): Promise<{ allowed: boolean }> {
+    }: VerifyConnectedAppAccessInput): Promise<VerifyConnectedAppAccessResult> {
       const conn = currentDrizzleDb(db);
       const now = new Date();
+      const incomingLabel = specificClientLabel(clientLabel);
       let existing = await findByUserAndClient(userId, clientId);
 
       if (!existing) {
+        const initialLabel = incomingLabel ?? FALLBACK_CLIENT_LABEL;
         const inserted = await conn
           .insert(connectedApps)
           .values({
             userId,
             clientId,
-            clientLabel,
+            clientLabel: initialLabel,
             activeSids: grantSid ? [grantSid] : [],
             revokedSids: [],
             connectedAt: now,
@@ -73,7 +83,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
           })
           .onConflictDoNothing({ target: [connectedApps.userId, connectedApps.clientId] })
           .returning({ id: connectedApps.id });
-        if (inserted.length > 0) return { allowed: true };
+        if (inserted.length > 0) return { allowed: true, clientLabel: initialLabel };
         existing = await findByUserAndClient(userId, clientId);
         if (!existing) return { allowed: false };
       }
@@ -81,6 +91,8 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
       if (grantSid !== null && existing.revokedSids.includes(grantSid)) {
         return { allowed: false };
       }
+
+      const nextLabel = incomingLabel ?? existing.clientLabel;
 
       if (existing.revokedAt !== null) {
         if (grantSid === null) {
@@ -92,7 +104,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
           .set({
             revokedAt: null,
             activeSids: [grantSid],
-            clientLabel,
+            clientLabel: nextLabel,
             connectedAt: now,
             lastUsedAt: now,
           })
@@ -100,13 +112,16 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
             and(eq(connectedApps.id, existing.id), eq(connectedApps.revokedAt, existing.revokedAt)),
           )
           .returning({ id: connectedApps.id });
-        return { allowed: reenabled.length > 0 };
+        return reenabled.length > 0
+          ? { allowed: true, clientLabel: nextLabel }
+          : { allowed: false };
       }
 
       const needsSid = grantSid !== null && !existing.activeSids.includes(grantSid);
+      const labelChanged = incomingLabel !== null && incomingLabel !== existing.clientLabel;
       if (
         needsSid ||
-        clientLabel !== existing.clientLabel ||
+        labelChanged ||
         now.getTime() - existing.lastUsedAt.getTime() >= LAST_USED_UPDATE_INTERVAL_MS
       ) {
         const updated = await conn
@@ -118,14 +133,14 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
                   activeSids: sql`CASE WHEN ${grantSid} = ANY(${connectedApps.activeSids}) THEN ${connectedApps.activeSids} ELSE array_append(${connectedApps.activeSids}, ${grantSid}) END`,
                 }
               : {}),
-            ...(existing.clientLabel !== clientLabel ? { clientLabel } : {}),
+            ...(labelChanged ? { clientLabel: incomingLabel } : {}),
           })
           .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
           .returning({ id: connectedApps.id });
-        return { allowed: updated.length > 0 };
+        return updated.length > 0 ? { allowed: true, clientLabel: nextLabel } : { allowed: false };
       }
 
-      return { allowed: true };
+      return { allowed: true, clientLabel: existing.clientLabel };
     },
 
     async revoke(userId: UserId, id: ConnectedAppId): Promise<boolean> {

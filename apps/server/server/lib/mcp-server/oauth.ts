@@ -19,7 +19,7 @@ export interface FlowMcpOAuthConfig {
 export interface VerifiedWorkOsToken {
   externalUserId: string;
   clientId: string;
-  clientLabel: string;
+  clientLabel: string | null;
   grantSid: string | null;
 }
 
@@ -54,12 +54,109 @@ export function resolveFlowMcpOAuthConfig(env: {
   };
 }
 
-export function deriveMcpClientLabel(clientId: unknown): string {
+export const DEFAULT_MCP_CLIENT_LABEL = "Local";
+
+const MAX_CLIENT_LABEL_LENGTH = 64;
+const MAX_DEV_CLIENT_SLUG_LENGTH = 48;
+const MAX_INITIALIZE_INSPECT_BYTES = 64 * 1024;
+
+const KNOWN_MCP_CLIENT_NAMES: Readonly<Record<string, string>> = {
+  "claude-code": "Claude Code",
+  "claude code": "Claude Code",
+  codex: "Codex",
+  "codex-mcp-client": "Codex",
+  "openai-codex": "Codex",
+  chatgpt: "Codex",
+  "claude-ai": "Claude",
+  "claude-desktop": "Claude",
+  claude: "Claude",
+  cursor: "Cursor",
+  "cursor-vscode": "Cursor",
+  opencode: "OpenCode",
+  windsurf: "Windsurf",
+  vscode: "VS Code",
+  "visual studio code": "VS Code",
+};
+
+/**
+ * Resolves a human-facing app label from MCP `initialize` `clientInfo.name` and/or OAuth
+ * `client_id`. Returns `null` when neither identifies a specific client so callers do not
+ * overwrite a persisted label with the `"Local"` fallback on later non-`initialize` calls.
+ */
+export function resolveMcpClientLabel(
+  clientId: unknown,
+  clientInfoName?: string | null,
+): string | null {
+  if (typeof clientInfoName === "string") {
+    const trimmed = clientInfoName.trim();
+    if (trimmed.length > 0) {
+      const normalized = trimmed.toLowerCase().replace(/\s+/g, " ");
+      return KNOWN_MCP_CLIENT_NAMES[normalized] ?? trimmed.slice(0, MAX_CLIENT_LABEL_LENGTH);
+    }
+  }
   if (typeof clientId === "string") {
-    if (clientId.startsWith("https://claude.ai/")) return "Claude Code";
+    if (clientId.startsWith("https://claude.ai/")) return "Claude";
     if (clientId.startsWith("https://chatgpt.com/")) return "Codex";
   }
-  return "Local";
+  return null;
+}
+
+export function deriveMcpClientLabel(clientId: unknown, clientInfoName?: string | null): string {
+  return resolveMcpClientLabel(clientId, clientInfoName) ?? DEFAULT_MCP_CLIENT_LABEL;
+}
+
+export function resolveDevMcpClient(clientInfoName?: string | null): {
+  clientId: string;
+  clientLabel: string | null;
+} {
+  const clientLabel = resolveMcpClientLabel(undefined, clientInfoName);
+  if (!clientLabel) {
+    return { clientId: "dev:local", clientLabel: null };
+  }
+  const slug = clientLabel
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, MAX_DEV_CLIENT_SLUG_LENGTH);
+  return {
+    clientId: slug ? `dev:${slug}` : "dev:local",
+    clientLabel,
+  };
+}
+
+function extractInitializeClientNameFromPayload(payload: unknown): string | null {
+  const items = Array.isArray(payload) ? payload : [payload];
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (record.method !== "initialize") continue;
+    const params = record.params;
+    if (!params || typeof params !== "object") continue;
+    const clientInfo = (params as Record<string, unknown>).clientInfo;
+    if (!clientInfo || typeof clientInfo !== "object") continue;
+    const name = (clientInfo as Record<string, unknown>).name;
+    if (typeof name === "string") {
+      const trimmed = name.trim();
+      if (trimmed.length > 0) return trimmed;
+    }
+  }
+  return null;
+}
+
+export async function extractMcpInitializeClientName(request: Request): Promise<string | null> {
+  if (request.method !== "POST") return null;
+  const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
+  if (!contentType.includes("application/json")) return null;
+  const contentLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > MAX_INITIALIZE_INSPECT_BYTES) {
+    return null;
+  }
+  try {
+    const payload: unknown = await request.clone().json();
+    return extractInitializeClientNameFromPayload(payload);
+  } catch {
+    return null;
+  }
 }
 
 export function buildFlowMcpProtectedResourceMetadata(
@@ -146,7 +243,7 @@ export function createWorkOsJwtVerifier(config: FlowMcpOAuthConfig) {
         token: {
           externalUserId: payload.sub,
           clientId,
-          clientLabel: deriveMcpClientLabel(payload.client_id),
+          clientLabel: resolveMcpClientLabel(payload.client_id),
           grantSid,
         },
       };

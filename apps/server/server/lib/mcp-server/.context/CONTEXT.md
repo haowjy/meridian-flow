@@ -31,7 +31,10 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
      mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
    - Account-wide callers are rate-limited under `USER_LIMITS.mcp`, gated by
      `BillingUsagePolicy.isSubscribed(userId)`, and tracked in `connected_apps` keyed by
-     `(user_id, client_id)` (`"dev:local"` for dev bypass tokens). Unsubscribed accounts receive
+     `(user_id, client_id)` (`"dev:<slug>"` from `initialize` `clientInfo.name`, or `"dev:local"`,
+     for dev bypass tokens). `client_label` is captured from MCP `initialize` `params.clientInfo.name`
+     (mapped for known apps) or OAuth `client_id` URL prefix, and later non-`initialize` calls
+     never overwrite a persisted specific label back to `"Local"`. Unsubscribed accounts receive
      `403` JSON (never `401` with `resource_metadata`, which would loop OAuth clients). Revoking an
      app in **Settings → Connected apps** stamps `revoked_at`, moves `active_sids` into
      `revoked_sids`, and clears `active_sids` per `(user_id, client_id)` so multi-device grants all
