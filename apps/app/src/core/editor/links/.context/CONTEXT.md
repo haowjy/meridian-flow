@@ -13,11 +13,14 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 ## Gestures
 
 Cancel native navigation on click and auxclick: middle click must not let a
-raw internal href reach the browser's own resolver. Following keeps the old
-selection; a modifier that asks for selection or a press that travelled
-stays with the caret instead. Use the link classifier with TipTap: an
-internal href must never become a link mark (it parses as a `reference` node),
-and autolink mistakes chapter-213.md for an external site.
+raw internal href reach the browser's own resolver. In an editable editor, a
+plain click places the caret like any other text; following requires
+Cmd/Ctrl+click, middle-click, the link menu/preview, or Alt+Enter. Read-only
+views keep plain click-to-open (external URLs in a new tab). Following keeps the
+old selection; a modifier that asks for selection or a press that travelled
+stays with the caret instead. Use the link classifier with TipTap: an internal
+href must never become a link mark (it parses as a `reference` node), and
+autolink mistakes chapter-213.md for an external site.
 
 ## Assigning refs
 

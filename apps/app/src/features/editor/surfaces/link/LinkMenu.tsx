@@ -58,6 +58,7 @@ export function LinkMenu({
   const followable =
     canFollowLink(menu.target, surface.navigator) &&
     linkAnswerFollowable(resolution, { ref: menu.ref });
+  const canMutate = editor.isEditable;
   const [clipboard, setClipboard] = useState<ClipboardAvailability>(() => clipboardAccess().write);
 
   const location =
@@ -126,26 +127,30 @@ export function LinkMenu({
         <Copy aria-hidden />
         {menu.target && menu.target.kind !== "external" ? t`Copy reference` : t`Copy link address`}
       </EditorMenuItem>
-      <EditorMenuItem
-        onSelect={() => {
-          editor.commands.setTextSelection(linkMenuRange(menu));
-          openLinkForm(editor);
-        }}
-        note={shortcutLabel("Mod+K")}
-      >
-        <Pencil aria-hidden />
-        {t`Edit link`}
-      </EditorMenuItem>
-      <EditorMenuSeparator />
-      <EditorMenuItem
-        onSelect={() => {
-          removeLinkAt(editor, linkMenuRange(menu));
-          close();
-        }}
-      >
-        <Unlink aria-hidden />
-        {t`Remove link`}
-      </EditorMenuItem>
+      {canMutate ? (
+        <>
+          <EditorMenuItem
+            onSelect={() => {
+              editor.commands.setTextSelection(linkMenuRange(menu));
+              openLinkForm(editor);
+            }}
+            note={shortcutLabel("Mod+K")}
+          >
+            <Pencil aria-hidden />
+            {t`Edit link`}
+          </EditorMenuItem>
+          <EditorMenuSeparator />
+          <EditorMenuItem
+            onSelect={() => {
+              removeLinkAt(editor, linkMenuRange(menu));
+              close();
+            }}
+          >
+            <Unlink aria-hidden />
+            {t`Remove link`}
+          </EditorMenuItem>
+        </>
+      ) : null}
       <EditorMenuSeparator />
       <ClipboardMenuItems
         editor={editor}

@@ -129,18 +129,15 @@ export const LinkSurfaceExtension = Extension.create({
 
       event.preventDefault();
 
-      const intent = linkClickIntent({
-        button,
-        altKey: event.altKey,
-        shiftKey: event.shiftKey,
-        ctrlKey: event.ctrlKey,
-        metaKey: event.metaKey,
-        swept,
-      });
-      if (intent.action === "place-caret") return false;
-
       const key = linkKeyOf(view, anchor);
-      if (button === 0 && !intent.background && resolution.read(key)?.state === "abandoned") {
+      const isPlainPrimaryClick =
+        button === 0 &&
+        !swept &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.ctrlKey &&
+        !event.metaKey;
+      if (isPlainPrimaryClick && resolution.read(key)?.state === "abandoned") {
         if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
           surface.dismissHint();
         } else {
@@ -150,6 +147,17 @@ export const LinkSurfaceExtension = Extension.create({
         restoreSelection(view, started?.selection);
         return true;
       }
+
+      const intent = linkClickIntent({
+        button,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        swept,
+        editable: view.editable,
+      });
+      if (intent.action === "place-caret") return false;
 
       dismissedAnchor = anchor;
       surface.dismissHint();
@@ -343,8 +351,9 @@ function draggedLinkEntry(
 }
 
 function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
-  if (!(node instanceof Element)) return null;
-  const anchor = node.closest("a");
+  const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
+  if (!element) return null;
+  const anchor = element.closest("a");
   return anchor instanceof HTMLElement && view.dom.contains(anchor) ? anchor : null;
 }
 

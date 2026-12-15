@@ -15,6 +15,7 @@ export type LinkClickGesture = {
   ctrlKey: boolean;
   metaKey: boolean;
   swept: boolean;
+  editable: boolean;
 };
 
 export const MIDDLE_BUTTON = 1;
@@ -26,6 +27,7 @@ export function linkClickIntent({
   ctrlKey,
   metaKey,
   swept,
+  editable,
 }: LinkClickGesture): LinkClickIntent {
   if (button === MIDDLE_BUTTON) return { action: "follow", background: true };
 
@@ -37,6 +39,11 @@ export function linkClickIntent({
   // Ctrl+click into a context menu before it can become a click, and the claim
   // ladder has already answered that one.
   if (ctrlKey || metaKey) return { action: "follow", background: true };
+
+  // In an editable document, a plain click places the caret like any other text;
+  // following is explicit (Cmd/Ctrl+click, middle-click, link menu/preview, or
+  // Alt+Enter). Read-only views keep plain click-to-open.
+  if (editable) return { action: "place-caret" };
 
   return { action: "follow", background: false };
 }
