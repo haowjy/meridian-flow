@@ -48,7 +48,7 @@ export const ComposerFoldedNode = Node.create({
   },
 });
 
-export function ComposerFoldedAtom({ node }: NodeViewProps) {
+export function ComposerFoldedAtom({ node, editor }: NodeViewProps) {
   const folded = node.attrs as ComposerFoldedAttrs;
   const [expanded, setExpanded] = useState(false);
 
@@ -79,6 +79,10 @@ export function ComposerFoldedAtom({ node }: NodeViewProps) {
           onClick={(event) => {
             event.stopPropagation();
             setExpanded((open) => !open);
+            // Pointer clicks prevent button focus; keep the caret in the composer so Enter sends.
+            if (event.detail > 0 && !editor.isDestroyed && !editor.isFocused) {
+              editor.commands.focus(undefined, { scrollIntoView: false });
+            }
           }}
           className={cn(
             "focus-ring flex items-center gap-1 text-left text-xs font-medium text-foreground transition-colors hover:bg-ink-fill-strong/50",
