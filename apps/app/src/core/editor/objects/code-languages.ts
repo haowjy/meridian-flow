@@ -25,7 +25,6 @@ const CODE_LANGUAGE_ALIASES: Record<string, string> = {
   mjs: "javascript",
   py: "python",
   sh: "bash",
-  shell: "bash",
   ts: "typescript",
   tsx: "typescript",
   yml: "yaml",
@@ -39,11 +38,14 @@ export const FENCE_LANGUAGE_IDS: readonly string[] = [
 ];
 
 export function canonicalFenceLanguage(language: unknown): string {
-  const raw = typeof language === "string" ? language.trim().toLowerCase() : "";
-  if (!raw || raw === PLAIN_LANGUAGE || raw === "text" || raw === "plaintext" || raw === "txt") {
+  const raw = typeof language === "string" ? language.trim() : "";
+  const key = raw.toLowerCase();
+  if (!key || key === PLAIN_LANGUAGE || key === "text" || key === "plaintext" || key === "txt") {
     return PLAIN_LANGUAGE;
   }
-  return CODE_LANGUAGE_ALIASES[raw] ?? raw;
+  if (key in CODE_LANGUAGE_NAMES) return key;
+  // Diagram fences match their language exactly, so only code languages fold case.
+  return CODE_LANGUAGE_ALIASES[key] ?? raw;
 }
 
 export function fenceLanguageLabel(language: unknown): string {

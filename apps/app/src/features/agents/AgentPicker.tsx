@@ -304,7 +304,7 @@ export function AgentPickerPanel({
           aria-current={isCurrent || undefined}
           aria-describedby={unusable ? `agent-unusable-${agent.slug}` : undefined}
           className={cn(
-            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none",
+            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors menu-focus-ring",
             isSelected
               ? "bg-ink-fill-strong font-medium"
               : "hover:bg-ink-fill focus-visible:bg-ink-fill",
@@ -825,7 +825,7 @@ function ModelChoices({
           aria-current={selected || undefined}
           aria-disabled={disabled || undefined}
           className={cn(
-            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none",
+            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors menu-focus-ring",
             disabled
               ? "pointer-events-none opacity-50"
               : selected

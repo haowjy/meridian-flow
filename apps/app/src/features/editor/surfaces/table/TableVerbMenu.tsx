@@ -130,8 +130,7 @@ function RowAxisItems({
   run,
   states,
   onFirstRow,
-  includeDelete = true,
-}: Pick<VerbProps, "run" | "states" | "onFirstRow"> & { includeDelete?: boolean }) {
+}: Pick<VerbProps, "run" | "states" | "onFirstRow">) {
   return (
     <>
       {onFirstRow ? (
@@ -167,27 +166,11 @@ function RowAxisItems({
         icon={<MoveDown aria-hidden />}
         shortcut="Alt+↓"
       />
-      {includeDelete ? (
-        <>
-          <EditorMenuSeparator />
-          <TableVerbItem
-            run={run}
-            states={states}
-            verb="deleteRow"
-            icon={<Trash2 aria-hidden />}
-            destructive
-          />
-        </>
-      ) : null}
     </>
   );
 }
 
-function ColumnAxisItems({
-  run,
-  states,
-  includeDelete = true,
-}: Pick<VerbProps, "run" | "states"> & { includeDelete?: boolean }) {
+function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
   return (
     <>
       <TableVerbItem
@@ -217,18 +200,39 @@ function ColumnAxisItems({
         icon={<MoveRight aria-hidden />}
         shortcut="Alt+→"
       />
-      {includeDelete ? (
-        <>
-          <EditorMenuSeparator />
-          <TableVerbItem
-            run={run}
-            states={states}
-            verb="deleteColumn"
-            icon={<Trash2 aria-hidden />}
-            destructive
-          />
-        </>
-      ) : null}
+    </>
+  );
+}
+
+function AxisSubmenus(props: VerbProps) {
+  return (
+    <>
+      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
+        <RowAxisItems {...props} />
+        <EditorMenuSeparator />
+        <TableVerbItem
+          run={props.run}
+          states={props.states}
+          verb="deleteRow"
+          icon={<Trash2 aria-hidden />}
+          destructive
+        />
+      </TableMenuSub>
+      <TableMenuSub
+        label={tableChromeCopy.columnVerbs()}
+        icon={<Columns3 aria-hidden />}
+        name="column"
+      >
+        <ColumnAxisItems {...props} />
+        <EditorMenuSeparator />
+        <TableVerbItem
+          run={props.run}
+          states={props.states}
+          verb="deleteColumn"
+          icon={<Trash2 aria-hidden />}
+          destructive
+        />
+      </TableMenuSub>
     </>
   );
 }
@@ -236,7 +240,7 @@ function ColumnAxisItems({
 export function TableRowMenuItems(props: VerbProps) {
   return (
     <>
-      <RowAxisItems {...props} includeDelete={false} />
+      <RowAxisItems {...props} />
       <EditorMenuSeparator />
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
@@ -256,7 +260,7 @@ export function TableRowMenuItems(props: VerbProps) {
 export function TableColumnMenuItems(props: VerbProps) {
   return (
     <>
-      <ColumnAxisItems {...props} includeDelete={false} />
+      <ColumnAxisItems {...props} />
       <EditorMenuSeparator />
       <TableAlignmentItems run={props.run} alignment={props.alignment} />
       <EditorMenuSeparator />
@@ -280,16 +284,7 @@ export function TableCellMenuItems(props: VerbProps) {
     <>
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
-      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <RowAxisItems {...props} />
-      </TableMenuSub>
-      <TableMenuSub
-        label={tableChromeCopy.columnVerbs()}
-        icon={<Columns3 aria-hidden />}
-        name="column"
-      >
-        <ColumnAxisItems {...props} />
-      </TableMenuSub>
+      <AxisSubmenus {...props} />
       <EditorMenuSeparator />
       <TableAlignmentItems run={props.run} alignment={props.alignment} />
       <EditorMenuSeparator />
@@ -334,6 +329,7 @@ export function TableMenuItems({ run, states, alignment, placement }: VerbProps)
         verb="resetColumnWidths"
         icon={<Ruler aria-hidden />}
       />
+      <EditorMenuSeparator />
       <TableVerbItem
         run={run}
         states={states}
@@ -377,16 +373,7 @@ export function TableCaretMenuItems({ editor }: { editor: Editor }) {
     <>
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
-      <TableMenuSub label={tableChromeCopy.rowVerbs()} icon={<Rows3 aria-hidden />} name="row">
-        <RowAxisItems {...props} />
-      </TableMenuSub>
-      <TableMenuSub
-        label={tableChromeCopy.columnVerbs()}
-        icon={<Columns3 aria-hidden />}
-        name="column"
-      >
-        <ColumnAxisItems {...props} />
-      </TableMenuSub>
+      <AxisSubmenus {...props} />
       <TableSubmenu {...props} />
     </>
   );

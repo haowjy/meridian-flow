@@ -187,7 +187,7 @@ export function ListRow({
       data-list-row
       className={cn(
         "group/row flex min-w-0 items-center rounded-md text-sm transition-colors data-[selected=true]:bg-ink-fill-strong data-[selected=true]:font-medium motion-reduce:transition-none",
-        density !== "menu" && "dropdown-focus-ring",
+        density === "menu" ? "menu-focus-ring" : "dropdown-focus-ring",
         "has-[>[data-selection-run=start]]:rounded-b-none has-[>[data-selection-run=middle]]:rounded-none has-[>[data-selection-run=end]]:rounded-t-none",
         dimmed && tone !== "jade" && "text-muted-foreground",
         tone === "jade" && "text-jade-text",
