@@ -1,4 +1,4 @@
-export type CheckBand = "low" | "moderate" | "high";
+export type CheckBand = "low" | "moderate" | "high"; // <50% | 50-79% | 80%+
 
 export type FlaggedSpan = {
   id: string;
@@ -21,9 +21,56 @@ export type ParagraphCheckResult = {
     modelVersion: string;
     maxTokens: number;
     truncated: boolean;
-    score: number;
-    pAi: number;
+    score: number; // raw MELD logit
+    pAi: number; // 0..1 computed from score + current calibration offset
     band: CheckBand;
   };
   findings: readonly FlaggedSpan[];
+};
+
+export type DetectorEligibility =
+  | { kind: "eligible"; backend: "gpu" | "cpu" }
+  | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute" };
+
+export type DetectorState =
+  | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute"; cached: boolean }
+  | { kind: "not_downloaded"; backend: "gpu" | "cpu"; lastError?: "storage" | "network" | "verify" }
+  | { kind: "downloading"; backend: "gpu" | "cpu"; receivedBytes: number; totalBytes: number }
+  | {
+      kind: "installed";
+      backend: "gpu" | "cpu";
+      enabled: boolean;
+      runtime: "idle" | "loading" | "ready" | "unavailable";
+    };
+
+export type LocalDetector = {
+  state: DetectorState; // "checking" is represented by not rendering until the first check resolves
+  download(): void;
+  cancelDownload(): void;
+  setEnabled(on: boolean): void;
+  remove(): Promise<void>;
+  retry(): void;
+};
+
+export type CheckBlock = { blockId: string; text: string }; // raw extracted text of one eligible block
+
+export type DocumentCheck = {
+  status:
+    | { kind: "off" }
+    | { kind: "scanning"; done: number; total: number }
+    | { kind: "paused"; done: number; total: number }
+    | { kind: "done" };
+  backend: "gpu" | "cpu" | null;
+  /** Keyed by blockId; findings' start/end are UTF-16 offsets into that block's raw `text`. */
+  results: ReadonlyMap<string, ParagraphCheckResult>;
+  pause(): void;
+  resume(): void;
+  ignore(blockId: string, findingId: string): void;
+};
+
+export type DocumentCheckInput = {
+  viewKey: string | null; // null = not a prose view, or hidden: nothing scored
+  blocks: readonly CheckBlock[]; // current eligible blocks, >= 40 words filtering is R's job
+  editedBlockId: string | null; // block the caret last changed, scored first after debounce
+  visibleBlockIds: readonly string[];
 };

@@ -1,4 +1,4 @@
-import type { FlaggedSpan, ParagraphCheckResult } from "@/core/prose-check";
+import type { FlaggedSpan, ParagraphCheckResult } from "./types";
 
 export type PreliminaryCheckParagraph = {
   paragraphNumber: number;

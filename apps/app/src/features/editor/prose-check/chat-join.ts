@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { FlaggedSpan, ParagraphCheckResult } from "@/core/prose-check";
-import type { PreliminaryCheckTurn } from "./preliminary-check-prompt";
+import type { PreliminaryCheckTurn } from "@/core/prose-check/preliminary-check-prompt";
 
 export type FindingAskAiRequest = {
   editor: Editor;

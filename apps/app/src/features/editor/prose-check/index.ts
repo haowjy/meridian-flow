@@ -1,3 +1,9 @@
+export {
+  formatPreliminaryCheckTurn,
+  type PreliminaryCheckParagraph,
+  type PreliminaryCheckPromptInput,
+  type PreliminaryCheckTurn,
+} from "@/core/prose-check/preliminary-check-prompt";
 export { AiCheckBubble } from "./AiCheckBubble";
 export { AiCheckPill } from "./AiCheckPill";
 export {
@@ -27,10 +33,4 @@ export {
   syncProseCheckDecorations,
 } from "./ProseCheckExtension";
 export { useProseCheckController } from "./ProseCheckSurface";
-export {
-  formatPreliminaryCheckTurn,
-  type PreliminaryCheckParagraph,
-  type PreliminaryCheckPromptInput,
-  type PreliminaryCheckTurn,
-} from "./preliminary-check-prompt";
 export { setShowInText, useShowInText } from "./useShowInText";

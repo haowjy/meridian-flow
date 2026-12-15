@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { useLocalDetector } from "@/core/prose-check";
+import { useProseCheckDetector } from "./runtime-hooks";
 
 function formatMb(bytes: number): number {
   return Math.max(0, Math.round(bytes / (1024 * 1024)));
@@ -13,7 +13,7 @@ function formatMb(bytes: number): number {
  * Renders nothing until the < 20 ms live eligibility check resolves.
  */
 export function LocalDetectorSettingsRow() {
-  const detector = useLocalDetector();
+  const detector = useProseCheckDetector();
   if (!detector) return null;
 
   const { state } = detector;

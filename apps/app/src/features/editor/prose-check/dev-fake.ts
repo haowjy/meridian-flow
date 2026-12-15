@@ -5,7 +5,7 @@ import type {
   DocumentCheck,
   LocalDetector,
   ParagraphCheckResult,
-} from "./index";
+} from "@/core/prose-check";
 
 export type DevFakePreset =
   | "ready-gpu"

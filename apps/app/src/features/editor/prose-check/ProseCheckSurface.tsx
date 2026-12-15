@@ -2,7 +2,7 @@ import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useDocumentCheck, useLocalDetector } from "@/core/prose-check";
+import { formatPreliminaryCheckTurn } from "@/core/prose-check/preliminary-check-prompt";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import {
   AiCheckBubble,
@@ -19,7 +19,7 @@ import {
   syncProseCheckDecorations,
   touchedBlockIdsInTransaction,
 } from "./ProseCheckExtension";
-import { formatPreliminaryCheckTurn } from "./preliminary-check-prompt";
+import { useProseCheckDetector, useProseCheckDocument } from "./runtime-hooks";
 import { useShowInText } from "./useShowInText";
 
 type ProseCheckSurfaceProps = {
@@ -61,7 +61,7 @@ export function useProseCheckController({
   eligibleDocument,
   cleanMode,
 }: Omit<ProseCheckSurfaceProps, "pillSlot">) {
-  const detector = useLocalDetector();
+  const detector = useProseCheckDetector();
   const [showInText, setShowInText] = useShowInText();
   const settingsNav = useSettingsNavigation();
 
@@ -125,7 +125,7 @@ export function useProseCheckController({
   );
   const visibleBlockIds = useMemo(() => blocks.map((b) => b.blockId), [blocks]);
 
-  const documentCheck = useDocumentCheck({
+  const documentCheck = useProseCheckDocument({
     viewKey,
     blocks: checkBlocks,
     editedBlockId,
