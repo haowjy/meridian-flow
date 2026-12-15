@@ -180,7 +180,8 @@ export function createOpenRouterGateway(
         tokenizer: model.tokenizer,
         contextWindow: model.contextWindow,
         maxOutputTokens: model.maxOutputTokens,
-        promptCache: offering.promptCache,
+        // OpenAI-compatible wire does not emit cache_control yet; mark TTLs unknown so prediction reads cold.
+        promptCache: { kind: "automatic", shortTtlSeconds: null, longTtlSeconds: null },
         reasoning: model.reasoning,
         inputModalities,
         ...(model.maxLinkBytes !== undefined ? { maxLinkBytes: model.maxLinkBytes } : {}),

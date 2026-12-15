@@ -42,11 +42,6 @@ const turnPayerSchema = z.object({
   byo: z.partialRecord(z.enum(AI_PROVIDERS), pinnedByoSchema),
 });
 
-// Backward compatibility for turns persisted before multi-provider BYOK.
-const legacyTurnPayerSchema = z.object({
-  anthropicByo: pinnedByoSchema.nullable(),
-});
-
 export const FLOW_CREDITS_ROUTE: TurnRoute = { kind: "flow_credits" };
 
 export function flowCreditsPayer(): TurnPayer {
@@ -123,20 +118,6 @@ export function readTurnPayer(turn: Pick<Turn, "metadata"> | null | undefined): 
       }
     }
     return { byo };
-  }
-  const legacy = legacyTurnPayerSchema.safeParse(metadata.payer);
-  if (legacy.success) {
-    const { anthropicByo } = legacy.data;
-    return {
-      byo: anthropicByo
-        ? {
-            anthropic: {
-              authMode: anthropicByo.authMode,
-              credentialId: anthropicByo.credentialId as ProviderCredentialId,
-            },
-          }
-        : {},
-    };
   }
   return null;
 }

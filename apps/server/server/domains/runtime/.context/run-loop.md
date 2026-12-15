@@ -74,7 +74,7 @@ Runner choice (`'loop'` or `'claude'`) is decided at turn reservation (in
 (defaulting to `'loop'` when disabled). Compaction and subagent turns always
 run on `'loop'`; hosted Claude turns never bill Flow credits.
 
-Payer pinning (`TurnPayer`: `{ byo }`, with backward-compatible read of legacy `{ anthropicByo }`)
+Payer pinning (`TurnPayer`: `{ byo }`)
 is resolved once per writer request across all 4 providers (`anthropic`, `openrouter`, `openai`, `google`)
 and persisted on `turn.metadata.payer`; continuations, compaction, ask resumes, and
 subagents inherit it and never re-query the live account route. For any model turn, `deriveTurnRoute`

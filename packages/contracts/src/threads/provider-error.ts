@@ -19,11 +19,11 @@ export function isProviderDeclined(metadata: JsonValue | null | undefined): bool
   return metadata.retryable === false && replyProviderError(metadata) !== null;
 }
 
-/** Which of the writer's own keys a failed reply ran on; failures written before multi-provider BYOK were all Anthropic. */
-export function replyByoProvider(metadata: JsonValue | null | undefined): AiProviderId {
+/** Which of the writer's own keys a failed reply ran on; null when unrecorded. */
+export function replyByoProvider(metadata: JsonValue | null | undefined): AiProviderId | null {
   const recorded =
     metadata && typeof metadata === "object" && !Array.isArray(metadata)
       ? metadata.byoProvider
       : undefined;
-  return AI_PROVIDERS.find((provider) => provider === recorded) ?? "anthropic";
+  return AI_PROVIDERS.find((provider) => provider === recorded) ?? null;
 }

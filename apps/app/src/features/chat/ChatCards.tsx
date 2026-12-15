@@ -274,13 +274,13 @@ function CardAction({
     case "byo_recovery": {
       if (typeof anchor === "string" || !("turn" in anchor)) return null;
       const turnId = anchor.turn;
-      const provider = card.byoProvider ?? "anthropic";
-      const name = providerName(provider);
+      const provider = card.byoProvider;
+      const name = provider ? providerName(provider) : null;
       const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
       return (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {showOpenAiAccounts ? button(t`Open AI accounts`, handlers.byo.openAiAccounts) : null}
-          {card.copy === "byo-credits-exhausted" ? (
+          {card.copy === "byo-credits-exhausted" && provider && name ? (
             <Button
               asChild
               variant="outline"
@@ -293,7 +293,7 @@ function CardAction({
               </a>
             </Button>
           ) : null}
-          {handlers.byo.canSwitchToFlowCredits(provider)
+          {provider && name && handlers.byo.canSwitchToFlowCredits(provider)
             ? button(
                 t`Use Flow credits instead of ${name}`,
                 () => handlers.byo.switchToFlowCredits(turnId, provider),
