@@ -473,7 +473,9 @@
 
 .meridian-editor
   .ProseMirror[contenteditable="true"]
-  :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]) {
+  :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]):not(
+    [data-link-upload="failed"]
+  ) {
   cursor: text;
 }
 

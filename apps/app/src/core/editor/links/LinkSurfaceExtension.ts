@@ -163,11 +163,10 @@ export const LinkSurfaceExtension = Extension.create({
         }
         // Editable prose treats a link as text to edit: following takes an explicit
         // gesture. A failed upload's chip still retries, as its label promises.
-        // Touch taps have no hover, so they also pin the preview card (with Open).
+        // A touch tap has no hover, so it also pins the preview card (with Open).
+        // Read from the press's pointerdown: iOS Safari's click reports "mouse".
         if (view.editable && !retryableUpload(key)) {
-          if ((event as { pointerType?: string }).pointerType === "touch") {
-            togglePinnedHint(anchor, key);
-          }
+          if (getEditorChrome(editor)?.coarsePointer) togglePinnedHint(anchor, key);
           return false;
         }
       }
