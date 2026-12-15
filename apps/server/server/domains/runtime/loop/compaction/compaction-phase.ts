@@ -98,7 +98,6 @@ export async function executeCompaction({
               if (!current || current.cancelRequested) throw new CompactionCancelledError();
             },
             source: { threadId: input.threadId },
-            instruction: "compaction",
             writerInstructions: decision.instructions,
             changedDocuments: changed,
             requestInHand: decision.requestInHand,

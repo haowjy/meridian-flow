@@ -19,9 +19,7 @@ export interface ConversationSummarizer {
     owner: ThreadUsageOwner;
     beforeDispatch?: () => Promise<void>;
     source: { threadId: ThreadId; throughTurnId?: TurnId };
-    instruction: "compaction" | "handoff";
     writerInstructions?: string;
-    incomingAgentName?: string;
     changedDocuments?: readonly string[];
     requestInHand: GenerateRequest;
     knownTooLarge?: boolean;
