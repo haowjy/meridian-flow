@@ -11,6 +11,7 @@ import {
   useOpenInEditor,
   useProjectDocumentNavigationProjectId,
 } from "@/features/project/context/open-project-document";
+import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
 import { SentAttachmentTray } from "./attachments";
 import { AnchoredCards } from "./ChatCards";
@@ -173,13 +174,26 @@ export const UserTurn = memo(function UserTurn({
               data-queue-control="send-now"
               data-busy={queueControls.sendNow.busy ? "" : undefined}
               disabled={queueControls.sendNow.busy}
+              aria-busy={queueControls.sendNow.busy || undefined}
               aria-label={t`Stop the reply and send now`}
               onClick={queueControls.sendNow.send}
             >
-              {queueControls.sendNow.busy ? (
-                <Loader2 className="size-3 motion-safe:animate-spin" aria-hidden />
-              ) : null}
-              {t`Send now`}
+              <span className="inline-grid place-items-center">
+                <span
+                  className={cn(
+                    "col-start-1 row-start-1",
+                    queueControls.sendNow.busy && "invisible",
+                  )}
+                >
+                  {t`Send now`}
+                </span>
+                {queueControls.sendNow.busy ? (
+                  <Loader2
+                    className="col-start-1 row-start-1 size-3 motion-safe:animate-spin"
+                    aria-hidden
+                  />
+                ) : null}
+              </span>
             </Button>
           ) : null}
         </div>

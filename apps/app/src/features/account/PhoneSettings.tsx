@@ -81,9 +81,9 @@ function SectionChip({
       onClick={() => onSelect(item.section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs transition-colors active:scale-[0.98]",
+        "focus-ring flex min-h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium transition-colors active:scale-[0.98]",
         isActive
-          ? "border-transparent bg-ink-fill-strong font-medium text-foreground"
+          ? "border-transparent bg-ink-fill-strong text-foreground"
           : "border-border-subtle text-muted-foreground",
       )}
     >

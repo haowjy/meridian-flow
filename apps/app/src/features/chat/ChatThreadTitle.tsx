@@ -46,7 +46,7 @@ function ExistingThreadTitle({
       label={t`Rename chat`}
       failure={() => t`Couldn't rename this chat`}
       rename={rename}
-      fieldClassName={cn(titleChipClass("quiet"), "pane-title *:mx-1")}
+      fieldClassName={cn(titleChipClass("quiet"), "pane-title")}
       failureClassName={failureClassName}
     >
       {({ start, triggerRef }) => (
