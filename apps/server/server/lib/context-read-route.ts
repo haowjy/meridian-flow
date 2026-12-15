@@ -4,6 +4,7 @@ import type { ContextReadResponse } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
 import { fileRefOfVisible, type ProjectContextAvailabilityPort } from "../domains/context/index.js";
 import { fileRefOfChatUpload } from "../domains/context/uploads/index.js";
+import { isPdfHeadReadable, PDF_HEAD_CHECK_BYTES } from "../domains/file-intake/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type EventSink, emitEvent } from "../domains/observability/index.js";
 import { type ProjectRepository, requireSpaceRole } from "../domains/projects/index.js";
@@ -93,13 +94,21 @@ export async function handleContextReadRequest(
     throw createError({ statusCode: 502, message: "Failed to resolve context file URL" });
   }
   const mimeType = ref.value.mimeType;
-  const drawKey = drawObjectKey({ key, mimeType, hasPreview: ref.value.hasPreview ?? false });
-  const drawUrl =
-    drawKey === key
-      ? signed.value
-      : drawKey
-        ? await deps.objectStore.getSignedUrl(drawKey).then((r) => (r.ok ? r.value : null))
-        : null;
+  let drawUrl: string | null = null;
+  if (ref.value.fileType === "pdf") {
+    const head = await deps.objectStore.readHead(key, PDF_HEAD_CHECK_BYTES);
+    if (head.ok && isPdfHeadReadable(head.value.head, head.value.sizeBytes)) {
+      drawUrl = signed.value;
+    }
+  } else {
+    const drawKey = drawObjectKey({ key, mimeType, hasPreview: ref.value.hasPreview ?? false });
+    drawUrl =
+      drawKey === key
+        ? signed.value
+        : drawKey
+          ? await deps.objectStore.getSignedUrl(drawKey).then((r) => (r.ok ? r.value : null))
+          : null;
+  }
   return {
     kind: "binary",
     url: signed.value,

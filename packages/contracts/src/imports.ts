@@ -39,6 +39,7 @@ export type ImportEntryReason =
   | ImportSkipReason
   | "too_large"
   | "kept_as_file"
+  | "file_unreadable"
   | "changed_after_pick"
   | "upload_lost"
   | "server_error";
@@ -51,6 +52,7 @@ export const IMPORT_REASON_NEEDS_LOOK = {
   not_found: true,
   too_large: true,
   kept_as_file: true,
+  file_unreadable: true,
   changed_after_pick: true,
   upload_lost: true,
   server_error: true,
