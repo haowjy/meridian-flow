@@ -12,6 +12,7 @@ import { Route as EndSessionRouteImport } from './routes/end-session'
 import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LogoutRouteImport } from './routes/logout'
+import { Route as MeldWorkerFrameRouteImport } from './routes/meld-worker-frame'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedAuthCheckRouteImport } from './routes/_authenticated/auth-check'
@@ -50,6 +51,11 @@ const LoginRoute = LoginRouteImport.update({
 const LogoutRoute = LogoutRouteImport.update({
   id: '/logout',
   path: '/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MeldWorkerFrameRoute = MeldWorkerFrameRouteImport.update({
+  id: '/meld-worker-frame',
+  path: '/meld-worker-frame',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignupRoute = SignupRouteImport.update({
@@ -140,6 +146,7 @@ export interface FileRoutesByFullPath {
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/meld-worker-frame': typeof MeldWorkerFrameRoute
   '/signup': typeof SignupRoute
   '/auth-check': typeof AuthenticatedAuthCheckRoute
   '/billing': typeof AuthenticatedBillingRoute
@@ -160,6 +167,7 @@ export interface FileRoutesByTo {
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/meld-worker-frame': typeof MeldWorkerFrameRoute
   '/signup': typeof SignupRoute
   '/auth-check': typeof AuthenticatedAuthCheckRoute
   '/billing': typeof AuthenticatedBillingRoute
@@ -183,6 +191,7 @@ export interface FileRoutesById {
   '/healthz': typeof HealthzRoute
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
+  '/meld-worker-frame': typeof MeldWorkerFrameRoute
   '/signup': typeof SignupRoute
   '/_authenticated/auth-check': typeof AuthenticatedAuthCheckRoute
   '/_authenticated/billing': typeof AuthenticatedBillingRoute
@@ -207,6 +216,7 @@ export interface FileRouteTypes {
     | '/healthz'
     | '/login'
     | '/logout'
+    | '/meld-worker-frame'
     | '/signup'
     | '/auth-check'
     | '/billing'
@@ -227,6 +237,7 @@ export interface FileRouteTypes {
     | '/healthz'
     | '/login'
     | '/logout'
+    | '/meld-worker-frame'
     | '/signup'
     | '/auth-check'
     | '/billing'
@@ -249,6 +260,7 @@ export interface FileRouteTypes {
     | '/healthz'
     | '/login'
     | '/logout'
+    | '/meld-worker-frame'
     | '/signup'
     | '/_authenticated/auth-check'
     | '/_authenticated/billing'
@@ -272,6 +284,7 @@ export interface RootRouteChildren {
   HealthzRoute: typeof HealthzRoute
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
+  MeldWorkerFrameRoute: typeof MeldWorkerFrameRoute
   SignupRoute: typeof SignupRoute
   OSlugOrTokenRoute: typeof OSlugOrTokenRoute
   RTokenRoute: typeof RTokenRoute
@@ -313,6 +326,13 @@ declare module '@tanstack/react-router' {
       path: '/logout'
       fullPath: '/logout'
       preLoaderRoute: typeof LogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/meld-worker-frame': {
+      id: '/meld-worker-frame'
+      path: '/meld-worker-frame'
+      fullPath: '/meld-worker-frame'
+      preLoaderRoute: typeof MeldWorkerFrameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/signup': {
@@ -488,6 +508,7 @@ const rootRouteChildren: RootRouteChildren = {
   HealthzRoute: HealthzRoute,
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
+  MeldWorkerFrameRoute: MeldWorkerFrameRoute,
   SignupRoute: SignupRoute,
   OSlugOrTokenRoute: OSlugOrTokenRoute,
   RTokenRoute: RTokenRoute,
