@@ -123,7 +123,7 @@ const WorkInputSchema = z.strictObject({
   status: WorkStatusSchema.optional().describe(
     "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
   ),
-  mode: aiWriteModeSchema.optional().describe("AI write mode."),
+  mode: aiWriteModeSchema.optional().describe("AI write mode (direct = auto-apply)."),
   archived: z.boolean().optional().describe("List archived instead of active."),
   verbose: z.boolean().optional().describe("Add dates."),
 });
