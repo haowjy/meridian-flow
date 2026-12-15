@@ -167,7 +167,6 @@ import {
   createDrizzleGivenAddresses,
   createDrizzleRunClaim,
   createDrizzleRuntimeDelivery,
-  createDrizzleThreadLock,
   createHandoffSeedRenderer,
   createInspectionToolRegistrations,
   createLineageCancellation,
@@ -1281,7 +1280,6 @@ export async function createProductionApp(input: {
     readActivity,
     eventSink,
   });
-  const threadLock = createDrizzleThreadLock(db, threadEventHub);
   const reportPublisher = createReportPublisher({
     repos: threadRepos,
     eventWriter: threadEventHub,
@@ -1506,7 +1504,11 @@ export async function createProductionApp(input: {
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
-  const handoffSeedRenderer = createHandoffSeedRenderer();
+  const handoffSeedRenderer = createHandoffSeedRenderer({
+    repos: threadRepos,
+    registry: toolRegistry,
+    tokenizerFor: (modelId) => modelInfo(gateway, modelId)?.tokenizer ?? "o200k",
+  });
 
   const app: AppServices = {
     outputs,
