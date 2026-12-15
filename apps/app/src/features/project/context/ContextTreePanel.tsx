@@ -425,6 +425,7 @@ export function ContextTreePanel({
   extraActions,
   sourceView,
   showAgentFolders = false,
+  allowCreate = true,
   ...input
 }: Omit<
   ContextTreeInput,
@@ -435,6 +436,7 @@ export function ContextTreePanel({
   extraActions?: ReactNode;
   sourceView?: ContextTreeSourceView;
   showAgentFolders?: boolean;
+  allowCreate?: boolean;
 }) {
   const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
   const full = input.treeState.tree;
@@ -551,25 +553,26 @@ export function ContextTreePanel({
   revealPathRef.current = tree.revealPath;
   focusRowRef.current = tree.focusRow;
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
-  const creationActions = tree.creates ? (
-    <>
-      <IconButton label={t`New file`} onClick={() => requestCreate("file", here)}>
-        <FilePlus aria-hidden />
-      </IconButton>
-      <IconButton label={t`New folder`} onClick={() => requestCreate("folder", here)}>
-        <FolderPlus aria-hidden />
-      </IconButton>
-      {importScheme ? (
-        <ImportHeaderAction
-          scheme={importScheme}
-          onPick={(kind: PickKind) => {
-            const destination = destinationOf(scheme, null);
-            if (destination) pickImport?.(destination, kind);
-          }}
-        />
-      ) : null}
-    </>
-  ) : undefined;
+  const creationActions =
+    allowCreate && tree.creates ? (
+      <>
+        <IconButton label={t`New file`} onClick={() => requestCreate("file", here)}>
+          <FilePlus aria-hidden />
+        </IconButton>
+        <IconButton label={t`New folder`} onClick={() => requestCreate("folder", here)}>
+          <FolderPlus aria-hidden />
+        </IconButton>
+        {importScheme ? (
+          <ImportHeaderAction
+            scheme={importScheme}
+            onPick={(kind: PickKind) => {
+              const destination = destinationOf(scheme, null);
+              if (destination) pickImport?.(destination, kind);
+            }}
+          />
+        ) : null}
+      </>
+    ) : undefined;
 
   const [search, setSearch] = useState<string | null>(null);
   const onShowFiles = sourceView?.onChange;
