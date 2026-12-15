@@ -174,7 +174,6 @@ export interface FlowMcpServerDeps {
   mediaResolver: MediaResolverPort;
   delivery: ExternalTurnDelivery;
   eventSink: EventSink;
-  isSubscribed(userId: string): Promise<boolean>;
   connectedApps: Pick<ConnectedAppStore, "verifyAndRecordAccess">;
   oauth?: FlowMcpOAuthConfig | null;
   devAuth?: FlowMcpDevAuthConfig;
@@ -644,12 +643,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         );
       }
       throw error;
-    }
-    const subscribed = await deps.isSubscribed(userId);
-    if (!subscribed) {
-      return forbiddenJsonResponse(
-        "An active Meridian Flow subscription is required for Laptop MCP.",
-      );
     }
     const access = await deps.connectedApps.verifyAndRecordAccess({
       userId,

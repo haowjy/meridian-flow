@@ -1161,7 +1161,6 @@ export async function createProductionApp(input: {
     mediaResolver,
     delivery,
     eventSink,
-    isSubscribed: billingUsage.isSubscribed,
     connectedApps,
     oauth: resolveFlowMcpOAuthConfig(environment),
     devAuth: devAuthUser
