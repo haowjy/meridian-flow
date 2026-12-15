@@ -172,7 +172,9 @@ export async function createGatewayFromEnv(
   return {
     resolveDispatchModel: (id) => dispatchModels.get(liveTestModel ?? id ?? defaultModel),
     gateway: liveTestModel ? withLiveTestModel(gateway, liveTestModel) : gateway,
-    openrouterGateway,
+    openrouterGateway: liveTestModel
+      ? withLiveTestModel(openrouterGateway, liveTestModel)
+      : openrouterGateway,
     defaultModel,
     flowBackedProviders,
     cleanup,
