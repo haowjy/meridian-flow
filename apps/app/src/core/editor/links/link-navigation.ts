@@ -6,7 +6,11 @@ export type InternalLinkNavigator = (request: {
   background?: boolean;
 }) => void;
 
-export type LinkClickIntent = { action: "place-caret" } | { action: "follow"; background: boolean };
+/**
+ * What the gesture alone asks for. A plain click gets its own answer because
+ * what it does depends on the link's state and whether the editor is editable.
+ */
+export type LinkClickIntent = "place-caret" | "plain" | "follow-background";
 
 export type LinkClickGesture = {
   button: number;
@@ -15,7 +19,6 @@ export type LinkClickGesture = {
   ctrlKey: boolean;
   metaKey: boolean;
   swept: boolean;
-  editable: boolean;
 };
 
 export const MIDDLE_BUTTON = 1;
@@ -27,25 +30,19 @@ export function linkClickIntent({
   ctrlKey,
   metaKey,
   swept,
-  editable,
 }: LinkClickGesture): LinkClickIntent {
-  if (button === MIDDLE_BUTTON) return { action: "follow", background: true };
+  if (button === MIDDLE_BUTTON) return "follow-background";
 
-  if (altKey) return { action: "place-caret" };
-  if (shiftKey) return { action: "place-caret" };
-  if (swept) return { action: "place-caret" };
+  if (altKey) return "place-caret";
+  if (shiftKey) return "place-caret";
+  if (swept) return "place-caret";
 
   // Ctrl on Windows and Linux, Cmd on macOS. Taking both is safe: macOS turns
   // Ctrl+click into a context menu before it can become a click, and the claim
   // ladder has already answered that one.
-  if (ctrlKey || metaKey) return { action: "follow", background: true };
+  if (ctrlKey || metaKey) return "follow-background";
 
-  // In an editable document, a plain click places the caret like any other text;
-  // following is explicit (Cmd/Ctrl+click, middle-click, link menu/preview, or
-  // Alt+Enter). Read-only views keep plain click-to-open.
-  if (editable) return { action: "place-caret" };
-
-  return { action: "follow", background: false };
+  return "plain";
 }
 
 export type LinkFollowResult = "opened" | "navigated" | "unavailable";

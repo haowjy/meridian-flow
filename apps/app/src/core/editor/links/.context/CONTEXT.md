@@ -16,7 +16,9 @@ Cancel native navigation on click and auxclick: middle click must not let a
 raw internal href reach the browser's own resolver. In an editable editor, a
 plain click places the caret like any other text; following requires
 Cmd/Ctrl+click, middle-click, the link menu/preview, or Alt+Enter. Read-only
-views keep plain click-to-open (external URLs in a new tab). Following keeps the
+views keep plain click-to-open (external URLs in a new tab). A chip with an
+action of its own keeps it on plain click everywhere: an abandoned upload pins
+its card, a failed upload retries. Following keeps the
 old selection; a modifier that asks for selection or a press that travelled
 stays with the caret instead. Use the link classifier with TipTap: an internal
 href must never become a link mark (it parses as a `reference` node), and

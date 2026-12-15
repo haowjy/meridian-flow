@@ -52,6 +52,13 @@ export function openLinkForm(editor: Editor | null): boolean {
   return true;
 }
 
+function retryableUpload(key: LinkKey): boolean {
+  const pending = parseLinkRef(key.ref);
+  if (pending?.kind !== "doc") return false;
+  const upload = uploads.of(pending.documentId);
+  return upload?.kind === "failed" && upload.retryable;
+}
+
 export function followLinkFrom(
   editor: Editor,
   key: LinkKey,
@@ -59,12 +66,11 @@ export function followLinkFrom(
 ): LinkFollowResult {
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
-    const upload = uploads.of(pending.documentId);
-    if (upload?.kind === "failed" && upload.retryable) {
+    if (retryableUpload(key)) {
       uploads.retry(pending.documentId);
       return "navigated";
     }
-    if (upload) return "unavailable";
+    if (uploads.of(pending.documentId)) return "unavailable";
   }
   const surface = getLinkSurface(editor);
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
@@ -129,25 +135,6 @@ export const LinkSurfaceExtension = Extension.create({
 
       event.preventDefault();
 
-      const key = linkKeyOf(view, anchor);
-      const isPlainPrimaryClick =
-        button === 0 &&
-        !swept &&
-        !event.altKey &&
-        !event.shiftKey &&
-        !event.ctrlKey &&
-        !event.metaKey;
-      if (isPlainPrimaryClick && resolution.read(key)?.state === "abandoned") {
-        if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
-          surface.dismissHint();
-        } else {
-          const target = classifyLinkTarget(key.href);
-          if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
-        }
-        restoreSelection(view, started?.selection);
-        return true;
-      }
-
       const intent = linkClickIntent({
         button,
         altKey: event.altKey,
@@ -155,15 +142,29 @@ export const LinkSurfaceExtension = Extension.create({
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
         swept,
-        editable: view.editable,
       });
-      if (intent.action === "place-caret") return false;
+      if (intent === "place-caret") return false;
+
+      const key = linkKeyOf(view, anchor);
+      if (intent === "plain") {
+        if (resolution.read(key)?.state === "abandoned") {
+          if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
+            surface.dismissHint();
+          } else {
+            const target = classifyLinkTarget(key.href);
+            if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
+          }
+          restoreSelection(view, started?.selection);
+          return true;
+        }
+        // Editable prose treats a link as text to edit: following takes an explicit
+        // gesture. A failed upload's chip still retries, as its label promises.
+        if (view.editable && !retryableUpload(key)) return false;
+      }
 
       dismissedAnchor = anchor;
       surface.dismissHint();
-      const followed = followLinkFrom(editor, key, {
-        background: intent.background,
-      });
+      const followed = followLinkFrom(editor, key, { background: intent === "follow-background" });
       if (followed === "unavailable") return button === MIDDLE_BUTTON;
 
       restoreSelection(view, started?.selection);

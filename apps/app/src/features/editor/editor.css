@@ -471,17 +471,18 @@
   background: var(--color-selection);
 }
 
-/* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
 .meridian-editor .ProseMirror[contenteditable="true"] a[data-link-kind="external"] {
   cursor: text;
 }
 
+/* `:where` keeps this below the clean-prose rule, whose hidden chips do nothing on click. */
 .meridian-editor
   .ProseMirror[contenteditable="false"]
-  :is(a[data-link-kind="external"], a[data-link-chip]:not([aria-disabled="true"])) {
+  :where(a[data-link-kind="external"], a[data-link-chip]:not([aria-disabled="true"])) {
   cursor: pointer;
 }
 
+/* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
   display: inline;
   padding: 0;
