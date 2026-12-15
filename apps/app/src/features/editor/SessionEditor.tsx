@@ -73,6 +73,7 @@ import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
+import { useProseCheckController } from "./prose-check";
 import { EditorReferencesPanel } from "./references/EditorReferencesPanel";
 import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
@@ -556,6 +557,18 @@ function ActiveSessionEditorView({
   const isNote = Boolean(holderUri && classifyDocumentKind(holderUri) === "note");
   const documentKind = isNote ? "note" : "chapter";
 
+  const proseCheck = useProseCheckController({
+    editor,
+    scrollRef: scrollContainerRef,
+    documentId,
+    draftId,
+    holderUri,
+    active,
+    eligibleDocument:
+      identity.schemaType === "document" && !isNote && !documentInTrash && showWordCount,
+    cleanMode: editorComments.viewMode === "clean",
+  });
+
   const chapterComments =
     editorComments.hasChapterCommentsSection && showCommentsInProse && editor ? (
       <ChapterCommentsSection
@@ -706,17 +719,27 @@ function ActiveSessionEditorView({
             </div>
           ) : null}
           <div
-            className={cn(
-              "absolute right-4 bottom-3 flex max-w-[calc(100%-2rem)] items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden",
-            )}
+            ref={proseCheck.anchorRef}
+            className="pointer-events-none absolute right-4 bottom-3 z-30 flex max-w-[calc(100%-2rem)] flex-col items-end"
           >
-            {projectId && documentInTrash ? (
-              <InTrashStatus documentId={documentId} />
-            ) : (
-              <SyncStatus session={session} />
-            )}
-            {editor && showWordCount ? <WordCount editor={editor} /> : null}
+            {proseCheck.bubble ? (
+              <div className="pointer-events-auto">{proseCheck.bubble}</div>
+            ) : null}
+            <div
+              className={cn(
+                "pointer-events-auto flex max-w-full items-center gap-2.5 rounded-full border border-border-subtle bg-card/95 px-2.5 py-1 text-xs text-muted-foreground shadow-raise select-text empty:hidden",
+              )}
+            >
+              {projectId && documentInTrash ? (
+                <InTrashStatus documentId={documentId} />
+              ) : (
+                <SyncStatus session={session} />
+              )}
+              {editor && showWordCount ? <WordCount editor={editor} /> : null}
+              {proseCheck.pillSegment}
+            </div>
           </div>
+          {proseCheck.popover}
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>
             <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
