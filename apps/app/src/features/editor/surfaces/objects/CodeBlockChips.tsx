@@ -68,10 +68,10 @@ export function CodeBlockChips({
         id="code-language"
         open={menu === "language"}
         onOpenChange={openChange("language")}
-        align="end"
+        align="start"
         trigger={
-          <Button type="button" size="xs" variant="ghost" className="meridian-code-chip-language">
-            {fenceLanguageLabel(fenceLanguage(target))}
+          <Button type="button" size="xs" variant="quiet" className="meridian-code-chip-language">
+            <span className="truncate">{fenceLanguageLabel(fenceLanguage(target))}</span>
             <ChooserMark />
           </Button>
         }
@@ -79,32 +79,32 @@ export function CodeBlockChips({
         <FenceLanguageItems editor={editor} target={target} />
       </EditorMenu>
 
-      <span className="meridian-code-chip-divider" aria-hidden />
+      <div className="meridian-code-chip-actions">
+        <IconButton
+          type="button"
+          size="xs"
+          variant="quiet"
+          label={t`Copy code`}
+          onClick={() => run(copyText(target.node.textContent), "copy")}
+        >
+          <Copy aria-hidden />
+        </IconButton>
 
-      <IconButton
-        type="button"
-        size="xs"
-        variant="ghost"
-        label={t`Copy code`}
-        onClick={() => run(copyText(target.node.textContent), "copy")}
-      >
-        <Copy aria-hidden />
-      </IconButton>
-
-      <EditorMenu
-        editor={editor}
-        id="code-overflow"
-        open={menu === "overflow"}
-        onOpenChange={openChange("overflow")}
-        align="end"
-        trigger={
-          <IconButton type="button" size="xs" variant="ghost" label={t`More`}>
-            <Ellipsis aria-hidden />
-          </IconButton>
-        }
-      >
-        <FenceShapeItems editor={editor} target={target} />
-      </EditorMenu>
+        <EditorMenu
+          editor={editor}
+          id="code-overflow"
+          open={menu === "overflow"}
+          onOpenChange={openChange("overflow")}
+          align="end"
+          trigger={
+            <IconButton type="button" size="xs" variant="quiet" label={t`More`}>
+              <Ellipsis aria-hidden />
+            </IconButton>
+          }
+        >
+          <FenceShapeItems editor={editor} target={target} />
+        </EditorMenu>
+      </div>
     </div>,
     placement.container,
   );

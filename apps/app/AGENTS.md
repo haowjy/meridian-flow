@@ -46,7 +46,8 @@ client contracts, stores and server-owned runtime behavior.
   [`CopyableBlock`](src/components/app/CopyableBlock.tsx); a lone Copy control is `CopyIconButton`
   beside it. Both keep Copy a 24px icon on a 24px first line, so it never hangs across two lines,
   and the text never runs under it. Chat code blocks put the same button on their first line;
-  editor fences put their chips on the top border.
+  editor fences reserve a slim top header row inside the block border for their language and
+  action controls.
 - Icon-only controls use `IconButton`'s tooltip. A tooltip shouldn't overlap the
   content its button acts on, so the action row under a turn opens its tooltips below the row.
 

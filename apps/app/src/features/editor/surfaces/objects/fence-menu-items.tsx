@@ -3,7 +3,7 @@ import type { Editor } from "@tiptap/core";
 import { Code2, Copy, CopyPlus, Trash2, WrapText } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { diagramProviderForLanguage, EDITOR_DIAGRAM_PROVIDERS } from "@/core/editor/diagrams";
+import { FENCE_LANGUAGE_IDS, fenceLanguageLabel, PLAIN_LANGUAGE } from "@/core/editor/objects";
 import {
   EditorMenuCheckboxItem,
   EditorMenuItem,
@@ -18,31 +18,7 @@ import type { ObjectSurfaceTarget } from "./object-anchors";
 import { copyText, deleteObject, duplicateObject, setFenceLanguage } from "./object-commands";
 import type { RunVerb } from "./verb-feedback";
 
-const PLAIN_LANGUAGE = "plain";
-
-const CODE_LANGUAGE_NAMES: Record<string, string> = {
-  bash: "Bash",
-  css: "CSS",
-  diff: "Diff",
-  json: "JSON",
-  markdown: "Markdown",
-  python: "Python",
-  sql: "SQL",
-  typescript: "TypeScript",
-  yaml: "YAML",
-};
-
-const LANGUAGE_IDS: readonly string[] = [
-  PLAIN_LANGUAGE,
-  ...EDITOR_DIAGRAM_PROVIDERS.map((provider) => provider.language),
-  ...Object.keys(CODE_LANGUAGE_NAMES),
-];
-
-export function fenceLanguageLabel(language: unknown): string {
-  const id = typeof language === "string" && language ? language : PLAIN_LANGUAGE;
-  if (id === PLAIN_LANGUAGE) return t`Plain text`;
-  return diagramProviderForLanguage(id)?.name ?? CODE_LANGUAGE_NAMES[id] ?? id;
-}
+export { fenceLanguageLabel };
 
 export function fenceLanguage(target: ObjectSurfaceTarget): string {
   const attribute = target.node.attrs.language;
@@ -62,7 +38,7 @@ export function FenceLanguageItems({ editor, target }: FenceMenuProps) {
         setFenceLanguage(editor, target.pos, next === PLAIN_LANGUAGE ? "" : next)
       }
     >
-      {LANGUAGE_IDS.map((id) => (
+      {FENCE_LANGUAGE_IDS.map((id) => (
         <EditorMenuRadioItem key={id} value={id}>
           {fenceLanguageLabel(id)}
         </EditorMenuRadioItem>

@@ -25,5 +25,9 @@ Controls for registered image, figure, diagram and code-block objects.
 - The row's copy chip copies a diagram's source, not an image: revision runs through chat,
   and source works in every browser. Every copy or download reports its own failure.
 - Pan, zoom and wrapped lines are view state, never written to the document.
+- Plain code blocks reserve a slim top header row inside the block border (rendered after `<pre>`
+  in `CodeBlockNodeView` and ordered visually above it so ProseMirror's first-child content
+  invariant holds); `CodeBlockChips` renders its controls inside that header band on hover/focus
+  with zero layout shift.
 
 Target, source-edit and viewer contracts: [`.context/CONTEXT.md`](.context/CONTEXT.md).

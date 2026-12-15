@@ -45,7 +45,12 @@ import {
   diagramProviderFor,
   useDiagramRender,
 } from "./diagrams";
-import { caretInsideNodeAt, engageObject, selectObjectTransaction } from "./objects";
+import {
+  caretInsideNodeAt,
+  engageObject,
+  fenceLanguageLabel,
+  selectObjectTransaction,
+} from "./objects";
 
 function useCaretInsideNode(editor: Editor, getPos: () => number | undefined): boolean {
   const subscribe = useCallback(
@@ -75,13 +80,13 @@ export function CodeBlockNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      className={provider ? "meridian-diagram-block" : undefined}
+      className={provider ? "meridian-diagram-block" : "meridian-code-block"}
       data-language={String(props.node.attrs.language ?? "")}
     >
       {/* The content host. First child, unconditional, and never keyed off the
           selection: ProseMirror owns this text, and a node view that moved it
           would move the caret with it. `white-space: inherit` hands the wrap
-          decision back to the `<pre>`, whose CSS the chip cluster's Wrap lines
+          decision back to the `<pre>`, whose CSS the header's Wrap lines
           toggles; TipTap's own default (`pre-wrap`, inline) makes that control
           a no-op. */}
       <pre className={showSource ? undefined : "hidden"}>
@@ -97,7 +102,13 @@ export function CodeBlockNodeView(props: NodeViewProps) {
             source={props.node.textContent}
           />
         </div>
-      ) : null}
+      ) : (
+        <div className="meridian-code-block-header" contentEditable={false} aria-hidden="true">
+          <span className="meridian-code-block-language">
+            {fenceLanguageLabel(props.node.attrs.language)}
+          </span>
+        </div>
+      )}
     </NodeViewWrapper>
   );
 }
