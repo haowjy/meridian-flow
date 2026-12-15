@@ -42,6 +42,7 @@ export type ReceiptCandidate =
       receipt: FileReceipt;
       changedAfterPick: boolean;
       keptAsFile: boolean;
+      unreadable: boolean;
     }
   | { kind: "oversize"; entryId: number }
   | { kind: "unchanged"; entryId: number };
@@ -138,6 +139,7 @@ export async function prepareReceipts(
       entryId: part.entryId,
       changedAfterPick: part.changedAfterPick ?? false,
       keptAsFile,
+      unreadable: result.unreadable,
       receipt: {
         objectKey: finalKey,
         storageUrl: result.storageUrl,
@@ -183,9 +185,11 @@ export function receiptPatches(
           state: "received",
           reason: candidate.changedAfterPick
             ? "changed_after_pick"
-            : candidate.keptAsFile
-              ? "kept_as_file"
-              : null,
+            : candidate.unreadable
+              ? "file_unreadable"
+              : candidate.keptAsFile
+                ? "kept_as_file"
+                : null,
           receipt: candidate.receipt,
         },
       });

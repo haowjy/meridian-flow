@@ -12,10 +12,12 @@ import {
   PREVIEW_SOURCE_MAX_BYTES,
   saveImagePreview,
 } from "./image-preview.js";
+import { isPdfHeadReadable } from "./pdf-check.js";
 
 // Enough of an image's start to read dimensions past EXIF; file type is judged from CLASSIFY_BYTES.
 const HEAD_BYTES = 64 * 1024;
 const CLASSIFY_BYTES = 8 * 1024;
+const BINARY_IMAGE_EXT = /\.(?:heic|heif|avif|webp|gif|bmp|tiff?|png|jpe?g)$/i;
 
 export function decodeText(bytes: Uint8Array): string | null {
   const label =
@@ -60,6 +62,7 @@ type IngestedStoredObject = {
   hasPreview: boolean;
   imageDimensions: ImageDimensions | null;
   previewDimensions: ImageDimensions | null;
+  unreadable: boolean;
 };
 
 type IngestStoredObjectError = "not_found" | "size_mismatch" | "storage_failed";
@@ -136,6 +139,7 @@ export async function ingestStoredObject(
   let hasPreview = false;
   let imageDimensions: ImageDimensions | null = null;
   let previewDimensions: ImageDimensions | null = null;
+  let unreadable = false;
 
   if (headWasText) {
     if (input.sizeBytes <= TRACKED_TEXT_PERFORMANCE_FENCE_BYTES) {
@@ -167,22 +171,45 @@ export async function ingestStoredObject(
       keptAsFile = true;
     }
   } else if (!isDocx) {
-    const inspected = await inspectImageHead(head);
-    imageDimensions = inspected.dimensions;
-    if (input.sizeBytes <= PREVIEW_SOURCE_MAX_BYTES && inspected.needsPreview) {
-      const whole = await input.objectStore.get(input.finalKey, { maxBytes: input.sizeBytes });
-      if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
-        input.onPreviewFailure?.("decode_failed");
-      } else {
-        const preview = await saveImagePreview({
-          objectStore: input.objectStore,
-          storageUrl,
-          bytes: whole.value.bytes,
-          onFailure: input.onPreviewFailure,
-        });
-        hasPreview = preview.hasPreview;
-        imageDimensions = preview.dimensions ?? imageDimensions;
-        previewDimensions = preview.previewDimensions;
+    if (fileType === "pdf") {
+      unreadable = !isPdfHeadReadable(head, input.sizeBytes);
+    } else {
+      const inspected = await inspectImageHead(head);
+      imageDimensions = inspected.dimensions;
+      if (input.sizeBytes <= PREVIEW_SOURCE_MAX_BYTES && inspected.needsPreview) {
+        const whole = await input.objectStore.get(input.finalKey, { maxBytes: input.sizeBytes });
+        if (!whole.ok || whole.value.bytes.byteLength !== input.sizeBytes) {
+          input.onPreviewFailure?.("decode_failed");
+        } else {
+          const preview = await saveImagePreview({
+            objectStore: input.objectStore,
+            storageUrl,
+            bytes: whole.value.bytes,
+            onFailure: (reason) => {
+              if (reason === "decode_failed") unreadable = true;
+              input.onPreviewFailure?.(reason);
+            },
+          });
+          hasPreview = preview.hasPreview;
+          imageDimensions = preview.dimensions ?? imageDimensions;
+          previewDimensions = preview.previewDimensions;
+        }
+      }
+      if (
+        !unreadable &&
+        sniffed === null &&
+        (BINARY_IMAGE_EXT.test(input.filename) ||
+          (fileType === "image" && mimeType !== "image/svg+xml" && !/\.svg$/i.test(input.filename)))
+      ) {
+        unreadable = true;
+      } else if (
+        !unreadable &&
+        sniffed?.startsWith("image/") &&
+        !inspected.needsPreview &&
+        !imageDimensions &&
+        head.byteLength >= input.sizeBytes
+      ) {
+        unreadable = true;
       }
     }
   }
@@ -210,6 +237,7 @@ export async function ingestStoredObject(
       hasPreview,
       imageDimensions,
       previewDimensions,
+      unreadable,
     },
   };
 }
