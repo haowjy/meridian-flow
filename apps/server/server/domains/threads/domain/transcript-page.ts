@@ -42,13 +42,6 @@ export interface TranscriptPage {
   unsettledTail?: { turn: Turn; blocks: Block[] }[];
 }
 
-export interface TranscriptProjectionPage extends TranscriptPage {
-  opensSegment: boolean;
-  segmentCount: number;
-  endCursor?: string;
-  restartCursor?: string;
-}
-
 export interface TranscriptPageInput {
   order: TranscriptOrder;
   unit: TranscriptUnit;
@@ -205,15 +198,6 @@ function isKeyTuple(value: unknown): value is [number, number] {
   );
 }
 
-function isTranscriptKey(value: TranscriptKey): boolean {
-  return (
-    Number.isSafeInteger(value.position) &&
-    value.position > 0 &&
-    Number.isSafeInteger(value.sequence) &&
-    value.sequence >= -1
-  );
-}
-
 function decodeCursor(cursor: string): TranscriptCursor {
   try {
     const encoded = cursor;
@@ -263,14 +247,6 @@ function encodeCursor(cursor: TranscriptCursor): string {
       k: [cursor.k.position, cursor.k.sequence],
     }),
   ).toString("base64url");
-}
-
-export function cursorAfter(cursor: string, key: TranscriptKey): string {
-  const decoded = decodeCursor(cursor);
-  if (!isTranscriptKey(key)) throw new InvalidTranscriptCursorError();
-  const next = { ...decoded, k: key };
-  if (!isCursorPositionConsistent(next)) throw new InvalidTranscriptCursorError();
-  return encodeCursor(next);
 }
 
 function orderRows<T extends { turn: Turn; sequence: number }>(
@@ -382,30 +358,6 @@ export async function readTranscriptPage(
   thread: Thread,
   input: TranscriptPageInput,
 ): Promise<TranscriptPage> {
-  const {
-    endCursor: _end,
-    restartCursor: _restart,
-    opensSegment: _opens,
-    segmentCount: _count,
-    ...page
-  } = await readTranscriptPageCore(repos, thread, input, { includeSiblingIds: true });
-  return page;
-}
-
-export async function readTranscriptPageForProjection(
-  repos: Pick<ThreadRepositories, "readSnapshot" | "threads" | "turns" | "blocks">,
-  thread: Thread,
-  input: TranscriptPageInput,
-): Promise<TranscriptProjectionPage> {
-  return readTranscriptPageCore(repos, thread, input, { includeSiblingIds: false });
-}
-
-async function readTranscriptPageCore(
-  repos: Pick<ThreadRepositories, "readSnapshot" | "threads" | "turns" | "blocks">,
-  thread: Thread,
-  input: TranscriptPageInput,
-  options: { includeSiblingIds: boolean },
-): Promise<TranscriptProjectionPage> {
   const range = input.range ?? "effective";
   if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 200) {
     throw new RangeError("Transcript page limit must be between 1 and 200");
@@ -447,8 +399,6 @@ async function readTranscriptPageCore(
         owners: uniqueOwners,
         segment: segmentHeader(null, boundaries, firstBakeId),
         segmentBoundary: false,
-        opensSegment: true,
-        segmentCount: boundaries.length + 1,
         hasMore: false,
       };
     }
@@ -535,36 +485,34 @@ async function readTranscriptPageCore(
     const segment = segmentHeader(headerPosition, boundaries, firstBakeId);
     let entries = groupRows(sameSegment);
     let tail = tailRows.length > 0 ? unsettledTail(tailRows) : undefined;
-    if (options.includeSiblingIds) {
-      const localParents = [...entries, ...(tail ?? [])]
-        .filter((entry) => entry.turn.threadId === pageThread.id)
-        .map((entry) => (entry.turn.prevTurnId ?? null) as TurnId | null);
-      if (localParents.length > 0) {
-        const siblingsByParent = await repos.turns.listSiblingIdsByParents(
-          pageThread.id as ThreadId,
-          localParents,
-        );
-        const withSiblings = <E extends { turn: Turn }>(entry: E): E =>
-          entry.turn.threadId === pageThread.id
-            ? {
-                ...entry,
-                turn: {
-                  ...entry.turn,
-                  siblingIds: siblingsByParent.get(
-                    (entry.turn.prevTurnId ?? null) as TurnId | null,
-                  ) ?? [entry.turn.id],
-                },
-              }
-            : entry;
-        entries = entries.map(withSiblings);
-        if (tail) tail = tail.map(withSiblings);
-      }
+    const localParents = [...entries, ...(tail ?? [])]
+      .filter((entry) => entry.turn.threadId === pageThread.id)
+      .map((entry) => (entry.turn.prevTurnId ?? null) as TurnId | null);
+    if (localParents.length > 0) {
+      const siblingsByParent = await repos.turns.listSiblingIdsByParents(
+        pageThread.id as ThreadId,
+        localParents,
+      );
+      const withSiblings = <E extends { turn: Turn }>(entry: E): E =>
+        entry.turn.threadId === pageThread.id
+          ? {
+              ...entry,
+              turn: {
+                ...entry.turn,
+                siblingIds: siblingsByParent.get(
+                  (entry.turn.prevTurnId ?? null) as TurnId | null,
+                ) ?? [entry.turn.id],
+              },
+            }
+          : entry;
+      entries = entries.map(withSiblings);
+      if (tail) tail = tail.map(withSiblings);
     }
     const chainHasMore =
       segmentBoundary || queryMore || (!cursor && Boolean(anchor) && remaining === 0);
 
     let nextCursor: string | undefined;
-    if (anchor) {
+    if (anchor && chainHasMore) {
       const last = sameSegment.at(-1);
       const key = last
         ? { position: last.turn.position, sequence: last.sequence }
@@ -584,64 +532,12 @@ async function readTranscriptPageCore(
 
     return {
       entries,
-      ...(anchor && input.order === "newest_first"
-        ? {
-            restartCursor: encodeCursor({
-              v: 1,
-              t: pageThread.id,
-              o: input.order,
-              u: input.unit,
-              r: range,
-              a: anchor,
-              k: { position: anchor.position + 1, sequence: -1 },
-            }),
-          }
-        : {}),
       owners: uniqueOwners,
       segment,
       segmentBoundary,
-      opensSegment: !cursor || segmentFor(cursor.k.position, boundaries) !== pageSegmentIndex,
-      segmentCount: boundaries.length + 1,
       hasMore: chainHasMore,
-      ...(nextCursor ? { endCursor: nextCursor, ...(chainHasMore ? { nextCursor } : {}) } : {}),
+      ...(nextCursor ? { nextCursor } : {}),
       ...(tail ? { unsettledTail: tail } : {}),
-    };
-  });
-}
-
-export async function countConversationTurnsBefore(
-  repos: Pick<ThreadRepositories, "threads" | "turns">,
-  thread: Thread,
-  position: number,
-): Promise<number> {
-  const currentThread =
-    (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
-  const resolution = await resolveTranscriptSpans(repos, currentThread);
-  return repos.turns.countConversationTurns(resolution.spans, position);
-}
-
-export async function readTranscriptTurn(
-  repos: Pick<ThreadRepositories, "readSnapshot" | "threads" | "turns" | "blocks">,
-  thread: Thread,
-  ordinal: number,
-) {
-  return repos.readSnapshot(async () => {
-    const currentThread =
-      (await repos.threads.findByIdIncludingDeleted(thread.id as ThreadId)) ?? thread;
-    const resolution = await resolveTranscriptSpans(repos, currentThread);
-    const turn = await repos.turns.findConversationTurnByOrdinal(resolution.spans, ordinal);
-    if (!turn) return null;
-    const [turnBlocks, boundaries, firstBake] = await Promise.all([
-      repos.blocks.listByTurn(turn.id as TurnId),
-      repos.turns.listTranscriptBoundaries(resolution.spans),
-      firstPromptBakeId(repos, resolution.owners, currentThread),
-    ]);
-    const blocks = turnBlocks.sort((left, right) => left.sequence - right.sequence);
-    return {
-      turn,
-      blocks,
-      owners: resolution.owners,
-      segment: segmentHeader(turn.position, boundaries, firstBake),
     };
   });
 }

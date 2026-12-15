@@ -81,7 +81,6 @@ export function createWebToolRegistrations(deps: {
         inputSchema: modelToolSchema(searchInput),
       },
       input: searchInput,
-      historyKind: "routine",
       renderResult(result) {
         const search = result as unknown as WebSearchResult;
         if (search.kind !== "found") return [text(search.message)];
@@ -153,7 +152,6 @@ export function createWebToolRegistrations(deps: {
         inputSchema: modelToolSchema(fetchInput),
       },
       input: fetchInput,
-      historyKind: "routine",
       renderResult(result) {
         const fetch = result as unknown as WebFetchResult;
         if (fetch.kind === "page") {

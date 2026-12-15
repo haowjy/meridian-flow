@@ -55,7 +55,6 @@ export function createSkillToolRegistrations(deps: SkillFilesDeps): ToolRegistra
         inputSchema: modelToolSchema(SkillToolInputSchema),
       },
       input: SkillToolInputSchema,
-      historyKind: "routine",
       execution: {
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) =>
