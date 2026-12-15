@@ -20,6 +20,7 @@ import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js
 export interface CurrentWorkBinding {
   projectId: ProjectId;
   execution: ThreadExecutionContext;
+  workArchived?: boolean;
   workspaceFingerprint?: string;
 }
 
@@ -78,21 +79,21 @@ function currentWorkLines(work: ContextWork): string[] {
   else lines.push("Goal:", ...goal.split("\n").map((line) => `  ${line}`));
   const archived = isWorkArchived(work);
   if (archived) {
-    lines.push(
-      work.status
-        ? `Status: ${work.status} (archived — drafts and scratch pad are frozen; use work unarchive to edit them)`
-        : "Status: archived (drafts and scratch pad are frozen; use work unarchive to edit them)",
-    );
+    lines.push(work.status ? `Status: ${work.status} (archived)` : "Status: archived");
   } else if (work.status !== null) {
     lines.push(`Status: ${work.status}`);
   }
   return lines;
 }
 
-export function writeModeLine(mode: AiWriteMode): string {
+export function writeModeLine(mode: AiWriteMode, archived = false): string {
+  const label = mode === "direct" ? "auto-apply" : "draft";
+  if (archived) {
+    return `Write mode: ${label} (this Work is archived: edits wait for review in its draft and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)`;
+  }
   return mode === "direct"
     ? "Write mode: auto-apply (edits land live)"
-    : "Write mode: draft (edits wait in this chat's draft until applied; .meridian/scratch/ and ~/.mars/ ~/.meridian/ stay live)";
+    : "Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)";
 }
 
 function dirAddress(address: string): string {
@@ -126,11 +127,11 @@ export function renderWorkspaceText(input: {
       : null;
   const workSection = [
     ...currentWorkLines(input.current),
-    writeModeLine(input.aiWriteMode),
+    writeModeLine(input.aiWriteMode, isWorkArchived(input.current)),
     ...(workScratch
       ? [`Scratch pad: ${workScratch} (current Work)`]
       : lineage
-        ? [`Scratch pad: ${lineage} (this chat lineage)`]
+        ? [`Scratch pad: ${lineage} (this chat's)`]
         : []),
     ...(input.chatRef
       ? [
@@ -180,6 +181,7 @@ export function createWorkContextReader(deps: {
         : [];
       return {
         ...current,
+        workArchived: isWorkArchived(work),
         workspaceFingerprint: workspaceFingerprintFor({
           workId: current.execution.scope.workId,
           draftId: current.execution.draftId,

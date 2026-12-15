@@ -357,11 +357,13 @@ export function createRuntimeDelivery(
     await assertRetryLeaf(threadId, leaf, retryOf);
     const leafTurn = leaf ? await turnGraph(deps.repos.turns).findById(leaf) : null;
     if (leaf && !leafTurn) throw new Error(`Missing causal turn: ${leaf}`);
+    const { workArchived } = await deps.workContext.readBinding(threadId);
     const { turn, block } = writeModeSwitchTurn({
       threadId,
       prevTurnId: leaf,
       position: nextTurnPosition(leafTurn),
       mode,
+      archived: Boolean(workArchived),
       controlMessageId: control.id,
     });
     await persistAndAppendTurnStartEvents(deps, threadId, leaf, leaf, async () => {

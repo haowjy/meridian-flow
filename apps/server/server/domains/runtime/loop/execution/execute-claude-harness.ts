@@ -39,6 +39,7 @@ import {
 import { resolveThreadPreloadedSkills } from "../prompt/available-skills.js";
 import { assembleComposedSystemPrompt } from "../prompt/composed-system-prompt.js";
 import type { AssembledNextTurnContext } from "../prompt/turn-context-assembly.js";
+import { systemUpdate } from "../system-update.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
 import type { HostedHarnessExecuteInput } from "./hosted-harness.js";
@@ -53,8 +54,7 @@ const DEFAULT_CLAUDE_TIMEOUT_SECONDS = 600;
 const FLOW_MCP_PREFIX = "mcp__flow__";
 const FLOW_MCP_TOOL_RESULT_META_KEY = "meridian.flow/toolResult";
 const FLOW_SPACE_TOOLS_NOTE =
-  "Space documents are accessed through the flow MCP tools (read, edit, write, move, delete, undo, ls, grep, work).\n" +
-  "Use those tools rather than local filesystem commands to inspect or modify Space documents.";
+  "Space files are reachable only through the flow MCP tools; local filesystem tools don't see them.";
 
 export interface ClaudeHarnessDeps {
   sandboxHost: SandboxHost;
@@ -609,7 +609,7 @@ function renderPromptTurns(turns: readonly Turn[], blocks: readonly Block[]): st
 }
 
 function renderCanonicalPromptTurn(turn: CanonicalTurn): string {
-  return turn.parts
+  const body = turn.parts
     .map((part) => {
       switch (part.type) {
         case "text":
@@ -624,6 +624,8 @@ function renderCanonicalPromptTurn(turn: CanonicalTurn): string {
     })
     .filter((text) => text.length > 0)
     .join("\n\n");
+  if (!body) return "";
+  return turn.role === "system" ? systemUpdate(body) : body;
 }
 
 function stripFlowMcpPrefix(name: string): string {

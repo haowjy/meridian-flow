@@ -25,6 +25,7 @@ export function writeModeSwitchTurn(input: {
   prevTurnId: TurnId | null;
   position: number;
   mode: AiWriteMode;
+  archived?: boolean;
   controlMessageId?: string;
 }): { turn: Turn; block: BlockUpsertedRow } {
   const turn = {
@@ -47,7 +48,7 @@ export function writeModeSwitchTurn(input: {
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: writeModeLine(input.mode),
+    textContent: writeModeLine(input.mode, input.archived),
     sequence: 0,
     status: "complete",
   });
