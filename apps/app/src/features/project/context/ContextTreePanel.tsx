@@ -34,7 +34,7 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useCreateDocNote } from "../note-popout/create-doc-note";
 import { useResolvedNoteLinks } from "../note-popout/note-links";
 import { useOpenCreatedDocument } from "../review-launch";
-import { SourceViewToggle } from "../shell/sidebar/ChangesSource";
+import { SourceViewToggle, type SpaceChangesView } from "../shell/sidebar/ChangesSource";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion, useTreeChangeMarks } from "../tree-version";
 import {
@@ -413,12 +413,10 @@ export function ContextTreeBody({
   );
 }
 
-export type ContextTreeSourceView = {
+export type ContextTreeSourceView = SpaceChangesView & {
   view: SourceView;
   onChange: (next: SourceView) => void;
   count: number;
-  actions: ReactNode;
-  body: ReactNode;
 };
 
 export function ContextTreePanel({

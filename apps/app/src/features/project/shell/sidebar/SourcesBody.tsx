@@ -21,7 +21,6 @@ import {
   type SourceView as SourceViewMode,
   TREE_TABS,
   useSidebarSection,
-  useSourceView,
   writeSidebarSection,
   writeSourceView,
 } from "@/client/project-shell/store";
@@ -72,7 +71,12 @@ import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
 import { AttachedSpacesSource } from "./AttachedSpacesSource";
-import { type ChangesScope, useChangesScope, useSpaceChangesView } from "./ChangesSource";
+import {
+  type ChangesScope,
+  useChangesScope,
+  useSourceViewState,
+  useSpaceChangesView,
+} from "./ChangesSource";
 import { ChatsBody } from "./ChatsBody";
 import { useMountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
 import type { SourceDrop } from "./SourcePane";
@@ -185,13 +189,7 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
   const sources = useWriteSources();
   const { projectId, changes, changesCommands, activeDocumentId, activeMountAlias, onPicked } =
     sources;
-  const accountId = useAccountId();
-  const storedView = useSourceView(accountId, projectId, "space");
-  const view: SourceViewMode = changes.work ? storedView : "files";
-  const setView = useCallback(
-    (next: SourceViewMode) => writeSourceView(accountId, projectId, "space", next),
-    [accountId, projectId],
-  );
+  const [view, setView] = useSourceViewState(projectId, "space", changes.work);
   const shownDraft = useShownDraft(projectId);
   const listFilter = useMemo(
     () => ({ listId: changes.space?.listId ?? null }),
@@ -205,7 +203,7 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
     canApply: changes.space?.canApply ?? false,
     canDiscard: changes.space?.canDiscard ?? false,
     collapseBelow: "sm",
-    enabled: Boolean(changes.work) && view === "changes",
+    enabled: view === "changes",
     isOpen: (file) =>
       file.documentId === activeDocumentId &&
       shownDraft(file.documentId)?.draftId === file.item.draftId,
@@ -226,13 +224,7 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
       drop={drop}
       sourceView={
         changes.work
-          ? {
-              view,
-              onChange: setView,
-              count: changes.spaceCount,
-              actions: changesView.headerActions,
-              body: changesView.body,
-            }
+          ? { view, onChange: setView, count: changes.spaceCount, ...changesView }
           : undefined
       }
     />
@@ -282,13 +274,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     onSelectFile,
     onPicked,
   } = useWriteSources();
-  const accountId = useAccountId();
-  const storedView = useSourceView(accountId, projectId, "personal");
-  const view: SourceViewMode = changes.work ? storedView : "files";
-  const setView = useCallback(
-    (next: SourceViewMode) => writeSourceView(accountId, projectId, "personal", next),
-    [accountId, projectId],
-  );
+  const [view, setView] = useSourceViewState(projectId, "personal", changes.work);
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: "personal",
@@ -309,7 +295,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     activeDocumentId: activePersonalDocumentId,
     onPicked,
     collapseBelow: "md",
-    enabled: Boolean(changes.work) && view === "changes",
+    enabled: view === "changes",
   });
   return (
     <ContextTreePanel
@@ -326,13 +312,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
       drop={drop}
       sourceView={
         changes.work
-          ? {
-              view,
-              onChange: setView,
-              count: changes.personalCount,
-              actions: changesView.headerActions,
-              body: changesView.body,
-            }
+          ? { view, onChange: setView, count: changes.personalCount, ...changesView }
           : undefined
       }
     />
@@ -567,9 +547,10 @@ export function SourcesBody({
   const showAgentFolders = agentFolderSection === source;
   const closeAgentFolders = useCallback(() => setAgentFolderSection(null), []);
   const pickSection = useCallback(
-    (section: SidebarSection, agentFolders = false) => {
-      setAgentFolderSection(agentFolders ? section : null);
+    (section: SidebarSection, options?: { agentFolders?: true; view?: SourceViewMode }) => {
+      setAgentFolderSection(options?.agentFolders ? section : null);
       writeSidebarSection(accountId, projectId, section);
+      if (options?.view) writeSourceView(accountId, projectId, section, options.view);
     },
     [accountId, projectId],
   );
@@ -583,10 +564,9 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    pickSection(asked.source);
-    if (asked.view) writeSourceView(accountId, projectId, asked.source, asked.view);
+    pickSection(asked.source, { view: asked.view });
     settle();
-  }, [asked, settle, pickSection, accountId, projectId]);
+  }, [asked, settle, pickSection]);
   const creating = useOptionalTreeCreation()?.request;
   const creatingScheme = creating && isTreeKey(creating.scheme) ? creating.scheme : null;
   const creatingMountAlias = creating?.mountAlias ?? null;
@@ -641,12 +621,8 @@ export function SourcesBody({
       personal &&
       (personal.root.entryId === folderId || personal.entry(folderId) !== null)
     ) {
-      if (openSidebar) {
-        writeSourceView(accountId, projectId, "personal", "files");
-        pickSection("personal");
-      } else {
-        follow("personal");
-      }
+      if (openSidebar) pickSection("personal", { view: "files" });
+      else follow("personal");
       setRevealedFolder(null);
       return;
     }
@@ -655,32 +631,18 @@ export function SourcesBody({
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
       if (inFiles && listedInAgents(scheme, path) && (scheme === "home" || scheme === "space")) {
-        if (scheme === "space") writeSourceView(accountId, projectId, "space", "files");
-        pickSection(scheme === "home" ? "agents" : "space", true);
+        pickSection(scheme === "home" ? "agents" : "space", { agentFolders: true, view: "files" });
       } else {
         const next = sourceShowing(scheme, path, shownRef.current);
         if (next) {
-          if (openSidebar) {
-            if (next === "space") writeSourceView(accountId, projectId, "space", "files");
-            pickSection(next);
-          } else {
-            follow(next);
-          }
+          if (openSidebar) pickSection(next, { view: "files" });
+          else follow(next);
         }
       }
       setRevealedFolder(null);
       return;
     }
-  }, [
-    revealedFolder,
-    catalogs,
-    personalTree.tree,
-    personalMount,
-    follow,
-    pickSection,
-    accountId,
-    projectId,
-  ]);
+  }, [revealedFolder, catalogs, personalTree.tree, personalMount, follow, pickSection]);
   const personalRef = useMemo(
     () =>
       personalMount ? ({ kind: "project", projectId: personalMount.targetSpaceId } as const) : null,

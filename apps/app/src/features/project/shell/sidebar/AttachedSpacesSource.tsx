@@ -4,8 +4,7 @@ import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
-import { useAccountId } from "@/client/account/account-context";
-import { type SourceView, useSourceView, writeSourceView } from "@/client/project-shell/store";
+import type { SourceView } from "@/client/project-shell/store";
 import {
   useDetachSpaceMount,
   useSpaceMounts,
@@ -30,7 +29,12 @@ import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
 import { useTreeChangeMarks } from "../../tree-version";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
-import { type ChangesScope, listPendingCount, SourceViewToggle } from "./ChangesSource";
+import {
+  type ChangesScope,
+  listPendingCount,
+  SourceViewToggle,
+  useSourceViewState,
+} from "./ChangesSource";
 import { useMountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
@@ -187,16 +191,13 @@ function AttachedSpaceMount({
   const toggleOpen = useCallback(() => setOpen((was) => !was), []);
   const revealOpen = useCallback(() => setOpen(true), []);
 
-  const accountId = useAccountId();
-  const sourceKey = `mount:${mount.nodeId}`;
-  const storedView = useSourceView(accountId, projectId, sourceKey);
-  const view: SourceView = changes.work ? storedView : "files";
+  const [view, writeView] = useSourceViewState(projectId, `mount:${mount.nodeId}`, changes.work);
   const setView = useCallback(
     (next: SourceView) => {
-      writeSourceView(accountId, projectId, sourceKey, next);
+      writeView(next);
       setOpen(true);
     },
-    [accountId, projectId, sourceKey],
+    [writeView],
   );
   const mounted = useMountedSpaceTree({
     projectId,
@@ -216,7 +217,7 @@ function AttachedSpaceMount({
     activeDocumentId,
     onPicked,
     nested: true,
-    enabled: Boolean(changes.work) && open && view === "changes",
+    enabled: open && view === "changes",
   });
   const { tree: full, isComplete, isError } = mounted.treeState;
   const tree = useMemo(() => (full ? withoutHiddenEntries(full) : null), [full]);

@@ -5,8 +5,16 @@ import type { DraftListScope } from "@meridian/contracts/drafts";
 import { readSegment, type TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { Folder as FolderIcon, Loader2, MessageSquare } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { SourceView } from "@/client/project-shell/store";
+import {
+  type ReactNode,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { useAccountId } from "@/client/account/account-context";
+import { type SourceView, useSourceView, writeSourceView } from "@/client/project-shell/store";
 import { type OwnerDraftListStatus, useDraftLists } from "@/client/query/useOwnerDrafts";
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
@@ -41,6 +49,20 @@ import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tr
 
 export const listPendingCount = (scope: DraftListScope): number =>
   scope.pendingDocumentCount + scope.pendingFolderCount;
+
+export function useSourceViewState(
+  projectId: string,
+  sourceKey: string,
+  work: Work | null,
+): [SourceView, (next: SourceView) => void] {
+  const accountId = useAccountId();
+  const stored = useSourceView(accountId, projectId, sourceKey);
+  const setView = useCallback(
+    (next: SourceView) => writeSourceView(accountId, projectId, sourceKey, next),
+    [accountId, projectId, sourceKey],
+  );
+  return [work ? stored : "files", setView];
+}
 
 export function SourceViewToggle({
   filesLabel,
@@ -159,8 +181,7 @@ export type ChangesListFilter = {
 };
 
 export type SpaceChangesView = {
-  count: number;
-  headerActions: ReactNode;
+  actions: ReactNode;
   body: ReactNode;
 };
 
@@ -240,8 +261,7 @@ export function useSpaceChangesView({
     : [];
   const files = sections.flatMap((section) => section.files);
   const changedFolders = sections.flatMap((section) => section.folders);
-  const localCount = files.length + changedFolders.length;
-  const hasFiles = localCount > 0;
+  const hasFiles = files.length + changedFolders.length > 0;
 
   const notice = useSurfaceNotice(controller.noticeKeys, "changes");
   const save = notice?.kind === "applied" ? notice.documents[0]?.location : null;
@@ -333,11 +353,7 @@ export function useSpaceChangesView({
     </div>
   );
 
-  return {
-    count: localCount,
-    headerActions: touch || nested ? null : spaceActions,
-    body,
-  };
+  return { actions: touch || nested ? null : spaceActions, body };
 }
 
 function draftSection({
