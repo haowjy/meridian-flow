@@ -52,6 +52,13 @@ export function openLinkForm(editor: Editor | null): boolean {
   return true;
 }
 
+function retryableUpload(key: LinkKey): boolean {
+  const pending = parseLinkRef(key.ref);
+  if (pending?.kind !== "doc") return false;
+  const upload = uploads.of(pending.documentId);
+  return upload?.kind === "failed" && upload.retryable;
+}
+
 export function followLinkFrom(
   editor: Editor,
   key: LinkKey,
@@ -59,12 +66,11 @@ export function followLinkFrom(
 ): LinkFollowResult {
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
-    const upload = uploads.of(pending.documentId);
-    if (upload?.kind === "failed" && upload.retryable) {
+    if (retryableUpload(key)) {
       uploads.retry(pending.documentId);
       return "navigated";
     }
-    if (upload) return "unavailable";
+    if (uploads.of(pending.documentId)) return "unavailable";
   }
   const surface = getLinkSurface(editor);
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
@@ -112,6 +118,15 @@ export const LinkSurfaceExtension = Extension.create({
     // tab), suppress the hover preview on that pill until the pointer leaves it.
     let dismissedAnchor: HTMLElement | null = null;
 
+    const togglePinnedHint = (anchor: HTMLElement, key: LinkKey) => {
+      if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
+        surface.dismissHint();
+      } else {
+        const target = classifyLinkTarget(key.href);
+        if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
+      }
+    };
+
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
       const rawAnchor = rawAnchorIn(view, event.target);
       if (rawAnchor && isHiddenInternalAnchor(view, rawAnchor)) {
@@ -137,25 +152,28 @@ export const LinkSurfaceExtension = Extension.create({
         metaKey: event.metaKey,
         swept,
       });
-      if (intent.action === "place-caret") return false;
+      if (intent === "place-caret") return false;
 
       const key = linkKeyOf(view, anchor);
-      if (button === 0 && !intent.background && resolution.read(key)?.state === "abandoned") {
-        if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
-          surface.dismissHint();
-        } else {
-          const target = classifyLinkTarget(key.href);
-          if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
+      if (intent === "plain") {
+        if (resolution.read(key)?.state === "abandoned") {
+          togglePinnedHint(anchor, key);
+          restoreSelection(view, started?.selection);
+          return true;
         }
-        restoreSelection(view, started?.selection);
-        return true;
+        // Editable prose treats a link as text to edit: following takes an explicit
+        // gesture. A failed upload's chip still retries, as its label promises.
+        // A touch tap has no hover, so it also pins the preview card (with Open).
+        // Read from the press's pointerdown: iOS Safari's click reports "mouse".
+        if (view.editable && !retryableUpload(key)) {
+          if (getEditorChrome(editor)?.coarsePointer) togglePinnedHint(anchor, key);
+          return false;
+        }
       }
 
       dismissedAnchor = anchor;
       surface.dismissHint();
-      const followed = followLinkFrom(editor, key, {
-        background: intent.background,
-      });
+      const followed = followLinkFrom(editor, key, { background: intent === "follow-background" });
       if (followed === "unavailable") return button === MIDDLE_BUTTON;
 
       restoreSelection(view, started?.selection);
@@ -343,8 +361,9 @@ function draggedLinkEntry(
 }
 
 function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
-  if (!(node instanceof Element)) return null;
-  const anchor = node.closest("a");
+  const element = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
+  if (!element) return null;
+  const anchor = element.closest("a");
   return anchor instanceof HTMLElement && view.dom.contains(anchor) ? anchor : null;
 }
 

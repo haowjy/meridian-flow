@@ -471,6 +471,21 @@
   background: var(--color-selection);
 }
 
+.meridian-editor
+  .ProseMirror[contenteditable="true"]
+  :is(a[data-link-kind="external"], a[data-link-chip], a[data-meridian-link]):not(
+    [data-link-upload="failed"]
+  ) {
+  cursor: text;
+}
+
+/* `:where` keeps this below the clean-prose rule, whose hidden chips do nothing on click. */
+.meridian-editor
+  .ProseMirror[contenteditable="false"]
+  :where(a[data-link-kind="external"], a[data-link-chip]:not([aria-disabled="true"])) {
+  cursor: pointer;
+}
+
 /* Clean prose / view mode: hide internal link chip chrome while keeping external links. */
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip] {
   display: inline;

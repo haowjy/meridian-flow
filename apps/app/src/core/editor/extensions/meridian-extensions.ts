@@ -717,7 +717,7 @@ export const MeridianLink = Link.extend({
 
   defaultProtocol: "https",
 
-  HTMLAttributes: { target: null, rel: "noopener noreferrer" },
+  HTMLAttributes: { target: "_blank", rel: "noopener noreferrer" },
 });
 
 export const MeridianReference = Node.create({
