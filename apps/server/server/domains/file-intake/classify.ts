@@ -24,6 +24,7 @@ export function normalizeFilename(filename: string): string {
 }
 
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const EPUB_MIME_TYPE = "application/epub+zip";
 
 export async function classifyUpload(input: {
   filename: string;
@@ -34,6 +35,12 @@ export async function classifyUpload(input: {
   // ZIP-based OOXML archives whose word/ entry starts past the 8 KiB head sample sniff as zip.
   if (sniffed === "application/zip" && filetypeForKnownPath(input.filename) === "docx") {
     return { fileType: "docx" as Filetype, mimeType: DOCX_MIME_TYPE, sniffed };
+  }
+  if (
+    (sniffed === "application/zip" || sniffed === EPUB_MIME_TYPE) &&
+    /\.epub$/i.test(input.filename)
+  ) {
+    return { fileType: "binary" as Filetype, mimeType: EPUB_MIME_TYPE, sniffed };
   }
   const mimeType = sniffed ?? normalizeMime(input.mimeType);
   const fileType = classifyUploadType(mimeType, sniffed ? null : input.filename, input.bytes);

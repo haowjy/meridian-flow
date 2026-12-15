@@ -14,10 +14,24 @@ import { readExportMarker } from "./export-marker.js";
 import { type ImportRootSettings, rootSettings } from "./link-index.js";
 import type { FileReceipt } from "./receipt.js";
 
+export type DerivedFolderSelection = {
+  rootId: number;
+  path: string;
+  derivedFrom: string;
+  derivedRole: "epub_folder";
+  derivedParentId: string;
+  derivedOrder: number;
+  derivedName: string;
+};
+
 export type ReceiptSelection = Omit<ImportSelection, "entries"> & {
+  derivedFolders?: DerivedFolderSelection[];
   entries: (ImportSelection["entries"][number] &
     Pick<FileReceipt, "sha256" | "aliases" | "facts"> & {
       derivedFrom?: string;
+      derivedRole?: "asset" | "epub_folder" | "epub_chapter";
+      derivedParentId?: string;
+      derivedOrder?: number;
     })[];
 };
 
@@ -33,7 +47,7 @@ export interface PlannedNode {
   segment?: string;
   name: string;
   extension: string;
-  kind: "folder" | "note" | "docx" | "code" | "binary";
+  kind: "folder" | "note" | "docx" | "epub" | "code" | "binary";
   filetype: Filetype;
   size: number;
   sha256: string;
@@ -42,6 +56,7 @@ export interface PlannedNode {
   reason: ImportEntryReason | null;
   reasonParams?: { readReason: ImportUnreadableReason };
   aliases?: string[];
+  order?: number;
 }
 export interface PlannedRoot {
   rootId: number;
@@ -138,29 +153,18 @@ export async function planSelection(
         if (folder) makeFolder(folder);
       }
     }
-    for (const entry of manifest.entries
-      .filter((entry) => entry.rootId === root.rootId)
-      .sort((a, b) => codePointOrder(a.path, b.path))) {
+    const areaByEntryId = new Map<string, ImportArea>();
+    const rootEntries = manifest.entries.filter((entry) => entry.rootId === root.rootId);
+    const primaryEntries = rootEntries
+      .filter((entry) => !entry.derivedFrom)
+      .sort((a, b) => codePointOrder(a.path, b.path));
+    const derivedEntries = rootEntries
+      .filter((entry) => Boolean(entry.derivedFrom))
+      .sort((a, b) => codePointOrder(a.path, b.path));
+
+    for (const entry of primaryEntries) {
       const filename =
         root.kind === "file" && !entry.path ? root.name : (entry.path.split("/").at(-1) ?? "");
-      if (entry.derivedFrom) {
-        nodes.push({
-          id: mintId("derived", root.rootId, derivedNodePath(entry.derivedFrom, entry.path)),
-          area: "assets",
-          parentId: null,
-          rootId: root.rootId,
-          entryId: entry.entryId,
-          path: entry.path,
-          filename,
-          ...entry.facts,
-          size: entry.size,
-          sha256: entry.sha256,
-          aliases: entry.aliases,
-          state: "planned",
-          reason: null,
-        });
-        continue;
-      }
       const skip =
         entry.size > IMPORT_ADMISSION.fileBytes
           ? "too_large"
@@ -176,11 +180,12 @@ export async function planSelection(
       if ((typed.kind === "note" || typed.kind === "docx") && folders.has(folderNote)) {
         parentPath = folderNote;
       }
+      const id = mintId("entry", root.rootId, entry.path);
+      const area = marker?.areas.get(entry.path.split("/")[0]);
+      if (area) areaByEntryId.set(id, area);
       nodes.push({
-        id: mintId("entry", root.rootId, entry.path),
-        ...(marker?.areas.get(entry.path.split("/")[0])
-          ? { area: marker.areas.get(entry.path.split("/")[0]) }
-          : {}),
+        id,
+        ...(area ? { area } : {}),
         parentId: makeFolder(skip ? "" : parentPath).id,
         rootId: root.rootId,
         entryId: entry.entryId,
@@ -192,6 +197,71 @@ export async function planSelection(
         aliases: entry.aliases,
         state: skip ? "skipped" : "planned",
         reason: skip,
+      });
+    }
+
+    for (const folder of (manifest.derivedFolders ?? []).filter((f) => f.rootId === root.rootId)) {
+      const parentArea = areaByEntryId.get(folder.derivedFrom);
+      nodes.push({
+        id: mintId("derived", root.rootId, derivedNodePath(folder.derivedFrom, folder.path)),
+        ...(parentArea ? { area: parentArea } : {}),
+        parentId: folder.derivedParentId,
+        rootId: root.rootId,
+        entryId: null,
+        path: folder.path,
+        filename: folder.derivedName,
+        name: folder.derivedName,
+        extension: "",
+        kind: "folder",
+        filetype: "markdown",
+        size: 0,
+        sha256: "",
+        mimeType: "",
+        state: "planned",
+        reason: null,
+        order: folder.derivedOrder,
+      });
+    }
+
+    for (const entry of derivedEntries) {
+      const { derivedFrom } = entry;
+      if (!derivedFrom) continue;
+      const filename =
+        root.kind === "file" && !entry.path ? root.name : (entry.path.split("/").at(-1) ?? "");
+      if (entry.derivedRole === "epub_chapter") {
+        const parentArea = areaByEntryId.get(derivedFrom);
+        nodes.push({
+          id: mintId("derived", root.rootId, derivedNodePath(derivedFrom, entry.path)),
+          ...(parentArea ? { area: parentArea } : {}),
+          parentId: entry.derivedParentId ?? derivedFrom,
+          rootId: root.rootId,
+          entryId: entry.entryId,
+          path: entry.path,
+          filename: entry.facts.name,
+          ...entry.facts,
+          size: entry.size,
+          sha256: entry.sha256,
+          aliases: entry.aliases,
+          state: "planned",
+          reason: null,
+          ...(entry.derivedOrder !== undefined ? { order: entry.derivedOrder } : {}),
+        });
+        continue;
+      }
+      nodes.push({
+        id: mintId("derived", root.rootId, derivedNodePath(derivedFrom, entry.path)),
+        area: "assets",
+        parentId: null,
+        rootId: root.rootId,
+        entryId: entry.entryId,
+        path: entry.path,
+        filename,
+        ...entry.facts,
+        size: entry.size,
+        sha256: entry.sha256,
+        aliases: entry.aliases,
+        state: "planned",
+        reason: null,
       });
     }
   }
@@ -217,17 +287,36 @@ export async function planSelection(
       reasonParams: { readReason: unreadable.reason ?? "unreadable" },
     });
   }
+  const nodesById = new Map(nodes.map((node) => [node.id, node]));
   const depths = new Map<string, number>();
-  for (const node of nodes) depths.set(node.id, (depths.get(node.parentId ?? "") ?? -1) + 1);
-  const depth = (node: PlannedNode) => depths.get(node.id) ?? 0;
-  return nodes.sort(
-    (a, b) =>
-      depth(a) - depth(b) ||
+  const depth = (node: PlannedNode): number => {
+    const cached = depths.get(node.id);
+    if (cached !== undefined) return cached;
+    const parent = node.parentId ? nodesById.get(node.parentId) : undefined;
+    const value = parent ? depth(parent) + 1 : 0;
+    depths.set(node.id, value);
+    return value;
+  };
+  return nodes.sort((a, b) => {
+    const depthDiff = depth(a) - depth(b);
+    if (depthDiff !== 0) return depthDiff;
+    const orderedA = a.order !== undefined;
+    const orderedB = b.order !== undefined;
+    if (orderedA && orderedB) {
+      return (
+        codePointOrder(a.parentId ?? "", b.parentId ?? "") ||
+        (a.order as number) - (b.order as number) ||
+        codePointOrder(a.id, b.id)
+      );
+    }
+    if (orderedA !== orderedB) return orderedA ? 1 : -1;
+    return (
       (a.kind === "folder" ? -1 : 1) - (b.kind === "folder" ? -1 : 1) ||
       Number(renderFilename(b.name, b.extension) === b.filename) -
         Number(renderFilename(a.name, a.extension) === a.filename) ||
-      codePointOrder(a.filename, b.filename),
-  );
+      codePointOrder(a.filename, b.filename)
+    );
+  });
 }
 
 export async function planWithDerivedIds(

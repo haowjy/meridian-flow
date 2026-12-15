@@ -40,12 +40,14 @@ A matching copy proves nothing about the pick. Both contribute to "needs a look"
 A file that can't become a document remains a binary under its literal
 name. For example, a document `binary` and a kept file `binary.md` both
 resolve: look up literal paths before suffix aliases and use the row's
-kind, not its suffix, when renaming, moving or copying. Embedded DOCX
-images are separate file nodes under `.meridian/assets/`, not data URLs
+kind, not its suffix, when renaming, moving or copying. Embedded DOCX and EPUB images are separate file nodes under `.meridian/assets/`, not data URLs
 and not wrapped in a sibling folder beside the document; originals live as
-file nodes under `.meridian/originals/` linked from `document_originals`.
+file nodes under `.meridian/originals/` linked from `document_originals` (one-to-one for `.docx`,
+many-to-one for `.epub` chapters sharing one `.epub` original). An `.epub` unpacks into a folder
+named after its OPF title (or filename stem) with TOC-ordered subfolders and Markdown chapters,
+preserving TOC/spine sibling order rather than code-point order.
 Derived row IDs cannot collide with selected files. If a late loss can't
-be repaired, surface it on the DOCX's "needs a look" status.
+be repaired, surface it on the DOCX or EPUB's "needs a look" status.
 
 Freeze effective destination and top-level segments in the first plan so
 restarts don't change the paths already in seeded text. Bind selected link

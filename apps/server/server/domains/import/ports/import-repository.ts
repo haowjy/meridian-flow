@@ -47,6 +47,10 @@ export interface ImportEntrySelection {
   size: number;
   modifiedAt: number;
   derivedFrom?: string;
+  derivedRole?: "asset" | "epub_folder" | "epub_chapter";
+  derivedParentId?: string;
+  derivedOrder?: number;
+  derivedName?: string;
   reasonParams?: { readReason: ImportUnreadableReason };
 }
 interface ImportEntryBase {

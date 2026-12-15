@@ -69,7 +69,10 @@ export function createDrizzleContextImportReveal(deps: {
           }
           if (originalNodes.length > 0) {
             const originalsParent = ensurePath(ORIGINALS_ROOT);
+            const seenOriginals = new Set<string>();
             for (const { original } of originalNodes) {
+              if (seenOriginals.has(original.id)) continue;
+              seenOriginals.add(original.id);
               inputs.push({
                 node: original.id,
                 kind: "file",

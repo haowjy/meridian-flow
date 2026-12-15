@@ -12,6 +12,7 @@ import {
 } from "../../file-intake/index.js";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const EPUB_MIME = "application/epub+zip";
 
 export async function classify(filename: string, bytes: Uint8Array) {
   if (/\.docx$/i.test(filename)) {
@@ -19,6 +20,14 @@ export async function classify(filename: string, bytes: Uint8Array) {
       docx: true,
       filetype: "markdown",
       mimeType: DOCX_MIME,
+      keptAsFile: false,
+    });
+  }
+  if (/\.epub$/i.test(filename)) {
+    return importFacts(filename, {
+      epub: true,
+      filetype: "binary",
+      mimeType: EPUB_MIME,
       keptAsFile: false,
     });
   }
@@ -44,7 +53,13 @@ export async function classify(filename: string, bytes: Uint8Array) {
 /** Names an import file from its classification; a name that can't be parsed keeps the file as is. */
 export function importFacts(
   filename: string,
-  classified: { docx: boolean; filetype: Filetype; mimeType: string; keptAsFile: boolean },
+  classified: {
+    docx?: boolean;
+    epub?: boolean;
+    filetype: Filetype;
+    mimeType: string;
+    keptAsFile: boolean;
+  },
 ) {
   const { mimeType } = classified;
   if (classified.docx) {
@@ -53,6 +68,18 @@ export function importFacts(
       facts: {
         kind: "docx" as const,
         filetype: classified.filetype,
+        mimeType,
+        name: filename.slice(0, -5),
+        extension: "",
+      },
+    };
+  }
+  if (classified.epub) {
+    return {
+      keptAsFile: false,
+      facts: {
+        kind: "epub" as const,
+        filetype: "binary" as const,
         mimeType,
         name: filename.slice(0, -5),
         extension: "",

@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { epubToMarkdown } from "./epub-markdown.js";
-import { ConversionRefused } from "./limits.js";
+import { ConversionRefused } from "../text/limits.js";
+import { convertEpub } from "./converter.js";
 
 const CONTAINER =
   '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfile full-path="c.opf"/></container>';
@@ -21,13 +21,16 @@ function epub(files: Record<string, string | Uint8Array>): Uint8Array {
   });
 }
 
+const epubToMarkdown = async (bytes: Uint8Array) =>
+  (await convertEpub(bytes, { imageFolder: "", textOnly: true })).combinedMarkdown;
+
 const refusal = (bytes: Uint8Array) =>
   epubToMarkdown(bytes).then(
     () => null,
     (error: unknown) => (error instanceof ConversionRefused ? error.reason : error),
   );
 
-describe("epubToMarkdown", () => {
+describe("convertEpub as text", () => {
   it("follows the spine and keeps the chapter's text and headings", async () => {
     const markdown = await epubToMarkdown(
       epub({

@@ -79,7 +79,7 @@ export interface ToolWiringDeps {
     "authorize" | "authorizeAt" | "confirmEdit" | "listAccess" | "historyAccess"
   >;
   documentRemovals: DocumentRemovals;
-  chatUploads?: Pick<ChatUploads, "docxSiblings">;
+  chatUploads?: Pick<ChatUploads, "convertedSiblings">;
   documentTrash: Pick<DocumentTrash, "retained">;
   agentRevisions: SkillFilesDeps["agentRevisions"];
   readAgentChain(threadId: ThreadId): Promise<AgentChain>;

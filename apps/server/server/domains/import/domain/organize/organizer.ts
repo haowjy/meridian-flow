@@ -299,10 +299,12 @@ export function createImportOrganizer(deps: OrganizerDeps) {
   function revealNodes(
     projectId: string,
     importId: string,
+    roots: readonly ImportRecord["roots"][number][],
     tree: OrganizedTree,
     entriesById: ReadonlyMap<string, ImportEntry>,
     aheads: ReadonlyMap<string, EntryAhead>,
   ): ImportRevealNode[] {
+    const rootsById = new Map(roots.map((root) => [root.rootId, root]));
     return tree.nodes.flatMap((node): ImportRevealNode[] => {
       if (node.state !== "planned") return [];
       if (!node.area) throw new Error(`Import node has no area: ${node.id}`);
@@ -331,24 +333,48 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         ];
       const ahead = aheads.get(node.id);
       if (!ahead) throw new Error(`Import node has no first text: ${node.id}`);
-      const originalFilename =
-        entry.selection.path.split("/").at(-1) || `${receipt.facts.name}.docx`;
-      const original =
-        receipt.facts.kind === "docx" && entry.reason !== "kept_as_file"
-          ? {
-              id: importNodeId({
-                projectId,
-                importId,
-                rootId: node.rootId,
-                kind: "derived",
-                path: derivedNodePath(entry.id, `${ORIGINALS_ROOT}/${originalFilename}`),
-              }),
-              storageUrl: receipt.storageUrl,
-              filename: originalFilename,
-              mimeType: receipt.facts.mimeType,
-              sizeBytes: receipt.receivedSize,
-            }
-          : undefined;
+      let original: Extract<ImportRevealNode, { kind: "document" }>["original"];
+      if (receipt.facts.kind === "docx" && entry.reason !== "kept_as_file") {
+        const originalFilename =
+          entry.selection.path.split("/").at(-1) ||
+          rootsById.get(node.rootId)?.name ||
+          `${receipt.facts.name}.docx`;
+        original = {
+          id: importNodeId({
+            projectId,
+            importId,
+            rootId: node.rootId,
+            kind: "derived",
+            path: derivedNodePath(entry.id, `${ORIGINALS_ROOT}/${originalFilename}`),
+          }),
+          storageUrl: receipt.storageUrl,
+          filename: originalFilename,
+          mimeType: receipt.facts.mimeType,
+          sizeBytes: receipt.receivedSize,
+        };
+      } else if (entry.selection.derivedRole === "epub_chapter" && entry.selection.derivedFrom) {
+        const epubEntry = entriesById.get(entry.selection.derivedFrom);
+        const epubReceipt = epubEntry?.kind === "file" ? epubEntry.receipt : null;
+        if (epubEntry && epubReceipt && epubEntry.reason !== "kept_as_file") {
+          const originalFilename =
+            epubEntry.selection.path.split("/").at(-1) ||
+            rootsById.get(epubEntry.selection.rootId)?.name ||
+            `${epubReceipt.facts.name}.epub`;
+          original = {
+            id: importNodeId({
+              projectId,
+              importId,
+              rootId: epubEntry.selection.rootId,
+              kind: "derived",
+              path: derivedNodePath(epubEntry.id, `${ORIGINALS_ROOT}/${originalFilename}`),
+            }),
+            storageUrl: epubReceipt.storageUrl,
+            filename: originalFilename,
+            mimeType: epubReceipt.facts.mimeType,
+            sizeBytes: epubReceipt.receivedSize,
+          };
+        }
+      }
       return [
         {
           ...base,
@@ -375,7 +401,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       entry.state === "organized" &&
       entry.receipt &&
       entry.reason !== "kept_as_file" &&
-      entry.receipt.facts.kind !== "binary"
+      entry.receipt.facts.kind !== "binary" &&
+      entry.receipt.facts.kind !== "epub"
         ? [entry.id as DocumentId]
         : [],
     );
@@ -528,7 +555,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         )
           throw new Error("Prepared import object key is too old");
         await deps.repository.updateEntries(locked.id, prepared.patches);
-        await deps.repository.addDerivedEntries(locked.id, prepared.reconverted, prepared.images);
+        await deps.repository.addDerivedEntries(locked.id, prepared.reconverted, prepared.derived);
       });
       if (applied.kind !== "committed") return 0;
     }
@@ -566,6 +593,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       const revealedNodes = revealNodes(
         projectId,
         locked.id,
+        locked.roots,
         tree,
         build.entriesById,
         await deps.repository.readAhead(locked.id),

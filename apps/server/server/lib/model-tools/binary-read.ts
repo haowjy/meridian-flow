@@ -26,6 +26,7 @@ import {
 export type ReadPlacement = "tool-result" | "user-message";
 
 const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const EPUB_MIME_TYPE = "application/epub+zip";
 
 const staticReader = { schema: buildDocumentSchema() };
 
@@ -72,9 +73,18 @@ export async function readBinaryFile(
       message: `${file.name} (${file.mediaType}, ${file.sizeBytes} bytes): ${reason}`,
     });
 
-  if (file.mediaType === DOCX_MIME_TYPE || ref.extension.toLowerCase() === "docx") {
-    const docxRead = await readDocxSiblings(deps, call, file, input, fragment);
-    if (docxRead) return done(docxRead);
+  const isDocx = file.mediaType === DOCX_MIME_TYPE || ref.extension.toLowerCase() === "docx";
+  const isEpub = file.mediaType === EPUB_MIME_TYPE || ref.extension.toLowerCase() === "epub";
+  if (isDocx || isEpub) {
+    const convertedRead = await readConvertedSiblings(
+      deps,
+      call,
+      file,
+      input,
+      fragment,
+      isDocx ? "docx" : "epub",
+    );
+    if (convertedRead) return done(convertedRead);
   }
   const source = textSource(ref, file.mediaType);
   if (source === "epub")
@@ -160,14 +170,15 @@ function textSource(ref: BinaryFileRef, mediaType: string): TextSource | null {
     : null;
 }
 
-async function readDocxSiblings(
+async function readConvertedSiblings(
   deps: ToolWiringDeps,
   call: ToolCall,
   file: FileFacts,
   input: ReadToolInput,
   fragment: string | undefined,
+  kind: "docx" | "epub",
 ): Promise<AgentEditResultV1 | null> {
-  const siblings = await deps.chatUploads?.docxSiblings(file.documentId);
+  const siblings = await deps.chatUploads?.convertedSiblings(file.documentId);
   if (!siblings?.markdown) return null;
   const mdRead = await call.context.port.read(siblings.markdown.uri);
   if (!mdRead.ok) return null;
@@ -196,7 +207,7 @@ async function readDocxSiblings(
   return {
     ...read,
     file: { ...file, given: "text" },
-    notice: `This is the converted Markdown from ${file.name} (${siblingNote}). The original .docx stays at ${file.uri}.`,
+    notice: `This is the converted Markdown from ${file.name} (${siblingNote}). The original .${kind} stays at ${file.uri}.`,
   };
 }
 

@@ -14,7 +14,7 @@ export interface ImportLinkCandidate {
   path: string;
   rootId: number | null;
   aliases: string[];
-  kind: "note" | "docx" | "code" | "binary";
+  kind: "note" | "docx" | "epub" | "code" | "binary";
   filetype: string;
 }
 export function decodedDestination(value: string): string {

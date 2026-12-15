@@ -3,7 +3,11 @@ import { ASSETS_ROOT, IMPORT_ADMISSION, importNodeId } from "@meridian/contracts
 import { numberedName } from "@meridian/contracts/protocol";
 import {
   type ConvertedDocx,
+  type ConvertedEpub,
   convertDocx,
+  convertEpub,
+  type EpubNode,
+  type ExtractedImage,
   type ImagePreviewFailureReason,
   saveImagePreview,
 } from "../../../file-intake/index.js";
@@ -18,7 +22,7 @@ export type PreparationResult = {
   patches: PreparationPatch[];
   createdKeys: string[];
   reconverted: string[];
-  images: ImportEntry[];
+  derived: ImportEntry[];
 };
 
 const MAX_PREFIX_ATTEMPTS = 20;
@@ -35,7 +39,7 @@ async function storedKeys(objects: ObjectStorePort, importId: string): Promise<S
   return keys;
 }
 
-async function convertWithAssetPrefix(
+async function convertDocxWithAssetPrefix(
   bytes: Uint8Array,
   name: string,
   taken: ReadonlySet<string>,
@@ -50,6 +54,41 @@ async function convertWithAssetPrefix(
       return document;
   }
   throw new Error("No free asset prefix for the document's images");
+}
+
+async function convertEpubWithAssetPrefix(
+  bytes: Uint8Array,
+  name: string,
+  taken: ReadonlySet<string>,
+): Promise<ConvertedEpub> {
+  for (let attempt = 1; attempt <= MAX_PREFIX_ATTEMPTS; attempt++) {
+    const stem = numberedName(name, attempt, "folder");
+    const book = await convertEpub(bytes, {
+      imageFolder: `/${ASSETS_ROOT}`,
+      imagePrefix: `${stem}-`,
+      fallbackTitle: name,
+    });
+    if (!book.images.some((image) => taken.has(`${ASSETS_ROOT}/${image.name}`))) return book;
+  }
+  throw new Error("No free asset prefix for the EPUB's images");
+}
+
+function epubStem(path: string, name: string): string {
+  return (
+    path
+      .split("/")
+      .at(-1)
+      ?.replace(/\.epub$/i, "") || name
+  );
+}
+
+function countEpubNodes(nodes: readonly EpubNode[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    count += 1;
+    if (node.kind === "folder") count += countEpubNodes(node.children);
+  }
+  return count;
 }
 
 export async function prepareImportEntries(
@@ -67,7 +106,7 @@ export async function prepareImportEntries(
   const patches: PreparationPatch[] = [];
   const createdKeys: string[] = [];
   const reconverted: string[] = [];
-  const images: ImportEntry[] = [];
+  const derived: ImportEntry[] = [];
   const stored = await storedKeys(deps.objects, input.importId);
   const byId = new Map(input.entries.map((entry) => [entry.id, entry]));
   const derivedCount = new Map<string, number>();
@@ -83,53 +122,24 @@ export async function prepareImportEntries(
   }
   let total = input.entries.length;
 
-  const lostImageOf = new Set<string>();
+  const lostDerivedOf = new Set<string>();
   for (const entry of input.entries) {
     const parentId = entry.selection.derivedFrom;
-    if (!parentId || entry.state !== "received" || !entry.receipt) continue;
+    if (!parentId || entry.kind !== "file" || entry.state !== "received" || !entry.receipt)
+      continue;
     if (stored.has(entry.receipt.objectKey)) continue;
-    if (byId.get(parentId)?.state === "received") lostImageOf.add(parentId);
+    if (byId.get(parentId)?.state === "received") lostDerivedOf.add(parentId);
     else {
       patches.push({ id: entry.id, patch: { state: "failed", reason: "upload_lost" } });
       patches.push({ id: parentId, patch: { reason: "upload_lost" } });
     }
   }
 
-  for (const entry of input.entries) {
-    if (entry.kind !== "file" || !entry.receipt || entry.state !== "received") continue;
-    if (entry.selection.derivedFrom) continue;
-    if (!stored.has(entry.receipt.objectKey)) {
-      patches.push({ id: entry.id, patch: { state: "failed", reason: "upload_lost" } });
-      continue;
-    }
-    if (entry.receipt.facts.kind !== "docx") continue;
-    const converted = entry.convertedKey
-      ? stored.has(entry.convertedKey)
-      : entry.reason === "kept_as_file";
-    if (converted && !lostImageOf.has(entry.id)) continue;
-
-    reconverted.push(entry.id);
-    const previous = derivedCount.get(entry.id) ?? 0;
-    for (const image of input.entries)
-      if (image.selection.derivedFrom === entry.id) taken.delete(image.selection.path);
-    const original = await deps.objects.get(entry.receipt.objectKey);
-    if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
-    let document: ConvertedDocx;
-    try {
-      document = await convertWithAssetPrefix(
-        original.value.bytes,
-        entry.receipt.facts.name,
-        taken,
-      );
-      if (total - previous + document.images.length > IMPORT_ADMISSION.files)
-        throw new Error("Too many embedded images for this import");
-    } catch {
-      total -= previous;
-      patches.push({ id: entry.id, patch: { convertedKey: null, reason: "kept_as_file" } });
-      continue;
-    }
-    total += document.images.length - previous;
-    for (const image of document.images) {
+  const storeDerivedImages = async (
+    parentEntry: Extract<ImportEntry, { kind: "file" }>,
+    images: readonly ExtractedImage[],
+  ) => {
+    for (const image of images) {
       const path = `${ASSETS_ROOT}/${image.name}`;
       taken.add(path);
       const { facts } = await classify(image.name, image.bytes);
@@ -148,24 +158,25 @@ export async function prepareImportEntries(
           deps.previewFailed(reason);
         },
       });
-      images.push({
+      derived.push({
         id: importNodeId({
           projectId: input.projectId,
           importId: input.importId,
-          rootId: entry.selection.rootId,
+          rootId: parentEntry.selection.rootId,
           kind: "derived",
-          path: derivedNodePath(entry.id, path),
+          path: derivedNodePath(parentEntry.id, path),
         }),
         importId: input.importId,
         ordinal: ordinal++,
         kind: "file",
         entryId: id,
         selection: {
-          rootId: entry.selection.rootId,
+          rootId: parentEntry.selection.rootId,
           path,
           size: image.bytes.byteLength,
-          modifiedAt: entry.selection.modifiedAt,
-          derivedFrom: entry.id,
+          modifiedAt: parentEntry.selection.modifiedAt,
+          derivedFrom: parentEntry.id,
+          derivedRole: "asset",
         },
         receipt: {
           objectKey: key,
@@ -184,19 +195,186 @@ export async function prepareImportEntries(
         convertedKey: null,
       });
     }
-    const useOriginal = document.hasTrackedChanges && Boolean(input.hasActiveWork);
-    const body = useOriginal ? document.markdownOriginal : document.markdownAccepted;
-    const reason =
-      document.hasTrackedChanges && !input.hasActiveWork
-        ? ("tracked_changes_accepted" as const)
-        : entry.reason === "kept_as_file" || entry.reason === "tracked_changes_accepted"
-          ? null
-          : entry.reason;
-    const key = stagingKey(input.importId, entry.entryId);
-    const markdown = await deps.objects.put(key, Buffer.from(body), "text/markdown");
-    if (!markdown.ok) throw new Error(`Could not store converted import object ${key}`);
-    createdKeys.push(key);
-    patches.push({ id: entry.id, patch: { convertedKey: key, reason } });
+  };
+
+  for (const entry of input.entries) {
+    if (entry.kind !== "file" || !entry.receipt || entry.state !== "received") continue;
+    if (entry.selection.derivedFrom) continue;
+    if (!stored.has(entry.receipt.objectKey)) {
+      patches.push({ id: entry.id, patch: { state: "failed", reason: "upload_lost" } });
+      continue;
+    }
+
+    const kind = entry.receipt.facts.kind;
+    if (kind !== "docx" && kind !== "epub") continue;
+    const converted =
+      entry.reason === "kept_as_file" ||
+      (kind === "docx"
+        ? entry.convertedKey !== null && stored.has(entry.convertedKey)
+        : input.entries.some(
+            (item) =>
+              item.selection.derivedFrom === entry.id &&
+              item.selection.derivedRole === "epub_chapter",
+          ));
+    if (converted && !lostDerivedOf.has(entry.id)) continue;
+
+    reconverted.push(entry.id);
+    const previous = derivedCount.get(entry.id) ?? 0;
+    for (const item of input.entries)
+      if (item.selection.derivedFrom === entry.id) taken.delete(item.selection.path);
+    const original = await deps.objects.get(entry.receipt.objectKey);
+    if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
+    let conversion:
+      | { kind: "docx"; document: ConvertedDocx }
+      | { kind: "epub"; book: ConvertedEpub };
+    let derivedTotal: number;
+    try {
+      if (kind === "docx") {
+        const document = await convertDocxWithAssetPrefix(
+          original.value.bytes,
+          entry.receipt.facts.name,
+          taken,
+        );
+        conversion = { kind, document };
+        derivedTotal = document.images.length;
+      } else {
+        const book = await convertEpubWithAssetPrefix(
+          original.value.bytes,
+          epubStem(entry.selection.path, entry.receipt.facts.name),
+          taken,
+        );
+        conversion = { kind, book };
+        derivedTotal = countEpubNodes(book.nodes) + book.images.length;
+      }
+      if (total - previous + derivedTotal > IMPORT_ADMISSION.files)
+        throw new Error("Too many derived files for this import");
+    } catch {
+      total -= previous;
+      patches.push({ id: entry.id, patch: { convertedKey: null, reason: "kept_as_file" } });
+      continue;
+    }
+    total += derivedTotal - previous;
+
+    if (conversion.kind === "docx") {
+      const { document } = conversion;
+      await storeDerivedImages(entry, document.images);
+      const useOriginal = document.hasTrackedChanges && Boolean(input.hasActiveWork);
+      const body = useOriginal ? document.markdownOriginal : document.markdownAccepted;
+      const reason =
+        document.hasTrackedChanges && !input.hasActiveWork
+          ? ("tracked_changes_accepted" as const)
+          : entry.reason === "kept_as_file" || entry.reason === "tracked_changes_accepted"
+            ? null
+            : entry.reason;
+      const key = stagingKey(input.importId, entry.entryId);
+      const markdown = await deps.objects.put(key, Buffer.from(body), "text/markdown");
+      if (!markdown.ok) throw new Error(`Could not store converted import object ${key}`);
+      createdKeys.push(key);
+      patches.push({ id: entry.id, patch: { convertedKey: key, reason } });
+    } else {
+      const { book } = conversion;
+      await storeDerivedImages(entry, book.images);
+
+      const emitNodes = async (
+        nodes: readonly EpubNode[],
+        parentId: string,
+        parentPath: string,
+      ) => {
+        for (const [order, node] of nodes.entries()) {
+          const structuralPath = parentPath ? `${parentPath}/${order}` : `${order}`;
+          const nodeId = importNodeId({
+            projectId: input.projectId,
+            importId: input.importId,
+            rootId: entry.selection.rootId,
+            kind: "derived",
+            path: derivedNodePath(entry.id, structuralPath),
+          });
+          if (node.kind === "folder") {
+            derived.push({
+              id: nodeId,
+              importId: input.importId,
+              ordinal: ordinal++,
+              kind: "folder",
+              entryId: null,
+              selection: {
+                rootId: entry.selection.rootId,
+                path: structuralPath,
+                size: 0,
+                modifiedAt: entry.selection.modifiedAt,
+                derivedFrom: entry.id,
+                derivedRole: "epub_folder",
+                derivedParentId: parentId,
+                derivedOrder: order,
+                derivedName: node.title,
+              },
+              receipt: null,
+              state: "received",
+              reason: null,
+              changedAfterUpload: false,
+              convertedKey: null,
+            });
+            await emitNodes(node.children, nodeId, structuralPath);
+          } else {
+            const id = entryId++;
+            const key = stagingKey(input.importId, id);
+            const bytes = Buffer.from(node.markdown, "utf8");
+            const put = await deps.objects.put(key, bytes, "text/markdown");
+            if (!put.ok) throw new Error(`Could not store converted EPUB chapter ${key}`);
+            createdKeys.push(key);
+            derived.push({
+              id: nodeId,
+              importId: input.importId,
+              ordinal: ordinal++,
+              kind: "file",
+              entryId: id,
+              selection: {
+                rootId: entry.selection.rootId,
+                path: structuralPath,
+                size: bytes.byteLength,
+                modifiedAt: entry.selection.modifiedAt,
+                derivedFrom: entry.id,
+                derivedRole: "epub_chapter",
+                derivedParentId: parentId,
+                derivedOrder: order,
+              },
+              receipt: {
+                objectKey: key,
+                storageUrl: put.value.storageUrl,
+                receivedSize: bytes.byteLength,
+                sha256: createHash("sha256").update(bytes).digest("hex"),
+                hasPreview: false,
+                facts: {
+                  kind: "note",
+                  filetype: "markdown",
+                  mimeType: "text/markdown",
+                  name: node.title,
+                  extension: "",
+                },
+                aliases: [],
+              },
+              state: "received",
+              reason: null,
+              changedAfterUpload: false,
+              convertedKey: null,
+            });
+          }
+        }
+      };
+
+      await emitNodes(book.nodes, entry.id, "");
+      const bookTitle = book.title ?? epubStem(entry.selection.path, entry.receipt.facts.name);
+      const reason = entry.reason === "kept_as_file" ? null : entry.reason;
+      patches.push({
+        id: entry.id,
+        patch: {
+          reason,
+          receipt: {
+            ...entry.receipt,
+            facts: { ...entry.receipt.facts, name: bookTitle },
+          },
+        },
+      });
+    }
   }
-  return { patches, createdKeys, reconverted, images };
+  return { patches, createdKeys, reconverted, derived };
 }

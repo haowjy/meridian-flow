@@ -23,9 +23,11 @@ import {
 import type { BlobRef } from "@meridian/project-tree";
 import {
   CONVERSION_LIMITS,
-  type ConvertedDocx,
   classifyUpload,
   convertDocx,
+  convertEpub,
+  type DocxComment,
+  type ExtractedImage,
   ingestStoredObject,
   intakeFilename,
   normalizeFilename,
@@ -41,11 +43,12 @@ import {
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
 import {
-  docxSiblingDocumentId,
-  docxSiblingIntakeId,
   formatDocxChatMarkdown,
   formatDocxCommentsMarkdown,
-} from "./docx-chat-siblings.js";
+  rewriteImageLinks,
+  siblingDocumentId,
+  siblingIntakeId,
+} from "./converted-siblings.js";
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
@@ -427,7 +430,7 @@ export function createUploadIntake(deps: {
             ...(hasPreview && previewDimensions ? { previewDimensions } : {}),
           };
 
-      type PreparedDocxImage = {
+      type PreparedSiblingImage = {
         name: string;
         intakeId: string;
         documentId: string;
@@ -437,14 +440,23 @@ export function createUploadIntake(deps: {
         sizeBytes: number;
         blob: BlobRef;
       };
-      type PreparedDocxChat = {
-        converted: ConvertedDocx;
-        images: PreparedDocxImage[];
+      type PreparedChatConversion = {
+        kind: "docx" | "epub";
+        markdown: string;
+        hasTrackedChanges: boolean;
+        comments: readonly DocxComment[];
+        images: PreparedSiblingImage[];
       };
 
-      let preparedDocx: PreparedDocxChat | null = null;
+      let preparedConversion: PreparedChatConversion | null = null;
       const uploadedSiblingKeys: string[] = [];
-      if (claimed.owner.kind === "chat" && claimed.fileType === "docx") {
+      const isChatDocx = claimed.owner.kind === "chat" && claimed.fileType === "docx";
+      const isChatEpub =
+        claimed.owner.kind === "chat" &&
+        (mimeType === "application/epub+zip" || /\.epub$/i.test(claimed.filename));
+      if (isChatDocx || isChatEpub) {
+        const kind = isChatDocx ? ("docx" as const) : ("epub" as const);
+        const failEvent = isChatDocx ? "docx_conversion.failed" : "epub_conversion.failed";
         try {
           const original = await deps.objectStore.get(claimed.objectKey, {
             maxBytes: CONVERSION_LIMITS.originalBytes,
@@ -453,7 +465,7 @@ export function createUploadIntake(deps: {
             emitEvent(deps.eventSink, {
               level: "warn",
               source: "context.upload-intake",
-              name: "docx_conversion.failed",
+              name: failEvent,
               payload: {
                 documentId: claimed.documentId,
                 intakeId: claimed.intakeId,
@@ -461,15 +473,33 @@ export function createUploadIntake(deps: {
               },
             });
           } else {
-            const converted = await convertDocx(original.value.bytes, {
-              imageFolder: "",
-              imagePrefix: `${parsed.value.name}-`,
-            });
-            const preparedImages: PreparedDocxImage[] = [];
+            let markdown: string;
+            let hasTrackedChanges = false;
+            let comments: readonly DocxComment[] = [];
+            let extractedImages: readonly ExtractedImage[];
+            if (isChatDocx) {
+              const converted = await convertDocx(original.value.bytes, {
+                imageFolder: "",
+                imagePrefix: `${parsed.value.name}-`,
+              });
+              markdown = converted.markdownAccepted;
+              hasTrackedChanges = converted.hasTrackedChanges;
+              comments = converted.comments;
+              extractedImages = converted.images;
+            } else {
+              const converted = await convertEpub(original.value.bytes, {
+                imageFolder: "",
+                imagePrefix: `${parsed.value.name}-`,
+                fallbackTitle: parsed.value.name,
+              });
+              markdown = converted.combinedMarkdown;
+              extractedImages = converted.images;
+            }
+            const preparedImages: PreparedSiblingImage[] = [];
             let imageStoreFailed = false;
-            for (const [index, image] of converted.images.entries()) {
-              const imgDocumentId = docxSiblingDocumentId(claimed.documentId, { image: index + 1 });
-              const imgIntakeId = docxSiblingIntakeId(claimed.intakeId, { image: index + 1 });
+            for (const [index, image] of extractedImages.entries()) {
+              const imgDocumentId = siblingDocumentId(claimed.documentId, { image: index + 1 });
+              const imgIntakeId = siblingIntakeId(claimed.intakeId, { image: index + 1 });
               const imgObjectKey = `uploads/${projectId}/${imgDocumentId}`;
               const classified = await classifyUpload({
                 filename: image.name,
@@ -486,7 +516,7 @@ export function createUploadIntake(deps: {
                 emitEvent(deps.eventSink, {
                   level: "warn",
                   source: "context.upload-intake",
-                  name: "docx_conversion.failed",
+                  name: failEvent,
                   payload: {
                     documentId: claimed.documentId,
                     intakeId: claimed.intakeId,
@@ -536,7 +566,13 @@ export function createUploadIntake(deps: {
                 await deps.release.keys(uploadedSiblingKeys.splice(0));
               }
             } else {
-              preparedDocx = { converted, images: preparedImages };
+              preparedConversion = {
+                kind,
+                markdown,
+                hasTrackedChanges,
+                comments,
+                images: preparedImages,
+              };
             }
           }
         } catch (error) {
@@ -546,7 +582,7 @@ export function createUploadIntake(deps: {
           emitEvent(deps.eventSink, {
             level: "warn",
             source: "context.upload-intake",
-            name: "docx_conversion.failed",
+            name: failEvent,
             payload: {
               documentId: claimed.documentId,
               intakeId: claimed.intakeId,
@@ -593,9 +629,9 @@ export function createUploadIntake(deps: {
           });
           if (!persisted.ok) throw new FinishFault("upload persistence failed");
 
-          if (chat && chatPlacement && preparedDocx) {
+          if (chat && chatPlacement && preparedConversion) {
             const imageRenames = new Map<string, string>();
-            for (const image of preparedDocx.images) {
+            for (const image of preparedConversion.images) {
               const allocatedPath = await allocateChatPath(
                 chat.chatId,
                 image.name,
@@ -625,26 +661,31 @@ export function createUploadIntake(deps: {
                   blob: image.blob,
                 });
                 if (!persistedImg.ok)
-                  throw new FinishFault("docx image sibling persistence failed");
+                  throw new FinishFault(
+                    `${preparedConversion.kind} image sibling persistence failed`,
+                  );
               }
             }
 
             const primaryStem = splitExtension(chatPlacement.finalPath).name || parsed.value.name;
-            const mdText = formatDocxChatMarkdown({
-              primaryFilename: chatPlacement.finalPath,
-              markdownAccepted: preparedDocx.converted.markdownAccepted,
-              hasTrackedChanges: preparedDocx.converted.hasTrackedChanges,
-              imageRenames,
-            });
+            const mdText =
+              preparedConversion.kind === "docx"
+                ? formatDocxChatMarkdown({
+                    primaryFilename: chatPlacement.finalPath,
+                    markdownAccepted: preparedConversion.markdown,
+                    hasTrackedChanges: preparedConversion.hasTrackedChanges,
+                    imageRenames,
+                  })
+                : rewriteImageLinks(preparedConversion.markdown, imageRenames);
             const mdSizeBytes = Buffer.byteLength(mdText, "utf8");
-            const mdDocumentId = docxSiblingDocumentId(claimed.documentId, "md");
+            const mdDocumentId = siblingDocumentId(claimed.documentId, "md");
             const mdFilename = `${primaryStem}.md`;
             const mdPath = await allocateChatPath(chat.chatId, mdFilename, mdDocumentId);
             const mdSibling = await deps.repository.insertFinalizedChatSibling({
               projectId,
               chatId: chat.chatId,
               actorUserId: raw.actorUserId,
-              intakeId: docxSiblingIntakeId(claimed.intakeId, "md"),
+              intakeId: siblingIntakeId(claimed.intakeId, "md"),
               documentId: mdDocumentId,
               filename: mdFilename,
               mimeType: "text/markdown",
@@ -663,16 +704,18 @@ export function createUploadIntake(deps: {
                 blob: null,
               });
               if (!persistedMd.ok)
-                throw new FinishFault("docx markdown sibling persistence failed");
+                throw new FinishFault(
+                  `${preparedConversion.kind} markdown sibling persistence failed`,
+                );
             }
 
-            if (preparedDocx.converted.comments.length > 0) {
+            if (preparedConversion.comments.length > 0) {
               const commentsText = formatDocxCommentsMarkdown(
                 chatPlacement.finalPath,
-                preparedDocx.converted.comments,
+                preparedConversion.comments,
               );
               const commentsSizeBytes = Buffer.byteLength(commentsText, "utf8");
-              const commentsDocumentId = docxSiblingDocumentId(claimed.documentId, "comments");
+              const commentsDocumentId = siblingDocumentId(claimed.documentId, "comments");
               const commentsFilename = `${primaryStem} comments.md`;
               const commentsPath = await allocateChatPath(
                 chat.chatId,
@@ -683,7 +726,7 @@ export function createUploadIntake(deps: {
                 projectId,
                 chatId: chat.chatId,
                 actorUserId: raw.actorUserId,
-                intakeId: docxSiblingIntakeId(claimed.intakeId, "comments"),
+                intakeId: siblingIntakeId(claimed.intakeId, "comments"),
                 documentId: commentsDocumentId,
                 filename: commentsFilename,
                 mimeType: "text/markdown",

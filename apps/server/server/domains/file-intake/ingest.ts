@@ -45,10 +45,12 @@ type IngestStoredObjectInput = {
   keepHtmlAsFile?: boolean;
   /** Recognize `.docx` as kind `"docx"` rather than binary. */
   recognizeDocx?: boolean;
+  /** Recognize `.epub` as kind `"epub"` rather than binary. */
+  recognizeEpub?: boolean;
   onPreviewFailure?: (reason: ImagePreviewFailureReason) => void;
 };
 
-type IngestedKind = "note" | "code" | "docx" | "binary";
+type IngestedKind = "note" | "code" | "docx" | "epub" | "binary";
 
 type IngestedStoredObject = {
   kind: IngestedKind;
@@ -87,6 +89,7 @@ export async function ingestStoredObject(
   const sample = head.subarray(0, CLASSIFY_BYTES);
   const declaredMime = input.declaredMimeType ?? "application/octet-stream";
   const isDocx = Boolean(input.recognizeDocx && /\.docx$/i.test(input.filename));
+  const isEpub = Boolean(input.recognizeEpub && /\.epub$/i.test(input.filename));
   const isHtml = Boolean(input.keepHtmlAsFile && /\.html?$/i.test(input.filename));
 
   let fileType: Filetype;
@@ -95,6 +98,10 @@ export async function ingestStoredObject(
   if (isDocx) {
     fileType = "markdown";
     mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+    sniffed = null;
+  } else if (isEpub) {
+    fileType = "binary";
+    mimeType = "application/epub+zip";
     sniffed = null;
   } else if (isHtml) {
     fileType = "binary";
@@ -123,7 +130,7 @@ export async function ingestStoredObject(
     }
   }
 
-  const headWasText = !isDocx && classifyFiletype(fileType).kind === "tracked";
+  const headWasText = !isDocx && !isEpub && classifyFiletype(fileType).kind === "tracked";
   const declaredByPath = filetypeForKnownPath(input.filename);
   const storageUrl = createObjectStorageUrl(input.finalKey);
 
@@ -132,6 +139,7 @@ export async function ingestStoredObject(
   let keptAsFile =
     isHtml ||
     (!isDocx &&
+      !isEpub &&
       !headWasText &&
       !sniffed &&
       declaredByPath !== null &&
@@ -170,7 +178,7 @@ export async function ingestStoredObject(
       fileType = "binary";
       keptAsFile = true;
     }
-  } else if (!isDocx) {
+  } else if (!isDocx && !isEpub) {
     if (fileType === "pdf") {
       unreadable = !isPdfHeadReadable(head, input.sizeBytes);
     } else {
@@ -209,11 +217,13 @@ export async function ingestStoredObject(
   const tracked = classifyFiletype(fileType);
   const kind: IngestedKind = isDocx
     ? "docx"
-    : tracked.kind === "tracked"
-      ? tracked.schemaType === "code"
-        ? "code"
-        : "note"
-      : "binary";
+    : isEpub
+      ? "epub"
+      : tracked.kind === "tracked"
+        ? tracked.schemaType === "code"
+          ? "code"
+          : "note"
+        : "binary";
 
   return {
     ok: true,
