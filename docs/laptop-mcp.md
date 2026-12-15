@@ -2,7 +2,7 @@
 
 Connect Claude Code (`claude`), Codex (`codex`), or OpenCode (`opencode`) directly to your Meridian Flow Spaces over Streamable HTTP MCP.
 
-**Requirements:** an active Meridian Flow subscription and a browser sign-in to Flow. Authentication uses WorkOS AuthKit OAuth: the CLI opens your browser once to sign in and caches the token.
+**Requirements:** a browser sign-in to Flow. Authentication uses WorkOS AuthKit OAuth: the CLI opens your browser once to sign in and caches the token.
 
 ## 1. Add the Flow MCP server
 
