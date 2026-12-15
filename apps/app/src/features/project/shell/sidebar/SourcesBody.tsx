@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import {
   ASSETS_ROOT,
   ORIGINALS_ROOT,
@@ -50,15 +51,12 @@ import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import { ListSectionHeader } from "@/components/ui/list-section";
 import { role } from "@/components/ui/roles";
 import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import {
-  type TreeFile as ContextFile,
-  type TreeView,
-  withoutHiddenEntries,
-} from "@/core/project-tree/tree-view";
+import { type TreeFile as ContextFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { expandDeleteOf } from "@/features/agents/agent-entry-actions";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -68,14 +66,13 @@ import { useOptionalImports } from "@/features/import/ImportProvider";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
-import { ContextTreePanel } from "../../context/ContextTreePanel";
+import { ContextTreeBody, ContextTreePanel, useContextTree } from "../../context/ContextTreePanel";
 import { schemeIcon, schemeLabel } from "../../context/context-schemes";
 import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list";
 import { useOpenInEditor } from "../../context/open-project-document";
 import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
-import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
 import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
@@ -95,7 +92,7 @@ import {
 } from "./ChangesSource";
 import { ChatsBody } from "./ChatsBody";
 import { useMountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
-import type { SourceDrop } from "./SourcePane";
+import { type SourceDrop, SourcePane } from "./SourcePane";
 import { useSidebarTabs } from "./sidebar-tabs-store";
 import { TrashSource } from "./TrashSource";
 import { useTrashDrop } from "./trash-drop";
@@ -106,28 +103,12 @@ type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = `/${UNFILED_ROOT}`;
 const ASSETS_PATH = `/${ASSETS_ROOT}`;
 const ORIGINALS_PATH = `/${ORIGINALS_ROOT}`;
-const MERIDIAN_ROOT = "/.meridian";
 
 const FOOT_SOURCES = ["unfiled", "assets", "trash"] as const satisfies readonly SidebarSection[];
 
-function isAssetsOrOriginalsPath(path: string): boolean {
+function underPath(root: string, path: string): boolean {
   const normalized = path.startsWith("/") ? path : `/${path}`;
-  return (
-    normalized === ASSETS_PATH ||
-    normalized.startsWith(`${ASSETS_PATH}/`) ||
-    normalized === ORIGINALS_PATH ||
-    normalized.startsWith(`${ORIGINALS_PATH}/`)
-  );
-}
-
-function onlyAssetsAndOriginals(tree: TreeView): TreeView {
-  const include = ({ path }: { path: string }) =>
-    path === MERIDIAN_ROOT || isAssetsOrOriginalsPath(path);
-  return {
-    ...tree,
-    children: (id) => tree.children(id).filter(include),
-    files: () => tree.files().filter(include),
-  };
+  return normalized === root || normalized.startsWith(`${root}/`);
 }
 
 type WriteSources = {
@@ -191,14 +172,15 @@ function treeSource(
   scheme: TreeKey,
   options?: {
     rootPath?: string;
+    label?: () => string;
     icon?: LucideIcon;
     badge?: Source["badge"];
     ExtraActions?: ComponentType;
   },
 ): Source {
-  const { rootPath, badge, ExtraActions } = options ?? {};
+  const { rootPath, label, badge, ExtraActions } = options ?? {};
   return {
-    label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
+    label: label ?? (() => schemeLabel(scheme)),
     icon: options?.icon ?? schemeIcon(scheme),
     badge,
     useDrop: (reveal) => useRootDrop(scheme, reveal, rootPath),
@@ -208,6 +190,7 @@ function treeSource(
         <ContextTreePanel
           scheme={scheme}
           rootPath={rootPath}
+          label={label?.()}
           showAgentFolders={sources.showAgentFolders}
           treeState={sources.catalogs[scheme]}
           writable={sources.writable[scheme]}
@@ -380,25 +363,52 @@ function UnfiledActions() {
 function AssetsSource({ drop }: { drop: SourceDrop }) {
   const sources = useWriteSources();
   const space = sources.catalogs.space;
-  const filtered = useMemo(
-    () => (space.tree ? { ...space, tree: onlyAssetsAndOriginals(space.tree) } : space),
+  const activeDocumentId = sources.activeMountAlias !== null ? null : sources.activeDocumentId;
+  const assetsTreeState = useMemo(
+    () =>
+      space.tree
+        ? { ...space, tree: withoutHiddenEntries(space.tree, { rootPath: ASSETS_PATH }) }
+        : space,
     [space],
   );
+  const originalsTreeState = useMemo(
+    () =>
+      space.tree
+        ? { ...space, tree: withoutHiddenEntries(space.tree, { rootPath: ORIGINALS_PATH }) }
+        : space,
+    [space],
+  );
+  const shared = {
+    scheme: "space" as const,
+    writable: sources.writable.space,
+    projectId: sources.projectId,
+    editorWorkId: sources.editorWorkId,
+    activeDocumentId,
+    onSelectFile: sources.onSelectFile,
+    onPicked: sources.onPicked,
+  };
+  const assets = useContextTree({ ...shared, rootPath: ASSETS_PATH, treeState: assetsTreeState });
+  const originals = useContextTree({
+    ...shared,
+    rootPath: ORIGINALS_PATH,
+    treeState: originalsTreeState,
+  });
+  const hasOriginals = Boolean(originals.rootFolder && !originals.empty);
+
   return (
-    <ContextTreePanel
-      scheme="space"
-      rootPath={MERIDIAN_ROOT}
-      label={t`Assets`}
-      allowCreate={false}
-      treeState={filtered}
-      writable={sources.writable.space}
-      projectId={sources.projectId}
-      editorWorkId={sources.editorWorkId}
-      activeDocumentId={sources.activeMountAlias !== null ? null : sources.activeDocumentId}
-      onSelectFile={sources.onSelectFile}
-      onPicked={sources.onPicked}
-      drop={drop}
-    />
+    <SourcePane label={t`Assets`} drop={drop}>
+      <ContextTreeBody
+        tree={assets}
+        label={t`Assets`}
+        emptyLine={hasOriginals ? <Trans>No assets yet.</Trans> : <Trans>No files yet.</Trans>}
+      />
+      {hasOriginals ? (
+        <div className="mt-2">
+          <ListSectionHeader level={3} label={t`Originals`} />
+          <ContextTreeBody tree={originals} label={t`Originals`} />
+        </div>
+      ) : null}
+    </SourcePane>
   );
 }
 
@@ -511,6 +521,7 @@ const SOURCES: Record<SidebarSection, Source> = {
   scratch: treeSource("scratch"),
   unfiled: treeSource("space", {
     rootPath: UNFILED_PATH,
+    label: () => t`Unfiled`,
     icon: Inbox,
     ExtraActions: UnfiledActions,
   }),
@@ -541,21 +552,14 @@ function listedInAgents(scheme: TreeKey, path: string): boolean {
   return agentsLocationOf(sourceAddress(scheme, path)) !== null;
 }
 
-function listedInUnfiled(scheme: TreeKey, path: string): boolean {
-  return scheme === "space" && /^\/?\.meridian\/unfiled(?:\/|$)/.test(path);
-}
-
-function listedInAssets(scheme: TreeKey, path: string): boolean {
-  return scheme === "space" && isAssetsOrOriginalsPath(path);
-}
-
 function sourceShowing(
   scheme: TreeKey,
   path: string,
   shown: SidebarSection,
 ): SidebarSection | null {
-  if (listedInUnfiled(scheme, path)) return "unfiled";
-  if (listedInAssets(scheme, path)) return "assets";
+  if (scheme === "space" && underPath(UNFILED_PATH, path)) return "unfiled";
+  if (scheme === "space" && (underPath(ASSETS_PATH, path) || underPath(ORIGINALS_PATH, path)))
+    return "assets";
   const inAgents = listedInAgents(scheme, path);
   if (scheme === "home") return inAgents ? "agents" : null;
   if (shown === scheme || (shown === "agents" && inAgents)) return shown;
@@ -1041,35 +1045,32 @@ function FootSource({
     source === "unfiled" && tree
       ? withoutHiddenEntries(tree, { rootPath: UNFILED_PATH })
           .files()
-          .filter(({ path }) => path.startsWith(`${UNFILED_PATH}/`)).length
+          .filter(({ path }) => underPath(UNFILED_PATH, path)).length
       : 0;
   const drop = useDrop(onSelect);
   const name = label();
   return (
-    <DropRegion state={drop.dropState} flush className="min-w-0 flex-1">
-      <div {...drop.dropProps} className="min-w-0">
-        <button
-          type="button"
-          aria-current={current ? "page" : undefined}
-          title={count > 0 ? `${name} (${count})` : name}
-          onClick={onSelect}
-          className={cn(
-            "focus-ring flex h-7 w-full min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition-colors coarse:h-11",
-            drop.dropState === "over"
-              ? role.dropTarget
-              : current
-                ? cn(role.selected, "font-medium text-foreground")
-                : cn(role.secondary, role.hover, "hover:text-foreground"),
-          )}
-        >
-          <Icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{name}</span>
-          {count > 0 ? (
-            <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
-          ) : null}
-        </button>
-      </div>
-    </DropRegion>
+    <button
+      type="button"
+      aria-current={current ? "page" : undefined}
+      title={count > 0 ? `${name} (${count})` : name}
+      onClick={onSelect}
+      {...drop.dropProps}
+      className={cn(
+        "focus-ring flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition-colors coarse:h-11",
+        drop.dropState === "over"
+          ? role.dropTarget
+          : current
+            ? cn(role.selected, "font-medium text-foreground")
+            : cn(role.secondary, role.hover, "hover:text-foreground"),
+      )}
+    >
+      <Icon className="size-3.5 shrink-0" aria-hidden />
+      <span className="truncate">{name}</span>
+      {count > 0 ? (
+        <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
+      ) : null}
+    </button>
   );
 }
 

@@ -59,7 +59,7 @@ export function MainModeSwitch({
       label={t`Write or chat`}
       fill={!compact}
       compact={compact}
-      tone={compact ? "flat" : "raised"}
+      tone="flat"
       className={className}
       value={pressed ?? mode}
       options={
