@@ -126,3 +126,49 @@ describe("buildContext system-turn history projection", () => {
     expect(userMessageTexts(messages)).toEqual([]);
   });
 });
+
+describe("system prompt KV-cache stability", () => {
+  // Adding a field to AssembleComposedSystemPromptInput fails typecheck here until it is
+  // explicitly certified as static or session-lifetime immutable. Dynamic or mid-session state
+  // belongs in appended <system_update> turns, tool results, or loaded skills.
+  const CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS = {
+    basePrompt: true,
+    appendPrompt: true,
+    availableSkills: true,
+    preloadedSkills: true,
+    namedSubagents: true,
+    deferredTools: true,
+    subagentGuidance: true,
+    permissionGuidance: true,
+  } as const satisfies Record<
+    keyof import("./composed-system-prompt.js").AssembleComposedSystemPromptInput,
+    true
+  >;
+
+  it("keeps assembleComposedSystemPrompt byte-deterministic for certified static inputs", async () => {
+    const { assembleComposedSystemPrompt } = await import("./composed-system-prompt.js");
+    const input: import("./composed-system-prompt.js").AssembleComposedSystemPromptInput = {
+      basePrompt: "You are a writing assistant.",
+      appendPrompt: "Stay in voice.",
+      availableSkills: [{ slug: "outline", name: "Outline", description: "Plan chapters." }],
+      preloadedSkills: [
+        {
+          slug: "style",
+          description: "Voice guide.",
+          body: "Keep sentences crisp.",
+          readable: true,
+        },
+      ],
+      namedSubagents: [{ slug: "editor", name: "Editor", description: "Line edit." }],
+      deferredTools: [
+        { type: "function", name: "web_search", description: "Search the web.", inputSchema: {} },
+      ],
+      subagentGuidance: "Delegate research.",
+      permissionGuidance: "Edit drafts freely.",
+    };
+    expect(Object.keys(input).sort()).toEqual(
+      Object.keys(CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS).sort(),
+    );
+    expect(assembleComposedSystemPrompt(input)).toBe(assembleComposedSystemPrompt(input));
+  });
+});

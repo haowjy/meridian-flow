@@ -216,12 +216,13 @@ export function messageTurnFor(
   position: number,
 ): { turn: Turn; block: BlockUpsertedRow } {
   const isChildNotification = message.provenance.kind === "child";
+  const isSystemUpdate = message.provenance.kind === "system";
   const turn = createLocalTurn({
     id: message.id,
     threadId: message.threadId,
     position,
     prevTurnId,
-    role: isChildNotification ? "system" : "user",
+    role: isChildNotification || isSystemUpdate ? "system" : "user",
     origin: message.provenance.kind === "writer" ? "writer" : "system",
     status: "complete",
     metadata:
@@ -233,18 +234,20 @@ export function messageTurnFor(
             childThreadId: message.provenance.threadId,
             agentName: message.provenance.agentName,
           })
-        : message.provenance.kind === "writer"
-          ? null
-          : inboxMessageMetadata(
-              message.provenance.kind === "agent" && message.provenance.sender
-                ? {
-                    sender: {
-                      threadId: message.provenance.threadId,
-                      ...message.provenance.sender,
-                    },
-                  }
-                : {},
-            ),
+        : message.provenance.kind === "system"
+          ? { kind: "system_update", source: message.provenance.source }
+          : message.provenance.kind === "writer"
+            ? null
+            : inboxMessageMetadata(
+                message.provenance.kind === "agent" && message.provenance.sender
+                  ? {
+                      sender: {
+                        threadId: message.provenance.threadId,
+                        ...message.provenance.sender,
+                      },
+                    }
+                  : {},
+              ),
   });
   const block = contentForBlockInput({
     id: message.id,

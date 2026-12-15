@@ -5,10 +5,10 @@ import { isReservedCommentPath } from "@meridian/contracts/address";
 import { documentFileTypeFor, splitExtension } from "@meridian/contracts/protocol";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
-import {
-  type ChatLease,
-  type SandboxTaskSyncOutcome,
-  type ToolHandlerContext,
+import type {
+  ChatLease,
+  SandboxTaskSyncOutcome,
+  ToolHandlerContext,
 } from "../../domains/runtime/index.js";
 import {
   createObjectStorageUrl,
@@ -947,8 +947,9 @@ async function pushSandboxToSpace(
 
   for (const item of landed) {
     if (item.change.failed) continue;
+    const diskPath = item.sourcePath ?? item.change.path;
     if (item.change.change === "moved") {
-      const move = moveByTo.get(item.change.path);
+      const move = moveByTo.get(diskPath);
       if (move) {
         delete manifest.entries[move.from];
         manifest.entries[move.to] = {
@@ -961,14 +962,14 @@ async function pushSandboxToSpace(
         manifestDirty = true;
       }
     } else if (item.change.change === "deleted") {
-      if (Object.hasOwn(manifest.entries, item.change.path)) {
-        delete manifest.entries[item.change.path];
+      if (Object.hasOwn(manifest.entries, diskPath)) {
+        delete manifest.entries[diskPath];
         manifestDirty = true;
       }
     } else if (item.change.change === "edited" || item.change.change === "created") {
-      const textMeta = textWriteMeta.get(item.change.path);
+      const textMeta = textWriteMeta.get(diskPath);
       if (textMeta) {
-        manifest.entries[item.change.path] = {
+        manifest.entries[diskPath] = {
           documentId: textMeta.existing?.documentId ?? "",
           kind: "text",
           size: textMeta.stat.size,

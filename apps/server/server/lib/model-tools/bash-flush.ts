@@ -27,7 +27,12 @@ export type WriteHandler = ReturnType<typeof createWriteHandler>;
 /** What one read inside the call showed: the base its writes plan against, and its evidence. */
 export type Base = { frontier?: ObservationFrontier; showing?: LinkShowing };
 
-export type Landed = { change: BashFileChange; evidence?: ResultEvidence };
+export type Landed = {
+  change: BashFileChange;
+  /** Original pre-settled path (e.g. sandbox disk relPath before Space URI normalization strips `.md`). */
+  sourcePath?: string;
+  evidence?: ResultEvidence;
+};
 
 /** Links this call's reads showed, as the latest showing until the call's evidence is stored. */
 export function shownInCall(showing: LinkShowing | undefined): ShownLink[] {
@@ -153,7 +158,11 @@ export async function flush(
         },
       },
     });
-    return { change: settled(change, outcome), ...(evidence ? { evidence } : {}) };
+    return {
+      change: settled(change, outcome),
+      sourcePath: change.path,
+      ...(evidence ? { evidence } : {}),
+    };
   }
 
   for (const { command, change } of commands) {
