@@ -10,6 +10,7 @@ import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import {
+  focusPickerOnOpen,
   Picker,
   PickerResults,
   PickerSearch,
@@ -40,7 +41,7 @@ export function SidePicker({
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -59,6 +60,7 @@ export function SidePicker({
       </PopoverTrigger>
       <PopoverContent
         {...densityPopoverCollisionProps}
+        ref={contentRef}
         align="start"
         className={cn(
           dropdownSurfaceVariants({ measure: "catalog" }),
@@ -66,30 +68,16 @@ export function SidePicker({
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          searchRef.current?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
       >
-        {open ? (
-          <SidePickerLists
-            projectId={projectId}
-            searchRef={searchRef}
-            onDone={() => setOpen(false)}
-          />
-        ) : null}
+        {open ? <SidePickerLists projectId={projectId} onDone={() => setOpen(false)} /> : null}
       </PopoverContent>
     </Popover>
   );
 }
 
-function SidePickerLists({
-  projectId,
-  searchRef,
-  onDone,
-}: {
-  projectId: string;
-  searchRef: React.RefObject<HTMLInputElement | null>;
-  onDone: () => void;
-}) {
+function SidePickerLists({ projectId, onDone }: { projectId: string; onDone: () => void }) {
   const main = useMainForSide();
   const place = usePlace();
   const shown = useSideItem().item;
@@ -113,12 +101,11 @@ function SidePickerLists({
     <DocumentChoices
       projectId={projectId}
       current={shown?.kind === "document" ? shown.documentId : null}
-      searchRef={searchRef}
       choose={openDocumentInSide}
       onNewDocument={onNewDocument}
     />
   ) : (
-    <ChatChoices projectId={projectId} searchRef={searchRef} choose={choose} />
+    <ChatChoices projectId={projectId} choose={choose} />
   );
 }
 
@@ -126,11 +113,9 @@ const chatItem = (chatId: string): PlacedItem => ({ kind: "chat", chatId });
 
 function ChatChoices({
   projectId,
-  searchRef,
   choose,
 }: {
   projectId: string;
-  searchRef: React.RefObject<HTMLInputElement | null>;
   choose: (item: PlacedItem) => void;
 }) {
   const [query, setQuery] = useState("");
@@ -160,7 +145,6 @@ function ChatChoices({
   return (
     <Picker label={t`Beside`} busy={search ? searchFeed.isFetching : undefined}>
       <PickerSearch
-        ref={searchRef}
         value={query}
         onChange={setQuery}
         onSubmit={() => {

@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { FilePen, Plus, Radio, Trash2 } from "lucide-react";
 import { type ReactNode, type Ref, useState } from "react";
-import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,11 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { dropdownRowVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { DisclosureMark } from "@/components/ui/marks";
-import { PickerSeparator } from "@/components/ui/picker";
-import { cn } from "@/lib/utils";
+import { PickerRow, PickerSeparator } from "@/components/ui/picker";
 import { DraftChipFace, draftChipHitClass } from "./DraftChip";
 
 export type DraftVersion = {
@@ -80,10 +77,13 @@ export function DraftSwitcher({
           <Trans>Versions</Trans>
         </DropdownMenuLabel>
         {onShowLive ? (
-          <VersionItem current={showing === "live"} onSelect={onShowLive}>
+          <DropdownMenuItem
+            selected={showing === "live"}
+            onSelect={showing === "live" ? undefined : onShowLive}
+          >
             <Radio aria-hidden />
             <Trans>Live</Trans>
-          </VersionItem>
+          </DropdownMenuItem>
         ) : null}
         {scoped.map((draft) => (
           <DraftVersionItem key={draft.key} draft={draft} />
@@ -141,104 +141,51 @@ function OtherDrafts({ drafts, folded }: { drafts: readonly DraftVersion[]; fold
 }
 
 export function WorkDraftRows({
-  as,
   drafts,
   onNewDraft,
   rowRef,
   label,
 }: {
-  as: "menu" | "radio";
   drafts: readonly DraftVersion[];
   onNewDraft?: () => void;
   rowRef?: (draft: DraftVersion, index: number) => Ref<HTMLButtonElement> | undefined;
   label?: string;
 }) {
-  const Row = as === "menu" ? MenuRow : PanelRow;
-  const rows = drafts.map((draft, index) => (
-    <Row
-      key={draft.key}
-      checked={draft.current}
-      onSelect={draft.onSelect}
-      rowRef={rowRef?.(draft, index)}
-      note={draft.detail ? undefined : draft.note}
-      className={draft.detail ? draftDetailRowClass : undefined}
-    >
-      <DraftVersionLabel draft={draft} />
-    </Row>
-  ));
-  const create = onNewDraft ? (
-    <>
-      {as === "menu" ? <DropdownMenuSeparator /> : <PickerSeparator />}
-      <Row onSelect={onNewDraft}>
-        <NewDraftLabel />
-      </Row>
-    </>
-  ) : null;
-  if (as === "menu")
-    return (
-      <>
-        {rows}
-        {create}
-      </>
-    );
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0" onKeyDown={handleListKeys}>
       <div role="radiogroup" aria-label={label}>
-        {rows}
+        {drafts.map((draft, index) => (
+          <PickerRow
+            key={draft.key}
+            checked={draft.current}
+            onSelect={draft.onSelect}
+            ref={rowRef?.(draft, index)}
+            {...draftRowProps(draft)}
+          >
+            <DraftVersionLabel draft={draft} />
+          </PickerRow>
+        ))}
       </div>
-      {create}
+      {onNewDraft ? (
+        <>
+          <PickerSeparator />
+          <PickerRow onSelect={onNewDraft}>
+            <NewDraftLabel />
+          </PickerRow>
+        </>
+      ) : null}
     </fieldset>
   );
 }
 
-type RowProps = {
-  checked?: boolean;
-  onSelect: () => void;
-  rowRef?: Ref<HTMLButtonElement>;
-  note?: ReactNode;
-  className?: string;
-  children: ReactNode;
-};
-
-function MenuRow({ checked, onSelect, note, className, children }: RowProps) {
-  return (
-    <DropdownMenuItem
-      selected={checked}
-      note={note}
-      onSelect={checked ? undefined : onSelect}
-      className={className}
-    >
-      {children}
-    </DropdownMenuItem>
-  );
-}
-
-function PanelRow({ checked, onSelect, rowRef, note, className, children }: RowProps) {
-  return (
-    <Button
-      data-list-item
-      ref={rowRef}
-      role={checked === undefined ? undefined : "radio"}
-      aria-checked={checked}
-      variant="ghost"
-      className={cn(
-        dropdownRowVariants({ selected: checked ?? false }),
-        "[&_svg:not([class*='text-'])]:text-muted-foreground",
-        className,
-      )}
-      onClick={onSelect}
-    >
-      {children}
-      {note ? (
-        <span className="ml-auto shrink-0 pl-4 text-xs font-normal text-muted-foreground">
-          {note}
-        </span>
-      ) : null}
-    </Button>
-  );
-}
-
 const draftDetailRowClass = "h-auto min-h-8 items-start py-1.5 coarse:h-auto coarse:min-h-11";
+
+function draftRowProps(draft: DraftVersion) {
+  return {
+    note: draft.detail ? undefined : draft.note,
+    className: draft.detail ? draftDetailRowClass : undefined,
+  };
+}
 
 function NewDraftLabel() {
   return (
@@ -251,14 +198,13 @@ function NewDraftLabel() {
 
 function DraftVersionItem({ draft }: { draft: DraftVersion }) {
   return (
-    <MenuRow
-      checked={draft.current}
-      onSelect={draft.onSelect}
-      note={draft.detail ? undefined : draft.note}
-      className={draft.detail ? draftDetailRowClass : undefined}
+    <DropdownMenuItem
+      selected={draft.current}
+      onSelect={draft.current ? undefined : draft.onSelect}
+      {...draftRowProps(draft)}
     >
       <DraftVersionLabel draft={draft} />
-    </MenuRow>
+    </DropdownMenuItem>
   );
 }
 
@@ -284,21 +230,5 @@ function DraftVersionLabel({ draft }: { draft: DraftVersion }) {
         <span className="text-xs font-normal text-muted-foreground">{draft.detail}</span>
       </span>
     </>
-  );
-}
-
-function VersionItem({
-  current,
-  onSelect,
-  children,
-}: {
-  current: boolean;
-  onSelect?: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <DropdownMenuItem selected={current} onSelect={current ? undefined : onSelect}>
-      {children}
-    </DropdownMenuItem>
   );
 }

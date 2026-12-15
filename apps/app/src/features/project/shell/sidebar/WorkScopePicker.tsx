@@ -9,17 +9,13 @@ import { Chip } from "@/components/ui/chip";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ChooserMark, LabelNote } from "@/components/ui/marks";
+import { focusPickerOnOpen } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { useWorkReviewCount } from "../../tree-version";
 import { useBringWorkBack } from "../../work/EndedWorkNotice";
-import { useManageWorks } from "../../work/ManageWorksDialog";
-import {
-  deriveWorkPickerViewModel,
-  type WorkCatalogView,
-  WorkMenuPanel,
-} from "../../work/WorkMenuPanel";
+import { WorkMenuPanel } from "../../work/WorkMenuPanel";
 
 export function WorkScopePicker({
   projectId,
@@ -30,41 +26,22 @@ export function WorkScopePicker({
   projectId: string;
   workId: string | null;
   onPick: (workId: string) => void;
-  onManage: () => void;
+  onManage?: () => void;
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement | null>(null);
-  const selectedRef = useRef<HTMLButtonElement | null>(null);
-  const firstRef = useRef<HTMLButtonElement | null>(null);
-  const retryRef = useRef<HTMLButtonElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
-  const { works, deleted, noWork, nameOf, status, isFetching, refetch } = useWorks(projectId);
+  const { works, deleted, noWork, nameOf } = useWorks(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
   const bringBack = useBringWorkBack(projectId);
-  const manageWorks = useManageWorks();
   const state = workStateIn({ works, deleted, noWork }, workId);
   const scoped = state.kind === "unknown" ? null : state.work;
   const ended = state.kind === "ended" ? state : null;
   const scopedName = ended ? nameOf(ended.work) : "";
   const pending = useWorkReviewCount(scoped?.isNoWork ? null : scoped);
 
-  const catalog: WorkCatalogView =
-    status === "error"
-      ? { status: "error", retry: refetch }
-      : noWork
-        ? { status: "ready", works: works ?? [], noWork, refreshing: isFetching }
-        : { status: "loading" };
-  const view = deriveWorkPickerViewModel(catalog, query);
-
-  const changeOpen = (next: boolean) => {
-    setOpen(next);
-    if (!next) setQuery("");
-  };
-
   return (
-    <Popover open={open} onOpenChange={changeOpen}>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -115,49 +92,26 @@ export function WorkScopePicker({
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          (
-            searchRef.current ??
-            selectedRef.current ??
-            firstRef.current ??
-            contentRef.current?.querySelector<HTMLElement>("[data-list-item]")
-          )?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
       >
         <WorkMenuPanel
           projectId={projectId}
-          purposeLabel={t`Switch Work`}
-          view={view}
           currentWorkId={workId}
-          onQueryChange={setQuery}
-          onChoose={(target) => {
-            changeOpen(false);
-            onPick(target.id);
-          }}
+          onClose={() => setOpen(false)}
+          onChoose={(target) => onPick(target.id)}
+          onManage={onManage}
           restoreAction={
             ended && canEditSpace
               ? {
                   label: ended.deleted ? t`Restore ${scopedName}` : t`Unarchive ${scopedName}`,
                   onSelect: () => {
-                    changeOpen(false);
+                    setOpen(false);
                     void bringBack(ended.work);
                   },
                 }
               : null
           }
-          onNewWork={
-            canEditSpace && manageWorks
-              ? () => {
-                  changeOpen(false);
-                  manageWorks.openCreate((id) => onPick(id));
-                }
-              : undefined
-          }
-          onManage={() => {
-            changeOpen(false);
-            onManage();
-          }}
-          searchRef={searchRef}
-          focusRefs={{ selected: selectedRef, first: firstRef, retry: retryRef }}
         />
       </PopoverContent>
     </Popover>

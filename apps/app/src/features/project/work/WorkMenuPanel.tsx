@@ -3,8 +3,10 @@ import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
 import { Circle, Layers, Plus, RotateCcw, Settings } from "lucide-react";
-import { type RefObject, useMemo } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
+import { useWorks } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -15,14 +17,18 @@ import {
   PickerSection,
   PickerSeparator,
 } from "@/components/ui/picker";
+import type { ComposerToolbarControl } from "@/features/chat/composer/toolbar";
 import { useWorkReviewCount } from "../tree-version";
+import { useManageWorks } from "./ManageWorksDialog";
 
-export type WorkCatalogView =
+export type WorkChoice = { id: string; name: string; isNoWork?: boolean };
+
+type WorkCatalogView =
   | { status: "loading" }
   | { status: "error"; retry: () => void }
   | { status: "ready"; works: Work[]; noWork: Work; refreshing: boolean };
 
-export function deriveWorkPickerViewModel(catalog: WorkCatalogView, query: string) {
+function deriveWorkPickerViewModel(catalog: WorkCatalogView, query: string) {
   const needle = query.trim().toLocaleLowerCase();
   const active =
     catalog.status === "ready"
@@ -42,9 +48,158 @@ export function deriveWorkPickerViewModel(catalog: WorkCatalogView, query: strin
   return { ...catalog, query, activeCount: active.length, works };
 }
 
+function useWorkMenuModel(projectId: string, query: string) {
+  const { works, noWork, status, isFetching, refetch } = useWorks(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
+  const manageWorks = useManageWorks();
+  const catalog: WorkCatalogView =
+    status === "error"
+      ? { status: "error", retry: refetch }
+      : noWork
+        ? { status: "ready", works: works ?? [], noWork, refreshing: isFetching }
+        : { status: "loading" };
+  return {
+    view: deriveWorkPickerViewModel(catalog, query),
+    canEditSpace,
+    manageWorks,
+  };
+}
+
 export function WorkMenuPanel({
   projectId,
   purposeLabel = t`Switch Work`,
+  currentWorkId,
+  onChoose,
+  onClose,
+  onManage,
+  restoreAction,
+}: {
+  projectId: string;
+  purposeLabel?: string;
+  currentWorkId: string | null;
+  onChoose: (work: WorkChoice) => void;
+  onClose?: () => void;
+  onManage?: () => void;
+  restoreAction?: { label: string; onSelect: () => void } | null;
+}) {
+  const [query, setQuery] = useState("");
+  const { view, canEditSpace, manageWorks } = useWorkMenuModel(projectId, query);
+  const close = () => {
+    onClose?.();
+    setQuery("");
+  };
+  const manage = onManage ?? manageWorks?.open;
+  return (
+    <WorkMenuPanelView
+      projectId={projectId}
+      purposeLabel={purposeLabel}
+      view={view}
+      currentWorkId={currentWorkId}
+      onQueryChange={setQuery}
+      onChoose={(target) => {
+        close();
+        onChoose(target);
+      }}
+      onNewWork={
+        canEditSpace && manageWorks
+          ? () => {
+              close();
+              manageWorks.openCreate(onChoose);
+            }
+          : undefined
+      }
+      onManage={
+        manage
+          ? () => {
+              close();
+              manage();
+            }
+          : undefined
+      }
+      restoreAction={restoreAction}
+    />
+  );
+}
+
+export function useWorkToolbarPanel({
+  projectId,
+  ariaLabel,
+  currentWorkId,
+  onChoose,
+}: {
+  projectId: string;
+  ariaLabel: string;
+  currentWorkId: string | null;
+  onChoose: (work: WorkChoice) => void;
+}): ComposerToolbarControl["panel"] {
+  const [query, setQuery] = useState("");
+  const { view, canEditSpace, manageWorks } = useWorkMenuModel(projectId, query);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const selectedRef = useRef<HTMLButtonElement | null>(null);
+  const firstRef = useRef<HTMLButtonElement | null>(null);
+  const retryRef = useRef<HTMLButtonElement | null>(null);
+
+  return {
+    ariaLabel,
+    size: "catalog",
+    focus: {
+      pageId: view.status,
+      repairRevision: [query, ...view.works.map(({ id }) => id)].join("\0"),
+      candidates:
+        view.status === "ready"
+          ? [
+              { key: "search", ref: searchRef },
+              { key: `selected:${currentWorkId ?? "none"}`, ref: selectedRef },
+              { key: `first:${view.works[0]?.id ?? "none"}`, ref: firstRef },
+            ]
+          : view.status === "error"
+            ? [{ key: "retry", ref: retryRef }]
+            : [],
+      fallback: "content",
+    },
+    render: ({ terminalClose }) => {
+      const close = () => {
+        terminalClose();
+        setQuery("");
+      };
+      return (
+        <WorkMenuPanelView
+          projectId={projectId}
+          purposeLabel={ariaLabel}
+          view={view}
+          currentWorkId={currentWorkId}
+          onQueryChange={setQuery}
+          onChoose={(target) => {
+            close();
+            onChoose(target);
+          }}
+          onNewWork={
+            canEditSpace && manageWorks
+              ? () => {
+                  close();
+                  manageWorks.openCreate(onChoose);
+                }
+              : undefined
+          }
+          onManage={
+            manageWorks
+              ? () => {
+                  close();
+                  manageWorks.open();
+                }
+              : undefined
+          }
+          searchRef={searchRef}
+          focusRefs={{ selected: selectedRef, first: firstRef, retry: retryRef }}
+        />
+      );
+    },
+  };
+}
+
+function WorkMenuPanelView({
+  projectId,
+  purposeLabel,
   view,
   currentWorkId,
   onQueryChange,
@@ -56,7 +211,7 @@ export function WorkMenuPanel({
   focusRefs,
 }: {
   projectId: string;
-  purposeLabel?: string;
+  purposeLabel: string;
   view: ReturnType<typeof deriveWorkPickerViewModel>;
   currentWorkId: string | null;
   onQueryChange: (query: string) => void;

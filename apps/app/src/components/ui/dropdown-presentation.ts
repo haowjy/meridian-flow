@@ -21,7 +21,7 @@ const dropdownRow = cva(
 );
 
 export const dropdownCheckedRowClass =
-  "data-[state=checked]:bg-ink-fill-strong data-[state=checked]:font-medium";
+  "data-[state=checked]:bg-ink-fill-strong data-[state=checked]:font-medium data-[state=checked]:hover:bg-ink-fill-strong data-[state=checked]:focus-visible:bg-ink-fill-strong data-[state=checked]:data-[highlighted]:bg-ink-fill-strong";
 
 export function dropdownRowVariants(props?: Parameters<typeof dropdownRow>[0]): string {
   return cn(dropdownRow(props));

@@ -26,6 +26,7 @@ import { useThreadAgent } from "@/client/query/useAgentFiles";
 import type { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
+import { dropdownRowVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { ListLine } from "@/components/ui/list-row";
 import { Picker, PickerSearch } from "@/components/ui/picker";
@@ -304,10 +305,8 @@ export function AgentPickerPanel({
           aria-current={isCurrent || undefined}
           aria-describedby={unusable ? `agent-unusable-${agent.slug}` : undefined}
           className={cn(
-            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors menu-focus-ring",
-            isSelected
-              ? "bg-ink-fill-strong font-medium"
-              : "hover:bg-ink-fill focus-visible:bg-ink-fill",
+            dropdownRowVariants({ selected: isSelected }),
+            "h-auto cursor-pointer items-start gap-1.5 py-1.5 coarse:h-auto coarse:min-h-11",
           )}
           onClick={() => selectAgent(agent)}
           onKeyDown={(event) => {
@@ -361,7 +360,7 @@ export function AgentPickerPanel({
               toggleFavoriteAgent(agent.slug);
             }}
           >
-            <Star aria-hidden className={cn("size-3.5", fav && "fill-current")} />
+            <Star aria-hidden className={cn("size-3.5!", fav && "fill-current")} />
           </button>
         </div>
       </li>
@@ -825,12 +824,9 @@ function ModelChoices({
           aria-current={selected || undefined}
           aria-disabled={disabled || undefined}
           className={cn(
-            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors menu-focus-ring",
-            disabled
-              ? "pointer-events-none opacity-50"
-              : selected
-                ? "cursor-pointer bg-ink-fill-strong font-medium"
-                : "cursor-pointer hover:bg-ink-fill focus-visible:bg-ink-fill",
+            dropdownRowVariants({ interactive: !disabled, selected: !disabled && selected }),
+            "h-auto items-start py-1.5 coarse:h-auto coarse:min-h-11",
+            disabled ? "pointer-events-none opacity-50" : "cursor-pointer",
           )}
           onClick={() => {
             if (!disabled) onChoose(option.id);
@@ -883,7 +879,7 @@ function ModelChoices({
               onToggleFavoriteModel(option.id);
             }}
           >
-            <Star aria-hidden className={cn("size-3.5", fav && "fill-current")} />
+            <Star aria-hidden className={cn("size-3.5!", fav && "fill-current")} />
           </button>
         </div>
       </li>

@@ -14,7 +14,7 @@ import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import { PickerResults, PickerSection } from "@/components/ui/picker";
+import { focusPickerOnOpen, PickerResults, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { MenuScratchSection } from "@/features/project/chat/ChatScratch";
 import { schemeLabel } from "@/features/project/context/context-schemes";
@@ -116,7 +116,7 @@ function FilesDropdown({
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          contentRef.current?.querySelector<HTMLElement>("[data-list-item]")?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
         onCloseAutoFocus={(event) => {
           if (focusHandoff.current) event.preventDefault();

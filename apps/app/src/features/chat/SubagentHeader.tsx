@@ -6,7 +6,13 @@ import { useMemo, useRef, useState } from "react";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
+import {
+  focusPickerOnOpen,
+  Picker,
+  PickerResults,
+  PickerSearch,
+  PickerSection,
+} from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { useRequestConversationReveal } from "./conversation-reveal";
@@ -135,7 +141,7 @@ export function SubagentHeader({
         )}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          contentRef.current?.querySelector<HTMLElement>("input, [data-list-item]")?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
       >
         <Picker label={t`Background tasks`}>

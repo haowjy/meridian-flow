@@ -9,16 +9,36 @@ import {
   useState,
 } from "react";
 
+import { Button } from "@/components/ui/button";
 import {
   dropdownGroupLabelClass,
   dropdownMenuSeparatorClass,
+  dropdownRowVariants,
 } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
+import { withRowNote } from "@/components/ui/marks";
 import { ScrollContainerProvider } from "@/components/ui/virtual-list";
 import { cn } from "@/lib/utils";
 
 /** Menus show their search row once the list would scroll (~10 rows). */
 export const MENU_SEARCH_THRESHOLD = 10;
+
+const CURRENT_PICKER_ITEM_SELECTOR = [
+  '[aria-current="true"]:not(:disabled)',
+  '[aria-current="page"]:not(:disabled)',
+  '[aria-checked="true"]:not(:disabled)',
+  '[data-selected="true"]:not(:disabled)',
+].join(", ");
+
+export function focusPickerOnOpen(container: HTMLElement | null | undefined) {
+  if (!container) return;
+  (
+    container.querySelector<HTMLElement>("input:not(:disabled)") ??
+    container.querySelector<HTMLElement>(CURRENT_PICKER_ITEM_SELECTOR) ??
+    container.querySelector<HTMLElement>("[data-list-item]:not(:disabled)") ??
+    container.querySelector<HTMLElement>("button:not(:disabled)")
+  )?.focus();
+}
 
 export function Picker({
   label,
@@ -216,5 +236,39 @@ export function PickerSection({
       {state}
       {list}
     </section>
+  );
+}
+
+export function PickerRow({
+  ref,
+  checked,
+  onSelect,
+  note,
+  className,
+  children,
+}: {
+  ref?: Ref<HTMLButtonElement>;
+  checked?: boolean;
+  onSelect: () => void;
+  note?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      data-list-item
+      ref={ref}
+      role={checked === undefined ? undefined : "radio"}
+      aria-checked={checked}
+      variant="ghost"
+      className={cn(
+        dropdownRowVariants({ selected: checked ?? false }),
+        "[&_svg:not([class*='text-'])]:text-muted-foreground",
+        className,
+      )}
+      onClick={onSelect}
+    >
+      {withRowNote(children, note)}
+    </Button>
   );
 }

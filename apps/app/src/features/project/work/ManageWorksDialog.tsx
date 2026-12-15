@@ -31,11 +31,13 @@ import { WorkCollection, type WorksListTab } from "./WorkCollection";
 import { WorkCreationDestination } from "./WorkCreationDestination";
 import { WorkDetail } from "./WorkDetail";
 
-type CreateRequest = { onCreated?: (workId: string) => void };
+export type CreatedWork = { id: string; name: string };
+
+type CreateRequest = { onCreated?: (work: CreatedWork) => void };
 
 const ManageWorksContext = createContext<{
   open: () => void;
-  openCreate: (onCreated?: (workId: string) => void) => void;
+  openCreate: (onCreated?: (work: CreatedWork) => void) => void;
   isOpen: boolean;
   createRequest: CreateRequest | null;
   close: () => void;
@@ -44,7 +46,7 @@ const ManageWorksContext = createContext<{
 
 export function useManageWorks(): {
   open: () => void;
-  openCreate: (onCreated?: (workId: string) => void) => void;
+  openCreate: (onCreated?: (work: CreatedWork) => void) => void;
 } | null {
   return useContext(ManageWorksContext);
 }
@@ -73,7 +75,7 @@ function QuickCreateWorkDialog({
 }: {
   projectId: string;
   onClose: () => void;
-  onCreated?: (workId: string) => void;
+  onCreated?: (work: CreatedWork) => void;
 }) {
   const createWork = useCreateWork(projectId);
   return (
@@ -88,10 +90,11 @@ function QuickCreateWorkDialog({
       submitLabel={t`Create Work`}
       onClose={onClose}
       onCreate={async ({ name, details }) => {
-        const workId = await createWork.create({ name, goal: details || undefined });
+        const trimmed = name.trim();
+        const workId = await createWork.create({ name: trimmed, goal: details || undefined });
         if (!workId) return;
         onClose();
-        onCreated?.(workId);
+        onCreated?.({ id: workId, name: trimmed });
       }}
     />
   );
@@ -103,7 +106,7 @@ export function ManageWorksProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       open: () => setOpen(true),
-      openCreate: (onCreated?: (workId: string) => void) => setCreateRequest({ onCreated }),
+      openCreate: (onCreated?: (work: CreatedWork) => void) => setCreateRequest({ onCreated }),
       isOpen,
       createRequest,
       close: () => setOpen(false),

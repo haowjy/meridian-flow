@@ -40,7 +40,7 @@ export function useWorkDraftMenu(
   projectId: string,
   shell: ShellTreeVersion | null,
   current: (draftId: string) => boolean,
-  onCreated?: (draftId: string) => void,
+  pick?: (draftId: string) => void,
 ): {
   drafts: DraftVersion[];
   currentName: string | undefined;
@@ -55,13 +55,14 @@ export function useWorkDraftMenu(
   if (!shell || !state?.drafts) return null;
   const list = state.drafts;
   const shown = list.find((draft) => draft.id === shell.draftId);
-  const drafts = workDraftVersions(list, current, shell.pick);
+  const choose = pick ?? shell.pick;
+  const drafts = workDraftVersions(list, current, choose);
   return {
     drafts,
     currentName: shown ? workDraftName(shown) : undefined,
     onNewDraft: () => {
       const id = state.create(nextDraftName(list));
-      if (id) (onCreated ?? shell.pick)(id);
+      if (id) choose(id);
     },
     onDeleteDraft: shown
       ? () => {

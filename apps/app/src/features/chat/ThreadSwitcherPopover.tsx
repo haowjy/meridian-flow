@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import {
+  focusPickerOnOpen,
   Picker,
   PickerResults,
   PickerSearch,
@@ -43,7 +44,6 @@ export function ThreadSwitcherPopover({
   const { openChat: onSelectThread, openNewChat } = useChatNavigation();
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const contentRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
   const focusHandoff = useRef(false);
   const now = useClock(30_000);
   const [open, setOpen] = useState(false);
@@ -146,13 +146,7 @@ export function ThreadSwitcherPopover({
         className={dropdownSurfaceVariants({ measure: "catalog" })}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          const content = contentRef.current;
-          const currentRow = content?.querySelector<HTMLElement>('[aria-current="page"]');
-          (
-            searchRef.current ??
-            currentRow ??
-            content?.querySelector<HTMLElement>("[data-list-item]")
-          )?.focus();
+          focusPickerOnOpen(contentRef.current);
         }}
         onCloseAutoFocus={(event) => {
           if (focusHandoff.current) event.preventDefault();
@@ -161,7 +155,6 @@ export function ThreadSwitcherPopover({
       >
         <Picker label={t`Switch chat`} busy={feed.isFetching}>
           <PickerSearch
-            ref={searchRef}
             value={query}
             onChange={setQuery}
             count={feed.items.length}
