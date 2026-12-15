@@ -192,7 +192,7 @@ Core shell expectations:
   through in its place until the writer's next action there. Outside the sidebar (a
   document's band, the chat strip, Recently opened) it is an `ActionNotice` line.
   The writer's own tree edits (create, rename, move, delete) take ⌘Z/Ctrl+Z in the
-  sidebar instead. A delete notice says what went to Trash without an Undo action.
+  sidebar instead, and a deleted tree row leaves at once. A delete notice says what went to Trash without an Undo action.
   Restore is how a writer gets an item back from Trash; Restore has no Undo.
   An Undo that failed takes its place as `InlineErrorRow`.
 - An error is a line: `InlineErrorRow`, a red icon with body-ink text and at most one
