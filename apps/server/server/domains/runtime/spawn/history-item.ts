@@ -17,7 +17,6 @@ import {
   isNotesStepHeldResult,
   toolContentText,
 } from "@meridian/contracts/threads";
-import type { BlockRepository } from "../../threads/index.js";
 import { classifyHistoryItem } from "../../threads/index.js";
 import { componentHistoryText } from "../loop/prompt/component-model-text.js";
 import { elideReferenceRead } from "../loop/prompt/reference-context.js";
@@ -26,7 +25,7 @@ import { orderLikeSchema } from "./history-call-line.js";
 import type { HistoryTurn } from "./history-result.js";
 
 export type HistoryInclude =
-  | "routine_calls"
+  | "tools"
   | "tool_results"
   | "thinking"
   | "system_messages"
@@ -38,20 +37,6 @@ const stringify = (value: JsonValue | undefined) =>
 const toolKey = (turnId: string, toolCallId: string, type: string) =>
   JSON.stringify([turnId, toolCallId, type]);
 export const historyTime = (turn: Turn) => turn.createdAt.slice(0, 16).replace("T", " ");
-
-export async function loadHistoryToolPairs(
-  blocks: BlockRepository,
-  entries: readonly { block: Block | null }[],
-): Promise<ReadonlyMap<string, Block>> {
-  const keys = new Map<string, { turnId: Block["turnId"]; toolCallId: string }>();
-  for (const { block } of entries) {
-    if (block?.blockType !== "tool_use" && block?.blockType !== "tool_result") continue;
-    const toolCallId = String((block.content as JsonObject).toolCallId);
-    keys.set(JSON.stringify([block.turnId, toolCallId]), { turnId: block.turnId, toolCallId });
-  }
-  const pairs = await blocks.listToolBlocks([...keys.values()]);
-  return toolPairMap(pairs);
-}
 
 export function toolPairMap(blocks: readonly Block[]): ReadonlyMap<string, Block> {
   return new Map(
@@ -110,7 +95,6 @@ export type DescribedBlock =
       tool: string;
       withheld: boolean;
       summary?: string;
-      routine: boolean;
       open: boolean;
       isError: boolean;
       args: JsonObject;
@@ -156,7 +140,6 @@ export function describeBlock(input: {
     const modelContent = (result?.content ?? []) as unknown as ToolContentPart[];
     const typed = result?.result as JsonValue | undefined;
     const held = isNotesStepHeldResult(typed);
-    const kind = registration?.historyKind;
     const summary = !result
       ? undefined
       : held
@@ -169,7 +152,6 @@ export function describeBlock(input: {
       tool: name,
       withheld: !call || registration?.capability === "return_result",
       ...(summary ? { summary } : {}),
-      routine: typeof kind === "function" ? kind(args) === "routine" : kind === "routine",
       open: !result,
       isError,
       args,
@@ -235,6 +217,21 @@ function failureCode(value: JsonValue | undefined): string | undefined {
     return typed.status;
   const code = typed.code ?? jsonObject(typed.error)?.code;
   return typeof code === "string" ? code : undefined;
+}
+
+export function redactWriteArgs(args: JsonObject): JsonObject {
+  const {
+    content: _content,
+    find: _find,
+    around: _around,
+    edits: _edits,
+    oldText: _oldText,
+    newText: _newText,
+    old_string: _oldString,
+    new_string: _newString,
+    ...kept
+  } = args;
+  return kept;
 }
 
 export function editRecord(turn: Turn, args: JsonObject) {

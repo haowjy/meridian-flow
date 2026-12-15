@@ -15,8 +15,22 @@ export interface SavedReportView {
 }
 
 export type HistoryItem =
-  | { kind: "message"; index?: number; text?: string; tokens: number; truncated?: true }
-  | { kind: "thinking"; index?: number; text?: string; tokens: number; truncated?: true }
+  | {
+      kind: "message";
+      index?: number;
+      text?: string;
+      tokens: number;
+      truncated?: true;
+      truncatedTokens?: number;
+    }
+  | {
+      kind: "thinking";
+      index?: number;
+      text?: string;
+      tokens: number;
+      truncated?: true;
+      truncatedTokens?: number;
+    }
   | {
       kind: "system";
       index?: number;
@@ -24,6 +38,7 @@ export type HistoryItem =
       text?: string;
       tokens: number;
       truncated?: true;
+      truncatedTokens?: number;
     }
   | {
       kind: "tool";
@@ -31,12 +46,19 @@ export type HistoryItem =
       tool: string;
       args: JsonObject | null;
       state: "done" | "error" | "cancelled" | "running";
+      compact?: true;
       summary?: string;
       resultTokens?: number;
       fullArgs?: string;
       result?: string;
       truncated?: true;
+      truncatedTokens?: number;
     };
+
+export interface CompactionSummaryView {
+  text: string;
+  truncated?: true;
+}
 
 export interface HistoryTurn {
   number?: number;
@@ -45,29 +67,67 @@ export interface HistoryTurn {
   from?: string;
   at?: string;
   items: HistoryItem[];
-  hiddenCount: number;
+  toolsSummary?: string;
   report?: SavedReportView;
-  summarizedBefore?: boolean;
+  compactionsBefore?: CompactionSummaryView[];
+  truncatedTokens?: number;
   cancelled?: true;
 }
 
-export interface HistoryResult {
-  ref: string;
-  view: "page" | "turn" | "item";
-  systemPrompt?: string;
-  turns: HistoryTurn[];
-  inProgress: HistoryTurn[];
-  next?: { call: ThreadHistoryInput };
+export interface HistorySearchMatch {
+  number: number;
+  label: string;
+  from?: string;
+  at?: string;
+  snippet: string;
 }
 
-const call = (input: ThreadHistoryInput) => `thread_history(${JSON.stringify(input)})`;
-const formatTokens = (tokens: number) => `${tokens.toLocaleString("en-US")} tokens`;
+export type HistoryResult =
+  | {
+      ref: string;
+      view: "page";
+      totalTurns: number;
+      windowStart?: number;
+      windowEnd?: number;
+      compactions: number[];
+      userOnly?: true;
+      note?: string;
+      systemPrompt?: string;
+      turns: HistoryTurn[];
+      trailingCompactions?: CompactionSummaryView[];
+      inProgress: HistoryTurn[];
+      earlier?: ThreadHistoryInput;
+      later?: ThreadHistoryInput;
+    }
+  | {
+      ref: string;
+      view: "turn" | "item";
+      totalTurns: number;
+      systemPrompt?: string;
+      turns: HistoryTurn[];
+      inProgress: HistoryTurn[];
+    }
+  | {
+      ref: string;
+      view: "search";
+      query: string;
+      matches: HistorySearchMatch[];
+      hasMore: boolean;
+    };
 
-function truncation(result: HistoryResult, turn: HistoryTurn, item: HistoryItem) {
+const call = (input: ThreadHistoryInput) => `thread_history(${JSON.stringify(input)})`;
+const formatNumber = (value: number) => value.toLocaleString("en-US");
+const formatTokens = (tokens: number) => `${formatNumber(tokens)} tokens`;
+
+function itemTruncation(result: { ref: string }, turn: HistoryTurn, item: HistoryItem): string {
   if (!item.truncated) return "";
-  return turn.number === undefined || item.index === undefined
-    ? "\n(truncated)"
-    : `\n(truncated: ${call({ ref: result.ref, expand: `${turn.number}.${item.index}` })})`;
+  const extra =
+    item.truncatedTokens !== undefined ? `+${formatNumber(item.truncatedTokens)} tokens` : null;
+  if (turn.number !== undefined && item.index !== undefined) {
+    const expandCall = call({ ref: result.ref, expand: `${turn.number}.${item.index}` });
+    return extra ? `\n[${extra}: ${expandCall}]` : `\n(truncated: ${expandCall})`;
+  }
+  return extra ? `\n[${extra} truncated]` : "\n(truncated)";
 }
 
 function sized(line: string, tokens: number | undefined) {
@@ -78,8 +138,22 @@ function itemLabel(item: HistoryItem) {
   return item.kind === "system" ? item.label : item.kind === "thinking" ? "thinking" : "message";
 }
 
-function pageItem(result: HistoryResult, turn: HistoryTurn, item: HistoryItem) {
-  const truncated = truncation(result, turn, item);
+function compactToolBadge(turn: HistoryTurn, item: Extract<HistoryItem, { kind: "tool" }>): string {
+  const key =
+    turn.number !== undefined && item.index !== undefined ? `${turn.number}.${item.index} ` : "";
+  const suffix =
+    item.state === "error"
+      ? " (failed)"
+      : item.state === "running"
+        ? " (running)"
+        : item.state === "cancelled"
+          ? " (cancelled)"
+          : "";
+  return `${key}${item.tool}${suffix}`;
+}
+
+function pageItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem): string {
+  const truncated = itemTruncation(result, turn, item);
   switch (item.kind) {
     case "message":
       return `${item.text ?? ""}${truncated}`;
@@ -88,17 +162,39 @@ function pageItem(result: HistoryResult, turn: HistoryTurn, item: HistoryItem) {
     case "system":
       return `${item.label}${item.text ? `\n${item.text}` : ""}${truncated}`;
     case "tool":
+      if (item.compact) return compactToolBadge(turn, item);
       return (
         [callLine(item), ...(item.result !== undefined ? [item.result] : [])].join("\n") + truncated
       );
   }
 }
 
-function turnItem(result: HistoryResult, turn: HistoryTurn, item: HistoryItem) {
+function renderPageItems(result: { ref: string }, turn: HistoryTurn): string[] {
+  const lines: string[] = [];
+  let compactBatch: string[] = [];
+  const flushCompact = () => {
+    if (compactBatch.length > 0) {
+      lines.push(compactBatch.join(" · "));
+      compactBatch = [];
+    }
+  };
+  for (const item of turn.items) {
+    if (item.kind === "tool" && item.compact) {
+      compactBatch.push(compactToolBadge(turn, item));
+      continue;
+    }
+    flushCompact();
+    lines.push(pageItem(result, turn, item));
+  }
+  flushCompact();
+  return lines;
+}
+
+function turnItem(result: { ref: string }, turn: HistoryTurn, item: HistoryItem) {
   const key = `${turn.number}.${item.index}`;
   if (item.kind === "tool") return `${key} ${sized(callLine(item), item.resultTokens)}`;
   if (item.text === undefined) return `${key} ${sized(itemLabel(item), item.tokens)}`;
-  const truncated = truncation(result, turn, item);
+  const truncated = itemTruncation(result, turn, item);
   const head = item.kind === "message" ? `${key} ` : `${key} ${itemLabel(item)}\n`;
   return `${head}${item.text}${truncated}`;
 }
@@ -149,7 +245,7 @@ export function renderReportBlock(report: SavedReportView, truncated?: string): 
   ].join("\n");
 }
 
-function reportBlock(result: HistoryResult, turn: HistoryTurn, report: SavedReportView) {
+function reportBlock(result: { ref: string }, turn: HistoryTurn, report: SavedReportView) {
   return renderReportBlock(
     report,
     report.truncated && turn.number !== undefined
@@ -158,7 +254,15 @@ function reportBlock(result: HistoryResult, turn: HistoryTurn, report: SavedRepo
   );
 }
 
-function renderTurn(result: HistoryResult, turn: HistoryTurn, live: boolean): string {
+function renderCompactionSummary(summary: CompactionSummaryView): string {
+  return `Compaction summary:\n${summary.text}${summary.truncated ? "\n[compaction summary truncated]" : ""}`;
+}
+
+function renderTurn(
+  result: Extract<HistoryResult, { view: "page" | "turn" | "item" }>,
+  turn: HistoryTurn,
+  live: boolean,
+): string {
   if (
     live &&
     turn.number !== undefined &&
@@ -167,45 +271,124 @@ function renderTurn(result: HistoryResult, turn: HistoryTurn, live: boolean): st
   )
     return turn.items.map((item) => `[${turn.number}] ${pageItem(result, turn, item)}`).join("\n");
   const heading = `${turn.number === undefined ? "" : `[${turn.number}] `}${turn.label}${turn.from ? ` (from ${turn.from})` : ""}${turn.at ? `  ${turn.at}` : ""}`;
-  const items = turn.items.map((item) =>
+  const items =
     result.view === "page"
-      ? pageItem(result, turn, item)
-      : result.view === "turn"
-        ? turnItem(result, turn, item)
-        : singleItem(turn, item),
-  );
+      ? renderPageItems(result, turn)
+      : turn.items.map((item) =>
+          result.view === "turn" ? turnItem(result, turn, item) : singleItem(turn, item),
+        );
+  const toolsSummary =
+    turn.toolsSummary !== undefined && turn.number !== undefined
+      ? [`Tools: ${turn.toolsSummary} (expand: ${call({ ref: result.ref, expand: turn.number })})`]
+      : turn.toolsSummary !== undefined
+        ? [`Tools: ${turn.toolsSummary}`]
+        : [];
   const cancelled = turn.cancelled ? ["cancelled"] : [];
-  const hidden =
-    turn.hiddenCount > 0 && turn.number !== undefined
+  const turnTruncated =
+    turn.truncatedTokens !== undefined && turn.number !== undefined
       ? [
-          turn.hiddenCount === 1
-            ? `(1 routine tool call hidden; list it with ${call({ ref: result.ref, expand: turn.number })})`
-            : `(${turn.hiddenCount} routine tool calls hidden; list them with ${call({ ref: result.ref, expand: turn.number })})`,
+          `[+${formatNumber(turn.truncatedTokens)} tokens: ${call({ ref: result.ref, around: turn.number })}]`,
         ]
       : [];
   return [
     heading,
     ...items,
+    ...toolsSummary,
     ...cancelled,
     ...(turn.report ? [reportBlock(result, turn, turn.report)] : []),
-    ...hidden,
+    ...turnTruncated,
   ].join("\n");
 }
 
+function renderSearchResult(result: Extract<HistoryResult, { view: "search" }>): string {
+  const countText = result.hasMore
+    ? `showing first ${result.matches.length} matches (more exist; narrow query or pass from/before)`
+    : `${result.matches.length} ${result.matches.length === 1 ? "match" : "matches"}`;
+  const blocks = [`Search ${JSON.stringify(result.query)} in ${result.ref} — ${countText}`];
+  for (const match of result.matches) {
+    const meta = `${match.from ? ` (from ${match.from})` : ""}${match.at ? `  ${match.at}` : ""}`;
+    blocks.push(
+      `[${match.number}] ${match.label}${meta}: ${match.snippet}\n  Open: ${call({ ref: result.ref, around: match.number })}`,
+    );
+  }
+  return blocks.join("\n\n");
+}
+
+function renderPageHeader(result: Extract<HistoryResult, { view: "page" }>): string {
+  const parts = [
+    `Conversation ${result.ref}`,
+    `${result.totalTurns} ${result.totalTurns === 1 ? "turn" : "turns"}`,
+  ];
+  if (result.windowStart !== undefined && result.windowEnd !== undefined) {
+    parts.push(
+      result.windowStart === result.windowEnd
+        ? `showing ${result.windowStart}`
+        : `showing ${result.windowStart}–${result.windowEnd}`,
+    );
+  }
+  if (result.userOnly) parts.push("user messages only");
+  let header = parts.join(" · ");
+  if (result.note) header += ` (${result.note})`;
+  if (result.compactions.length > 0) {
+    header += `\nCompactions: ${result.compactions.map((n) => `[${n}]`).join(" · ")}`;
+  }
+  return header;
+}
+
 export function renderHistoryResult(result: HistoryResult): string {
-  const blocks = [`Conversation ${result.ref}`];
+  if (result.view === "search") return renderSearchResult(result);
+
+  const blocks: string[] = [];
+  if (result.view === "page") {
+    blocks.push(renderPageHeader(result));
+  } else {
+    const turn = result.turns[0];
+    const item = turn?.items[0];
+    blocks.push(
+      result.view === "item" && turn?.number !== undefined && item?.index !== undefined
+        ? `Conversation ${result.ref} · item ${turn.number}.${item.index}`
+        : turn?.number !== undefined
+          ? `Conversation ${result.ref} · turn ${turn.number} of ${result.totalTurns}`
+          : `Conversation ${result.ref}`,
+    );
+  }
+
   if (result.systemPrompt !== undefined) blocks.push(`System prompt:\n${result.systemPrompt}`);
+
   for (const turn of result.turns) {
-    if (turn.summarizedBefore) blocks.push("[earlier turns summarized]");
+    if (turn.compactionsBefore) {
+      for (const summary of turn.compactionsBefore) {
+        blocks.push(renderCompactionSummary(summary));
+      }
+    }
     blocks.push(renderTurn(result, turn, false));
   }
-  if (result.inProgress.length)
+
+  if (result.view === "page" && result.trailingCompactions) {
+    for (const summary of result.trailingCompactions) {
+      blocks.push(renderCompactionSummary(summary));
+    }
+  }
+
+  if (result.inProgress.length) {
     blocks.push(
-      `In progress\n${result.inProgress.map((turn) => renderTurn(result, turn, true)).join("\n\n")}`,
+      `In progress:\n${result.inProgress.map((turn) => renderTurn(result, turn, true)).join("\n\n")}`,
     );
-  if (result.turns.length === 0 && result.inProgress.length === 0)
-    blocks.push(result.next ? "Nothing to show on this page." : "No messages yet.");
-  if (result.next) blocks.push(`More: ${call(result.next.call)}`);
+  }
+
+  if (result.view === "page") {
+    if (result.turns.length === 0 && result.inProgress.length === 0) {
+      blocks.push(
+        result.totalTurns === 0 ? "No messages yet." : "No matching turns in this range.",
+      );
+    }
+    const footer: string[] = [];
+    if (result.earlier) footer.push(`Earlier: ${call(result.earlier)}`);
+    if (result.later) footer.push(`Later: ${call(result.later)}`);
+    footer.push('Also: user_only: true · query: "..." · include: ["tools"] · expand: N');
+    blocks.push(footer.join("\n"));
+  }
+
   return blocks.join("\n\n");
 }
 
@@ -215,6 +398,6 @@ export function renderThreadHistoryOutput(value: JsonValue): string {
     value !== null &&
     !Array.isArray(value) &&
     typeof value.view === "string" &&
-    Array.isArray(value.turns);
+    (Array.isArray(value.turns) || Array.isArray(value.matches));
   return isResult ? renderHistoryResult(value as unknown as HistoryResult) : renderRefusal(value);
 }

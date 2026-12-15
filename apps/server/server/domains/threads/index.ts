@@ -26,6 +26,15 @@ export { askToolResults, threadAsk } from "./domain/ask.js";
 export { createBoundConversation } from "./domain/bound-conversation.js";
 export { isCacheReset } from "./domain/cache-reset.js";
 export { toIsoString } from "./domain/contract-serialization.js";
+export {
+  type ConversationSearchBatch,
+  type ConversationWindowResult,
+  isTurnOnTranscript,
+  type ReadConversationWindowOptions,
+  readConversationWindow,
+  type SearchConversationOptions,
+  searchConversationCandidates,
+} from "./domain/conversation-window.js";
 export { ForkCutoffOwnerNotFoundError, findCutoffOwnerThreadId } from "./domain/cutoff-owner.js";
 export {
   continuesFromLine,
@@ -99,12 +108,8 @@ export {
   transitionThreadTrash,
 } from "./domain/thread-trash-lifecycle.js";
 export {
-  countConversationTurnsBefore,
-  cursorAfter,
   InvalidTranscriptCursorError,
   readTranscriptPage,
-  readTranscriptPageForProjection,
-  readTranscriptTurn,
   resolveTranscriptSpans,
   type TranscriptOrder,
   type TranscriptOwner,

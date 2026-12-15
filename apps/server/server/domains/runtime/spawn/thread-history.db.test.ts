@@ -1,0 +1,698 @@
+import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import type { ToolRegistration } from "../tools/types.js";
+
+const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
+const DATABASE_URL = process.env.DATABASE_URL;
+
+const USER_ID = "00000000-0000-4000-8000-0000000007a1" as UserId;
+const PROJECT_ID = "00000000-0000-4000-8000-0000000007a2" as ProjectId;
+const OWNER_THREAD_ID = "00000000-0000-4000-8000-0000000007a3" as ThreadId;
+const CHILD_THREAD_ID = "00000000-0000-4000-8000-0000000007a4" as ThreadId;
+
+if (!RUN_DB_TESTS || !DATABASE_URL) {
+  describe.skip("thread_history (postgres)", () => {});
+} else {
+  describe("thread_history (postgres)", async () => {
+    const { createDb } = await import("@meridian/database");
+    const schema = await import("@meridian/database/schema");
+    const { eq } = await import("drizzle-orm");
+    const { assertThrowawayDatabaseForRunDbTests, conformanceUserValues } = await import(
+      "@meridian/database/__test-support__/db-fixtures"
+    );
+    const { deleteDrizzleRows } = await import("../../../test-support/drizzle-reset.js");
+    const { createDrizzleRepositoriesForTest } = await import(
+      "../../../test-support/thread-repositories.js"
+    );
+    const { editDocumentText, readDocumentText, writeDocumentText } = await import(
+      "../tools/document-text.js"
+    );
+    const { renderHistoryResult } = await import("./history-result.js");
+    const { readConversationExcerpt, readThreadHistory } = await import("./thread-history.js");
+
+    assertThrowawayDatabaseForRunDbTests(DATABASE_URL);
+    const db = createDb(DATABASE_URL, { max: 4 });
+    const repos = createDrizzleRepositoriesForTest(db);
+
+    const stubRegistrations = new Map<string, ToolRegistration>([
+      [
+        "read",
+        {
+          source: "core",
+          definition: { type: "function", name: "read", description: "read", inputSchema: {} },
+          documentText: readDocumentText,
+        } as unknown as ToolRegistration,
+      ],
+      [
+        "edit",
+        {
+          source: "core",
+          definition: { type: "function", name: "edit", description: "edit", inputSchema: {} },
+          documentText: editDocumentText,
+          documentCommand: true,
+        } as unknown as ToolRegistration,
+      ],
+      [
+        "write",
+        {
+          source: "core",
+          definition: { type: "function", name: "write", description: "write", inputSchema: {} },
+          documentText: writeDocumentText,
+          documentCommand: true,
+        } as unknown as ToolRegistration,
+      ],
+    ]);
+    const registry = {
+      getRegistration: (name: string) => stubRegistrations.get(name),
+    } as Parameters<typeof readThreadHistory>[0]["registry"];
+
+    let nextPosition = 1;
+    let lastTurnId: TurnId | null = null;
+
+    async function appendTurn(input: {
+      threadId?: ThreadId;
+      parentTurnId?: TurnId | null;
+      position?: number;
+      role: "user" | "assistant" | "compaction" | "system";
+      origin?: "writer" | "assistant" | "system";
+      status?: "complete" | "streaming";
+      promptBakeId?: string | null;
+      metadata?: Record<string, unknown> | null;
+      blocks?: Array<{
+        blockType: "text" | "reasoning" | "tool_use" | "tool_result" | "custom";
+        modelText?: string | null;
+        content: Record<string, unknown>;
+      }>;
+    }): Promise<TurnId> {
+      const id = crypto.randomUUID() as TurnId;
+      const threadId = input.threadId ?? OWNER_THREAD_ID;
+      const parentTurnId = input.parentTurnId !== undefined ? input.parentTurnId : lastTurnId;
+      const position = input.position ?? nextPosition++;
+      const origin =
+        input.origin ??
+        (input.role === "user" ? "writer" : input.role === "assistant" ? "assistant" : "system");
+      await db.insert(schema.turns).values({
+        id,
+        threadId,
+        parentTurnId,
+        position,
+        role: input.role,
+        origin,
+        status: input.status ?? "complete",
+        promptBakeId: input.promptBakeId ?? null,
+        compactionModel: input.role === "compaction" ? "deepseek-flash" : null,
+        metadata: input.metadata ?? null,
+        totalInputTokens: 0,
+        totalOutputTokens: 0,
+        totalCostUsd: "0",
+        responseCount: 0,
+      } as never);
+      if (input.blocks?.length) {
+        await db.insert(schema.turnBlocks).values(
+          input.blocks.map((block, sequence) => ({
+            id: crypto.randomUUID(),
+            turnId: id,
+            blockType: block.blockType,
+            sequence,
+            modelText: block.modelText ?? null,
+            content: block.content,
+          })) as never,
+        );
+      }
+      if (threadId === OWNER_THREAD_ID && input.parentTurnId === undefined) {
+        lastTurnId = id;
+        await db
+          .update(schema.threads)
+          .set({ activeLeafTurnId: id })
+          .where(eq(schema.threads.id, OWNER_THREAD_ID));
+      }
+      return id;
+    }
+
+    async function requireThread(id: ThreadId) {
+      const thread = await repos.threads.findByIdIncludingDeleted(id);
+      if (!thread) throw new Error(`Missing test thread ${id}`);
+      return thread;
+    }
+
+    beforeEach(async () => {
+      nextPosition = 1;
+      lastTurnId = null;
+      await deleteDrizzleRows(db, [schema.users]);
+      await db.insert(schema.users).values(conformanceUserValues(USER_ID, "thread-history-test"));
+      await db.insert(schema.projects).values({
+        id: PROJECT_ID,
+        userId: USER_ID,
+        name: "Thread History Test",
+      });
+      await db.insert(schema.threads).values({
+        id: OWNER_THREAD_ID,
+        rootThreadId: OWNER_THREAD_ID,
+        projectId: PROJECT_ID,
+        createdByUserId: USER_ID,
+        ref: "c1",
+        title: "Act 2 Pacing",
+      });
+    });
+
+    afterAll(() => db.close());
+
+    it("walks continuously across compactions, clamps out-of-range ordinals, and resolves system_prompt via bakeAt", async () => {
+      const initialBake = await repos.promptBakes.create({
+        ownerThreadId: OWNER_THREAD_ID,
+        staticSystemPrompt: "INITIAL_SYSTEM_PROMPT",
+        bakedSkillSlugs: [],
+        bakedConnections: [],
+        bakedTools: [],
+        contentHash: "initial-bake",
+      });
+      const compactedBake = await repos.promptBakes.create({
+        ownerThreadId: OWNER_THREAD_ID,
+        staticSystemPrompt: "COMPACTED_SYSTEM_PROMPT",
+        bakedSkillSlugs: [],
+        bakedConnections: [],
+        bakedTools: [],
+        contentHash: "compacted-bake",
+      });
+      await db
+        .update(schema.threads)
+        .set({ initialPromptBakeId: initialBake.id })
+        .where(eq(schema.threads.id, OWNER_THREAD_ID));
+
+      for (let i = 1; i <= 2; i += 1) {
+        await appendTurn({
+          role: "user",
+          blocks: [
+            { blockType: "text", modelText: `User turn ${i}`, content: { text: `User turn ${i}` } },
+          ],
+        });
+        await appendTurn({
+          role: "assistant",
+          blocks: [
+            {
+              blockType: "text",
+              modelText: `Assistant turn ${i}`,
+              content: { text: `Assistant turn ${i}` },
+            },
+          ],
+        });
+      }
+      await appendTurn({
+        role: "compaction",
+        promptBakeId: compactedBake.id,
+        metadata: { kind: "compaction" },
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Earlier turns settled the harbor chase.",
+            content: { text: "Earlier turns settled the harbor chase." },
+          },
+        ],
+      });
+      for (let i = 3; i <= 4; i += 1) {
+        await appendTurn({
+          role: "user",
+          blocks: [
+            { blockType: "text", modelText: `User turn ${i}`, content: { text: `User turn ${i}` } },
+          ],
+        });
+        await appendTurn({
+          role: "assistant",
+          blocks: [
+            {
+              blockType: "text",
+              modelText: `Assistant turn ${i}`,
+              content: { text: `Assistant turn ${i}` },
+            },
+          ],
+        });
+      }
+
+      const caller = await requireThread(OWNER_THREAD_ID);
+
+      // Default tail crosses compaction cleanly
+      const tail = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { limit: 8 },
+        tokenizer: "o200k",
+      });
+      expect("output" in tail).toBe(true);
+      if (!("output" in tail)) return;
+      const renderedTail = renderHistoryResult(tail.output);
+      expect(renderedTail).toContain("Conversation c1 · 8 turns · showing 1–8");
+      expect(renderedTail).toContain("Compactions: [5]");
+      expect(renderedTail).toContain(
+        "Compaction summary:\nEarlier turns settled the harbor chase.",
+      );
+      expect(renderedTail).toContain("[4] assistant");
+      expect(renderedTail).toContain("[5] user");
+
+      // Out-of-range from clamps to last page with header note
+      const clamped = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { from: 99, limit: 2 },
+        tokenizer: "o200k",
+      });
+      expect("output" in clamped).toBe(true);
+      if (!("output" in clamped)) return;
+      const renderedClamped = renderHistoryResult(clamped.output);
+      expect(renderedClamped).toContain("requested turn 99 > 8; showing last turns");
+      expect(renderedClamped).toContain("showing 7–8");
+
+      // include: ["system_prompt"] uses bakeAt for the focus turn
+      const beforeCompaction = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { around: 2, limit: 3, include: ["system_prompt"] },
+        tokenizer: "o200k",
+      });
+      expect("output" in beforeCompaction).toBe(true);
+      if ("output" in beforeCompaction) {
+        expect(renderHistoryResult(beforeCompaction.output)).toContain("INITIAL_SYSTEM_PROMPT");
+      }
+      const afterCompaction = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { limit: 2, include: ["system_prompt"] },
+        tokenizer: "o200k",
+      });
+      expect("output" in afterCompaction).toBe(true);
+      if ("output" in afterCompaction) {
+        expect(renderHistoryResult(afterCompaction.output)).toContain("COMPACTED_SYSTEM_PROMPT");
+      }
+    });
+
+    it("filters user_only before windowing while keeping real 1-based ordinals", async () => {
+      for (let i = 1; i <= 4; i += 1) {
+        await appendTurn({
+          role: "user",
+          blocks: [
+            {
+              blockType: "text",
+              modelText: `Writer msg ${i}`,
+              content: { text: `Writer msg ${i}` },
+            },
+          ],
+        });
+        await appendTurn({
+          role: "assistant",
+          blocks: [{ blockType: "text", modelText: `Reply ${i}`, content: { text: `Reply ${i}` } }],
+        });
+      }
+      const caller = await requireThread(OWNER_THREAD_ID);
+      const res = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { user_only: true, limit: 3 },
+        tokenizer: "o200k",
+      });
+      expect("output" in res).toBe(true);
+      if (!("output" in res) || res.output.view !== "page") return;
+      expect(res.output.turns.map((t) => t.number)).toEqual([3, 5, 7]);
+      const text = renderHistoryResult(res.output);
+      expect(text).toContain("user messages only");
+      expect(text).toContain('Earlier: thread_history({"ref":"c1","user_only":true,"before":3})');
+      expect(text).not.toContain("Later:");
+    });
+
+    it("renders message-only default, tool-only summary, compact tools with real displayIndexes, and matching expand N.K", async () => {
+      await appendTurn({
+        role: "user",
+        blocks: [
+          { blockType: "text", modelText: "Edit chapter 1", content: { text: "Edit chapter 1" } },
+        ],
+      });
+      // Turn 2: reasoning (item 1), read tool (item 2, merged result), failed edit tool (item 3, merged result), prose (item 4)
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "reasoning",
+            modelText: "secret thinking",
+            content: { text: "secret thinking" },
+          },
+          {
+            blockType: "tool_use",
+            content: { toolCallId: "tc-1", toolName: "read", input: { path: "ch1.md" } },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-1",
+              toolName: "read",
+              content: [{ type: "text", text: "raw ch1 text" }],
+              metadata: {
+                documentRevisions: [{ documentId: "doc-1", uri: "ch1.md", revision: 1 }],
+              },
+            },
+          },
+          {
+            blockType: "tool_use",
+            content: {
+              toolCallId: "tc-2",
+              toolName: "edit",
+              input: { path: "ch1.md", oldText: "a", newText: "b" },
+            },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-2",
+              toolName: "edit",
+              isError: true,
+              content: [{ type: "text", text: "match not found" }],
+              result: { code: "not_found" },
+            },
+          },
+          {
+            blockType: "text",
+            modelText: "Done checking chapter 1.",
+            content: { text: "Done checking chapter 1." },
+          },
+        ],
+      });
+      // Turn 3: tool-only turn (e.g. MCP change log)
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "tool_use",
+            content: {
+              toolCallId: "tc-3",
+              toolName: "edit",
+              input: { path: "ch1.md", oldText: "x", newText: "y" },
+            },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-3",
+              toolName: "edit",
+              content: [{ type: "text", text: "ok" }],
+            },
+          },
+          {
+            blockType: "tool_use",
+            content: {
+              toolCallId: "tc-4",
+              toolName: "write",
+              input: { path: "ch2.md", content: "new chapter" },
+            },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-4",
+              toolName: "write",
+              content: [{ type: "text", text: "ok" }],
+            },
+          },
+        ],
+      });
+
+      const caller = await requireThread(OWNER_THREAD_ID);
+
+      // Default view: message only + tool-only compact summary
+      const defaultRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: {},
+        tokenizer: "o200k",
+      });
+      expect("output" in defaultRes).toBe(true);
+      if (!("output" in defaultRes)) return;
+      const defaultText = renderHistoryResult(defaultRes.output);
+      expect(defaultText).toContain("Done checking chapter 1.");
+      expect(defaultText).not.toContain("secret thinking");
+      expect(defaultText).not.toContain("routine tool");
+      expect(defaultText).toContain(
+        'Tools: edit, write (expand: thread_history({"ref":"c1","expand":3}))',
+      );
+
+      // include: ["tools"] uses real displayIndexes (2.2 read · 2.3 edit (failed))
+      const toolsRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { include: ["tools"] },
+        tokenizer: "o200k",
+      });
+      expect("output" in toolsRes).toBe(true);
+      if (!("output" in toolsRes)) return;
+      const toolsText = renderHistoryResult(toolsRes.output);
+      expect(toolsText).toContain("2.2 read · 2.3 edit (failed)");
+
+      // expand: "2.3" opens the exact failed edit item and emits documentRevisions
+      const expandRes = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { expand: "2.3" },
+        tokenizer: "o200k",
+      });
+      expect("output" in expandRes).toBe(true);
+      if (!("output" in expandRes)) return;
+      expect(renderHistoryResult(expandRes.output)).toContain("2.3 edit");
+      expect(renderHistoryResult(expandRes.output)).toContain("match not found");
+      expect(expandRes.metadata.documentRevisions.length).toBeGreaterThan(0);
+    });
+
+    it("does not match @-ref document bodies or write/edit payloads in query search", async () => {
+      // Turn 1: user message with @-reference occurrence whose read body has secret prose
+      await appendTurn({
+        role: "user",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "Review @ch1.md for Kael's backstory",
+            content: { text: "Review @ch1.md for Kael's backstory" },
+          },
+          {
+            blockType: "text",
+            modelText: "SECRET_REF_PROSE_999",
+            content: {
+              type: "reference",
+              kind: "document",
+              documentId: "00000000-0000-4000-8000-0000000007d1",
+              uri: "ch1.md",
+              text: "@ch1.md",
+              read: {
+                revision: "1",
+                result: { text: "SECRET_REF_PROSE_999" },
+              },
+            },
+          },
+        ],
+      });
+      // Turn 2: assistant writes secret body prose into ch1.md
+      await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "tool_use",
+            content: {
+              toolCallId: "tc-w1",
+              toolName: "write",
+              input: { path: "ch1.md", content: "SECRET_WRITE_BODY_888" },
+            },
+          },
+          {
+            blockType: "tool_result",
+            content: {
+              toolCallId: "tc-w1",
+              toolName: "write",
+              content: [{ type: "text", text: "Wrote SECRET_WRITE_BODY_888" }],
+              metadata: {
+                documentRevisions: [{ documentId: "doc-1", uri: "ch1.md", revision: 2 }],
+              },
+            },
+          },
+          {
+            blockType: "text",
+            modelText: "Updated Kael's salt-marsh backstory.",
+            content: { text: "Updated Kael's salt-marsh backstory." },
+          },
+        ],
+      });
+
+      const caller = await requireThread(OWNER_THREAD_ID);
+
+      // Default search must NOT match @-ref body or write payload
+      const refSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "SECRET_REF_PROSE_999" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in refSearch && refSearch.output.view === "search" && refSearch.output.matches,
+      ).toEqual([]);
+
+      const writeDefaultSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "SECRET_WRITE_BODY_888" },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in writeDefaultSearch &&
+          writeDefaultSearch.output.view === "search" &&
+          writeDefaultSearch.output.matches,
+      ).toEqual([]);
+
+      // include: ["tools"] search must STILL NOT match write document body, but DOES match path
+      const writeToolsSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "SECRET_WRITE_BODY_888", include: ["tools"] },
+        tokenizer: "o200k",
+      });
+      expect(
+        "output" in writeToolsSearch &&
+          writeToolsSearch.output.view === "search" &&
+          writeToolsSearch.output.matches,
+      ).toEqual([]);
+
+      const pathToolsSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "ch1.md", include: ["tools"] },
+        tokenizer: "o200k",
+      });
+      expect("output" in pathToolsSearch && pathToolsSearch.output.view === "search").toBe(true);
+      if ("output" in pathToolsSearch && pathToolsSearch.output.view === "search") {
+        expect(pathToolsSearch.output.matches.map((m) => m.number)).toContain(2);
+      }
+
+      // Real message match works and renders Open: around
+      const kaelSearch = await readThreadHistory({
+        repos,
+        registry,
+        caller,
+        input: { query: "salt-marsh" },
+        tokenizer: "o200k",
+      });
+      expect("output" in kaelSearch).toBe(true);
+      if ("output" in kaelSearch) {
+        const text = renderHistoryResult(kaelSearch.output);
+        expect(text).toContain('Search "salt-marsh" in c1 — 1 match');
+        expect(text).toContain('Open: thread_history({"ref":"c1","around":2})');
+      }
+    });
+
+    it("anchors handed-off child reads at originTurnId when owner switched branches before cutoff, and projects excerpts", async () => {
+      const u1 = await appendTurn({
+        role: "user",
+        blocks: [{ blockType: "text", modelText: "Start", content: { text: "Start" } }],
+      });
+      const a1 = await appendTurn({
+        role: "assistant",
+        blocks: [
+          { blockType: "text", modelText: "Initial reply", content: { text: "Initial reply" } },
+        ],
+      });
+      const u2Old = await appendTurn({
+        role: "user",
+        blocks: [
+          { blockType: "text", modelText: "OLD_BRANCH_USER", content: { text: "OLD_BRANCH_USER" } },
+        ],
+      });
+      const a2Old = await appendTurn({
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "OLD_BRANCH_REPLY",
+            content: { text: "OLD_BRANCH_REPLY" },
+          },
+        ],
+      });
+      expect(u1).toBeTruthy();
+      expect(u2Old).toBeTruthy();
+
+      // Create handed-off child anchored at a2Old
+      await db.insert(schema.threads).values({
+        id: CHILD_THREAD_ID,
+        rootThreadId: CHILD_THREAD_ID,
+        projectId: PROJECT_ID,
+        createdByUserId: USER_ID,
+        ref: "c2",
+        originType: "handoff",
+        originTurnId: a2Old,
+      });
+
+      // Owner switches to a new branch from a1
+      const u2New = await appendTurn({
+        parentTurnId: a1,
+        position: 5,
+        role: "user",
+        blocks: [
+          { blockType: "text", modelText: "NEW_BRANCH_USER", content: { text: "NEW_BRANCH_USER" } },
+        ],
+      });
+      const a2New = await appendTurn({
+        parentTurnId: u2New,
+        position: 6,
+        role: "assistant",
+        blocks: [
+          {
+            blockType: "text",
+            modelText: "NEW_BRANCH_REPLY",
+            content: { text: "NEW_BRANCH_REPLY" },
+          },
+        ],
+      });
+      await db
+        .update(schema.threads)
+        .set({ activeLeafTurnId: a2New })
+        .where(eq(schema.threads.id, OWNER_THREAD_ID));
+
+      const child = await requireThread(CHILD_THREAD_ID);
+      const res = await readThreadHistory({
+        repos,
+        registry,
+        caller: child,
+        input: { ref: "c1" },
+        tokenizer: "o200k",
+      });
+      expect("output" in res).toBe(true);
+      if ("output" in res) {
+        const text = renderHistoryResult(res.output);
+        expect(text).toContain("OLD_BRANCH_USER");
+        expect(text).toContain("OLD_BRANCH_REPLY");
+        expect(text).not.toContain("NEW_BRANCH_USER");
+      }
+
+      // readConversationExcerpt projects the exact cutoff turns for handoff seed
+      const owner = await requireThread(OWNER_THREAD_ID);
+      const excerpt = await readConversationExcerpt({
+        repos,
+        registry,
+        thread: owner,
+        cutoffTurnId: a2Old,
+        limit: 2,
+        maxTokensPerTurn: 600,
+        tokenizer: "o200k",
+        refForHints: "c1",
+      });
+      expect(excerpt.totalTurns).toBe(4);
+      expect(excerpt.compactionCount).toBe(0);
+      expect(excerpt.turns.map((t) => [t.ordinal, t.role, t.text])).toEqual([
+        [3, "user", "OLD_BRANCH_USER"],
+        [4, "assistant", "OLD_BRANCH_REPLY"],
+      ]);
+    });
+  });
+}

@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
@@ -11,16 +10,19 @@ import {
 import { estimateModelPartTokens, type TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { z } from "zod";
 import type { OwnerLookup } from "../../context/index.js";
-import type { ThreadRepositories } from "../../threads/index.js";
+import type {
+  ConversationWindowEntry,
+  ThreadRepositories,
+  TranscriptOwner,
+} from "../../threads/index.js";
 import {
-  countConversationTurnsBefore,
-  cursorAfter,
-  InvalidTranscriptCursorError,
-  readTranscriptPageForProjection,
-  readTranscriptTurn,
+  bakeAt,
+  isTurnOnTranscript,
+  readConversationWindow,
+  searchConversationCandidates,
 } from "../../threads/index.js";
 import type { ToolRegistry } from "../tools/types.js";
-import { shortenCallArgs } from "./history-call-line.js";
+import { callLine, shortenCallArgs } from "./history-call-line.js";
 import {
   type DescribedBlock,
   describeBlock,
@@ -30,20 +32,26 @@ import {
   editRecord,
   type HistoryInclude,
   historyTime,
-  loadHistoryToolPairs,
+  redactWriteArgs,
   toolPairMap,
 } from "./history-item.js";
 import {
+  type CompactionSummaryView,
   type HistoryItem,
   type HistoryResult,
+  type HistorySearchMatch,
   type HistoryTurn,
   reportContent,
   type SavedReportView,
 } from "./history-result.js";
-import { resolveReadableThread, threadReadError } from "./resolve-readable-thread.js";
+import {
+  handoffCutoffTurnId,
+  resolveReadableThread,
+  threadReadError,
+} from "./resolve-readable-thread.js";
 
 const INCLUDES = [
-  "routine_calls",
+  "tools",
   "tool_results",
   "thinking",
   "system_messages",
@@ -60,90 +68,89 @@ export const ThreadHistoryInputSchema = z
       .min(1)
       .describe('Conversation ref such as c3 or p12, or "current"; omit for this conversation.')
       .optional(),
-    order: z.enum(["newest_first", "oldest_first"]).default("newest_first"),
-    cursor: z.string().min(1).optional(),
-    limit: z
-      .number()
-      .int()
+    query: z
+      .string()
       .min(1)
-      .max(200)
-      .default(40)
-      .describe("Turns per page. Hidden calls don't count."),
-    include: z
-      .array(z.enum(INCLUDES))
       .describe(
-        "Hidden detail to include. routine_calls: one-line inspection calls (`read`, `ls`, `grep`, etc.). tool_results: outputs of visible calls.",
+        'Case-insensitive search across the full conversation (all compactions). Searches rendered messages by default; pass include: ["tools"] to also search tool calls. May combine with from/before/user_only.',
       )
       .optional(),
     expand: z
       .union([z.number().int().min(1), z.string().regex(/^\d+(\.\d+)?$/u, EXPAND_FORMAT)], {
         error: EXPAND_FORMAT,
       })
-      .describe('A turn number such as 4 for that turn in full, or "4.7" for its item 7.')
+      .describe(
+        'Turn number (e.g. 4) to list all items/tool calls in that turn, or "4.7" to expand item 7 in full (full tool args + output).',
+      )
+      .optional(),
+    around: z
+      .number()
+      .int()
+      .min(1)
+      .describe("Turn N with its neighbors (default 5 turns); turn N gets most of the page budget.")
+      .optional(),
+    from: z
+      .number()
+      .int()
+      .min(1)
+      .describe("Start at turn N forward. Combine with before for range [from, before).")
+      .optional(),
+    before: z
+      .number()
+      .int()
+      .min(1)
+      .describe("Turns ending just before turn N (what Earlier: prints).")
+      .optional(),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .describe(
+        "Max turns per page (default 8, or 5 for around), or max matches when query is set (default 30).",
+      )
+      .optional(),
+    user_only: z
+      .boolean()
+      .describe("Only user/writer messages, keeping their real 1-based turn numbers.")
+      .optional(),
+    include: z
+      .array(z.enum(INCLUDES))
+      .describe(
+        'Extra detail: "tools" (compact tool names), "tool_results" (outputs), "thinking", "system_messages", "system_prompt", "timestamps".',
+      )
       .optional(),
   })
   .strict();
 export type ThreadHistoryInput = z.input<typeof ThreadHistoryInputSchema>;
 
-const ITEM_TOKENS = 2000;
 const PAGE_TOKENS = 8000;
+const PREVIEW_TOKENS = 500;
+const PREVIEW_SHARE = 5000;
+const PREVIEW_FLOOR = 120;
+const FOCUS_FLOOR = 2500;
+const ITEM_TOKENS = 2000;
 const EXPAND_TOKENS = 16000;
+const COMPACTION_SUMMARY_TOKENS = 600;
+const SYSTEM_PROMPT_TOKENS = 4000;
 const REPORT_LINES = 20;
-const SCAN_ROWS = 2000;
-const DEFAULT_LIMIT = 40;
-
-type CursorKey = { position: number; sequence: number };
-const cursorKeyText = (key: CursorKey) =>
-  `${key.position}${key.sequence === -1 ? "" : `.${key.sequence}`}`;
-const cursorTag = (threadId: string, body: string) =>
-  createHash("sha256").update(`${threadId}:${body}`).digest("hex").slice(0, 8);
-
-function internalHistoryCursor(
-  cursor: string,
-  target: Thread,
-  order: "newest_first" | "oldest_first",
-): string | { ok: false; error: ReturnType<typeof threadReadError>["error"] } {
-  const match = /^(c\d+|p\d+):([no])(\d+)(?:\.(\d+))?@(\d+)(?:\.(\d+))?~([a-f0-9]{8})$/u.exec(
-    cursor,
-  );
-  if (!match) return threadReadError("invalid_cursor", "Invalid history cursor");
-  if (match[1] !== target.ref)
-    return threadReadError("invalid_cursor", "Cursor belongs to another conversation");
-  const cursorOrder = match[2] === "n" ? "newest_first" : "oldest_first";
-  if (cursorOrder !== order)
-    return threadReadError("invalid_cursor", "Cursor belongs to another history order");
-  const body = cursor.slice(0, cursor.lastIndexOf("~"));
-  if (match[7] !== cursorTag(target.id, body))
-    return threadReadError("invalid_cursor", "Cursor anchor does not match");
-  return Buffer.from(
-    JSON.stringify({
-      v: 1,
-      t: target.id,
-      o: order,
-      u: "item",
-      r: "effective",
-      a: [Number(match[5]), match[6] === undefined ? -1 : Number(match[6])],
-      k: [Number(match[3]), match[4] === undefined ? -1 : Number(match[4])],
-    }),
-  ).toString("base64url");
-}
-
-function modelHistoryCursor(cursor: string, ref: string): string {
-  const value = JSON.parse(Buffer.from(cursor, "base64url").toString()) as {
-    t: string;
-    o: "newest_first" | "oldest_first";
-    a: [number, number];
-    k: [number, number];
-  };
-  const body = `${ref}:${value.o === "newest_first" ? "n" : "o"}${cursorKeyText({ position: value.k[0], sequence: value.k[1] })}@${cursorKeyText({ position: value.a[0], sequence: value.a[1] })}`;
-  return `${body}~${cursorTag(value.t, body)}`;
-}
+const DEFAULT_PAGE_LIMIT = 8;
+const DEFAULT_AROUND_LIMIT = 5;
+const DEFAULT_SEARCH_LIMIT = 30;
+const MAX_SEARCH_BATCHES = 10;
+const SEARCH_SNIPPET_CHARS = 160;
 
 function capper(tokenizer: TokenizerFamily) {
   const tokens = (value: string) =>
     estimateModelPartTokens({ type: "text", text: value }, tokenizer);
-  const cap = (text: string, budget: number): { text: string; truncated: boolean } => {
-    if (tokens(text) <= budget) return { text, truncated: false };
+  const cap = (
+    text: string,
+    budget: number,
+  ): { text: string; truncated: boolean; shownTokens: number; totalTokens: number } => {
+    const totalTokens = tokens(text);
+    if (totalTokens <= budget)
+      return { text, truncated: false, shownTokens: totalTokens, totalTokens };
+    if (budget <= 0) return { text: "", truncated: true, shownTokens: 0, totalTokens };
     const chars = Array.from(text);
     let lo = 0;
     let hi = chars.length;
@@ -152,7 +159,8 @@ function capper(tokenizer: TokenizerFamily) {
       if (tokens(chars.slice(0, mid).join("")) <= budget) lo = mid;
       else hi = mid - 1;
     }
-    return { text: chars.slice(0, lo).join(""), truncated: true };
+    const kept = chars.slice(0, lo).join("");
+    return { text: kept, truncated: true, shownTokens: tokens(kept), totalTokens };
   };
   return { tokens, cap };
 }
@@ -202,10 +210,62 @@ const callItem = (described: Tool, live: boolean) => ({
 const lineEvidence = (described: Tool) =>
   described.write && !described.withheld ? editEvidence(described) : [];
 
+function summarizeToolNames(names: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .map(([name, count]) => (count === 1 ? name : `${name} ×${count}`))
+    .join(", ");
+}
+
+function uniqueDocuments(documents: readonly DocumentRevisionEvidence[]) {
+  return [...new Map(documents.map((ref) => [ref.documentId, ref])).values()];
+}
+
+function ownerRefFor(
+  turn: Turn,
+  target: Thread,
+  owners: readonly TranscriptOwner[],
+): string | undefined {
+  return turn.threadId !== target.id
+    ? owners.find((owner) => owner.threadId === turn.threadId)?.ref
+    : undefined;
+}
+
+async function resolveLeafOverride(
+  repos: ThreadRepositories,
+  caller: Thread,
+  target: Thread,
+): Promise<TurnId | undefined> {
+  const cutoffId = await handoffCutoffTurnId(caller, target, repos.turns);
+  if (!cutoffId) return undefined;
+  const stillActive = await isTurnOnTranscript(repos, target, cutoffId as TurnId);
+  return stillActive ? undefined : (cutoffId as TurnId);
+}
+
+async function loadSystemPrompt(
+  repos: ThreadRepositories,
+  target: Thread,
+  focusTurn: Turn | undefined,
+  cap: ReturnType<typeof capper>["cap"],
+): Promise<string | undefined> {
+  const bake = focusTurn
+    ? await bakeAt(repos, focusTurn)
+    : target.initialPromptBakeId
+      ? await repos.promptBakes.findById(target.initialPromptBakeId)
+      : null;
+  if (!bake) return undefined;
+  const capped = cap(bake.staticSystemPrompt, SYSTEM_PROMPT_TOKENS);
+  return `${capped.text}${capped.truncated ? "\n[prompt truncated]" : ""}`;
+}
+
 interface Projection {
   repos: ThreadRepositories;
   registry: ToolRegistry;
   target: Thread;
+  leafTurnIdOverride?: TurnId;
   include: ReadonlySet<HistoryInclude>;
   tokenizer: TokenizerFamily;
 }
@@ -228,320 +288,560 @@ export async function readThreadHistory(input: {
       chatFiles: input.chatFiles,
     });
     if (!resolved.ok) return resolved;
+    const leafTurnIdOverride = await resolveLeafOverride(repos, caller, resolved.target);
     const projection: Projection = {
       repos,
       registry: input.registry,
       target: resolved.target,
+      leafTurnIdOverride,
       include: new Set(input.input.include ?? []),
       tokenizer: input.tokenizer,
     };
     if (input.input.expand !== undefined) return expandHistory(projection, input.input.expand);
+    if (input.input.query !== undefined) return searchHistory(projection, input.input);
     return readHistoryPage(projection, input.input);
   });
 }
 
-interface RowPart {
-  item?: HistoryItem;
-  hidden?: true;
-  report?: SavedReportView;
-  docs?: DocumentRevisionEvidence[];
-}
-type Row = { turn: Turn; block: Block | null; live: boolean };
-
-interface PageTurn {
+function projectTurnBlocks(input: {
   turn: Turn;
-  heading: ReturnType<typeof describeTurn>;
-  from?: string;
-  live: boolean;
-  shown: boolean;
-  items: { sequence: number; item: HistoryItem }[];
-  hiddenCount: number;
-  report?: SavedReportView;
+  blocks: readonly Block[];
+  registry: ToolRegistry;
+}) {
+  const toolPairs = toolPairMap(input.blocks);
+  const indexes = displayIndexes(input.blocks);
+  const described = input.blocks.flatMap((block) => {
+    const item = describeBlock({
+      turn: input.turn,
+      block,
+      registry: input.registry,
+      toolPairs,
+    });
+    const index = indexes.get(block.sequence);
+    return item.kind === "merged" || index === undefined ? [] : [{ index, item }];
+  });
+  return { described };
+}
+
+function projectCompactionSummary(
+  turn: Turn,
+  blocks: readonly Block[],
+  registry: ToolRegistry,
+  cap: ReturnType<typeof capper>["cap"],
+): CompactionSummaryView {
+  const { described } = projectTurnBlocks({ turn, blocks, registry });
+  const text = described
+    .flatMap(({ item }) => (item.kind === "message" ? [item.text] : []))
+    .join("\n")
+    .trim();
+  const capped = cap(text, COMPACTION_SUMMARY_TOKENS);
+  return {
+    text: capped.text,
+    ...(capped.truncated ? { truncated: true as const } : {}),
+  };
+}
+
+function buildPageTurn(input: {
+  entry: ConversationWindowEntry;
+  target: Thread;
+  owners: readonly TranscriptOwner[];
+  registry: ToolRegistry;
+  include: ReadonlySet<HistoryInclude>;
+  reports: ReadonlyMap<string, SavedExecutionReport>;
+  budget: number;
+  isFocus: boolean;
+  cap: ReturnType<typeof capper>["cap"];
+  tokens: ReturnType<typeof capper>["tokens"];
+}): { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] } {
+  const { entry, target, owners, registry, include, reports, budget, isFocus, cap, tokens } = input;
+  const { turn, blocks, ordinal } = entry;
+  const heading = describeTurn(turn);
+  const live = !isTerminalTurnStatus(turn.status);
+  const showTools = include.has("tools") || include.has("tool_results");
+  const showToolResults = include.has("tool_results");
+  const { described } = projectTurnBlocks({ turn, blocks, registry });
+
+  const docs: DocumentRevisionEvidence[] = [];
+  const toolNames: string[] = [];
+  const items: HistoryItem[] = [];
+  let remaining = budget;
+  let usedTokens = 10;
+  let turnTruncatedTokens = 0;
+
+  for (const { index, item } of described) {
+    if (item.kind === "thinking") {
+      if (!include.has("thinking")) continue;
+      const fullTokens = tokens(item.text);
+      if (isFocus) {
+        const capped = cap(item.text, Math.min(remaining, ITEM_TOKENS));
+        remaining -= capped.shownTokens;
+        usedTokens += capped.shownTokens;
+        items.push({
+          kind: "thinking",
+          index,
+          text: capped.text,
+          tokens: fullTokens,
+          ...(capped.truncated
+            ? {
+                truncated: true as const,
+                truncatedTokens: Math.max(1, fullTokens - capped.shownTokens),
+              }
+            : {}),
+        });
+      } else {
+        if (remaining <= 0) {
+          turnTruncatedTokens += fullTokens;
+          continue;
+        }
+        const capped = cap(item.text, remaining);
+        remaining -= capped.shownTokens;
+        usedTokens += capped.shownTokens;
+        if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
+        items.push({ kind: "thinking", index, text: capped.text, tokens: fullTokens });
+      }
+      continue;
+    }
+
+    if (item.kind === "system") {
+      if (!include.has("system_messages")) continue;
+      const fullTokens = tokens(item.text);
+      if (isFocus) {
+        const capped = cap(item.text, Math.min(remaining, ITEM_TOKENS));
+        remaining -= capped.shownTokens;
+        usedTokens += capped.shownTokens;
+        items.push({
+          kind: "system",
+          index,
+          label: item.label,
+          text: capped.text,
+          tokens: fullTokens,
+          ...(capped.truncated
+            ? {
+                truncated: true as const,
+                truncatedTokens: Math.max(1, fullTokens - capped.shownTokens),
+              }
+            : {}),
+        });
+      } else {
+        if (remaining <= 0) {
+          turnTruncatedTokens += fullTokens;
+          continue;
+        }
+        const capped = cap(item.text, remaining);
+        remaining -= capped.shownTokens;
+        usedTokens += capped.shownTokens;
+        if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
+        items.push({
+          kind: "system",
+          index,
+          label: item.label,
+          text: capped.text,
+          tokens: fullTokens,
+        });
+      }
+      continue;
+    }
+
+    if (item.kind === "message") {
+      const fullTokens = tokens(item.text);
+      if (isFocus) {
+        const capped = cap(item.text, remaining);
+        remaining -= capped.shownTokens;
+        usedTokens += capped.shownTokens;
+        items.push({
+          kind: "message",
+          index,
+          text: capped.text,
+          tokens: fullTokens,
+          ...(capped.truncated
+            ? {
+                truncated: true as const,
+                truncatedTokens: Math.max(1, fullTokens - capped.shownTokens),
+              }
+            : {}),
+        });
+      } else {
+        if (remaining <= 0) {
+          turnTruncatedTokens += fullTokens;
+          continue;
+        }
+        const capped = cap(item.text, remaining);
+        remaining -= capped.shownTokens;
+        usedTokens += capped.shownTokens;
+        if (capped.truncated) turnTruncatedTokens += Math.max(1, fullTokens - capped.shownTokens);
+        items.push({ kind: "message", index, text: capped.text, tokens: fullTokens });
+      }
+      continue;
+    }
+
+    // item.kind === "tool"
+    toolNames.push(item.tool);
+    if (!showTools) continue;
+    if (!showToolResults) {
+      usedTokens += 6;
+      items.push({
+        ...callItem(item, live),
+        index,
+        compact: true as const,
+      });
+      continue;
+    }
+    docs.push(...lineEvidence(item));
+    const call = callItem(item, live);
+    const callTokens = tokens(callLine(call));
+    remaining -= callTokens;
+    usedTokens += callTokens;
+    if (item.result !== undefined) {
+      const fullResultTokens = tokens(item.result);
+      const resultBudget = isFocus
+        ? Math.min(Math.max(remaining, 0), ITEM_TOKENS)
+        : Math.max(remaining, 0);
+      const capped = cap(item.result, resultBudget);
+      remaining -= capped.shownTokens;
+      usedTokens += capped.shownTokens;
+      if (!isFocus && capped.truncated) {
+        turnTruncatedTokens += Math.max(1, fullResultTokens - capped.shownTokens);
+      }
+      items.push({
+        ...call,
+        index,
+        result: capped.text,
+        ...(isFocus && capped.truncated
+          ? {
+              truncated: true as const,
+              truncatedTokens: Math.max(1, fullResultTokens - capped.shownTokens),
+            }
+          : {}),
+      });
+    } else {
+      items.push({ ...call, index });
+    }
+  }
+
+  const saved = reports.get(turn.id);
+  const report = saved ? reportView(saved, REPORT_LINES) : undefined;
+  if (report) usedTokens += tokens(report.content) + 20;
+
+  const toolsSummary =
+    !showTools && items.length === 0 && !report && toolNames.length > 0
+      ? summarizeToolNames(toolNames)
+      : undefined;
+  if (toolsSummary) usedTokens += tokens(toolsSummary) + 12;
+
+  const from = ownerRefFor(turn, target, owners);
+  return {
+    historyTurn: {
+      ...(ordinal !== undefined ? { number: ordinal } : {}),
+      role: heading.role,
+      label: heading.label,
+      ...(from ? { from } : {}),
+      ...(include.has("timestamps") ? { at: historyTime(turn) } : {}),
+      items,
+      ...(toolsSummary !== undefined ? { toolsSummary } : {}),
+      ...(report ? { report } : {}),
+      ...(turnTruncatedTokens > 0 ? { truncatedTokens: turnTruncatedTokens } : {}),
+      ...(heading.cancelled ? { cancelled: true as const } : {}),
+    },
+    usedTokens,
+    docs,
+  };
 }
 
 async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
   const { repos, target, include } = p;
   const { tokens, cap } = capper(p.tokenizer);
-  const order = input.order ?? "newest_first";
-  const limit = input.limit ?? DEFAULT_LIMIT;
-  const reports = await reportsByTurn(repos, target);
-  const turnBlocks = new Map<string, Promise<Block[]>>();
-  const blocksOf = (turn: Turn) => {
-    let loaded = turnBlocks.get(turn.id);
-    if (!loaded) {
-      loaded = repos.blocks.listByTurn(turn.id as TurnId);
-      turnBlocks.set(turn.id, loaded);
-    }
-    return loaded;
-  };
-  const turns = new Map<string, PageTurn>();
-  const documents: DocumentRevisionEvidence[] = [];
-  let used = tokens(`Conversation ${target.ref}`) + 300;
-  let shownTurns = 0;
-  let systemPrompt: string | undefined;
-  let segment: Awaited<ReturnType<typeof readTranscriptPageForProjection>>["segment"] | undefined;
+  const userOnly = input.user_only === true;
+  const limit =
+    input.limit ?? (input.around !== undefined ? DEFAULT_AROUND_LIMIT : DEFAULT_PAGE_LIMIT);
 
-  const requestedCursor = input.cursor
-    ? internalHistoryCursor(input.cursor, target, order)
+  const mode =
+    input.around !== undefined
+      ? ({ kind: "around", around: input.around, limit } as const)
+      : input.from !== undefined
+        ? ({ kind: "from", from: input.from, before: input.before, limit } as const)
+        : input.before !== undefined
+          ? ({ kind: "before", before: input.before, limit } as const)
+          : ({ kind: "tail", limit } as const);
+
+  const [window, reports] = await Promise.all([
+    readConversationWindow(repos, target, {
+      mode,
+      leafTurnIdOverride: p.leafTurnIdOverride,
+      userOnly,
+      includeSystemMessages: include.has("system_messages"),
+    }),
+    reportsByTurn(repos, target),
+  ]);
+
+  const convEntries = window.entries.filter((entry) => entry.ordinal !== undefined);
+  const firstConv = convEntries[0];
+  const lastConv = convEntries.at(-1);
+
+  let focusOrdinal: number | undefined;
+  if (convEntries.length > 0) {
+    if (mode.kind === "around" && !window.clamped) {
+      let best = convEntries[0];
+      for (const entry of convEntries) {
+        if (
+          Math.abs((entry.ordinal ?? 0) - mode.around) <
+          Math.abs((best?.ordinal ?? 0) - mode.around)
+        ) {
+          best = entry;
+        }
+      }
+      focusOrdinal = best?.ordinal;
+    } else if (mode.kind === "from" && !window.clamped) {
+      focusOrdinal = firstConv?.ordinal;
+    } else {
+      focusOrdinal = lastConv?.ordinal;
+    }
+  }
+
+  const systemPromptFocusTurn =
+    mode.kind === "around" && !window.clamped
+      ? convEntries.find((entry) => entry.ordinal === focusOrdinal)?.turn
+      : lastConv?.turn;
+  const systemPrompt = include.has("system_prompt")
+    ? await loadSystemPrompt(repos, target, systemPromptFocusTurn, cap)
     : undefined;
-  if (requestedCursor && typeof requestedCursor !== "string") return requestedCursor;
-  let next = requestedCursor;
-  let stopped = false;
-  let consumedSettled = false;
-  let scanned = 0;
 
-  async function contribution(
-    entry: PageTurn,
-    block: Block | null,
-    toolPairs: ReadonlyMap<string, Block>,
-  ): Promise<RowPart | null> {
-    const part = await rowPart(entry, block, toolPairs);
-    return part ?? (entry.heading.cancelled && !entry.shown && !hiddenTurn(entry) ? {} : null);
+  const settledEntries = window.entries.filter((entry) => isTerminalTurnStatus(entry.turn.status));
+  const liveEntries = window.entries.filter((entry) => !isTerminalTurnStatus(entry.turn.status));
+
+  const windowSize = settledEntries.length;
+  const previewBudget =
+    windowSize > 11
+      ? Math.max(PREVIEW_FLOOR, Math.floor(PREVIEW_SHARE / (windowSize - 1)))
+      : PREVIEW_TOKENS;
+
+  const builtByTurnId = new Map<
+    string,
+    { historyTurn: HistoryTurn; usedTokens: number; docs: DocumentRevisionEvidence[] }
+  >();
+  let previewsUsed = systemPrompt ? tokens(systemPrompt) : 0;
+
+  // Project non-focus settled turns first so the focus turn receives the remaining page budget.
+  for (const entry of settledEntries) {
+    if (entry.ordinal !== undefined && entry.ordinal === focusOrdinal) continue;
+    const built = buildPageTurn({
+      entry,
+      target,
+      owners: window.owners,
+      registry: p.registry,
+      include,
+      reports,
+      budget: previewBudget,
+      isFocus: false,
+      cap,
+      tokens,
+    });
+    builtByTurnId.set(entry.turn.id, built);
+    previewsUsed += built.usedTokens;
   }
 
-  const hiddenTurn = (entry: PageTurn) => entry.heading.system && !include.has("system_messages");
-
-  async function rowPart(
-    entry: PageTurn,
-    block: Block | null,
-    toolPairs: ReadonlyMap<string, Block>,
-  ): Promise<RowPart | null> {
-    const saved = reports.get(entry.turn.id);
-    const report =
-      saved && (await isLastRow(entry.turn, block)) ? reportView(saved, REPORT_LINES) : undefined;
-    if (hiddenTurn(entry)) return null;
-    const withReport = (value: RowPart): RowPart => (report ? { ...value, report } : value);
-    if (!block) return report ? { report } : null;
-    const described = describeBlock({ turn: entry.turn, block, registry: p.registry, toolPairs });
-    switch (described.kind) {
-      case "merged":
-        return report ? { report } : null;
-      case "thinking": {
-        if (!include.has("thinking")) return report ? { report } : null;
-        const capped = cap(described.text, ITEM_TOKENS);
-        return withReport({
-          item: {
-            kind: "thinking",
-            text: capped.text,
-            tokens: tokens(described.text),
-            ...(capped.truncated ? { truncated: true as const } : {}),
-          },
-        });
-      }
-      case "system": {
-        if (!include.has("system_messages")) return report ? { report } : null;
-        const capped = cap(described.text, ITEM_TOKENS);
-        return withReport({
-          item: {
-            kind: "system",
-            label: described.label,
-            text: capped.text,
-            tokens: tokens(described.text),
-            ...(capped.truncated ? { truncated: true as const } : {}),
-          },
-        });
-      }
-      case "message": {
-        const capped = cap(described.text, ITEM_TOKENS);
-        return withReport({
-          item: {
-            kind: "message",
-            text: capped.text,
-            tokens: tokens(described.text),
-            ...(capped.truncated ? { truncated: true as const } : {}),
-          },
-        });
-      }
-      case "tool": {
-        const state = toolState(described, entry.live);
-        if (described.routine && state === "done" && !include.has("routine_calls"))
-          return withReport({ hidden: true as const });
-        const result =
-          described.result !== undefined && (include.has("tool_results") || state === "error")
-            ? cap(described.result, ITEM_TOKENS)
-            : undefined;
-        const docs = lineEvidence(described);
-        return withReport({
-          item: {
-            ...callItem(described, entry.live),
-            ...(result ? { result: result.text } : {}),
-            ...(result?.truncated ? { truncated: true as const } : {}),
-          },
-          ...(docs.length ? { docs } : {}),
-        });
-      }
-    }
+  const focusBudget = Math.min(PAGE_TOKENS, Math.max(PAGE_TOKENS - previewsUsed, FOCUS_FLOOR));
+  for (const entry of settledEntries) {
+    if (entry.ordinal === undefined || entry.ordinal !== focusOrdinal) continue;
+    const built = buildPageTurn({
+      entry,
+      target,
+      owners: window.owners,
+      registry: p.registry,
+      include,
+      reports,
+      budget: focusBudget,
+      isFocus: true,
+      cap,
+      tokens,
+    });
+    builtByTurnId.set(entry.turn.id, built);
   }
 
-  async function isLastRow(turn: Turn, block: Block | null) {
-    if (!block) return true;
-    const blocks = await blocksOf(turn);
-    return block.sequence === Math.max(...blocks.map((candidate) => candidate.sequence));
-  }
-
-  function costOf(entry: PageTurn, part: RowPart) {
-    let cost = 0;
-    if (!entry.shown) cost += 10 + (entry.heading.cancelled ? 30 : 0);
-    if (part.item) cost += tokens(JSON.stringify(part.item)) + 5;
-    if (part.hidden && entry.hiddenCount === 0) cost += 30;
-    if (part.report) cost += tokens(part.report.content) + 20;
-    return cost;
-  }
-
-  try {
-    do {
-      const page = await readTranscriptPageForProjection(repos, target, {
-        order,
-        unit: "item",
-        limit: 200,
-        ...(next ? { cursor: next } : {}),
-      });
-      if (!segment) {
-        segment = page.segment;
-        if (include.has("system_prompt") && page.opensSegment && page.segment.bakeId) {
-          const bake = await repos.promptBakes.findById(page.segment.bakeId);
-          if (bake) {
-            const capped = cap(bake.staticSystemPrompt, 4000);
-            systemPrompt = `${capped.text}${capped.truncated ? "\n[prompt truncated]" : ""}`;
-            used += tokens(systemPrompt);
-          }
-        }
-      }
-      const rows = page.entries.flatMap<Row>((entry) =>
-        entry.blocks.length
-          ? entry.blocks.map((block) => ({ turn: entry.turn, block, live: false }))
-          : [{ turn: entry.turn, block: null, live: false }],
-      );
-      scanned += rows.length;
-      if (order === "newest_first") rows.reverse();
-      const tail = (page.unsettledTail ?? [])
-        .slice()
-        .sort((left, right) => left.turn.position - right.turn.position)
-        .flatMap<Row>((entry) =>
-          entry.blocks.length
-            ? entry.blocks.map((block) => ({ turn: entry.turn, block, live: true }))
-            : [{ turn: entry.turn, block: null, live: true }],
-        );
-      const toolPairs = await loadHistoryToolPairs(repos.blocks, [...tail, ...rows]);
-      for (const row of [...tail, ...rows]) {
-        let entry = turns.get(row.turn.id);
-        const fresh = !entry;
-        entry ??= {
-          turn: row.turn,
-          heading: describeTurn(row.turn),
-          ...(row.turn.threadId !== target.id
-            ? { from: page.owners.find((owner) => owner.threadId === row.turn.threadId)?.ref }
-            : {}),
-          live: row.live,
-          shown: false,
-          items: [],
-          hiddenCount: 0,
-        };
-        const part = await contribution(entry, row.block, toolPairs);
-        if (part) {
-          if (!entry.shown && shownTurns >= limit) {
-            stopped = true;
-            break;
-          }
-          const cost = costOf(entry, part);
-          if (used + cost > PAGE_TOKENS && (shownTurns > 0 || entry.shown)) {
-            stopped = true;
-            break;
-          }
-          used += cost;
-          if (!entry.shown) shownTurns += 1;
-          entry.shown = true;
-          if (part.item) entry.items.push({ sequence: row.block?.sequence ?? -1, item: part.item });
-          if (part.hidden) entry.hiddenCount += 1;
-          if (part.report) entry.report = part.report;
-          if (part.docs) documents.push(...part.docs);
-        }
-        if (fresh) turns.set(row.turn.id, entry);
-        if (!row.live) {
-          consumedSettled = true;
-          if (page.endCursor)
-            next = cursorAfter(page.endCursor, {
-              position: row.turn.position,
-              sequence: row.block?.sequence ?? -1,
-            });
-        }
-      }
-      if (stopped) {
-        if (!consumedSettled) next = page.restartCursor;
-        break;
-      }
-      next = page.nextCursor;
-      if (page.segmentBoundary || scanned >= SCAN_ROWS) break;
-    } while (next);
-  } catch (error) {
-    if (error instanceof InvalidTranscriptCursorError)
-      return threadReadError("invalid_cursor", error.message);
-    throw error;
-  }
-
-  const walked = [...turns.values()].sort(
-    (left, right) => left.turn.position - right.turn.position,
-  );
-  const first = walked[0];
-  let counted = first ? await countConversationTurnsBefore(repos, target, first.turn.position) : 0;
-  const opener =
-    segment?.openedBy?.kind === "compaction"
-      ? walked.find((entry) => entry.turn.id === segment?.openedBy?.turnId)
-      : undefined;
-  let marked = false;
+  const documents: DocumentRevisionEvidence[] = [];
   const settled: HistoryTurn[] = [];
-  const inProgress: HistoryTurn[] = [];
-  for (const entry of walked) {
-    const number = entry.heading.system ? undefined : ++counted;
-    if (!entry.shown) continue;
-    const items = entry.items.sort((left, right) => left.sequence - right.sequence);
-    if (items.some(({ item }) => item.truncated)) {
-      const indexes = displayIndexes(await blocksOf(entry.turn));
-      for (const { sequence, item } of items)
-        if (item.truncated) item.index = indexes.get(sequence);
+  const pendingCompactions = window.windowCompactions.map((c) => ({
+    startOrdinal: c.startOrdinal,
+    position: c.turn.position,
+    view: projectCompactionSummary(c.turn, c.blocks, p.registry, cap),
+  }));
+  let compactionIdx = 0;
+
+  for (const entry of settledEntries) {
+    const built = builtByTurnId.get(entry.turn.id);
+    if (!built) continue;
+    documents.push(...built.docs);
+    const compactionsBefore: CompactionSummaryView[] = [];
+    for (
+      let nextCompaction = pendingCompactions[compactionIdx];
+      nextCompaction && nextCompaction.position < entry.turn.position;
+      compactionIdx += 1, nextCompaction = pendingCompactions[compactionIdx]
+    ) {
+      compactionsBefore.push(nextCompaction.view);
     }
-    const summarizedBefore =
-      !marked && !entry.live && opener !== undefined && entry.turn.position >= opener.turn.position;
-    if (summarizedBefore) marked = true;
-    (entry.live ? inProgress : settled).push({
-      ...(number !== undefined ? { number } : {}),
-      role: entry.heading.role,
-      label: entry.heading.label,
-      ...(entry.from ? { from: entry.from } : {}),
-      ...(include.has("timestamps") ? { at: historyTime(entry.turn) } : {}),
-      items: items.map(({ item }) => item),
-      hiddenCount: entry.hiddenCount,
-      ...(entry.report ? { report: entry.report } : {}),
-      ...(summarizedBefore ? { summarizedBefore: true } : {}),
-      ...(entry.heading.cancelled ? { cancelled: true as const } : {}),
+    settled.push({
+      ...built.historyTurn,
+      ...(compactionsBefore.length > 0 ? { compactionsBefore } : {}),
     });
   }
+
+  const trailingCompactions = pendingCompactions.slice(compactionIdx).map((c) => c.view);
+
+  const inProgress: HistoryTurn[] = [];
+  for (const entry of liveEntries) {
+    const built = buildPageTurn({
+      entry,
+      target,
+      owners: window.owners,
+      registry: p.registry,
+      include,
+      reports,
+      budget: focusBudget,
+      isFocus: true,
+      cap,
+      tokens,
+    });
+    documents.push(...built.docs);
+    inProgress.push(built.historyTurn);
+  }
+
   const ref = target.ref as string;
+  const navBase: Pick<ThreadHistoryInput, "ref" | "user_only" | "include"> = {
+    ref,
+    ...(userOnly ? { user_only: true } : {}),
+    ...(input.include !== undefined && input.include.length > 0 ? { include: input.include } : {}),
+  };
+
+  let note: string | undefined;
+  if (window.clamped) {
+    const requested = mode.kind === "from" ? mode.from : mode.kind === "around" ? mode.around : 0;
+    note = `requested turn ${requested} > ${window.totalTurns}; showing last turns`;
+  }
+
   const result: HistoryResult = {
     ref,
     view: "page",
+    totalTurns: window.totalTurns,
+    ...(firstConv?.ordinal !== undefined ? { windowStart: firstConv.ordinal } : {}),
+    ...(lastConv?.ordinal !== undefined ? { windowEnd: lastConv.ordinal } : {}),
+    compactions: window.compactions.map((c) => c.startOrdinal),
+    ...(userOnly ? { userOnly: true as const } : {}),
+    ...(note ? { note } : {}),
     ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     turns: settled,
+    ...(trailingCompactions.length > 0 ? { trailingCompactions } : {}),
     inProgress,
-    ...(next
-      ? {
-          next: {
-            call: {
-              ref,
-              ...(order !== "newest_first" ? { order } : {}),
-              cursor: modelHistoryCursor(next, ref),
-              ...(limit !== DEFAULT_LIMIT ? { limit } : {}),
-              ...(input.include !== undefined ? { include: input.include } : {}),
-            },
-          },
-        }
+    ...(window.hasEarlier && firstConv?.ordinal !== undefined
+      ? { earlier: { ...navBase, before: firstConv.ordinal } }
+      : {}),
+    ...(window.hasLater && lastConv?.ordinal !== undefined
+      ? { later: { ...navBase, from: lastConv.ordinal + 1 } }
       : {}),
   };
   return { output: result, metadata: { documentRevisions: uniqueDocuments(documents) } };
 }
 
-function uniqueDocuments(documents: readonly DocumentRevisionEvidence[]) {
-  return [...new Map(documents.map((ref) => [ref.documentId, ref])).values()];
+function extractSnippet(text: string, queryLower: string): string | null {
+  const normalized = text.replace(/\s+/gu, " ").trim();
+  const idx = normalized.toLowerCase().indexOf(queryLower);
+  if (idx === -1) return null;
+  if (normalized.length <= SEARCH_SNIPPET_CHARS) return normalized;
+  const half = Math.floor((SEARCH_SNIPPET_CHARS - queryLower.length) / 2);
+  const start = Math.max(0, idx - Math.max(half, 20));
+  const end = Math.min(normalized.length, start + SEARCH_SNIPPET_CHARS);
+  const slice = normalized.slice(start, end).trim();
+  return `${start > 0 ? "…" : ""}${slice}${end < normalized.length ? "…" : ""}`;
+}
+
+async function searchHistory(p: Projection, input: ThreadHistoryInput) {
+  const { repos, target, include } = p;
+  const query = input.query ?? "";
+  const queryLower = query.toLowerCase();
+  const limit = input.limit ?? DEFAULT_SEARCH_LIMIT;
+  const userOnly = input.user_only === true;
+  const showTools = include.has("tools") || include.has("tool_results");
+  const showToolResults = include.has("tool_results");
+
+  const blockTypes = ["text", "custom", "media"];
+  if (showTools) blockTypes.push("tool_use");
+  if (showToolResults) blockTypes.push("tool_result");
+  if (include.has("thinking")) blockTypes.push("reasoning", "thinking");
+
+  const matches: HistorySearchMatch[] = [];
+  const documents: DocumentRevisionEvidence[] = [];
+  let hasMore = false;
+  let afterOrdinal: number | undefined;
+  const batchSize = Math.max(limit * 3, 60);
+
+  for (let batch = 0; batch < MAX_SEARCH_BATCHES; batch += 1) {
+    const { candidates, owners } = await searchConversationCandidates(repos, target, {
+      query,
+      blockTypes,
+      leafTurnIdOverride: p.leafTurnIdOverride,
+      userOnly,
+      from: input.from,
+      before: input.before,
+      afterOrdinal,
+      limit: batchSize,
+    });
+    if (candidates.length === 0) break;
+
+    for (const candidate of candidates) {
+      afterOrdinal = candidate.ordinal;
+      const { turn, blocks, ordinal } = candidate;
+      const live = !isTerminalTurnStatus(turn.status);
+      const { described } = projectTurnBlocks({ turn, blocks, registry: p.registry });
+      const parts: string[] = [];
+      const candidateDocs: DocumentRevisionEvidence[] = [];
+
+      for (const { item } of described) {
+        if (item.kind === "message") {
+          parts.push(item.text);
+        } else if (item.kind === "thinking" && include.has("thinking")) {
+          parts.push(item.text);
+        } else if (item.kind === "system" && include.has("system_messages")) {
+          parts.push(item.text);
+        } else if (item.kind === "tool" && showTools) {
+          const safeArgs = item.withheld
+            ? null
+            : shortenCallArgs(item.tool, item.write ? redactWriteArgs(item.args) : item.args);
+          parts.push(callLine({ ...callItem(item, live), args: safeArgs }));
+          if (showToolResults && item.result !== undefined) {
+            parts.push(item.result);
+            candidateDocs.push(...lineEvidence(item));
+          }
+        }
+      }
+
+      const snippet = extractSnippet(parts.join("\n"), queryLower);
+      if (snippet === null) continue;
+
+      if (matches.length >= limit) {
+        hasMore = true;
+        break;
+      }
+      const heading = describeTurn(turn);
+      const from = ownerRefFor(turn, target, owners);
+      matches.push({
+        number: ordinal,
+        label: heading.label,
+        ...(from ? { from } : {}),
+        ...(include.has("timestamps") ? { at: historyTime(turn) } : {}),
+        snippet,
+      });
+      documents.push(...candidateDocs);
+    }
+
+    if (hasMore || candidates.length < batchSize) break;
+  }
+
+  const result: HistoryResult = {
+    ref: target.ref as string,
+    view: "search",
+    query,
+    matches,
+    hasMore,
+  };
+  return { output: result, metadata: { documentRevisions: uniqueDocuments(documents) } };
 }
 
 async function expandHistory(p: Projection, expand: number | string) {
@@ -551,22 +851,23 @@ async function expandHistory(p: Projection, expand: number | string) {
   const number = Number(turnPart);
   if (!Number.isSafeInteger(number) || number < 1)
     return threadReadError("item_not_found", "Invalid item handle");
-  const found = await readTranscriptTurn(repos, target, number);
+
+  const window = await readConversationWindow(repos, target, {
+    mode: { kind: "ordinal", ordinal: number },
+    leafTurnIdOverride: p.leafTurnIdOverride,
+  });
+  const found = window.entries[0];
   if (!found) return threadReadError("item_not_found", `Turn ${number} not found in ${target.ref}`);
+
   const { turn, blocks } = found;
   const heading = describeTurn(turn);
   const live = !isTerminalTurnStatus(turn.status);
-  const toolPairs = toolPairMap(blocks);
-  const indexes = displayIndexes(blocks);
-  const described = blocks.flatMap((block) => {
-    const item = describeBlock({ turn, block, registry: p.registry, toolPairs });
-    const index = indexes.get(block.sequence);
-    return item.kind === "merged" || index === undefined ? [] : [{ index, item }];
-  });
-  const ownerRef =
-    turn.threadId !== target.id
-      ? found.owners.find((owner) => owner.threadId === turn.threadId)?.ref
-      : undefined;
+  const { described } = projectTurnBlocks({ turn, blocks, registry: p.registry });
+  const ownerRef = ownerRefFor(turn, target, window.owners);
+  const systemPrompt = p.include.has("system_prompt")
+    ? await loadSystemPrompt(repos, target, turn, cap)
+    : undefined;
+
   const historyTurn = (items: HistoryItem[], report?: SavedReportView): HistoryTurn => ({
     number,
     role: heading.role,
@@ -574,7 +875,6 @@ async function expandHistory(p: Projection, expand: number | string) {
     ...(ownerRef ? { from: ownerRef } : {}),
     ...(p.include.has("timestamps") ? { at: historyTime(turn) } : {}),
     items,
-    hiddenCount: 0,
     ...(report ? { report } : {}),
     ...(heading.cancelled ? { cancelled: true as const } : {}),
   });
@@ -595,7 +895,7 @@ async function expandHistory(p: Projection, expand: number | string) {
         item.write ? editRecord(turn, item.args) : JSON.stringify(item.args),
         budget,
       );
-      budget -= tokens(args.text);
+      budget -= args.shownTokens;
       const result = item.result !== undefined ? cap(item.result, Math.max(budget, 0)) : undefined;
       full = {
         ...callItem(item, live),
@@ -611,13 +911,15 @@ async function expandHistory(p: Projection, expand: number | string) {
         ...(item.kind === "system" ? { kind: "system", label: item.label } : { kind: item.kind }),
         index: k,
         text: capped.text,
-        tokens: tokens(item.text),
+        tokens: capped.totalTokens,
         ...(capped.truncated ? { truncated: true as const } : {}),
       } as HistoryItem;
     }
     const result: HistoryResult = {
       ref,
       view: "item",
+      totalTurns: window.totalTurns,
+      ...(systemPrompt !== undefined ? { systemPrompt } : {}),
       turns: [historyTurn([full])],
       inProgress: [],
     };
@@ -646,13 +948,18 @@ async function expandHistory(p: Projection, expand: number | string) {
       } as HistoryItem;
     }
     const capped = cap(item.text, ITEM_TOKENS);
-    budget -= tokens(capped.text) + 10;
+    budget -= capped.shownTokens + 10;
     return {
       ...(item.kind === "system" ? { kind: "system", label: item.label } : { kind: item.kind }),
       index,
       text: capped.text,
       tokens: size,
-      ...(capped.truncated ? { truncated: true as const } : {}),
+      ...(capped.truncated
+        ? {
+            truncated: true as const,
+            truncatedTokens: Math.max(1, size - capped.shownTokens),
+          }
+        : {}),
     } as HistoryItem;
   });
   const saved = (await reportsByTurn(repos, target)).get(turn.id);
@@ -667,8 +974,89 @@ async function expandHistory(p: Projection, expand: number | string) {
   const result: HistoryResult = {
     ref,
     view: "turn",
+    totalTurns: window.totalTurns,
+    ...(systemPrompt !== undefined ? { systemPrompt } : {}),
     turns: [historyTurn(items, report)],
     inProgress: [],
   };
   return { output: result, metadata: { documentRevisions: uniqueDocuments(docs) } };
+}
+
+export interface ProjectedHistoryTurn {
+  ordinal: number;
+  turn: Turn;
+  role: "user" | "assistant";
+  label: string;
+  text: string;
+  truncatedTokens: number;
+}
+
+export interface ConversationExcerpt {
+  totalTurns: number;
+  compactionCount: number;
+  turns: ProjectedHistoryTurn[];
+}
+
+/**
+ * Projects the last `limit` conversation turns up to `cutoffTurnId` using the same
+ * default message-only projection and token truncation as `thread_history`.
+ */
+export async function readConversationExcerpt(input: {
+  repos: ThreadRepositories;
+  registry: ToolRegistry;
+  thread: Thread;
+  cutoffTurnId?: TurnId | null;
+  limit?: number;
+  maxTokensPerTurn: number;
+  tokenizer: TokenizerFamily;
+  refForHints?: string;
+}): Promise<ConversationExcerpt> {
+  const { cap } = capper(input.tokenizer);
+  const window = await readConversationWindow(input.repos, input.thread, {
+    mode: { kind: "tail", limit: input.limit ?? 2 },
+    leafTurnIdOverride: input.cutoffTurnId,
+  });
+
+  const turns: ProjectedHistoryTurn[] = [];
+  for (const entry of window.entries) {
+    if (entry.ordinal === undefined) continue;
+    const heading = describeTurn(entry.turn);
+    if (heading.system) continue;
+    const { described } = projectTurnBlocks({
+      turn: entry.turn,
+      blocks: entry.blocks,
+      registry: input.registry,
+    });
+
+    const prose: string[] = [];
+    const toolNames: string[] = [];
+    for (const { item } of described) {
+      if (item.kind === "message") prose.push(item.text);
+      else if (item.kind === "tool") toolNames.push(item.tool);
+    }
+
+    let rawText = prose.join("\n").trim();
+    if (!rawText && toolNames.length > 0) {
+      const summary = summarizeToolNames(toolNames);
+      rawText = input.refForHints
+        ? `Tools: ${summary} (expand: thread_history(${JSON.stringify({ ref: input.refForHints, expand: entry.ordinal })}))`
+        : `Tools: ${summary}`;
+    }
+
+    const capped = cap(rawText, input.maxTokensPerTurn);
+    turns.push({
+      ordinal: entry.ordinal,
+      turn: entry.turn,
+      role: heading.role as "user" | "assistant",
+      label: heading.label,
+      text: capped.text,
+      truncatedTokens: capped.truncated ? Math.max(1, capped.totalTokens - capped.shownTokens) : 0,
+    });
+  }
+
+  return {
+    totalTurns: window.totalTurns,
+    compactionCount: window.compactions.length,
+    turns,
+  };
 }

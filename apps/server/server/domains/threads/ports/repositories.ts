@@ -448,6 +448,59 @@ export interface ReadTranscriptItemsInput {
   through?: TranscriptKey;
 }
 
+export type ConversationWindowMode =
+  | { kind: "tail"; limit: number }
+  | { kind: "from"; from: number; before?: number; limit: number }
+  | { kind: "before"; before: number; limit: number }
+  | { kind: "around"; around: number; limit: number }
+  | { kind: "ordinal"; ordinal: number };
+
+export interface ReadConversationWindowInput {
+  spans: readonly TranscriptSpan[];
+  mode: ConversationWindowMode;
+  userOnly?: boolean;
+  includeSystemMessages?: boolean;
+}
+
+export interface ConversationWindowEntry {
+  ordinal?: number;
+  turn: Turn;
+  blocks: Block[];
+}
+
+export interface ConversationCompactionMarker {
+  turn: Turn;
+  blocks: Block[];
+  startOrdinal: number;
+}
+
+export interface RawConversationWindow {
+  totalTurns: number;
+  compactions: { startOrdinal: number }[];
+  windowCompactions: ConversationCompactionMarker[];
+  entries: ConversationWindowEntry[];
+  hasEarlier: boolean;
+  hasLater: boolean;
+  clamped: boolean;
+}
+
+export interface SearchConversationCandidatesInput {
+  spans: readonly TranscriptSpan[];
+  query: string;
+  blockTypes: readonly string[];
+  userOnly?: boolean;
+  from?: number;
+  before?: number;
+  afterOrdinal?: number;
+  limit: number;
+}
+
+export interface ConversationSearchCandidate {
+  ordinal: number;
+  turn: Turn;
+  blocks: Block[];
+}
+
 export interface TurnRepository {
   readonly [TURN_GRAPH]: TurnGraph;
   create(input: CreateTurnInput): Promise<Turn>;
@@ -459,11 +512,11 @@ export interface TurnRepository {
     afterTurnId?: TurnId,
   ): Promise<Array<Pick<Turn, "id" | "threadId" | "role">>>;
   readTranscriptItems(input: ReadTranscriptItemsInput): Promise<TranscriptItemRow[]>;
-  countConversationTurns(spans: readonly TranscriptSpan[], beforePosition: number): Promise<number>;
-  findConversationTurnByOrdinal(
-    spans: readonly TranscriptSpan[],
-    ordinal: number,
-  ): Promise<Turn | null>;
+  readConversationWindow(input: ReadConversationWindowInput): Promise<RawConversationWindow>;
+  searchConversationCandidates(
+    input: SearchConversationCandidatesInput,
+  ): Promise<ConversationSearchCandidate[]>;
+  hasTranscriptTurn(spans: readonly TranscriptSpan[], turnId: TurnId): Promise<boolean>;
   findFirstUnsettledTranscriptTurn(spans: readonly TranscriptSpan[]): Promise<Turn | null>;
   hasTranscriptPosition(spans: readonly TranscriptSpan[], position: number): Promise<boolean>;
   listUnsettledForThread(threadId: ThreadId): Promise<Turn[]>;
