@@ -430,7 +430,7 @@ export class ProjectDocumentNavigationAdapter {
       documentId,
       options?.fetchIfMissing ? { fetchIfMissing: true } : undefined,
     );
-    if (!drafted?.contextLocation || isReservedCommentPath(drafted.contextLocation.path)) {
+    if (!drafted?.openLocation || isReservedCommentPath(drafted.openLocation.path)) {
       return null;
     }
     return {
@@ -438,10 +438,10 @@ export class ProjectDocumentNavigationAdapter {
       itemKey: drafted.item.itemKey,
       contextLocation: options?.mountAliasFallback
         ? {
-            ...drafted.contextLocation,
-            mountAlias: drafted.contextLocation.mountAlias ?? options.mountAliasFallback,
+            ...drafted.openLocation,
+            mountAlias: drafted.openLocation.mountAlias ?? options.mountAliasFallback,
           }
-        : drafted.contextLocation,
+        : drafted.openLocation,
       documentName: drafted.documentName ?? undefined,
       draftOnly: drafted.draftOnly,
     };
@@ -893,8 +893,8 @@ export function ProjectDocumentNavigationProvider({
           let [file] = projectWorkDraftFiles([item], data.lists, tree, mounts);
           if (
             !mounts &&
-            file?.contextLocation &&
-            !file.contextLocation.mountAlias &&
+            file?.openLocation &&
+            !file.openLocation.mountAlias &&
             data.lists.some((scope) => scope.listId === item.listId && scope.scope === "attached")
           ) {
             mounts = await queryClient

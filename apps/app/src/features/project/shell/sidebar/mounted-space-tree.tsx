@@ -128,7 +128,7 @@ export function useMountedSpaceChanges({
     enabled,
     isOpen: (file) =>
       file.documentId === activeDocumentId &&
-      shownDraft(file.documentId, file.contextLocation?.mountAlias)?.draftId === file.item.draftId,
+      shownDraft(file.documentId, file.openLocation?.mountAlias)?.draftId === file.item.draftId,
     onPicked,
   });
 }

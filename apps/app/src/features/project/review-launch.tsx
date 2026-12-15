@@ -31,12 +31,12 @@ export type ItemLauncherOptions = {
 };
 
 function fileTarget(row: ReviewFileTarget, draftId: string): ItemLaunchTarget | null {
-  if (!row.contextLocation) return null;
+  if (!row.openLocation) return null;
   return {
     draftId,
     documentId: row.documentId,
     itemKey: row.item.itemKey,
-    contextLocation: row.contextLocation,
+    contextLocation: row.openLocation,
     documentName: row.documentName ?? undefined,
     draftOnly: row.draftOnly,
   };
