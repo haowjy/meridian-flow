@@ -4,6 +4,19 @@ import type { ProjectId } from "../ids.js";
 export type McpConnectionId = string;
 export type McpPinId = string;
 export type McpPin = Pin;
+export type ConnectedAppId = string;
+
+export interface ConnectedAppView {
+  id: ConnectedAppId;
+  clientId: string;
+  clientLabel: string;
+  connectedAt: string;
+  lastUsedAt: string;
+}
+
+export interface ConnectedAppsList {
+  apps: ConnectedAppView[];
+}
 
 export type McpConnectionSpec = { transport: "http"; url: string };
 

@@ -154,10 +154,13 @@ export function ConnectionsSection() {
 
   return (
     <div>
-      <header className="mb-4">
+      <header className="mb-5">
         <h2 className={role.sectionHeading}>
           <Trans>Connections</Trans>
         </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          <Trans>External tools Flow's chat can use.</Trans>
+        </p>
       </header>
 
       {adding.kind === "closed" && list.isSuccess ? <div className="mb-5">{addButton}</div> : null}

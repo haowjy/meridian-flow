@@ -29,9 +29,14 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
    - JWTs are verified with `jose` against `https://<WORKOS_AUTHKIT_DOMAIN>/oauth2/jwks`
      (`iss`, `aud === "<MERIDIAN_APP_ORIGIN>/mcp"`, rejecting `sub_profile === "ai_agent"`),
      mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
-   - Account-wide callers are rate-limited under `USER_LIMITS.mcp` and gated by
-     `BillingUsagePolicy.isSubscribed(userId)`. Unsubscribed accounts receive `403` JSON (never
-     `401` with `resource_metadata`, which would loop OAuth clients).
+   - Account-wide callers are rate-limited under `USER_LIMITS.mcp`, gated by
+     `BillingUsagePolicy.isSubscribed(userId)`, and tracked in `connected_apps` keyed by
+     `(user_id, client_id)` (`"dev:local"` for dev bypass tokens). Unsubscribed accounts receive
+     `403` JSON (never `401` with `resource_metadata`, which would loop OAuth clients). Revoking an
+     app in **Settings → Connected apps** stamps `revoked_at`, causing subsequent requests with
+     tokens issued at or before `revoked_at` (or dev tokens without `iat`) to receive a `401`
+     OAuth challenge; a fresh OAuth grant with `iat > revoked_at` clears `revoked_at` and restores
+     access.
    - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
      `DEV_AUTH_BYPASS=1` in local development, and only on requests `devAuthAppliesToRequest`
      accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as

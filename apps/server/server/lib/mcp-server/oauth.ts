@@ -18,7 +18,9 @@ export interface FlowMcpOAuthConfig {
 
 export interface VerifiedWorkOsToken {
   externalUserId: string;
+  clientId: string;
   clientLabel: string;
+  issuedAt: Date | null;
 }
 
 export function normalizeOrigin(raw: string | undefined): string | null {
@@ -133,11 +135,18 @@ export function createWorkOsJwtVerifier(config: FlowMcpOAuthConfig) {
       if (typeof payload.sub !== "string" || payload.sub.length === 0) {
         return { ok: false, reason: "Token missing subject claim" };
       }
+      const clientId =
+        typeof payload.client_id === "string" && payload.client_id.trim().length > 0
+          ? payload.client_id.trim()
+          : "oauth:unknown";
+      const issuedAt = typeof payload.iat === "number" ? new Date(payload.iat * 1000) : null;
       return {
         ok: true,
         token: {
           externalUserId: payload.sub,
+          clientId,
           clientLabel: deriveMcpClientLabel(payload.client_id),
+          issuedAt,
         },
       };
     } catch {
