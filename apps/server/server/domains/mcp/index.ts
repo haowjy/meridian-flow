@@ -27,9 +27,10 @@ export {
 } from "./domain/script-run.js";
 export { createTokenCipher, parseTokenKey, type TokenCipher } from "./domain/token-cipher.js";
 export type { CallStore } from "./ports/call-store.js";
-export type {
-  ConnectedAppRecord,
-  ConnectedAppStore,
-  VerifyConnectedAppAccessInput,
+export {
+  type ConnectedAppRecord,
+  type ConnectedAppStore,
+  DEFAULT_MCP_CLIENT_LABEL,
+  type VerifyConnectedAppAccessInput,
 } from "./ports/connected-app-store.js";
 export type { ConnectionRow, ConnectionStore, StoredConnection } from "./ports/connection-store.js";

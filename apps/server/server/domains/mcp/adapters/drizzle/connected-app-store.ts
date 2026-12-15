@@ -4,21 +4,15 @@ import type { Database } from "@meridian/database";
 import { connectedApps } from "@meridian/database/schema";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../../shared/drizzle-transaction.js";
-import type {
-  ConnectedAppRecord,
-  ConnectedAppStore,
-  VerifyConnectedAppAccessInput,
-  VerifyConnectedAppAccessResult,
+import {
+  type ConnectedAppRecord,
+  type ConnectedAppStore,
+  DEFAULT_MCP_CLIENT_LABEL,
+  type VerifyConnectedAppAccessInput,
+  type VerifyConnectedAppAccessResult,
 } from "../../ports/connected-app-store.js";
 
 const LAST_USED_UPDATE_INTERVAL_MS = 60_000;
-const FALLBACK_CLIENT_LABEL = "Local";
-
-function specificClientLabel(label: string | null | undefined): string | null {
-  const trimmed = label?.trim();
-  if (!trimmed || trimmed === FALLBACK_CLIENT_LABEL) return null;
-  return trimmed;
-}
 
 type ConnectedAppRow = typeof connectedApps.$inferSelect;
 
@@ -64,11 +58,10 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
     }: VerifyConnectedAppAccessInput): Promise<VerifyConnectedAppAccessResult> {
       const conn = currentDrizzleDb(db);
       const now = new Date();
-      const incomingLabel = specificClientLabel(clientLabel);
       let existing = await findByUserAndClient(userId, clientId);
 
       if (!existing) {
-        const initialLabel = incomingLabel ?? FALLBACK_CLIENT_LABEL;
+        const initialLabel = clientLabel ?? DEFAULT_MCP_CLIENT_LABEL;
         const inserted = await conn
           .insert(connectedApps)
           .values({
@@ -92,7 +85,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
         return { allowed: false };
       }
 
-      const nextLabel = incomingLabel ?? existing.clientLabel;
+      const nextLabel = clientLabel ?? existing.clientLabel;
 
       if (existing.revokedAt !== null) {
         if (grantSid === null) {
@@ -118,7 +111,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
       }
 
       const needsSid = grantSid !== null && !existing.activeSids.includes(grantSid);
-      const labelChanged = incomingLabel !== null && incomingLabel !== existing.clientLabel;
+      const labelChanged = clientLabel !== null && clientLabel !== existing.clientLabel;
       if (
         needsSid ||
         labelChanged ||
@@ -133,7 +126,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
                   activeSids: sql`CASE WHEN ${grantSid} = ANY(${connectedApps.activeSids}) THEN ${connectedApps.activeSids} ELSE array_append(${connectedApps.activeSids}, ${grantSid}) END`,
                 }
               : {}),
-            ...(labelChanged ? { clientLabel: incomingLabel } : {}),
+            ...(labelChanged ? { clientLabel: nextLabel } : {}),
           })
           .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
           .returning({ id: connectedApps.id });

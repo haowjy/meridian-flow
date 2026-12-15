@@ -18,8 +18,6 @@ import type { ObjectSurfaceTarget } from "./object-anchors";
 import { copyText, deleteObject, duplicateObject, setFenceLanguage } from "./object-commands";
 import type { RunVerb } from "./verb-feedback";
 
-export { fenceLanguageLabel };
-
 export function fenceLanguage(target: ObjectSurfaceTarget): string {
   const attribute = target.node.attrs.language;
   return typeof attribute === "string" && attribute ? attribute : PLAIN_LANGUAGE;

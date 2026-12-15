@@ -54,8 +54,6 @@ export function resolveFlowMcpOAuthConfig(env: {
   };
 }
 
-export const DEFAULT_MCP_CLIENT_LABEL = "Local";
-
 const MAX_CLIENT_LABEL_LENGTH = 64;
 const MAX_DEV_CLIENT_SLUG_LENGTH = 48;
 const MAX_INITIALIZE_INSPECT_BYTES = 64 * 1024;
@@ -64,6 +62,7 @@ const KNOWN_MCP_CLIENT_NAMES: Readonly<Record<string, string>> = {
   "claude-code": "Claude Code",
   "claude code": "Claude Code",
   codex: "Codex",
+  "codex-cli": "Codex",
   "codex-mcp-client": "Codex",
   "openai-codex": "Codex",
   chatgpt: "Codex",
@@ -99,10 +98,6 @@ export function resolveMcpClientLabel(
     if (clientId.startsWith("https://chatgpt.com/")) return "Codex";
   }
   return null;
-}
-
-export function deriveMcpClientLabel(clientId: unknown, clientInfoName?: string | null): string {
-  return resolveMcpClientLabel(clientId, clientInfoName) ?? DEFAULT_MCP_CLIENT_LABEL;
 }
 
 export function resolveDevMcpClient(clientInfoName?: string | null): {

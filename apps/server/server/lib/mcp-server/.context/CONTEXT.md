@@ -29,20 +29,12 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
    - JWTs are verified with `jose` against `https://<WORKOS_AUTHKIT_DOMAIN>/oauth2/jwks`
      (`iss`, `aud === "<MERIDIAN_APP_ORIGIN>/mcp"`, rejecting `sub_profile === "ai_agent"`),
      mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
-   - Account-wide callers are rate-limited under `USER_LIMITS.mcp`, gated by
-     `BillingUsagePolicy.isSubscribed(userId)`, and tracked in `connected_apps` keyed by
-     `(user_id, client_id)` (`"dev:<slug>"` from `initialize` `clientInfo.name`, or `"dev:local"`,
-     for dev bypass tokens). `client_label` is captured from MCP `initialize` `params.clientInfo.name`
-     (mapped for known apps) or OAuth `client_id` URL prefix, and later non-`initialize` calls
-     never overwrite a persisted specific label back to `"Local"`. Unsubscribed accounts receive
-     `403` JSON (never `401` with `resource_metadata`, which would loop OAuth clients). Revoking an
-     app in **Settings → Connected apps** stamps `revoked_at`, moves `active_sids` into
-     `revoked_sids`, and clears `active_sids` per `(user_id, client_id)` so multi-device grants all
-     revoke on Disconnect and stay revoked even if another device reconnects. Subsequent requests
-     carrying any revoked `sid` (including access tokens freshly minted via `refresh_token`) or
-     lacking a `sid` (such as dev tokens) when revoked receive a `401` OAuth challenge. Only a
-     fresh browser sign-in that mints a new grant `sid` not in `revoked_sids` clears `revoked_at`
-     and restores access.
+   - Unsubscribed accounts receive `403` JSON rather than `401` with `resource_metadata`, which
+     would loop OAuth clients.
+   - A connected app's label never downgrades to the fallback, because only `initialize` carries
+     `clientInfo`.
+   - Revocation is tracked per grant `sid`, because refresh tokens mint new access tokens with the
+     same `sid`; a disconnect must hold until a fresh browser sign-in creates a new grant.
    - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
      `DEV_AUTH_BYPASS=1` in local development, and only on requests `devAuthAppliesToRequest`
      accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as

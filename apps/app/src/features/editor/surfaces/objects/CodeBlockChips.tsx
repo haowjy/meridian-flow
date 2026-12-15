@@ -6,18 +6,14 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChooserMark } from "@/components/ui/marks";
 import { editorChromeAttributes } from "@/core/editor/chrome";
+import { fenceLanguageLabel } from "@/core/editor/objects";
 import {
   EditorMenu,
   useChromeSuppressed,
   useEditorChrome,
   useObjectOverlayCorner,
 } from "@/features/editor/chrome";
-import {
-  FenceLanguageItems,
-  FenceShapeItems,
-  fenceLanguage,
-  fenceLanguageLabel,
-} from "./fence-menu-items";
+import { FenceLanguageItems, FenceShapeItems, fenceLanguage } from "./fence-menu-items";
 import type { ObjectSurfaceTarget } from "./object-anchors";
 import { copyText } from "./object-commands";
 import type { RunVerb } from "./verb-feedback";

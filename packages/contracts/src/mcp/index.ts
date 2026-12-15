@@ -8,7 +8,6 @@ export type ConnectedAppId = string;
 
 export interface ConnectedAppView {
   id: ConnectedAppId;
-  clientId: string;
   clientLabel: string;
   connectedAt: string;
   lastUsedAt: string;

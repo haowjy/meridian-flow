@@ -1,6 +1,8 @@
 import type { UserId } from "@meridian/contracts";
 import type { ConnectedAppId } from "@meridian/contracts/mcp";
 
+export const DEFAULT_MCP_CLIENT_LABEL = "Local";
+
 export interface ConnectedAppRecord {
   id: ConnectedAppId;
   userId: UserId;

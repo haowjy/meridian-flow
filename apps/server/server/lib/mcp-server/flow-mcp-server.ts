@@ -19,7 +19,7 @@ import {
   Server,
 } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
-import type { ConnectedAppStore } from "../../domains/mcp/index.js";
+import { type ConnectedAppStore, DEFAULT_MCP_CLIENT_LABEL } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import {
@@ -48,7 +48,6 @@ import { limitUser } from "../rate-limit.js";
 import { createThreadForProject } from "../thread-creation.js";
 import {
   createWorkOsJwtVerifier,
-  DEFAULT_MCP_CLIENT_LABEL,
   extractMcpInitializeClientName,
   type FlowMcpOAuthConfig,
   flowMcpResourceMetadataUrl,
@@ -176,7 +175,7 @@ export interface FlowMcpServerDeps {
   delivery: ExternalTurnDelivery;
   eventSink: EventSink;
   isSubscribed(userId: string): Promise<boolean>;
-  connectedApps?: Pick<ConnectedAppStore, "verifyAndRecordAccess">;
+  connectedApps: Pick<ConnectedAppStore, "verifyAndRecordAccess">;
   oauth?: FlowMcpOAuthConfig | null;
   devAuth?: FlowMcpDevAuthConfig;
   /** Optional rate-limit override (defaults to `limitUser("mcp", userId)`). */
@@ -376,7 +375,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         {
           projectId,
           userId,
-          title: clientLabel === "Local" ? "Local edits" : clientLabel,
+          title: clientLabel === DEFAULT_MCP_CLIENT_LABEL ? "Local edits" : clientLabel,
           agentSelection: defaultAgent.selection,
           overrides: NO_OVERRIDES,
           metadata: { mcpChangeLog: { clientLabel } },
@@ -652,22 +651,18 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         "An active Meridian Flow subscription is required for Laptop MCP.",
       );
     }
-    let resolvedLabel = clientLabel ?? DEFAULT_MCP_CLIENT_LABEL;
-    if (deps.connectedApps) {
-      const access = await deps.connectedApps.verifyAndRecordAccess({
-        userId,
-        clientId,
-        clientLabel,
-        grantSid,
-      });
-      if (!access.allowed) {
-        return oauthChallengeResponse(
-          "Access was disconnected in Meridian Flow. Reconnect to grant access again.",
-        );
-      }
-      resolvedLabel = access.clientLabel;
+    const access = await deps.connectedApps.verifyAndRecordAccess({
+      userId,
+      clientId,
+      clientLabel,
+      grantSid,
+    });
+    if (!access.allowed) {
+      return oauthChallengeResponse(
+        "Access was disconnected in Meridian Flow. Reconnect to grant access again.",
+      );
     }
-    return { kind: "account", userId, clientLabel: resolvedLabel };
+    return { kind: "account", userId, clientLabel: access.clientLabel };
   }
 
   async function authorizeDevToken(

@@ -2,54 +2,32 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ConnectedAppView } from "@meridian/contracts/mcp";
 import { Laptop } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useConnectedApps, useDisconnectConnectedApp } from "@/client/query/useConnectedApps";
 import { CopyableBlock } from "@/components/app/CopyableBlock";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { useClock } from "@/hooks/use-clock";
 import { i18n } from "@/lib/i18n";
 import { formatRelativeTime } from "@/lib/relative-time";
 
 type SetupClient = "claude-code" | "codex" | "claude" | "other";
 type SetupMode = "prompt" | "manual";
 
-const SETUP_CLIENTS: ReadonlyArray<{ id: SetupClient; label: string }> = [
-  { id: "claude-code", label: "Claude Code" },
-  { id: "codex", label: "Codex" },
-  { id: "claude", label: "Claude" },
-  { id: "other", label: "Other" },
-];
-
-// The label an MCP client sends as `clientInfo.name`, matched loosely. Order matters:
-// "claude code" must win over "claude".
-const KNOWN_APPS: ReadonlyArray<{
-  match: (label: string) => boolean;
-  mark: string;
-  setup: SetupClient;
-}> = [
-  {
-    match: (l) => l.startsWith("claude code") || l === "claude-code",
-    mark: "CC",
-    setup: "claude-code",
-  },
-  { match: (l) => l.startsWith("codex"), mark: "Cx", setup: "codex" },
-  { match: (l) => l.startsWith("claude"), mark: "C", setup: "claude" },
-  { match: (l) => l.startsWith("cursor"), mark: "Cu", setup: "other" },
-  { match: (l) => l.startsWith("opencode"), mark: "OC", setup: "other" },
-  { match: (l) => l.startsWith("windsurf"), mark: "W", setup: "other" },
-  {
-    match: (l) =>
-      l.startsWith("vs code") || l.startsWith("vscode") || l.includes("visual studio code"),
-    mark: "VS",
-    setup: "other",
-  },
-];
+const KNOWN_APPS: Readonly<Record<string, { mark: string; setup: SetupClient }>> = {
+  "Claude Code": { mark: "CC", setup: "claude-code" },
+  Codex: { mark: "Cx", setup: "codex" },
+  Claude: { mark: "C", setup: "claude" },
+  Cursor: { mark: "Cu", setup: "other" },
+  OpenCode: { mark: "OC", setup: "other" },
+  Windsurf: { mark: "W", setup: "other" },
+  "VS Code": { mark: "VS", setup: "other" },
+};
 
 function knownApp(app: ConnectedAppView) {
-  const label = app.clientLabel.trim().toLowerCase();
-  return KNOWN_APPS.find((known) => known.match(label)) ?? null;
+  return Object.hasOwn(KNOWN_APPS, app.clientLabel) ? KNOWN_APPS[app.clientLabel] : null;
 }
 
 function formatConnectedDate(iso: string): string {
@@ -71,22 +49,20 @@ type SetupStep = {
   note?: ReactNode;
 };
 
-function promptSteps(client: "claude-code" | "codex"): SetupStep[] {
-  if (client === "claude-code") {
-    return [
-      {
-        lead: <Trans>Paste this into Claude Code:</Trans>,
-        block: {
-          kind: "prose",
-          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
-        },
-        note: (
-          <Trans>Claude Code installs the plugin and opens your browser to approve access.</Trans>
-        ),
+const PROMPT_STEPS: Record<"claude-code" | "codex", SetupStep[]> = {
+  "claude-code": [
+    {
+      lead: <Trans>Paste this into Claude Code:</Trans>,
+      block: {
+        kind: "prose",
+        text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
       },
-    ];
-  }
-  return [
+      note: (
+        <Trans>Claude Code installs the plugin and opens your browser to approve access.</Trans>
+      ),
+    },
+  ],
+  codex: [
     {
       lead: <Trans>Paste this into Codex:</Trans>,
       block: {
@@ -95,8 +71,8 @@ function promptSteps(client: "claude-code" | "codex"): SetupStep[] {
       },
       note: <Trans>Codex adds Meridian Flow and opens your browser to approve access.</Trans>,
     },
-  ];
-}
+  ],
+};
 
 function manualSteps(client: SetupClient, mcpUrl: string): SetupStep[] {
   switch (client) {
@@ -157,12 +133,7 @@ export function ConnectedAppsSection() {
   const list = useConnectedApps();
   const disconnect = useDisconnectConnectedApp();
   const [disconnectFailedId, setDisconnectFailedId] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useClock(60_000);
 
   const apps = list.data ?? [];
 
@@ -232,7 +203,6 @@ export function ConnectedAppsSection() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={disconnect.isPending && disconnect.variables === app.id}
                       onClick={() => handleDisconnect(app)}
                     >
                       <Trans>Disconnect</Trans>
@@ -276,7 +246,13 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
   const mcpUrl = typeof window !== "undefined" ? `${window.location.origin}/mcp` : "/mcp";
   const promptClient = client === "claude-code" || client === "codex" ? client : null;
   const steps =
-    promptClient && mode === "prompt" ? promptSteps(promptClient) : manualSteps(client, mcpUrl);
+    promptClient && mode === "prompt" ? PROMPT_STEPS[promptClient] : manualSteps(client, mcpUrl);
+  const setupClients: ReadonlyArray<{ id: SetupClient; label: string }> = [
+    { id: "claude-code", label: "Claude Code" },
+    { id: "codex", label: "Codex" },
+    { id: "claude", label: "Claude" },
+    { id: "other", label: t`Other` },
+  ];
   const connectedByClient = new Map<SetupClient, ConnectedAppView>();
   for (const app of apps) {
     const bucket = knownApp(app)?.setup ?? "other";
@@ -295,9 +271,8 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
           label={t`App client`}
           value={client}
           onChange={setClient}
-          options={SETUP_CLIENTS.map((item) => {
+          options={setupClients.map((item) => {
             const isConnected = connectedByClient.has(item.id);
-            const label = item.id === "other" ? t`Other` : item.label;
             return {
               value: item.id,
               label: (
@@ -305,7 +280,7 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
                   {isConnected ? (
                     <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
                   ) : null}
-                  <span>{label}</span>
+                  <span>{item.label}</span>
                 </span>
               ),
             };

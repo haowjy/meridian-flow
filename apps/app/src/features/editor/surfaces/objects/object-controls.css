@@ -83,14 +83,11 @@
   gap: 0.25rem;
   min-width: 0;
   padding: 0 0.375rem 0 0.625rem;
-  border-radius: calc(var(--radius-md) - 1px) calc(var(--radius-md) - 1px) 0 0;
-  background: transparent;
   color: var(--color-foreground);
 }
 
 .meridian-code-chip-language {
   min-width: 0;
-  max-width: 100%;
 }
 
 .meridian-code-chip-actions {
