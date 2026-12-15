@@ -195,6 +195,13 @@ export function cancelTurn({ data }: { data: CancelTurnInput }): Promise<CancelT
   );
 }
 
+export function stopSandboxTask(
+  threadId: string,
+  taskId: string,
+): Promise<{ ok: boolean; status: string }> {
+  return postJson(`/api/threads/${threadId}/sandbox-tasks/${encodeURIComponent(taskId)}/stop`, {});
+}
+
 export async function postCommand(path: string, body: unknown): Promise<HttpResult> {
   try {
     const response = await apiFetch(path, {

@@ -278,7 +278,8 @@ export function createOrchestratorEventProjector() {
       }
 
       case "block.updated":
-        if (event.block.blockType !== "custom") return [];
+        if (event.block.blockType !== "custom" && event.block.blockType !== "tool_result")
+          return [];
         return [
           parseAguiEvent({
             type: EventType.CUSTOM,

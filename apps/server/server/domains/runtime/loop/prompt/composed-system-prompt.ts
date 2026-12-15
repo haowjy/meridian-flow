@@ -18,6 +18,11 @@ export interface AssembleComposedSystemPromptInput {
   permissionGuidance?: string | null;
 }
 
+// Every section here is frozen into the thread's prompt bake for KV-cache reuse.
+// Only add static or session-lifetime data (and certify any new field in
+// CERTIFIED_STATIC_SYSTEM_PROMPT_FIELDS in context-builder.test.ts). Anything dynamic
+// (live state, timestamps, per-turn changes) belongs in appended <system_update> turns,
+// tool results, or loaded skills.
 export function assembleComposedSystemPrompt(input: AssembleComposedSystemPromptInput): string {
   return [
     input.basePrompt,

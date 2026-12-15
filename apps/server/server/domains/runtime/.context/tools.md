@@ -69,14 +69,17 @@ Metering must not clamp a negative uncached remainder.
 
 ## Bash
 
-Keep one filesystem over all mounts (no `MountableFs` or sync step) so paths,
-names and access match document tools; refuse writes in place with
-`EACCES`/`EROFS` before staging; plan writes against the read frontier
-(read-only calls still emit evidence), key staged text by document so aliased
-paths share one buffer, keep `stat` off text loads (use derived `sizeBytes`),
-and hold trailing deletes if anything earlier failed unless a later step needs
-that path clear. Bash isn't a document command: its flushes are (see
-[mini-bash states](../../../lib/model-tools/.context/state-machines.md)).
+Two tiers share one `bash` tool name; `definitionForUser` advertises the active
+tier's description and `timeoutMs` cap per writer so schema and runtime agree.
+
+**Mini-bash (free tier or no sandbox backend).** Keep one filesystem over all
+mounts (no `MountableFs` or sync step) so paths, names and access match document
+tools; refuse writes in place with `EACCES`/`EROFS` before staging; plan writes
+against the read frontier (read-only calls still emit evidence), key staged text
+by document so aliased paths share one buffer, keep `stat` off text loads (use
+derived `sizeBytes`), and hold trailing deletes if anything earlier failed unless
+a later step needs that path clear. Bash isn't a document command: its flushes
+are (see [mini-bash states](../../../lib/model-tools/.context/state-machines.md)).
 
 Stub commands answer missing programs (Python, Node, git, network and
 browser-excluded tools) in Flow's words with exit 127 so card and model match.
@@ -93,6 +96,33 @@ must run it where it can be killed at the deadline or Stop and drop its plan
 host that already isolates one project (a Durable Object) can call `runMiniBash`
 in-process but then owns the deadline and Stop itself; keep `mini-bash-fs.ts`
 Node-free for it.
+
+**Sandbox-bash (subscribed writers with a sandbox backend).** Runs inside a
+persistent per-writer Linux sandbox (`SandboxHost`) with Writer Distro tools.
+Task tuning lives in `sandbox/task-policy.ts` (`SandboxTaskPolicy`) and
+KV-cache pre-expiry wake timing lives in `loop/lifecycle/pre-expiry-wake.ts`
+(`PreExpiryWakeScheduler`): commands finish synchronously when fast, or
+auto-detach at `detachAfterMs` (configurable up to `maxSyncWaitMs`, or
+immediately with `background: true`) and return a `taskId` managed via
+`bash_task` (hidden from free-tier writers via `definitionForUser` returning
+`null`). Detached tasks keep their `ChatLease` held, stream throttled updates
+(`block.updated`) onto the originating `tool_result` block's `result` only
+(an output tail while running, the full capped output at the end; the
+model-facing `content` stays as first returned so earlier history never changes
+under the prompt cache; shutdown writes a final `stopped` update), register as a
+`PreExpiryWakeScheduler` contributor so check-ins share one per-thread
+KV-cache-TTL-aware timer and coalesce into one `<system_update>` (skipped while
+the thread is active and capped by `maxCheckInsPerTask`), and fire an immediate
+completion wake unless `monitor: false` or explicitly stopped. Sync state lives
+on the sandbox disk at `/workspaces/<chatId>/.flow-sync.json` (never in server
+memory alone) and pull/push are serialized per chat so concurrent or detached
+`bash` calls share one baseline. Post-exec scans diff against that reloaded
+manifest rather than a before-scan: tracked paths are `lstat`ed explicitly (so
+Space docs inside ignored folders, matched by `.flowignore`, or replaced by
+symlinks are never deleted), `ino` matching emits `move` steps to preserve
+document identity, binary uploads share the same `flush()` delete holdback as
+text writes, and `.flow-sync.json` updates only for changes that actually landed
+(see [sandbox-bash states](../../../lib/model-tools/.context/state-machines.md#sandbox-bash-call)).
 
 ## Web tools
 

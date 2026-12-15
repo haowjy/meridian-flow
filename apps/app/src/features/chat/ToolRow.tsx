@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { isToolNotRunResult, isToolStoppedResult } from "@meridian/contracts/protocol";
 import { isNotesStepHeldResult } from "@meridian/contracts/threads";
-import { type ToolView, toolFailed } from "@meridian/thread-client";
+import { bashResult, type ToolView, toolFailed } from "@meridian/thread-client";
 import { Pause } from "lucide-react";
 import { memo, useMemo } from "react";
 import { ActivityRow, type ActivityRowStatus } from "./ActivityRow";
@@ -28,14 +28,16 @@ function ToolRowComponent({ tool, threadId }: ToolRowProps) {
 function ExecutedToolRow({ tool, threadId }: ToolRowProps) {
   const renderer = rendererFor(tool.toolName);
   const ended = isToolNotRunResult(tool.result) || isToolStoppedResult(tool.result);
+  const isRunningBash =
+    tool.toolName === "bash" && bashResult(tool.result)?.task?.status === "running";
   const status: ActivityRowStatus =
-    tool.status === "partial" ? "running" : toolFailed(tool) ? "error" : "done";
+    tool.status === "partial" || isRunningBash ? "running" : toolFailed(tool) ? "error" : "done";
   const presentation = useMemo(() => {
     const renderChild = (child: ToolView) => <ToolRow tool={child} threadId={threadId} />;
     return ended
       ? { title: <EndedCallTitle tool={tool} />, expand: undefined }
       : {
-          title: renderer.title(tool),
+          title: renderer.title(tool, threadId),
           expand:
             renderer.expand?.(tool, renderChild, threadId) ?? errorMessageExpand(tool) ?? undefined,
         };

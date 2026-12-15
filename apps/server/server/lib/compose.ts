@@ -166,6 +166,7 @@ import {
   type CommandResolver,
   type ConnectionsPort,
   cacheColdAt,
+  cacheTtlSeconds,
   createChildRunCoordinator,
   createChildRunDriver,
   createCommandRecovery,
@@ -182,9 +183,12 @@ import {
   createModelCall,
   createOrchestrator,
   createOrphanReportRepair,
+  createPreExpiryWakeScheduler,
   createPrefixCacheStateService,
   createReportPublisher,
   createRunStarter,
+  createSandboxTaskManager,
+  createSandboxToolResultUpdater,
   createSpawnToolRegistrations,
   createSubagentActivityRefresher,
   createToolExecutor,
@@ -198,6 +202,7 @@ import {
   keepOpenInstructions,
   type ModelDiscovery,
   type ModelMaker,
+  type PreExpiryWakeScheduler,
   previewThreadSwap,
   type RunClaim,
   type RunStarter,
@@ -205,6 +210,7 @@ import {
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
+  type SandboxTaskManager,
   sweepWakes,
   type ThreadControls,
   type ToolExecutor,
@@ -315,6 +321,7 @@ import { settleCleanups } from "./process-shutdown.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
+import { createSandboxFromEnv } from "./sandbox/create-from-env.js";
 import { APP_DRAIN_DEADLINE_MS } from "./shutdown-deadlines.js";
 import { createWebContent } from "./web/content.js";
 import { createWebFromEnv } from "./web/create-from-env.js";
@@ -415,6 +422,7 @@ export type AppServices = {
   fileAccess: FileAccess;
   fileAccessChanges: FileAccessChanges;
   notices: NoticePort;
+  sandboxTaskManager?: SandboxTaskManager;
 };
 
 function stripeReady(env: NodeJS.ProcessEnv): boolean {
@@ -984,6 +992,7 @@ export async function createProductionApp(input: {
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
   const runStarter = createRunStarter({ startDrain: (id) => runner.startDrain(id) }, eventSink);
+  let preExpiryWake: PreExpiryWakeScheduler | undefined;
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
       statusReader.read(threadId),
@@ -995,6 +1004,7 @@ export async function createProductionApp(input: {
       status,
       runningTurnId,
     });
+    if (status.kind === "asleep") preExpiryWake?.reset(threadId);
   };
   let publishReport:
     | ((childThreadId: ThreadId, executionTurnId: TurnId) => Promise<unknown>)
@@ -1016,8 +1026,12 @@ export async function createProductionApp(input: {
   });
   const flowMcpTokens = createFlowMcpTokens(mcpTokenKey);
   const modelMaker: ModelMaker = (id) => (id ? registeredModels.get(id)?.maker : undefined);
-  const hostedHarness = createHostedClaudeFromEnv(environment, {
+  const sandbox = createSandboxFromEnv(environment, {
     eventSink,
+    debit: (input) => creditLedger.debit(input),
+  });
+  const hostedHarness = createHostedClaudeFromEnv(environment, {
+    sandboxHost: sandbox?.sandboxHost,
     mintMcpToken: (scope, ttlMs) => flowMcpTokens.mint(scope, ttlMs),
     commands: commandResolver,
   });
@@ -1046,6 +1060,79 @@ export async function createProductionApp(input: {
     },
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
+  const enqueueSystemMessage = async (input: {
+    threadId: ThreadId;
+    text: string;
+    idempotencyKey: string;
+    source: string;
+  }) => {
+    await delivery.withThreadLock(input.threadId, async (producer) => {
+      await producer.enqueue({
+        threadId: input.threadId,
+        intent: "message",
+        provenance: { kind: "system", source: input.source },
+        body: { kind: "text", text: input.text },
+        idempotencyKey: input.idempotencyKey,
+      });
+    });
+    await wakeIfRunnable(input.threadId);
+  };
+  preExpiryWake = createPreExpiryWakeScheduler({
+    enqueueSystemUpdate: enqueueSystemMessage,
+    async isThreadRunning(threadId) {
+      return (await runClaim.holder(threadId)) !== null;
+    },
+    async resolveKvCacheTtlSeconds(threadId) {
+      const thread = await threadRepos.threads.findById(threadId);
+      if (!thread) return null;
+      const modelId = await threadModelId({
+        thread,
+        agentRevisions,
+        agentCatalog,
+        gateway,
+      });
+      const model = modelInfo(gateway, modelId);
+      return cacheTtlSeconds(model?.promptCache, thread.kind);
+    },
+    onError(error, context) {
+      emitEvent(eventSink, {
+        level: "warn",
+        source: "runtime.loop",
+        name: "pre_expiry_wake.error",
+        correlation: { threadId: context.threadId },
+        payload: {
+          ...(context.contributor ? { contributor: context.contributor } : {}),
+          phase: context.phase,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    },
+  });
+  const sandboxTaskManager = sandbox
+    ? createSandboxTaskManager({
+        ...(sandbox.taskPolicy ? { policy: sandbox.taskPolicy } : {}),
+        preExpiryWake,
+        updateToolResultBlock: createSandboxToolResultUpdater({
+          repos: threadRepos,
+          eventWriter: threadEventHub,
+        }),
+        enqueueSystemUpdate: ({ threadId, text, idempotencyKey }) =>
+          enqueueSystemMessage({ threadId, text, idempotencyKey, source: "sandbox_task" }),
+        onError(error, context) {
+          emitEvent(eventSink, {
+            level: "warn",
+            source: "runtime.sandbox",
+            name: "sandbox_task.error",
+            correlation: { threadId: context.threadId },
+            payload: {
+              ...(context.taskId ? { taskId: context.taskId } : {}),
+              phase: context.phase,
+              message: error instanceof Error ? error.message : String(error),
+            },
+          });
+        },
+      })
+    : undefined;
   const chatMedia = createChatMedia({
     identities: uploadIdentity,
     objects: objectStore,
@@ -1089,6 +1176,9 @@ export async function createProductionApp(input: {
     readChainPermission: readPermission,
     shownLinks: documentSync.modelEvidence(),
     bashRunner: createWorkerBashRunner(),
+    sandboxHost: sandbox?.sandboxHost,
+    sandboxTaskManager,
+    isSubscribed: billingUsage.isSubscribed,
     documentRemovals,
     documentTrash,
     agentCatalog,
@@ -1558,6 +1648,7 @@ export async function createProductionApp(input: {
     runClaim,
     toolRegistry,
     toolExecutor,
+    sandboxTaskManager,
     flowMcp,
     modelRequestDebug,
     mockModelScript: debugPaths ? (mockScript ?? null) : null,
@@ -1607,7 +1698,13 @@ export async function createProductionApp(input: {
             agentPresence.dispose();
             presence.dispose();
             await settleCleanups([
+              () => {
+                preExpiryWake?.close();
+                return Promise.resolve();
+              },
+              () => sandboxTaskManager?.close() ?? Promise.resolve(),
               () => hostedHarness?.close() ?? Promise.resolve(),
+              () => sandbox?.close() ?? Promise.resolve(),
               () => flowMcp.close(),
             ]);
           }

@@ -33,7 +33,8 @@ import {
   normalizeWorkStatus,
 } from "@meridian/contracts/works";
 import { z } from "zod";
-import { renderBashResult } from "./bash-result.js";
+import { DEFAULT_SANDBOX_TASK_POLICY } from "../sandbox/task-policy.js";
+import { renderBashResult, renderBashTaskResult } from "./bash-result.js";
 import {
   editDocumentText,
   grepDocumentText,
@@ -241,7 +242,7 @@ const CommentToolInputSchema = z
   .strict();
 export type CommentToolInput = z.output<typeof CommentToolInputSchema>;
 
-const BashToolInputSchema = z.strictObject({
+const MiniBashToolInputSchema = z.strictObject({
   command: z.string().min(1).describe("Shell command line, run from the active Space's root."),
   timeoutMs: z
     .number()
@@ -249,8 +250,56 @@ const BashToolInputSchema = z.strictObject({
     .positive()
     .max(30_000)
     .optional()
-    .describe("Wall-clock limit; default 15000."),
+    .describe("Wall-clock limit in ms (max 30000); default 15000."),
 });
+
+const SandboxBashToolInputSchema = z.strictObject({
+  command: z.string().min(1).describe("Shell command line, run from the active Space's root."),
+  timeoutMs: z
+    .number()
+    .int()
+    .positive()
+    .max(DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs)
+    .optional()
+    .describe(
+      `Sync wait threshold in ms before auto-detaching to background (max ${DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs}); default ${DEFAULT_SANDBOX_TASK_POLICY.detachAfterMs}.`,
+    ),
+  background: z
+    .boolean()
+    .optional()
+    .describe("Detach immediately and return a taskId without waiting."),
+  monitor: z
+    .boolean()
+    .optional()
+    .describe(
+      "Wake this chat on periodic check-ins and completion (default true). Set false for long-running servers that do not need check-ins.",
+    ),
+});
+
+const BashTaskToolInputSchema = z.strictObject({
+  taskId: z.string().min(1).describe("Background bash task ID returned by bash."),
+  action: z
+    .enum(["status", "wait", "stop", "unmonitor", "monitor"])
+    .describe("status, wait, stop, unmonitor (suppress check-ins/wakes), or monitor."),
+  waitMs: z
+    .number()
+    .int()
+    .positive()
+    .max(DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs)
+    .optional()
+    .describe(
+      `Max wait duration in ms for action="wait" (max ${DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs}); default ${DEFAULT_SANDBOX_TASK_POLICY.detachAfterMs}.`,
+    ),
+});
+
+const MINI_BASH_DESCRIPTION =
+  "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.";
+
+const SANDBOX_BASH_DESCRIPTION =
+  "Run a command in a persistent Linux sandbox with Writer Distro tools (python3, uv, node, pandoc, typst, ffmpeg, convert, dot, rg, jq, zip/unzip, pdftotext, hunspell, espeak-ng). Edits to Space files sync automatically (text via Loro merge, binaries to Space storage). Long commands auto-detach to background and return a taskId you can manage with bash_task.";
+
+const BASH_TASK_DESCRIPTION =
+  "Inspect, wait on, stop, or toggle monitoring for a background bash task.";
 
 export const CORE_TOOL_NAMES = [
   "read",
@@ -271,7 +320,10 @@ export type CoreToolHandlers = {
     CoreToolName,
     "ask_user" | (typeof DOCUMENT_MUTATION_TOOLS)[number]
   >]: ServerToolHandler;
-} & { write: (command: DocumentToolCommand, context: ToolHandlerContext) => Promise<unknown> };
+} & {
+  write: (command: DocumentToolCommand, context: ToolHandlerContext) => Promise<unknown>;
+  bash_task?: ServerToolHandler;
+};
 
 function askUser(input: unknown, ctx: RequestToolHandlerContext) {
   return ctx.request(input as QuestionAskPayload);
@@ -311,10 +363,34 @@ function documentExecutionError(command: (error: ToolExecutionError) => AgentEdi
     });
 }
 
+export interface CreateCoreToolRegistrationsOptions {
+  hasRealSandbox?: (writerId: string) => Promise<boolean> | boolean;
+}
+
 export function createCoreToolRegistrations(
   view: DocumentView,
   handlers: CoreToolHandlers,
+  options?: CreateCoreToolRegistrationsOptions,
 ): ToolRegistration[] {
+  const miniBashDefinition = {
+    type: "function" as const,
+    name: "bash",
+    description: MINI_BASH_DESCRIPTION,
+    inputSchema: modelToolSchema(MiniBashToolInputSchema),
+  };
+  const sandboxBashDefinition = {
+    type: "function" as const,
+    name: "bash",
+    description: SANDBOX_BASH_DESCRIPTION,
+    inputSchema: modelToolSchema(SandboxBashToolInputSchema),
+  };
+  const bashTaskDefinition = {
+    type: "function" as const,
+    name: "bash_task",
+    description: BASH_TASK_DESCRIPTION,
+    inputSchema: modelToolSchema(BashTaskToolInputSchema),
+  };
+  const hasRealSandbox = options?.hasRealSandbox;
   const readInput = readToolInputSchema(view.descriptions);
   const editInput = editToolInputSchema(view.descriptions);
   const grepInput = grepToolInputSchema(view);
@@ -468,19 +544,38 @@ export function createCoreToolRegistrations(
     },
     {
       source: "core",
-      definition: {
-        type: "function",
-        name: "bash",
-        description:
-          "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.",
-        inputSchema: modelToolSchema(BashToolInputSchema),
-      },
-      input: BashToolInputSchema,
+      definition: miniBashDefinition,
+      ...(hasRealSandbox
+        ? {
+            definitionForUser: async (writerId: string) =>
+              (await hasRealSandbox(writerId)) ? sandboxBashDefinition : miniBashDefinition,
+          }
+        : {}),
+      input: hasRealSandbox ? SandboxBashToolInputSchema : MiniBashToolInputSchema,
       execution: { type: "server", handler: handlers.bash },
       sequential: true,
-      timeoutMs: 120_000,
+      timeoutMs: hasRealSandbox ? DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs + 30_000 : 35_000,
       renderResult: renderAsText(renderBashResult),
     },
+    ...(hasRealSandbox && handlers.bash_task
+      ? [
+          {
+            source: "core" as const,
+            definition: bashTaskDefinition,
+            definitionForUser: async (writerId: string) =>
+              (await hasRealSandbox(writerId)) ? bashTaskDefinition : null,
+            input: BashTaskToolInputSchema,
+            execution: { type: "server" as const, handler: handlers.bash_task },
+            historyKind: (input: Record<string, unknown>) =>
+              input.action === "status" || input.action === "wait"
+                ? ("routine" as const)
+                : ("receipt" as const),
+            sequential: true,
+            timeoutMs: DEFAULT_SANDBOX_TASK_POLICY.maxSyncWaitMs + 15_000,
+            renderResult: renderAsText(renderBashTaskResult),
+          },
+        ]
+      : []),
     {
       source: "core",
       definition: {

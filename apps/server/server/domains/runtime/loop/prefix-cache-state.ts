@@ -45,7 +45,7 @@ export function promptCacheRetentionFor(threadKind: Thread["kind"]): PromptCache
   return threadKind === "subagent" ? "short" : "long";
 }
 
-function cacheTtlSeconds(
+export function cacheTtlSeconds(
   promptCache: PromptCacheDescriptor | undefined,
   threadKind: Thread["kind"],
 ): number | null {

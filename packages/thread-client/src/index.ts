@@ -88,6 +88,7 @@ export {
   agentsSaved,
   bashFailed,
   bashResult,
+  bashTaskResult,
   documentTarget,
   documentToolFailed,
   documentToolReturned,

@@ -81,6 +81,16 @@ export { createCommandRecovery } from "./loop/lifecycle/command-recovery.js";
 export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/lifecycle/orphaned-placeholder.js";
 export {
+  type CreatePreExpiryWakeSchedulerOptions,
+  createPreExpiryWakeScheduler,
+  DEFAULT_PRE_EXPIRY_WAKE_POLICY,
+  type PreExpiryWakeContributor,
+  type PreExpiryWakePolicy,
+  type PreExpiryWakeScheduler,
+  resolvePreExpiryDelayMs,
+  resolvePreExpiryWakePolicy,
+} from "./loop/lifecycle/pre-expiry-wake.js";
+export {
   createRunSessions,
   type TurnRunner,
 } from "./loop/lifecycle/run-session.js";
@@ -109,6 +119,7 @@ export type {
 export { DEFAULT_LEASE_TTL_MS } from "./loop/ports.js";
 export {
   cacheColdAt,
+  cacheTtlSeconds,
   createPrefixCacheStateService,
   type DerivePrefixCacheStateInput,
   derivePrefixCacheState,
@@ -165,6 +176,29 @@ export {
   createSandboxHost,
   type SandboxHost,
 } from "./sandbox/sandbox-host.js";
+export { createSandboxToolResultUpdater } from "./sandbox/task-block-updater.js";
+export {
+  BoundedOutput,
+  type CreateSandboxTaskManagerOptions,
+  createSandboxTaskManager,
+  type SandboxTaskAuth,
+  type SandboxTaskManager,
+  type SandboxTaskSyncOutcome,
+  type StartSandboxTaskInput,
+  type StartSandboxTaskResult,
+} from "./sandbox/task-manager.js";
+export {
+  DEFAULT_SANDBOX_TASK_POLICY,
+  resolveSandboxTaskPolicy,
+  type SandboxTaskPolicy,
+} from "./sandbox/task-policy.js";
+export {
+  type CreateSandboxUsageMeterOptions,
+  createSandboxUsageMeter,
+  type SandboxCreditDebit,
+  type SandboxCreditDebitInput,
+  type SandboxUsageMeter,
+} from "./sandbox/usage-meter.js";
 export {
   appendSubagentActivity,
   appendSubagentActivityBestEffort,

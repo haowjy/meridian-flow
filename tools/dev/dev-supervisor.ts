@@ -139,7 +139,7 @@ function serviceEnv(): NodeJS.ProcessEnv {
   if (www) env.MERIDIAN_WWW_ORIGIN = pageOrigin(ports.www);
   env.APP_DEBUG ??= "1";
   env.HOST = "127.0.0.1";
-  env.FLOW_SANDBOX_LOCAL_ROOT ??= devLocalSandboxRoot(repoRoot);
+  env.SANDBOX_LOCAL_ROOT ??= devLocalSandboxRoot(repoRoot);
   const nodeBinDir = path.dirname(process.execPath);
   env.PATH = env.PATH ? `${nodeBinDir}${path.delimiter}${env.PATH}` : nodeBinDir;
   return env;

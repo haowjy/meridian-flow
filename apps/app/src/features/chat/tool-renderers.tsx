@@ -25,7 +25,7 @@ import { Chip } from "@/components/ui/chip";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
-import { BASH_RENDERER } from "./bash-renderer";
+import { BASH_RENDERER, BASH_TASK_RENDERER } from "./bash-renderer";
 import { BoundLine, ClippedProse } from "./ClippedExpand";
 import { CommandTitle } from "./CommandTitle";
 import {
@@ -80,7 +80,7 @@ import { WEB_FETCH_RENDERER, WEB_SEARCH_RENDERER } from "./web-renderers";
 export type ToolExpand = () => ReactNode;
 
 export type ToolRenderer = {
-  title: (tool: ToolView) => ReactNode;
+  title: (tool: ToolView, threadId?: string) => ReactNode;
   expand?: (
     tool: ToolView,
     renderRow: (tool: ToolView) => ReactNode,
@@ -623,6 +623,7 @@ const RENDERERS: Record<string, ToolRenderer> = {
   web_search: WEB_SEARCH_RENDERER,
   web_fetch: WEB_FETCH_RENDERER,
   bash: BASH_RENDERER,
+  bash_task: BASH_TASK_RENDERER,
 };
 
 export function rendererFor(toolName: string): ToolRenderer {

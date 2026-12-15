@@ -1,4 +1,4 @@
-import type { ModelUsageOwner } from "../../../shared/usage-owner.js";
+import type { CreditUsageOwner } from "../../../shared/usage-owner.js";
 export type CreditGrantSource = "manual" | "stripe" | "subscription" | "free";
 
 export interface CreditGrantInput {
@@ -42,7 +42,7 @@ export interface CreditGrantResult {
   created: boolean;
 }
 
-export type CreditDebitInput = ModelUsageOwner & {
+export type CreditDebitInput = CreditUsageOwner & {
   millicredits: string;
   usageEventId: string;
 };
