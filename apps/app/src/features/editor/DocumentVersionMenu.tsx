@@ -10,7 +10,8 @@ import { useWorks } from "@/client/query/useWorks";
 import type { OpenDocument } from "@/client/stores";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
-import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
+import { nextDraftName } from "@/features/draft-review/draft-names";
+import { useWorkDraftMenu, workDraftVersions } from "@/features/draft-review/work-draft-menu";
 import { useHostDocumentPaint } from "@/features/project/DocumentReview";
 import { useShellTreeVersion } from "@/features/project/tree-version";
 import { escapeCssIdent } from "@/lib/css-selector";
@@ -34,6 +35,7 @@ export function DocumentVersionMenu({
   const { works, nameOf } = useWorks(projectId);
   const shown = paint?.draft ?? null;
   const draftOnly = useDraftOnly(projectId, shown?.draftId ?? null)(documentId);
+  const workMenu = useWorkDraftMenu(projectId, shell, (draftId) => shown?.draftId === draftId);
   if (!draftable) return null;
 
   const draftWork = (draft: string) => works?.find((candidate) => candidate.draftId === draft);
@@ -100,11 +102,20 @@ export function DocumentVersionMenu({
       ? (draftName(shown.draftId, shownLabel) ?? t`Unnamed draft`)
       : null;
 
+  const workDraftsState = shell?.workDrafts;
+  const currentDraftName =
+    typeof workDraft?.name === "string"
+      ? workDraft.name
+      : typeof outOfScope === "string"
+        ? outOfScope
+        : undefined;
+
   return (
     <DraftSwitcher
       showing={showing}
       drafts={drafts}
       owner={outOfScope ?? (workEntries.length > 1 ? workDraft?.name : undefined)}
+      currentDraftName={currentDraftName}
       onShowLive={
         draftOnly
           ? undefined
@@ -113,6 +124,15 @@ export function DocumentVersionMenu({
               followToChip(documentId);
             }
       }
+      onNewDraft={
+        workDraftsState?.drafts
+          ? () => {
+              const id = workDraftsState.create(nextDraftName(workDraftsState.drafts ?? []));
+              if (id) selectDraft(id, draftItemKey(id as DraftId, documentId as DocumentId));
+            }
+          : undefined
+      }
+      onDeleteDraft={workDraft ? workMenu?.onDeleteDraft : undefined}
       touch={touch}
     />
   );

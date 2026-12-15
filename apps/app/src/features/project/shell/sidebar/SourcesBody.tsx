@@ -929,6 +929,7 @@ function TreeVersionChip({ projectId }: { projectId: string }) {
       label={t`Sidebar draft`}
       showing={shell.showing}
       owner={menu?.owner}
+      currentDraftName={menu?.currentName}
       drafts={
         menu?.drafts ?? [
           {

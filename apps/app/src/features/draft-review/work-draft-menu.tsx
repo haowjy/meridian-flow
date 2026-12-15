@@ -19,10 +19,16 @@ export function workDraftVersions(
 ): DraftVersion[] {
   return list.map((draft) => {
     const changes = draft.pendingDocumentCount + draft.pendingFolderCount;
+    const phrase = changes > 0 ? plural(changes, { one: "# change", other: "# changes" }) : null;
     return {
       key: draft.id,
       name: workDraftName(draft),
-      note: changes > 0 ? plural(changes, { one: "# change", other: "# changes" }) : undefined,
+      note: phrase ? (
+        <span className="tabular-nums" title={phrase}>
+          <span aria-hidden>{changes}</span>
+          <span className="sr-only">{phrase}</span>
+        </span>
+      ) : undefined,
       current: current(draft.id),
       scope: true,
       onSelect: () => pick(draft.id),
@@ -37,6 +43,7 @@ export function useWorkDraftMenu(
 ): {
   drafts: DraftVersion[];
   owner: ReactNode | undefined;
+  currentName: string | undefined;
   onNewDraft: () => void;
   onDeleteDraft: (() => void) | undefined;
 } | null {
@@ -52,6 +59,7 @@ export function useWorkDraftMenu(
   return {
     drafts,
     owner: drafts.length > 1 ? drafts.find((draft) => draft.current)?.name : undefined,
+    currentName: shown ? workDraftName(shown) : undefined,
     onNewDraft: () => {
       const id = state.create(nextDraftName(list));
       if (id) shell.pick(id);
