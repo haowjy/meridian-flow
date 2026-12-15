@@ -2501,8 +2501,8 @@
           "method": "btree",
           "with": {}
         },
-        "threads_mcp_changelog_active": {
-          "name": "threads_mcp_changelog_active",
+        "threads_mcp_session_active": {
+          "name": "threads_mcp_session_active",
           "columns": [
             {
               "expression": "created_by_user_id",
@@ -2511,14 +2511,14 @@
               "nulls": "last"
             },
             {
-              "expression": "project_id",
-              "isExpression": false,
+              "expression": "(\"metadata\"->'mcpChangeLog'->>'sessionKey')",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],
-          "isUnique": false,
-          "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\" ? 'mcpChangeLog'",
+          "isUnique": true,
+          "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\"->'mcpChangeLog'->>'sessionKey' IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}

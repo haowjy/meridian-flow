@@ -14,6 +14,7 @@ import {
   exactUtcTimestampSql,
   mapProjectChatRow,
   type ProjectChatSqlRow,
+  visibleMcpChangeLogSql,
 } from "./visible-conversation-sql.js";
 
 type RunningHelperSqlRow = {
@@ -99,6 +100,7 @@ export function createDrizzleProjectChatFeedRepository(
           AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
           AND t.kind = 'primary'
           AND t.deleted_at IS NULL
+          AND ${visibleMcpChangeLogSql()}
           AND ${workFilter}
           AND (${searchPattern}::text IS NULL OR t.title ILIKE ${searchPattern} ESCAPE '\\')
           AND ${cursorFilter}

@@ -29,6 +29,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
           originType: schema.threads.originType,
           originTurnId: schema.threads.originTurnId,
           activeLeafTurnId: schema.threads.activeLeafTurnId,
+          isMcpChangeLog: sql<boolean>`COALESCE(${schema.threads.metadata} ? 'mcpChangeLog', false)`,
         })
         .from(schema.threads)
         .where(eq(schema.threads.id, threadId));
@@ -134,29 +135,73 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
       }));
     },
 
+    async frontiersByThread(rooms, threadId) {
+      if ("documentIds" in rooms && rooms.documentIds.length === 0) return [];
+      const rows = await runIsolatedFromAmbientTransaction(db, async () => {
+        const result = await db_().execute(sql`
+          SELECT source_block_id, recorded_seq, snapshot, room_key FROM (
+            SELECT source_block_id, recorded_seq, snapshot, room_key,
+              ROW_NUMBER() OVER (PARTITION BY room_key ORDER BY recorded_seq DESC) AS rn
+            FROM ${frontiers}
+            WHERE thread_id = ${threadId} AND ${inRooms(rooms)}
+          ) ranked
+          WHERE rn <= 64
+          ORDER BY recorded_seq ASC`);
+        return result as unknown as Array<{
+          source_block_id: string;
+          recorded_seq: string | number;
+          snapshot: Uint8Array;
+          room_key: string;
+        }>;
+      });
+      return rows.map((row) => ({
+        blockId: row.source_block_id,
+        recordedSeq: Number(row.recorded_seq),
+        snapshot: new Uint8Array(row.snapshot),
+        roomKey: row.room_key,
+      }));
+    },
+
     async forDocument(threadId, documentId) {
-      const segments = await shownLinkLineage(threadId as ThreadId, lineage);
-      const leafIds = segments
-        .map((segment) => segment.leafTurnId)
-        .filter((id): id is TurnId => id !== null);
-      if (leafIds.length === 0) return [];
-      const rows = (await db_().execute(sql`
-        WITH RECURSIVE ${activeLineageCteBodySql(activeLineageSeedsSql(leafIds))}
-        SELECT ref, address, holder_uri, view, seq FROM (
-          SELECT DISTINCT ON (l.ref, l.address, l.holder_uri, l.view)
-            l.ref, l.address, l.holder_uri, l.view, l.seq
-          FROM ${links} l
-          JOIN active_lineage al ON al.id = l.turn_id
-          WHERE l.document_id = ${documentId}
-          ORDER BY l.ref, l.address, l.holder_uri, l.view, l.seq DESC
-        ) latest
-        ORDER BY seq`)) as unknown as Array<{
+      const head = await lineage.thread(threadId as ThreadId);
+      if (!head) return [];
+      type ShownLinkRow = {
         ref: string;
         address: string;
         holder_uri: string;
         view: string;
         seq: string | number;
-      }>;
+      };
+      let rows: ShownLinkRow[];
+      if (head.isMcpChangeLog) {
+        rows = (await db_().execute(sql`
+          SELECT ref, address, holder_uri, view, seq FROM (
+            SELECT DISTINCT ON (l.ref, l.address, l.holder_uri, l.view)
+              l.ref, l.address, l.holder_uri, l.view, l.seq
+            FROM ${links} l
+            WHERE l.thread_id = ${threadId}
+              AND l.document_id = ${documentId}
+            ORDER BY l.ref, l.address, l.holder_uri, l.view, l.seq DESC
+          ) latest
+          ORDER BY seq`)) as unknown as ShownLinkRow[];
+      } else {
+        const segments = await shownLinkLineage(threadId as ThreadId, lineage);
+        const leafIds = segments
+          .map((segment) => segment.leafTurnId)
+          .filter((id): id is TurnId => id !== null);
+        if (leafIds.length === 0) return [];
+        rows = (await db_().execute(sql`
+          WITH RECURSIVE ${activeLineageCteBodySql(activeLineageSeedsSql(leafIds))}
+          SELECT ref, address, holder_uri, view, seq FROM (
+            SELECT DISTINCT ON (l.ref, l.address, l.holder_uri, l.view)
+              l.ref, l.address, l.holder_uri, l.view, l.seq
+            FROM ${links} l
+            JOIN active_lineage al ON al.id = l.turn_id
+            WHERE l.document_id = ${documentId}
+            ORDER BY l.ref, l.address, l.holder_uri, l.view, l.seq DESC
+          ) latest
+          ORDER BY seq`)) as unknown as ShownLinkRow[];
+      }
       return rows.map((row) => ({
         ref: row.ref,
         address: row.address,

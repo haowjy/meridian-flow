@@ -68,7 +68,7 @@ export const numberedView: DocumentView = {
   name: "numbered",
   descriptions: {
     read: 'Read numbered paragraphs. Long reads return ~10,000-token pages ending at a paragraph boundary; continue with in: [start, end] or jump by heading with format: "outline".',
-    edit: 'Batch edits to one document. Replace oldText with newText ("" deletes) or insert with position.',
+    edit: 'Batch edits to one document. Replace oldText with newText ("" deletes) or insert with position. Merges concurrent edits, echoes changed paragraphs with neighbors, and lists paragraph numbers others changed since you last read — no need to re-read before editing.',
     readPath: "Document path; #heading-slug selects a section.",
     editPath: "Document path; #heading-slug selects a section.",
     readIn: NUMBER_OR_RANGE,

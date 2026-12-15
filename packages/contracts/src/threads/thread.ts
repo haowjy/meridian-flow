@@ -52,13 +52,22 @@ export type Thread = z.infer<typeof threadSchema>;
 
 export type McpChangeLogMetadata = {
   clientLabel: string;
+  sessionKey?: string;
 };
 
 export function readMcpChangeLog(metadata: unknown): McpChangeLogMetadata | null {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
   const raw = (metadata as Record<string, unknown>).mcpChangeLog;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const clientLabel = (raw as Record<string, unknown>).clientLabel;
+  const record = raw as Record<string, unknown>;
+  const clientLabel = record.clientLabel;
   if (typeof clientLabel !== "string" || clientLabel.trim().length === 0) return null;
-  return { clientLabel: clientLabel.trim() };
+  const sessionKey =
+    typeof record.sessionKey === "string" && record.sessionKey.trim().length > 0
+      ? record.sessionKey.trim()
+      : undefined;
+  return {
+    clientLabel: clientLabel.trim(),
+    ...(sessionKey ? { sessionKey } : {}),
+  };
 }

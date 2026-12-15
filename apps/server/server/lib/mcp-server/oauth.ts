@@ -65,7 +65,7 @@ const KNOWN_MCP_CLIENT_NAMES: Readonly<Record<string, string>> = {
   "codex-cli": "Codex",
   "codex-mcp-client": "Codex",
   "openai-codex": "Codex",
-  chatgpt: "Codex",
+  chatgpt: "ChatGPT",
   agy: "Antigravity",
   antigravity: "Antigravity",
   "antigravity-cli": "Antigravity",
@@ -102,8 +102,10 @@ export function resolveMcpClientLabel(
     }
   }
   if (typeof clientId === "string") {
+    if (clientId.startsWith("https://claude.ai/oauth/claude-code")) return "Claude Code";
     if (clientId.startsWith("https://claude.ai/")) return "Claude";
-    if (clientId.startsWith("https://chatgpt.com/")) return "Codex";
+    if (clientId.startsWith("https://chatgpt.com/oauth/codex")) return "Codex";
+    if (clientId.startsWith("https://chatgpt.com/")) return "ChatGPT";
   }
   return null;
 }

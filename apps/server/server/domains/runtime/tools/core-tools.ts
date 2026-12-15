@@ -95,7 +95,7 @@ const WORK_FIELDS = {
   unarchive: { required: ["work"] },
   delete: { required: ["work"], note: "with chats and files; restorable 30d" },
   switch: { optional: ["work"], note: "omit, null or none for no current Work" },
-  write_mode: { required: ["mode"], note: "next reply" },
+  write_mode: { required: ["mode"], note: "draft or direct (auto-apply)" },
 } as const;
 
 const workCommands = Object.entries(WORK_FIELDS);

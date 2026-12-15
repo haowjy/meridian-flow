@@ -221,6 +221,7 @@ type CommandHandler<C extends CommandName> = (
   deps: ToolWiringDeps,
   thread: Thread,
   command: CommandOf<C>,
+  ctx: ToolHandlerContext,
 ) => Promise<unknown>;
 
 async function archiving(deps: ToolWiringDeps, work: Work, archived: boolean) {
@@ -234,7 +235,15 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
     const works = await deps.works.listByProject(thread.projectId, {
       lifecycle: command.archived ? "archived" : "active",
     });
-    return works.map(modelWork);
+    const currentWork =
+      works.find((work) => work.id === thread.workId) ??
+      (thread.workId ? await deps.works.findById(thread.workId) : null);
+    return {
+      works: works.map(modelWork),
+      currentWorkHandle: currentWork?.handle ?? null,
+      writeMode: thread.aiWriteMode,
+      effectiveWriteMode: thread.effectiveAiWriteMode,
+    };
   },
   async create(deps, thread, command) {
     const work = await createWork(
@@ -315,7 +324,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       ? { handle: rebound.after.handle, name: rebound.after.name }
       : { message: `This chat's current Work is already ${rebound.after.handle ?? "None"}.` };
   },
-  async write_mode(deps, thread, { mode }) {
+  async write_mode(deps, thread, { mode }, ctx) {
     await deps.controls.enqueueControl({
       projectId: thread.projectId,
       threadId: thread.id as ThreadId,
@@ -323,7 +332,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
       provenance: { kind: "agent", threadId: thread.id },
       control: { kind: "write_mode", mode },
     });
-    return { mode, applies: "next_reply" };
+    return { mode, applies: ctx.writeModeApplies ?? "next_reply" };
   },
 };
 
@@ -331,9 +340,10 @@ function executeWorkCommand(
   deps: ToolWiringDeps,
   thread: Thread,
   command: ResolvedWorkCommand,
+  ctx: ToolHandlerContext,
 ): Promise<unknown> {
   const run = COMMANDS[command.command] as CommandHandler<CommandName>;
-  return run(deps, thread, command as CommandOf<CommandName>);
+  return run(deps, thread, command as CommandOf<CommandName>, ctx);
 }
 
 export function createWorkHandler(deps: ToolWiringDeps) {
@@ -357,7 +367,7 @@ export function createWorkHandler(deps: ToolWiringDeps) {
           "You can't change Works with read permission. You can still use work list and work show.",
       });
     try {
-      return await executeWorkCommand(deps, thread, resolved);
+      return await executeWorkCommand(deps, thread, resolved, ctx);
     } catch (error) {
       const expected = expectedWorkError(error, resolved);
       if (expected) return expected;
