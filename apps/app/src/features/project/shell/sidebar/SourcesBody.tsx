@@ -818,7 +818,7 @@ export function SourcesBody({
           <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
-          <SidebarNotesRow projectId={projectId} activeDocumentId={activeDocumentId} />
+          <SidebarNotesRow projectId={projectId} />
           <div className="shrink-0 border-t border-border-subtle px-2 py-1">
             {foot.map((key) => (
               <FootSource

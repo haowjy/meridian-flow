@@ -149,13 +149,12 @@ function resizeGeometry(
 export function NotePopoutHost({
   projectId,
   editorWorkId,
-  visibleDocumentId,
 }: {
   projectId: string;
   editorWorkId: string | null;
-  visibleDocumentId: string | null;
 }) {
   const popout = useOptionalNotePopout();
+  const visibleDocumentId = popout?.visibleDocumentId ?? null;
   useRegisterNotePopout(popout?.openNote ?? null);
   const accountId = useAccountId();
   const shownVersion = useTreeVersion();

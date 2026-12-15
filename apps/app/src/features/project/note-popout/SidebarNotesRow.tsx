@@ -23,16 +23,11 @@ import { type PopoutNote, useOptionalNotePopout } from "./note-popout-context";
  * Toggles the floating Notes popout (or brings the detached window forward) and lists
  * notes for the active document plus any open popout notes on hover.
  */
-export function SidebarNotesRow({
-  projectId,
-  activeDocumentId,
-}: {
-  projectId: string;
-  activeDocumentId: string | null;
-}) {
+export function SidebarNotesRow({ projectId }: { projectId: string }) {
   const popout = useOptionalNotePopout();
+  const visibleDocumentId = popout?.visibleDocumentId ?? null;
   const shownVersion = useTreeVersion();
-  const page = activeDocumentId ? (popout?.pages[activeDocumentId] ?? null) : null;
+  const page = visibleDocumentId ? (popout?.pages[visibleDocumentId] ?? null) : null;
   const version = page?.draftId ? draftTreeVersion(page.draftId) : shownVersion;
   const draftId = version.view.draft ?? null;
   const trees = useProjectTrees(projectId, { version });
@@ -47,11 +42,11 @@ export function SidebarNotesRow({
 
   const nameOf = (documentId: string, fallback?: string) =>
     trees.find(documentId)?.file.name ?? fallback ?? t`Note`;
-  const pagePlace = activeDocumentId ? trees.find(activeDocumentId) : null;
+  const pagePlace = visibleDocumentId ? trees.find(visibleDocumentId) : null;
   const isNormalPage =
-    activeDocumentId !== null &&
+    visibleDocumentId !== null &&
     (!pagePlace || classifyTreeEntry(pagePlace.file.path) === "normal");
-  const forDoc = activeDocumentId && isNormalPage ? noteLinks.notesFor(activeDocumentId) : [];
+  const forDoc = visibleDocumentId && isNormalPage ? noteLinks.notesFor(visibleDocumentId) : [];
   const forDocIds = new Set(forDoc.map((item) => item.documentId));
   const otherOpen = popout.notes.filter((note) => !forDocIds.has(note.documentId));
 
@@ -68,7 +63,7 @@ export function SidebarNotesRow({
     void openInEditor({
       documentId: item.documentId,
       title: item.title,
-      ...(activeDocumentId ? { fromDocumentId: activeDocumentId } : {}),
+      ...(visibleDocumentId ? { fromDocumentId: visibleDocumentId } : {}),
       ...(draftId ? { draftId } : {}),
     });
   };
@@ -85,8 +80,8 @@ export function SidebarNotesRow({
     }
   };
 
-  const count = forDoc.length > 0 ? forDoc.length : popout.notes.length;
-  const pageName = activeDocumentId ? nameOf(activeDocumentId, t`this page`) : t`this page`;
+  const count = forDoc.length;
+  const pageName = visibleDocumentId ? nameOf(visibleDocumentId, t`this page`) : t`this page`;
   const hasHoverItems = forDoc.length > 0 || otherOpen.length > 0;
 
   return (
@@ -111,7 +106,8 @@ export function SidebarNotesRow({
               icon={StickyNote}
               title={t`Notes`}
               meta={count > 0 ? count : undefined}
-              current={isOpen}
+              selected={isOpen}
+              controlProps={{ "aria-expanded": isOpen }}
               onOpen={onOpen}
             />
           </div>
