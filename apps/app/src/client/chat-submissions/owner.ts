@@ -8,7 +8,7 @@ import {
   nextOccurrence,
   type Occurrence,
   occurrenceKey,
-  projectWriterText,
+  writerTurnPreview,
 } from "@meridian/thread-client";
 import type { QueryClient } from "@tanstack/react-query";
 import { HttpResponseError } from "@/client/api/http-client";
@@ -109,12 +109,45 @@ function projectRow(accountId: string, entry: NewChatSubmission, actions: Thread
   return row;
 }
 
-export function driveRecordedSubmission(accountId: string, threadId: string): void {
-  const model = models.get(JSON.stringify([accountId, threadId]));
-  if (!model || model.epoch !== getChatSubmissionEpoch()) return;
-  for (const binding of model.bindings) {
-    binding.drive();
+export function submitToThread(
+  accountId: string,
+  threadId: string,
+  envelope: ComposerSubmitEnvelope,
+  options: {
+    projectId: string;
+    actions: ThreadStoreActions;
+    editOfTurnId?: string;
+  },
+): boolean {
+  const creation = readChatSubmissions(accountId).find(
+    (record) => record.threadId === threadId && record.creation,
+  )?.creation;
+  const entry: NewChatSubmission = {
+    recordId: envelope.submissionId,
+    submissionId: envelope.submissionId,
+    threadId,
+    projectId: options.projectId,
+    createdAt: new Date().toISOString(),
+    text: envelope.text,
+    blocks: [...envelope.blocks],
+    references: [...envelope.references],
+    activatedSkillSlugs: [...envelope.activatedSkillSlugs],
+    ...(options.editOfTurnId ? { editOfTurnId: options.editOfTurnId } : {}),
+    draft: envelope.draft,
+    creation,
+  };
+  if (
+    !recordAndProjectSubmission(accountId, entry, options.actions, { kind: "chat", id: threadId })
+  ) {
+    return false;
   }
+  const model = models.get(JSON.stringify([accountId, threadId]));
+  if (model && model.epoch === getChatSubmissionEpoch()) {
+    for (const binding of model.bindings) {
+      binding.drive();
+    }
+  }
+  return true;
 }
 
 export function recordAndProjectSubmission(
@@ -384,15 +417,7 @@ export class ChatSubmissionOwner {
               ? {
                   kind: "message" as const,
                   turnId: targetTurn.id,
-                  preview: oneLinePreview(
-                    (() => {
-                      const projected = projectWriterText(targetTurn);
-                      return (
-                        projected.text.trim() ||
-                        projected.folded.map((folded) => folded.summary).join(" ")
-                      );
-                    })(),
-                  ),
+                  preview: oneLinePreview(writerTurnPreview(targetTurn)),
                 }
               : null;
           if (!target.recoverEdit(editTarget, entry.draft, entry.recordId)) return false;
@@ -739,25 +764,11 @@ export class ChatSubmissionOwner {
   ): Promise<boolean> => {
     const { accountId, threadId, projectId, actions, current } = this.options;
     if (!current()) return false;
-    const creation = this.entries().find((entry) => entry.creation)?.creation;
-    const entry: NewChatSubmission = {
-      recordId: envelope.submissionId,
-      submissionId: envelope.submissionId,
-      threadId,
+    return submitToThread(accountId, threadId, envelope, {
       projectId,
-      createdAt: new Date().toISOString(),
-      text: envelope.text,
-      blocks: [...envelope.blocks],
-      references: [...envelope.references],
-      activatedSkillSlugs: [...envelope.activatedSkillSlugs],
-      ...(options?.editOfTurnId ? { editOfTurnId: options.editOfTurnId } : {}),
-      draft: envelope.draft,
-      creation,
-    };
-    if (!recordAndProjectSubmission(accountId, entry, actions, { kind: "chat", id: threadId }))
-      return false;
-    void this.driver.drive(threadId);
-    return true;
+      actions,
+      editOfTurnId: options?.editOfTurnId,
+    });
   };
 
   private endAccountFailures() {

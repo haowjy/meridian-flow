@@ -81,3 +81,8 @@ export function projectWriterText(turn: Turn): WriterText {
   cache.set(turn, projected);
   return projected;
 }
+
+export function writerTurnPreview(turn: Turn): string {
+  const projected = projectWriterText(turn);
+  return projected.text.trim() || projected.folded.map((folded) => folded.summary).join(" ");
+}

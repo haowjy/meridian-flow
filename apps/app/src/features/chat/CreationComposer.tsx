@@ -1,18 +1,7 @@
 import { t } from "@lingui/core/macro";
-import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
-import { isWorkArchived, type Work } from "@meridian/contracts/works";
 import { type Ref, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
-import { workClosedSentence } from "@/client/query/owner-fate-copy";
-import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
-import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { pickableAgents } from "@/features/agents";
-import { boundAgentRow, creationAgentOf } from "@/features/agents/creation-agent";
 import { Composer, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import { useNewChatConnectionMarks } from "@/features/connections/NewChatConnectionMarks";
@@ -20,18 +9,9 @@ import { useReferenceBrowserCatalog } from "@/features/editor/references/useRefe
 import { NewThreadComposerToolbar } from "@/features/project/chat/NewThreadComposerToolbar";
 import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
-import { useShellTreeVersion } from "@/features/project/tree-version";
-import { useWorkScope } from "@/features/project/use-work-scope";
 import { DeletedChatCard } from "./DeletedChatCard";
 import { useCreationComposer } from "./useCreationComposer";
-
-function newestPrimaryThread(threads: ThreadListItem[] | null): ThreadListItem | null {
-  let newest: ThreadListItem | null = null;
-  for (const thread of threads ?? [])
-    if (thread.kind === "primary" && (!newest || thread.createdAt > newest.createdAt))
-      newest = thread;
-  return newest;
-}
+import { useNewChatDefaults } from "./useNewChatDefaults";
 
 export function CreationComposer({
   ref,
@@ -59,64 +39,26 @@ export function CreationComposer({
     requestAnimationFrame(() => composerRef.current?.focus());
     onNewChatFocusHandled?.(newChatFocusRequestId);
   }, [newChatFocusRequestId, onNewChatFocusHandled]);
-  const works = useWorks(projectId);
   const connectionMarks = useNewChatConnectionMarks(projectId);
-  const agents = useAgentCatalog(true, projectId);
-  const accountSettings = useSharedAccountSettings();
-  const composerSetup = accountSettings.value.composerSetup;
-  const rememberedOverrides = useCallback(
-    (slug: string): ThreadOverrides => {
-      const saved = composerSetup?.perAgent?.[slug];
-      return {
-        model: saved?.model ?? null,
-        effort: saved?.effort ?? null,
-      };
-    },
-    [composerSetup],
-  );
-  const persistComposerSetup = useCallback(
-    (slug: string, nextOverrides: ThreadOverrides) => {
-      const nextPerAgent = { ...(composerSetup?.perAgent ?? {}) };
-      if (nextOverrides.model === null && nextOverrides.effort === null) {
-        delete nextPerAgent[slug];
-      } else {
-        nextPerAgent[slug] = { model: nextOverrides.model, effort: nextOverrides.effort };
-      }
-      accountSettings.preference("composerSetup").change({
-        lastAgentSlug: slug,
-        perAgent: nextPerAgent,
-      });
-    },
-    [accountSettings, composerSetup],
-  );
-  const choices = creation.choices;
-  const pickable = pickableAgents(agents.agents ?? []);
-  const { threads } = useProjectThreads(projectId);
-  const newest = newestPrimaryThread(threads);
-  const rememberedAgent = composerSetup?.lastAgentSlug
-    ? (pickable.find((item) => item.slug === composerSetup.lastAgentSlug) ?? null)
-    : null;
-  const defaultAgent =
-    rememberedAgent ??
-    (newest &&
-      boundAgentRow(pickable, {
-        name: newest.agentName,
-        definitionRevisionId: newest.agentDefinitionRevisionId,
-      })) ??
-    pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG);
-  const agent = choices?.agent ?? (defaultAgent ? creationAgentOf(defaultAgent) : null);
-  const activeOverrides =
-    choices?.overrides ?? (agent ? rememberedOverrides(agent.slug) : NO_OVERRIDES);
+  const {
+    works,
+    agents,
+    composerSetup,
+    rememberedOverrides,
+    persistComposerSetup,
+    workId,
+    selectedWork: selected,
+    work,
+    agent,
+    overrides: activeOverrides,
+    writeMode,
+    context,
+    worksReady,
+    agentsReady,
+    unavailableMessage,
+    ready: choicesReady,
+  } = useNewChatDefaults(projectId, creation.choices);
   const availableSkills = useSelectionAvailableSkills(agent?.selection ?? null, projectId);
-  const scope = useWorkScope(projectId);
-  const workId = choices?.workId ?? scope.workId;
-  const selected = workId
-    ? workFromSnapshot(
-        works.noWork ? { works: works.works ?? [], noWork: works.noWork } : null,
-        workId,
-      )
-    : null;
-  const work = selected && (selected.isNoWork || !isWorkArchived(selected)) ? selected : null;
   const [uploadedDraftChatId, setUploadedDraftChatId] = useState<string | null>(null);
   const draftUploads = useMemo(
     () => ({
@@ -147,38 +89,6 @@ export function CreationComposer({
     }),
     [openDocument, projectId],
   );
-  const writeMode = choices?.aiWriteMode ?? work?.defaultAiWriteMode ?? "direct";
-  const shell = useShellTreeVersion();
-  const shownDraft = (work: Work) =>
-    shell?.work?.id === work.id && shell.showing === "draft" ? shell.draftId : work.draftId;
-  const context =
-    agent && work
-      ? {
-          workId: work.id,
-          workAiWriteMode: work.defaultAiWriteMode,
-          workDraftId: work.isNoWork ? null : shownDraft(work),
-          ...(choices?.aiWriteMode ? { aiWriteMode: choices.aiWriteMode } : {}),
-          agent,
-          overrides: activeOverrides,
-        }
-      : undefined;
-  const unavailableWork =
-    (works.status === "ready" || works.status === "empty") && workId !== null && !work;
-  const catalogAgent = agents.agents?.find((item) => item.slug === agent?.selection.slug);
-  const unavailableAgent =
-    (agents.status === "ready" || agents.status === "empty") &&
-    (!catalogAgent || catalogAgent.unavailableReasons.length > 0);
-  const unavailableChoice = unavailableWork || unavailableAgent;
-  const unavailableMessage = !unavailableChoice
-    ? null
-    : unavailableWork
-      ? selected && isWorkArchived(selected)
-        ? workClosedSentence("work_archived")
-        : t`Selected Work unavailable`
-      : t`Selected Agent unavailable`;
-  const worksReady = works.status === "ready" || works.status === "empty";
-  const agentsReady = agents.status === "ready" || agents.status === "empty";
-  const choicesReady = worksReady && agentsReady && !unavailableChoice;
   return (
     <FolderMenuContext.Provider value={folders}>
       <Composer
