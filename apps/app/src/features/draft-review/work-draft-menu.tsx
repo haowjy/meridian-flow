@@ -43,7 +43,6 @@ export function useWorkDraftMenu(
   onCreated?: (draftId: string) => void,
 ): {
   drafts: DraftVersion[];
-  owner: ReactNode | undefined;
   currentName: string | undefined;
   onNewDraft: () => void;
   onDeleteDraft: (() => void) | undefined;
@@ -59,7 +58,6 @@ export function useWorkDraftMenu(
   const drafts = workDraftVersions(list, current, shell.pick);
   return {
     drafts,
-    owner: drafts.length > 1 ? drafts.find((draft) => draft.current)?.name : undefined,
     currentName: shown ? workDraftName(shown) : undefined,
     onNewDraft: () => {
       const id = state.create(nextDraftName(list));

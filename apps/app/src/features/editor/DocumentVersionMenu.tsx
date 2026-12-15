@@ -117,7 +117,6 @@ export function DocumentVersionMenu({
     <DraftSwitcher
       showing={showing}
       drafts={drafts}
-      owner={outOfScope ?? (workEntries.length > 1 ? workDraft?.name : undefined)}
       currentDraftName={currentDraftName}
       onShowLive={
         draftOnly

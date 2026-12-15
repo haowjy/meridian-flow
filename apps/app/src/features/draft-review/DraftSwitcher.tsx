@@ -32,7 +32,6 @@ export type DraftSwitcherProps = {
   label?: string;
   showing: "live" | "draft";
   drafts: readonly DraftVersion[];
-  owner?: ReactNode;
   currentDraftName?: string;
   onShowLive?: () => void;
   onNewDraft?: () => void;
@@ -44,7 +43,6 @@ export function DraftSwitcher({
   label = t`Document version`,
   showing,
   drafts,
-  owner,
   currentDraftName,
   onShowLive,
   onNewDraft,
@@ -57,22 +55,21 @@ export function DraftSwitcher({
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger data-version-chip className={draftChipHitClass(touch)}>
-        <span className="sr-only">{label}: </span>
+      <DropdownMenuTrigger
+        data-version-chip
+        title={showing === "draft" && currentDraftName ? t`Draft: ${currentDraftName}` : undefined}
+        className={draftChipHitClass(touch)}
+      >
+        <span className="sr-only">
+          {label}
+          {showing === "draft" && currentDraftName ? `: ${currentDraftName}, ` : ": "}
+        </span>
         <DraftChipFace
           state={showing === "draft" ? "reviewing" : drafts.length > 0 ? "pending" : "live"}
           menu
           touch={touch}
         >
-          {showing === "draft" ? (
-            owner ? (
-              <Trans>Draft: {owner}</Trans>
-            ) : (
-              <Trans>Draft</Trans>
-            )
-          ) : (
-            <Trans>Live</Trans>
-          )}
+          {showing === "draft" ? <Trans>Draft</Trans> : <Trans>Live</Trans>}
         </DraftChipFace>
       </DropdownMenuTrigger>
       <DropdownMenuContent
