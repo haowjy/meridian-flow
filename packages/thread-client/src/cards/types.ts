@@ -1,6 +1,5 @@
 import type { Failure } from "@meridian/contracts/failures";
 import type { AiProviderId } from "@meridian/contracts/providers";
-import type { Occurrence } from "../commands";
 
 export type ChatCardCopy =
   | "updates-disconnected"
@@ -11,11 +10,8 @@ export type ChatCardCopy =
   | "byo-credits-exhausted"
   | "byo-unavailable"
   | "compaction-failed"
-  | "brief-failed"
   | "retry-refused"
   | "retry-lost"
-  | "brief-retry-lost"
-  | "brief-stop-failed"
   | "stop-failed"
   | "hand-back-failed"
   | "send-now-failed"
@@ -33,7 +29,6 @@ export type ChatCardAction =
   | "reload"
   | "retry"
   | "edit_message"
-  | "retry_brief"
   | "try_again"
   | "add_usage"
   | "byo_recovery"
@@ -71,5 +66,3 @@ export type RetryRefusal = "another-reply" | "other";
 export type RetryOutcome =
   | { kind: "refused"; turnId: string; requestId: string; attempt: number; cause: RetryRefusal }
   | { kind: "lost"; turnId: string; requestId: string; attempt: number };
-
-export type BriefStopFailure = { turnId: string } & Occurrence;

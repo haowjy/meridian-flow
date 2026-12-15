@@ -3,7 +3,6 @@ import {
   DerivedSourceNotFoundError,
   DerivedThreadConflictError,
   ForkCutoffError,
-  HandoffInProgressError,
   SubagentDerivationError,
 } from "../domains/threads/index.js";
 import { WorkLifecycleUnavailableError } from "../shared/work-lifecycle.js";
@@ -16,7 +15,6 @@ export function deriveConversationErrorStatus(error: unknown): number | null {
   }
   if (error instanceof ForkCutoffError)
     return error.code === "unsettled_history" || error.code === "answer_required" ? 409 : 400;
-  if (error instanceof DerivedThreadConflictError || error instanceof HandoffInProgressError)
-    return 409;
+  if (error instanceof DerivedThreadConflictError) return 409;
   return null;
 }

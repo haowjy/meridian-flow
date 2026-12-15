@@ -1,10 +1,10 @@
 import type { Turn } from "@meridian/contracts/threads";
-import { CompactionMetadataCodec, HandoffSeedMetadataCodec } from "../../threads/index.js";
+import { CompactionMetadataCodec } from "../../threads/index.js";
 
 export function previousAttemptRejectedAsTooLarge(
   turns: readonly Turn[],
   currentTurnId: string,
-  ownerKind: "compaction" | "handoff_seed",
+  ownerKind: "compaction",
 ): boolean {
   const byId = new Map(turns.map((turn) => [turn.id, turn]));
   const current = byId.get(currentTurnId);
@@ -25,10 +25,6 @@ export function previousAttemptRejectedAsTooLarge(
         return (
           CompactionMetadataCodec.safeParse(turn.metadata).data?.reason === "request_too_large"
         );
-      if (ownerKind === "handoff_seed" && turn.role === "system") {
-        const metadata = HandoffSeedMetadataCodec.safeParse(turn.metadata);
-        if (metadata.success) return metadata.data.reason === "request_too_large";
-      }
     }
     turn = stepBack(turn, turn.prevTurnId);
   }

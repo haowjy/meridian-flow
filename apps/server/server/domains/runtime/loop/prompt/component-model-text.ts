@@ -1,7 +1,7 @@
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
 
 export function componentModelText(content: ComponentBlockContent): string | null {
-  if (content.kind === "thread-reference" || content.kind === "handoff-brief") {
+  if (content.kind === "thread-reference" || content.kind === "handoff-seed") {
     const text = content.kind === "thread-reference" ? content.props.text : content.props.modelText;
     return typeof text === "string" ? text : null;
   }

@@ -26,7 +26,6 @@ export type TypedFailureReason =
   | "compaction_failed"
   | "context_too_large"
   | "context_window_exceeded"
-  | "handoff_brief_failed"
   | "interrupted"
   | "orphaned"
   | "shutdown"
@@ -51,7 +50,6 @@ const SOURCE_OF: Record<TypedFailureReason, FailureSource> = {
   tool_use: "provider",
   empty_text: "provider",
   compaction_failed: "provider",
-  handoff_brief_failed: "provider",
   auth_error: "bug",
   malformed_response: "bug",
   interrupted: "bug",

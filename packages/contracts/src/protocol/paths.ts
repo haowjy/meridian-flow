@@ -264,10 +264,6 @@ export function apiThreadHandoffPath(threadId: string): string {
   return `${API_THREADS_PATH}/${threadId}/handoff`;
 }
 
-export function apiThreadHandoffBriefPath(threadId: string): string {
-  return `${API_THREADS_PATH}/${threadId}/handoff/brief`;
-}
-
 export type TranscriptPagePathOptions = {
   order?: "newest_first" | "oldest_first";
   unit?: "item" | "turn";

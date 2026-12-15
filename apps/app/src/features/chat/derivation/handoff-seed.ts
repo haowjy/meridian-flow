@@ -1,39 +1,4 @@
 import type { Turn } from "@meridian/contracts/protocol";
-import { readHandoffBrief } from "@meridian/contracts/threads";
-
-export type BriefCardState = "generating" | "ready" | "failed" | "stopped";
-
-export type BriefCardView = {
-  state: BriefCardState;
-  brief: string | null;
-  superseded: boolean;
-  canStop: boolean;
-  canRetry: boolean;
-};
-
-export function briefCardView(input: {
-  turn: Turn;
-  latest: boolean;
-  stopping: boolean;
-}): BriefCardView {
-  const { turn, latest, stopping } = input;
-  const state: BriefCardState =
-    turn.status === "pending" || turn.status === "streaming"
-      ? "generating"
-      : turn.status === "complete"
-        ? "ready"
-        : turn.status === "cancelled"
-          ? "stopped"
-          : "failed";
-  const stopped = state === "stopped";
-  return {
-    state,
-    brief: state === "ready" ? readHandoffBrief(turn) : null,
-    superseded: stopped && !latest,
-    canStop: state === "generating" && !stopping,
-    canRetry: stopped && latest,
-  };
-}
 
 const OPTIMISTIC_SEED_PREFIX = "optimistic-seed:";
 
@@ -61,7 +26,7 @@ export function optimisticHandoffSeed(
     role: "system",
     origin: "system",
     writeMode: null,
-    status: "pending",
+    status: "complete",
     promptBakeId: null,
     finishReason: null,
     inputTokens: 0,
@@ -79,7 +44,7 @@ export function optimisticHandoffSeed(
       cutoffTurnId: input.cutoffTurnId,
     },
     createdAt: input.createdAt,
-    completedAt: null,
+    completedAt: input.createdAt,
     blocks: [],
     executionId: null,
     reservedForUserTurnIds: [],
@@ -88,8 +53,4 @@ export function optimisticHandoffSeed(
     siblingIds: [],
     responses: [],
   };
-}
-
-export function isOptimisticSeed(turn: Turn): boolean {
-  return turn.id.startsWith(OPTIMISTIC_SEED_PREFIX);
 }

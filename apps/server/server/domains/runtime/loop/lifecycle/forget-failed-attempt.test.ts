@@ -53,7 +53,6 @@ function facts(
 ): ForgettingFacts {
   return {
     latest: input.members[0]?.turn ?? null,
-    failedSeeds: [],
     ...input,
   };
 }
@@ -192,16 +191,6 @@ describe("decideForgetting", () => {
     const decision = decideForgetting(chainFacts(), writerNext);
     expect(decision.forget).toEqual(["r", "c"]);
     expect(decision.ends).toEqual([{ turnId: "r", end: "forgotten" }]);
-  });
-
-  it("ends a failed handoff seed without forgetting it, whatever the latest row is", () => {
-    const seed = turn("s", "system", {
-      status: "error",
-      metadata: { kind: "derivation_seed", derivation: "handoff" },
-    });
-    expect(
-      decideForgetting(facts({ latest: null, members: [], failedSeeds: [seed] }), writerNext),
-    ).toEqual({ forget: [], ends: [{ turnId: "s", end: "moved_on" }], reason: null });
   });
 });
 

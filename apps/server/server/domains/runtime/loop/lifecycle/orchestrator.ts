@@ -20,7 +20,6 @@ import type { ModelRequestDebugStore } from "../../model-request-debug/index.js"
 import type { ConnectionsPort } from "../../ports/connections.js";
 import type { ConversationSummarizer } from "../../ports/conversation-summarizer.js";
 import type { DocumentEvidence } from "../../ports/document-evidence.js";
-import type { HandoffBriefStopper } from "../../ports/handoff-briefs.js";
 import { MediaResolutionError, type MediaResolverPort } from "../../ports/media-resolver.js";
 import type { ChildRunCoordinator } from "../../spawn/child-run-coordinator.js";
 import type { ToolExecutor, ToolRegistry } from "../../tools/index.js";
@@ -98,7 +97,6 @@ export interface OrchestratorDeps {
   wakeIfRunnable(threadId: ThreadId): Promise<void>;
   modelRequestDebug: ModelRequestDebugStore;
   delivery: RunLoopDelivery & RunSessionDelivery;
-  handoffBriefs: HandoffBriefStopper;
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;
   openrouterGateway?: Pick<ModelDiscovery, "listModels">;

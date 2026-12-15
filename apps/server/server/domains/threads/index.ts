@@ -34,7 +34,6 @@ export {
   ForkCutoffError,
   type ForkCutoffErrorCode,
   forkThreadAgent,
-  HandoffInProgressError,
   handoffThreadAgent,
   SubagentDerivationError,
   type ThreadAgentSwapDeps,
@@ -42,7 +41,6 @@ export {
 export { ExecutionReportConflictError } from "./domain/execution-report-conflict.js";
 export {
   compactionFailedCopy,
-  handoffBriefFailedCopy,
   replyFailedCopy,
   turnFailedCopy,
 } from "./domain/failure-copy.js";
@@ -151,8 +149,6 @@ export {
   derivationSeedMetadata,
   encodeMediaInclusionMetadata,
   foregroundMessageMetadata,
-  type HandoffFailureOutcome,
-  HandoffFailureOutcomeCodec,
   HandoffSeedMetadataCodec,
   handoffSeedMetadata,
   InboxMessageMetadataCodec,
@@ -192,7 +188,7 @@ export type {
   CreateAskInput,
   StoredAsk,
 } from "./ports/ask-repository.js";
-export type { HandoffBriefHold, HandoffBriefLauncher } from "./ports/handoff-brief-launcher.js";
+export type { HandoffSeedRenderer } from "./ports/handoff-seed-renderer.js";
 export * from "./ports/index.js";
 export { createThreadRuntimeService, type ThreadRuntimeService } from "./runtime-service.js";
 export {

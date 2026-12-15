@@ -29,16 +29,10 @@ export function chatCardText(card: ChatCard): string {
     }
     case "compaction-failed":
       return t`Couldn't summarize earlier messages`;
-    case "brief-failed":
-      return t`Handoff failed`;
     case "retry-refused":
       return t`Couldn't retry`;
     case "retry-lost":
       return t`Couldn't start the retry.`;
-    case "brief-retry-lost":
-      return t`Couldn't start a new brief.`;
-    case "brief-stop-failed":
-      return t`Couldn't stop the brief.`;
     case "stop-failed":
       return t`Couldn't stop the reply.`;
     case "send-now-failed":

@@ -1,107 +1,103 @@
-import type { HandoffBriefProps } from "@meridian/contracts/components";
-import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { Turn } from "@meridian/contracts/threads";
+import { projectToolPolicy } from "@meridian/contracts/agents";
+import type { PromptBake, Thread, Turn } from "@meridian/contracts/threads";
 import {
+  bakedToolSurface,
   continuesFromLine,
-  type HandoffFailureOutcome,
-  HandoffFailureOutcomeCodec,
-  HandoffSeedMetadataCodec,
+  type HandoffSeedRenderer,
 } from "../../threads/index.js";
-import { contentForBlockInput } from "../loop/block-helpers.js";
-import type { PersistenceDeps } from "../loop/persistence.js";
-import { persistAndAppendEvents } from "../loop/persistence.js";
-import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 
-export function handoffSeedBlock(
-  seed: Turn,
-  brief?: { text: string; model: string },
-  historyReadable = false,
-) {
-  const metadata = HandoffSeedMetadataCodec.parse(seed.metadata);
-  const sourceRef = metadata.sourceRef;
-  const history = historyReadable
-    ? `${brief ? "\n" : " "}Read ${brief ? "the full conversation" : "it"} with thread_history(${JSON.stringify({ ref: sourceRef })}).`
-    : "";
-  const continues = continuesFromLine(sourceRef);
-  const modelText = brief
-    ? `<prior-session-context source="${sourceRef}">\n${brief.text}\n</prior-session-context>\n${continues}${history}`
-    : `This conversation was handed off from ${sourceRef} with no brief. ${continues}${history}`;
-  const props: HandoffBriefProps = {
-    state: brief ? "available" : "unavailable",
-    brief: brief?.text ?? null,
-    sourceThreadId: metadata.sourceThreadId,
-    sourceRef,
-    sourceTitle: metadata.sourceTitle,
-    cutoffTurnId: metadata.cutoffTurnId,
-    model: brief?.model ?? null,
-    modelText,
-  };
-  return contentForBlockInput({
-    turnId: seed.id,
-    blockType: "custom",
-    sequence: 0,
-    status: "complete",
-    content: { kind: "handoff-brief", props },
-  });
-}
+type DestinationBinding = Parameters<HandoffSeedRenderer["renderSeed"]>[0]["destinationBinding"];
 
-type HandoffSeedOutcome = {
-  summarizer?: SummaryOutcome["summarizer"];
-  failure?: HandoffFailureOutcome;
-  cause?: string;
+type RenderedHandoffExchange = {
+  cutoffOrdinal: number | null;
+  totalTurns: number | null;
+  compactionCount: number;
+  firstIncludedOrdinal: number | null;
+  body: string | null;
 };
 
-export async function completeHandoffSeed(
-  deps: PersistenceDeps,
-  completed: Turn,
-  block: ReturnType<typeof handoffSeedBlock>,
-  outcome: HandoffSeedOutcome,
-): Promise<Turn> {
-  const saved = await deps.repos.turns.findById(completed.id);
-  if (!saved) throw new Error("Handoff seed disappeared");
-  if (saved.status !== "pending") return saved;
-  const metadata = await recordHandoffSeedOutcome(deps, saved, outcome);
-  completed = { ...completed, metadata: metadata.metadata };
-  await persistAndAppendEvents(deps, completed.threadId, async () => ({
-    result: undefined,
-    events: [
-      { type: "block.upserted", block },
-      completed.status === "complete"
-        ? { type: "turn.completed", turn: completed }
-        : completed.status === "cancelled"
-          ? { type: "turn.cancelled", turn: completed }
-          : {
-              type: "turn.error",
-              turn: completed,
-              error: {
-                ...meridianErrorFromSystem(
-                  outcome.failure?.reason === "credits_exhausted"
-                    ? "credits_exhausted"
-                    : "handoff_brief_failed",
-                  completed.error ?? "",
-                ),
-                details: {
-                  ...HandoffFailureOutcomeCodec.parse(completed.metadata),
-                  ...(outcome.cause ? { cause: outcome.cause } : {}),
-                },
-              },
-            },
-    ],
-  }));
-  return completed;
+// Stub until Part B (`thread_history` projection) lands and plugs in
+// `readConversationWindow` + `describeTurn`/`describeBlock` here.
+async function renderLastExchange(_input: {
+  owner: Thread;
+  cutoffTurn: Turn;
+  sourceRef: string;
+  historyReadable: boolean;
+}): Promise<RenderedHandoffExchange> {
+  return {
+    cutoffOrdinal: null,
+    totalTurns: null,
+    compactionCount: 0,
+    firstIncludedOrdinal: null,
+    body: null,
+  };
 }
 
-export async function recordHandoffSeedOutcome(
-  deps: Pick<PersistenceDeps, "repos">,
-  turn: Turn,
-  outcome: HandoffSeedOutcome,
-): Promise<Turn> {
-  if (turn.status !== "pending") return turn;
-  const metadata = {
-    ...HandoffSeedMetadataCodec.parse(turn.metadata),
-    ...(outcome.summarizer ? { summarizer: outcome.summarizer } : {}),
-    ...(outcome.failure ?? {}),
+function isHistoryReadable(
+  destinationBinding: DestinationBinding,
+  inheritedBake: PromptBake | null,
+): boolean {
+  if (inheritedBake !== null) {
+    return Object.hasOwn(bakedToolSurface(inheritedBake).builtins, "thread_history");
+  }
+  return projectToolPolicy(destinationBinding.configuration, "primary").has("thread_history");
+}
+
+function escapeXmlAttr(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+}
+
+export function createHandoffSeedRenderer(): HandoffSeedRenderer {
+  return {
+    async renderSeed({ owner, cutoffTurn, destinationBinding, inheritedBake }) {
+      const sourceRef = owner.ref ?? owner.id;
+      const historyReadable = isHistoryReadable(destinationBinding, inheritedBake);
+      const exchange = await renderLastExchange({
+        owner,
+        cutoffTurn,
+        sourceRef,
+        historyReadable,
+      });
+
+      const titleAttr = owner.title ? ` title="${escapeXmlAttr(owner.title)}"` : "";
+      const compactionPart =
+        exchange.compactionCount > 0
+          ? `, ${exchange.compactionCount} ${exchange.compactionCount === 1 ? "compaction" : "compactions"}`
+          : "";
+      const headerLine =
+        exchange.cutoffOrdinal !== null && exchange.totalTurns !== null
+          ? `Handed off from ${sourceRef} at turn ${exchange.cutoffOrdinal} (${exchange.totalTurns} ${exchange.totalTurns === 1 ? "turn" : "turns"}${compactionPart}).`
+          : `Handed off from ${sourceRef}.`;
+
+      const sections: string[] = [headerLine];
+      if (exchange.body) {
+        sections.push(`Last exchange in ${sourceRef}:\n${exchange.body}`);
+      }
+      if (historyReadable) {
+        const lines: string[] = [`To read more of ${sourceRef}:`];
+        if (exchange.firstIncludedOrdinal === null) {
+          lines.push(`- Recent turns: thread_history(${JSON.stringify({ ref: sourceRef })})`);
+        } else if (exchange.firstIncludedOrdinal > 1) {
+          lines.push(
+            `- Earlier turns: thread_history(${JSON.stringify({ ref: sourceRef, before: exchange.firstIncludedOrdinal })})`,
+          );
+        }
+        lines.push(
+          `- Writer messages only: thread_history(${JSON.stringify({ ref: sourceRef, user_only: true })})`,
+        );
+        lines.push(`- Search: thread_history(${JSON.stringify({ ref: sourceRef, query: "..." })})`);
+        lines.push('- Tool calls: add include: ["tools"] (expand a turn with expand: N or "N.K")');
+        sections.push(lines.join("\n"));
+      }
+
+      const modelText = [
+        `<prior-session-context source="${escapeXmlAttr(sourceRef)}"${titleAttr}>`,
+        sections.join("\n\n"),
+        "</prior-session-context>",
+        continuesFromLine(sourceRef),
+      ].join("\n");
+
+      return { modelText };
+    },
   };
-  await deps.repos.turns.updateStatus(turn.id, { status: turn.status, metadata });
-  return { ...turn, metadata };
 }

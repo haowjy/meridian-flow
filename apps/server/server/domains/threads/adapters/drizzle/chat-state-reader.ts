@@ -33,17 +33,7 @@ type ChatStatusFactColumnsInput = {
 export function chatStatusFactColumns(cols: ChatStatusFactColumnsInput) {
   return {
     // Read ANY lease row regardless of expiresAt so a dead run stays Working until recovery settles it.
-    hasLease: sql<boolean>`(
-      EXISTS (SELECT 1 FROM thread_run_leases l WHERE l.thread_id = ${cols.id})
-      OR EXISTS (
-        SELECT 1 FROM turns tr
-        WHERE tr.thread_id = ${cols.id}
-          AND tr.role = 'system'
-          AND tr.status = 'pending'
-          AND tr.metadata->>'kind' = 'derivation_seed'
-          AND tr.metadata->>'derivation' = 'handoff'
-      )
-    )`,
+    hasLease: sql<boolean>`EXISTS (SELECT 1 FROM thread_run_leases l WHERE l.thread_id = ${cols.id})`,
     hasOpenAsk: threadActionRequiredSql({ activeLeafTurnId: cols.activeLeafTurnId }),
     blockedReason: sql<"credits_exhausted" | null>`${cols.inboxBlockedReason}`,
     hasQueuedWork: sql<boolean>`EXISTS (

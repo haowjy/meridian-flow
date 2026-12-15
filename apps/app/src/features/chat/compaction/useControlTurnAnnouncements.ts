@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import type { Turn } from "@meridian/contracts/protocol";
-import { isHandoffSeed } from "@meridian/contracts/threads";
 import { useEffect, useRef } from "react";
 import { announce } from "@/client/announcements";
 
@@ -18,24 +17,11 @@ function announcementFor(turn: Turn): string | null {
         return null;
     }
   }
-  if (isHandoffSeed(turn)) {
-    switch (turn.status) {
-      case "pending":
-      case "streaming":
-        return t`Writing the handoff brief`;
-      case "complete":
-        return t`Handoff brief ready`;
-      case "cancelled":
-        return t`Handoff brief stopped`;
-      default:
-        return null;
-    }
-  }
   return null;
 }
 
 function isControlTurn(turn: Turn): boolean {
-  return turn.role === "compaction" || isHandoffSeed(turn);
+  return turn.role === "compaction";
 }
 
 export function useControlTurnAnnouncements(turns: readonly Turn[]): void {

@@ -199,11 +199,6 @@ export function createRuntimeHarness(
     wakeIfRunnable: (threadId) => wakeIfRunnable(threadId),
     modelRequestDebug: createInMemoryModelRequestDebugStore(),
     runClaim,
-    handoffBriefs: {
-      async stop() {
-        return false;
-      },
-    },
     lineage: {
       async cancel(_threadId, decide) {
         const { result, execution } = await decide();

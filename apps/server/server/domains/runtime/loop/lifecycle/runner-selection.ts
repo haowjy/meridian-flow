@@ -191,29 +191,6 @@ export async function adoptTurnPayer(
   return payer;
 }
 
-/** Resolve handoff brief funding once when the writer starts a handoff. */
-export async function resolveHandoffPayerFunding(
-  deps: {
-    modelMaker: ModelMaker;
-    providerCredentials: {
-      readActiveRoute(userId: UserId, provider: AiProviderId): Promise<ActiveProviderRoute>;
-    };
-  },
-  input: {
-    userId: UserId;
-    modelIds: readonly (string | undefined)[];
-  },
-): Promise<"writer_credits" | "flow_sponsored"> {
-  const { payer } = await readActiveByoRoutes(
-    deps.providerCredentials.readActiveRoute,
-    input.userId,
-  );
-  const usesByo = input.modelIds.some(
-    (modelId) => deriveTurnRoute(payer, modelId, deps.modelMaker).kind === "byo_api_key",
-  );
-  return usesByo ? "flow_sponsored" : "writer_credits";
-}
-
 /** Read-only candidate route preview for swap preview UI (never used by turn execution). */
 export async function previewSwapTurnRoute(input: {
   userId: UserId;

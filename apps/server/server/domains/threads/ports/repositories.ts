@@ -403,6 +403,7 @@ export interface CreateTurnInput {
   runnerKind?: string;
   writeMode?: AiWriteMode | null;
   status?: TurnStatus;
+  completedAt?: string | null;
   executionId?: string | null;
   reservedForUserTurnIds?: readonly string[] | null;
   requestParams?: JsonValue | null;
@@ -452,7 +453,6 @@ export interface TurnRepository {
   create(input: CreateTurnInput): Promise<Turn>;
   findById(id: TurnId): Promise<Turn | null>;
   findByControlId(threadId: ThreadId, controlId: string): Promise<Turn | null>;
-  findLatestHandoffSeed(threadId: ThreadId): Promise<Turn | null>;
   listLatestLocalRequesterText(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, string>>;
   listPendingPlaceholders(
     limit: number,

@@ -53,10 +53,7 @@ export type CurrentToolCall = {
 };
 export type TurnRole = Turn["role"];
 
-export const PENDING_PLACEHOLDER_ROLES = [
-  "compaction",
-  "system",
-] as const satisfies readonly TurnRole[];
+export const PENDING_PLACEHOLDER_ROLES = ["compaction"] as const satisfies readonly TurnRole[];
 export type PendingPlaceholderRole = (typeof PENDING_PLACEHOLDER_ROLES)[number];
 
 export function isPlaceholderRole(role: TurnRole): role is PendingPlaceholderRole {

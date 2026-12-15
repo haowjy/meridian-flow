@@ -105,10 +105,10 @@ const writeModeRowFields = commonRowFields satisfies Record<
   keyof RowOf<"write-mode">,
   RowComparison
 >;
-const handoffRowFields = {
-  ...commonRowFields,
-  latest: "value",
-} satisfies Record<keyof RowOf<"handoff-seed">, RowComparison>;
+const handoffRowFields = commonRowFields satisfies Record<
+  keyof RowOf<"handoff-seed">,
+  RowComparison
+>;
 const referenceRowFields = {
   ...commonRowFields,
   references: "json",
