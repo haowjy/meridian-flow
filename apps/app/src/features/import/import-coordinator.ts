@@ -37,7 +37,7 @@ export type LocalUpload = {
   busy?: boolean;
   stopLost?: boolean;
   elsewhere?: boolean;
-  commentsHidden?: "export" | "folder";
+  commentsHidden?: boolean;
 };
 export type TrackedImport = {
   importId: string;
@@ -307,7 +307,7 @@ export class ImportCoordinator {
     label: string,
     read: SelectionRead,
     rootName?: string,
-    options?: { commentsHidden?: LocalUpload["commentsHidden"] },
+    options?: { commentsHidden?: boolean },
   ) {
     const importId = crypto.randomUUID();
     const record = this.make({
@@ -627,14 +627,10 @@ export class ImportCoordinator {
       }),
     );
   }
-  async continue(
-    id: string,
-    selection: Selection,
-    options?: { commentsHidden?: LocalUpload["commentsHidden"] },
-  ) {
+  async continue(id: string, selection: Selection, options?: { commentsHidden?: boolean }) {
     const record = this.records.get(id);
     if (!record) return;
-    if (options?.commentsHidden !== undefined || record.view.local.commentsHidden)
+    if (!!options?.commentsHidden !== !!record.view.local.commentsHidden)
       this.local(record, { commentsHidden: options?.commentsHidden });
     await this.command(record, () =>
       this.run(record, async (attempt) => {

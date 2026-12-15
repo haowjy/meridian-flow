@@ -9,11 +9,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { notifyFailure } from "@/components/app/failure-toast";
 import type { DroppedItems } from "@/lib/dropped-items";
 import type { ImportDestination } from "./destination";
 import { useImportCoordinator, useImportsSnapshot } from "./ImportsProvider";
-import type { LocalUpload, SelectionRead, TrackedImport } from "./import-coordinator";
+import type { SelectionRead, TrackedImport } from "./import-coordinator";
 import {
   type ImportStatus,
   importScheme,
@@ -22,7 +21,7 @@ import {
   READ_ON_CLOSE,
 } from "./import-presentation";
 import { readDropped } from "./read-dropped";
-import { hasExportMarker, pickedFolderInfo, readDirectoryHandle, readPicked } from "./read-picked";
+import { hasExportMarker, pickedFolder, readDirectoryHandle, readPicked } from "./read-picked";
 import { hasDirectoryPicker, PickInputs, pickDirectory } from "./SelectionPicker";
 import { refusalOf } from "./selection-limits";
 
@@ -90,7 +89,7 @@ export function ImportProvider({
     kind: PickKind | "drop",
     read: SelectionRead,
     rootName?: string,
-    options?: { commentsHidden?: LocalUpload["commentsHidden"] },
+    options?: { commentsHidden?: boolean },
   ) =>
     coordinator.begin(
       projectId,
@@ -147,26 +146,17 @@ export function ImportProvider({
       projectId,
       pick(destination, kind) {
         if (kind === "folder" && hasDirectoryPicker()) {
-          void pickDirectory().then(
-            async (handle) => {
-              if (!handle) return;
-              const isExport = await hasExportMarker(handle);
-              begin(
-                destination,
-                handle.name,
-                "folder",
-                (options) => readDirectoryHandle(handle, options),
-                isExport ? undefined : handle.name,
-              );
-            },
-            (error) => {
-              notifyFailure({
-                key: "import-pick",
-                title: t`Couldn't import`,
-                detail: error,
-              });
-            },
-          );
+          void pickDirectory().then(async (handle) => {
+            if (!handle) return;
+            const isExport = await hasExportMarker(handle);
+            begin(
+              destination,
+              handle.name,
+              "folder",
+              (options) => readDirectoryHandle(handle, options),
+              isExport ? undefined : handle.name,
+            );
+          });
           return;
         }
         choice.current = { destination, kind };
@@ -198,20 +188,14 @@ export function ImportProvider({
           const request = choice.current;
           choice.current = null;
           if (!request) return;
-          const info = request.kind === "folder" ? pickedFolderInfo(picked) : null;
-          const commentsHidden =
-            info?.isFolder && !hasDirectoryPicker() && !info.hasComments
-              ? info.isExport
-                ? "export"
-                : "folder"
-              : undefined;
+          const folder = request.kind === "folder" ? pickedFolder(picked) : null;
           begin(
             request.destination,
-            info?.rootName ?? t`your files`,
+            folder?.name ?? t`your files`,
             request.kind,
             () => readPicked(picked),
-            info?.isFolder && !info.isExport ? info.rootName : undefined,
-            commentsHidden ? { commentsHidden } : undefined,
+            folder && !folder.isExport ? folder.name : undefined,
+            { commentsHidden: !!folder?.isExport && !folder.hasComments },
           );
         }}
       />

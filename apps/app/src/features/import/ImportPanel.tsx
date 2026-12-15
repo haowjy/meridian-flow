@@ -5,7 +5,6 @@ import { useNavigate } from "@tanstack/react-router";
 import { Files, Folder, type LucideIcon } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { useProjectTreeView } from "@/client/query/useProjectTree";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { type PickKind, useOptionalImports } from "./ImportProvider";
 import type { TrackedImport } from "./import-coordinator";
 import { type ImportStatus, importPresentation, importScheme } from "./import-presentation";
-import { pickedFolderInfo, readDirectoryHandle, readPicked } from "./read-picked";
+import { pickedFolder, readDirectoryHandle, readPicked } from "./read-picked";
 import { problemSentences } from "./reason-copy";
 import { canPickFolders, hasDirectoryPicker, PickInputs, pickDirectory } from "./SelectionPicker";
 
@@ -50,24 +49,13 @@ function ImportCard({
   const presentation = importPresentation(summary, local);
   const { state, title, progress } = presentation;
   const pick = () => {
-    if (summary.label.kind !== "files" && hasDirectoryPicker()) {
-      void pickDirectory().then(
-        async (handle) => {
-          if (!handle) return;
-          const selection = await readDirectoryHandle(handle);
-          await coordinator.continue(importId, selection);
-        },
-        (error) => {
-          notifyFailure({
-            key: "import-pick",
-            title: t`Couldn't import`,
-            detail: error,
-          });
-        },
-      );
+    if (summary.label.kind === "files" || !hasDirectoryPicker()) {
+      (summary.label.kind === "files" ? files : folder).current?.click();
       return;
     }
-    (summary.label.kind === "files" ? files : folder).current?.click();
+    void pickDirectory().then(
+      async (handle) => handle && coordinator.continue(importId, await readDirectoryHandle(handle)),
+    );
   };
   const button = (label: string, run: () => void, primary = false) => (
     <Button
@@ -218,19 +206,11 @@ function ImportCard({
         folderRef={folder}
         filesRef={files}
         onPick={(picked) => {
-          const info = summary.label.kind === "files" ? null : pickedFolderInfo(picked);
+          const repick = summary.label.kind === "files" ? null : pickedFolder(picked);
           const commentsHidden =
-            info?.isFolder && !hasDirectoryPicker() && !info.hasComments
-              ? info.isExport || summary.label.kind === "export"
-                ? "export"
-                : "folder"
-              : undefined;
+            !!repick && !repick.hasComments && (repick.isExport || summary.label.kind === "export");
           void readPicked(picked).then((selection) =>
-            coordinator.continue(
-              importId,
-              selection,
-              commentsHidden ? { commentsHidden } : undefined,
-            ),
+            coordinator.continue(importId, selection, { commentsHidden }),
           );
         }}
       />

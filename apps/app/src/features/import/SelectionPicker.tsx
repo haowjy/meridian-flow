@@ -1,4 +1,6 @@
+import { t } from "@lingui/core/macro";
 import type { ChangeEvent, RefObject } from "react";
+import { notifyFailure } from "@/components/app/failure-toast";
 import type { DirectoryHandle } from "./read-picked";
 
 type WindowWithDirectoryPicker = Window & {
@@ -24,14 +26,16 @@ export function canPickFolders(): boolean {
   return !ios;
 }
 
+// Resolves null when the writer cancels or the browser refuses the picker; a refusal also shows a toast.
 export async function pickDirectory(): Promise<DirectoryHandle | null> {
-  const picker = (window as WindowWithDirectoryPicker).showDirectoryPicker;
-  if (typeof picker !== "function") return null;
   try {
-    return await picker.call(window, { mode: "read" });
+    return (
+      (await (window as WindowWithDirectoryPicker).showDirectoryPicker?.({ mode: "read" })) ?? null
+    );
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") return null;
-    throw error;
+    if (!(error instanceof DOMException && error.name === "AbortError"))
+      notifyFailure({ key: "import-pick", title: t`Couldn't import`, detail: error });
+    return null;
   }
 }
 

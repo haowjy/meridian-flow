@@ -99,16 +99,13 @@ function handleDirectorySource(handle: DirectoryHandle): DirectorySource {
   };
 }
 
-export function pickedFolderInfo(files: readonly File[]): {
-  isFolder: boolean;
-  rootName: string | undefined;
-  isExport: boolean;
-  hasComments: boolean;
-} {
-  const isFolder = files.length > 0 && files.every((file) => file.webkitRelativePath.includes("/"));
-  if (!isFolder)
-    return { isFolder: false, rootName: undefined, isExport: false, hasComments: false };
-  const rootName = files[0].webkitRelativePath.split("/")[0];
+const isFolderPick = (files: readonly File[]) =>
+  files.length > 0 && files.every((file) => file.webkitRelativePath.includes("/"));
+
+export function pickedFolder(
+  files: readonly File[],
+): { name: string; isExport: boolean; hasComments: boolean } | null {
+  if (!isFolderPick(files)) return null;
   let isExport = false;
   let hasComments = false;
   for (const file of files) {
@@ -117,13 +114,11 @@ export function pickedFolderInfo(files: readonly File[]): {
     if (segments.slice(1).includes(COMMENT_FOLDER)) hasComments = true;
     if (isExport && hasComments) break;
   }
-  return { isFolder, rootName, isExport, hasComments };
+  return { name: files[0].webkitRelativePath.split("/")[0], isExport, hasComments };
 }
 
 export async function readPicked(files: readonly File[]): Promise<Selection> {
-  const folderPick =
-    files.length > 0 && files.every((file) => file.webkitRelativePath.includes("/"));
-  return folderPick ? readFolderPick(files) : readLooseFiles(files);
+  return isFolderPick(files) ? readFolderPick(files) : readLooseFiles(files);
 }
 
 async function readFolderPick(files: readonly File[]): Promise<Selection> {

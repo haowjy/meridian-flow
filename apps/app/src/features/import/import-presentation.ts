@@ -74,7 +74,7 @@ export function importStatus({
   const state = importState(summary, local);
   if (local.error) return "needs-writer";
   if (RUNNING.has(state)) return "running";
-  if (state !== "done" || summary.destination.fellBack || local.commentsHidden === "export")
+  if (state !== "done" || summary.destination.fellBack || local.commentsHidden)
     return "needs-writer";
   if (summary.counts.skipped === 0) return null;
   if (detail?.state !== "finished") return "running";
