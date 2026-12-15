@@ -228,9 +228,9 @@ function SectionLink({
       onClick={() => onSelect(section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
         isActive
-          ? "bg-ink-fill-strong font-medium text-foreground"
+          ? "bg-ink-fill-strong text-foreground"
           : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
       )}
     >

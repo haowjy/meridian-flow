@@ -22,7 +22,7 @@ import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
 import { RowWord, withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, useMenuActionDispatch } from "@/components/ui/dropdown-menu";
-import { ListRow } from "@/components/ui/list-row";
+import { ListRow, ListRowField } from "@/components/ui/list-row";
 import { ListSection } from "@/components/ui/list-section";
 import { OverflowMenu } from "@/components/ui/overflow-menu";
 import { SettledSearchField } from "@/components/ui/search-field";
@@ -534,7 +534,12 @@ const ChatRow = memo(function ChatRow({
         label={t`Rename chat`}
         failure={() => t`Couldn't rename this chat`}
         rename={rename}
-        fieldClassName="h-7 px-1.5 text-sm"
+        fieldClassName="flex min-w-0 flex-1 items-center"
+        wrapField={(field) => (
+          <ListRowField depth={nested ? 1 : 0} icon={pinned ? Pin : undefined}>
+            {field}
+          </ListRowField>
+        )}
       >
         {({ start, triggerRef }) => (
           <ListRow

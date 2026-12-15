@@ -403,9 +403,9 @@ function FilterPill({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] transition-colors",
+        "focus-ring inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
         active
-          ? "border-border bg-ink-fill-strong font-medium text-foreground"
+          ? "border-border bg-ink-fill-strong text-foreground"
           : "border-border-subtle bg-transparent text-muted-foreground hover:bg-ink-fill hover:text-foreground",
       )}
     >

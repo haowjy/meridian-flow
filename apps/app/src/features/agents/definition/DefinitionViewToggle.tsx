@@ -38,9 +38,9 @@ export function DefinitionViewToggle({
             onToggle();
           }}
           className={cn(
-            "focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors coarse:h-11 coarse:px-3",
+            "focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors coarse:h-11 coarse:px-3",
             pressed
-              ? "bg-ink-fill-strong font-medium text-foreground"
+              ? "bg-ink-fill-strong text-foreground"
               : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
             locked && "cursor-not-allowed opacity-60",
           )}

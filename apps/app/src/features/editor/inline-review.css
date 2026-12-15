@@ -82,6 +82,7 @@
   place-items: center;
   width: 22px;
   height: 22px;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   color: var(--color-muted-foreground);
 }
@@ -132,7 +133,7 @@
 }
 
 .meridian-editor .ProseMirror .meridian-review-chg.is-focused .meridian-review-act {
-  border: 1px solid var(--color-border);
+  border-color: var(--color-border);
   background-color: var(--color-card);
   box-shadow: var(--shadow-raise);
 }

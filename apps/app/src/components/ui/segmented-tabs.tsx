@@ -75,11 +75,11 @@ export function SegmentedTabs<T extends string>(props: SegmentedTabsProps<T>) {
               }
             }}
             className={cn(
-              "focus-ring inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 transition-colors coarse:h-11 coarse:px-3.5",
+              "focus-ring inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 font-medium transition-colors coarse:h-11 coarse:px-3.5",
               role.row,
               fill && "flex-1",
               active
-                ? "bg-background font-medium text-foreground shadow-raise dark:bg-ink-fill-strong"
+                ? "bg-background text-foreground shadow-raise dark:bg-ink-fill-strong"
                 : cn(role.secondary, "hover:text-foreground"),
               option.disabled && "cursor-not-allowed opacity-50 hover:text-muted-foreground",
             )}

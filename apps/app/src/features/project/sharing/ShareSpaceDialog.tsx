@@ -306,7 +306,20 @@ export function ShareSpaceDialog({
                           className="shrink-0"
                         >
                           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-                          {copied ? <Trans>Copied</Trans> : <Trans>Copy link</Trans>}
+                          <span className="inline-grid">
+                            <span
+                              aria-hidden={copied || undefined}
+                              className={cn("col-start-1 row-start-1", copied && "invisible")}
+                            >
+                              <Trans>Copy link</Trans>
+                            </span>
+                            <span
+                              aria-hidden={!copied || undefined}
+                              className={cn("col-start-1 row-start-1", !copied && "invisible")}
+                            >
+                              <Trans>Copied</Trans>
+                            </span>
+                          </span>
                         </Button>
                       </div>
                       <p className="text-xs text-muted-foreground">

@@ -2,6 +2,7 @@ import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const COPIED_RESET_MS = 1500;
 
@@ -57,6 +58,8 @@ export function CopyTextButton({
     }, COPIED_RESET_MS);
   }
 
+  const feedback = copiedContent ?? <Trans>Copied</Trans>;
+
   return (
     <Button
       type="button"
@@ -67,7 +70,26 @@ export function CopyTextButton({
         if (!event.defaultPrevented) void handleCopy();
       }}
     >
-      {copied ? (copiedContent ?? <Trans>Copied</Trans>) : children}
+      <span className="inline-grid place-items-center">
+        <span
+          aria-hidden={copied || undefined}
+          className={cn(
+            "col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5",
+            copied && "invisible",
+          )}
+        >
+          {children}
+        </span>
+        <span
+          aria-hidden={!copied || undefined}
+          className={cn(
+            "col-start-1 row-start-1 inline-flex items-center justify-center gap-1.5",
+            !copied && "invisible",
+          )}
+        >
+          {feedback}
+        </span>
+      </span>
     </Button>
   );
 }
