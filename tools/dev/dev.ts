@@ -202,13 +202,13 @@ async function main(): Promise<void> {
     );
     return;
   }
+  for (const { database, created } of await prepareDevDatabases(repoRoot)) {
+    if (created) console.log(`note: created database "${database}"`);
+  }
   const missing = running ? lacks(running, wanted) : [];
   if (!running || missing.length > 0) {
     const releaseLock = acquireStartLock(repoRoot);
     try {
-      for (const { database, created } of await prepareDevDatabases(repoRoot)) {
-        if (created) console.log(`note: created database "${database}"`);
-      }
       if (running) {
         if (wanted.www && !running.www) await waitForFreePorts([running.ports.www], 0);
         if (wanted.clientBuild !== "none" && running.clientBuild === "none") {
