@@ -370,7 +370,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         {
           projectId,
           userId,
-          title: clientLabel,
+          title: clientLabel === "Local" ? "Local edits" : clientLabel,
           agentSelection: defaultAgent.selection,
           overrides: NO_OVERRIDES,
           metadata: { mcpChangeLog: { clientLabel } },

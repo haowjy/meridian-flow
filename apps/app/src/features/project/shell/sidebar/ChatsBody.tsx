@@ -545,6 +545,7 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
+            meta={chat.isLocalChangeLog ? <Trans>Local</Trans> : undefined}
             controlProps={
               chatState.state === "needs_you"
                 ? { title: needsYouLabel(chatState.reason) }
@@ -553,14 +554,8 @@ const ChatRow = memo(function ChatRow({
             trailing={
               chatState.toReview === 0 &&
               chatState.state === "your_turn" &&
-              !showSharedMark &&
-              !chat.isLocalChangeLog ? null : (
+              !showSharedMark ? null : (
                 <span className="inline-flex items-center gap-1.5">
-                  {chat.isLocalChangeLog ? (
-                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                      <Trans>Local</Trans>
-                    </span>
-                  ) : null}
                   {showSharedMark ? (
                     <Users
                       role="img"
