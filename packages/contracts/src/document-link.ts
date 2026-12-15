@@ -213,9 +213,8 @@ export function spellStoredLink(
   link: { ref: string | null; href: string },
   holder: LinkHolder,
   resolution: LinkResolution,
-  grammar: "holder" | "space-root",
 ): SpelledHref {
-  const base = grammar === "holder" ? holder.uri : "/";
+  const base = holder.uri;
   switch (resolution.kind) {
     case "document":
       return {

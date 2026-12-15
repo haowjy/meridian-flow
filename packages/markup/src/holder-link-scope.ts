@@ -73,7 +73,7 @@ export function createHolderLinkScope(
   return {
     holder,
     resolve,
-    spellLink: (attrs) => spellStoredLink(attrs, holder, resolve(attrs), "holder"),
+    spellLink: (attrs) => spellStoredLink(attrs, holder, resolve(attrs)),
     spellSource(attrs): SpelledHref {
       if (attrs.src.startsWith(ASSET_PREFIX)) {
         const address = catalog.assetAddress(attrs.src.slice(ASSET_PREFIX.length));
@@ -94,7 +94,7 @@ export function createHolderLinkScope(
       const link = { ref: attrs.ref, href: attrs.src };
       const resolution =
         parseLinkRef(attrs.ref)?.kind === "folder" ? { kind: "gone" as const } : resolve(link);
-      return spellStoredLink(link, holder, resolution, "holder");
+      return spellStoredLink(link, holder, resolution);
     },
     documentFor(uri) {
       const document = catalog.documentFor(uri);

@@ -176,7 +176,7 @@ export function clipboardLinkScope(state: EditorState): DocumentLinkScope {
       const entry = picture?.ref && resolution ? resolution.read(picture) : null;
       const known = upload ?? (entry?.state === "document" ? entry.document : null);
       const holder: LinkHolder = {
-        uri: resolution?.baseUri ?? null,
+        uri: "/",
         projectId: resolution?.assignment?.projectId ?? "",
         view: { kind: "live" },
       };
@@ -184,7 +184,6 @@ export function clipboardLinkScope(state: EditorState): DocumentLinkScope {
         { ref: attrs.ref, href: attrs.src },
         holder,
         sourceResolution(known, entry?.state === "gone", attrs.ref, holder.projectId),
-        "space-root",
       );
     },
   };
