@@ -486,9 +486,10 @@ function trimOneTrailingNewline(value: string): string {
   return value.endsWith("\n") ? value.slice(0, -1) : value;
 }
 
+// Relaxing a character means isProvablySafeMinimal must reject every construct it can open,
+// and scanRelaxedRoot must set a RELAX_* bit wherever it occurs.
 const RELAXED_PHRASING_CHARS = new Set(["*", "_", "~", "[", "!", "(", "&", "`", "@", ".", ":"]);
 const RELAXED_AT_BREAK_CHARS = new Set(["[", "_", "~"]);
-const RELAXED_CANDIDATE = /[*_~[`@&]|!$|www\.|[ps]:\/|(?:^|\])\(/i;
 const RELAXED_AUTOLINK = /@|www\.|[ps]:\//i;
 const RELAXED_BRACKET = /\[|!$|(?:^|\])\(/;
 const CANONICAL_INLINE_TYPES = new Set(["strong", "emphasis", "delete", "inlineCode"]);
@@ -561,15 +562,13 @@ function scanRelaxedRoot(
       if (canonical && (value.includes("\n") || value.includes("\r"))) {
         canonical = false;
       }
-      if (RELAXED_CANDIDATE.test(value)) {
-        if (value.includes("*")) mask |= RELAX_STAR;
-        if (value.includes("~")) mask |= RELAX_TILDE;
-        if (value.includes("_")) mask |= RELAX_UNDER;
-        if (value.includes("`")) mask |= RELAX_TICK;
-        if (RELAXED_BRACKET.test(value)) mask |= RELAX_BRACKET;
-        if (value.includes("&")) mask |= RELAX_AMP;
-        if (RELAXED_AUTOLINK.test(value)) mask |= RELAX_AUTOLINK;
-      }
+      if (value.includes("*")) mask |= RELAX_STAR;
+      if (value.includes("~")) mask |= RELAX_TILDE;
+      if (value.includes("_")) mask |= RELAX_UNDER;
+      if (value.includes("`")) mask |= RELAX_TICK;
+      if (RELAXED_BRACKET.test(value)) mask |= RELAX_BRACKET;
+      if (value.includes("&")) mask |= RELAX_AMP;
+      if (RELAXED_AUTOLINK.test(value)) mask |= RELAX_AUTOLINK;
       return;
     }
     if (!isTopBlock) {
@@ -691,6 +690,8 @@ const LIST_ITEM_LEADING_BRACKET = /^[ \t]*\[/;
  * Conservative zero-parse fast path: returns true only when the serialized minimal
  * output cannot activate any Markdown, GFM, or MDX syntax construct that differs
  * from full escaping. Any ambiguity returns false and routes through parser verification.
+ * It knows only the syntax of the codecs' own remark plugins; a serializing codec that
+ * adds a plugin whose syntax a relaxed character can open must extend these checks.
  */
 function isProvablySafeMinimal(
   minimal: string,
