@@ -10,6 +10,7 @@ import {
   type ThreadBranchedValue,
   TURN_CREATED_EVENT,
   TURNS_FORGOTTEN_EVENT,
+  type Turn,
   type TurnCreatedValue,
   type TurnsForgottenValue,
   USAGE_EVENT,
@@ -101,7 +102,7 @@ export function createOrchestratorEventProjector() {
   }
 
   function finalizeRun(options: {
-    turn?: { id: string; threadId: string };
+    turn?: { id: string; threadId: string; metadata?: Turn["metadata"] };
     errorMessage?: string;
     settledStatus?: "complete" | "awaiting_answer" | "cancelled";
   }): AGUIEvent[] {
@@ -115,7 +116,14 @@ export function createOrchestratorEventProjector() {
         parseAguiEvent({
           type: EventType.RUN_ERROR,
           message: errorMessage,
-          ...(targetRunId ? { rawEvent: { turnId: targetRunId } } : {}),
+          ...(targetRunId
+            ? {
+                rawEvent: {
+                  turnId: targetRunId,
+                  ...(turn?.metadata ? { metadata: turn.metadata } : {}),
+                },
+              }
+            : {}),
         }),
       );
     } else if (targetThreadId && targetRunId) {

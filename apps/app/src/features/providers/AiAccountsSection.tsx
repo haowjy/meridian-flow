@@ -221,8 +221,16 @@ function ProviderKeyCard({
         </div>
         {apiKey ? (
           <StatusBadge
-            active={route === "api_key"}
-            label={route === "api_key" ? t`Active` : t`Paused`}
+            tone={
+              route === "api_key" ? (apiKey.status === "invalid" ? "invalid" : "active") : "paused"
+            }
+            label={
+              route === "api_key"
+                ? apiKey.status === "invalid"
+                  ? t`Invalid`
+                  : t`Active`
+                : t`Paused`
+            }
           />
         ) : null}
       </div>
@@ -362,13 +370,17 @@ function ProviderKeyCard({
   );
 }
 
-function StatusBadge({ active, label }: { active: boolean; label: string }) {
+function StatusBadge({ tone, label }: { tone: "active" | "paused" | "invalid"; label: string }) {
   return (
     <span
-      aria-current={active ? "true" : undefined}
+      aria-current={tone === "active" ? "true" : undefined}
       className={cn(
         "shrink-0 rounded-md px-2 py-0.5 text-xs font-medium",
-        active ? "bg-ink-fill-strong text-jade-text" : "bg-ink-fill text-muted-foreground",
+        tone === "active"
+          ? "bg-ink-fill-strong text-jade-text"
+          : tone === "invalid"
+            ? "bg-destructive-tint text-destructive"
+            : "bg-ink-fill text-muted-foreground",
       )}
     >
       {label}
