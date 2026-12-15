@@ -367,7 +367,6 @@ function AttachedSpaceMount({
                 view={view}
                 onChange={setView}
                 count={pendingCount}
-                compact
               />
             </span>
           ) : null

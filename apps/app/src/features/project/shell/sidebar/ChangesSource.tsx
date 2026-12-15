@@ -11,10 +11,9 @@ import { type OwnerDraftListStatus, useDraftLists } from "@/client/query/useOwne
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { Button } from "@/components/ui/button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
-import { DisclosureMark } from "@/components/ui/marks";
-import { role } from "@/components/ui/roles";
-import { tabListKeys } from "@/components/ui/tab-keys";
+import { DisclosureMark, LabelNote } from "@/components/ui/marks";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileSave } from "@/features/agents/PackageSave";
 import {
@@ -43,80 +42,26 @@ import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tr
 export const listPendingCount = (scope: DraftListScope): number =>
   scope.pendingDocumentCount + scope.pendingFolderCount;
 
-const SOURCE_VIEWS = ["files", "changes"] as const satisfies readonly SourceView[];
-
 export function SourceViewToggle({
   filesLabel,
   view,
   onChange,
   count,
-  compact = false,
 }: {
   filesLabel: string;
   view: SourceView;
   onChange: (next: SourceView) => void;
   count: number;
-  compact?: boolean;
 }) {
-  const keys = tabListKeys(SOURCE_VIEWS, view, onChange);
-  const hasChanges = count > 0;
-  return (
-    <div
-      role="tablist"
-      aria-label={t`View`}
-      onKeyDown={keys.onKeyDown}
-      className={cn("flex min-w-0 items-center gap-2", compact && "shrink-0")}
-    >
-      <button
-        type="button"
-        role="tab"
-        data-tab-value="files"
-        aria-selected={view === "files"}
-        tabIndex={keys.tabIndex("files")}
-        onClick={(event) => {
-          if (compact) event.stopPropagation();
-          onChange("files");
-        }}
-        className={cn(
-          "focus-ring shrink-0 cursor-pointer whitespace-nowrap border-b-2 py-0.5 font-medium transition-colors",
-          compact
-            ? "text-xs"
-            : cn(role.groupLabel, "@max-[220px]/section-header:tracking-[0.03em]"),
-          view === "files"
-            ? "border-foreground text-foreground"
-            : "border-transparent text-muted-foreground hover:text-foreground",
-        )}
-      >
-        {filesLabel}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        data-tab-value="changes"
-        aria-selected={view === "changes"}
-        tabIndex={keys.tabIndex("changes")}
-        onClick={(event) => {
-          if (compact) event.stopPropagation();
-          onChange("changes");
-        }}
-        className={cn(
-          "focus-ring inline-flex shrink-0 cursor-pointer items-baseline gap-1 whitespace-nowrap border-b-2 py-0.5 font-medium transition-colors",
-          compact
-            ? "text-xs"
-            : cn(role.groupLabel, "@max-[220px]/section-header:tracking-[0.03em]"),
-          view === "changes"
-            ? hasChanges
-              ? "border-jade-text text-jade-text"
-              : "border-foreground text-foreground"
-            : hasChanges
-              ? "border-transparent text-jade-text hover:text-jade-text"
-              : "border-transparent text-muted-foreground hover:text-foreground",
-        )}
-      >
-        <span>{t`Changes`}</span>
-        {hasChanges ? <span className="tabular-nums">{count}</span> : null}
-      </button>
-    </div>
+  return view === "files" ? (
+    <Button variant="quiet" size="xs" onClick={() => onChange("changes")}>
+      {t`Changes`}
+      {count > 0 ? <LabelNote>{count}</LabelNote> : null}
+    </Button>
+  ) : (
+    <Button variant="quiet" size="xs" onClick={() => onChange("files")}>
+      {filesLabel}
+    </Button>
   );
 }
 

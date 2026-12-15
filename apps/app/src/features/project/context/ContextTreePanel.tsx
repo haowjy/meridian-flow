@@ -591,26 +591,26 @@ export function ContextTreePanel({
   const showingChanges = Boolean(sourceView && sourceView.view === "changes");
   return (
     <SourcePane
-      label={paneLabel}
-      heading={
-        sourceView ? (
-          <SourceViewToggle
-            filesLabel={paneLabel}
-            view={sourceView.view}
-            onChange={sourceView.onChange}
-            count={sourceView.count}
-          />
-        ) : undefined
-      }
+      label={showingChanges ? t`Changes` : paneLabel}
       actions={
-        showingChanges && !search ? (
-          sourceView?.actions
-        ) : (
-          <>
-            {extraActions}
-            {creationActions}
-          </>
-        )
+        <>
+          {sourceView && !search ? (
+            <SourceViewToggle
+              filesLabel={paneLabel}
+              view={sourceView.view}
+              onChange={sourceView.onChange}
+              count={sourceView.count}
+            />
+          ) : null}
+          {showingChanges && !search ? (
+            sourceView?.actions
+          ) : (
+            <>
+              {extraActions}
+              {creationActions}
+            </>
+          )}
+        </>
       }
       drop={drop}
       search={
