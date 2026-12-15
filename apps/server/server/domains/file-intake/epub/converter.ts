@@ -14,9 +14,32 @@ import type { ConvertEpubOptions, ConvertedEpub, EpubNode } from "./types.js";
 const { epub: LIMITS } = CONVERSION_LIMITS;
 const ENTITY_DECLARATION = /<!ENTITY/i;
 const CONTENT_TYPES = new Set(["application/xhtml+xml", "text/html"]);
-const DROPPED_TAGS = new Set(["head", "script", "style", "audio", "video", "iframe", "noscript"]);
+const DROPPED_TAGS = new Set([
+  "head",
+  "script",
+  "style",
+  "audio",
+  "video",
+  "iframe",
+  "noscript",
+  "rp",
+]);
 const EXTERNAL_HREF = /^(?:https?:|mailto:)/i;
 const SCHEME_PREFIX = /^[a-z][a-z\d+.-]*:/i;
+
+const DRM_MARKER_PATHS = ["META-INF/rights.xml", "META-INF/sinf.xml", "META-INF/license.lcpl"];
+const FONT_OBFUSCATION_ALGORITHMS = new Set([
+  "http://www.idpf.org/2008/embedding",
+  "http://ns.adobe.com/pdf/enc#RC",
+]);
+
+const XML_PI_PREFIX = /^\s*<\?xml[\s\S]*?\?>\s*/i;
+const SELF_CLOSING_NON_VOID =
+  /<(a|span|div|p|section|h[1-6]|li|td|th|blockquote|aside)(\s[^>]*)?\/>/gi;
+const XML_ENCODING_RE = /<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i;
+const META_CHARSET_RE = /<meta[^>]*charset\s*=\s*["']?([^"'\s;/>]+)/i;
+const NOISE_NAV_TYPES = new Set(["page-list", "landmarks"]);
+const NOISE_NAV_ROLES = new Set(["doc-pagelist", "doc-landmarks"]);
 
 const MIME_TO_EXT: Record<string, string> = {
   "image/png": "png",
@@ -59,12 +82,25 @@ type ManifestItem = {
   properties: Set<string>;
 };
 
+type SpineRef = {
+  idref: string;
+  linear: boolean;
+};
+
+type SpineEntry = {
+  entryPath: string;
+  linear: boolean;
+  isNav: boolean;
+  isCover: boolean;
+};
+
 type OpfPackage = {
   title: string | null;
   manifestById: Map<string, ManifestItem>;
   manifestByPath: Map<string, ManifestItem>;
-  spineIds: string[];
+  spineRefs: SpineRef[];
   spineTocId: string | null;
+  guideTocPath: string | null;
 };
 
 type RawTocItem = {
@@ -74,9 +110,39 @@ type RawTocItem = {
   children: RawTocItem[];
 };
 
-function listEntries(bytes: Uint8Array): Set<string> {
+type SpanBoundary = {
+  spinePos: number;
+  anchorPos: number;
+};
+
+type FlatTocEntry = {
+  item: RawTocItem;
+  preOrder: number;
+  spinePos: number;
+  anchorPos: number;
+  hasLinkedChildren: boolean;
+  spanEnd: SpanBoundary | null;
+  skippedDuplicate: boolean;
+};
+
+interface ZipIndex {
+  readonly names: ReadonlySet<string>;
+  resolve(candidate: string): string | null;
+  findFallbackOpf(): string | null;
+}
+
+function localName(name: string): string {
+  const idx = name.lastIndexOf(":");
+  return (idx >= 0 ? name.slice(idx + 1) : name).toLowerCase();
+}
+
+function createZipIndex(bytes: Uint8Array): ZipIndex {
   const names = new Set<string>();
+  const bySlash = new Map<string, string>();
+  const byNfc = new Map<string, string>();
+  const byLowerNfc = new Map<string, string>();
   let total = 0;
+
   try {
     unzipSync(bytes, {
       filter(file) {
@@ -88,6 +154,12 @@ function listEntries(bytes: Uint8Array): Set<string> {
         if (total > LIMITS.totalBytes)
           throw new ConversionRefused("hostile", "The EPUB inflates to too much data.");
         names.add(file.name);
+        const slashed = file.name.replace(/\\/g, "/");
+        if (!bySlash.has(slashed)) bySlash.set(slashed, file.name);
+        const nfc = slashed.normalize("NFC");
+        if (!byNfc.has(nfc)) byNfc.set(nfc, file.name);
+        const lower = nfc.toLowerCase();
+        if (!byLowerNfc.has(lower)) byLowerNfc.set(lower, file.name);
         return false;
       },
     });
@@ -95,7 +167,29 @@ function listEntries(bytes: Uint8Array): Set<string> {
     if (error instanceof ConversionRefused) throw error;
     throw new ConversionRefused("unreadable", "The file is not a readable EPUB archive.");
   }
-  return names;
+
+  return {
+    names,
+    resolve(candidate: string): string | null {
+      if (names.has(candidate)) return candidate;
+      const slashed = candidate.replace(/\\/g, "/");
+      const slashHit = bySlash.get(slashed);
+      if (slashHit !== undefined) return slashHit;
+      const nfc = slashed.normalize("NFC");
+      const nfcHit = byNfc.get(nfc);
+      if (nfcHit !== undefined) return nfcHit;
+      return byLowerNfc.get(nfc.toLowerCase()) ?? null;
+    },
+    findFallbackOpf(): string | null {
+      for (const name of names) {
+        const slashed = name.replace(/\\/g, "/");
+        if (/^__MACOSX\//i.test(slashed)) continue;
+        if (slashed.split("/").some((segment) => segment.startsWith("."))) continue;
+        if (/\.opf$/i.test(slashed)) return name;
+      }
+      return null;
+    },
+  };
 }
 
 function inflateText(bytes: Uint8Array, wanted: ReadonlySet<string>): Unzipped {
@@ -140,11 +234,73 @@ function inflateBinary(bytes: Uint8Array, wanted: ReadonlySet<string>): Unzipped
   }
 }
 
+function decodeXmlBytes(data: Uint8Array): string {
+  if (data.length >= 2 && data[0] === 0xff && data[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(data);
+  }
+  if (data.length >= 2 && data[0] === 0xfe && data[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(data);
+  }
+  const withoutUtf8Bom =
+    data.length >= 3 && data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf
+      ? data.subarray(3)
+      : data;
+
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(withoutUtf8Bom);
+  } catch {
+    const head = new TextDecoder("latin1").decode(withoutUtf8Bom.subarray(0, 2048));
+    const label = (
+      head.match(XML_ENCODING_RE)?.[1] ??
+      head.match(META_CHARSET_RE)?.[1] ??
+      ""
+    ).trim();
+    if (label) {
+      try {
+        return new TextDecoder(label).decode(withoutUtf8Bom);
+      } catch {
+        // Unknown or unsupported label — fall back to non-fatal UTF-8 below.
+      }
+    }
+    return new TextDecoder("utf-8").decode(withoutUtf8Bom);
+  }
+}
+
 function xmlText(data: Uint8Array): string {
-  const text = new TextDecoder("utf-8").decode(data);
+  const text = decodeXmlBytes(data);
   if (ENTITY_DECLARATION.test(text))
     throw new ConversionRefused("hostile", "The EPUB declares XML entities, which are refused.");
   return text;
+}
+
+function normalizeXhtmlForHtml5(xhtml: string): string {
+  return xhtml
+    .replace(XML_PI_PREFIX, "")
+    .replace(
+      SELF_CLOSING_NON_VOID,
+      (_match, tag: string, attrs = "") => `<${tag}${attrs}></${tag}>`,
+    );
+}
+
+function hasDrmEncryption(xml: string): boolean {
+  let encrypted = false;
+  const parser = new Parser(
+    {
+      onopentag(name, attribs) {
+        if (encrypted) return;
+        if (localName(name) === "encryptionmethod") {
+          const algorithm = (attribs.Algorithm ?? attribs.algorithm ?? "").trim();
+          if (!FONT_OBFUSCATION_ALGORITHMS.has(algorithm)) {
+            encrypted = true;
+          }
+        }
+      },
+    },
+    { xmlMode: true },
+  );
+  parser.write(xml);
+  parser.end();
+  return encrypted;
 }
 
 function safeDecode(value: string): string {
@@ -160,21 +316,23 @@ function safeDecode(value: string): string {
  * Returns null for external schemes or paths escaping the archive root.
  */
 function resolveEntry(from: string, rawHref: string): string | null {
+  const normalizedFrom = from.replace(/\\/g, "/");
   const trimmed = rawHref.trim();
   const withoutHash = trimmed.split("#")[0] ?? "";
   const withoutQuery = withoutHash.split("?")[0] ?? "";
   if (SCHEME_PREFIX.test(withoutQuery)) return null;
-  const decoded = safeDecode(withoutQuery);
+  const decoded = safeDecode(withoutQuery).replace(/\\/g, "/");
+  if (SCHEME_PREFIX.test(decoded)) return null;
   if (!decoded) {
-    const normalizedSelf = path.posix.normalize(from);
+    const normalizedSelf = path.posix.normalize(normalizedFrom);
     return normalizedSelf === ".." || normalizedSelf.startsWith("../") ? null : normalizedSelf;
   }
   const normalized = decoded.startsWith("/")
     ? path.posix.normalize(decoded.slice(1))
     : path.posix.normalize(
-        path.posix.dirname(from) === "."
+        path.posix.dirname(normalizedFrom) === "."
           ? decoded
-          : path.posix.join(path.posix.dirname(from), decoded),
+          : path.posix.join(path.posix.dirname(normalizedFrom), decoded),
       );
   if (!normalized || normalized === "." || normalized === ".." || normalized.startsWith("../")) {
     return null;
@@ -185,7 +343,7 @@ function resolveEntry(from: string, rawHref: string): string | null {
 function resolveTarget(
   from: string,
   rawHref: string,
-  knownEntries: ReadonlySet<string>,
+  zipIndex: ZipIndex,
 ): { entryPath: string | null; fragment: string | null } {
   const trimmed = rawHref.trim();
   if (!trimmed) return { entryPath: null, fragment: null };
@@ -193,17 +351,25 @@ function resolveTarget(
   const rawFragment = hashIndex >= 0 ? safeDecode(trimmed.slice(hashIndex + 1)).trim() : "";
   const fragment = rawFragment.length > 0 ? rawFragment : null;
   const resolved = resolveEntry(from, trimmed);
-  if (!resolved || !knownEntries.has(resolved)) return { entryPath: null, fragment: null };
-  return { entryPath: resolved, fragment };
+  const canonical = resolved ? zipIndex.resolve(resolved) : null;
+  if (!canonical) return { entryPath: null, fragment: null };
+  return { entryPath: canonical, fragment };
 }
 
 function parseContainer(xml: string): string | null {
-  let rootfile: string | null = null;
+  let preferredRootfile: string | null = null;
+  let firstRootfile: string | null = null;
   const parser = new Parser(
     {
       onopentag(name, attribs) {
-        if (name === "rootfile" && rootfile === null && attribs["full-path"]) {
-          rootfile = attribs["full-path"];
+        if (localName(name) === "rootfile" && attribs["full-path"]) {
+          const fullPath = attribs["full-path"].trim();
+          if (!fullPath) return;
+          if (firstRootfile === null) firstRootfile = fullPath;
+          const mediaType = (attribs["media-type"] ?? "").split(";")[0]?.trim().toLowerCase();
+          if (mediaType === "application/oebps-package+xml" && preferredRootfile === null) {
+            preferredRootfile = fullPath;
+          }
         }
       },
     },
@@ -211,53 +377,91 @@ function parseContainer(xml: string): string | null {
   );
   parser.write(xml);
   parser.end();
-  return rootfile;
+  return preferredRootfile ?? firstRootfile;
 }
 
-function parseOpf(xml: string, packagePath: string): OpfPackage {
+function parseOpf(xml: string, packagePath: string, zipIndex: ZipIndex): OpfPackage {
   const manifestById = new Map<string, ManifestItem>();
   const manifestByPath = new Map<string, ManifestItem>();
-  const spineIds: string[] = [];
+  const spineRefs: SpineRef[] = [];
   let spineTocId: string | null = null;
-  let title: string | null = null;
+  let guideTocPath: string | null = null;
+
+  const titles: { id: string | null; text: string }[] = [];
+  const titleTypes = new Map<string, string>();
   let titleDepth = 0;
-  let titleText = "";
+  let currentTitleId: string | null = null;
+  let currentTitleText = "";
+  let metaTitleTypeTarget: string | null = null;
+  let metaTitleTypeText = "";
 
   const parser = new Parser(
     {
       onopentag(name, attribs) {
+        const tag = localName(name);
         if (titleDepth > 0) {
           titleDepth++;
-        } else if ((name === "dc:title" || name === "title") && title === null) {
+        } else if (tag === "title") {
           titleDepth = 1;
-          titleText = "";
-        } else if (name === "item") {
+          currentTitleId = attribs.id?.trim() || null;
+          currentTitleText = "";
+        } else if (
+          tag === "meta" &&
+          attribs.property?.trim().toLowerCase() === "title-type" &&
+          attribs.refines
+        ) {
+          metaTitleTypeTarget = attribs.refines.trim().replace(/^#/, "");
+          metaTitleTypeText = "";
+        } else if (tag === "item") {
           const id = attribs.id ?? "";
           const href = attribs.href ?? "";
           const type = (attribs["media-type"] ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
           const properties = new Set(
             (attribs.properties ?? "")
               .split(/\s+/)
-              .map((token) => token.trim())
+              .map((token) => token.trim().toLowerCase())
               .filter(Boolean),
           );
-          const entryPath = href ? resolveEntry(packagePath, href) : null;
+          const resolved = href ? resolveEntry(packagePath, href) : null;
+          const entryPath = resolved ? zipIndex.resolve(resolved) : null;
           const item: ManifestItem = { id, href, entryPath, type, properties };
           if (id) manifestById.set(id, item);
           if (entryPath && !manifestByPath.has(entryPath)) manifestByPath.set(entryPath, item);
-        } else if (name === "spine") {
+        } else if (tag === "spine") {
           if (attribs.toc) spineTocId = attribs.toc;
-        } else if (name === "itemref") {
-          if (attribs.idref) spineIds.push(attribs.idref);
+        } else if (tag === "itemref") {
+          if (attribs.idref) {
+            spineRefs.push({
+              idref: attribs.idref,
+              linear: attribs.linear?.toLowerCase() !== "no",
+            });
+          }
+        } else if (
+          tag === "reference" &&
+          guideTocPath === null &&
+          attribs.type?.trim().toLowerCase() === "toc" &&
+          attribs.href
+        ) {
+          const resolved = resolveEntry(packagePath, attribs.href);
+          if (resolved) guideTocPath = zipIndex.resolve(resolved);
         }
       },
       ontext(data) {
-        if (titleDepth > 0) titleText += data;
+        if (titleDepth > 0) currentTitleText += data;
+        if (metaTitleTypeTarget !== null) metaTitleTypeText += data;
       },
-      onclosetag() {
+      onclosetag(name) {
+        const tag = localName(name);
         if (titleDepth > 0 && --titleDepth === 0) {
-          const cleaned = titleText.trim().replace(/\s+/g, " ");
-          if (cleaned) title = cleaned;
+          const cleaned = currentTitleText.trim().replace(/\s+/g, " ");
+          if (cleaned) titles.push({ id: currentTitleId, text: cleaned });
+          currentTitleId = null;
+          currentTitleText = "";
+        } else if (tag === "meta" && metaTitleTypeTarget !== null) {
+          const value = metaTitleTypeText.trim().toLowerCase();
+          if (value) titleTypes.set(metaTitleTypeTarget, value);
+          metaTitleTypeTarget = null;
+          metaTitleTypeText = "";
         }
       },
     },
@@ -266,14 +470,15 @@ function parseOpf(xml: string, packagePath: string): OpfPackage {
   parser.write(xml);
   parser.end();
 
-  return { title, manifestById, manifestByPath, spineIds, spineTocId };
+  const mainTitle =
+    titles.find((entry) => entry.id !== null && titleTypes.get(entry.id) === "main")?.text ??
+    titles[0]?.text ??
+    null;
+
+  return { title: mainTitle, manifestById, manifestByPath, spineRefs, spineTocId, guideTocPath };
 }
 
-function parseEpub3Nav(
-  xhtml: string,
-  navPath: string,
-  knownEntries: ReadonlySet<string>,
-): RawTocItem[] {
+function parseEpub3Nav(xhtml: string, navPath: string, zipIndex: ZipIndex): RawTocItem[] {
   const parseNavMatching = (matchTocOnly: boolean): RawTocItem[] => {
     const roots: RawTocItem[] = [];
     let navDepth = 0;
@@ -284,12 +489,12 @@ function parseEpub3Nav(
     const parser = new Parser(
       {
         onopentag(name, attribs) {
-          const lower = name.toLowerCase();
+          const tag = localName(name);
           if (navDepth > 0) {
             navDepth++;
-            if (lower === "ol") {
+            if (tag === "ol") {
               currentOlDepth++;
-            } else if (lower === "li") {
+            } else if (tag === "li") {
               const parent = liStack.at(-1);
               const item: RawTocItem = {
                 label: "",
@@ -300,18 +505,18 @@ function parseEpub3Nav(
               if (parent) parent.item.children.push(item);
               else roots.push(item);
               liStack.push({ item, olDepth: currentOlDepth, inLabel: false });
-            } else if (lower === "a" || lower === "span") {
+            } else if (tag === "a" || tag === "span") {
               const current = liStack.at(-1);
               if (current && current.olDepth === currentOlDepth && !current.item.label.trim()) {
                 current.inLabel = true;
-                if (lower === "a" && attribs.href && !current.item.entryPath) {
-                  const target = resolveTarget(navPath, attribs.href, knownEntries);
+                if (tag === "a" && attribs.href && !current.item.entryPath) {
+                  const target = resolveTarget(navPath, attribs.href, zipIndex);
                   current.item.entryPath = target.entryPath;
                   current.item.fragment = target.fragment;
                 }
               }
             }
-          } else if (!foundNav && lower === "nav") {
+          } else if (!foundNav && tag === "nav") {
             const epubType = (attribs["epub:type"] ?? attribs.type ?? "").split(/\s+/);
             const isToc = epubType.includes("toc") || attribs.role === "doc-toc";
             if (!matchTocOnly || isToc) {
@@ -330,14 +535,14 @@ function parseEpub3Nav(
         },
         onclosetag(name) {
           if (navDepth <= 0) return;
-          const lower = name.toLowerCase();
-          if (lower === "a" || lower === "span") {
+          const tag = localName(name);
+          if (tag === "a" || tag === "span") {
             const current = liStack.at(-1);
             if (current && current.olDepth === currentOlDepth) current.inLabel = false;
-          } else if (lower === "li") {
+          } else if (tag === "li") {
             const popped = liStack.pop();
             if (popped) popped.item.label = popped.item.label.trim().replace(/\s+/g, " ");
-          } else if (lower === "ol") {
+          } else if (tag === "ol") {
             currentOlDepth = Math.max(0, currentOlDepth - 1);
           }
           navDepth--;
@@ -354,7 +559,7 @@ function parseEpub3Nav(
   return tocNav.length > 0 ? tocNav : parseNavMatching(false);
 }
 
-function parseNcx(xml: string, ncxPath: string, knownEntries: ReadonlySet<string>): RawTocItem[] {
+function parseNcx(xml: string, ncxPath: string, zipIndex: ZipIndex): RawTocItem[] {
   const roots: RawTocItem[] = [];
   let inNavMap = false;
   let inNavLabel = false;
@@ -364,23 +569,23 @@ function parseNcx(xml: string, ncxPath: string, knownEntries: ReadonlySet<string
   const parser = new Parser(
     {
       onopentag(name, attribs) {
-        const lower = name.toLowerCase();
-        if (lower === "navmap") {
+        const tag = localName(name);
+        if (tag === "navmap") {
           inNavMap = true;
-        } else if (inNavMap && lower === "navpoint") {
+        } else if (inNavMap && tag === "navpoint") {
           const item: RawTocItem = { label: "", entryPath: null, fragment: null, children: [] };
           const parent = stack.at(-1);
           if (parent) parent.children.push(item);
           else roots.push(item);
           stack.push(item);
-        } else if (inNavMap && lower === "navlabel") {
+        } else if (inNavMap && tag === "navlabel") {
           inNavLabel = true;
-        } else if (inNavLabel && lower === "text") {
+        } else if (inNavLabel && tag === "text") {
           inText = true;
-        } else if (inNavMap && lower === "content" && attribs.src) {
+        } else if (inNavMap && tag === "content" && attribs.src) {
           const current = stack.at(-1);
           if (current && !current.entryPath) {
-            const target = resolveTarget(ncxPath, attribs.src, knownEntries);
+            const target = resolveTarget(ncxPath, attribs.src, zipIndex);
             current.entryPath = target.entryPath;
             current.fragment = target.fragment;
           }
@@ -393,15 +598,15 @@ function parseNcx(xml: string, ncxPath: string, knownEntries: ReadonlySet<string
         }
       },
       onclosetag(name) {
-        const lower = name.toLowerCase();
-        if (lower === "text") {
+        const tag = localName(name);
+        if (tag === "text") {
           inText = false;
-        } else if (lower === "navlabel") {
+        } else if (tag === "navlabel") {
           inNavLabel = false;
-        } else if (lower === "navpoint") {
+        } else if (tag === "navpoint") {
           const popped = stack.pop();
           if (popped) popped.label = popped.label.trim().replace(/\s+/g, " ");
-        } else if (lower === "navmap") {
+        } else if (tag === "navmap") {
           inNavMap = false;
         }
       },
@@ -411,6 +616,56 @@ function parseNcx(xml: string, ncxPath: string, knownEntries: ReadonlySet<string
   parser.write(xml);
   parser.end();
   return roots;
+}
+
+function parseHtmlToc(xhtml: string, tocPath: string, zipIndex: ZipIndex): RawTocItem[] {
+  const items: RawTocItem[] = [];
+  let current: RawTocItem | null = null;
+
+  const parser = new Parser(
+    {
+      onopentag(name, attribs) {
+        if (localName(name) === "a" && attribs.href) {
+          const target = resolveTarget(tocPath, attribs.href, zipIndex);
+          if (!target.entryPath) return;
+          if (target.entryPath === tocPath && !target.fragment) return;
+          current = {
+            label: "",
+            entryPath: target.entryPath,
+            fragment: target.fragment,
+            children: [],
+          };
+        }
+      },
+      ontext(data) {
+        if (current) current.label += data;
+      },
+      onclosetag(name) {
+        if (localName(name) === "a" && current) {
+          current.label = current.label.trim().replace(/\s+/g, " ");
+          if (current.label) items.push(current);
+          current = null;
+        }
+      },
+    },
+    { xmlMode: true },
+  );
+  parser.write(xhtml);
+  parser.end();
+  return items;
+}
+
+function normalizeTocTree(items: readonly RawTocItem[]): RawTocItem[] {
+  const out: RawTocItem[] = [];
+  for (const item of items) {
+    const children = normalizeTocTree(item.children);
+    if (!item.label.trim() && !item.entryPath && children.length > 0) {
+      out.push(...children);
+      continue;
+    }
+    out.push({ ...item, children });
+  }
+  return out;
 }
 
 function sanitizeTitle(raw: string | null | undefined, fallback: string): string {
@@ -472,48 +727,80 @@ function getElementId(node: HastNode): string | null {
   return null;
 }
 
-function splitBodyByFragments(
+function collectAnchorOrder(body: HastNode): Map<string, number> {
+  const order = new Map<string, number>();
+  let position = 0;
+  const walk = (node: HastNode): void => {
+    const id = getElementId(node);
+    if (id !== null && !order.has(id)) {
+      order.set(id, ++position);
+    }
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(body);
+  return order;
+}
+
+function sliceBodyByAnchorRange(
   body: HastNode,
-  wantedFragments: ReadonlySet<string>,
-): Map<string, HastNode[]> {
-  const containsWanted = new WeakMap<HastNode, boolean>();
-  const mark = (node: HastNode): boolean => {
-    let descendantHas = false;
+  anchorOrder: ReadonlyMap<string, number>,
+  startPos: number,
+  endPos: number | null,
+): HastNode[] {
+  if (startPos <= 0 && endPos === null) return body.children ?? [];
+  if (endPos !== null && endPos <= startPos) return [];
+
+  const hasBoundary = new WeakMap<HastNode, boolean>();
+  const maxAnchor = new WeakMap<HastNode, number>();
+  const annotate = (node: HastNode): number => {
+    const id = getElementId(node);
+    let max = id !== null ? (anchorOrder.get(id) ?? 0) : 0;
+    let crosses = false;
     for (const child of node.children ?? []) {
+      const childMax = annotate(child);
+      if (childMax > max) max = childMax;
+      if (hasBoundary.get(child)) crosses = true;
       const childId = getElementId(child);
-      const childContains = mark(child);
-      if ((childId !== null && wantedFragments.has(childId)) || childContains) {
-        descendantHas = true;
+      const childPos = childId !== null ? (anchorOrder.get(childId) ?? 0) : 0;
+      if (childPos === startPos || (endPos !== null && childPos === endPos)) {
+        crosses = true;
       }
     }
-    containsWanted.set(node, descendantHas);
-    return descendantHas;
+    hasBoundary.set(node, crosses);
+    maxAnchor.set(node, max);
+    return max;
   };
-  mark(body);
+  annotate(body);
 
-  const buckets = new Map<string, HastNode[]>();
-  const pushNode = (key: string, node: HastNode) => {
-    const list = buckets.get(key);
-    if (list) list.push(node);
-    else buckets.set(key, [node]);
-  };
-
-  let current = "";
-  const visit = (node: HastNode) => {
+  let currentPos = 0;
+  const visit = (node: HastNode): HastNode | null => {
     const id = getElementId(node);
-    if (id !== null && wantedFragments.has(id)) {
-      current = id;
-      if (!buckets.has(current)) buckets.set(current, []);
+    const nodePos = id !== null ? (anchorOrder.get(id) ?? 0) : 0;
+    if (nodePos > currentPos) currentPos = nodePos;
+
+    if (endPos !== null && currentPos >= endPos) return null;
+
+    if (hasBoundary.get(node)) {
+      const kept: HastNode[] = [];
+      for (const child of node.children ?? []) {
+        const res = visit(child);
+        if (res) kept.push(res);
+      }
+      return kept.length > 0 ? { ...node, children: kept } : null;
     }
-    if (containsWanted.get(node)) {
-      for (const child of node.children ?? []) visit(child);
-    } else {
-      pushNode(current, node);
-    }
+
+    const subMax = maxAnchor.get(node) ?? 0;
+    if (subMax > currentPos) currentPos = subMax;
+
+    return currentPos >= startPos && (endPos === null || currentPos < endPos) ? node : null;
   };
 
-  for (const child of body.children ?? []) visit(child);
-  return buckets;
+  const result: HastNode[] = [];
+  for (const child of body.children ?? []) {
+    const res = visit(child);
+    if (res) result.push(res);
+  }
+  return result;
 }
 
 function findSvgImageHref(node: HastNode): string | null {
@@ -531,13 +818,42 @@ function findSvgImageHref(node: HastNode): string | null {
   return null;
 }
 
+function findDescendantTag(node: HastNode, tagName: string): HastNode | null {
+  for (const child of node.children ?? []) {
+    if (child.type === "element" && child.tagName === tagName) return child;
+    const nested = findDescendantTag(child, tagName);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function isNoiseNav(node: HastNode): boolean {
+  const props = node.properties;
+  if (!props) return false;
+  const role = typeof props.role === "string" ? props.role.trim().toLowerCase() : "";
+  if (NOISE_NAV_ROLES.has(role)) return true;
+
+  for (const [key, value] of Object.entries(props)) {
+    if (!/^epub:?type$/i.test(key)) continue;
+    const tokens = Array.isArray(value)
+      ? value.flatMap((v) => String(v).split(/\s+/))
+      : typeof value === "string"
+        ? value.split(/\s+/)
+        : [];
+    if (tokens.some((token) => NOISE_NAV_TYPES.has(token.trim().toLowerCase()))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 interface ImageRegistry {
   register(chapterPath: string, rawSrc: string): string | null;
   entries(): readonly { archivePath: string; name: string; mimeType: string }[];
 }
 
 function createImageRegistry(
-  knownEntries: ReadonlySet<string>,
+  zipIndex: ZipIndex,
   manifestByPath: ReadonlyMap<string, ManifestItem>,
   imageFolder: string,
   imagePrefix: string,
@@ -549,19 +865,23 @@ function createImageRegistry(
   return {
     register(chapterPath, rawSrc) {
       const resolved = resolveEntry(chapterPath, rawSrc);
-      if (!resolved || !knownEntries.has(resolved)) return null;
-      const existing = byArchivePath.get(resolved);
+      const canonical = resolved ? zipIndex.resolve(resolved) : null;
+      if (!canonical) return null;
+      const existing = byArchivePath.get(canonical);
       if (existing) return folder ? `${folder}/${existing.name}` : existing.name;
 
-      const manifestMime = manifestByPath.get(resolved)?.type ?? "";
-      const rawExt = path.posix.extname(resolved).replace(/^\./, "").toLowerCase();
+      const manifestMime = manifestByPath.get(canonical)?.type ?? "";
+      const rawExt = path.posix
+        .extname(canonical.replace(/\\/g, "/"))
+        .replace(/^\./, "")
+        .toLowerCase();
       const ext = MIME_TO_EXT[manifestMime] ?? (rawExt === "jpeg" ? "jpg" : rawExt || "png");
       const mimeType = manifestMime.startsWith("image/")
         ? manifestMime
         : (EXT_TO_MIME[ext] ?? "application/octet-stream");
       const name = `${imagePrefix}image-${ordered.length + 1}.${ext}`;
-      const record = { archivePath: resolved, name, mimeType };
-      byArchivePath.set(resolved, record);
+      const record = { archivePath: canonical, name, mimeType };
+      byArchivePath.set(canonical, record);
       ordered.push(record);
       return folder ? `${folder}/${name}` : name;
     },
@@ -569,11 +889,44 @@ function createImageRegistry(
   };
 }
 
+function transformRubyChildren(
+  children: readonly HastNode[],
+  chapterPath: string,
+  images: ImageRegistry,
+): HastNode[] {
+  const out: HastNode[] = [];
+  for (const child of children) {
+    if (child.type === "element") {
+      const tag = child.tagName ?? "";
+      if (tag === "rp") continue;
+      if (tag === "rt") {
+        const text = collectText(child).trim().replace(/\s+/g, " ");
+        if (text) out.push({ type: "text", value: `（${text}）` });
+        continue;
+      }
+      if (tag === "rb" || tag === "rbc" || tag === "rtc") {
+        out.push(...transformRubyChildren(child.children ?? [], chapterPath, images));
+        continue;
+      }
+    }
+    out.push(...transformEpubHast(child, chapterPath, images));
+  }
+  return out;
+}
+
 function transformEpubHast(node: HastNode, chapterPath: string, images: ImageRegistry): HastNode[] {
   if (node.type === "comment" || node.type === "doctype") return [];
   if (node.type === "element") {
     const tag = node.tagName ?? "";
     if (DROPPED_TAGS.has(tag)) return [];
+    if (tag === "nav" && isNoiseNav(node)) return [];
+    if (tag === "ruby") {
+      return transformRubyChildren(node.children ?? [], chapterPath, images);
+    }
+    if (tag === "picture") {
+      const img = findDescendantTag(node, "img");
+      return img ? transformEpubHast(img, chapterPath, images) : [];
+    }
     if (tag === "svg") {
       const href = findSvgImageHref(node);
       if (!href) return [];
@@ -643,24 +996,10 @@ async function renderHastToMarkdown(
   return String(hastToMarkdown.stringify(mdast as never)).trim();
 }
 
-function collectTocTargets(
-  items: readonly RawTocItem[],
-  fragmentsByPath: Map<string, Set<string>>,
-  allPaths: Set<string>,
-): void {
+function collectTocPaths(items: readonly RawTocItem[], allPaths: Set<string>): void {
   for (const item of items) {
-    if (item.entryPath) {
-      allPaths.add(item.entryPath);
-      if (item.fragment) {
-        let set = fragmentsByPath.get(item.entryPath);
-        if (!set) {
-          set = new Set();
-          fragmentsByPath.set(item.entryPath, set);
-        }
-        set.add(item.fragment);
-      }
-    }
-    collectTocTargets(item.children, fragmentsByPath, allPaths);
+    if (item.entryPath) allPaths.add(item.entryPath);
+    collectTocPaths(item.children, allPaths);
   }
 }
 
@@ -671,6 +1010,10 @@ function firstHeadingOf(markdown: string): string | null {
 
 function hasReadableContent(markdown: string): boolean {
   return /\S/.test(markdown);
+}
+
+function isImageOnlyMarkdown(markdown: string): boolean {
+  return /^!\[[^\]]*\]\([^)]+\)$/.test(markdown.trim());
 }
 
 function buildCombinedMarkdown(title: string | null, nodes: readonly EpubNode[]): string {
@@ -700,90 +1043,130 @@ export async function convertEpub(
   bytes: Uint8Array,
   options: ConvertEpubOptions,
 ): Promise<ConvertedEpub> {
-  const knownEntries = listEntries(bytes);
-  const containerData = inflateText(bytes, new Set(["META-INF/container.xml"]))[
-    "META-INF/container.xml"
-  ];
-  if (!containerData) throw new ConversionRefused("unreadable", "The EPUB has no container.xml.");
+  const zipIndex = createZipIndex(bytes);
 
-  const rawPackagePath = parseContainer(xmlText(containerData));
-  const packagePath = rawPackagePath ? resolveEntry("", rawPackagePath) : null;
-  if (!packagePath || !knownEntries.has(packagePath)) {
+  for (const marker of DRM_MARKER_PATHS) {
+    if (zipIndex.resolve(marker) !== null) {
+      throw new ConversionRefused("unreadable", "The EPUB is DRM-protected.");
+    }
+  }
+
+  const encryptionPath = zipIndex.resolve("META-INF/encryption.xml");
+  const containerPath = zipIndex.resolve("META-INF/container.xml");
+  const metaWanted = new Set<string>();
+  if (encryptionPath) metaWanted.add(encryptionPath);
+  if (containerPath) metaWanted.add(containerPath);
+  const metaFiles = inflateText(bytes, metaWanted);
+
+  if (encryptionPath) {
+    const encData = metaFiles[encryptionPath];
+    if (encData && hasDrmEncryption(xmlText(encData))) {
+      throw new ConversionRefused("unreadable", "The EPUB is DRM-protected.");
+    }
+  }
+
+  let packagePath: string | null = null;
+  const containerData = containerPath ? metaFiles[containerPath] : undefined;
+  if (containerData) {
+    const rawPackagePath = parseContainer(xmlText(containerData));
+    const resolved = rawPackagePath ? resolveEntry("", rawPackagePath) : null;
+    if (resolved) packagePath = zipIndex.resolve(resolved);
+  }
+  if (!packagePath) {
+    packagePath = zipIndex.findFallbackOpf();
+  }
+  if (!packagePath) {
     throw new ConversionRefused("unreadable", "The EPUB names no package file.");
   }
 
   const packageData = inflateText(bytes, new Set([packagePath]))[packagePath];
   if (!packageData) throw new ConversionRefused("unreadable", "The EPUB package file is missing.");
-  const opf = parseOpf(xmlText(packageData), packagePath);
+  const opf = parseOpf(xmlText(packageData), packagePath, zipIndex);
 
-  const spineItems: ManifestItem[] = [];
-  const seenSpinePaths = new Set<string>();
-  for (const idref of opf.spineIds) {
-    const item = opf.manifestById.get(idref);
-    if (
-      !item ||
-      !CONTENT_TYPES.has(item.type) ||
-      !item.entryPath ||
-      !knownEntries.has(item.entryPath)
-    ) {
-      continue;
-    }
-    if (seenSpinePaths.has(item.entryPath)) continue;
-    seenSpinePaths.add(item.entryPath);
-    spineItems.push(item);
+  const effectiveSpine: SpineEntry[] = [];
+  const spineIndexByPath = new Map<string, number>();
+  for (const ref of opf.spineRefs) {
+    const item = opf.manifestById.get(ref.idref);
+    if (!item || !CONTENT_TYPES.has(item.type) || !item.entryPath) continue;
+    if (spineIndexByPath.has(item.entryPath)) continue;
+    const isCover =
+      item.properties.has("cover-image") ||
+      /cover/i.test(item.id) ||
+      /cover/i.test(path.posix.basename(item.entryPath.replace(/\\/g, "/")));
+    spineIndexByPath.set(item.entryPath, effectiveSpine.length);
+    effectiveSpine.push({
+      entryPath: item.entryPath,
+      linear: ref.linear,
+      isNav: item.properties.has("nav"),
+      isCover,
+    });
   }
 
-  // Locate EPUB 3 nav and EPUB 2 NCX for TOC parsing.
+  // Locate EPUB 3 nav, EPUB 2 NCX, and optional guide TOC.
   const navItem = [...opf.manifestById.values()].find(
-    (item) => item.properties.has("nav") && item.entryPath && knownEntries.has(item.entryPath),
+    (item) => item.properties.has("nav") && item.entryPath !== null,
   );
   const ncxItem =
     (opf.spineTocId ? opf.manifestById.get(opf.spineTocId) : undefined) ??
     [...opf.manifestById.values()].find(
-      (item) =>
-        item.type === "application/x-dtbncx+xml" &&
-        item.entryPath &&
-        knownEntries.has(item.entryPath),
+      (item) => item.type === "application/x-dtbncx+xml" && item.entryPath !== null,
     );
 
   const tocFilePaths = new Set<string>();
   if (navItem?.entryPath) tocFilePaths.add(navItem.entryPath);
   if (ncxItem?.entryPath) tocFilePaths.add(ncxItem.entryPath);
+  if (opf.guideTocPath) tocFilePaths.add(opf.guideTocPath);
   const tocFiles = inflateText(bytes, tocFilePaths);
 
   let rawToc: RawTocItem[] = [];
   const navData = navItem?.entryPath ? tocFiles[navItem.entryPath] : undefined;
   if (navItem?.entryPath && navData) {
-    rawToc = parseEpub3Nav(xmlText(navData), navItem.entryPath, knownEntries);
+    rawToc = parseEpub3Nav(xmlText(navData), navItem.entryPath, zipIndex);
   }
   const ncxData = ncxItem?.entryPath ? tocFiles[ncxItem.entryPath] : undefined;
   if (rawToc.length === 0 && ncxItem?.entryPath && ncxData) {
-    rawToc = parseNcx(xmlText(ncxData), ncxItem.entryPath, knownEntries);
+    rawToc = parseNcx(xmlText(ncxData), ncxItem.entryPath, zipIndex);
+  }
+  const guideTocData = opf.guideTocPath ? tocFiles[opf.guideTocPath] : undefined;
+  if (rawToc.length === 0 && opf.guideTocPath && guideTocData) {
+    rawToc = parseHtmlToc(xmlText(guideTocData), opf.guideTocPath, zipIndex);
+  }
+  rawToc = normalizeTocTree(rawToc);
+
+  const tocPaths = new Set<string>();
+  collectTocPaths(rawToc, tocPaths);
+
+  // Append valid content files referenced by TOC but omitted from <spine>.
+  for (const tocPath of tocPaths) {
+    if (spineIndexByPath.has(tocPath)) continue;
+    const manifestItem = opf.manifestByPath.get(tocPath);
+    if (manifestItem && manifestItem.type && !CONTENT_TYPES.has(manifestItem.type)) continue;
+    spineIndexByPath.set(tocPath, effectiveSpine.length);
+    effectiveSpine.push({
+      entryPath: tocPath,
+      linear: false,
+      isNav: manifestItem?.properties.has("nav") ?? false,
+      isCover: false,
+    });
   }
 
-  const fragmentsByPath = new Map<string, Set<string>>();
-  const neededContentPaths = new Set<string>(
-    spineItems.flatMap((item) => (item.entryPath ? [item.entryPath] : [])),
-  );
-  collectTocTargets(rawToc, fragmentsByPath, neededContentPaths);
-
+  const neededContentPaths = new Set<string>(effectiveSpine.map((entry) => entry.entryPath));
   if (neededContentPaths.size === 0) {
     throw new ConversionRefused("no_text", "The EPUB has no text.");
   }
 
   const contentFiles = inflateText(bytes, neededContentPaths);
   const images = createImageRegistry(
-    knownEntries,
+    zipIndex,
     opf.manifestByPath,
     options.imageFolder,
     options.imagePrefix ?? "",
   );
 
-  // Parse each XHTML file once and cache its HAST body, head title, and fragment buckets.
   type ParsedChapterFile = {
     body: HastNode;
     headTitle: string | null;
-    buckets: Map<string, HastNode[]> | null;
+    anchorOrder: Map<string, number>;
   };
   const parsedFiles = new Map<string, ParsedChapterFile>();
   const getParsed = (entryPath: string): ParsedChapterFile | null => {
@@ -791,99 +1174,156 @@ export async function convertEpub(
     if (existing) return existing;
     const data = contentFiles[entryPath];
     if (!data) return null;
-    const root = htmlParser.parse(xmlText(data)) as unknown as HastNode;
+    const normalized = normalizeXhtmlForHtml5(xmlText(data));
+    const root = htmlParser.parse(normalized) as unknown as HastNode;
     const body = findBody(root);
     const headTitle = extractHeadTitle(root);
-    const wanted = fragmentsByPath.get(entryPath);
-    const rawBuckets = wanted && wanted.size > 0 ? splitBodyByFragments(body, wanted) : null;
-    const buckets =
-      rawBuckets && wanted && [...wanted].some((id) => rawBuckets.has(id)) ? rawBuckets : null;
-    const parsed: ParsedChapterFile = { body, headTitle, buckets };
+    const anchorOrder = collectAnchorOrder(body);
+    const parsed: ParsedChapterFile = { body, headTitle, anchorOrder };
     parsedFiles.set(entryPath, parsed);
     return parsed;
   };
 
-  const renderedCache = new Map<string, string>();
-  const renderSection = async (entryPath: string, fragment: string | null): Promise<string> => {
-    const key = `${entryPath}#${fragment ?? ""}`;
-    const cached = renderedCache.get(key);
-    if (cached !== undefined) return cached;
-    const parsed = getParsed(entryPath);
-    if (!parsed) {
-      renderedCache.set(key, "");
+  // Flatten all linked TOC entries in pre-order to compute Calibre-style spans.
+  const flatEntries: FlatTocEntry[] = [];
+  const flatByItem = new Map<RawTocItem, FlatTocEntry>();
+  let preOrderCounter = 0;
+
+  const flattenToc = (items: readonly RawTocItem[]): boolean => {
+    let anyLinked = false;
+    for (const item of items) {
+      const spinePos = item.entryPath ? spineIndexByPath.get(item.entryPath) : undefined;
+      let entry: FlatTocEntry | null = null;
+      if (item.entryPath && spinePos !== undefined) {
+        const parsed = getParsed(item.entryPath);
+        const anchorPos = item.fragment ? (parsed?.anchorOrder.get(item.fragment) ?? 0) : 0;
+        entry = {
+          item,
+          preOrder: preOrderCounter++,
+          spinePos,
+          anchorPos,
+          hasLinkedChildren: false,
+          spanEnd: null,
+          skippedDuplicate: false,
+        };
+        flatEntries.push(entry);
+        flatByItem.set(item, entry);
+        anyLinked = true;
+      }
+      const childHasLinked = flattenToc(item.children);
+      if (entry) entry.hasLinkedChildren = childHasLinked;
+      if (childHasLinked) anyLinked = true;
+    }
+    return anyLinked;
+  };
+  flattenToc(rawToc);
+
+  flatEntries.sort((a, b) =>
+    a.spinePos !== b.spinePos
+      ? a.spinePos - b.spinePos
+      : a.anchorPos !== b.anchorPos
+        ? a.anchorPos - b.anchorPos
+        : a.preOrder - b.preOrder,
+  );
+
+  // Assign each linked TOC entry its [start, spanEnd) boundary.
+  const claimedLeafStarts = new Set<string>();
+  for (let i = 0; i < flatEntries.length; i++) {
+    const current = flatEntries[i];
+    if (!current) continue;
+    if (current.hasLinkedChildren) {
+      const next = flatEntries[i + 1];
+      current.spanEnd = next ? { spinePos: next.spinePos, anchorPos: next.anchorPos } : null;
+    } else {
+      const startKey = `${current.spinePos}:${current.anchorPos}`;
+      if (claimedLeafStarts.has(startKey)) {
+        current.skippedDuplicate = true;
+        current.spanEnd = { spinePos: current.spinePos, anchorPos: current.anchorPos };
+        continue;
+      }
+      claimedLeafStarts.add(startKey);
+      let nextBoundary: SpanBoundary | null = null;
+      for (let j = i + 1; j < flatEntries.length; j++) {
+        const candidate = flatEntries[j];
+        if (!candidate) continue;
+        if (
+          candidate.spinePos > current.spinePos ||
+          (candidate.spinePos === current.spinePos && candidate.anchorPos > current.anchorPos)
+        ) {
+          nextBoundary = { spinePos: candidate.spinePos, anchorPos: candidate.anchorPos };
+          break;
+        }
+      }
+      current.spanEnd = nextBoundary;
+    }
+  }
+
+  const renderSpan = async (
+    startSpine: number,
+    startAnchor: number,
+    end: SpanBoundary | null,
+  ): Promise<string> => {
+    if (
+      end !== null &&
+      (end.spinePos < startSpine || (end.spinePos === startSpine && end.anchorPos <= startAnchor))
+    ) {
       return "";
     }
-    let nodesToRender: HastNode[];
-    if (parsed.buckets) {
-      if (fragment !== null) {
-        nodesToRender = parsed.buckets.get(fragment) ?? [];
-      } else {
-        // When a file is split by fragments, a fragmentless reference gets the intro before the first fragment.
-        nodesToRender = parsed.buckets.get("") ?? [];
-      }
-    } else {
-      nodesToRender = parsed.body.children ?? [];
+
+    const chunks: string[] = [];
+    const lastIndex =
+      end === null
+        ? effectiveSpine.length - 1
+        : end.anchorPos > 0
+          ? end.spinePos
+          : end.spinePos - 1;
+
+    for (let k = startSpine; k <= lastIndex; k++) {
+      const spineEntry = effectiveSpine[k];
+      if (!spineEntry) continue;
+      if (k > startSpine && (!spineEntry.linear || spineEntry.isNav)) continue;
+
+      const parsed = getParsed(spineEntry.entryPath);
+      if (!parsed) continue;
+
+      const sliceStart = k === startSpine ? startAnchor : 0;
+      const sliceEnd = end !== null && k === end.spinePos ? end.anchorPos : null;
+      const hastNodes = sliceBodyByAnchorRange(
+        parsed.body,
+        parsed.anchorOrder,
+        sliceStart,
+        sliceEnd,
+      );
+      const md = await renderHastToMarkdown(hastNodes, spineEntry.entryPath, images);
+      if (hasReadableContent(md)) chunks.push(md);
     }
-    const markdown = await renderHastToMarkdown(nodesToRender, entryPath, images);
-    renderedCache.set(key, markdown);
-    return markdown;
+
+    return chunks.join("\n\n").trim();
   };
 
-  const coveredPaths = new Set<string>();
-  const emittedSections = new Set<string>();
   let chapterCounter = 0;
-
-  const targetKey = (entryPath: string, fragment: string | null) =>
-    `${entryPath}#${fragment ?? ""}`;
-
   const buildTocNodes = async (items: readonly RawTocItem[]): Promise<EpubNode[]> => {
     const result: EpubNode[] = [];
     for (const item of items) {
       const title = sanitizeTitle(item.label, `Section ${++chapterCounter}`);
-      if (item.children.length > 0) {
-        const firstChild = item.children[0];
-        const sameAsFirstChild =
-          item.entryPath !== null &&
-          firstChild !== undefined &&
-          firstChild.entryPath === item.entryPath &&
-          firstChild.fragment === item.fragment;
+      const flat = flatByItem.get(item);
 
+      if (item.children.length > 0) {
         const folderChildren: EpubNode[] = [];
-        if (item.entryPath && !sameAsFirstChild) {
-          const secKey = targetKey(item.entryPath, item.fragment);
-          if (!emittedSections.has(secKey)) {
-            const markdown = await renderSection(item.entryPath, item.fragment);
-            if (hasReadableContent(markdown)) {
-              coveredPaths.add(item.entryPath);
-              emittedSections.add(secKey);
-              folderChildren.push({ kind: "chapter", title, markdown });
-            }
+        if (flat && !flat.skippedDuplicate) {
+          const markdown = await renderSpan(flat.spinePos, flat.anchorPos, flat.spanEnd);
+          if (hasReadableContent(markdown)) {
+            folderChildren.push({ kind: "chapter", title, markdown });
           }
         }
         const nested = await buildTocNodes(item.children);
         folderChildren.push(...nested);
-
         if (folderChildren.length > 0) {
           result.push({ kind: "folder", title, children: folderChildren });
-        } else if (item.entryPath) {
-          // If all children were empty, fall back to emitting the parent itself if it has content.
-          const secKey = targetKey(item.entryPath, item.fragment);
-          if (!emittedSections.has(secKey)) {
-            const markdown = await renderSection(item.entryPath, item.fragment);
-            if (hasReadableContent(markdown)) {
-              coveredPaths.add(item.entryPath);
-              emittedSections.add(secKey);
-              result.push({ kind: "chapter", title, markdown });
-            }
-          }
         }
-      } else if (item.entryPath) {
-        const secKey = targetKey(item.entryPath, item.fragment);
-        if (emittedSections.has(secKey)) continue;
-        const markdown = await renderSection(item.entryPath, item.fragment);
+      } else if (flat && !flat.skippedDuplicate) {
+        const markdown = await renderSpan(flat.spinePos, flat.anchorPos, flat.spanEnd);
         if (hasReadableContent(markdown)) {
-          coveredPaths.add(item.entryPath);
-          emittedSections.add(secKey);
           result.push({ kind: "chapter", title, markdown });
         }
       }
@@ -891,32 +1331,63 @@ export async function convertEpub(
     return result;
   };
 
-  const nodes = await buildTocNodes(rawToc);
+  const nodes: EpubNode[] = [];
 
-  // Append unindexed spine items in spine order (excluding pure nav pages unless it's the only content).
-  const appendUnindexedSpine = async (includeNav: boolean) => {
-    for (const [index, item] of spineItems.entries()) {
-      const entryPath = item.entryPath;
-      if (!entryPath || coveredPaths.has(entryPath)) continue;
-      if (!includeNav && item.properties.has("nav")) continue;
-      const parsed = getParsed(entryPath);
+  if (flatEntries.length > 0) {
+    // Emit leading linear front matter strictly before the first TOC entry.
+    const firstTocSpinePos = flatEntries[0]?.spinePos ?? 0;
+    for (let k = 0; k < firstTocSpinePos; k++) {
+      const entry = effectiveSpine[k];
+      if (!entry || !entry.linear || entry.isNav) continue;
+      const parsed = getParsed(entry.entryPath);
       if (!parsed) continue;
-      const markdown = await renderHastToMarkdown(parsed.body.children ?? [], entryPath, images);
+      const markdown = await renderHastToMarkdown(
+        parsed.body.children ?? [],
+        entry.entryPath,
+        images,
+      );
       if (!hasReadableContent(markdown)) continue;
-      coveredPaths.add(entryPath);
-      const inferredTitle = firstHeadingOf(markdown) ?? parsed.headTitle ?? `Part ${index + 1}`;
+      const fallbackTitle =
+        entry.isCover || isImageOnlyMarkdown(markdown) ? "Cover" : "Front Matter";
+      const inferredTitle = firstHeadingOf(markdown) ?? parsed.headTitle ?? fallbackTitle;
       nodes.push({
         kind: "chapter",
-        title: sanitizeTitle(inferredTitle, `Part ${index + 1}`),
+        title: sanitizeTitle(inferredTitle, fallbackTitle),
+        markdown,
+      });
+    }
+
+    const tocNodes = await buildTocNodes(rawToc);
+    nodes.push(...tocNodes);
+  }
+
+  // Fallback to spine if TOC is missing or produced no chapters.
+  const emitSpineFallback = async (includeNav: boolean, includeNonLinear: boolean) => {
+    for (const [index, entry] of effectiveSpine.entries()) {
+      if (!includeNonLinear && !entry.linear) continue;
+      if (!includeNav && entry.isNav) continue;
+      const parsed = getParsed(entry.entryPath);
+      if (!parsed) continue;
+      const markdown = await renderHastToMarkdown(
+        parsed.body.children ?? [],
+        entry.entryPath,
+        images,
+      );
+      if (!hasReadableContent(markdown)) continue;
+      const fallbackTitle =
+        entry.isCover || isImageOnlyMarkdown(markdown) ? "Cover" : `Part ${index + 1}`;
+      const inferredTitle = firstHeadingOf(markdown) ?? parsed.headTitle ?? fallbackTitle;
+      nodes.push({
+        kind: "chapter",
+        title: sanitizeTitle(inferredTitle, fallbackTitle),
         markdown,
       });
     }
   };
 
-  await appendUnindexedSpine(false);
-  if (nodes.length === 0) {
-    await appendUnindexedSpine(true);
-  }
+  if (nodes.length === 0) await emitSpineFallback(false, false);
+  if (nodes.length === 0) await emitSpineFallback(true, false);
+  if (nodes.length === 0) await emitSpineFallback(true, true);
   if (nodes.length === 0) {
     throw new ConversionRefused("no_text", "The EPUB has no text.");
   }
