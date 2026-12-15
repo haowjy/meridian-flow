@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { COMMENT_FOLDER, isReservedCommentPath } from "@meridian/contracts/address";
-import { readSegment } from "@meridian/contracts/protocol";
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import type { LandingFault } from "@meridian/project-tree";
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
@@ -16,7 +15,7 @@ import { draftCopyView } from "./copy-view";
 import { DraftImagePreview } from "./DraftImagePreview";
 import { ReviewActions } from "./ReviewActions";
 import { landingFaultSentence } from "./tree-groups";
-import { opensAsDocument, treeLineOf } from "./tree-line";
+import { opensAsDocument, parentFolderName, treeLineOf } from "./tree-line";
 import type { WorkDraftCommands } from "./usePressCommands";
 
 export function DraftFileRow({
@@ -138,7 +137,7 @@ export function DraftFileRow({
 
 function changeSummary(file: ReviewFileTarget) {
   const line = treeLineOf(file.item);
-  const place = file.contextLocation ? folderPlace(file.contextLocation) : null;
+  const place = parentFolderName(file.contextLocation?.path);
   const edited = file.item.pending ? t`Edited` : null;
   const tree = file.item.isNew
     ? place
@@ -161,14 +160,4 @@ function changeSummary(file: ReviewFileTarget) {
       <span className="min-w-0 truncate">{tree}</span>
     </span>
   );
-}
-
-function folderPlace(location: NonNullable<ReviewFileTarget["contextLocation"]>): string | null {
-  const folders = location.path
-    .split("/")
-    .filter(Boolean)
-    .slice(0, -1)
-    .filter((segment) => readSegment(segment).name !== COMMENT_FOLDER);
-  const folder = folders.at(-1);
-  return folder ? readSegment(folder).name : null;
 }

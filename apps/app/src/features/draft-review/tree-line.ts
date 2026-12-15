@@ -1,6 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { titleFromPath } from "@meridian/contracts";
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
+import { readSegment } from "@meridian/contracts/protocol";
 import { type DisplayLocation, describeMove } from "@/features/chat/document-display-name";
 import type { FolderChange } from "./tree-groups";
 
@@ -12,8 +14,16 @@ const nameOf = (location: DisplayLocation | null | undefined) =>
   (location && titleFromPath(location.path)) || t`Untitled document`;
 
 /** The folder a path sits in, by name: a sidebar line names a folder rather than truncating a path. */
-export const parentFolderName = (path: string | undefined): string | null =>
-  path?.split("/").filter(Boolean).slice(0, -1).at(-1) ?? null;
+export function parentFolderName(path: string | undefined): string | null {
+  const folder = path
+    ?.split("/")
+    .filter(Boolean)
+    .slice(0, -1)
+    .map((segment) => readSegment(segment).name)
+    .filter((name) => name !== COMMENT_FOLDER)
+    .at(-1);
+  return folder ?? null;
+}
 
 export function treeLineOf(
   item: Pick<DraftItem, "tree" | "contextLocation" | "documentName">,
