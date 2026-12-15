@@ -11,6 +11,7 @@ import { resolveReleaseId } from "../../tools/release/release-id.mjs";
 
 import { apiHttpDevProxyPlugin } from "./dev/api-http-dev-proxy-plugin";
 import { readOptionalEnvString } from "./src/core/env";
+import { MELD_MODEL_SPEC } from "./src/core/prose-check/model-spec";
 import { APP_SSR_NO_EXTERNAL } from "./src/server/ssr-no-external";
 
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -19,49 +20,72 @@ const loroBrowserShim = path.resolve(appRoot, "src/core/transport/loro-crdt-brow
 const repoLogsDir = path.join(repoRoot, "logs");
 const linguiConfigPath = fileURLToPath(new URL("./lingui.config.ts", import.meta.url));
 
-const ORT_VERSION = "1.31.1";
-const ORT_PUBLIC_PREFIX = `/assets/ort-${ORT_VERSION}/`;
-const ORT_RUNTIME_FILES = [
-  "ort-wasm-simd-threaded.jspi.mjs",
-  "ort-wasm-simd-threaded.jspi.wasm",
-  "ort-wasm-simd-threaded.jsep.mjs",
-  "ort-wasm-simd-threaded.jsep.wasm",
-  "ort-wasm-simd-threaded.mjs",
-  "ort-wasm-simd-threaded.wasm",
-] as const;
+const ortPackageDir = path.resolve(appRoot, "node_modules/onnxruntime-web");
+const ortDistDir = path.join(ortPackageDir, "dist");
+/** The `onnxruntime-web` entries `meld.worker.ts` imports, one per tier. */
+const ORT_ENTRIES = ["./jspi", "./webgpu", "./wasm"] as const;
+
+/**
+ * The runtime files the pinned ORT entries fetch from `wasmPaths`, read from
+ * the entries themselves so a version bump can't silently drop one (the
+ * non-JSPI WebGPU entry wants `asyncify`, not `jsep`). Throws if one is missing.
+ */
+function requiredOrtRuntimeFiles(): string[] {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ortPackageDir, "package.json"), "utf8")) as {
+    version: string;
+    exports: Record<string, { import: Record<string, string> }>;
+  };
+  if (`/assets/ort-${pkg.version}/` !== MELD_MODEL_SPEC.ortWasmBasePath) {
+    throw new Error(
+      `onnxruntime-web ${pkg.version} does not match MELD_MODEL_SPEC.ortWasmBasePath ${MELD_MODEL_SPEC.ortWasmBasePath}`,
+    );
+  }
+  const files = new Set<string>();
+  for (const entry of ORT_ENTRIES) {
+    for (const target of Object.values(pkg.exports[entry]?.import ?? {})) {
+      const source = fs.readFileSync(path.join(ortPackageDir, target), "utf8");
+      for (const [name] of source.matchAll(/ort-wasm-simd-threaded[\w.]*\.mjs/g)) {
+        files.add(name);
+        files.add(name.replace(/\.mjs$/, ".wasm"));
+      }
+    }
+  }
+  const missing = [...files].filter((name) => !fs.existsSync(path.join(ortDistDir, name)));
+  if (files.size === 0 || missing.length > 0) {
+    throw new Error(`onnxruntime-web runtime files missing: ${missing.join(", ") || "none found"}`);
+  }
+  return [...files].sort();
+}
 
 function ortStaticAssetsPlugin(): Plugin {
-  const ortDistDir = path.resolve(appRoot, "node_modules/onnxruntime-web/dist");
-  const allowedFiles = new Set<string>(ORT_RUNTIME_FILES);
+  const runtimeFiles = requiredOrtRuntimeFiles();
+  const allowedFiles = new Set(runtimeFiles);
+  const publicPrefix = MELD_MODEL_SPEC.ortWasmBasePath;
 
   return {
     name: "ort-static-assets",
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const reqPath = (req.url ?? "").split("?")[0] ?? "";
-        if (!reqPath.startsWith(ORT_PUBLIC_PREFIX)) return next();
-        const fileName = reqPath.slice(ORT_PUBLIC_PREFIX.length);
+        if (!reqPath.startsWith(publicPrefix)) return next();
+        const fileName = reqPath.slice(publicPrefix.length);
         if (!allowedFiles.has(fileName)) return next();
-        const filePath = path.join(ortDistDir, fileName);
-        if (!fs.existsSync(filePath)) return next();
         res.setHeader(
           "Content-Type",
           fileName.endsWith(".wasm") ? "application/wasm" : "text/javascript; charset=utf-8",
         );
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
-        fs.createReadStream(filePath).pipe(res);
+        fs.createReadStream(path.join(ortDistDir, fileName)).pipe(res);
       });
     },
     generateBundle() {
       if (this.environment.name !== "client") return;
-      for (const fileName of ORT_RUNTIME_FILES) {
-        const filePath = path.join(ortDistDir, fileName);
-        if (!fs.existsSync(filePath)) continue;
+      for (const fileName of runtimeFiles) {
         this.emitFile({
           type: "asset",
-          fileName: `assets/ort-${ORT_VERSION}/${fileName}`,
-          source: fs.readFileSync(filePath),
+          fileName: `${publicPrefix.slice(1)}${fileName}`,
+          source: fs.readFileSync(path.join(ortDistDir, fileName)),
         });
       }
     },
