@@ -1,16 +1,21 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
-import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
+import { MessageSquare, Pin, Plus } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
-import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
-import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
+import {
+  Picker,
+  PickerResults,
+  PickerSearch,
+  PickerSection,
+  PickerSeparator,
+} from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
@@ -163,17 +168,6 @@ function ChatChoices({
           if (first) choose(chatItem(first.id));
         }}
         label={t`Find a chat`}
-        action={
-          <IconButton
-            variant="default"
-            size="sm"
-            label={t`New chat`}
-            onClick={() => choose({ kind: "chat", chatId: null })}
-            className="shrink-0"
-          >
-            <MessageSquarePlus aria-hidden />
-          </IconButton>
-        }
       />
       <PickerResults bound="fill" stale={Boolean(search) && searchFeed.isPlaceholderData}>
         {search ? (
@@ -216,6 +210,19 @@ function ChatChoices({
           </>
         )}
       </PickerResults>
+      <div className="shrink-0">
+        <PickerSeparator />
+        <PickerSection>
+          <li>
+            <ListRow
+              density="menu"
+              leading={<Plus aria-hidden className="text-muted-foreground" />}
+              onOpen={() => choose({ kind: "chat", chatId: null })}
+              title={<Trans>New chat</Trans>}
+            />
+          </li>
+        </PickerSection>
+      </div>
     </Picker>
   );
 }

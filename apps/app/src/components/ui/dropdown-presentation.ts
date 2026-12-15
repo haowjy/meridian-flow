@@ -8,7 +8,7 @@ const dropdownRow = cva(
   {
     variants: {
       interactive: {
-        true: "dropdown-focus-ring transition-colors hover:bg-ink-fill focus-visible:bg-ink-fill data-[highlighted]:bg-ink-fill",
+        true: "transition-colors hover:bg-ink-fill focus-visible:bg-ink-fill data-[highlighted]:bg-ink-fill",
         false: null,
       },
       selected: {

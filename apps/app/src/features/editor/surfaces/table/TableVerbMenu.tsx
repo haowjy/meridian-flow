@@ -2,6 +2,9 @@ import type { Editor } from "@tiptap/core";
 import type { EditorState } from "@tiptap/pm/state";
 import {
   AlignCenter,
+  AlignHorizontalJustifyCenter,
+  AlignHorizontalJustifyEnd,
+  AlignHorizontalJustifyStart,
   AlignLeft,
   AlignRight,
   ArrowDownFromLine,
@@ -127,7 +130,8 @@ function RowAxisItems({
   run,
   states,
   onFirstRow,
-}: Pick<VerbProps, "run" | "states" | "onFirstRow">) {
+  includeDelete = true,
+}: Pick<VerbProps, "run" | "states" | "onFirstRow"> & { includeDelete?: boolean }) {
   return (
     <>
       {onFirstRow ? (
@@ -163,19 +167,27 @@ function RowAxisItems({
         icon={<MoveDown aria-hidden />}
         shortcut="Alt+↓"
       />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="deleteRow"
-        icon={<Trash2 aria-hidden />}
-        destructive
-      />
+      {includeDelete ? (
+        <>
+          <EditorMenuSeparator />
+          <TableVerbItem
+            run={run}
+            states={states}
+            verb="deleteRow"
+            icon={<Trash2 aria-hidden />}
+            destructive
+          />
+        </>
+      ) : null}
     </>
   );
 }
 
-function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
+function ColumnAxisItems({
+  run,
+  states,
+  includeDelete = true,
+}: Pick<VerbProps, "run" | "states"> & { includeDelete?: boolean }) {
   return (
     <>
       <TableVerbItem
@@ -205,14 +217,18 @@ function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
         icon={<MoveRight aria-hidden />}
         shortcut="Alt+→"
       />
-      <EditorMenuSeparator />
-      <TableVerbItem
-        run={run}
-        states={states}
-        verb="deleteColumn"
-        icon={<Trash2 aria-hidden />}
-        destructive
-      />
+      {includeDelete ? (
+        <>
+          <EditorMenuSeparator />
+          <TableVerbItem
+            run={run}
+            states={states}
+            verb="deleteColumn"
+            icon={<Trash2 aria-hidden />}
+            destructive
+          />
+        </>
+      ) : null}
     </>
   );
 }
@@ -220,11 +236,19 @@ function ColumnAxisItems({ run, states }: Pick<VerbProps, "run" | "states">) {
 export function TableRowMenuItems(props: VerbProps) {
   return (
     <>
-      <RowAxisItems {...props} />
+      <RowAxisItems {...props} includeDelete={false} />
       <EditorMenuSeparator />
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
       <TableSubmenu {...props} />
+      <EditorMenuSeparator />
+      <TableVerbItem
+        run={props.run}
+        states={props.states}
+        verb="deleteRow"
+        icon={<Trash2 aria-hidden />}
+        destructive
+      />
     </>
   );
 }
@@ -232,13 +256,21 @@ export function TableRowMenuItems(props: VerbProps) {
 export function TableColumnMenuItems(props: VerbProps) {
   return (
     <>
-      <ColumnAxisItems {...props} />
+      <ColumnAxisItems {...props} includeDelete={false} />
       <EditorMenuSeparator />
       <TableAlignmentItems run={props.run} alignment={props.alignment} />
       <EditorMenuSeparator />
       <MergeSplitItems {...props} />
       <EditorMenuSeparator />
       <TableSubmenu {...props} />
+      <EditorMenuSeparator />
+      <TableVerbItem
+        run={props.run}
+        states={props.states}
+        verb="deleteColumn"
+        icon={<Trash2 aria-hidden />}
+        destructive
+      />
     </>
   );
 }
@@ -282,9 +314,18 @@ export function TableMenuItems({ run, states, alignment, placement }: VerbProps)
           else run("placeLeft");
         }}
       >
-        <EditorMenuRadioItem value="left">{tableVerbLabel("placeLeft")}</EditorMenuRadioItem>
-        <EditorMenuRadioItem value="center">{tableVerbLabel("placeCenter")}</EditorMenuRadioItem>
-        <EditorMenuRadioItem value="right">{tableVerbLabel("placeRight")}</EditorMenuRadioItem>
+        <EditorMenuRadioItem value="left">
+          <AlignHorizontalJustifyStart aria-hidden />
+          {tableVerbLabel("placeLeft")}
+        </EditorMenuRadioItem>
+        <EditorMenuRadioItem value="center">
+          <AlignHorizontalJustifyCenter aria-hidden />
+          {tableVerbLabel("placeCenter")}
+        </EditorMenuRadioItem>
+        <EditorMenuRadioItem value="right">
+          <AlignHorizontalJustifyEnd aria-hidden />
+          {tableVerbLabel("placeRight")}
+        </EditorMenuRadioItem>
       </EditorMenuRadioGroup>
       <EditorMenuSeparator />
       <TableVerbItem

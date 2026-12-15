@@ -3,7 +3,12 @@ import type { Editor } from "@tiptap/core";
 import { Code2, Copy, CopyPlus, Trash2, WrapText } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { FENCE_LANGUAGE_IDS, fenceLanguageLabel, PLAIN_LANGUAGE } from "@/core/editor/objects";
+import {
+  canonicalFenceLanguage,
+  FENCE_LANGUAGE_IDS,
+  fenceLanguageLabel,
+  PLAIN_LANGUAGE,
+} from "@/core/editor/objects";
 import {
   EditorMenuCheckboxItem,
   EditorMenuItem,
@@ -19,8 +24,7 @@ import { copyText, deleteObject, duplicateObject, setFenceLanguage } from "./obj
 import type { RunVerb } from "./verb-feedback";
 
 export function fenceLanguage(target: ObjectSurfaceTarget): string {
-  const attribute = target.node.attrs.language;
-  return typeof attribute === "string" && attribute ? attribute : PLAIN_LANGUAGE;
+  return canonicalFenceLanguage(target.node.attrs.language);
 }
 
 type FenceMenuProps = {
@@ -62,6 +66,7 @@ export function FenceShapeItems({ editor, target }: FenceMenuProps) {
         <CopyPlus aria-hidden />
         {t`Duplicate`}
       </EditorMenuItem>
+      <EditorMenuSeparator />
       <EditorMenuItem variant="destructive" onSelect={() => deleteObject(editor, target.pos)}>
         <Trash2 aria-hidden />
         {t`Delete`}

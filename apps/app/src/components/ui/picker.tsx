@@ -110,7 +110,7 @@ export function PickerSearch({
                 }
               : undefined
           }
-          className="h-8 w-full min-w-0 bg-transparent pr-7 pl-8 text-sm text-foreground placeholder:text-muted-foreground outline-none disabled:pointer-events-none disabled:opacity-50 coarse:h-11 coarse:pr-11 [&::-webkit-search-cancel-button]:appearance-none"
+          className="focus-ring h-8 w-full min-w-0 rounded-md bg-transparent pr-7 pl-8 text-sm text-foreground placeholder:text-muted-foreground disabled:pointer-events-none disabled:opacity-50 coarse:h-11 coarse:pr-11 [&::-webkit-search-cancel-button]:appearance-none"
         />
         {value && !disabled ? (
           <button
@@ -155,8 +155,35 @@ export function PickerResults({
     revealed.current = true;
     const row = current.getBoundingClientRect();
     const box = scroller.getBoundingClientRect();
-    if (row.top < box.top || row.bottom > box.bottom)
-      scroller.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    if (row.top < box.top || row.bottom > box.bottom) {
+      const currentTop = scroller.scrollTop + row.top - box.top;
+      const currentBottom = currentTop + row.height;
+      const maxScroll = Math.max(0, scroller.scrollHeight - box.height);
+      const desired = Math.max(0, Math.min(maxScroll, currentTop - (box.height - row.height) / 2));
+      // Snap to a row top so the top visible row isn't sliced in half under the search hairline.
+      const candidates = [0];
+      for (const el of scroller.querySelectorAll<HTMLElement>("[data-list-row]")) {
+        const top = scroller.scrollTop + el.getBoundingClientRect().top - box.top;
+        if (top <= maxScroll) candidates.push(top);
+      }
+      const fitting = candidates.filter(
+        (top) => top <= currentTop && top + box.height >= currentBottom,
+      );
+      if (fitting.length > 0) {
+        let best = fitting[0];
+        let bestDist = Math.abs(best - desired);
+        for (const top of fitting) {
+          const dist = Math.abs(top - desired);
+          if (dist < bestDist) {
+            bestDist = dist;
+            best = top;
+          }
+        }
+        scroller.scrollTop = best;
+      } else {
+        scroller.scrollTop = desired;
+      }
+    }
   });
   return (
     <div
