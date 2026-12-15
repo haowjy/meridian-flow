@@ -17,7 +17,7 @@ import {
   eventSeqForJournalEvent,
   isTurnOnLocalActiveLineageSql,
 } from "../../threads/index.js";
-import { projectRunState, type RunStateBody } from "../loop/run-state.js";
+import { projectRunState, type RunStateBody } from "../loop/lifecycle/run-state.js";
 import {
   mapInboxMessageRow,
   pendingInboxMessagesJsonSql,

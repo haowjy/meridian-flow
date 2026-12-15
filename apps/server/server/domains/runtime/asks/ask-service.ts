@@ -15,9 +15,9 @@ import type {
 } from "../../threads/index.js";
 import { isOnActiveLineage, threadAsk } from "../../threads/index.js";
 import type { DeliveryProducer, DeliveryTransaction } from "../loop/delivery/runtime-delivery.js";
+import { readTurnPayer, type TurnPayer } from "../loop/lifecycle/runner-selection.js";
 import { persistAndAppendEvents } from "../loop/persistence.js";
 import type { Lease } from "../loop/ports.js";
-import { readTurnPayer, type TurnPayer } from "../loop/runner-selection.js";
 import { askSettlement, resolveAskReply } from "./ask-settlement.js";
 
 export type AskAnswerResult =

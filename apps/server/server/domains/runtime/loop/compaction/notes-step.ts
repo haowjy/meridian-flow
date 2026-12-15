@@ -7,7 +7,7 @@ import {
   nextTurnPosition,
 } from "../../../threads/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
-import { createLocalTurn } from "../local-turn.js";
+import { createLocalTurn } from "../controls/local-turn.js";
 
 export function hasUncompactedCompactionNotes(turns: readonly Turn[]): boolean {
   const latest = activeCompaction(turns);

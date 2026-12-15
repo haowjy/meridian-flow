@@ -212,9 +212,9 @@ import {
   type UserTurnAdmission,
   type WorkContextReader,
 } from "../domains/runtime/index.js";
-import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
-import { modelInfo, threadModelId } from "../domains/runtime/loop/turn-context-assembly.js";
-import { createWakeIfRunnable } from "../domains/runtime/loop/wake-if-runnable.js";
+import { wakeOnContendedRelease } from "../domains/runtime/loop/lifecycle/contended-claim-wake.js";
+import { createWakeIfRunnable } from "../domains/runtime/loop/lifecycle/wake-if-runnable.js";
+import { modelInfo, threadModelId } from "../domains/runtime/loop/prompt/turn-context-assembly.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import { createModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import type { HandoffBriefStopper } from "../domains/runtime/ports/handoff-briefs.js";

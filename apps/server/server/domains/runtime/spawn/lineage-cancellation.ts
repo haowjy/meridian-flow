@@ -6,13 +6,13 @@ import type {
 } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
-import { isAskResolved } from "../loop/next-inbox-work.js";
-import type { InboxMessage, InboxReader, RunClaim } from "../loop/ports.js";
+import { isAskResolved } from "../loop/lifecycle/next-inbox-work.js";
 import type {
   LineageCancellation,
   LineageCancelled,
   LineageDecision,
-} from "../loop/run-session.js";
+} from "../loop/lifecycle/run-session.js";
+import type { InboxMessage, InboxReader, RunClaim } from "../loop/ports.js";
 
 export function createLineageCancellation(deps: {
   /** One transaction in which `operation` may lock several threads, parent before children. */

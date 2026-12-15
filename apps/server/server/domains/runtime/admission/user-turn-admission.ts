@@ -1,18 +1,18 @@
 import { createHash } from "node:crypto";
 import { type LinkAddressKind, spellDocumentHref } from "@meridian/contracts";
 import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
-import {
-  type AcceptedAdmission,
-  type AdmissionFingerprint,
-  type AdmissionLookup,
-  type AdmissionLookupRequest,
-  type AdmittedMessageBlock,
-  type RetireAdmissionRequest,
-  type RetireAdmissionResult,
-  type SubmittedReference,
-  type UserMessageBlock,
-  type UserTurnAdmissionInput,
-  type UserTurnAdmissionResult,
+import type {
+  AcceptedAdmission,
+  AdmissionFingerprint,
+  AdmissionLookup,
+  AdmissionLookupRequest,
+  AdmittedMessageBlock,
+  RetireAdmissionRequest,
+  RetireAdmissionResult,
+  SubmittedReference,
+  UserMessageBlock,
+  UserTurnAdmissionInput,
+  UserTurnAdmissionResult,
 } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
@@ -20,7 +20,7 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import { markdownLinkDestination } from "@meridian/markup/links";
 import type { ProjectContextAvailabilityPort } from "../../context/index.js";
 import type { ThreadRepository } from "../../threads/index.js";
-import { resolveThreadUserInvocableSkills } from "../loop/available-skills.js";
+import { resolveThreadUserInvocableSkills } from "../loop/prompt/available-skills.js";
 import type { ChatMediaPort } from "../ports/chat-media.js";
 
 export class InvalidAdmissionError extends Error {

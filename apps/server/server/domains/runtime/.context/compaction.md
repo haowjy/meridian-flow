@@ -4,10 +4,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [wrap-up](../loop/compaction-phase.ts)
+- [wrap-up](../loop/compaction/compaction-phase.ts)
 - [context re-show](../loop/compaction/important-files.ts)
-- [continuation](../loop/compaction-successor.ts)
-- [projection](../loop/compaction-revisions.ts)
+- [continuation](../loop/compaction/compaction-successor.ts)
+- [projection](../loop/compaction/compaction-revisions.ts)
 
 Policy: [wrap-up and compaction][notes], [ranked re-show][reshow] and
 [transcript controls][commands].

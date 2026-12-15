@@ -8,13 +8,13 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [report publication Quint model](../spec/report-publication.qnt) (`pnpm spec:approve report-publication`)
 - [brief lifecycle Quint model](../spec/brief-lifecycle.qnt) (`pnpm spec:approve brief-lifecycle`)
 - [run lease](../adapters/drizzle-run-claim.ts)
-- [agent loop](../loop/execute-loop.ts)
-- [swap preview](../loop/preview-thread-swap.ts)
-- [finalizer](../loop/execution-finalizer.ts)
+- [agent loop](../loop/execution/execute-loop.ts)
+- [swap preview](../loop/controls/preview-thread-swap.ts)
+- [finalizer](../loop/execution/execution-finalizer.ts)
 - [ask continuation](../asks/ask-service.ts)
 - [turn admission](../admission/user-turn-admission.ts)
 - [spawn status](../spawn/child-run-coordinator.ts)
-- [wrap-up](../loop/compaction-phase.ts)
+- [wrap-up](../loop/compaction/compaction-phase.ts)
 - [labels](../tools/document-text.ts)
 
 A run is one stretch of the server working a chat; a turn is one history entry. See the [machine index](../../../../../../.context/state-machines/index.md).

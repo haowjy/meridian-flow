@@ -11,13 +11,13 @@ import {
   type ThreadRepositories,
 } from "../../threads/index.js";
 import { localBlockFromEvent } from "./block-helpers.js";
-import { detectFailures, recordEnded } from "./failure-detection.js";
+import { detectFailures, recordEnded } from "./lifecycle/failure-detection.js";
 import {
   appendedTurns,
   decideForgetting,
   type ForgettingDecision,
   loadForgettingFacts,
-} from "./forget-failed-attempt.js";
+} from "./lifecycle/forget-failed-attempt.js";
 
 export type PersistenceDeps = {
   repos: Pick<

@@ -5,8 +5,8 @@ import type { BlockUpsertedRow, Thread, ThreadActivity } from "@meridian/contrac
 import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { LiveEventWriter, ThreadRepositories } from "../../threads/index.js";
+import type { TurnPayer } from "../loop/lifecycle/runner-selection.js";
 import type { PreparedRun, RunTurnPort } from "../loop/run-turn-port.js";
-import type { TurnPayer } from "../loop/runner-selection.js";
 import { appendSubagentActivityBestEffort } from "./activity-event.js";
 import { savedReportToSpawnResult } from "./saved-report-outcome.js";
 

@@ -7,12 +7,12 @@ import {
   loadLocalActivePath,
   loadThreadConversationContext,
 } from "../../threads/index.js";
+import { changedDocumentUris } from "../loop/compaction/compaction-revisions.js";
 import { projectActiveHistory } from "../loop/compaction/index.js";
-import { changedDocumentUris } from "../loop/compaction-revisions.js";
-import type { OrchestratorDeps } from "../loop/orchestrator.js";
-import { prepareRequestContext } from "../loop/request-preparation.js";
-import { resolveHandoffPayerFunding } from "../loop/runner-selection.js";
-import { threadModelId } from "../loop/turn-context-assembly.js";
+import type { OrchestratorDeps } from "../loop/lifecycle/orchestrator.js";
+import { resolveHandoffPayerFunding } from "../loop/lifecycle/runner-selection.js";
+import { prepareRequestContext } from "../loop/prompt/request-preparation.js";
+import { threadModelId } from "../loop/prompt/turn-context-assembly.js";
 import type { SummaryOutcome } from "../ports/conversation-summarizer.js";
 import { previousAttemptRejectedAsTooLarge } from "../summary/summary-path.js";
 

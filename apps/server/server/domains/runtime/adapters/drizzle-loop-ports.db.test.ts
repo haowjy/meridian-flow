@@ -174,7 +174,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("retires a failed compaction successor before crash recovery", async () => {
-      const { failCompactionSuccessor } = await import("../loop/compaction-successor.js");
+      const { failCompactionSuccessor } = await import(
+        "../loop/compaction/compaction-successor.js"
+      );
       const { createRuntimeHarness } = await import("../loop/__tests__/runtime-harness.js");
       const { createOrphanReportRepair } = await import("../spawn/orphan-report-repair.js");
       const repos = createDrizzleRepositoriesForTest(db);

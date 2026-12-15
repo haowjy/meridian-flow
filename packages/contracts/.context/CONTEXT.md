@@ -19,7 +19,7 @@ Rules that span consumers and aren't apparent from one of them.
 ([`src/works/ai-write-mode.ts`](../src/works/ai-write-mode.ts)) are mirrored by database partial indexes and checks (inbox
 body and the `ai_write_mode` columns in [`schema/agent-threads.ts`](../../database/src/schema/agent-threads.ts) and [`schema/content.ts`](../../database/src/schema/content.ts)),
 websocket and route schemas, and projections that pick kinds by name (runtime
-[`run-state.ts`](../../../apps/server/server/domains/runtime/loop/run-state.ts), the app's [`features/chat/thread-controls/thread-controls.ts`](../../../apps/app/src/features/chat/thread-controls/thread-controls.ts)). Change them
+[`run-state.ts`](../../../apps/server/server/domains/runtime/loop/lifecycle/run-state.ts), the app's [`features/chat/thread-controls/thread-controls.ts`](../../../apps/app/src/features/chat/thread-controls/thread-controls.ts)). Change them
 together: a missing kind or mode fails its enqueue or drops the queued item.
 
 Compilers, invocation patches and provider mappings project

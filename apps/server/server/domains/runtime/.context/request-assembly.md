@@ -4,10 +4,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [request preparation](../loop/request-preparation.ts)
-- [prompt lifetime](../loop/begin-prompt-epoch.ts)
-- [context assembly](../loop/context-builder.ts)
-- [history and references](../loop/turn-context-assembly.ts)
+- [request preparation](../loop/prompt/request-preparation.ts)
+- [prompt lifetime](../loop/lifecycle/begin-prompt-epoch.ts)
+- [context assembly](../loop/prompt/context-builder.ts)
+- [history and references](../loop/prompt/turn-context-assembly.ts)
 
 See [frozen prefix and cache warmth][prefix].
 

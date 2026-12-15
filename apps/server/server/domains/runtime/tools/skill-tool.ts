@@ -22,7 +22,7 @@ import {
   type SkillFilesDeps,
   type SkillListEntry,
   visibleSkillNames,
-} from "../loop/skill-files.js";
+} from "../loop/prompt/skill-files.js";
 import { type InvalidArgumentIssue, invalidArgumentsResult } from "./invalid-arguments.js";
 import { modelToolSchema } from "./model-tool-schema.js";
 import type { ToolHandlerContext, ToolRegistration } from "./types.js";

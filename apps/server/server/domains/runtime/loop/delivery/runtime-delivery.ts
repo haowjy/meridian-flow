@@ -11,14 +11,14 @@ import type {
 } from "@meridian/contracts/threads";
 import type { Notice } from "../../../notices/index.js";
 import type { CompactionDecision } from "../compaction/decision.js";
-import type { TerminalCause } from "../execution-finalizer.js";
-import type { ForgettingDecision } from "../forget-failed-attempt.js";
-import type { drainInbox, InboxDrain } from "../inbox-context.js";
-import type { InboxWorkSelection } from "../next-inbox-work.js";
+import type { TerminalCause } from "../execution/execution-finalizer.js";
+import type { ForgettingDecision } from "../lifecycle/forget-failed-attempt.js";
+import type { InboxWorkSelection } from "../lifecycle/next-inbox-work.js";
+import type { TurnPayer, TurnRoute } from "../lifecycle/runner-selection.js";
 import type { InboxMessage, Lease, MessageDraft } from "../ports.js";
-import type { ReferenceEvidence } from "../reference-context.js";
-import type { TurnPayer, TurnRoute } from "../runner-selection.js";
-import type { AssembledNextTurnContext } from "../turn-context-assembly.js";
+import type { drainInbox, InboxDrain } from "../prompt/inbox-context.js";
+import type { ReferenceEvidence } from "../prompt/reference-context.js";
+import type { AssembledNextTurnContext } from "../prompt/turn-context-assembly.js";
 import type { createRuntimeDelivery } from "./delivery-service.js";
 
 export class HandBackConflictError extends Error {

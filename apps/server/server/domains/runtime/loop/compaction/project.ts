@@ -12,7 +12,7 @@ import {
   orderTurnsByPosition,
 } from "../../../threads/index.js";
 
-import { referenceReadText } from "../reference-context.js";
+import { referenceReadText } from "../prompt/reference-context.js";
 import { importantFileText } from "./important-files.js";
 import type { CompactionPlan } from "./plan.js";
 import { isRetainableAfterCompaction, resolveCut, retainedTail } from "./tail.js";

@@ -2,10 +2,10 @@
 
 ## Start here
 
-- [run ownership](../loop/orchestrator.ts)
-- [execution](../loop/execute-loop.ts)
+- [run ownership](../loop/lifecycle/orchestrator.ts)
+- [execution](../loop/execution/execute-loop.ts)
 - [lease boundary](../adapters/drizzle-run-claim.ts)
-- [call settlement](../loop/request-settlement.ts)
+- [call settlement](../loop/execution/request-settlement.ts)
 
 One cross-process session claim covers setup through completion delivery.
 Prepare commits before its one-shot execution; only delivery binds turns
@@ -94,4 +94,4 @@ the turn ends `complete` or `awaiting_answer`.
 Durable Object move. Two operations still cross actors and need a design before
 that move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks
 several threads in one transaction (wrapped in `asMultiThreadLocker`), and
-[run sessions](../loop/run-session.ts) keep a process-wide map of active runs.
+[run sessions](../loop/lifecycle/run-session.ts) keep a process-wide map of active runs.
