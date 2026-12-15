@@ -46,3 +46,30 @@ open margin); narrower panes always start closed and track unfold locally. `revi
 internal references and the References toggle; `clean` hides both comments and references
 (including their toolbar toggles, margin panels, and the chapter comments section). Placing
 the caret or clicking prose while closed never unfolds the margin.
+
+## AI check finding card
+
+Owned by [`useProseCheckController`](../prose-check/ProseCheckSurface.tsx). An underlined
+phrase is the only AI check mark in the prose; its card carries the paragraph's score.
+
+```mermaid
+stateDiagram-v2
+  [*] --> closed
+  closed --> hover: kernel hover lane settles on an underline
+  hover --> hover: lane settles on another underline
+  hover --> closed: lane settles on nothing
+  closed --> pinned: click on an underline, or Alt+Enter with the caret in one
+  hover --> pinned: click on an underline
+  pinned --> closed: Escape, pointer outside, Close, Ask AI, or Ignore
+  hover --> closed: Ask AI or Ignore
+  hover --> closed: the paragraph is edited, scores under 50%, or marks are hidden
+  pinned --> closed: the paragraph is edited, scores under 50%, or marks are hidden
+```
+
+Hover timing is the [chrome kernel's](../../../core/editor/chrome/.context/CONTEXT.md) hover intent, the same
+one link hints use: no private timers. The hover card is a hint in the manuscript overlay,
+marked as editor chrome so resting on it keeps the hover answer, and it never takes focus,
+so typing goes on in the prose. It is not a layer: opening a layer closes the writer's other
+open menus and forms, and passing over prose must not. The lane's `holds` keeps it while the
+pointer crosses the box between the underline and the card. A pinned card is an
+`EditorPopover` layer that takes focus, as anything the writer opened on purpose does.

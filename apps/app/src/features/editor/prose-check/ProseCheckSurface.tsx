@@ -17,10 +17,12 @@ import {
   type ComposerDraftScope,
   composerSessionDraft,
 } from "@/client/chat-submissions/composer-drafts";
+import { getEditorChrome, hoverOwner } from "@/core/editor/chrome";
 import {
   type DocumentCheck,
   type DocumentCheckSeat,
   formatPreliminaryCheckTurn,
+  type ParagraphCheckResult,
 } from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
@@ -40,10 +42,12 @@ import {
   mapRawSpanToPmRanges,
   touchedBlocks,
 } from "./extract-blocks";
-import { type ActiveFindingPopover, FindingPopover } from "./FindingPopover";
+import { FindingHint, FindingPopover, type FindingView, findingSelector } from "./FindingCard";
 import {
   attachProseCheckPlugin,
+  type FindingRef,
   flashProseCheckBlock,
+  proseCheckFindingAt,
   syncProseCheckDecorations,
 } from "./ProseCheckExtension";
 import { useDocumentCheckSource, useProseCheckDetector } from "./runtime-hooks";
@@ -103,6 +107,35 @@ function firstVisibleBlockId(
   return lo < blocks.length ? blocks[lo]!.blockId : null;
 }
 
+function findingRefOf(element: Element): FindingRef | null {
+  const span = element.closest<HTMLElement>("[data-prose-check-finding]");
+  const blockId = span?.dataset.proseCheckBlock;
+  const findingId = span?.dataset.proseCheckFinding;
+  return blockId && findingId ? { blockId, findingId } : null;
+}
+
+function findingView(
+  results: ReadonlyMap<string, ParagraphCheckResult>,
+  ref: FindingRef,
+): FindingView | null {
+  const result = results.get(ref.blockId);
+  if (result?.status !== "scored" || !result.meld || result.meld.pAi < 0.5) return null;
+  const finding = result.findings.find((f) => f.id === ref.findingId);
+  return finding ? { blockId: ref.blockId, result, finding } : null;
+}
+
+/** Inside the box spanning both rects: the path the pointer takes from the underline into its card. */
+function betweenBoxes(anchor: Element, card: Element, x: number, y: number): boolean {
+  const a = anchor.getBoundingClientRect();
+  const c = card.getBoundingClientRect();
+  return (
+    x >= Math.min(a.left, c.left) &&
+    x <= Math.max(a.right, c.right) &&
+    y >= Math.min(a.top, c.top) &&
+    y <= Math.max(a.bottom, c.bottom)
+  );
+}
+
 export function useProseCheckController({
   editor,
   scrollRef,
@@ -122,9 +155,14 @@ export function useProseCheckController({
 
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
-  const [activePopover, setActivePopover] = useState<ActiveFindingPopover | null>(null);
-  const popoverRef = useRef(activePopover);
-  popoverRef.current = activePopover;
+  // Hovering an underline shows its card; a click or Alt+Enter pins it.
+  const [card, setCard] = useState<(FindingRef & { pinned: boolean }) | null>(null);
+  const cardStateRef = useRef(card);
+  cardStateRef.current = card;
+  const hintRef = useRef<HTMLDivElement | null>(null);
+  const setHint = useCallback((element: HTMLDivElement | null) => {
+    hintRef.current = element;
+  }, []);
   /** Latest eligible blocks; kept out of React state so typing doesn't re-render the editor. */
   const blocksRef = useRef<readonly ExtractedBlock[]>([]);
 
@@ -176,8 +214,8 @@ export function useProseCheckController({
       const touched = touchedBlocks(transaction);
       const first = touched.keys().next();
       if (!first.done) editedBlockId = first.value;
-      const open = popoverRef.current;
-      if (open && touched.has(open.blockId)) setActivePopover(null);
+      const open = cardStateRef.current;
+      if (open && touched.has(open.blockId)) setCard(null);
       push();
     };
     push();
@@ -186,34 +224,32 @@ export function useProseCheckController({
       editor.off("transaction", onTransaction);
       detach();
       blocksRef.current = [];
-      setActivePopover(null);
+      setCard(null);
     };
   }, [editor, scrollRef, seat, viewKey]);
 
   const marks = Boolean(viewKey) && showInText && !cleanMode;
 
-  // Close the popover once its paragraph is no longer an elevated, scored result.
+  const resultsRef = useRef(documentCheck.results);
+  resultsRef.current = documentCheck.results;
+  const cardView = useMemo(
+    () => (card && marks ? findingView(documentCheck.results, card) : null),
+    [card, marks, documentCheck.results],
+  );
+
+  // Close the card once its finding is no longer underlined.
   useEffect(() => {
-    if (!marks || documentCheck.status.kind === "off") {
-      setActivePopover(null);
-      return;
-    }
-    setActivePopover((current) => {
-      if (!current) return null;
-      const latest = documentCheck.results.get(current.blockId);
-      if (latest?.status !== "scored" || !latest.meld || latest.meld.pAi < 0.5) return null;
-      return current;
-    });
-  }, [marks, documentCheck.status.kind, documentCheck.results]);
+    if (card && !cardView) setCard(null);
+  }, [card, cardView]);
 
   useEffect(() => {
     if (!viewKey || !editor || editor.isDestroyed) return;
     syncProseCheckDecorations(editor, {
       marks,
       results: documentCheck.results,
-      activeFindingId: activePopover?.finding?.id ?? null,
+      activeFindingId: card?.pinned ? card.findingId : null,
     });
-  }, [editor, viewKey, marks, documentCheck.results, activePopover?.finding?.id]);
+  }, [editor, viewKey, marks, documentCheck.results, card?.pinned, card?.findingId]);
 
   // Derive sorted elevated paragraphs & pending paragraphs for the bubble
   const { elevated, pending, highCount, moderateCount } = useMemo(() => {
@@ -257,48 +293,64 @@ export function useProseCheckController({
     };
   }, [documentCheck.results]);
 
-  // Click on an underlined finding or a gutter score opens its popover.
+  // The kernel's hover lane opens the card after the editor's hover delay and
+  // holds it while the pointer crosses from the underline into the card.
   useEffect(() => {
     if (!editor || editor.isDestroyed || !marks) return;
-    const dom = editor.view.dom;
+    const chrome = getEditorChrome(editor);
+    const view = editor.view;
+    const show = (ref: FindingRef | null, pinned: boolean) =>
+      setCard((current) => {
+        if (current?.pinned && !pinned) return current;
+        if (!ref) return null;
+        if (current?.findingId === ref.findingId && current.pinned === pinned) return current;
+        return findingView(resultsRef.current, ref) ? { ...ref, pinned } : null;
+      });
+
+    const releaseHover = chrome?.registerHoverAnchor<FindingRef>({
+      id: "prose-check-finding",
+      probe: ({ element }) => {
+        const ref = findingRefOf(element);
+        const owner = ref && hoverOwner(view, element);
+        return ref && owner ? { owner, value: ref } : null;
+      },
+      holds: (ref, at) => {
+        const hint = hintRef.current;
+        const anchor = view.dom.querySelector(findingSelector(ref.findingId));
+        return Boolean(hint && anchor && betweenBoxes(anchor, hint, at.x, at.y));
+      },
+      onSettle: (ref) => show(ref, false),
+    });
+
+    const releaseKeymap = chrome?.registerKeymap({
+      id: "prose-check-finding",
+      scope: "block",
+      bindings: {
+        "Alt-Enter": (state) => {
+          const ref = proseCheckFindingAt(state);
+          if (!ref) return false;
+          show(ref, true);
+          return true;
+        },
+      },
+    });
 
     const onClick = (event: MouseEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      const findingEl = target.closest<HTMLElement>("[data-prose-check-finding]");
-      const gutterEl = target.closest<HTMLElement>("[data-prose-check-gutter]");
-      const blockId = findingEl
-        ? findingEl.dataset.proseCheckBlock
-        : gutterEl?.dataset.proseCheckGutter;
-      if (!blockId) return;
-
-      const block = blocksRef.current.find((b) => b.blockId === blockId);
-      const result = documentCheck.results.get(blockId);
-      if (!block || result?.status !== "scored" || !result.meld || result.meld.pAi < 0.5) return;
-
-      const findingId = findingEl?.dataset.proseCheckFinding ?? null;
-      const finding = findingId
-        ? (result.findings.find((f) => f.id === findingId) ?? null)
-        : (result.findings[0] ?? null);
-      const anchorSelector = findingId
-        ? `[data-prose-check-finding="${CSS.escape(findingId)}"]`
-        : `[data-prose-check-gutter="${CSS.escape(blockId)}"]`;
-
+      const ref = event.target instanceof Element ? findingRefOf(event.target) : null;
+      if (!ref) return;
       event.stopPropagation();
       setPinned(false);
       setHovered(false);
-      setActivePopover({
-        blockId,
-        paragraphNumber: block.paragraphNumber,
-        result,
-        finding,
-        anchorSelector,
-      });
+      show(ref, true);
     };
+    view.dom.addEventListener("click", onClick);
 
-    dom.addEventListener("click", onClick);
-    return () => dom.removeEventListener("click", onClick);
-  }, [documentCheck.results, editor, marks]);
+    return () => {
+      releaseHover?.();
+      releaseKeymap?.();
+      view.dom.removeEventListener("click", onClick);
+    };
+  }, [editor, marks]);
 
   // Bubble hover / pin / Escape / outside-click management
   const bubbleOpen = hovered || pinned;
@@ -376,8 +428,8 @@ export function useProseCheckController({
   }, []);
 
   const handlePopoverAskAi = useCallback(() => {
-    if (!editor || editor.isDestroyed || !activePopover) return;
-    const block = blocksRef.current.find((b) => b.blockId === activePopover.blockId);
+    if (!editor || editor.isDestroyed || !cardView) return;
+    const block = blocksRef.current.find((b) => b.blockId === cardView.blockId);
     if (!block) return;
     const foldedTurn = formatPreliminaryCheckTurn({
       documentTitle,
@@ -387,14 +439,12 @@ export function useProseCheckController({
           paragraphNumber: block.paragraphNumber,
           blockNumber: block.blockNumber,
           text: block.text,
-          result: activePopover.result,
-          focusFinding: activePopover.finding,
+          result: cardView.result,
+          focusFinding: cardView.finding,
         },
       ],
     });
-    const findingRanges = activePopover.finding
-      ? mapRawSpanToPmRanges(block, activePopover.finding.start, activePopover.finding.end)
-      : [];
+    const findingRanges = mapRawSpanToPmRanges(block, cardView.finding.start, cardView.finding.end);
     const fallbackRange =
       block.endPos - 1 > block.pos + 1
         ? { from: block.pos + 1, to: block.endPos - 1 }
@@ -411,20 +461,14 @@ export function useProseCheckController({
       },
       placeholder: t`Add a note, or press Enter to send preliminary check`,
     });
-    setActivePopover(null);
-  }, [activePopover, documentCheck.backend, documentTitle, editor]);
+    setCard(null);
+  }, [cardView, documentCheck.backend, documentTitle, editor]);
 
   const handlePopoverIgnore = useCallback(() => {
-    if (!activePopover) return;
-    if (activePopover.finding) {
-      documentCheck.ignore(activePopover.blockId, activePopover.finding.id);
-    } else {
-      for (const finding of activePopover.result.findings) {
-        documentCheck.ignore(activePopover.blockId, finding.id);
-      }
-    }
-    setActivePopover(null);
-  }, [activePopover, documentCheck]);
+    if (!cardView) return;
+    documentCheck.ignore(cardView.blockId, cardView.finding.id);
+    setCard(null);
+  }, [cardView, documentCheck]);
 
   const handleOpenSettings = useCallback(() => {
     setPinned(false);
@@ -473,15 +517,27 @@ export function useProseCheckController({
       </div>
     ) : null;
 
-  const popover = activePopover ? (
-    <FindingPopover
-      editor={editor}
-      popover={activePopover}
-      backend={documentCheck.backend}
-      onAskAi={handlePopoverAskAi}
-      onIgnore={handlePopoverIgnore}
-      onClose={() => setActivePopover(null)}
-    />
+  const popover = editor ? (
+    <>
+      <FindingHint
+        editor={editor}
+        view={card?.pinned ? null : cardView}
+        cardRef={setHint}
+        backend={documentCheck.backend}
+        onAskAi={handlePopoverAskAi}
+        onIgnore={handlePopoverIgnore}
+      />
+      {card?.pinned && cardView ? (
+        <FindingPopover
+          editor={editor}
+          view={cardView}
+          backend={documentCheck.backend}
+          onAskAi={handlePopoverAskAi}
+          onIgnore={handlePopoverIgnore}
+          onClose={() => setCard(null)}
+        />
+      ) : null}
+    </>
   ) : null;
 
   return {

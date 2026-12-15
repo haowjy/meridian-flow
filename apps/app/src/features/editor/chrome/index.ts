@@ -50,4 +50,5 @@ export {
   useEditorRevision,
 } from "./useEditorChrome";
 export { useFadeHold } from "./useFadeHold";
+export { useHintPosition } from "./useHintPosition";
 export { type TakeNodeHold, useHeldAnchor, useNodeHold } from "./useNodeHold";

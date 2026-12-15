@@ -69,6 +69,7 @@ have it:
 | Tree list connection | One tab's view of its list's connection | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
 | Right margin and view mode | Which margin panel is open (comments, references, or closed) under the active view mode | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md#right-margin-and-view-mode) |
+| AI check finding card | Whether an underline's card is closed, shown on hover, or pinned by a click or Alt+Enter | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md#ai-check-finding-card) |
 | Upload store | One file being sent from the editor or composer, plus server-status checks for foreign tokens | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
 | Foreign upload status | What an editor learns about an upload token owned elsewhere | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md#foreign-token-server-check) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
