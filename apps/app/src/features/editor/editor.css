@@ -517,18 +517,37 @@
   display: none;
 }
 
-.meridian-editor .ProseMirror:focus .meridian-boundary-caret,
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret {
+  display: inline-block;
+  position: relative;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+  pointer-events: none;
+}
+
+.meridian-editor .ProseMirror:focus [data-caret-start] {
+  position: relative;
+}
+
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret::after,
 .meridian-editor .ProseMirror:focus [data-caret-start]::before {
   content: "";
-  display: inline-block;
-  width: 0;
+  position: absolute;
+  left: -0.75px;
+  width: 1.5px;
   height: 1.15em;
-  vertical-align: text-bottom;
-  border-left: 1.5px solid var(--color-foreground);
-  margin-left: -0.75px;
-  margin-right: -0.75px;
+  background: var(--color-foreground);
   pointer-events: none;
   animation: meridian-boundary-caret-blink 1.05s steps(1, end) infinite;
+}
+
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret::after {
+  bottom: -0.15em;
+}
+
+.meridian-editor .ProseMirror:focus [data-caret-start]::before {
+  top: 0;
 }
 
 @keyframes meridian-boundary-caret-blink {
