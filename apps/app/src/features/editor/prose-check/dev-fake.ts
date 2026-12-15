@@ -554,14 +554,15 @@ function createFakeDocumentCheck(): DocumentCheckSource {
     let changed = storeChanged || snapshot.status.kind === "off";
     let eligibleIdx = 0;
     for (const block of input.blocks) {
-      const short = countWords(block.text) < MIN_WORDS;
+      const was = prior.get(block.blockId);
+      const sameText = was?.text === block.text;
+      const short = sameText && was ? was.idx < 0 : countWords(block.text) < MIN_WORDS;
       const idx = short ? -1 : eligibleIdx++;
       const isStale = stale.has(block.blockId);
-      const was = prior.get(block.blockId);
+      // A stale result doesn't depend on the text, so typing in a stale paragraph changes nothing.
+      const reusable = was && was.idx === idx && was.stale === isStale && (sameText || isStale);
       const result =
-        !storeChanged && was && was.text === block.text && was.idx === idx && was.stale === isStale
-          ? was.result
-          : fakeResult(block, idx, isStale, snap, backend);
+        !storeChanged && reusable ? was.result : fakeResult(block, idx, isStale, snap, backend);
       if (result !== was?.result) changed = true;
       nextPrior.set(block.blockId, { text: block.text, idx, stale: isStale, result });
       results.set(block.blockId, result);

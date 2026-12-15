@@ -3,7 +3,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ParagraphCheckResult } from "@/core/prose-check";
-import { extractEligibleBlocks, mapRawSpanToPmRanges, touchedBlocks } from "./extract-blocks";
+import { extractEligibleBlocks, mapRawSpanToPmRanges } from "./extract-blocks";
 
 type DisplayInput = {
   /** Show in text is on and the view isn't Clean prose. */
@@ -52,6 +52,64 @@ function createGutterWidget(blockId: string, result: ParagraphCheckResult): HTML
   return btn;
 }
 
+type ExtractedBlock = ReturnType<typeof extractEligibleBlocks>[number];
+
+function blockDecorations(
+  block: ExtractedBlock,
+  result: ParagraphCheckResult | undefined,
+  activeFindingId: string | null,
+  isFlashed: boolean,
+): Decoration[] {
+  const showScored =
+    result?.status === "scored" && result.meld !== undefined && result.meld.pAi >= 0.5;
+  const showPending = result?.status === "scoring" || result?.status === "queued";
+  const decorations: Decoration[] = [];
+
+  if (showScored || showPending || isFlashed) {
+    const classes: string[] = [];
+    if (showScored || showPending) classes.push("prose-check-has-gutter");
+    if (isFlashed) classes.push("prose-check-flash");
+    decorations.push(
+      Decoration.node(block.pos, block.endPos, {
+        class: classes.join(" "),
+        "data-prose-check-block": block.blockId,
+      }),
+    );
+  }
+
+  if (!result || (!showScored && !showPending)) return decorations;
+
+  const widgetKey = showScored
+    ? `g:${block.blockId}:${Math.round((result.meld?.pAi ?? 0) * 100)}`
+    : `g:${block.blockId}:${result.status}`;
+  decorations.push(
+    Decoration.widget(block.pos + 1, () => createGutterWidget(block.blockId, result), {
+      side: -1,
+      key: widgetKey,
+      ignoreSelection: true,
+    }),
+  );
+
+  if (!showScored || !result.meld) return decorations;
+  const bandClass =
+    result.meld.band === "high" ? "prose-check-meld-high" : "prose-check-meld-moderate";
+  for (const finding of result.findings) {
+    for (const range of mapRawSpanToPmRanges(block, finding.start, finding.end)) {
+      decorations.push(
+        Decoration.inline(range.from, range.to, {
+          class:
+            activeFindingId === finding.id
+              ? `prose-check-meld ${bandClass} is-active`
+              : `prose-check-meld ${bandClass}`,
+          "data-prose-check-finding": finding.id,
+          "data-prose-check-block": block.blockId,
+        }),
+      );
+    }
+  }
+  return decorations;
+}
+
 function buildDecorations(
   doc: PMNode,
   state: Omit<ProseCheckPluginState, "decorations">,
@@ -59,59 +117,38 @@ function buildDecorations(
   const { marks, results, activeFindingId, flashedBlockId } = state;
   if (!marks && !flashedBlockId) return DecorationSet.empty;
   const decorations: Decoration[] = [];
-
   for (const block of extractEligibleBlocks(doc)) {
-    const isFlashed = flashedBlockId === block.blockId;
     const result = marks ? results.get(block.blockId) : undefined;
-    const showScored =
-      result?.status === "scored" && result.meld !== undefined && result.meld.pAi >= 0.5;
-    const showPending = result?.status === "scoring" || result?.status === "queued";
-
-    if (showScored || showPending || isFlashed) {
-      const classes: string[] = [];
-      if (showScored || showPending) classes.push("prose-check-has-gutter");
-      if (isFlashed) classes.push("prose-check-flash");
-      decorations.push(
-        Decoration.node(block.pos, block.endPos, {
-          class: classes.join(" "),
-          "data-prose-check-block": block.blockId,
-        }),
-      );
-    }
-
-    if (!result || (!showScored && !showPending)) continue;
-
-    const widgetKey = showScored
-      ? `g:${block.blockId}:${Math.round((result.meld?.pAi ?? 0) * 100)}`
-      : `g:${block.blockId}:${result.status}`;
     decorations.push(
-      Decoration.widget(block.pos + 1, () => createGutterWidget(block.blockId, result), {
-        side: -1,
-        key: widgetKey,
-        ignoreSelection: true,
-      }),
+      ...blockDecorations(block, result, activeFindingId, flashedBlockId === block.blockId),
     );
-
-    if (!showScored || !result.meld) continue;
-    const bandClass =
-      result.meld.band === "high" ? "prose-check-meld-high" : "prose-check-meld-moderate";
-    for (const finding of result.findings) {
-      for (const range of mapRawSpanToPmRanges(block, finding.start, finding.end)) {
-        decorations.push(
-          Decoration.inline(range.from, range.to, {
-            class:
-              activeFindingId === finding.id
-                ? `prose-check-meld ${bandClass} is-active`
-                : `prose-check-meld ${bandClass}`,
-            "data-prose-check-finding": finding.id,
-            "data-prose-check-block": block.blockId,
-          }),
-        );
-      }
-    }
   }
-
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty;
+}
+
+/** Rebuilds only the paragraphs whose result object changed; the scheduler reuses unchanged ones. */
+function patchDecorations(
+  doc: PMNode,
+  prior: ProseCheckPluginState,
+  results: ReadonlyMap<string, ParagraphCheckResult>,
+): DecorationSet {
+  let decorations = prior.decorations;
+  for (const block of extractEligibleBlocks(doc)) {
+    const result = results.get(block.blockId);
+    if (result === prior.results.get(block.blockId)) continue;
+    // Inside the node only: `find` includes decorations touching the bounds, like the neighbour's.
+    decorations = decorations.remove(decorations.find(block.pos + 1, block.endPos - 1));
+    decorations = decorations.add(
+      doc,
+      blockDecorations(
+        block,
+        result,
+        prior.activeFindingId,
+        prior.flashedBlockId === block.blockId,
+      ),
+    );
+  }
+  return decorations;
 }
 
 function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
@@ -127,6 +164,18 @@ function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
       }),
       apply(tr, prior): ProseCheckPluginState {
         const meta = tr.getMeta(proseCheckPluginKey) as ProseCheckMeta | undefined;
+        if (
+          meta?.type === "sync" &&
+          meta.marks &&
+          prior.marks &&
+          meta.activeFindingId === prior.activeFindingId
+        ) {
+          return {
+            ...prior,
+            results: meta.results,
+            decorations: patchDecorations(tr.doc, prior, meta.results),
+          };
+        }
         if (meta) {
           const next =
             meta.type === "sync"
@@ -140,14 +189,8 @@ function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
           return { ...next, decorations: buildDecorations(tr.doc, next) };
         }
         if (!tr.docChanged || prior.decorations === DecorationSet.empty) return prior;
-
-        // Map the marks through the edit and drop the edited paragraphs' own:
-        // their score is stale until the scheduler re-scores them.
-        let decorations = prior.decorations.map(tr.mapping, tr.doc);
-        for (const range of touchedBlocks(tr).values()) {
-          decorations = decorations.remove(decorations.find(range.from, range.to));
-        }
-        return { ...prior, decorations };
+        // The edited paragraph's marks map with it until the scheduler sends its new result.
+        return { ...prior, decorations: prior.decorations.map(tr.mapping, tr.doc) };
       },
     },
     props: {
