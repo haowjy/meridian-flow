@@ -221,8 +221,9 @@ export function inlineCodeCursorArrow(
 
 /**
  * Single unified decoration pass for `code` active ring and boundary carets:
- * - Emits `data-caret-start` on `[active.from, active.from + 1]` only (so multi-node runs like
- *   `` `ab**cd**` `` always draw at most one caret, and never split a pill).
+ * - Emits `data-caret-start` across the first child node of `active` (never splitting a word/text
+ *   node, so kerning and spellcheck stay intact while multi-node runs like `` `ab**cd**` `` still
+ *   draw at most one caret).
  * - Emits at most ONE `.meridian-boundary-caret` widget (`marks: []`) when outside a mark where
  *   ProseMirror's native `domAtPos` would draw inside the mark.
  */
@@ -248,8 +249,12 @@ export function inlineCodeCursorDecorations(
       );
     }
     if (empty && $from.pos === active.from && $from.parentOffset > 0 && active.from < active.to) {
+      const firstChild = state.doc.resolve(active.from).nodeAfter;
+      const caretEnd = firstChild
+        ? Math.min(active.to, active.from + firstChild.nodeSize)
+        : active.to;
       decorations.push(
-        Decoration.inline(active.from, Math.min(active.from + 1, active.to), {
+        Decoration.inline(active.from, caretEnd, {
           "data-caret-start": "",
         }),
       );
