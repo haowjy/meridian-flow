@@ -1,6 +1,7 @@
 import { GENERIC_SUBAGENT_SLUG, type InvocationPatch } from "@meridian/contracts/agents";
 import type { InvocationCardProps } from "@meridian/contracts/components";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation, SpawnResult } from "@meridian/contracts/spawn";
 import type { Block, Thread, ThreadActivity } from "@meridian/contracts/threads";
@@ -70,7 +71,7 @@ export interface ChildRunOptions {
 export interface ChildRunCoordinatorDeps
   extends Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable"> {
   modelsForByoProviders?: (
-    activeByoProviders: ReadonlySet<string>,
+    activeByoProviders: ReadonlySet<AiProviderId>,
   ) => Pick<ResolveChildInvocationDeps, "modelFor" | "modelUnavailable">;
   driver: ChildRunDriver;
   repos: {
@@ -131,7 +132,9 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
 
     const parentTurn = await deps.repos.turns.findById(input.parentTurnId);
     const parentPayer = readTurnPayer(parentTurn);
-    const parentByoProviders = new Set<string>(Object.keys(parentPayer?.byo ?? {}));
+    const parentByoProviders = new Set<AiProviderId>(
+      Object.keys(parentPayer?.byo ?? {}) as AiProviderId[],
+    );
     const writerModels = deps.modelsForByoProviders
       ? deps.modelsForByoProviders(parentByoProviders)
       : deps;

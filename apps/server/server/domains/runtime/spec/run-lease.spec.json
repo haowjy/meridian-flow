@@ -160,7 +160,7 @@
     }
   ],
   "approval": {
-    "fingerprint": "5c3fa236e40d816135bc57b0c5e24273cf17e71a25813b609bae682fb3845154",
+    "fingerprint": "30c626b173b4311e004dd8aef46c9283bf8eb41f4132cbb2b7d7bacf9bd91636",
     "specFingerprint": "5c1e32f1508f281db95583281a7c2651d4206847ed26891f536f0a9fcef5a31a",
     "symbols": {
       "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim.liveLeaseWhere": "320f91a74f993969b3caad07a75ad11909fc2f1b9e3e1fa0dd18c86b7f762fd4",
@@ -208,7 +208,7 @@
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.clearOrphanedReceipt": "f10d3f021020932667be20d4fc201f44978cebde2e5ce72a09821b3a360825ff",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.lockThreadReceipt": "d102cd6cb71b7deeceda2720df69a95a592cb01be13f1f86fe528ddd2701bc15",
       "apps/server/server/domains/runtime/adapters/drizzle/runtime-delivery.ts#createDrizzleRuntimeDelivery.lockReceipt": "bc97f514524824d701550eacd9ab4eff1c1074936a98d18e850c98719a4914a9",
-      "apps/server/server/domains/runtime/model-call.ts#createModelCall": "f7a949a5f90454442ff69197c6519c009817c81fb3260bd3c0ff625448e4b323",
+      "apps/server/server/domains/runtime/model-call.ts#createModelCall": "ebce1d01773b5e4bf86bc2eb6dcb30a9b210396c9a4800182407ddcd4b74869b",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.cancel": "00addf6f309f5789e0c169031adeacbd6d22f791595c4b1620cc32211c745d13",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.stop": "9b8760de01bc52ce2429526d6b666246f56cfa3f6f1959caaaef3de749971c4c",
       "apps/server/server/domains/runtime/loop/run-session.ts#createRunSessions.sendNow": "d72bd8953e355f77e5edd8ad23dfe401b7d0103334a869bcd65b785bf03e0601",

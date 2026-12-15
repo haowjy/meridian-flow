@@ -24,7 +24,6 @@ import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvid
 import type { AgentCatalogStatus } from "@/client/query/useAgentCatalog";
 import { useThreadAgent } from "@/client/query/useAgentFiles";
 import type { useModelOptions } from "@/client/query/useModelOptions";
-import { type ModelPayerKind, useActiveByoProviders } from "@/client/query/useProviders";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { handleListKeys } from "@/components/ui/list-keys";
@@ -82,7 +81,6 @@ export function AgentPickerPanel({
   focusRefs,
 }: AgentPickerPanelProps) {
   const options = modelQuery.data;
-  const { payerForModel } = useActiveByoProviders();
   const accountSettings = useSharedAccountSettings();
   const favAgentList = accountSettings.value.favoriteAgents ?? [];
   const favModelList = accountSettings.value.favoriteModels ?? [];
@@ -505,7 +503,6 @@ export function AgentPickerPanel({
                     agent={shown}
                     runsOn={runsOn}
                     models={options?.models ?? null}
-                    payerForModel={payerForModel}
                     favoriteModels={favModels}
                     onToggleFavoriteModel={toggleFavoriteModel}
                     failed={modelQuery.isError}
@@ -732,7 +729,6 @@ function ModelChoices({
   agent,
   runsOn,
   models,
-  payerForModel,
   favoriteModels,
   onToggleFavoriteModel,
   failed,
@@ -744,7 +740,6 @@ function ModelChoices({
   agent: AgentCatalogItem;
   runsOn: string | null;
   models: ModelOption[] | null;
-  payerForModel: (maker: string | null | undefined) => ModelPayerKind;
   favoriteModels: ReadonlySet<string>;
   onToggleFavoriteModel: (id: string) => void;
   failed: boolean;
@@ -856,13 +851,13 @@ function ModelChoices({
                   <Trans>Default</Trans>
                 </span>
               ) : null}
-              {option.available && payerForModel(option.maker) === "direct" ? (
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  <Trans>Own key</Trans>
-                </span>
-              ) : option.available && payerForModel(option.maker) === "openrouter" ? (
+              {option.available && option.byoProvider === "openrouter" ? (
                 <span className="shrink-0 text-[11px] text-muted-foreground">
                   <Trans>OpenRouter</Trans>
+                </span>
+              ) : option.available && option.byoProvider !== null ? (
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  <Trans>Own key</Trans>
                 </span>
               ) : null}
             </div>

@@ -1,4 +1,5 @@
 import type { AiProviderId, ProviderCredentialStatus } from "@meridian/contracts/providers";
+import { providerDisplayName } from "./provider-display.js";
 
 export interface ProviderErrorSummary {
   readonly status: number | null;
@@ -14,17 +15,6 @@ export type ByoFailure = {
     readonly reason: string;
   };
 };
-
-const PROVIDER_DISPLAY_NAMES: Record<AiProviderId, string> = {
-  anthropic: "Anthropic",
-  openrouter: "OpenRouter",
-  openai: "OpenAI",
-  google: "Google Gemini",
-};
-
-export function providerDisplayName(provider: AiProviderId): string {
-  return PROVIDER_DISPLAY_NAMES[provider];
-}
 
 function isOutOfCreditError(
   provider: AiProviderId,

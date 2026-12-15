@@ -167,7 +167,9 @@ export function chatCards(input: ChatCardsInput): ChatCards {
               : failure.cause.code === "byo_unavailable"
                 ? ("byo-unavailable" as const)
                 : null;
-      const declined = !byoCopy && isProviderDeclined(turn.metadata);
+      const byoProvider = byoCopy ? replyByoProvider(turn.metadata) : null;
+      const effectiveByoCopy = byoProvider ? byoCopy : null;
+      const declined = !effectiveByoCopy && isProviderDeclined(turn.metadata);
       const providerMessage = declined
         ? replyProviderError(turn.metadata)?.message.trim() || null
         : null;
@@ -177,11 +179,11 @@ export function chatCards(input: ChatCardsInput): ChatCards {
         card({
           key: turn.id,
           failure,
-          copy: byoCopy ?? (declined ? "reply-declined" : "reply-failed"),
-          action: byoCopy ? "byo_recovery" : canEditMessage ? "edit_message" : "retry",
+          copy: effectiveByoCopy ?? (declined ? "reply-declined" : "reply-failed"),
+          action: effectiveByoCopy ? "byo_recovery" : canEditMessage ? "edit_message" : "retry",
           anchor: onTurn(turn.id),
           text: providerMessage,
-          byoProvider: byoCopy ? replyByoProvider(turn.metadata) : null,
+          byoProvider,
         }),
       );
     }

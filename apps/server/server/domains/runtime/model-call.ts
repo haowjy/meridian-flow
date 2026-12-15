@@ -61,7 +61,7 @@ export const creditsExhaustedError = () =>
 
 interface ModelCallDeps {
   gateway: Pick<Gateway, "stream">;
-  openrouterGateway?: Pick<Gateway, "stream">;
+  openrouterGateway: Pick<Gateway, "stream">;
   resolveModel(id: string | undefined): { model: ModelInfo; writer: PriceSchedule } | undefined;
   flowBackedProviders: ReadonlySet<string>;
   providerCredentials: Pick<ProviderCredentialsService, "decryptApiKey" | "markStatusIfVersion">;
@@ -99,7 +99,6 @@ export type ModelCallByoFailure = {
     | "byo_credits_exhausted"
     | "byo_limit_reached";
   readonly responseId: string;
-  readonly provider: string;
   readonly model: string;
   readonly message: string;
   readonly providerError?: ProviderErrorSummary;
@@ -187,71 +186,37 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
     if (isByo) {
       const byoProvider = funding.provider;
       const providerLabel = providerDisplayName(byoProvider);
-      if (byoProvider === "openrouter") {
-        if (!deps.openrouterGateway) {
-          return {
-            kind: "byo_unavailable",
-            responseId: input.responseId,
-            provider: "openrouter",
-            model: model.id,
-            message: "Your OpenRouter API key isn't available for this model.",
-          } as ModelCallOutcome<F>;
-        }
-        const decrypted = funding.credentialId
-          ? await deps.providerCredentials.decryptApiKey(userId, "openrouter", funding.credentialId)
-          : null;
-        if (!decrypted) {
-          return {
-            kind: "byo_unavailable",
-            responseId: input.responseId,
-            provider: "openrouter",
-            model: model.id,
-            message: "Your OpenRouter API key isn't available for this model.",
-          } as ModelCallOutcome<F>;
-        }
-        byoCredential = {
-          provider: "openrouter",
-          id: funding.credentialId,
-          version: decrypted.version,
-          status: decrypted.status,
-        };
-        dispatchGateway = deps.openrouterGateway;
-        dispatchRequest = { ...request, auth: { openrouter: { apiKey: decrypted.apiKey } } };
-      } else {
-        const expectedGatewayProvider = gatewayProviderForByo(byoProvider);
-        if (model.provider !== expectedGatewayProvider) {
-          return {
-            kind: "byo_unavailable",
-            responseId: input.responseId,
-            provider: model.provider,
-            model: model.id,
-            message: `Your ${providerLabel} API key isn't available for this model.`,
-          } as ModelCallOutcome<F>;
-        }
-        // Decrypt writer key strictly at exec time on a shallow copy; caller's request stays secret-free.
-        const decrypted = funding.credentialId
-          ? await deps.providerCredentials.decryptApiKey(userId, byoProvider, funding.credentialId)
-          : null;
-        if (!decrypted) {
-          return {
-            kind: "byo_unavailable",
-            responseId: input.responseId,
-            provider: model.provider,
-            model: model.id,
-            message: `Your ${providerLabel} API key isn't available for this model.`,
-          } as ModelCallOutcome<F>;
-        }
-        byoCredential = {
-          provider: byoProvider,
-          id: funding.credentialId,
-          version: decrypted.version,
-          status: decrypted.status,
-        };
-        dispatchRequest = {
-          ...request,
-          auth: { [model.provider]: { apiKey: decrypted.apiKey } },
-        };
+      const isOpenRouter = byoProvider === "openrouter";
+      const gatewayProvider = isOpenRouter ? "openrouter" : gatewayProviderForByo(byoProvider);
+      const byoUnavailable = () =>
+        ({
+          kind: "byo_unavailable",
+          responseId: input.responseId,
+          model: model.id,
+          message: `Your ${providerLabel} API key isn't available for this model.`,
+        }) as ModelCallOutcome<F>;
+
+      if (!isOpenRouter && model.provider !== gatewayProvider) {
+        return byoUnavailable();
       }
+      // Decrypt writer key strictly at exec time on a shallow copy; caller's request stays secret-free.
+      const decrypted = funding.credentialId
+        ? await deps.providerCredentials.decryptApiKey(userId, byoProvider, funding.credentialId)
+        : null;
+      if (!decrypted) {
+        return byoUnavailable();
+      }
+      byoCredential = {
+        provider: byoProvider,
+        id: funding.credentialId,
+        version: decrypted.version,
+        status: decrypted.status,
+      };
+      dispatchGateway = isOpenRouter ? deps.openrouterGateway : deps.gateway;
+      dispatchRequest = {
+        ...request,
+        auth: { [gatewayProvider]: { apiKey: decrypted.apiKey } },
+      };
     }
 
     let cachedEstimatedInputTokens: number | undefined;
@@ -316,7 +281,7 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
           result = { ...result, usage };
           if (isByo) {
             cost = byoModelCost({
-              provider: byoCredential?.provider === "openrouter" ? model.provider : provider,
+              provider: model.provider,
               model: modelId,
               usage,
               meteringStatus,
@@ -365,7 +330,6 @@ export function createModelCall(deps: ModelCallDeps): ModelCall {
             return {
               kind: classified.kind,
               responseId: input.responseId,
-              provider: result?.provider ?? model.provider,
               model: result?.model ?? model.id,
               message: classified.message,
               ...(classified.providerError ? { providerError: classified.providerError } : {}),

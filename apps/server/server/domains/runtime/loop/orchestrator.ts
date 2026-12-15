@@ -1,6 +1,5 @@
 import { isMeridianError } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
 import type { DocumentRevisions } from "../../context/index.js";
 import type { EventSink } from "../../observability/index.js";
@@ -29,7 +28,6 @@ import { CompactionPreparationError } from "./compaction/decision.js";
 import type { CompactionPolicy } from "./compaction/index.js";
 import type { RunLoopDelivery, RunSessionDelivery } from "./delivery/runtime-delivery.js";
 import type { HostedHarness } from "./hosted-harness.js";
-import type { MediaModel } from "./media-context.js";
 import type { RunClaim, TurnCreditAdmission } from "./ports.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import type { ReferenceReader } from "./reference-context.js";
@@ -103,10 +101,7 @@ export interface OrchestratorDeps {
   handoffBriefs: HandoffBriefStopper;
   runClaim: RunClaim;
   mediaResolver: MediaResolverPort;
-  resolveOpenRouterMediaModel?: (
-    model: ModelInfo | null,
-    modelId: string | undefined,
-  ) => Promise<MediaModel | null>;
+  openrouterGateway?: Pick<ModelDiscovery, "listModels">;
   mediaLinkWindowSeconds?: number;
   promptHintsFor(modelId: string | undefined): readonly PromptHintName[];
   compactionPolicyFor(modelId: string | undefined): CompactionPolicy;

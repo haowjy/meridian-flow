@@ -12,23 +12,19 @@ export function chatCardText(card: ChatCard): string {
     case "reply-declined":
       return t`The model provider refused this message`;
     case "byo-auth-failed": {
-      if (!card.byoProvider) return t`Your API key wasn't accepted.`;
-      const name = providerName(card.byoProvider);
+      const name = card.byoProvider ? providerName(card.byoProvider) : "";
       return t`Your ${name} API key wasn't accepted.`;
     }
     case "byo-limit-reached": {
-      if (!card.byoProvider) return t`Your provider limit was reached.`;
-      const name = providerName(card.byoProvider);
+      const name = card.byoProvider ? providerName(card.byoProvider) : "";
       return t`Your ${name} limit was reached.`;
     }
     case "byo-credits-exhausted": {
-      if (!card.byoProvider) return t`Your provider account is out of credit.`;
-      const name = providerName(card.byoProvider);
+      const name = card.byoProvider ? providerName(card.byoProvider) : "";
       return t`Your ${name} account is out of credit.`;
     }
     case "byo-unavailable": {
-      if (!card.byoProvider) return t`Your own provider connection isn't available here.`;
-      const name = providerName(card.byoProvider);
+      const name = card.byoProvider ? providerName(card.byoProvider) : "";
       return t`Your own ${name} connection isn't available here.`;
     }
     case "compaction-failed":
@@ -76,9 +72,7 @@ export function chatCardText(card: ChatCard): string {
 export function chatCardDetail(card: ChatCard): string | null {
   switch (card.copy) {
     case "byo-credits-exhausted": {
-      if (!card.byoProvider) {
-        return t`Add credit to your provider account, or switch to Flow credits.`;
-      }
+      if (!card.byoProvider) return null;
       const name = providerName(card.byoProvider);
       return t`Add credit to your ${name} account, or switch to Flow credits.`;
     }

@@ -58,7 +58,6 @@ import {
 import {
   type CompactionMediaProjectionMode,
   type MediaInclusionDecision,
-  type MediaModel,
   mediaUnitKey,
   projectMediaBlocksForModel,
 } from "./media-context.js";
@@ -66,6 +65,7 @@ import { linkWindowAt } from "./media-link-window.js";
 import { renderPromptHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
+import { deriveTurnRoute, type ModelMaker, readTurnPayer } from "./runner-selection.js";
 import { reasoningBeforeAgentSwap } from "./thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "./tool-updates.js";
 import type { CurrentWorkBinding, WorkContextReader } from "./work-context.js";
@@ -80,13 +80,11 @@ export interface AssembleNextTurnContextInput {
   threads: Parameters<typeof resolveAgentThreadTurnContext>[0]["threads"];
   toolRegistry: Parameters<typeof resolveAgentThreadTurnContext>[0]["toolRegistry"];
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
+  openrouterGateway?: Pick<Gateway, "listModels">;
+  modelMaker?: ModelMaker;
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
   compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
-  resolveMediaModel?: (
-    model: ModelInfo | null,
-    modelId: string | undefined,
-  ) => Promise<MediaModel | null>;
   mediaLinkWindowSeconds?: number;
   mediaInclusions?: Pick<ThreadMediaInclusionRepository, "findForTurns">;
   mediaProjectionMode?: CompactionMediaProjectionMode;
@@ -367,9 +365,7 @@ export async function prepareNextTurnContext(
       thread.id as ThreadId,
       input.turns.map((turn) => turn.id as TurnId),
     )) ?? [];
-  const mediaModel = input.resolveMediaModel
-    ? await input.resolveMediaModel(resolvedModel ?? null, gatewayParams.model)
-    : (resolvedModel ?? null);
+  const mediaModel = mediaModelForTurn(input, resolvedModel, gatewayParams.model);
   const mediaProjection = await projectMediaBlocksForModel({
     thread,
     blocks: activeHistory.blocks,
@@ -455,6 +451,26 @@ export async function prepareNextTurnContext(
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function mediaModelForTurn(
+  input: Pick<AssembleNextTurnContextInput, "turns" | "openrouterGateway" | "modelMaker">,
+  resolvedModel: ModelInfo | undefined,
+  modelId: string | undefined,
+): ModelInfo | null {
+  const effectiveId = resolvedModel?.id ?? modelId;
+  if (effectiveId && input.openrouterGateway && input.modelMaker) {
+    const payer = readTurnPayer(input.turns.findLast((turn) => readTurnPayer(turn) !== null));
+    const route = payer ? deriveTurnRoute(payer, effectiveId, input.modelMaker) : null;
+    if (route?.kind === "byo_api_key" && route.provider === "openrouter") {
+      return (
+        input.openrouterGateway.listModels().find((model) => model.id === effectiveId) ??
+        resolvedModel ??
+        null
+      );
+    }
+  }
+  return resolvedModel ?? null;
 }
 
 function bindingFromCurrent(current: CurrentWorkBinding): ThreadWorkBinding {

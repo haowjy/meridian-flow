@@ -9,7 +9,7 @@ import type { JsonObject, JsonValue, Turn } from "@meridian/contracts/threads";
 import type { ModelInfo, PromptCacheDescriptor } from "@meridian-flow/runtime/gateway";
 import { type RunnerKind, resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { z } from "zod";
-import { openrouterSlugFor } from "../../../shared/model-availability.js";
+import { byoProviderFor } from "../../../shared/model-availability.js";
 import type { ActiveProviderRoute } from "../../providers/index.js";
 import type { TurnRepository } from "../../threads/index.js";
 import type { ModelCallByoFunding } from "../model-call.js";
@@ -31,8 +31,6 @@ export type TurnRoute =
   | { kind: "flow_credits" }
   | ({ kind: "byo_api_key"; provider: AiProviderId } & PinnedByo);
 
-const DIRECT_BYO_PROVIDERS = new Set<string>(["anthropic", "openai", "google"]);
-
 const pinnedByoSchema = z.object({
   authMode: z.literal("api_key"),
   credentialId: z.string(),
@@ -48,33 +46,17 @@ export function flowCreditsPayer(): TurnPayer {
   return { byo: {} };
 }
 
-export function directByoProviderForMaker(maker: string | undefined): AiProviderId | null {
-  if (!maker || !DIRECT_BYO_PROVIDERS.has(maker)) return null;
-  return maker as AiProviderId;
-}
-
 export function deriveTurnRoute(
   payer: TurnPayer,
   modelId: string | undefined,
   modelMaker: ModelMaker,
-  isOpenRouterModel?: (modelId: string | undefined) => boolean,
 ): TurnRoute {
-  const maker = modelMaker(modelId);
-  const directProvider = directByoProviderForMaker(maker);
-  if (directProvider) {
-    const pinned = payer.byo[directProvider];
-    if (pinned) {
-      return { kind: "byo_api_key", provider: directProvider, ...pinned };
-    }
-  }
-  const openrouter = payer.byo.openrouter;
-  const openrouterSupported = isOpenRouterModel
-    ? isOpenRouterModel(modelId)
-    : openrouterSlugFor(modelId, maker) !== null;
-  if (openrouter && openrouterSupported) {
-    return { kind: "byo_api_key", provider: "openrouter", ...openrouter };
-  }
-  return FLOW_CREDITS_ROUTE;
+  const activeProviders = new Set<AiProviderId>(
+    AI_PROVIDERS.filter((provider) => payer.byo[provider] !== undefined),
+  );
+  const provider = byoProviderFor({ id: modelId, maker: modelMaker(modelId) }, activeProviders);
+  const pinned = provider ? payer.byo[provider] : undefined;
+  return provider && pinned ? { kind: "byo_api_key", provider, ...pinned } : FLOW_CREDITS_ROUTE;
 }
 
 export function fundingForRoute(route: TurnRoute): "writer_credits" | ModelCallByoFunding {
@@ -106,20 +88,7 @@ export function readTurnPayer(turn: Pick<Turn, "metadata"> | null | undefined): 
     return null;
   }
   const parsed = turnPayerSchema.safeParse(metadata.payer);
-  if (parsed.success) {
-    const byo: Partial<Record<AiProviderId, PinnedByo>> = {};
-    for (const provider of AI_PROVIDERS) {
-      const entry = parsed.data.byo[provider];
-      if (entry) {
-        byo[provider] = {
-          authMode: entry.authMode,
-          credentialId: entry.credentialId as ProviderCredentialId,
-        };
-      }
-    }
-    return { byo };
-  }
-  return null;
+  return parsed.success ? (parsed.data as TurnPayer) : null;
 }
 
 export interface ClaudeModelEndpoint {

@@ -29,7 +29,6 @@ import {
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
 } from "./reference-context.js";
-import { deriveTurnRoute, readTurnPayer } from "./runner-selection.js";
 import { toolUpdateTurn } from "./tool-updates.js";
 import {
   type AssembledNextTurnContext,
@@ -101,7 +100,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           creditedIds: requestCreditedIds,
           signal: input.signal,
         });
-  const resolveOpenRouterMediaModel = input.deps.resolveOpenRouterMediaModel;
   const assemblyInput: AssembleNextTurnContextInput = {
     thread: input.thread,
     turns: input.turns,
@@ -112,27 +110,11 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     threads: input.deps.repos.threads,
     toolRegistry: input.deps.toolRegistry,
     gateway: input.deps.gateway,
+    openrouterGateway: input.deps.openrouterGateway,
+    modelMaker: input.deps.modelMaker,
     promptHintsFor: input.deps.promptHintsFor,
     compactionPolicyFor: input.deps.compactionPolicyFor,
     mediaResolver: input.deps.mediaResolver,
-    ...(resolveOpenRouterMediaModel
-      ? {
-          resolveMediaModel: async (resolvedModel, modelId) => {
-            const payerTurn = input.turns.findLast((t) => readTurnPayer(t) !== null);
-            const payer = readTurnPayer(payerTurn);
-            if (!payer) return resolvedModel;
-            const route = deriveTurnRoute(
-              payer,
-              resolvedModel?.id ?? modelId,
-              input.deps.modelMaker,
-            );
-            if (route.kind === "byo_api_key" && route.provider === "openrouter") {
-              return resolveOpenRouterMediaModel(resolvedModel, resolvedModel?.id ?? modelId);
-            }
-            return resolvedModel;
-          },
-        }
-      : {}),
     mediaLinkWindowSeconds: input.deps.mediaLinkWindowSeconds,
     mediaInclusions: input.deps.repos.mediaInclusions,
     mediaProjectionMode: input.mediaProjectionMode,

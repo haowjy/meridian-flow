@@ -279,11 +279,6 @@ import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
 import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/model-catalog.js";
 import {
-  buildOpenRouterMediaModel,
-  createOpenRouterModalitiesCache,
-  openrouterSlugFor,
-} from "./gateway/openrouter.js";
-import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
   createWriterModelAvailability,
@@ -654,13 +649,14 @@ export async function createProductionApp(input: {
     env: environment,
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
+  const anthropicBaseUrl = isProductionEnv
+    ? undefined
+    : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined;
   const providerCredentials = createProviderCredentialsService({
     store: createDrizzleProviderCredentialsStore(db),
     cipher: createSecretCipher(deriveSubkey(mcpTokenKey, "provider-credentials:v1")),
     backgroundTasks,
-    anthropicBaseUrl: isProductionEnv
-      ? undefined
-      : environment.FLOW_ANTHROPIC_BASE_URL?.trim() || undefined,
+    baseUrls: anthropicBaseUrl ? { anthropic: anthropicBaseUrl } : undefined,
     onApiKeyActivated: (userId) => wakeCreditBlockedForUser?.(userId),
   });
   const modelAvailability = createWriterModelAvailability({
@@ -908,7 +904,6 @@ export async function createProductionApp(input: {
     chats: createDrizzleChatUploadsOwners(db),
     uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
-  const openrouterModalities = createOpenRouterModalitiesCache();
   const rateSource = registryTokenRateSource();
   const modelCall = createModelCall({
     gateway,
@@ -1408,13 +1403,7 @@ export async function createProductionApp(input: {
     runClaim,
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
-    resolveOpenRouterMediaModel: async (resolvedModel, modelId) => {
-      const effectiveId = resolvedModel?.id ?? modelId;
-      const slug = openrouterSlugFor(effectiveId, modelMaker(effectiveId));
-      if (!slug) return resolvedModel;
-      const liveModalities = await openrouterModalities.getModalities(slug);
-      return buildOpenRouterMediaModel(resolvedModel, slug, liveModalities);
-    },
+    openrouterGateway,
     promptHintsFor,
     compactionPolicyFor,
     modelMaker,

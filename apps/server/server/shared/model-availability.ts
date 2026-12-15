@@ -2,17 +2,21 @@ import type { AiProviderId } from "@meridian/contracts/providers";
 
 export type DirectByoProviderId = Exclude<AiProviderId, "openrouter">;
 
-const GATEWAY_PROVIDER_BY_BYO: Record<DirectByoProviderId, string> = {
+export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+
+const GATEWAY_PROVIDER_BY_BYO: Readonly<Record<DirectByoProviderId, string>> = {
   anthropic: "anthropic",
   openai: "openai",
   google: "gemini",
 };
 
-const BYO_PROVIDER_BY_GATEWAY: Readonly<Record<string, DirectByoProviderId>> = {
-  anthropic: "anthropic",
-  openai: "openai",
-  gemini: "google",
-};
+const BYO_PROVIDER_BY_GATEWAY: Readonly<Record<string, DirectByoProviderId>> = Object.fromEntries(
+  Object.entries(GATEWAY_PROVIDER_BY_BYO).map(([byo, gateway]) => [gateway, byo]),
+) as Record<string, DirectByoProviderId>;
+
+export const BYO_DIRECT_GATEWAY_PROVIDERS: ReadonlySet<string> = new Set(
+  Object.values(GATEWAY_PROVIDER_BY_BYO),
+);
 
 export function gatewayProviderForByo(provider: DirectByoProviderId): string {
   return GATEWAY_PROVIDER_BY_BYO[provider];
@@ -20,6 +24,11 @@ export function gatewayProviderForByo(provider: DirectByoProviderId): string {
 
 export function byoProviderForGatewayProvider(gatewayProvider: string): DirectByoProviderId | null {
   return BYO_PROVIDER_BY_GATEWAY[gatewayProvider] ?? null;
+}
+
+export function directByoProviderForMaker(maker: string | undefined): DirectByoProviderId | null {
+  if (!maker) return null;
+  return maker in GATEWAY_PROVIDER_BY_BYO ? (maker as DirectByoProviderId) : null;
 }
 
 /** Explicit OpenRouter slugs for catalog models whose Flow ID differs from `${maker}/${id}`. */
@@ -43,24 +52,28 @@ export function openrouterSlugFor(modelId: string | undefined, maker?: string): 
   return null;
 }
 
+export function byoProviderFor(
+  model: { id?: string; provider?: string; maker?: string },
+  activeProviders: ReadonlySet<AiProviderId>,
+): AiProviderId | null {
+  if (activeProviders.size === 0) return null;
+  const direct =
+    directByoProviderForMaker(model.maker) ??
+    (model.provider ? byoProviderForGatewayProvider(model.provider) : null);
+  if (direct && activeProviders.has(direct)) return direct;
+  if (activeProviders.has("openrouter") && openrouterSlugFor(model.id, model.maker) !== null) {
+    return "openrouter";
+  }
+  return null;
+}
+
 export function isModelUsableForWriter(
-  model: { id?: string; provider: string } | undefined,
+  model: { id?: string; provider: string; maker?: string } | undefined,
   flowBackedProviders: ReadonlySet<string>,
-  activeByoProviders?: ReadonlySet<string>,
-  isOpenRouterModel?: (modelId: string | undefined) => boolean,
+  activeByoProviders?: ReadonlySet<AiProviderId>,
 ): boolean {
   if (!model) return false;
   if (flowBackedProviders.has(model.provider)) return true;
   if (!activeByoProviders || activeByoProviders.size === 0) return false;
-  const direct = byoProviderForGatewayProvider(model.provider);
-  if (direct && activeByoProviders.has(direct)) return true;
-  if (activeByoProviders.has(model.provider)) return true;
-  if (
-    activeByoProviders.has("openrouter") &&
-    model.provider !== "mock" &&
-    (isOpenRouterModel ? isOpenRouterModel(model.id) : true)
-  ) {
-    return true;
-  }
-  return false;
+  return byoProviderFor(model, activeByoProviders) !== null;
 }

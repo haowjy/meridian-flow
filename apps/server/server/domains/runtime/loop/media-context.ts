@@ -28,22 +28,6 @@ const REMOVED_FOR_LIMITS = "Removed from the request to stay within the model's 
 
 const PDF_CONTEXT_SHARE = 0.5;
 
-/**
- * Permissive fallback for unknown or custom model slugs: allows all media modalities
- * while keeping a conservative pre-flight image resize cap so oversized images use previews.
- */
-const PERMISSIVE_UNKNOWN_MODEL: MediaModel = {
-  id: "unknown",
-  wire: "openai-compatible",
-  imageLinks: true,
-  inputModalities: ["text", "image", "pdf", "audio", "video"],
-  contextWindow: 128_000,
-  mediaLimits: {
-    maxSide: 2048,
-    maxImageBytes: 7_500_000,
-  },
-};
-
 function refusalReason(model: MediaModel, candidate: MediaCandidate, inlineLimit: number): string {
   const kind = mediaKind(candidate.mediaType);
   if (kind === null) {
@@ -304,8 +288,8 @@ export async function projectMediaBlocksForModel(input: {
     }
   }
 
-  const model = input.model ?? PERMISSIVE_UNKNOWN_MODEL;
-  const limits = model.mediaLimits;
+  const model = input.model;
+  const limits = model?.mediaLimits;
   // A longer side is read from storage (once per file, then remembered), and only for a model with
   // a rule that depends on it.
   const sides = new Map<ResolvedMedia, { original?: number; preview?: number }>();
@@ -348,7 +332,8 @@ export async function projectMediaBlocksForModel(input: {
   let textBytesMemo: number | undefined;
   const textBytes = () => (textBytesMemo ??= input.textBytes?.() ?? 0);
   const fitOf = (set: readonly Pick<Entry, "file" | "unit">[], share = 1) =>
-    fitMedia(model, set.map(candidateOf), {
+    // Callers pass only entries of a model: with none there are no entries.
+    fitMedia(model as MediaModel, set.map(candidateOf), {
       textBytes,
       inlineBytes: INLINE_MEDIA_BYTES,
       share,
@@ -359,7 +344,9 @@ export async function projectMediaBlocksForModel(input: {
       limits?.maxRequestBytes === undefined
         ? INLINE_MEDIA_BYTES
         : Math.max(0, limits.maxRequestBytes - textBytes());
-    const reason = refusalReason(model, candidateOf({ file, unit }), inlineLimit);
+    const reason = model
+      ? refusalReason(model, candidateOf({ file, unit }), inlineLimit)
+      : "Unsupported file.";
     descriptions.set(key, describeMedia(unit.part, reason));
     cantView.add(key);
   };
@@ -371,7 +358,7 @@ export async function projectMediaBlocksForModel(input: {
       if (!candidate.reAdmissionCandidate) throw fault;
       continue;
     }
-    const choice = fitOf([candidate]).choices[0];
+    const choice = model ? fitOf([candidate]).choices[0] : ({ send: "none" } as const);
     if (choice?.send === "none") refuse(candidate.block.id, candidate.unit, candidate.file);
     else entries.push({ ...candidate, order: entries.length });
   }

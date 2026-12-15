@@ -17,23 +17,6 @@ import { agentCatalogQueryKey } from "./useAgentCatalog";
 export const providersQueryKey = (accountId: string) =>
   ["account", accountId, "providers"] as const;
 
-export type ModelPayerKind = "direct" | "openrouter" | "flow";
-
-const DIRECT_MAKER_PROVIDERS = new Set<string>(["anthropic", "openai", "google"]);
-
-export function payerKindForModel(
-  maker: string | null | undefined,
-  activeProviders: ReadonlySet<AiProviderId>,
-): ModelPayerKind {
-  if (maker && DIRECT_MAKER_PROVIDERS.has(maker) && activeProviders.has(maker as AiProviderId)) {
-    return "direct";
-  }
-  if (maker && activeProviders.has("openrouter")) {
-    return "openrouter";
-  }
-  return "flow";
-}
-
 function upsertProvider(
   queryClient: QueryClient,
   accountId: string,
@@ -74,19 +57,10 @@ export function useProviders() {
 
 export function useActiveByoProviders() {
   const query = useProviders();
-  const accounts = query.data ?? [];
-  const activeProviders = new Set<AiProviderId>(
-    accounts
-      .filter((item) => item.route === "api_key" && item.apiKey !== null)
-      .map((item) => item.provider),
-  );
-  const hasAnyKey = accounts.some((item) => item.apiKey !== null);
+  const hasAnyKey = (query.data ?? []).some((item) => item.apiKey !== null);
   return {
     ...query,
-    accounts,
-    activeProviders,
     hasAnyKey,
-    payerForModel: (maker: string | null | undefined) => payerKindForModel(maker, activeProviders),
   };
 }
 

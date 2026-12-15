@@ -22,8 +22,8 @@ export type ChatCardHandlers = {
   byo: {
     openAiAccounts: () => void;
     switchToFlowCredits: (turnId: string, provider: AiProviderId) => void;
-    useAnthropicApiKey: () => void;
-    hasPausedAnthropicKey: boolean;
+    usePausedApiKey: (provider: AiProviderId) => void;
+    pausedByoProvider: AiProviderId | null;
     canSwitchToFlowCredits: (provider: AiProviderId) => boolean;
     switchingToFlowCredits: boolean;
   };
@@ -179,13 +179,13 @@ function CardView({
 }) {
   const inline = typeof card.anchor !== "string" && !("turn" in card.anchor);
   const dismiss = card.action === "dismiss" ? dismissOf(card, handlers) : undefined;
-  const stackedRecovery =
-    card.action === "byo_recovery" ||
-    (card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey);
+  const pausedProvider = card.action === "add_usage" ? handlers.byo.pausedByoProvider : null;
+  const pausedProviderName = pausedProvider ? providerName(pausedProvider) : null;
+  const stackedRecovery = card.action === "byo_recovery" || pausedProvider !== null;
   const cardDetail =
     chatCardDetail(card) ??
-    (card.action === "add_usage" && handlers.byo.hasPausedAnthropicKey
-      ? t`Your Anthropic API key is paused. Switch Claude models to it, or add Flow credits.`
+    (pausedProviderName
+      ? t`Your ${pausedProviderName} API key is paused. Switch to it to keep writing, or add Flow credits.`
       : null);
   return (
     <FailureCard
@@ -258,12 +258,14 @@ function CardAction({
     case "reload":
       return button(t`Reload`, () => window.location.reload());
     case "add_usage":
-      if (handlers.byo.hasPausedAnthropicKey) {
+      if (handlers.byo.pausedByoProvider) {
+        const provider = handlers.byo.pausedByoProvider;
+        const name = providerName(provider);
         return (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
             {button(
-              t`Use Anthropic API key`,
-              handlers.byo.useAnthropicApiKey,
+              t`Use ${name} API key`,
+              () => handlers.byo.usePausedApiKey(provider),
               handlers.byo.switchingToFlowCredits,
             )}
             {button(t`Add credits`, handlers.addUsage)}
@@ -272,15 +274,15 @@ function CardAction({
       }
       return button(t`Add credits`, handlers.addUsage);
     case "byo_recovery": {
-      if (typeof anchor === "string" || !("turn" in anchor)) return null;
+      if (typeof anchor === "string" || !("turn" in anchor) || !card.byoProvider) return null;
       const turnId = anchor.turn;
       const provider = card.byoProvider;
-      const name = provider ? providerName(provider) : null;
+      const name = providerName(provider);
       const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
       return (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {showOpenAiAccounts ? button(t`Open AI accounts`, handlers.byo.openAiAccounts) : null}
-          {card.copy === "byo-credits-exhausted" && provider && name ? (
+          {card.copy === "byo-credits-exhausted" ? (
             <Button
               asChild
               variant="outline"
@@ -293,7 +295,7 @@ function CardAction({
               </a>
             </Button>
           ) : null}
-          {provider && name && handlers.byo.canSwitchToFlowCredits(provider)
+          {handlers.byo.canSwitchToFlowCredits(provider)
             ? button(
                 t`Use Flow credits instead of ${name}`,
                 () => handlers.byo.switchToFlowCredits(turnId, provider),

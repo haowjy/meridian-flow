@@ -1,4 +1,5 @@
 import type { UserId } from "@meridian/contracts";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { Gateway, ProviderConfig } from "@meridian-flow/runtime/gateway";
 import type { AgentModels } from "../../domains/packages/index.js";
 import {
@@ -7,9 +8,11 @@ import {
   type ModelTokenRate,
   type ModelTokenRateSource,
 } from "../../domains/runtime/costing/pricing.js";
-import { isModelUsableForWriter } from "../../shared/model-availability.js";
+import {
+  BYO_DIRECT_GATEWAY_PROVIDERS,
+  isModelUsableForWriter,
+} from "../../shared/model-availability.js";
 import snapshotJson from "./models-snapshot.json" with { type: "json" };
-import { openrouterSlugFor } from "./openrouter.js";
 import {
   compileModelRegistry,
   type ModelRegistry,
@@ -37,9 +40,9 @@ export const registeredModels = new Map(
   ),
 );
 
-export function isOpenRouterSupportedModel(modelId: string | undefined): boolean {
-  if (!modelId) return false;
-  return openrouterSlugFor(modelId, registeredModels.get(modelId)?.maker) !== null;
+function withMaker<T extends { id?: string; provider: string }>(model: T) {
+  const maker = model.id ? registeredModels.get(model.id)?.maker : undefined;
+  return maker ? { ...model, maker } : model;
 }
 
 function pickerModel<T extends { id: string; displayName?: string }>(model: T) {
@@ -51,7 +54,7 @@ export function offeredModelRows(
     listModels(): readonly { id: string; displayName: string; provider?: string }[];
   },
   flowBackedProviders: ReadonlySet<string>,
-  activeByoProviders?: ReadonlySet<string>,
+  activeByoProviders?: ReadonlySet<AiProviderId>,
 ) {
   return gateway
     .listModels()
@@ -59,10 +62,9 @@ export function offeredModelRows(
       (model) =>
         !model.provider ||
         isModelUsableForWriter(
-          { id: model.id, provider: model.provider },
+          withMaker({ id: model.id, provider: model.provider }),
           flowBackedProviders,
           activeByoProviders,
-          isOpenRouterSupportedModel,
         ),
     )
     .map(pickerModel);
@@ -102,42 +104,35 @@ export function agentModelUnavailableReasons(
   gateway: Pick<Gateway, "listModels">,
   model: string,
   flowBackedProviders: ReadonlySet<string>,
-  activeByoProviders?: ReadonlySet<string>,
+  activeByoProviders?: ReadonlySet<AiProviderId>,
 ): string[] {
   const found = gateway.listModels().find((item) => item.id === model);
   if (!found) {
     return [`The model ${model} isn't available.`];
   }
-  if (
-    !isModelUsableForWriter(
-      found,
-      flowBackedProviders,
-      activeByoProviders,
-      isOpenRouterSupportedModel,
-    )
-  ) {
+  if (!isModelUsableForWriter(withMaker(found), flowBackedProviders, activeByoProviders)) {
     return [`The model ${model} isn't available without your own API key.`];
   }
   return [];
 }
 
 export interface WriterModelAvailability {
-  activeByoProviders(userId: UserId): Promise<ReadonlySet<string>>;
-  forActiveByoProviders(activeByoProviders: ReadonlySet<string>): AgentModels;
+  activeByoProviders(userId: UserId): Promise<ReadonlySet<AiProviderId>>;
+  forActiveByoProviders(activeByoProviders: ReadonlySet<AiProviderId>): AgentModels;
   forUser(userId: UserId): Promise<AgentModels>;
   isUsable(
     model: { id?: string; provider: string } | undefined,
-    activeByoProviders?: ReadonlySet<string>,
+    activeByoProviders?: ReadonlySet<AiProviderId>,
   ): boolean;
 }
 
 export function createWriterModelAvailability(input: {
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   flowBackedProviders: ReadonlySet<string>;
-  activeByoProvidersFor(userId: UserId): Promise<ReadonlySet<string>>;
+  activeByoProvidersFor(userId: UserId): Promise<ReadonlySet<AiProviderId>>;
 }): WriterModelAvailability {
   const resolveModelNameFor = modelFor(input.gateway);
-  const forActiveByoProviders = (activeByo: ReadonlySet<string>): AgentModels => ({
+  const forActiveByoProviders = (activeByo: ReadonlySet<AiProviderId>): AgentModels => ({
     modelFor: resolveModelNameFor,
     offeredModels: offeredModelRows(input.gateway, input.flowBackedProviders, activeByo),
     modelUnavailable: (model) =>
@@ -151,10 +146,9 @@ export function createWriterModelAvailability(input: {
     },
     isUsable(model, activeByoProviders) {
       return isModelUsableForWriter(
-        model,
+        model ? withMaker(model) : undefined,
         input.flowBackedProviders,
         activeByoProviders,
-        isOpenRouterSupportedModel,
       );
     },
   };
@@ -169,8 +163,6 @@ export interface BuiltRegistryProviders {
   defaultModel: string | undefined;
   flowBackedProviders: Set<string>;
 }
-
-const BYO_DIRECT_GATEWAY_PROVIDERS = new Set(["anthropic", "openai", "gemini"]);
 
 export function buildFromRegistry(
   registry: ModelRegistry,
