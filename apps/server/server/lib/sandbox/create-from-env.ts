@@ -1,7 +1,6 @@
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { UserId } from "@meridian/contracts";
 import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import { createDockerSandboxBackend } from "@meridian-flow/runtime/sandbox/docker";
@@ -19,15 +18,14 @@ import {
   type SandboxUsageMeter,
 } from "../../domains/runtime/index.js";
 
+import { WRITER_DISTRO_INSTALL_SCRIPT, WRITER_DISTRO_VERSION } from "./writer-distro-script.js";
+
 const DEFAULT_SANDBOX_IMAGE = "meridian-writer-distro:local";
 const DEFAULT_LIFETIME_SECONDS = 3600;
 // 4 millicredits/s ≈ $0.144/hr active compute (100,000 millicredits = $1.00).
 const DEFAULT_FLY_MILLICREDITS_PER_SECOND = 4;
-const WRITER_DISTRO_VERSION = "1";
 const WRITER_DISTRO_MARKER = "/usr/local/share/meridian-writer-distro.version";
-const WRITER_DISTRO_SCRIPT_PATH = fileURLToPath(
-  new URL("../../../../../tools/sandbox/writer-distro/install-writer-distro.sh", import.meta.url),
-);
+const textEncoder = new TextEncoder();
 
 export interface SandboxEnvInput {
   NODE_ENV?: string;
@@ -119,11 +117,11 @@ export async function provisionWriterDistro(sandbox: Sandbox, signal?: AbortSign
     return;
   }
 
-  const scriptBytes = new Uint8Array(readFileSync(WRITER_DISTRO_SCRIPT_PATH));
+  const scriptBytes = textEncoder.encode(WRITER_DISTRO_INSTALL_SCRIPT);
   await sandbox.writeFile("/tmp/install-writer-distro.sh", scriptBytes, signal);
   const install = await execCapture(
     sandbox,
-    `(sudo bash /tmp/install-writer-distro.sh || bash /tmp/install-writer-distro.sh) && rm -f /tmp/install-writer-distro.sh`,
+    `if command -v sudo >/dev/null 2>&1; then sudo bash /tmp/install-writer-distro.sh; else bash /tmp/install-writer-distro.sh; fi && rm -f /tmp/install-writer-distro.sh`,
     600,
     signal,
   );

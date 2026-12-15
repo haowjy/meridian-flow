@@ -231,6 +231,30 @@ process.stdout.write(JSON.stringify(stats));
 `.trim();
 
 /**
+ * `lstat`s a list of relative paths inside `space/` to check whether tracked files have
+ * unsynced local edits before overwriting them during pull.
+ */
+const STAT_CHECK_SCRIPT = `
+const fs = require("node:fs");
+const path = require("node:path");
+const root = process.cwd();
+const arg = process.argv[1];
+const reqPath = arg === "@file" ? path.join(root, "..", ".flow-stat-req.json") : null;
+const relPaths = JSON.parse(reqPath ? fs.readFileSync(reqPath, "utf8") : arg);
+if (reqPath) { try { fs.unlinkSync(reqPath); } catch {} }
+const out = {};
+for (const rel of relPaths) {
+  try {
+    const st = fs.lstatSync(path.join(root, rel), { bigint: true });
+    out[rel] = st.isFile() ? [Number(st.size), st.mtimeNs.toString(), st.ino.toString()] : null;
+  } catch {
+    out[rel] = null;
+  }
+}
+process.stdout.write(JSON.stringify(out));
+`.trim();
+
+/**
  * Post-exec scan inside `space/` against `../.flow-sync.json`:
  * 1. Explicitly `lstat`s every tracked path from `.flow-sync.json`, even inside ignored folders or `.flowignore`.
  * 2. Walks `space/`, skipping ignored directories/patterns ONLY for untracked paths.
@@ -497,6 +521,16 @@ async function pullSpaceIntoSandbox(
   const seenPaths = new Set<string>();
   const writtenPaths: string[] = [];
 
+  interface PullCandidate {
+    relPath: string;
+    documentId: DocumentId;
+    editable: boolean;
+    updatedAt?: string;
+    sizeBytes?: number;
+    prev?: ManifestEntry;
+  }
+  const candidates: PullCandidate[] = [];
+
   async function walkSpace(address: string): Promise<void> {
     const listed = await port.list(address === "" ? "/" : address);
     if (!listed.ok) return;
@@ -526,8 +560,6 @@ async function pullSpaceIntoSandbox(
       seenPaths.add(relPath);
 
       const prev = manifest.entries[relPath];
-      const sandboxPath = `${lease.workspaceSandboxPath}/${relPath}`;
-
       if (entry.editable) {
         const unchanged =
           prev &&
@@ -536,34 +568,6 @@ async function pullSpaceIntoSandbox(
           entry.updatedAt !== undefined &&
           prev.updatedAt === entry.updatedAt;
         if (unchanged) continue;
-
-        const resolved = await resolveDocumentAddress(call.context, "read", relPath);
-        if (isToolError(resolved)) continue;
-        const grant = await documentGrant(deps, principal, "read", resolved, "read");
-        if (isToolError(grant)) continue;
-        const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
-        if (outcome.isError || outcome.text === undefined) continue;
-
-        const bytes = encoder.encode(outcome.text);
-        await lease.sandbox.writeFile(sandboxPath, bytes, ctx.signal);
-        const base: Base = {
-          ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
-          ...(outcome.showing ? { showing: outcome.showing } : {}),
-        };
-        if (base.frontier || base.showing) {
-          bases.set(resolved.documentId, base);
-        }
-        manifest.entries[relPath] = {
-          documentId: resolved.documentId,
-          kind: "text",
-          ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
-          ...(outcome.showing ? { showing: outcome.showing } : {}),
-          ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
-          size: bytes.byteLength,
-          mtimeNs: "0",
-          ino: "0",
-        };
-        writtenPaths.push(relPath);
       } else {
         const unchanged =
           prev &&
@@ -573,32 +577,116 @@ async function pullSpaceIntoSandbox(
           prev.updatedAt === entry.updatedAt &&
           (entry.sizeBytes === undefined || prev.size === entry.sizeBytes);
         if (unchanged) continue;
-
-        const ref = await port.stat(relPath);
-        if (!ref.ok || ref.value.kind !== "binary") continue;
-        const storageUrl = ref.value.storageUrl;
-
-        const key = objectStoreKeyFromStorageUrl(storageUrl);
-        if (!key) continue;
-        const stored = await deps.objectStore.get(key);
-        if (!stored.ok) continue;
-
-        await lease.sandbox.writeFile(sandboxPath, stored.value.bytes, ctx.signal);
-        manifest.entries[relPath] = {
-          documentId: entry.documentId,
-          kind: "binary",
-          storageUrl,
-          ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
-          size: stored.value.bytes.byteLength,
-          mtimeNs: "0",
-          ino: "0",
-        };
-        writtenPaths.push(relPath);
       }
+
+      candidates.push({
+        relPath,
+        documentId: entry.documentId as DocumentId,
+        editable: Boolean(entry.editable),
+        ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
+        ...(entry.sizeBytes !== undefined ? { sizeBytes: entry.sizeBytes } : {}),
+        ...(prev ? { prev } : {}),
+      });
     }
   }
 
   await walkSpace("");
+
+  // Check disk stats for tracked files whose Space metadata changed so we never clobber unsynced local edits.
+  const trackedToCheck = candidates.filter((c) => c.prev !== undefined).map((c) => c.relPath);
+  const diskStats: Record<string, [number, string, string] | null> = {};
+  if (trackedToCheck.length > 0) {
+    const checkPayload = JSON.stringify(trackedToCheck);
+    let checkArg = checkPayload;
+    if (checkPayload.length > INLINE_PAYLOAD_LIMIT) {
+      await lease.sandbox.writeFile(
+        `${chatDirFor(lease)}/.flow-stat-req.json`,
+        encoder.encode(checkPayload),
+        ctx.signal,
+      );
+      checkArg = "@file";
+    }
+    const raw = await execNodeScript(lease, STAT_CHECK_SCRIPT, checkArg, ctx.signal);
+    Object.assign(
+      diskStats,
+      JSON.parse(raw || "{}") as Record<string, [number, string, string] | null>,
+    );
+  }
+
+  for (const candidate of candidates) {
+    const { relPath, prev } = candidate;
+    if (prev) {
+      const disk = diskStats[relPath];
+      const matchesManifest =
+        disk !== null &&
+        disk !== undefined &&
+        disk[0] === prev.size &&
+        disk[1] === prev.mtimeNs &&
+        disk[2] === prev.ino;
+      if (!matchesManifest) {
+        // Keep the unsynced local change and its original baseFrontier so the next flush merges via Loro.
+        if (prev.baseFrontier || prev.showing) {
+          bases.set(prev.documentId, {
+            ...(prev.baseFrontier ? { frontier: prev.baseFrontier } : {}),
+            ...(prev.showing ? { showing: prev.showing } : {}),
+          });
+        }
+        continue;
+      }
+    }
+
+    const sandboxPath = `${lease.workspaceSandboxPath}/${relPath}`;
+    if (candidate.editable) {
+      const resolved = await resolveDocumentAddress(call.context, "read", relPath);
+      if (isToolError(resolved)) continue;
+      const grant = await documentGrant(deps, principal, "read", resolved, "read");
+      if (isToolError(grant)) continue;
+      const outcome = await readDocument(deps, grant, resolved, { hostRead: "text" }, ctx);
+      if (outcome.isError || outcome.text === undefined) continue;
+
+      const bytes = encoder.encode(outcome.text);
+      await lease.sandbox.writeFile(sandboxPath, bytes, ctx.signal);
+      const base: Base = {
+        ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
+        ...(outcome.showing ? { showing: outcome.showing } : {}),
+      };
+      if (base.frontier || base.showing) {
+        bases.set(resolved.documentId, base);
+      }
+      manifest.entries[relPath] = {
+        documentId: resolved.documentId,
+        kind: "text",
+        ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
+        ...(outcome.showing ? { showing: outcome.showing } : {}),
+        ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
+        size: bytes.byteLength,
+        mtimeNs: "0",
+        ino: "0",
+      };
+      writtenPaths.push(relPath);
+    } else {
+      const ref = await port.stat(relPath);
+      if (!ref.ok || ref.value.kind !== "binary") continue;
+      const storageUrl = ref.value.storageUrl;
+
+      const key = objectStoreKeyFromStorageUrl(storageUrl);
+      if (!key) continue;
+      const stored = await deps.objectStore.get(key);
+      if (!stored.ok) continue;
+
+      await lease.sandbox.writeFile(sandboxPath, stored.value.bytes, ctx.signal);
+      manifest.entries[relPath] = {
+        documentId: candidate.documentId,
+        kind: "binary",
+        storageUrl,
+        ...(candidate.updatedAt !== undefined ? { updatedAt: candidate.updatedAt } : {}),
+        size: stored.value.bytes.byteLength,
+        mtimeNs: "0",
+        ino: "0",
+      };
+      writtenPaths.push(relPath);
+    }
+  }
 
   const removedFromSpace: { path: string; size: number; mtimeNs: string; ino: string }[] = [];
   for (const [relPath, entry] of Object.entries(manifest.entries)) {

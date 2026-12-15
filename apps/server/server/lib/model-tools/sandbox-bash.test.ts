@@ -1,6 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, ThreadId, UserId } from "@meridian/contracts";
 import type { BashResult } from "@meridian/contracts/threads";
@@ -20,6 +21,7 @@ import type {
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import { createSandboxHost, type ToolHandlerContext } from "../../domains/runtime/index.js";
 import { createInMemoryObjectStore, createObjectStorageUrl } from "../../domains/storage/index.js";
+import { WRITER_DISTRO_INSTALL_SCRIPT } from "../sandbox/writer-distro-script.js";
 
 const mockWriteCommands: DocumentToolCommand[] = [];
 const mockTextFiles = new Map<string, { text: string; updatedAt: string }>();
@@ -676,5 +678,46 @@ describe("sandbox-bash", () => {
       expect.objectContaining({ timeoutMs: 30_000 }),
     );
     expect(res.output.stdout).toBe("mini-bash-ran\n");
+  });
+
+  it("does not clobber an unsynced local edit when the writer updates the same Space doc", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    mockTextFiles.set("ch1.md", {
+      text: "Before.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    failWriteForPath = "ch1.md";
+    const handler = createBashHandler(h.deps);
+    await handler({ command: 'printf "AgentEdit\\n" > ch1.md' }, h.ctx);
+
+    // Writer edits ch1.md in Space while the agent's edit is still unsynced.
+    mockTextFiles.set("ch1.md", {
+      text: "WriterEdit\n",
+      updatedAt: "2026-12-15T00:05:00Z",
+    });
+    failWriteForPath = null;
+    mockWriteCommands.length = 0;
+
+    const second = (await handler({ command: "cat ch1.md" }, h.ctx)) as { output: BashResult };
+    expect(second.output.stdout).toBe("AgentEdit\n");
+    expect(second.output.files).toEqual([
+      expect.objectContaining({ change: "edited", path: "ch1.md", edit: expect.any(String) }),
+    ]);
+    expect(mockWriteCommands).toEqual([
+      { command: "create", path: "ch1.md", content: "AgentEdit\n" },
+    ]);
+  });
+
+  it("keeps the bundled Fly writer-distro script identical to tools/sandbox/writer-distro/install-writer-distro.sh", () => {
+    const scriptPath = fileURLToPath(
+      new URL(
+        "../../../../../tools/sandbox/writer-distro/install-writer-distro.sh",
+        import.meta.url,
+      ),
+    );
+    expect(WRITER_DISTRO_INSTALL_SCRIPT).toBe(readFileSync(scriptPath, "utf8"));
   });
 });

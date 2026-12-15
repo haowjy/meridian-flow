@@ -101,8 +101,8 @@ Node-free for it.
 persistent per-writer Linux sandbox (`SandboxHost`) with Writer Distro tools and
 up to 300s `timeoutMs`. Sync state lives on the sandbox disk at
 `/workspaces/<chatId>/.flow-sync.json` (never in server memory alone) so restarts
-and multi-instance routing keep one baseline and never recreate externally deleted
-docs. Post-exec scans diff against that manifest rather than a before-scan:
+and multi-instance routing keep one baseline and skip recreating externally deleted
+docs unless they hold unsynced local edits. Post-exec scans diff against that manifest rather than a before-scan:
 tracked paths are `lstat`ed explicitly (so Space docs inside ignored folders,
 matched by `.flowignore`, or replaced by symlinks are never deleted), `ino`
 matching emits `move` steps to preserve document identity, binary uploads share
