@@ -9,6 +9,7 @@ import { defaultDiagramProvider } from "../../diagrams";
 import { acceptsInlineImage } from "../../images";
 import { engageObject } from "../../objects";
 import { replaceBlock } from "../block-type";
+import { inlineCommentDisplayKey, requestInlineCommentReveal } from "../comment-conversion";
 import { addPropertyToTransaction } from "../Frontmatter";
 import { afterList } from "../nesting";
 import type { SlashCommandCatalog, SlashCommandId, SlashCommandItem } from "./slash-catalog";
@@ -70,6 +71,7 @@ const SLASH_INSERTIONS: Record<SlashCommandId, SlashInsertion> = {
   }),
   diagram: diagramInsertion(),
   code: block({ type: "code_block" }),
+  comment: block({ type: "comment_block", attrs: { syntax: "html" } }),
   image: { strategy: "image" },
   property: { strategy: "property" },
 };
@@ -186,6 +188,8 @@ export function applySlashCommand(
     return true;
   }
 
+  if (item.id === "comment") requestInlineCommentReveal(editor);
+
   const start = target.pos;
   const applied = editor
     .chain()
@@ -197,6 +201,7 @@ export function applySlashCommand(
         target.mode === "convert" ? editor.schema.nodeFromJSON(target.block.node) : target.node;
       if (target.mode === "convert") replaceBlock(tr, start, made, target.block.node.attrs ?? {});
       else tr.insert(start, made);
+      if (item.id === "comment") tr.setMeta(inlineCommentDisplayKey, { expand: start });
       landCaret(tr, start, tr.doc.nodeAt(start)?.nodeSize ?? made.nodeSize, target.block.caret);
       return true;
     })

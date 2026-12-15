@@ -36,6 +36,7 @@ export type ToolbarControlId =
   | "bold"
   | "italic"
   | "codeBlock"
+  | "commentBlock"
   | "bulletList"
   | "link"
   | "alignment"
@@ -125,6 +126,7 @@ const CONTROL_IDS: readonly ToolbarControlId[] = [
   "bold",
   "italic",
   "codeBlock",
+  "commentBlock",
   "bulletList",
   "link",
   "alignment",
@@ -156,6 +158,10 @@ export function documentToolbarControls(context: ToolbarContext): ToolbarControl
     italic: blockedFirst(readOnly, textMarkState(editor, "em")),
     codeBlock: {
       active: isActive(editor.state, "code_block"),
+      blockedBy: readOnly ?? codeBlockRefusal(editor),
+    },
+    commentBlock: {
+      active: isActive(editor.state, "comment_block"),
       blockedBy: readOnly ?? codeBlockRefusal(editor),
     },
     bulletList: {
@@ -311,6 +317,10 @@ export function blockedFirst<Outranking, Reason>(
 
 export function toggleCodeBlockBlock(editor: Editor): boolean {
   return turnIntoBlockType(editor, "codeBlock");
+}
+
+export function toggleCommentBlockBlock(editor: Editor): boolean {
+  return turnIntoBlockType(editor, "commentBlock");
 }
 
 export function toggleBulletListBlock(editor: Editor): boolean {

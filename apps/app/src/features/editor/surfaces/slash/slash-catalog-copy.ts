@@ -68,6 +68,12 @@ export function documentSlashCatalog(
       },
       { id: "code", group: "insert", label: t`Code block`, aliases: [t`fence`, t`codeblock`] },
       {
+        id: "comment",
+        group: "insert",
+        label: t`Comment block`,
+        aliases: [t`comment`, t`note`, t`html comment`, t`obsidian`],
+      },
+      {
         id: "image",
         group: "insert",
         label: t`Image`,
