@@ -13,14 +13,14 @@ import {
   TerminalSquare,
   Wind,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useState } from "react";
 import { useConnectedApps, useDisconnectConnectedApp } from "@/client/query/useConnectedApps";
-import { notifyFailure } from "@/components/app/failure-toast";
+import { CopyTextButton } from "@/components/app/CopyTextButton";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { i18n } from "@/lib/i18n";
 import { formatRelativeTime } from "@/lib/relative-time";
 
@@ -125,32 +125,9 @@ function CopyableSnippet({
   singleLine?: boolean;
 }) {
   const [copiedText, setCopiedText] = useState<string | null>(null);
-  const copyTimer = useRef<number | null>(null);
   const copied = copiedText === text;
-
-  useEffect(() => {
-    return () => {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    };
-  }, []);
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedText(text);
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopiedText(null), 2000);
-    } catch (error) {
-      notifyFailure({
-        key: "connected-apps:copy",
-        title: t`Couldn't copy`,
-        brief: true,
-        detail: error,
-      });
-    }
-  };
-
-  const copyLabel = copied ? t`Copied` : t`Copy`;
+  const copyLabel = t`Copy`;
+  const copiedLabel = t`Copied`;
 
   return (
     <div
@@ -169,16 +146,24 @@ function CopyableSnippet({
       ) : (
         <p className="min-w-0 flex-1 text-sm leading-5 text-foreground">{text}</p>
       )}
-      <IconButton
-        type="button"
-        size="xs"
-        variant="quiet"
-        label={copyLabel}
-        className={singleLine ? "shrink-0" : "-mt-0.5 shrink-0"}
-        onClick={() => void handleCopy()}
-      >
-        {copied ? <Check className="text-jade-text" aria-hidden /> : <Copy aria-hidden />}
-      </IconButton>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <CopyTextButton
+            key={text}
+            text={text}
+            size="icon-xs"
+            variant="quiet"
+            aria-label={copyLabel}
+            copiedLabel={copiedLabel}
+            copiedContent={<Check className="size-3.5 text-jade-text" aria-hidden />}
+            onCopiedChange={(next) => setCopiedText(next ? text : null)}
+            className={singleLine ? "shrink-0" : "-mt-0.5 shrink-0"}
+          >
+            <Copy className="size-3.5" aria-hidden />
+          </CopyTextButton>
+        </TooltipTrigger>
+        <TooltipContent>{copied ? copiedLabel : copyLabel}</TooltipContent>
+      </Tooltip>
     </div>
   );
 }
