@@ -1,7 +1,7 @@
 export const DOCUMENT_DIALECT_CORE_INSTRUCTION = [
   "# Meridian Markdown",
   "",
-  "Chat replies and documents use the same Markdown; only documents lay out `<Layout>`.",
+  "Chat replies and documents use the same Markdown, except that only documents lay out `<Layout>` and show images from the Space; in chat, link to the image instead.",
   "",
   "- Links: in a document, `[Ch 213](ch-213)` is beside it and `[Kael](/characters/kael)` starts at the Space root; in chat, `[Arrival](chapters/arrival)`. Wrap a target with spaces in `<…>`: `[Gate](</places/The Second Gate>)`. `[[…]]` is not a link.",
   '- Images work like links: `![Map](/assets/map.png)`, or `<img src="/assets/map.png" alt="Map" width="240" />` to set a width.',
