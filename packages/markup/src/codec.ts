@@ -95,7 +95,7 @@ function buildMarkupCodec(
       throw new Error(`codec missing BlockCodec for schema node "${blockName}"`);
   }
 
-  const parseProcessor = markdownParser(remarkPlugins);
+  const parseProcessor = markdownParser(remarkPlugins).freeze();
   const stringifier = (text: Handle) => {
     const processor = unified()
       .use(remarkStringify, {
@@ -103,7 +103,8 @@ function buildMarkupCodec(
         handlers: { ...attentionHandlers, text },
       })
       .use(remarkGfm)
-      .use(remarkPlugins);
+      .use(remarkPlugins)
+      .freeze();
     return (root: MdastRoot): string =>
       processor.stringify(root as Parameters<typeof processor.stringify>[0]);
   };
@@ -137,20 +138,31 @@ function buildMarkupCodec(
   const parseMarkdown = (content: string): MdastRoot =>
     parsePreparedMarkdown(preprocess(content).value);
   const stringifyMarkdown = (root: MdastRoot, inListItem = false): string => {
-    if (!hasRelaxedCandidate(root)) return stringifyFull(root);
+    const scan = scanRelaxedRoot(root, !options.export);
+    if (scan.mask === 0) return stringifyFull(root);
     const minimal = stringifyMinimal(root);
-    const full = stringifyFull(root);
-    if (minimal === full) return minimal;
+    if (isProvablySafeMinimal(minimal, inListItem, scan.mask, scan.hasInlineMarkup)) {
+      return minimal;
+    }
     // A list item's first line can become a task checkbox, so check it under a marker.
     const sample = (value: string) => (inListItem ? prefixListItem(value) : value);
     try {
-      if (sameMdast(parseMarkdown(sample(minimal)), parseMarkdown(sample(full)))) {
+      const parsedMinimal = parseMarkdown(sample(minimal));
+      const candidate = inListItem ? unwrapListItem(parsedMinimal) : parsedMinimal;
+      if (candidate !== null && sameMdast(candidate, root)) {
         return minimal;
       }
+      const full = stringifyFull(root);
+      if (minimal === full) return minimal;
+      if (scan.canonical) return full;
+      if (sameMdast(parsedMinimal, parseMarkdown(sample(full)))) {
+        return minimal;
+      }
+      return full;
     } catch {
       // Minimal escaping that triggers a parse error (e.g. MDX) falls back to full escaping.
+      return stringifyFull(root);
     }
-    return full;
   };
 
   const parseBlocks = (content: string, baseCtx: ParseContext): PMNode[] =>
@@ -477,16 +489,25 @@ function trimOneTrailingNewline(value: string): string {
 const RELAXED_PHRASING_CHARS = new Set(["*", "_", "~", "[", "!", "(", "&", "`", "@", ".", ":"]);
 const RELAXED_AT_BREAK_CHARS = new Set(["[", "_", "~"]);
 const RELAXED_CANDIDATE = /[*_~[`@&]|!$|www\.|[ps]:\/|(?:^|\])\(/i;
+const RELAXED_AUTOLINK = /@|www\.|[ps]:\//i;
+const RELAXED_BRACKET = /\[|!$|(?:^|\])\(/;
+const CANONICAL_INLINE_TYPES = new Set(["strong", "emphasis", "delete", "inlineCode"]);
 const IGNORED_AST_KEYS = new Set(["position", "estree"]);
 
+const RELAX_STAR = 1 << 0;
+const RELAX_TILDE = 1 << 1;
+const RELAX_UNDER = 1 << 2;
+const RELAX_TICK = 1 << 3;
+const RELAX_BRACKET = 1 << 4;
+const RELAX_AMP = 1 << 5;
+const RELAX_AUTOLINK = 1 << 6;
+
 function minimalTextHandler(baseText: Handle): Handle {
-  const filteredByState = new WeakMap<object, Unsafe[]>();
+  let minimal: Unsafe[] | undefined;
   return (node, parent, state, info) => {
-    let minimal = filteredByState.get(state);
-    if (!minimal) {
-      minimal = filterMinimalUnsafe(state.unsafe);
-      filteredByState.set(state, minimal);
-    }
+    // Each frozen stringifier produces the same rule list on every call; caching it
+    // preserves mdast-util-to-markdown's compiled RegExp cache on the rule objects.
+    minimal ??= filterMinimalUnsafe(state.unsafe);
     const previous = state.unsafe;
     state.unsafe = minimal;
     try {
@@ -520,18 +541,67 @@ function filterMinimalUnsafe(rules: readonly Unsafe[]): Unsafe[] {
   return out;
 }
 
-function hasRelaxedCandidate(node: unknown): boolean {
-  if (!node || typeof node !== "object") return false;
-  const record = node as { type?: unknown; value?: unknown; children?: unknown[] };
-  if (record.type === "text" && typeof record.value === "string") {
-    return RELAXED_CANDIDATE.test(record.value);
+function scanRelaxedRoot(
+  root: MdastRoot,
+  allowCanonical: boolean,
+): { mask: number; hasInlineMarkup: boolean; canonical: boolean } {
+  let mask = 0;
+  let hasInlineMarkup = false;
+  let canonical = allowCanonical && root.children.length === 1;
+  const top = root.children[0] as { type?: unknown; children?: unknown[] } | undefined;
+  if (canonical && top?.type !== "paragraph" && top?.type !== "heading") {
+    canonical = false;
   }
-  if (Array.isArray(record.children)) {
-    for (const child of record.children) {
-      if (hasRelaxedCandidate(child)) return true;
+
+  const visit = (node: unknown, isTopBlock: boolean): void => {
+    if (!node || typeof node !== "object") return;
+    const record = node as { type?: unknown; value?: unknown; children?: unknown[] };
+    if (record.type === "text" && typeof record.value === "string") {
+      const value = record.value;
+      if (canonical && (value.includes("\n") || value.includes("\r"))) {
+        canonical = false;
+      }
+      if (RELAXED_CANDIDATE.test(value)) {
+        if (value.includes("*")) mask |= RELAX_STAR;
+        if (value.includes("~")) mask |= RELAX_TILDE;
+        if (value.includes("_")) mask |= RELAX_UNDER;
+        if (value.includes("`")) mask |= RELAX_TICK;
+        if (RELAXED_BRACKET.test(value)) mask |= RELAX_BRACKET;
+        if (value.includes("&")) mask |= RELAX_AMP;
+        if (RELAXED_AUTOLINK.test(value)) mask |= RELAX_AUTOLINK;
+      }
+      return;
+    }
+    if (!isTopBlock) {
+      hasInlineMarkup = true;
+      if (
+        canonical &&
+        (typeof record.type !== "string" || !CANONICAL_INLINE_TYPES.has(record.type))
+      ) {
+        canonical = false;
+      }
+    }
+    if (Array.isArray(record.children)) {
+      for (const child of record.children) {
+        visit(child, false);
+      }
+    }
+  };
+
+  for (const child of root.children) {
+    visit(child, true);
+  }
+  if (canonical && Array.isArray(top?.children) && top.children.length > 0) {
+    const first = top.children[0] as { type?: unknown; value?: unknown };
+    const last = top.children.at(-1) as { type?: unknown; value?: unknown };
+    if (first?.type === "text" && typeof first.value === "string" && /^\s/.test(first.value)) {
+      canonical = false;
+    }
+    if (last?.type === "text" && typeof last.value === "string" && /\s$/.test(last.value)) {
+      canonical = false;
     }
   }
-  return false;
+  return { mask, hasInlineMarkup, canonical };
 }
 
 function sameMdast(a: unknown, b: unknown): boolean {
@@ -593,4 +663,92 @@ function prefixListItem(value: string): string {
     .split("\n")
     .map((line, index) => (index === 0 ? `- ${line}` : line === "" ? "" : `  ${line}`))
     .join("\n");
+}
+
+function unwrapListItem(tree: MdastRoot): MdastRoot | null {
+  if (tree.children.length !== 1) return null;
+  const list = tree.children[0] as { type?: unknown; children?: unknown[] };
+  if (list?.type !== "list" || !Array.isArray(list.children) || list.children.length !== 1) {
+    return null;
+  }
+  const item = list.children[0] as {
+    type?: unknown;
+    checked?: unknown;
+    children?: MdastRoot["children"];
+  };
+  if (item?.type !== "listItem" || item.checked !== null || !Array.isArray(item.children)) {
+    return null;
+  }
+  return { type: "root", children: item.children };
+}
+
+const UNSAFE_GLOBAL_MINIMAL = /[\\<{}]/;
+const UNSAFE_BRACKET_SYNTAX = /!\[|\][([:]/;
+const UNSAFE_ENTITY_SYNTAX = /&[#A-Za-z][A-Za-z0-9#]*;/;
+const LIST_ITEM_LEADING_BRACKET = /^[ \t]*\[/;
+
+/**
+ * Conservative zero-parse fast path: returns true only when the serialized minimal
+ * output cannot activate any Markdown, GFM, or MDX syntax construct that differs
+ * from full escaping. Any ambiguity returns false and routes through parser verification.
+ */
+function isProvablySafeMinimal(
+  minimal: string,
+  inListItem: boolean,
+  mask: number,
+  hasInlineMarkup: boolean,
+): boolean {
+  const nl = minimal.indexOf("\n");
+  if (nl !== -1 && nl !== minimal.length - 1) return false;
+  if (UNSAFE_GLOBAL_MINIMAL.test(minimal)) return false;
+  // Bare GFM autolinks can swallow adjacent inline marks (e.g. https://x/**b**).
+  if ((mask & RELAX_AUTOLINK) !== 0 && hasInlineMarkup) return false;
+  if ((mask & RELAX_BRACKET) !== 0) {
+    if (UNSAFE_BRACKET_SYNTAX.test(minimal)) return false;
+    if (inListItem && LIST_ITEM_LEADING_BRACKET.test(minimal)) return false;
+  }
+  // Guard against HTML entities (both literal and serializer-emitted like &#x20; / &#xA;
+  // that can be swallowed un-decoded into an adjacent bare GFM autolink).
+  if (UNSAFE_ENTITY_SYNTAX.test(minimal)) return false;
+
+  const checkStars = (mask & RELAX_STAR) !== 0;
+  const checkTildes = (mask & RELAX_TILDE) !== 0;
+  const checkTicks = (mask & RELAX_TICK) !== 0;
+  const checkUnders = (mask & RELAX_UNDER) !== 0;
+  if (!checkStars && !checkTildes && !checkTicks && !checkUnders) return true;
+
+  let stars = 0;
+  let tildes = 0;
+  let closingTildes = 0;
+  let ticks = 0;
+  let nonIntraUnderscores = 0;
+  for (let i = 0; i < minimal.length; i++) {
+    const code = minimal.charCodeAt(i);
+    if (checkStars && code === 42 /* * */) {
+      if (++stars > 1) return false;
+    } else if (checkTildes && code === 126 /* ~ */) {
+      tildes++;
+      const prev = i > 0 ? minimal.charCodeAt(i - 1) : 32;
+      if (prev !== 32 && prev !== 9) closingTildes++;
+      if (tildes > 1 && closingTildes > 0) return false;
+    } else if (checkTicks && code === 96 /* ` */) {
+      if (++ticks > 1) return false;
+    } else if (checkUnders && code === 95 /* _ */) {
+      const intra =
+        i > 0 &&
+        i + 1 < minimal.length &&
+        isAsciiAlnum(minimal.charCodeAt(i - 1)) &&
+        isAsciiAlnum(minimal.charCodeAt(i + 1));
+      if (!intra && ++nonIntraUnderscores > 1) return false;
+    }
+  }
+  return true;
+}
+
+function isAsciiAlnum(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) // a-z
+  );
 }
