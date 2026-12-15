@@ -42,8 +42,6 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
 
   const { expanded, display } = editorState;
   const syntax = node.attrs.syntax === "obsidian" ? "obsidian" : "html";
-  const openDelim = syntax === "obsidian" ? "%%" : "<!--";
-  const closeDelim = syntax === "obsidian" ? "%%" : "-->";
 
   const fullText = node.textContent;
   const firstLine =
@@ -97,26 +95,7 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
       data-expanded={expanded ? "true" : "false"}
       className={cn("meridian-comment-block", selected && "is-selected")}
     >
-      {!expanded ? (
-        <button
-          type="button"
-          contentEditable={false}
-          onClick={handleExpand}
-          className="meridian-comment-block-collapsed"
-          aria-label={firstLine ? t`Expand comment: ${firstLine}` : t`Expand empty comment`}
-        >
-          <span
-            className={cn("meridian-comment-block-preview", !firstLine && "italic opacity-70")}
-            data-open-delim={`${openDelim} `}
-          >
-            {firstLine || t`Empty comment`}
-          </span>
-          {lineCount > 1 ? (
-            <span className="meridian-comment-block-lines">{t`${lineCount} lines`}</span>
-          ) : null}
-        </button>
-      ) : null}
-
+      {/* Content host stays first and unconditional so expanding/collapsing never shifts its DOM index. */}
       <div
         className={cn(
           "meridian-comment-block-expanded",
@@ -136,10 +115,9 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
         ) : null}
         <div
           className="meridian-comment-block-live"
-          data-open-delim={`${openDelim} `}
-          data-close-delim={` ${closeDelim}`}
+          data-empty={fullText.length === 0 ? "true" : undefined}
         >
-          <NodeViewContent className="meridian-comment-block-body" />
+          <NodeViewContent as="div" className="meridian-comment-block-body" />
         </div>
         {display !== "expanded" || editorState.isEditable ? (
           <span className="meridian-comment-block-actions" contentEditable={false}>
@@ -170,6 +148,23 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
           </span>
         ) : null}
       </div>
+
+      {!expanded ? (
+        <button
+          type="button"
+          contentEditable={false}
+          onClick={handleExpand}
+          className="meridian-comment-block-collapsed"
+          aria-label={firstLine ? t`Expand comment: ${firstLine}` : t`Expand empty comment`}
+        >
+          <span className={cn("meridian-comment-block-preview", !firstLine && "italic opacity-70")}>
+            {firstLine || t`Empty comment`}
+          </span>
+          {lineCount > 1 ? (
+            <span className="meridian-comment-block-lines">{t`${lineCount} lines`}</span>
+          ) : null}
+        </button>
+      ) : null}
     </NodeViewWrapper>
   );
 }

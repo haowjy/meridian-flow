@@ -651,6 +651,13 @@
 
 .meridian-comment-block {
   margin-block: 0.35rem 0.65rem;
+  --comment-open-delim: "<!-- ";
+  --comment-close-delim: " -->";
+}
+
+.meridian-comment-block[data-comment-syntax="obsidian"] {
+  --comment-open-delim: "%% ";
+  --comment-close-delim: " %%";
 }
 
 .meridian-comment-block-collapsed {
@@ -690,7 +697,7 @@
 }
 
 .meridian-comment-block-preview::before {
-  content: attr(data-open-delim);
+  content: var(--comment-open-delim);
   font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
@@ -762,8 +769,8 @@
   word-break: break-word;
 }
 
-.meridian-comment-block-live::before {
-  content: attr(data-open-delim);
+.meridian-comment-block-body > div::before {
+  content: var(--comment-open-delim);
   font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
@@ -771,8 +778,8 @@
   pointer-events: none;
 }
 
-.meridian-comment-block-live::after {
-  content: attr(data-close-delim);
+.meridian-comment-block-live:not([data-empty="true"]) .meridian-comment-block-body > div::after {
+  content: var(--comment-close-delim);
   font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
@@ -821,7 +828,7 @@
 
 .meridian-comment-block-body,
 .meridian-comment-block-body > div {
-  display: inline;
+  display: block;
   outline: none;
 }
 
