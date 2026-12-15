@@ -47,7 +47,7 @@ export function SidebarNotesRow({ projectId }: { projectId: string }) {
     <div className="shrink-0 border-t border-border-subtle px-2 py-1">
       <ListRow
         icon={StickyNote}
-        title={t`Notes`}
+        title={t`Notepad`}
         meta={count > 0 ? count : undefined}
         selected={isOpen}
         controlProps={{ "aria-expanded": isOpen }}

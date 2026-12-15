@@ -37,8 +37,8 @@ Update the rules and diagrams with placement code.
   (two lanes); the band draws the mode's lane.
 - **note popout**: one floating desktop overlay per project for `.context/` notes (`place="popout"`),
   with lifecycle `closed | floating | minimized | window`. Portaled to `document.body` so it can be
-  dragged over either sidebar and resized, toggled from the left sidebar's Notes row above Unfiled /
-  Trash (minimizing hides the popout while keeping its notes and current tab; clicking the Notes row
+  dragged over either sidebar and resized, toggled from the left sidebar's Notepad row above Unfiled /
+  Trash (minimizing hides the popout while keeping its notes and current tab; clicking the Notepad row
   restores it, or opens the home tab when closed; folding the left sidebar hides the row until the
   sidebar reopens), or detached into
   a bare window (Document Picture-in-Picture with popup fallback). Its first tab is the home tab

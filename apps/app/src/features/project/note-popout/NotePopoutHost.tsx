@@ -555,7 +555,7 @@ export function NotePopoutHost({
         </IconButton>
       ) : (
         <>
-          <IconButton label={t`Minimize notes`} onClick={() => popout?.setMode("minimized")}>
+          <IconButton label={t`Minimize notepad`} onClick={() => popout?.setMode("minimized")}>
             <Minus aria-hidden />
           </IconButton>
           <IconButton label={t`Open in window`} onClick={() => popout?.setMode("window")}>
@@ -568,7 +568,7 @@ export function NotePopoutHost({
           <Maximize2 aria-hidden />
         </IconButton>
       ) : null}
-      <IconButton label={t`Close notes`} onClick={handleCloseAll}>
+      <IconButton label={t`Close notepad`} onClick={handleCloseAll}>
         <X aria-hidden />
       </IconButton>
     </div>
@@ -662,7 +662,7 @@ export function NotePopoutHost({
             <section
               ref={panelRef}
               data-note-window
-              aria-label={t`Notes`}
+              aria-label={t`Notepad`}
               className="flex h-full flex-col bg-chrome text-foreground"
             >
               <div className="tab-band flex shrink-0 items-stretch">
@@ -683,7 +683,7 @@ export function NotePopoutHost({
         <section
           ref={panelRef}
           data-note-popout
-          aria-label={t`Notes`}
+          aria-label={t`Notepad`}
           onKeyDown={handleKeyDown}
           style={{
             left: effectiveGeometry.x,
@@ -768,7 +768,7 @@ function NotePopoutTabStrip({
   return (
     <div className="flex h-full min-w-0 flex-1 items-stretch">
       <BandIconButton
-        label={t`Notes home`}
+        label={t`Notepad home`}
         active={homeActive}
         data-note-popout-home
         onClick={onSelectHome}
