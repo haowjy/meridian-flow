@@ -201,6 +201,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       ComposerFoldedNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(ComposerFoldedAtom, {
+            className:
+              "max-w-full align-baseline [&:has([data-expanded])]:block [&:has([data-expanded])]:w-full",
             attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
             stopEvent: ({ event }) => {
