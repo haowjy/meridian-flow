@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
 import type { DocumentCheck, LocalDetector, ParagraphCheckResult } from "@/core/prose-check";
 import { cn } from "@/lib/utils";
@@ -159,12 +160,7 @@ export function AiCheckBubble({
               <Trans>Cancel</Trans>
             </Button>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-fill-strong">
-            <div
-              className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
+          <Progress value={pct} label={t`Downloading local detector`} className="w-full" />
         </div>
       </BubbleFrame>
     );
@@ -271,12 +267,7 @@ export function AiCheckBubble({
           }
         />
 
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-ink-fill-strong">
-          <div
-            className="h-full rounded-full bg-primary transition-[width] duration-200 ease-out"
-            style={{ width: `${pct}%` }}
-          />
-        </div>
+        <Progress value={pct} label={t`Paragraphs checked`} className="w-full" />
 
         {topElevated.length > 0 || nextPending ? (
           <div className="flex flex-col gap-0.5">

@@ -2,11 +2,14 @@ import { t } from "@lingui/core/macro";
 import type { ReferenceNodeInput } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { formatPreliminaryCheckTurn } from "@/core/prose-check";
+import {
+  type DocumentCheck,
+  type DocumentCheckSeat,
+  formatPreliminaryCheckTurn,
+} from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
 import { buildFoldedMessageEnvelope, useSendToOpenChat } from "@/features/chat/send-to-open-chat";
@@ -17,34 +20,38 @@ import {
   type PendingParagraphItem,
 } from "./AiCheckBubble";
 import { AiCheckPill } from "./AiCheckPill";
-import { type ExtractedBlock, extractEligibleBlocks, mapRawSpanToPmRanges } from "./extract-blocks";
+import {
+  type ExtractedBlock,
+  extractEligibleBlocks,
+  mapRawSpanToPmRanges,
+  touchedBlocks,
+} from "./extract-blocks";
 import { type ActiveFindingPopover, FindingPopover } from "./FindingPopover";
 import {
   attachProseCheckPlugin,
   flashProseCheckBlock,
   syncProseCheckDecorations,
-  touchedBlockIdsInTransaction,
 } from "./ProseCheckExtension";
-import { useProseCheckDetector, useProseCheckDocument } from "./runtime-hooks";
+import { useDocumentCheckSource, useProseCheckDetector } from "./runtime-hooks";
 import { useShowInText } from "./useShowInText";
 
-type ProseCheckSurfaceProps = {
+type ProseCheckControllerProps = {
   editor: Editor | null;
-  scrollRef: RefObject<HTMLDivElement | null>;
   projectId: string | null;
   documentId: string;
   draftId: string | null;
   holderUri: string | null;
   active: boolean;
+  /** False in the Notepad popout. Only the owning editor (`seats.ts`) checks its document; others show plain word count. */
+  canOwn: boolean;
   /** True only for non-note, non-trashed prose documents with word count visible. */
   eligibleDocument: boolean;
   /** True in Clean prose mode — hides both the pill segment and all in-editor marks. */
   cleanMode: boolean;
-  /** Where to portal the bottom-right pill segment + hover bubble. */
-  pillSlot: React.ReactNode;
 };
 
 const HOVER_CLOSE_DELAY_MS = 140;
+const noSubscription = () => () => {};
 
 function snippetForBlock(text: string, findingExcerpt?: string): string {
   const source = (findingExcerpt ?? text).replace(/\s+/g, " ").trim();
@@ -54,121 +61,112 @@ function snippetForBlock(text: string, findingExcerpt?: string): string {
 
 export function useProseCheckController({
   editor,
-  scrollRef,
   projectId,
   documentId,
   draftId,
   holderUri,
   active,
+  canOwn,
   eligibleDocument,
   cleanMode,
-}: Omit<ProseCheckSurfaceProps, "pillSlot">) {
+}: ProseCheckControllerProps) {
   const detector = useProseCheckDetector();
+  const source = useDocumentCheckSource();
   const [showInText, setShowInText] = useShowInText();
   const settingsNav = useSettingsNavigation();
 
-  const [blocks, setBlocks] = useState<readonly ExtractedBlock[]>(() =>
-    editor && !editor.isDestroyed && eligibleDocument
-      ? extractEligibleBlocks(editor.state.doc)
-      : [],
-  );
-  const [editedBlockId, setEditedBlockId] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [activePopover, setActivePopover] = useState<ActiveFindingPopover | null>(null);
+  const popoverRef = useRef(activePopover);
+  popoverRef.current = activePopover;
+  /** Latest eligible blocks; kept out of React state so typing doesn't re-render the editor. */
+  const blocksRef = useRef<readonly ExtractedBlock[]>([]);
 
   const hoverCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const viewKey =
-    active && eligibleDocument && editor && !editor.isDestroyed
-      ? `${documentId}:${draftId ?? "live"}`
-      : null;
+  // `active` is false for kept editors, so this is the on-screen document.
+  const live = canOwn && active && eligibleDocument && editor !== null && !editor.isDestroyed;
+  const [seat, setSeat] = useState<DocumentCheckSeat | null>(null);
 
-  // Attach/detach the ephemeral ProseMirror decoration plugin for the active view
   useEffect(() => {
-    if (!editor || editor.isDestroyed || !eligibleDocument) return;
-    return attachProseCheckPlugin(editor);
-  }, [editor, eligibleDocument]);
+    if (!live) return;
+    const next = source.enlist();
+    setSeat(next);
+    return () => {
+      next.release();
+      setSeat(null);
+    };
+  }, [live, source]);
 
-  // Extract eligible blocks and track edited blocks on document changes
+  const owned = useSyncExternalStore(
+    seat ? source.subscribe : noSubscription,
+    () => seat !== null && source.getOwner() === seat,
+    () => false,
+  );
+  const viewKey = owned && live ? `${documentId}:${draftId ?? "live"}` : null;
+
+  const documentCheck = useSyncExternalStore(
+    viewKey ? source.subscribe : noSubscription,
+    source.getSnapshot,
+    source.getSnapshot,
+  );
+
+  // While this editor owns the scheduler, attach the marks plugin and feed it
+  // the document's blocks straight from editor transactions.
   useEffect(() => {
-    if (!editor || editor.isDestroyed || !eligibleDocument) {
-      setBlocks([]);
-      setEditedBlockId(null);
-      return;
-    }
-
-    setBlocks(extractEligibleBlocks(editor.state.doc));
-    setEditedBlockId(null);
-    setActivePopover(null);
-
+    if (!viewKey || !seat || !editor || editor.isDestroyed) return;
+    const detach = attachProseCheckPlugin(editor);
+    let editedBlockId: string | null = null;
+    const push = () => {
+      blocksRef.current = extractEligibleBlocks(editor.state.doc);
+      seat.update({ viewKey, blocks: blocksRef.current, editedBlockId });
+    };
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return;
-      const touched = touchedBlockIdsInTransaction(transaction);
-      setBlocks(extractEligibleBlocks(editor.state.doc));
-      if (touched.size > 0) {
-        const firstTouched = touched.values().next().value ?? null;
-        setEditedBlockId(firstTouched);
-        setActivePopover((current) => (current && touched.has(current.blockId) ? null : current));
-      }
+      const touched = touchedBlocks(transaction);
+      const first = touched.keys().next();
+      if (!first.done) editedBlockId = first.value;
+      const open = popoverRef.current;
+      if (open && touched.has(open.blockId)) setActivePopover(null);
+      push();
     };
-
+    push();
     editor.on("transaction", onTransaction);
     return () => {
       editor.off("transaction", onTransaction);
+      detach();
+      blocksRef.current = [];
+      setActivePopover(null);
     };
-  }, [editor, eligibleDocument, viewKey]);
+  }, [editor, seat, viewKey]);
 
-  const checkBlocks = useMemo(
-    () => blocks.map((b) => ({ blockId: b.blockId, text: b.text })),
-    [blocks],
-  );
-  const visibleBlockIds = useMemo(() => blocks.map((b) => b.blockId), [blocks]);
+  const marks = Boolean(viewKey) && showInText && !cleanMode;
 
-  const documentCheck = useProseCheckDocument({
-    viewKey,
-    blocks: checkBlocks,
-    editedBlockId,
-    visibleBlockIds,
-  });
-
-  // Close popover if Show in text turns off, Clean prose turns on, view changes,
-  // or the underlying paragraph result is no longer elevated/scored.
+  // Close the popover once its paragraph is no longer an elevated, scored result.
   useEffect(() => {
-    if (!showInText || cleanMode || !viewKey || documentCheck.status.kind === "off") {
+    if (!marks || documentCheck.status.kind === "off") {
       setActivePopover(null);
       return;
     }
     setActivePopover((current) => {
       if (!current) return null;
       const latest = documentCheck.results.get(current.blockId);
-      if (latest?.status !== "scored" || !latest.meld || latest.meld.pAi < 0.5) {
-        return null;
-      }
+      if (latest?.status !== "scored" || !latest.meld || latest.meld.pAi < 0.5) return null;
       return current;
     });
-  }, [showInText, cleanMode, viewKey, documentCheck.status.kind, documentCheck.results]);
+  }, [marks, documentCheck.status.kind, documentCheck.results]);
 
-  // Sync decorations whenever results, Show in text, Clean prose, or active finding change
   useEffect(() => {
-    if (!editor || editor.isDestroyed || !eligibleDocument) return;
+    if (!viewKey || !editor || editor.isDestroyed) return;
     syncProseCheckDecorations(editor, {
-      showInText: Boolean(viewKey) && showInText,
-      cleanMode,
-      resultsByBlockId: documentCheck.results,
+      marks,
+      results: documentCheck.results,
       activeFindingId: activePopover?.finding?.id ?? null,
     });
-  }, [
-    editor,
-    eligibleDocument,
-    viewKey,
-    showInText,
-    cleanMode,
-    documentCheck.results,
-    activePopover?.finding?.id,
-  ]);
+  }, [editor, viewKey, marks, documentCheck.results, activePopover?.finding?.id]);
 
   // Derive sorted elevated paragraphs & pending paragraphs for the bubble
   const { elevated, pending, highCount, moderateCount } = useMemo(() => {
@@ -177,7 +175,7 @@ export function useProseCheckController({
     let high = 0;
     let moderate = 0;
 
-    for (const block of blocks) {
+    for (const block of blocksRef.current) {
       const result = documentCheck.results.get(block.blockId);
       if (!result) continue;
       if (result.status === "scoring" || result.status === "queued") {
@@ -210,43 +208,34 @@ export function useProseCheckController({
       highCount: high,
       moderateCount: moderate,
     };
-  }, [blocks, documentCheck.results]);
+  }, [documentCheck.results]);
 
-  // Click handler on ProseMirror DOM for underlined findings and gutter scores
+  // Click on an underlined finding or a gutter score opens its popover.
   useEffect(() => {
-    if (!editor || editor.isDestroyed || !eligibleDocument || !showInText || cleanMode) return;
+    if (!editor || editor.isDestroyed || !marks) return;
     const dom = editor.view.dom;
 
     const onClick = (event: MouseEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
-
       const findingEl = target.closest<HTMLElement>("[data-prose-check-finding]");
       const gutterEl = target.closest<HTMLElement>("[data-prose-check-gutter]");
-      const hitEl = findingEl ?? gutterEl;
-      if (!hitEl) return;
-
       const blockId = findingEl
         ? findingEl.dataset.proseCheckBlock
         : gutterEl?.dataset.proseCheckGutter;
       if (!blockId) return;
 
-      const block = blocks.find((b) => b.blockId === blockId);
+      const block = blocksRef.current.find((b) => b.blockId === blockId);
       const result = documentCheck.results.get(blockId);
-      if (
-        !block ||
-        !result ||
-        result.status !== "scored" ||
-        !result.meld ||
-        result.meld.pAi < 0.5
-      ) {
-        return;
-      }
+      if (!block || result?.status !== "scored" || !result.meld || result.meld.pAi < 0.5) return;
 
       const findingId = findingEl?.dataset.proseCheckFinding ?? null;
       const finding = findingId
         ? (result.findings.find((f) => f.id === findingId) ?? null)
         : (result.findings[0] ?? null);
+      const anchorSelector = findingId
+        ? `[data-prose-check-finding="${CSS.escape(findingId)}"]`
+        : `[data-prose-check-gutter="${CSS.escape(blockId)}"]`;
 
       event.stopPropagation();
       setPinned(false);
@@ -256,13 +245,13 @@ export function useProseCheckController({
         paragraphNumber: block.paragraphNumber,
         result,
         finding,
-        anchorRect: hitEl.getBoundingClientRect(),
+        anchorSelector,
       });
     };
 
     dom.addEventListener("click", onClick);
     return () => dom.removeEventListener("click", onClick);
-  }, [blocks, cleanMode, documentCheck.results, editor, eligibleDocument, showInText]);
+  }, [documentCheck.results, editor, marks]);
 
   // Bubble hover / pin / Escape / outside-click management
   const bubbleOpen = hovered || pinned;
@@ -341,7 +330,7 @@ export function useProseCheckController({
 
   const handlePopoverAskAi = useCallback(() => {
     if (!editor || editor.isDestroyed || !activePopover) return;
-    const block = blocks.find((b) => b.blockId === activePopover.blockId);
+    const block = blocksRef.current.find((b) => b.blockId === activePopover.blockId);
     if (!block) return;
     const foldedTurn = formatPreliminaryCheckTurn({
       documentTitle,
@@ -375,7 +364,7 @@ export function useProseCheckController({
       placeholder: t`Add a note, or press Enter to send preliminary check`,
     });
     setActivePopover(null);
-  }, [activePopover, blocks, documentCheck.backend, documentTitle, editor]);
+  }, [activePopover, documentCheck.backend, documentTitle, editor]);
 
   const handlePopoverIgnore = useCallback(() => {
     if (!activePopover) return;
@@ -396,11 +385,7 @@ export function useProseCheckController({
   }, [settingsNav]);
 
   const showPillSegment =
-    active &&
-    eligibleDocument &&
-    !cleanMode &&
-    detector !== null &&
-    detector.state.kind !== "unsupported";
+    Boolean(viewKey) && !cleanMode && detector !== null && detector.state.kind !== "unsupported";
 
   const pillSegment =
     showPillSegment && detector ? (
@@ -440,20 +425,16 @@ export function useProseCheckController({
       </div>
     ) : null;
 
-  const popover =
-    activePopover && scrollRef.current
-      ? createPortal(
-          <FindingPopover
-            popover={activePopover}
-            backend={documentCheck.backend}
-            scrollContainer={scrollRef.current}
-            onAskAi={handlePopoverAskAi}
-            onIgnore={handlePopoverIgnore}
-            onClose={() => setActivePopover(null)}
-          />,
-          scrollRef.current,
-        )
-      : null;
+  const popover = activePopover ? (
+    <FindingPopover
+      editor={editor}
+      popover={activePopover}
+      backend={documentCheck.backend}
+      onAskAi={handlePopoverAskAi}
+      onIgnore={handlePopoverIgnore}
+      onClose={() => setActivePopover(null)}
+    />
+  ) : null;
 
   return {
     anchorRef,
@@ -485,7 +466,7 @@ function ProseCheckBubblePanel({
   documentTitle: string;
   holderUri: string | null;
   detector: NonNullable<ReturnType<typeof useProseCheckDetector>>;
-  documentCheck: ReturnType<typeof useProseCheckDocument>;
+  documentCheck: DocumentCheck;
   elevated: readonly ElevatedParagraphItem[];
   pending: readonly PendingParagraphItem[];
   highCount: number;

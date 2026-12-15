@@ -350,21 +350,26 @@ export function canonicalizeForMeld(raw: string): CanonicalizedText {
   return { canonical: outChars.join(""), canonToRaw: outMap };
 }
 
+const COMBINING_MARK_RE = /\p{M}/u;
+
 /**
  * Maps a `[start, end)` UTF-16 span in canonical text back to `[rawStart, rawEnd)` in raw text.
+ * `canonToRaw` holds where each canonical character starts in `raw`; a character
+ * composed from NFD marks (`e` + U+0301 -> `é`) ends after its marks.
  */
 export function mapCanonicalSpanToRaw(
   start: number,
   end: number,
   canonToRaw: readonly number[],
-  rawLength: number,
+  raw: string,
 ): [number, number] {
   if (canonToRaw.length === 0 || start >= end || start < 0) return [0, 0];
   const clampedStart = Math.min(start, canonToRaw.length - 1);
   const clampedLast = Math.min(end - 1, canonToRaw.length - 1);
   const rawStart = canonToRaw[clampedStart]!;
-  const rawEnd = Math.min(rawLength, Math.max(rawStart, canonToRaw[clampedLast]! + 1));
-  return [rawStart, rawEnd];
+  let rawEnd = Math.max(rawStart, canonToRaw[clampedLast]! + 1);
+  while (rawEnd < raw.length && COMBINING_MARK_RE.test(raw[rawEnd]!)) rawEnd++;
+  return [rawStart, Math.min(raw.length, rawEnd)];
 }
 
 export function countProseWords(text: string): number {

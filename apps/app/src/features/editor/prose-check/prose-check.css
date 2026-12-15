@@ -11,35 +11,35 @@
   transition: background-color 180ms ease-out;
 }
 
-/* Leading-gutter score: sits in Flow's reserved 48-64px leading gutter.
-   z-index stays below .meridian-block-handle (z-index: 30) and fades out
-   on paragraph hover in editable mode so the 6-dot drag handle stays unobstructed. */
+/* Leading-gutter score: sits in the 22px clearance between the drag handle
+   (column left - 44px .. - 22px, see block-geometry.ts) and the text, so the
+   two never overlap whether or not either is hovered. */
 .meridian-editor .ProseMirror .prose-check-gutter-score {
   position: absolute;
-  left: -42px;
+  left: -22px;
   top: 3px;
   z-index: 10;
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  width: 34px;
+  width: 20px;
   height: 20px;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 10.5px;
   font-style: normal;
   font-weight: 500;
   line-height: 1;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   color: var(--color-muted-foreground);
   cursor: pointer;
   user-select: none;
-  transition:
-    opacity var(--default-transition-duration) ease-out,
-    background-color var(--default-transition-duration) ease-out;
+  transition: background-color var(--default-transition-duration) ease-out;
 }
 
 .meridian-editor .ProseMirror .prose-check-gutter-score:hover {
@@ -63,15 +63,6 @@
 .meridian-editor .ProseMirror .prose-check-gutter-queued {
   cursor: default;
   pointer-events: none;
-}
-
-/* Fade out the gutter score when the paragraph is hovered in editable mode so
-   the 6-dot drag handle at left: -44px (z-index: 30) never visually collides. */
-.meridian-editor
-  .ProseMirror[contenteditable="true"]
-  > .prose-check-has-gutter:hover
-  > .prose-check-gutter-score:not(:hover):not(:focus-visible) {
-  opacity: 0;
 }
 
 .meridian-editor .ProseMirror .prose-check-dot {

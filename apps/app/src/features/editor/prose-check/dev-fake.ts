@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import type {
   CheckBlock,
   DetectorState,
   DocumentCheck,
+  DocumentCheckInput,
+  DocumentCheckSource,
   LocalDetector,
   ParagraphCheckResult,
 } from "@/core/prose-check";
+import { DocumentCheckSeats } from "@/core/prose-check";
 
 export const DEV_FAKE_STORAGE_KEY = "flow:prose-check-fake";
 
@@ -202,7 +205,12 @@ function stateForPreset(preset: DevFakePreset, enabled: boolean): DevFakeStoreSt
   }
 }
 
-let storeState: DevFakeStoreState = stateForPreset("ready-gpu", readInitialFakeEnabled());
+// Created on first use, so a production build (where nothing calls in) keeps none of it.
+let current: DevFakeStoreState | null = null;
+function store(): DevFakeStoreState {
+  current ??= stateForPreset("ready-gpu", readInitialFakeEnabled());
+  return current;
+}
 const listeners = new Set<() => void>();
 let downloadTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -218,7 +226,7 @@ function subscribe(listener: () => void) {
 }
 
 function getSnapshot() {
-  return storeState;
+  return store();
 }
 
 function clearDownloadTimer() {
@@ -239,7 +247,7 @@ export function setDevFakeEnabled(enabled: boolean, preset?: DevFakePreset) {
       // Ignore storage errors
     }
   }
-  storeState = preset ? stateForPreset(preset, enabled) : { ...storeState, enabled };
+  current = preset ? stateForPreset(preset, enabled) : { ...store(), enabled };
   emit();
 }
 
@@ -253,24 +261,25 @@ export function setDevFakePreset(preset: DevFakePreset) {
       // Ignore storage errors
     }
   }
-  storeState = stateForPreset(preset, true);
+  current = stateForPreset(preset, true);
   emit();
 }
 
 export function useDevFakeEnabled(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => storeState.enabled,
+    () => store().enabled,
     () => false,
   );
 }
 
 function startFakeDownload() {
+  const { detector } = store();
   clearDownloadTimer();
-  const backend = storeState.detector.kind === "unsupported" ? "gpu" : storeState.detector.backend;
+  const backend = detector.kind === "unsupported" ? "gpu" : detector.backend;
   let pct = 8;
-  storeState = {
-    ...storeState,
+  current = {
+    ...store(),
     preset: "downloading",
     detector: {
       kind: "downloading",
@@ -284,8 +293,8 @@ function startFakeDownload() {
     pct += 18;
     if (pct >= 100) {
       clearDownloadTimer();
-      storeState = {
-        ...storeState,
+      current = {
+        ...store(),
         preset: "ready-gpu",
         detector: { kind: "installed", backend, enabled: true, runtime: "ready" },
         scanMode: "done",
@@ -293,8 +302,8 @@ function startFakeDownload() {
       emit();
       return;
     }
-    storeState = {
-      ...storeState,
+    current = {
+      ...store(),
       detector: {
         kind: "downloading",
         backend,
@@ -307,10 +316,11 @@ function startFakeDownload() {
 }
 
 function cancelFakeDownload() {
+  const { detector } = store();
   clearDownloadTimer();
-  const backend = storeState.detector.kind === "unsupported" ? "gpu" : storeState.detector.backend;
-  storeState = {
-    ...storeState,
+  const backend = detector.kind === "unsupported" ? "gpu" : detector.backend;
+  current = {
+    ...store(),
     preset: backend === "cpu" ? "not-downloaded-cpu" : "not-downloaded-gpu",
     detector: { kind: "not_downloaded", backend },
   };
@@ -318,12 +328,13 @@ function cancelFakeDownload() {
 }
 
 function setFakeEnabled(on: boolean) {
-  if (storeState.detector.kind !== "installed") return;
-  storeState = {
-    ...storeState,
+  const { detector } = store();
+  if (detector.kind !== "installed") return;
+  current = {
+    ...store(),
     preset: on ? "ready-gpu" : "off",
     detector: {
-      ...storeState.detector,
+      ...detector,
       enabled: on,
       runtime: on ? "ready" : "idle",
     },
@@ -332,17 +343,18 @@ function setFakeEnabled(on: boolean) {
 }
 
 async function removeFakeCache() {
+  const { detector } = store();
   clearDownloadTimer();
-  if (storeState.detector.kind === "unsupported") {
-    storeState = {
-      ...storeState,
+  if (detector.kind === "unsupported") {
+    current = {
+      ...store(),
       preset: "unsupported",
-      detector: { ...storeState.detector, cached: false },
+      detector: { ...detector, cached: false },
     };
   } else {
-    const backend = storeState.detector.backend;
-    storeState = {
-      ...storeState,
+    const backend = detector.backend;
+    current = {
+      ...store(),
       preset: backend === "cpu" ? "not-downloaded-cpu" : "not-downloaded-gpu",
       detector: { kind: "not_downloaded", backend },
     };
@@ -351,38 +363,39 @@ async function removeFakeCache() {
 }
 
 function retryFake() {
-  if (storeState.detector.kind === "not_downloaded") {
+  const { detector } = store();
+  if (detector.kind === "not_downloaded") {
     startFakeDownload();
     return;
   }
-  if (storeState.detector.kind === "installed") {
-    storeState = {
-      ...storeState,
+  if (detector.kind === "installed") {
+    current = {
+      ...store(),
       preset: "ready-gpu",
-      detector: { ...storeState.detector, enabled: true, runtime: "ready" },
+      detector: { ...detector, enabled: true, runtime: "ready" },
     };
     emit();
   }
 }
 
 function pauseFake() {
-  if (storeState.scanMode !== "scanning") return;
-  storeState = { ...storeState, preset: "cpu-paused", scanMode: "paused" };
+  if (store().scanMode !== "scanning") return;
+  current = { ...store(), preset: "cpu-paused", scanMode: "paused" };
   emit();
 }
 
 function resumeFake() {
-  if (storeState.scanMode !== "paused") return;
-  storeState = { ...storeState, preset: "cpu-scanning", scanMode: "scanning" };
+  if (store().scanMode !== "paused") return;
+  current = { ...store(), preset: "cpu-scanning", scanMode: "scanning" };
   emit();
 }
 
 function ignoreFakeFinding(blockId: string, findingId: string) {
-  const next = new Map(storeState.ignored);
+  const next = new Map(store().ignored);
   const existing = new Set(next.get(blockId) ?? []);
   existing.add(findingId);
   next.set(blockId, existing);
-  storeState = { ...storeState, ignored: next };
+  current = { ...store(), ignored: next };
   emit();
 }
 
@@ -408,15 +421,6 @@ function pickPhraseSpan(text: string, fraction: number): { start: number; end: n
   const excerpt = text.slice(start, end).trim();
   if (excerpt.length < 6) return null;
   return { start, end: start + excerpt.length };
-}
-
-function simpleHash(text: string): string {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16);
 }
 
 const FIXED_PROFILES: ReadonlyArray<{
@@ -446,9 +450,9 @@ if (DEBUG_FEATURE_ALLOWED && typeof window !== "undefined") {
   ).__flowProseCheckDev = {
     enable: (preset) => setDevFakeEnabled(true, preset),
     disable: () => setDevFakeEnabled(false),
-    isEnabled: () => storeState.enabled,
+    isEnabled: () => store().enabled,
     setPreset: setDevFakePreset,
-    getPreset: () => storeState.preset,
+    getPreset: () => store().preset,
     presets: [
       "ready-gpu",
       "ready-no-flags",
@@ -483,195 +487,193 @@ export function useDevFakeLocalDetector(): LocalDetector | null {
 }
 
 const EMPTY_RESULTS: ReadonlyMap<string, ParagraphCheckResult> = new Map();
+const FAKE_STALE_MS = 1_200;
 
-export function useDevFakeDocumentCheck(input: {
-  viewKey: string | null;
-  blocks: readonly CheckBlock[];
-  editedBlockId: string | null;
-  visibleBlockIds: readonly string[];
-}): DocumentCheck {
-  const snap = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const [staleBlocks, setStaleBlocks] = useState<ReadonlySet<string>>(() => new Set());
-  const timersRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+let fakeSource: DocumentCheckSource | null = null;
 
-  // Reset stale timers on viewKey change (document or Original <-> Draft switch)
-  useEffect(() => {
-    for (const timer of timersRef.current.values()) clearTimeout(timer);
-    timersRef.current.clear();
-    setStaleBlocks(new Set());
-  }, [input.viewKey]);
+/** Stand-in for the scheduler with the same claim/read contract. */
+export function devFakeDocumentCheck(): DocumentCheckSource {
+  fakeSource ??= createFakeDocumentCheck();
+  return fakeSource;
+}
 
-  // Simulate 1.2s re-score debounce when a block is edited
-  useEffect(() => {
-    const edited = input.editedBlockId;
-    if (!edited) return;
-    setStaleBlocks((prev) => {
-      const next = new Set(prev);
-      next.add(edited);
-      return next;
-    });
-    const prior = timersRef.current.get(edited);
-    if (prior) clearTimeout(prior);
-    const timer = setTimeout(() => {
-      timersRef.current.delete(edited);
-      setStaleBlocks((prev) => {
-        if (!prev.has(edited)) return prev;
-        const next = new Set(prev);
-        next.delete(edited);
-        return next;
-      });
-    }, 1200);
-    timersRef.current.set(edited, timer);
-  }, [input.editedBlockId, input.blocks]);
+function createFakeDocumentCheck(): DocumentCheckSource {
+  let input: DocumentCheckInput | null = null;
+  const seats = new DocumentCheckSeats(() => {
+    input = null;
+    clearStale();
+    recompute();
+  });
+  const stale = new Map<string, ReturnType<typeof setTimeout>>();
+  const docListeners = new Set<() => void>();
+  let prior = new Map<
+    string,
+    { text: string; idx: number; stale: boolean; result: ParagraphCheckResult }
+  >();
+  let priorStore: DevFakeStoreState | null = null;
+  let snapshot: DocumentCheck = offSnapshot();
 
-  useEffect(() => {
-    const timers = timersRef.current;
-    return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
+  function offSnapshot(): DocumentCheck {
+    return {
+      status: { kind: "off" },
+      backend: null,
+      results: EMPTY_RESULTS,
+      pause: pauseFake,
+      resume: resumeFake,
+      ignore: ignoreFakeFinding,
     };
-  }, []);
+  }
 
-  const ignore = useCallback((blockId: string, findingId: string) => {
-    ignoreFakeFinding(blockId, findingId);
-  }, []);
+  function clearStale(): void {
+    for (const timer of stale.values()) clearTimeout(timer);
+    stale.clear();
+  }
 
-  return useMemo<DocumentCheck>(() => {
+  function recompute(): void {
+    const next = compute();
+    if (next === snapshot) return;
+    snapshot = next;
+    for (const listener of docListeners) listener();
+  }
+
+  function compute(): DocumentCheck {
+    const snap = store();
     if (
-      !input.viewKey ||
+      !input ||
       snap.detector.kind !== "installed" ||
       !snap.detector.enabled ||
       snap.detector.runtime === "unavailable"
     ) {
-      return {
-        status: { kind: "off" },
-        backend: null,
-        results: EMPTY_RESULTS,
-        pause: pauseFake,
-        resume: resumeFake,
-        ignore,
-      };
+      prior = new Map();
+      priorStore = snap;
+      return snapshot.status.kind === "off" ? snapshot : offSnapshot();
     }
-
     const backend = snap.detector.backend;
-    const isCpuScan = snap.scanMode === "scanning" || snap.scanMode === "paused";
+    const storeChanged = priorStore !== snap;
+    priorStore = snap;
+    const nextPrior = new Map<
+      string,
+      { text: string; idx: number; stale: boolean; result: ParagraphCheckResult }
+    >();
     const results = new Map<string, ParagraphCheckResult>();
+    let changed = storeChanged || snapshot.status.kind === "off";
     let eligibleIdx = 0;
-
     for (const block of input.blocks) {
-      const wordCount = countWords(block.text);
-      const textHash = simpleHash(block.text);
-      if (wordCount < MIN_WORDS) {
-        results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash,
-          wordCount,
-          status: "too_short",
-          findings: [],
-        });
-        continue;
-      }
-
-      const idx = eligibleIdx;
-      eligibleIdx += 1;
-
-      if (staleBlocks.has(block.blockId)) {
-        results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash,
-          wordCount,
-          status: "stale",
-          findings: [],
-        });
-        continue;
-      }
-
-      if (isCpuScan && idx === 3) {
-        results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash,
-          wordCount,
-          status: snap.scanMode === "scanning" ? "scoring" : "queued",
-          findings: [],
-        });
-        continue;
-      }
-      if (isCpuScan && idx >= 4) {
-        results.set(block.blockId, {
-          blockId: block.blockId,
-          textHash,
-          wordCount,
-          status: "queued",
-          findings: [],
-        });
-        continue;
-      }
-
-      const profile = snap.noFlags
-        ? FIXED_PROFILES[0]
-        : FIXED_PROFILES[idx % FIXED_PROFILES.length];
-      const ignoredForBlock = snap.ignored.get(block.blockId);
-      const findings = [];
-
-      if (profile.pAi >= 0.5) {
-        const span = pickPhraseSpan(block.text, 0.28);
-        if (span) {
-          const findingId = `${block.blockId}:span-0`;
-          if (!ignoredForBlock?.has(findingId)) {
-            findings.push({
-              id: findingId,
-              start: span.start,
-              end: span.end,
-              excerpt: block.text.slice(span.start, span.end),
-              label: profile.band === "high" ? "High phrasing signal" : "Elevated phrasing signal",
-              strength: profile.score,
-            });
-          }
-        }
-      }
-
-      results.set(block.blockId, {
-        blockId: block.blockId,
-        textHash,
-        wordCount,
-        status: "scored",
-        meld: {
-          modelVersion: "meld-v2-q4f16-r1",
-          maxTokens: backend === "cpu" ? 256 : 512,
-          truncated: backend === "cpu" && wordCount > 180,
-          score: profile.score,
-          pAi: profile.pAi,
-          band: profile.band,
-        },
-        findings,
-      });
+      const was = prior.get(block.blockId);
+      const sameText = was?.text === block.text;
+      const short = sameText && was ? was.idx < 0 : countWords(block.text) < MIN_WORDS;
+      const idx = short ? -1 : eligibleIdx++;
+      const isStale = stale.has(block.blockId);
+      // A stale result doesn't depend on the text, so typing in a stale paragraph changes nothing.
+      const reusable = was && was.idx === idx && was.stale === isStale && (sameText || isStale);
+      const result =
+        !storeChanged && reusable ? was.result : fakeResult(block, idx, isStale, snap, backend);
+      if (result !== was?.result) changed = true;
+      nextPrior.set(block.blockId, { text: block.text, idx, stale: isStale, result });
+      results.set(block.blockId, result);
     }
-
+    if (prior.size !== nextPrior.size) changed = true;
+    prior = nextPrior;
+    if (!changed) return snapshot;
     const status: DocumentCheck["status"] =
       snap.scanMode === "scanning"
         ? { kind: "scanning", done: snap.scanDone, total: snap.scanTotal }
         : snap.scanMode === "paused"
           ? { kind: "paused", done: snap.scanDone, total: snap.scanTotal }
           : { kind: "done" };
-
     return {
       status,
       backend,
       results,
       pause: pauseFake,
       resume: resumeFake,
-      ignore,
+      ignore: ignoreFakeFinding,
     };
-  }, [
-    ignore,
-    input.blocks,
-    input.viewKey,
-    snap.detector,
-    snap.ignored,
-    snap.noFlags,
-    snap.scanDone,
-    snap.scanMode,
-    snap.scanTotal,
-    staleBlocks,
-  ]);
+  }
+
+  function update(next: DocumentCheckInput): void {
+    if (input?.viewKey !== next.viewKey) clearStale();
+    const edited = next.editedBlockId;
+    const before = input?.blocks.find((b) => b.blockId === edited)?.text;
+    const after = next.blocks.find((b) => b.blockId === edited)?.text;
+    input = next;
+    if (edited && before !== undefined && before !== after) {
+      const timer = stale.get(edited);
+      if (timer) clearTimeout(timer);
+      stale.set(
+        edited,
+        setTimeout(() => {
+          stale.delete(edited);
+          recompute();
+        }, FAKE_STALE_MS),
+      );
+    }
+    recompute();
+  }
+
+  subscribe(recompute);
+
+  return {
+    enlist: () => seats.enlist(update),
+    getOwner: () => seats.owner,
+    subscribe(listener) {
+      docListeners.add(listener);
+      return () => {
+        docListeners.delete(listener);
+      };
+    },
+    getSnapshot: () => snapshot,
+  };
+}
+
+function fakeResult(
+  block: CheckBlock,
+  idx: number,
+  isStale: boolean,
+  snap: DevFakeStoreState,
+  backend: "gpu" | "cpu",
+): ParagraphCheckResult {
+  const { blockId } = block;
+  if (idx < 0) return { blockId, status: "too_short", findings: [] };
+  if (isStale) return { blockId, status: "stale", findings: [] };
+  const isCpuScan = snap.scanMode === "scanning" || snap.scanMode === "paused";
+  if (isCpuScan && idx === 3) {
+    return {
+      blockId,
+      status: snap.scanMode === "scanning" ? "scoring" : "queued",
+      findings: [],
+    };
+  }
+  if (isCpuScan && idx >= 4) return { blockId, status: "queued", findings: [] };
+
+  const profile = snap.noFlags ? FIXED_PROFILES[0] : FIXED_PROFILES[idx % FIXED_PROFILES.length];
+  const ignoredForBlock = snap.ignored.get(blockId);
+  const findings = [];
+  if (profile.pAi >= 0.5) {
+    const span = pickPhraseSpan(block.text, 0.28);
+    const findingId = `${blockId}:span-0`;
+    if (span && !ignoredForBlock?.has(findingId)) {
+      findings.push({
+        id: findingId,
+        start: span.start,
+        end: span.end,
+        excerpt: block.text.slice(span.start, span.end),
+        label: profile.band === "high" ? "High phrasing signal" : "Elevated phrasing signal",
+        strength: profile.score,
+      });
+    }
+  }
+  return {
+    blockId,
+    status: "scored",
+    meld: {
+      modelVersion: "meld-v2-q4f16-r1",
+      maxTokens: backend === "cpu" ? 256 : 512,
+      truncated: backend === "cpu" && countWords(block.text) > 180,
+      score: profile.score,
+      pAi: profile.pAi,
+      band: profile.band,
+    },
+    findings,
+  };
 }

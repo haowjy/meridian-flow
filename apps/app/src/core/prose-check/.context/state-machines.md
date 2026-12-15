@@ -4,42 +4,97 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [runtime controller](../meld-runtime.ts)
-- [model store](../meld-store.ts)
-- [scoring scheduler](../check-scheduler.ts)
+- [runtime controller](../meld-runtime.ts): the tab's device state
+- [worker start and session](../worker-session.ts): one start attempt, one running worker
+- [model store](../meld-store.ts): download, install, Remove
+- [scoring scheduler](../check-scheduler.ts): the owning editor's queue
+- [ownership](../seats.ts): which editor owns the queue
 
-Follows [Load status](../../../../../../.context/state-machines/load-status.md): capabilities and Cache API are checked once at bootstrap, the 553 MB model is downloaded once into Cache API, and the worker loads on demand under a visible-tab Web Lock (`flow:meld-worker`) and unloads to `0 MB` when idle, hidden, disabled, or outside prose views.
+Three machines. The device state is shared by every tab; the worker and the queue are per tab.
+
+## Device state
+
+Follows [Load status](../../../../../../.context/state-machines/load-status.md). It is never
+stored per tab: `refresh()` derives it from the Cache API (installed = all four files), the
+`flow:meld-enabled` preference and the failure record. It runs at bootstrap, when the tab becomes
+visible, and on a `storage` event for `flow:meld-device-change`, which install commit, Remove and
+On/Off all write. While this tab downloads, the download's outcome refreshes instead.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> checking: subscribe (state is null)
-  checking --> unsupported: mobile, < 4 GB RAM, no fast compute, or not installed & all tiers blocked
-  checking --> not_downloaded: capable & not cached
-  checking --> installed_idle: cached & an eligible tier exists
-  checking --> installed_unavailable: cached & all capable tiers blocked
+  [*] --> unsupported: mobile, < 4 GB, or no usable tier
+  [*] --> not_downloaded: capable, not cached
+  [*] --> installed: cached
 
-  unsupported --> not_downloaded: remove (if capable, clears caches)
+  not_downloaded --> downloading: Download or Retry
+  downloading --> installed: outcome ok (this tab committed, or another tab had)
+  downloading --> not_downloaded: outcome cancelled or failed (lastError)
 
-  not_downloaded --> downloading: download (or retry, which clears failures first)
-  downloading --> installed_idle: 4 files verified in Cache API
-  downloading --> not_downloaded: cancelDownload, remove, or error (sets lastError)
-
-  installed_idle --> installed_loading: scoreParagraph (enabled, visible prose view, uncached >= 40-word block)
-  installed_loading --> installed_ready: Web Lock acquired + ORT init + 8-token warmup passed
-  installed_loading --> installed_idle: unloadWorker (hidden 5s, disabled, left view) or Tier 1 failed -> Tier 2 eligible
-  installed_loading --> installed_unavailable: last eligible tier failed
-
-  installed_ready --> installed_idle: idle 3 min, hidden 5s, setEnabled(false), left view, or Tier 1 failed -> Tier 2 eligible
-  installed_ready --> installed_unavailable: last eligible tier failed (device-lost, error, or watchdog)
-
-  installed_unavailable --> installed_idle: retry (clears failure record, selects best eligible tier)
-
-  installed_idle --> not_downloaded: remove (wipes Cache API + IDB score cache)
-  installed_loading --> not_downloaded: remove
-  installed_ready --> not_downloaded: remove
-  installed_unavailable --> not_downloaded: remove
+  installed --> not_downloaded: Remove here or elsewhere, or files gone
+  unsupported --> not_downloaded: Remove (if capable)
 ```
 
-`installed` carries an orthogonal `enabled: boolean` persisted in `localStorage` (`flow:meld-enabled`, default `true`), alongside `runtime: "idle" | "loading" | "ready" | "unavailable"`. Calling `setEnabled(false)` calls `unloadWorker()` (moving `loading` or `ready` to `idle`), while `unavailable` stays `unavailable` until `retry()`.
+`installed` carries `enabled` (On/Off) and `runtime`:
 
-Each tier (`tier1` WebGPU, `tier2` CPU) allows at most 2 failures within a 7-day window in `localStorage` (`flow:meld-backend-failures`, scoped by `navigator.userAgent`) before `selectBackend()` skips it. During `scoreParagraph()`, a Tier 1 failure transitions through `installed_idle` (with `backend: "cpu"`) and immediately re-enters `installed_loading` on the retry attempt; failures outside `scoreParagraph()` (such as `device-lost`) rest in `installed_idle` until the next score request.
+```mermaid
+stateDiagram-v2
+  idle --> loading: scheduler asks for a score
+  loading --> ready: start outcome ready
+  loading --> idle: start cancelled (Off, hidden, Remove, view gone)
+  loading --> idle: start failed, another tier eligible
+  loading --> unavailable: start failed, no tier left
+  ready --> idle: idle 3 min, hidden 5 s, Off, view gone
+  ready --> idle: session failed, another tier eligible
+  ready --> unavailable: session failed, no tier left
+  unavailable --> idle: Retry (clears the failure record)
+```
+
+## Worker start
+
+One attempt per `ensureSession()`: `startWorker()` acquires the `flow:meld-worker` Web Lock, opens
+the transport (a module worker, or the hidden DIP frame plus a `MessagePort`) and sends `init`
+under the warm-up timeout. It settles exactly once:
+
+| Outcome | Cause | Failure record |
+|---|---|---|
+| `ready` | init and 8-token warm-up passed | no |
+| `cancelled` | abort (Off, hidden, Remove, view gone), or the tab was hidden at start | no |
+| `files_missing` | the worker found no model in the Cache API | no; state re-derives to Not downloaded |
+| `failed` | init error, warm-up or frame timeout, worker error | yes, one count for that tier |
+
+Every outcome but `ready` disposes the session, which releases the lock and removes the worker or
+frame, including when the lock was the only thing held. After `ready` the session owns them; a
+watchdog timeout, worker error or `device-lost` fails it (one count) and disposes it.
+
+## Scoring queue
+
+Desktop shows at most one document on screen: main in Write mode, the side panel in Chat mode.
+That editor enlists a seat (`documentCheckSource.enlist()`) and owns the queue at once, with no
+click. A seat that enlists while another owns waits and takes over when the owner releases, so the
+Write/Chat swap works whichever editor mounts first. Kept editors are not active and the Notepad
+popout has no pane, so neither enlists; they show plain word count. Only the owner's `update`
+feeds the queue, and only the owner's release changes it: a new owner starts from its own document,
+the way a document switch does. With no owner for 2 s the worker unloads. Per block:
+
+```mermaid
+stateDiagram-v2
+  [*] --> too_short: < 40 words
+  [*] --> queued: cache lookup pending or missed
+  queued --> scored: cache hit
+  queued --> scoring: pump() picks it
+  scoring --> scored: job finished, same text and tokens
+  scoring --> queued: job cancelled or failed
+  scored --> stale: edited (canonical text changed)
+  queued --> stale: edited
+  stale --> queued: typing paused 2.5 s
+```
+
+`pump()` is the only place a job starts. It starts one when nothing is in flight, an owner and view
+exist, the detector is installed, on and not unavailable, the tab is visible, the queue is not
+paused, the 2 s mount hold is over, and (on CPU only) typing has paused. View, blocks, runtime
+state, visibility, Pause/Resume, both timers, cache lookups and finished jobs all call `pump()`.
+A finished job only writes its result; it never decides whether the queue advances.
+
+Each tier (`tier1` WebGPU, `tier2` CPU) allows 2 failures in 7 days in
+`flow:meld-backend-failures`, scoped by `navigator.userAgent`, before it is skipped. A score that
+fails on Tier 1 retries once on Tier 2 when Tier 2 became the eligible tier.

@@ -1,6 +1,7 @@
 export type CheckBand = "low" | "moderate" | "high"; // <50% | 50-79% | 80%+
 
 export type FlaggedSpan = {
+  /** Unique in the document. */
   id: string;
   /** UTF-16 character offsets in the block's extracted plain text (mapped to PM positions). */
   start: number;
@@ -14,23 +15,22 @@ export type FlaggedSpan = {
 
 export type ParagraphCheckResult = {
   blockId: string;
-  textHash: string;
-  wordCount: number;
   status: "too_short" | "queued" | "scoring" | "scored" | "stale";
   meld?: {
     modelVersion: string;
     maxTokens: number;
     truncated: boolean;
     score: number; // raw MELD logit
-    pAi: number; // 0..1 computed from score + current calibration offset
+    /**
+     * `sigmoid(score)`, upstream's `p_ai`; the 50%/80% bands read this. MELD's
+     * separate `flagged` verdict (`score > MELD_MODEL_SPEC.scoreOffset`, its 1%
+     * false-positive threshold) is not applied here.
+     */
+    pAi: number;
     band: CheckBand;
   };
   findings: readonly FlaggedSpan[];
 };
-
-export type DetectorEligibility =
-  | { kind: "eligible"; backend: "gpu" | "cpu" }
-  | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute" };
 
 export type DetectorState =
   | { kind: "unsupported"; reason: "mobile" | "low_memory" | "no_fast_compute"; cached: boolean }
@@ -69,8 +69,23 @@ export type DocumentCheck = {
 };
 
 export type DocumentCheckInput = {
-  viewKey: string | null; // null = not a prose view, or hidden: nothing scored
-  blocks: readonly CheckBlock[]; // current eligible blocks, >= 40 words filtering is R's job
+  viewKey: string; // document + Original/Draft; a change drops the queue at once
+  blocks: readonly CheckBlock[]; // current eligible blocks; reuse a block's `text` string when unchanged
   editedBlockId: string | null; // block the caret last changed, scored first after debounce
-  visibleBlockIds: readonly string[];
+};
+
+/** The main pane's claim on the one scheduler; only the holder feeds it or releases it. */
+/** The on-screen document editor's hold on the one scheduler; see `seats.ts`. */
+export type DocumentCheckSeat = {
+  /** Ignored unless this seat owns the check. */
+  update(input: DocumentCheckInput): void;
+  release(): void;
+};
+
+export type DocumentCheckSource = {
+  enlist(): DocumentCheckSeat;
+  /** Listeners hear ownership changes too. */
+  getOwner(): DocumentCheckSeat | null;
+  subscribe(listener: () => void): () => void;
+  getSnapshot(): DocumentCheck;
 };

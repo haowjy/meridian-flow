@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { documentCheckScheduler } from "./check-scheduler";
 import { meldRuntime } from "./meld-runtime";
-import type { DocumentCheck, DocumentCheckInput, LocalDetector } from "./types";
+import type { DocumentCheckSource, LocalDetector } from "./types";
 
 export {
   formatPreliminaryCheckTurn,
@@ -9,14 +9,16 @@ export {
   type PreliminaryCheckPromptInput,
   type PreliminaryCheckTurn,
 } from "./preliminary-check-prompt";
+export { DocumentCheckSeats } from "./seats";
 
 export type {
   CheckBand,
   CheckBlock,
-  DetectorEligibility,
   DetectorState,
   DocumentCheck,
   DocumentCheckInput,
+  DocumentCheckSeat,
+  DocumentCheckSource,
   FlaggedSpan,
   LocalDetector,
   ParagraphCheckResult,
@@ -38,46 +40,5 @@ export function useLocalDetector(): LocalDetector | null {
   }, [state]);
 }
 
-/** Bound to the one mounted visible editor; viewKey changes on document or Original/Draft switch. */
-export function useDocumentCheck(input: DocumentCheckInput): DocumentCheck {
-  const detectorState = useSyncExternalStore(
-    meldRuntime.subscribe,
-    meldRuntime.getSnapshot,
-    () => null,
-  );
-
-  const check = useSyncExternalStore(
-    documentCheckScheduler.subscribe,
-    documentCheckScheduler.getSnapshot,
-    documentCheckScheduler.getSnapshot,
-  );
-
-  const detectorBackend = detectorState?.kind === "installed" ? detectorState.backend : null;
-  const detectorActive =
-    detectorState?.kind === "installed" &&
-    detectorState.enabled &&
-    detectorState.runtime !== "unavailable";
-
-  useEffect(() => {
-    documentCheckScheduler.update(input, detectorBackend, detectorActive);
-  }, [
-    input.viewKey,
-    input.blocks,
-    input.editedBlockId,
-    input.visibleBlockIds,
-    detectorBackend,
-    detectorActive,
-  ]);
-
-  useEffect(() => {
-    return () => {
-      documentCheckScheduler.update(
-        { viewKey: null, blocks: [], editedBlockId: null, visibleBlockIds: [] },
-        null,
-        false,
-      );
-    };
-  }, []);
-
-  return check;
-}
+/** The one scheduler: the on-screen document editor enlists and feeds it, anyone may read it. */
+export const documentCheckSource: DocumentCheckSource = documentCheckScheduler;

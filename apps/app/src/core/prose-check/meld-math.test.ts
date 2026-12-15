@@ -202,7 +202,7 @@ describe("reconstructUtf16Offsets (real tokenizer)", () => {
       clockInCanon,
       clockInCanon + 5,
       canonToRaw,
-      text.length,
+      text,
     );
     expect(text.slice(rawStart, rawEnd)).toBe("clock");
   });

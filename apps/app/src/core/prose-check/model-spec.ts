@@ -41,6 +41,7 @@ export const MELD_MODEL_SPEC = {
   sepId: 50282,
   rho: 0.25,
   clip: 30,
+  /** MELD's 1%-false-positive `flagged` threshold on the raw score; not a shift applied to `pAi`. */
   scoreOffset: 2.009,
   maxTokensGpu: 512,
   maxTokensCpu: 256,

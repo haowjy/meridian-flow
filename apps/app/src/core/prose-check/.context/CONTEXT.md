@@ -5,6 +5,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [runtime controller](../meld-runtime.ts)
+- [device probe and failure record](../device.ts)
+- [worker start and session](../worker-session.ts)
+- [scoring scheduler](../check-scheduler.ts) and [ownership](../seats.ts)
 - [worker entrypoint](../meld.worker.ts)
 - [model spec](../model-spec.ts)
 - [score cache](../score-cache.ts)
@@ -12,12 +15,44 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [DIP worker frame route](../../../routes/meld-worker-frame.tsx)
 - [export & upload guide](../../../../../../tools/meld-export/README.md)
 
+## Lifecycle rules
+
+- **One owner, held in one place.** Desktop shows at most one document on screen (main in Write,
+  the side panel in Chat), and that editor owns the scheduler through
+  [`seats.ts`](../seats.ts). Before this, ownership followed whichever editor mounted last, so a
+  side or kept editor mounting or unmounting reset or stole the main pane's queue. A non-owner's
+  enlist or release must never touch the queue.
+- **One drain.** Only `pump()` starts a job, and it reads every gate itself. Every gate change
+  calls it. A finishing job writes its result and calls `pump()`; it never decides whether the
+  queue continues. Before this, each event decided for itself, and a Retry after a timeout left
+  the queue stuck at "Scanning 0 of N".
+- **One start attempt owns lock, transport and outcome.** `startWorker()` releases the Web Lock
+  and removes the worker or frame on every exit but `ready`, and settles once. Only `failed`
+  counts against a tier: a user's Off or a hidden tab during warm-up is not the device failing,
+  and counting it blacklisted WebGPU after two toggles.
+- **Device state is shared, worker state is not.** Install lives in the Cache API and On/Off in
+  `localStorage`, so every tab re-derives on a `storage` event for `flow:meld-device-change` and
+  on becoming visible; Off or Remove in one tab stops another tab's worker. There is no cross-tab
+  RPC: the `flow:meld-worker` lock already keeps one worker per browser, held only by a visible
+  tab. Download re-checks install inside the store lock, so two tabs' Downloads fetch the
+  weights once.
+- **The worker checks the cache exists before opening it.** `caches.open` creates an empty store,
+  which would turn evicted files into a broken install instead of Not downloaded.
+
+## ORT runtime assets
+
+The Vite plugin in `apps/app/vite.config.ts` reads `onnxruntime-web`'s package exports for the
+three entries the worker imports (`./jspi`, `./webgpu`, `./wasm`) and serves or emits exactly the
+`ort-wasm-simd-threaded*.{mjs,wasm}` files they reference (the asyncify pair backs WebGPU when
+JSPI is missing). The build fails if one is missing or `MELD_MODEL_SPEC.ortWasmBasePath` names
+another version, so an ORT upgrade can't ship a runtime that 404s on the next device.
+
 ## Why WebGPU forces `numThreads = 1`
 
 Emscripten-threaded ORT WASM deadlocks WebKit inside a Dedicated Worker (nested pthread helper workers spawned from a Worker never return from `InferenceSession.create()`, hanging >180 s on Safari 27.2 at both `t1` and `t4` on both `ort.webgpu.min.mjs` and `ort.wasm.min.mjs`). ORT still boots its threaded WASM runtime alongside WebGPU when `numThreads > 1` on an isolated page.
 
 - Setting `ort.env.wasm.numThreads = 1` + `ort.jspi.min.mjs` + `Blob` unblocked Safari 27.2 WebGPU in a worker: 707–712 ms first score, 370 ms warm median/para, ~8.1 s for a 19-paragraph / 3,097-word chapter, 55–68 ms max load-time stall (0 gaps >50 ms during scoring), and 0 verdict flips across 39 reference paragraphs.
-- Safari WASM-in-a-worker still deadlocks even at `numThreads = 1`, and main-thread WASM stalls the UI for 583–904 ms, so `probeDeviceCapabilities()` gates non-Chromium WebKit out of Tier 2 CPU (`!isWebKitNonChromium()`).
+- Safari WASM-in-a-worker still deadlocks even at `numThreads = 1`, and main-thread WASM stalls the UI for 583–904 ms, so the DIP frame probe in [`device.ts`](../device.ts) gates non-Chromium WebKit out of Tier 2 CPU. It runs only when WebGPU is unusable or blocked: a capable GPU never pays the 2 s frame probe.
 
 ## Why JSPI + `Blob` external data
 
@@ -46,7 +81,8 @@ Plain `ort.wasm.min.mjs` (`ort-wasm-simd-threaded.wasm`, 14.2 MB) includes the `
 
 - `maxTokens` must be part of the key because GPU (`512`) and CPU (`256`) truncate differently and produce different pooled `score` values.
 - `canonicalHash` hashes `canonicalForMeld(rawText)`, and `canonicalHotspots` store UTF-16 `[start, end]` offsets in that canonical string (mapped back to raw block offsets via `canonToRaw` on read).
-- `ignoredKeys` (`"${start}:${end}"` in canonical coordinates) are preserved across cache overwrites in `putCachedScore()`.
+- `ignoredKeys` (`"${start}:${end}"` in canonical coordinates) are preserved across cache overwrites in `putCachedScore()`. Identical paragraphs share one entry, so the key stays canonical; the finding id the editor sees is `"${blockId}/${key}"`, unique in the document, because the underline, its popover anchor and Ignore must address one paragraph.
+- Hotspots are projected through the current text's `canonToRaw` on every result, so a whitespace edit that keeps the hash re-places the underline; a combining mark after the span's end stays inside it.
 
 ## Shipping a new model version
 

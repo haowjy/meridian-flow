@@ -34,5 +34,5 @@ export type WorkerResponse =
       ms: number;
     }
   | { id: number; type: "dispose-ok" }
-  | { id: number; type: "error"; message: string }
+  | { id: number; type: "error"; message: string; filesMissing?: true }
   | { type: "device-lost"; reason: string };

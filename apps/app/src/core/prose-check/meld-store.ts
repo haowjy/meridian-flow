@@ -13,6 +13,12 @@ import {
 import { clearScoreCache } from "./score-cache";
 
 const ENABLED_STORAGE_KEY = "flow:meld-enabled";
+/**
+ * Written by install commit, Remove and On/Off so other tabs re-derive their
+ * state from the Cache API and `flow:meld-enabled` (a `storage` event only
+ * fires in the tabs that did not write).
+ */
+export const DEVICE_CHANGE_STORAGE_KEY = "flow:meld-device-change";
 
 export type DownloadErrorKind = "storage" | "network" | "verify";
 
@@ -37,6 +43,16 @@ export function writeMeldEnabled(on: boolean): void {
     localStorage.setItem(ENABLED_STORAGE_KEY, on ? "true" : "false");
   } catch {
     // Ignore storage write errors in restricted contexts.
+  }
+  announceDeviceChange();
+}
+
+export function announceDeviceChange(): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(DEVICE_CHANGE_STORAGE_KEY, `${Date.now()}:${Math.random()}`);
+  } catch {
+    // Other tabs still re-derive when they become visible.
   }
 }
 
@@ -84,6 +100,13 @@ export async function checkFreeStorageQuota(
   return true;
 }
 
+async function deleteUnpublished(): Promise<void> {
+  await Promise.all([
+    caches.delete(MELD_CACHE_NAME).catch(() => {}),
+    caches.delete(MELD_STAGING_CACHE_NAME).catch(() => {}),
+  ]);
+}
+
 async function deleteOldModelCaches(keepName?: string): Promise<void> {
   if (typeof caches === "undefined") return;
   try {
@@ -106,6 +129,8 @@ export async function downloadAndInstallModel(options: {
 }): Promise<DownloadOutcome> {
   const run = async (): Promise<DownloadOutcome> => {
     if (options.signal.aborted) return { ok: false, cancelled: true };
+    // Another tab may have installed while this one waited on the lock.
+    if (await isModelInstalled()) return { ok: true };
 
     const hasQuota = await (options.checkQuota ?? checkFreeStorageQuota)();
     if (!hasQuota) {
@@ -207,14 +232,19 @@ export async function downloadAndInstallModel(options: {
         return { ok: false, cancelled: true };
       }
 
-      // Atomic commit: copy all 4 verified files from staging into the versioned cache.
+      // The last of the four puts publishes the install (`isModelInstalled` needs all
+      // four). Every exit before it deletes the final cache, so Cancel or an error
+      // never leaves a partial or unannounced install behind.
       const finalCache = await caches.open(MELD_CACHE_NAME);
       for (const file of MELD_MODEL_SPEC.files) {
         const key = cacheKeyUrl(file.name);
         const staged = await stagingCache.match(key);
+        if (options.signal.aborted) {
+          await deleteUnpublished();
+          return { ok: false, cancelled: true };
+        }
         if (!staged) {
-          await caches.delete(MELD_CACHE_NAME).catch(() => {});
-          await caches.delete(MELD_STAGING_CACHE_NAME).catch(() => {});
+          await deleteUnpublished();
           return { ok: false, cancelled: false, error: "verify" };
         }
         await finalCache.put(key, staged);
@@ -222,10 +252,11 @@ export async function downloadAndInstallModel(options: {
 
       await deleteOldModelCaches(MELD_CACHE_NAME);
       options.onProgress(totalBytes, totalBytes);
+      announceDeviceChange();
       void navigator.storage?.persist?.().catch(() => {});
       return { ok: true };
     } catch (err) {
-      await caches.delete(MELD_STAGING_CACHE_NAME).catch(() => {});
+      await deleteUnpublished();
       if (options.signal.aborted || (err instanceof DOMException && err.name === "AbortError")) {
         return { ok: false, cancelled: true };
       }
@@ -253,4 +284,5 @@ export async function downloadAndInstallModel(options: {
 
 export async function removeInstalledModel(): Promise<void> {
   await Promise.all([deleteOldModelCaches(), clearScoreCache()]);
+  announceDeviceChange();
 }
