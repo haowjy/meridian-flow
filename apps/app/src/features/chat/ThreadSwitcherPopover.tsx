@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectChatItem } from "@meridian/contracts/protocol";
-import { MessageSquarePlus, Pencil, Plus } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { type RefObject, useMemo, useRef, useState } from "react";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { ChatFeedList } from "@/components/app/ChatFeedList";
@@ -10,7 +10,14 @@ import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
-import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
+import {
+  MENU_SEARCH_THRESHOLD,
+  Picker,
+  PickerResults,
+  PickerSearch,
+  PickerSection,
+  PickerSeparator,
+} from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
 import { PaneTitle } from "@/features/project/PaneTitle";
@@ -20,8 +27,6 @@ import { useClock } from "@/hooks/use-clock";
 import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
-
-import { shouldShowThreadSearch } from "./thread-switcher";
 
 export function ThreadSwitcherPopover({
   projectId,
@@ -70,8 +75,7 @@ export function ThreadSwitcherPopover({
     };
   }, [feed.items]);
 
-  const showSearch =
-    Boolean(search) || feed.hasNextPage || shouldShowThreadSearch(feed.items.length);
+  const searchCount = feed.hasNextPage ? MENU_SEARCH_THRESHOLD + 1 : feed.items.length;
 
   const changeOpen = (nextOpen: boolean) => {
     if (nextOpen) focusHandoff.current = false;
@@ -160,44 +164,17 @@ export function ThreadSwitcherPopover({
         }}
       >
         <Picker label={t`Switch chat`} busy={feed.isFetching}>
-          {showSearch ? (
-            <PickerSearch
-              ref={searchRef}
-              value={query}
-              onChange={setQuery}
-              label={t`Search chats`}
-              action={
-                <IconButton
-                  variant="default"
-                  size="sm"
-                  label={t`New chat`}
-                  onClick={() => {
-                    focusHandoff.current = true;
-                    changeOpen(false);
-                    void openNewChat();
-                  }}
-                  className="shrink-0"
-                >
-                  <MessageSquarePlus aria-hidden />
-                </IconButton>
-              }
-            />
-          ) : (
-            <PickerSection>
-              <li>
-                <ListRow
-                  density="menu"
-                  leading={<Plus className="text-muted-foreground" aria-hidden />}
-                  title={<Trans>New chat</Trans>}
-                  onOpen={() => {
-                    focusHandoff.current = true;
-                    changeOpen(false);
-                    void openNewChat();
-                  }}
-                />
-              </li>
-            </PickerSection>
-          )}
+          <PickerSearch
+            ref={searchRef}
+            value={query}
+            onChange={setQuery}
+            count={searchCount}
+            onSubmit={() => {
+              const first = feed.items[0];
+              if (first) selectThread(first.id);
+            }}
+            label={t`Find a chat`}
+          />
           <PickerResults stale={feed.isPlaceholderData}>
             <ChatFeedList
               feed={feed}
@@ -220,6 +197,22 @@ export function ThreadSwitcherPopover({
               ) : null}
             </ChatFeedList>
           </PickerResults>
+          <div className="shrink-0">
+            <PickerSeparator />
+            <PickerSection>
+              <li>
+                <ListRow
+                  density="menu"
+                  title={<Trans>New chat</Trans>}
+                  onOpen={() => {
+                    focusHandoff.current = true;
+                    changeOpen(false);
+                    void openNewChat();
+                  }}
+                />
+              </li>
+            </PickerSection>
+          </div>
         </Picker>
       </PopoverContent>
     </Popover>

@@ -13,6 +13,7 @@ import {
   MoveLeft,
   MoveRight,
   MoveUp,
+  PanelTop,
   Rows3,
   Ruler,
   TableCellsMerge,
@@ -65,6 +66,7 @@ function HeaderRowMenuItem({ run, states }: Pick<VerbProps, "run" | "states">) {
       checked={states.headerRow.active}
       onCheckedChange={() => run("headerRow")}
     >
+      <PanelTop aria-hidden />
       {tableVerbLabel("headerRow")}
     </EditorMenuCheckboxItem>
   );

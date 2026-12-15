@@ -305,7 +305,7 @@ export function AgentPickerPanel({
           aria-describedby={unusable ? `agent-unusable-${agent.slug}` : undefined}
           className={cn(
             "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
-            isSelected ? "bg-ink-fill-strong" : "hover:bg-ink-fill",
+            isSelected ? "bg-ink-fill-strong font-medium" : "hover:bg-ink-fill",
           )}
           onClick={() => selectAgent(agent)}
           onKeyDown={(event) => {
@@ -384,7 +384,7 @@ export function AgentPickerPanel({
             }}
             className="flex min-h-0 flex-1 flex-col border-b border-border-subtle bg-card @[24rem]/agents:border-r @[24rem]/agents:border-b-0"
           >
-            <div className="shrink-0 p-2.5 pb-2">
+            <div className="shrink-0 px-1.5 pt-1.5">
               <PickerSearch
                 ref={searchRef}
                 value={query}
@@ -395,7 +395,7 @@ export function AgentPickerPanel({
                   const first = needle ? orderedAgents.find(pickable) : undefined;
                   if (first) selectAgent(first);
                 }}
-                label={t`Search Agents`}
+                label={t`Find an Agent`}
               />
             </div>
 

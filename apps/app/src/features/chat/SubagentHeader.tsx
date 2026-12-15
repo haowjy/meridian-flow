@@ -139,7 +139,16 @@ export function SubagentHeader({
         }}
       >
         <Picker label={t`Background tasks`}>
-          <PickerSearch value={filter} onChange={setFilter} label={t`Filter tasks`} />
+          <PickerSearch
+            value={filter}
+            onChange={setFilter}
+            count={entries.length}
+            onSubmit={() => {
+              const first = visible.find((entry) => entry.node.originTurnId);
+              if (first) show(first.node);
+            }}
+            label={t`Find a task`}
+          />
           <PickerResults>
             {visible.length === 0 ? (
               <ListLine density="menu">

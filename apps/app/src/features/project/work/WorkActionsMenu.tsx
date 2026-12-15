@@ -22,16 +22,12 @@ export function WorkActionsMenu({
   return (
     <OverflowMenu label={t`Actions for ${name}`} triggerClassName={triggerClassName}>
       <DropdownMenuItem onSelect={onToggleArchive}>
-        {archived ? (
-          <ArchiveRestore className="size-3.5 text-muted-foreground" aria-hidden />
-        ) : (
-          <Archive className="size-3.5 text-muted-foreground" aria-hidden />
-        )}
+        {archived ? <ArchiveRestore aria-hidden /> : <Archive aria-hidden />}
         {archived ? <Trans>Unarchive</Trans> : <Trans>Archive</Trans>}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-        <Trash2 className="size-3.5" aria-hidden />
+        <Trash2 aria-hidden />
         <Trans>Delete Work</Trans>
       </DropdownMenuItem>
     </OverflowMenu>
