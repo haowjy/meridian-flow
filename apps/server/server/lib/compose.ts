@@ -1099,7 +1099,6 @@ export async function createProductionApp(input: {
     shownLinks: documentSync.modelEvidence(),
     bashRunner: createWorkerBashRunner(),
     documentRemovals,
-    documentOriginals,
     chatUploads,
     documentTrash,
     agentCatalog,

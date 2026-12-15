@@ -51,7 +51,6 @@ import type {
   ThreadWorksRepository,
 } from "../../domains/threads/index.js";
 import { threadExecutionContext } from "../../domains/threads/index.js";
-import type { DocumentOriginalsRepository } from "../../domains/tree/index.js";
 import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
 import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
@@ -80,7 +79,6 @@ export interface ToolWiringDeps {
     "authorize" | "authorizeAt" | "confirmEdit" | "listAccess" | "historyAccess"
   >;
   documentRemovals: DocumentRemovals;
-  documentOriginals?: Pick<DocumentOriginalsRepository, "findByDocumentId">;
   chatUploads?: Pick<ChatUploads, "docxSiblings">;
   documentTrash: Pick<DocumentTrash, "retained">;
   agentRevisions: SkillFilesDeps["agentRevisions"];
