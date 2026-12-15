@@ -126,6 +126,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
     const roots = new Map(
       plannedRoots({ roots: record.roots } as never).map((root) => [root.rootId, root]),
     );
+    // Loose files dropped together link to each other, apart from any folder dropped with them.
+    const loosePool = [...roots.values()].find((root) => root.kind === "file")?.rootId;
     const selected: ImportLinkCandidate[] = tree.nodes.flatMap((node) =>
       node.state === "planned" && node.kind !== "folder"
         ? [
@@ -133,7 +135,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
               id: node.id,
               uri: uris.get(node.id) ?? "",
               path: node.path || node.filename,
-              rootId: roots.get(node.rootId)?.kind === "file" ? null : node.rootId,
+              rootId:
+                roots.get(node.rootId)?.kind === "file" ? (loosePool ?? node.rootId) : node.rootId,
               aliases: node.aliases ?? [],
               kind: node.kind,
               filetype: node.filetype,
