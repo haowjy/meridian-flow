@@ -507,11 +507,25 @@ export class DocumentCheckScheduler {
 }
 
 function sameScored(a: ParagraphCheckResult, b: ParagraphCheckResult): boolean {
-  if (a.meld?.score !== b.meld?.score || a.meld?.maxTokens !== b.meld?.maxTokens) return false;
+  if (
+    a.meld?.score !== b.meld?.score ||
+    a.meld?.maxTokens !== b.meld?.maxTokens ||
+    a.meld?.truncated !== b.meld?.truncated
+  ) {
+    return false;
+  }
   if (a.findings.length !== b.findings.length) return false;
   return a.findings.every((f, i) => {
-    const g = b.findings[i]!;
-    return f.id === g.id && f.start === g.start && f.end === g.end;
+    const g = b.findings[i];
+    return (
+      g !== undefined &&
+      f.id === g.id &&
+      f.start === g.start &&
+      f.end === g.end &&
+      f.excerpt === g.excerpt &&
+      f.label === g.label &&
+      f.strength === g.strength
+    );
   });
 }
 
