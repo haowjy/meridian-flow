@@ -151,7 +151,15 @@ export function ProjectView(props: ProjectViewProps) {
                     route={props.contextRemovalRoute}
                   />
                 ) : null}
-                <ImportProvider key={props.projectId} projectId={props.projectId}>
+                <ImportProvider
+                  key={props.projectId}
+                  projectId={props.projectId}
+                  workId={
+                    editorWork && !editorWork.isNoWork && !editorWork.archivedAt
+                      ? editorWork.id
+                      : undefined
+                  }
+                >
                   <WindowDropGuard />
                   <HydratedReviewProject
                     {...resolvedProps}

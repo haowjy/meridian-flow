@@ -722,6 +722,7 @@ CREATE TABLE "import_entries" (
 CREATE TABLE "imports" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"project_id" uuid,
+	"work_id" uuid,
 	"user_id" uuid NOT NULL,
 	"destination_uri" text NOT NULL,
 	"folder_id" uuid,
@@ -1357,7 +1358,7 @@ CREATE INDEX "import_entries_import_order" ON "import_entries" USING btree ("imp
 CREATE INDEX "import_entries_import_state" ON "import_entries" USING btree ("import_id","state");--> statement-breakpoint
 CREATE INDEX "imports_project_created" ON "imports" USING btree ("project_id","created_at");--> statement-breakpoint
 CREATE INDEX "imports_user_open" ON "imports" USING btree ("user_id") WHERE "imports"."acknowledged_at" IS NULL;--> statement-breakpoint
-CREATE INDEX "imports_organize_claim" ON "imports" USING btree ("state","lease_until") WHERE "imports"."state" = 'organizing';--> statement-breakpoint
+CREATE INDEX "imports_organize_claim" ON "imports" USING btree ("state","lease_until") WHERE "imports"."state" IN ('organizing', 'finishing');--> statement-breakpoint
 CREATE INDEX "imports_upload_expiry" ON "imports" USING btree ("last_activity_at") WHERE "imports"."state" = 'uploading';--> statement-breakpoint
 CREATE INDEX "document_forks_document" ON "document_forks" USING btree ("document_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "connected_apps_user_client" ON "connected_apps" USING btree ("user_id","client_id");--> statement-breakpoint

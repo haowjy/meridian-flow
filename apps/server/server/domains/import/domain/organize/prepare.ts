@@ -55,7 +55,12 @@ export async function prepareImportEntries(
     objects: ObjectStorePort;
     previewFailed(reason: ImagePreviewFailureReason): void;
   },
-  input: { importId: string; projectId: string; entries: readonly ImportEntry[] },
+  input: {
+    importId: string;
+    projectId: string;
+    entries: readonly ImportEntry[];
+    hasActiveWork?: boolean;
+  },
 ): Promise<PreparationResult> {
   const patches: PreparationPatch[] = [];
   const createdKeys: string[] = [];
@@ -176,15 +181,19 @@ export async function prepareImportEntries(
         convertedKey: null,
       });
     }
+    const useOriginal = document.hasTrackedChanges && Boolean(input.hasActiveWork);
+    const body = useOriginal ? document.markdownOriginal : document.markdownAccepted;
+    const reason =
+      document.hasTrackedChanges && !input.hasActiveWork
+        ? ("tracked_changes_accepted" as const)
+        : entry.reason === "kept_as_file" || entry.reason === "tracked_changes_accepted"
+          ? null
+          : entry.reason;
     const key = stagingKey(input.importId, entry.entryId);
-    const markdown = await deps.objects.put(
-      key,
-      Buffer.from(document.markdownAccepted),
-      "text/markdown",
-    );
+    const markdown = await deps.objects.put(key, Buffer.from(body), "text/markdown");
     if (!markdown.ok) throw new Error(`Could not store converted import object ${key}`);
     createdKeys.push(key);
-    patches.push({ id: entry.id, patch: { convertedKey: key, reason: null } });
+    patches.push({ id: entry.id, patch: { convertedKey: key, reason } });
   }
   return { patches, createdKeys, reconverted, images };
 }

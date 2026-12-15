@@ -61,10 +61,12 @@ under the final IDs but don't give them document rows until reveal. Commit the
 text and its generated link identities together; a resumed pass cannot
 regenerate IDs already embedded in text.
 
-Reveal submits the whole tree once, registers and settles links, then finishes
-in the same transaction. Names may become twins and replay can restore a
-deleted destination rather than refusing. Keep planned twin suffixes aligned
-with replay's arrival order. There is no detached publication phase.
+Reveal submits the whole tree once, registers and settles links, and moves the import to
+`finishing` in the same transaction while holding the lease. Names may become twins and replay can
+restore a deleted destination rather than refusing. Keep planned twin suffixes aligned with
+replay's arrival order. Post-reveal `finishing` runs idempotently outside the organize transaction
+(projections, imported comments, `.docx` Flow comments and tracked-changes Work drafts) and
+transitions to `finished` when complete; the organize queue retries `finishing` on failure.
 
 ## Commands and cleanup
 

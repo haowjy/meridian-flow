@@ -978,6 +978,11 @@ export async function createProductionApp(input: {
       ahead: linkAheadRegistry,
     }),
     attachImportedComments: (commentIds) => comments.attachImportedComments(commentIds),
+    comments: {
+      importDocxComments: (input) => comments.importDocxComments(input),
+      anchorCommentsInDraft: (input) => comments.anchorCommentsInDraft(input),
+    },
+    pendingDraft: workProjectionMutation,
   });
   const workContext = createWorkContextReader({
     threads: threadRepos.threads,

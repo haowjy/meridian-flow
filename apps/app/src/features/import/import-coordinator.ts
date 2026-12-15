@@ -53,6 +53,7 @@ type RecordState = {
   command?: ImportSelection;
   read?: SelectionRead;
   destination?: ImportDestination;
+  workId?: string;
   revision: number;
   creation: "local" | "uncertain" | "created";
   attempt?: UploadAttempt;
@@ -285,6 +286,7 @@ export class ImportCoordinator {
         const active = [...this.records.values()].some(
           ({ view }) =>
             view.summary.state === "organizing" ||
+            view.summary.state === "finishing" ||
             view.summary.state === "uploading" ||
             view.dismissed === true,
         );
@@ -306,6 +308,7 @@ export class ImportCoordinator {
     label: string,
     read: SelectionRead,
     rootName?: string,
+    workId?: string,
   ) {
     const importId = crypto.randomUUID();
     const record = this.make({
@@ -339,6 +342,7 @@ export class ImportCoordinator {
     record.creation = "local";
     record.read = read;
     record.destination = destination;
+    record.workId = workId;
     record.view.local.phase = "reading";
     this.records.set(importId, record);
     this.publish();
@@ -353,6 +357,7 @@ export class ImportCoordinator {
         selection,
         record.view.importId,
         record.destination!.uri,
+        record.workId,
       );
       record.command = command;
       record.held = held;

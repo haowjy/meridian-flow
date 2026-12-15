@@ -7110,6 +7110,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "work_id": {
+          "name": "work_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",
@@ -7290,7 +7296,7 @@
             }
           ],
           "isUnique": false,
-          "where": "\"imports\".\"state\" = 'organizing'",
+          "where": "\"imports\".\"state\" IN ('organizing', 'finishing')",
           "concurrently": false,
           "method": "btree",
           "with": {}

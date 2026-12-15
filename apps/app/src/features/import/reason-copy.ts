@@ -14,6 +14,8 @@ function failureSentence(reason: ImportEntryReason | null | undefined): string {
       return t`Too large`;
     case "kept_as_file":
       return t`Kept as a file`;
+    case "tracked_changes_accepted":
+      return t`Tracked changes accepted`;
     case "changed_after_pick":
       return t`Changed`;
     case "upload_lost":

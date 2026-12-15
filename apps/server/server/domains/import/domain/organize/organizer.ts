@@ -1,7 +1,8 @@
-import { IMPORT_AREAS, importAreaPath } from "@meridian/contracts";
+import { type DraftId, IMPORT_AREAS, importAreaPath, type WorkId } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import type { PassageQuote } from "@meridian/markup/comments";
 import { chunks } from "../../../../shared/chunks.js";
 import type {
   DocumentProjectionRefresher,
@@ -13,7 +14,12 @@ import type {
   ContextImportReveal,
   ImportRevealNode,
 } from "../../../context/index.js";
-import { decodeText, type ImagePreviewFailureReason } from "../../../file-intake/index.js";
+import {
+  convertDocx,
+  type DocxComment,
+  decodeText,
+  type ImagePreviewFailureReason,
+} from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
 import type {
   EntryAhead,
@@ -34,6 +40,38 @@ const BUILD_BYTES = 16 * 1024 * 1024;
 const MAX_FAILED_PASSES = 5;
 const retryDelayMs = (attempts: number) => 10_000 * 2 ** (attempts - 1);
 
+export interface DocxImportFinishingPort {
+  resolveActiveWorkDraft(
+    projectId: string,
+    workId: WorkId,
+  ): Promise<{ workId: WorkId; draftId: DraftId } | null>;
+  importDocxComments(input: {
+    projectId: string;
+    userId: string;
+    importId: string;
+    entryId: string;
+    documentId: DocumentId;
+    comments: readonly DocxComment[];
+    anchorTarget: "original" | "accepted";
+    fallbackDate: string;
+  }): Promise<{ draftAnchors: { commentId: DocumentId; quote: PassageQuote }[] }>;
+  writeTrackedChangesDraft(input: {
+    projectId: string;
+    userId: string;
+    workId: WorkId;
+    draftId: DraftId;
+    documentId: DocumentId;
+    markdown: string;
+    draftAnchors: readonly { commentId: DocumentId; quote: PassageQuote }[];
+  }): Promise<void>;
+  acceptTrackedChangesInLive(input: {
+    projectId: string;
+    userId: string;
+    documentId: DocumentId;
+    markdown: string;
+  }): Promise<void>;
+}
+
 type OrganizerDeps = {
   repository: ImportRepository;
   queue: OrganizeQueue;
@@ -46,6 +84,7 @@ type OrganizerDeps = {
   diagnostic(cause: unknown, detail: Record<string, unknown>): void;
   previewFailed(reason: ImagePreviewFailureReason): void;
   attachImportedComments?(commentIds: readonly DocumentId[]): Promise<void>;
+  docxFinishing?: DocxImportFinishingPort;
 };
 
 function uriMap(tree: OrganizedTree): Map<string, string> {
@@ -300,16 +339,157 @@ export function createImportOrganizer(deps: OrganizerDeps) {
     });
   }
 
-  async function organize(claim: OrganizeClaim, signal: AbortSignal): Promise<number> {
-    let record = await deps.repository.read(claim.importId);
-    if (record?.state !== "organizing") return 0;
+  async function finish(
+    claim: OrganizeClaim,
+    record: ImportRecord,
+    signal: AbortSignal,
+  ): Promise<number> {
     const projectId = record.projectId;
     if (!projectId) throw new Error("Import project is unavailable");
     const entries = await deps.repository.entries(record.id);
+    const documentIds = entries.flatMap((entry) =>
+      entry.kind === "file" &&
+      entry.state === "organized" &&
+      entry.receipt &&
+      entry.reason !== "kept_as_file" &&
+      entry.receipt.facts.kind !== "binary"
+        ? [entry.id as DocumentId]
+        : [],
+    );
+    for (const batch of chunks(documentIds, 8)) {
+      if (signal.aborted) return 0;
+      await Promise.all(
+        batch.map((documentId) => deps.documents.refreshDocumentProjection({ documentId })),
+      );
+    }
+    if (deps.attachImportedComments) {
+      const commentIds = entries.flatMap((entry) =>
+        entry.kind === "file" &&
+        entry.state === "organized" &&
+        entry.receipt &&
+        entry.reason !== "kept_as_file" &&
+        entry.receipt.facts.filetype === "markdown" &&
+        isReservedCommentPath(entry.selection.path)
+          ? [entry.id as DocumentId]
+          : [],
+      );
+      if (commentIds.length > 0) await deps.attachImportedComments(commentIds);
+    }
+    const fallbackPatches: { id: string; patch: { reason: "tracked_changes_accepted" } }[] = [];
+    if (deps.docxFinishing) {
+      const docxEntries = entries.filter(
+        (entry): entry is Extract<ImportEntry, { kind: "file" }> =>
+          entry.kind === "file" &&
+          entry.state === "organized" &&
+          entry.receipt !== null &&
+          entry.receipt.facts.kind === "docx" &&
+          entry.reason !== "kept_as_file",
+      );
+      if (docxEntries.length > 0) {
+        const imageFolderByDocx = new Map<string, string>();
+        for (const entry of entries) {
+          const parentId = entry.selection.derivedFrom;
+          if (!parentId || imageFolderByDocx.has(parentId)) continue;
+          const folder = entry.selection.path.split("/").at(-2);
+          if (folder) imageFolderByDocx.set(parentId, folder);
+        }
+        const activeWork = record.workId
+          ? await deps.docxFinishing.resolveActiveWorkDraft(projectId, record.workId)
+          : null;
+        for (const entry of docxEntries) {
+          if (signal.aborted) return 0;
+          const receipt = entry.receipt!;
+          const original = await deps.objects.get(receipt.objectKey);
+          if (!original.ok) throw new Error(`Could not read import object ${receipt.objectKey}`);
+          const imageFolder = imageFolderByDocx.get(entry.id) ?? receipt.facts.name;
+          const converted = await convertDocx(original.value.bytes, { imageFolder });
+          const documentId = entry.id as DocumentId;
+
+          const workInvalidated =
+            converted.hasTrackedChanges &&
+            record.workId !== null &&
+            activeWork === null &&
+            entry.reason !== "tracked_changes_accepted";
+          if (workInvalidated) {
+            await deps.docxFinishing.acceptTrackedChangesInLive({
+              projectId,
+              userId: record.userId,
+              documentId,
+              markdown: converted.markdownAccepted,
+            });
+            fallbackPatches.push({ id: entry.id, patch: { reason: "tracked_changes_accepted" } });
+          }
+
+          const anchorTarget =
+            converted.hasTrackedChanges && activeWork !== null ? "original" : "accepted";
+          const fallbackDate =
+            converted.documentModifiedAt ?? (record.revealedAt ?? new Date()).toISOString();
+
+          let draftAnchors: { commentId: DocumentId; quote: PassageQuote }[] = [];
+          if (converted.comments.length > 0) {
+            ({ draftAnchors } = await deps.docxFinishing.importDocxComments({
+              projectId,
+              userId: record.userId,
+              importId: record.id,
+              entryId: entry.id,
+              documentId,
+              comments: converted.comments,
+              anchorTarget,
+              fallbackDate,
+            }));
+          }
+
+          if (converted.hasTrackedChanges && activeWork !== null) {
+            await deps.docxFinishing.writeTrackedChangesDraft({
+              projectId,
+              userId: record.userId,
+              workId: activeWork.workId,
+              draftId: activeWork.draftId,
+              documentId,
+              markdown: converted.markdownAccepted,
+              draftAnchors,
+            });
+          }
+        }
+      }
+    }
+    if (signal.aborted) return 0;
+    const finished = await deps.repository.organizeTransaction(claim, async (locked) => {
+      if (locked.state !== "finishing") return;
+      if (fallbackPatches.length > 0) {
+        await deps.repository.updateEntries(locked.id, fallbackPatches);
+      }
+      const counts = await deps.repository.refreshCounts(locked.id);
+      const now = await deps.repository.now();
+      await deps.repository.update(locked.id, {
+        state: "finished",
+        counts,
+        finishedAt: now,
+        lastActivityAt: now,
+        leaseToken: null,
+        leaseUntil: null,
+      });
+    });
+    return finished.kind === "committed" ? 1 : 0;
+  }
+
+  async function organize(claim: OrganizeClaim, signal: AbortSignal): Promise<number> {
+    let record = await deps.repository.read(claim.importId);
+    if (!record) return 0;
+    if (record.state === "finishing") return finish(claim, record, signal);
+    if (record.state !== "organizing") return 0;
+    const projectId = record.projectId;
+    if (!projectId) throw new Error("Import project is unavailable");
+    const entries = await deps.repository.entries(record.id);
+    const activeWork =
+      record.workId && deps.docxFinishing
+        ? await deps.docxFinishing.resolveActiveWorkDraft(projectId, record.workId)
+        : null;
     const prepared = await prepareImportEntries(deps, {
       importId: record.id,
       projectId,
       entries,
+      hasActiveWork: activeWork !== null,
     });
     if (prepared.patches.length) {
       const applied = await deps.repository.organizeTransaction(claim, async (locked) => {
@@ -353,9 +533,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       built += batch;
     }
     if (signal.aborted) return built;
-    let revealedNodes: ImportRevealNode[] = [];
     const revealed = await deps.repository.organizeTransaction(claim, async (locked) => {
-      revealedNodes = revealNodes(
+      const revealedNodes = revealNodes(
         tree,
         build.entriesById,
         await deps.repository.readAhead(locked.id),
@@ -367,39 +546,19 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       });
       const counts = await deps.repository.refreshCounts(locked.id);
       await deps.repository.update(locked.id, {
-        state: "finished",
+        state: "finishing",
         counts,
         roots: locked.roots.map((root) => ({
           ...root,
           created: !!root.id && tree.nodes.some((node) => node.id === root.id),
         })),
         revealedAt: now,
-        finishedAt: now,
         lastActivityAt: now,
-        leaseToken: null,
-        leaseUntil: null,
       });
+      return now;
     });
     if (revealed.kind !== "committed") return 0;
-    const documentIds = revealedNodes.flatMap((node) =>
-      node.kind === "document" ? [node.id as DocumentId] : [],
-    );
-    for (const batch of chunks(documentIds, 8))
-      await Promise.all(
-        batch.map((documentId) => deps.documents.refreshDocumentProjection({ documentId })),
-      );
-    if (deps.attachImportedComments) {
-      const pathById = new Map(tree.nodes.map((node) => [node.id, node.path]));
-      const commentIds = revealedNodes.flatMap((node) =>
-        node.kind === "document" &&
-        node.filetype === "markdown" &&
-        isReservedCommentPath(pathById.get(node.id) ?? "")
-          ? [node.id as DocumentId]
-          : [],
-      );
-      if (commentIds.length > 0) await deps.attachImportedComments(commentIds);
-    }
-    return 1;
+    return finish(claim, { ...record, state: "finishing", revealedAt: revealed.value }, signal);
   }
 
   return {

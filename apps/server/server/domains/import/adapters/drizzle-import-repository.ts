@@ -132,7 +132,7 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
             .where(eq(imports.id, fence.importId))
             .for("update");
           if (
-            record?.state !== "organizing" ||
+            (record?.state !== "organizing" && record?.state !== "finishing") ||
             record.leaseToken !== fence.token ||
             record.leaseUntil === null
           )
@@ -348,11 +348,17 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
         .select({ count: sql<number>`count(*)::int` })
         .from(imports)
         .innerJoin(projects, eq(projects.id, imports.projectId))
-        .where(and(open(userId), inArray(imports.state, ["uploading", "organizing", "failed"])));
+        .where(
+          and(
+            open(userId),
+            inArray(imports.state, ["uploading", "organizing", "finishing", "failed"]),
+          ),
+        );
       return row.count;
     },
     async waiting(record) {
-      if (record.state !== "organizing" || !record.projectId) return false;
+      if ((record.state !== "organizing" && record.state !== "finishing") || !record.projectId)
+        return false;
       const [row] = await tx()
         .select({ id: imports.id })
         .from(imports)
@@ -360,7 +366,7 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
           and(
             eq(imports.projectId, record.projectId),
             ne(imports.id, record.id),
-            eq(imports.state, "organizing"),
+            inArray(imports.state, ["organizing", "finishing"]),
             isNotNull(imports.leaseToken),
             sql`${imports.leaseUntil} > now()`,
           ),
@@ -375,7 +381,7 @@ export function createDrizzleImportRepository(db: Database): ImportRepository {
         .where(sql`
         (${imports.projectId} IS NULL AND (${imports.state} <> 'cancelled' OR EXISTS (SELECT 1 FROM import_entries e WHERE e.import_id = ${imports.id})))
         OR (${imports.state} IN ('uploading','failed') AND ${imports.lastActivityAt} < ${cutoffs.expiryBefore.toISOString()}::timestamptz)
-        OR (${imports.state} IN ('uploading','organizing','failed') AND ${imports.lastActivityAt} > ${cutoffs.activeSince.toISOString()}::timestamptz AND (${imports.objectsSweptAt} IS NULL OR ${imports.objectsSweptAt} < ${cutoffs.resweepBefore.toISOString()}::timestamptz))
+        OR (${imports.state} IN ('uploading','organizing','finishing','failed') AND ${imports.lastActivityAt} > ${cutoffs.activeSince.toISOString()}::timestamptz AND (${imports.objectsSweptAt} IS NULL OR ${imports.objectsSweptAt} < ${cutoffs.resweepBefore.toISOString()}::timestamptz))
         OR (${imports.state} IN ('finished','cancelled') AND (${imports.objectsSweptAt} IS NULL OR (${imports.finalSweepAt} IS NULL AND ${imports.finishedAt} <= ${cutoffs.finalSweepBefore.toISOString()}::timestamptz) OR (${imports.objectsSweptAt} < ${imports.finishedAt} + ${cutoffs.resweepDelayMs} * interval '1 millisecond' AND ${imports.finishedAt} < ${cutoffs.resweepBefore.toISOString()}::timestamptz)))
         OR (${imports.acknowledgedAt} < ${cutoffs.retentionBefore.toISOString()}::timestamptz AND EXISTS (SELECT 1 FROM import_entries e WHERE e.import_id = ${imports.id}))
       `)

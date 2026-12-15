@@ -49,7 +49,7 @@ export function createImportUploadService(deps: {
   }
   async function after(id: string, projectId: string) {
     const record = await requireRecord(id, projectId);
-    if (record.state === "organizing") deps.wake.wake(id);
+    if (record.state === "organizing" || record.state === "finishing") deps.wake.wake(id);
     return importSummary(repo, record);
   }
   return {
@@ -76,6 +76,7 @@ export function createImportUploadService(deps: {
             {
               id: selection.importId,
               projectId,
+              workId: selection.workId ?? null,
               userId,
               destinationUri: selection.destination.folderUri,
               folderId,
@@ -286,7 +287,7 @@ export function createImportUploadService(deps: {
       await repo.transaction(
         async () => {
           const record = await requireRecord(id, projectId, true);
-          if (record.revealedAt || record.state === "finished")
+          if (record.revealedAt || record.state === "finishing" || record.state === "finished")
             throw new ImportError(409, "import_finished");
           if (record.state === "cancelled") return;
           const now = await repo.now();
@@ -311,7 +312,7 @@ export function createImportUploadService(deps: {
           const record = await requireRecord(id, projectId, true);
           if (record.state !== "failed") throw new ImportError(409, "import_not_failed");
           await repo.update(id, {
-            state: "organizing",
+            state: record.revealedAt ? "finishing" : "organizing",
             claimsWithoutProgress: 0,
             reason: null,
             leaseToken: null,

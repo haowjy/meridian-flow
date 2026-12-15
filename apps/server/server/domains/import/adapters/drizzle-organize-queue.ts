@@ -1,6 +1,6 @@
 import type { Database } from "@meridian/database";
 import { imports } from "@meridian/database/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { OrganizeClaim, OrganizeQueue } from "../ports/organize-queue.js";
 
@@ -30,7 +30,7 @@ export function createDrizzleOrganizeQueue(db: Database): OrganizeQueue {
           with candidate as (
             select i.id from imports i
             join projects p on p.id = i.project_id and p.deleted_at is null
-            where i.state = 'organizing'
+            where i.state in ('organizing', 'finishing')
               and (i.lease_until is null or i.lease_until <= clock_timestamp())
             order by i.last_activity_at, i.id
             for update of i skip locked
@@ -52,7 +52,7 @@ export function createDrizzleOrganizeQueue(db: Database): OrganizeQueue {
           .where(
             and(
               eq(imports.id, claim.importId),
-              eq(imports.state, "organizing"),
+              inArray(imports.state, ["organizing", "finishing"]),
               eq(imports.leaseToken, claim.token),
               sql`${imports.leaseUntil} > clock_timestamp()`,
             ),

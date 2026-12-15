@@ -1,3 +1,4 @@
+import type { WorkId } from "@meridian/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -16,6 +17,7 @@ export const imports = pgTable(
   {
     id: uuid("id").primaryKey(),
     projectId: uuid("project_id").references(() => projects.id, { onDelete: "set null" }),
+    workId: uuid("work_id").$type<WorkId>(),
     userId: uuid("user_id").notNull(),
     destinationUri: text("destination_uri").notNull(),
     folderId: uuid("folder_id"),
@@ -42,7 +44,7 @@ export const imports = pgTable(
     index("imports_user_open").on(table.userId).where(sql`${table.acknowledgedAt} IS NULL`),
     index("imports_organize_claim")
       .on(table.state, table.leaseUntil)
-      .where(sql`${table.state} = 'organizing'`),
+      .where(sql`${table.state} IN ('organizing', 'finishing')`),
     index("imports_upload_expiry")
       .on(table.lastActivityAt)
       .where(sql`${table.state} = 'uploading'`),

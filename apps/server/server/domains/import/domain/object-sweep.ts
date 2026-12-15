@@ -117,7 +117,7 @@ export async function sweepImportObjects(
       }
     }
     if (failed) continue;
-    if (record.state === "cancelled" && input.texts) {
+    if (record.state === "cancelled" && !record.revealedAt && input.texts) {
       const ids = entries.map((entry) => entry.id);
       for (const batch of chunks(ids, 500)) await input.texts.discardUnborn(batch);
     }
