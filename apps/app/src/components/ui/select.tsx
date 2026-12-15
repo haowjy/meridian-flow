@@ -4,6 +4,7 @@ import type * as React from "react";
 
 import { cn } from "@/lib/utils";
 import {
+  dropdownCheckedRowClass,
   dropdownGroupLabelClass,
   dropdownPageClass,
   dropdownPanelClass,
@@ -111,7 +112,8 @@ function SelectItem({
       data-slot="select-item"
       className={cn(
         dropdownRowVariants(),
-        "relative cursor-default data-[state=checked]:bg-ink-fill-strong [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:first:flex *:[span]:first:items-center *:[span]:first:gap-2",
+        dropdownCheckedRowClass,
+        "relative cursor-default [&_svg:not([class*='text-'])]:text-muted-foreground *:[span]:first:flex *:[span]:first:items-center *:[span]:first:gap-2",
         className,
       )}
       {...props}

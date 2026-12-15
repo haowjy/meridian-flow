@@ -2,9 +2,8 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import { useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { dropdownRowVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
+import { PickerRow } from "@/components/ui/picker";
 import { ComposerCurrentValueTrigger, type ComposerToolbarControl } from "../toolbar";
 
 export function useWriteModeToolbarControl({
@@ -53,21 +52,17 @@ export function useWriteModeToolbarControl({
           onKeyDown={handleListKeys}
         >
           {(["draft", "direct"] as const).map((mode) => (
-            <Button
+            <PickerRow
               key={mode}
-              data-list-item
               ref={mode === "draft" ? draftRef : directRef}
-              role="radio"
-              aria-checked={value === mode}
-              variant="ghost"
-              className={dropdownRowVariants({ selected: value === mode })}
-              onClick={() => {
+              checked={value === mode}
+              onSelect={() => {
                 if (mode !== value) onChoose(mode);
                 terminalClose();
               }}
             >
               {mode === "draft" ? <Trans>Draft</Trans> : <Trans>Auto-apply</Trans>}
-            </Button>
+            </PickerRow>
           ))}
         </div>
       ),

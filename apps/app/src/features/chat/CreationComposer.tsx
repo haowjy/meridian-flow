@@ -232,9 +232,6 @@ export function CreationComposer({
             projectId={projectId}
             work={selected}
             selectedWorkId={workId}
-            works={works.works ?? []}
-            noWork={works.noWork}
-            worksStatus={works.isError ? "error" : worksReady ? "ready" : "loading"}
             agent={agent}
             overrides={activeOverrides}
             rememberedOverrides={rememberedOverrides}
@@ -247,7 +244,6 @@ export function CreationComposer({
               creation.updateChoices({ workId: selected.id, aiWriteMode: writeMode })
             }
             onWriteModeChange={(mode) => creation.updateChoices({ aiWriteMode: mode })}
-            onRetryWorks={works.refetch}
           />
         }
       />

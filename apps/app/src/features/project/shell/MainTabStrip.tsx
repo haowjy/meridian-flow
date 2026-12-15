@@ -251,16 +251,6 @@ export function MainTabMenu({
           holdFocus(target);
         }}
       >
-        <DropdownMenuItem
-          onSelect={() => {
-            focusAfter.current = () =>
-              window.document.querySelector<HTMLElement>("[data-recents-door]");
-            void commands.closeAll({ keepMain });
-          }}
-        >
-          <Trans>Close all</Trans>
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
         {listed.map((tab) => (
           <TabMenuItem
             key={mainTabKey(tab)}
@@ -273,6 +263,16 @@ export function MainTabMenu({
             }}
           />
         ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            focusAfter.current = () =>
+              window.document.querySelector<HTMLElement>("[data-recents-door]");
+            void commands.closeAll({ keepMain });
+          }}
+        >
+          <Trans>Close all</Trans>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

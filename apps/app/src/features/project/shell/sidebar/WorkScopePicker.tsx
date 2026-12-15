@@ -1,31 +1,21 @@
 import { plural, t } from "@lingui/core/macro";
-import { Plural, Trans } from "@lingui/react/macro";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
-import type { Work } from "@meridian/contracts/works";
-import { useMemo } from "react";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
+import { Trans } from "@lingui/react/macro";
+import { useRef, useState } from "react";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { workStateIn } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
-import { WorkName } from "@/components/app/WorkName";
 import { Chip } from "@/components/ui/chip";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-  useMenuActionDispatch,
-} from "@/components/ui/dropdown-menu";
+import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
+import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
 import { ChooserMark, LabelNote } from "@/components/ui/marks";
+import { focusPickerOnOpen } from "@/components/ui/picker";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { useWorkReviewCount } from "../../tree-version";
 import { useBringWorkBack } from "../../work/EndedWorkNotice";
+import { WorkMenuPanel } from "../../work/WorkMenuPanel";
 
 export function WorkScopePicker({
   projectId,
@@ -36,27 +26,27 @@ export function WorkScopePicker({
   projectId: string;
   workId: string | null;
   onPick: (workId: string) => void;
-  onManage: () => void;
+  onManage?: () => void;
 }) {
+  const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
+  const [open, setOpen] = useState(false);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const { works, deleted, noWork, nameOf } = useWorks(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
   const bringBack = useBringWorkBack(projectId);
-  const { threads } = useProjectThreads(projectId);
-  const needsYou = useMemo(() => countNeedsYou(threads), [threads]);
-  const active = works?.filter((work) => work.archivedAt === null) ?? [];
-  const archived = works?.filter((work) => work.archivedAt !== null) ?? [];
   const state = workStateIn({ works, deleted, noWork }, workId);
   const scoped = state.kind === "unknown" ? null : state.work;
   const ended = state.kind === "ended" ? state : null;
   const scopedName = ended ? nameOf(ended.work) : "";
   const pending = useWorkReviewCount(scoped?.isNoWork ? null : scoped);
-  const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
         <button
           type="button"
+          aria-expanded={open}
+          aria-haspopup="dialog"
           className={cn(
             "focus-ring mx-2 flex h-8 coarse:h-11 shrink-0 items-center gap-2 rounded-md px-2 text-left",
             role.row,
@@ -67,7 +57,7 @@ export function WorkScopePicker({
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <WorkIdentity
                 work={scoped}
-                unavailableLabel={t`None`}
+                unavailableLabel={t`No Work`}
                 className="min-w-0 font-medium"
               />
               {ended ? (
@@ -91,115 +81,39 @@ export function WorkScopePicker({
           ) : null}
           <ChooserMark />
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
+      </PopoverTrigger>
+      <PopoverContent
+        {...densityPopoverCollisionProps}
+        ref={contentRef}
         align="start"
-        className="w-[var(--radix-dropdown-menu-trigger-width)]"
-        onCloseAutoFocus={onCloseAutoFocus}
+        className={cn(
+          dropdownSurfaceVariants({ measure: "identity" }),
+          "w-[var(--radix-popover-trigger-width)] min-w-56",
+        )}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          focusPickerOnOpen(contentRef.current);
+        }}
       >
-        {ended && canEditSpace ? (
-          <>
-            <DropdownMenuItem onSelect={() => void bringBack(ended.work)}>
-              {ended.deleted ? (
-                <Trans>Restore {scopedName}</Trans>
-              ) : (
-                <Trans>Unarchive {scopedName}</Trans>
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        {noWork ? (
-          <PickRow
-            name={t`None`}
-            selected={workId === noWork.id}
-            onSelect={() => onPick(noWork.id)}
-          />
-        ) : null}
-        {active.length > 0 ? (
-          <>
-            <DropdownMenuSeparator />
-            {active.map((work) => (
-              <PickRow
-                key={work.id}
-                name={<WorkName work={work} />}
-                selected={work.id === workId}
-                onSelect={() => onPick(work.id)}
-                note={<WorkState work={work} needsYou={needsYou.get(work.id) ?? 0} />}
-              />
-            ))}
-          </>
-        ) : null}
-        {archived.length > 0 || canEditSpace ? <DropdownMenuSeparator /> : null}
-        {archived.length > 0 ? (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <Trans>Archived</Trans>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {archived.map((work) => (
-                <PickRow
-                  key={work.id}
-                  name={<WorkName work={work} />}
-                  selected={work.id === workId}
-                  onSelect={() => onPick(work.id)}
-                />
-              ))}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        ) : null}
-        {canEditSpace ? (
-          <DropdownMenuItem onSelect={() => dispatch(onManage)}>
-            <Trans>Manage Works…</Trans>
-          </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <WorkMenuPanel
+          projectId={projectId}
+          currentWorkId={workId}
+          onClose={() => setOpen(false)}
+          onChoose={(target) => onPick(target.id)}
+          onManage={onManage}
+          restoreAction={
+            ended && canEditSpace
+              ? {
+                  label: ended.deleted ? t`Restore ${scopedName}` : t`Unarchive ${scopedName}`,
+                  onSelect: () => {
+                    setOpen(false);
+                    void bringBack(ended.work);
+                  },
+                }
+              : null
+          }
+        />
+      </PopoverContent>
+    </Popover>
   );
-}
-
-function PickRow({
-  name,
-  selected,
-  onSelect,
-  note,
-}: {
-  name: React.ReactNode;
-  selected: boolean;
-  onSelect: () => void;
-  note?: React.ReactNode;
-}) {
-  return (
-    <DropdownMenuItem selected={selected} onSelect={onSelect} note={note}>
-      <span className="flex min-w-0 flex-1">{name}</span>
-    </DropdownMenuItem>
-  );
-}
-
-function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
-  const toReview = useWorkReviewCount(work);
-  if (toReview === 0 && needsYou === 0) return null;
-  return (
-    <span className="inline-flex gap-2 tabular-nums">
-      {needsYou > 0 ? (
-        <span className="text-warning-ink">
-          <Plural value={needsYou} one="# needs you" other="# need you" />
-        </span>
-      ) : null}
-      {toReview > 0 ? (
-        <span className="text-muted-foreground">
-          <Trans>{toReview} to review</Trans>
-        </span>
-      ) : null}
-    </span>
-  );
-}
-
-function countNeedsYou(threads: readonly ThreadListItem[] | null) {
-  const counts = new Map<string, number>();
-  for (const thread of threads ?? []) {
-    if (thread.chatState.state !== "needs_you" || thread.workId === null) continue;
-    counts.set(thread.workId, (counts.get(thread.workId) ?? 0) + 1);
-  }
-  return counts;
 }

@@ -186,12 +186,14 @@ export function ListRow({
       data-selected={Boolean(current)}
       data-list-row
       className={cn(
-        "group/row dropdown-focus-ring flex min-w-0 items-center rounded-md text-sm transition-colors has-[>[data-list-item]:focus-visible]:bg-ink-fill data-[selected=true]:bg-ink-fill-strong data-[selected=true]:font-medium motion-reduce:transition-none",
+        "group/row flex min-w-0 items-center rounded-md text-sm transition-colors data-[selected=true]:bg-ink-fill-strong data-[selected=true]:font-medium motion-reduce:transition-none",
+        density === "menu" ? "menu-focus-ring" : "dropdown-focus-ring",
         "has-[>[data-selection-run=start]]:rounded-b-none has-[>[data-selection-run=middle]]:rounded-none has-[>[data-selection-run=end]]:rounded-t-none",
         dimmed && tone !== "jade" && "text-muted-foreground",
         tone === "jade" && "text-jade-text",
         selected && !current && role.selected,
         !current && !selected && !disabled && "hover:bg-ink-fill",
+        !current && !selected && "has-[>[data-list-item]:focus-visible]:bg-ink-fill",
         pointed && !current && !selected && "bg-ink-fill",
       )}
     >

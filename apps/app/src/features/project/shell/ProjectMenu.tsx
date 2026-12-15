@@ -47,18 +47,18 @@ export function ProjectMenu({
         <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
           {canEditSpace ? (
             <DropdownMenuItem onSelect={() => dispatch(onRename)}>
-              <Pencil aria-hidden className="size-3.5" />
+              <Pencil aria-hidden />
               <Trans>Rename space</Trans>
             </DropdownMenuItem>
           ) : null}
           {!isPersonal ? (
             <DropdownMenuItem onSelect={() => dispatch(() => setSharing(true))}>
-              <Users aria-hidden className="size-3.5" />
+              <Users aria-hidden />
               <Trans>Share & members…</Trans>
             </DropdownMenuItem>
           ) : null}
           <DropdownMenuItem onSelect={() => dispatch(() => setExporting(true))}>
-            <Upload aria-hidden className="size-3.5" />
+            <Upload aria-hidden />
             <Trans>Export space…</Trans>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -66,12 +66,12 @@ export function ProjectMenu({
             onSelect={() => dispatch(() => settings.open())}
             note={shortcutLabel("Mod+,")}
           >
-            <Settings aria-hidden className="size-3.5" />
+            <Settings aria-hidden />
             <Trans>Settings</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem asChild>
             <Link to="/">
-              <ArrowLeft aria-hidden className="size-3.5" />
+              <ArrowLeft aria-hidden />
               <Trans>All spaces</Trans>
             </Link>
           </DropdownMenuItem>

@@ -52,13 +52,15 @@ export function WorkCollection({
   onViewChange,
   onOpen,
   onNew,
+  canEdit = true,
   deletion,
 }: {
   projectId: string;
   view: WorksListTab;
   onViewChange: (view: WorksListTab) => void;
   onOpen: (workId: string) => void;
-  onNew: () => void;
+  onNew?: () => void;
+  canEdit?: boolean;
   deletion: WorkDeletion;
 }) {
   const { works, deleted, creations, nameOf, isError, isFetching, refetch } = useWorks(projectId);
@@ -161,17 +163,19 @@ export function WorkCollection({
             <WorkRow
               {...shared}
               actions={
-                <WorkActionsMenu
-                  work={work}
-                  onToggleArchive={() =>
-                    archiveFocus.follow(
-                      work.id,
-                      archiveTab(work) === "archived" ? "active" : "archived",
-                      toggleArchive(work),
-                    )
-                  }
-                  onDelete={() => deletion.remove(work, place)}
-                />
+                canEdit ? (
+                  <WorkActionsMenu
+                    work={work}
+                    onToggleArchive={() =>
+                      archiveFocus.follow(
+                        work.id,
+                        archiveTab(work) === "archived" ? "active" : "archived",
+                        toggleArchive(work),
+                      )
+                    }
+                    onDelete={() => deletion.remove(work, place)}
+                  />
+                ) : undefined
               }
             />
             {failure ? <WorkCommandFailureRow failure={failure} onRetry={retry(failure)} /> : null}
@@ -195,7 +199,7 @@ export function WorkCollection({
             { value: "deleted", label: <Trans>Deleted</Trans> },
           ]}
         />
-        <NewWorkButton onNew={onNew} />
+        {onNew ? <NewWorkButton onNew={onNew} /> : null}
       </div>
       <div className="-mx-2 min-h-0 flex-1 overflow-y-auto [--row-rule-inset:--spacing(2)]">
         {isError ? (
@@ -213,10 +217,14 @@ export function WorkCollection({
             projectId={projectId}
             entries={entries.deleted}
             list={`works:${projectId}:deleted`}
-            onRestore={(work, place) => {
-              rememberWorkPlace(work.id, place);
-              void restore({ workId: work.id, name: work.name });
-            }}
+            onRestore={
+              canEdit
+                ? (work, place) => {
+                    rememberWorkPlace(work.id, place);
+                    void restore({ workId: work.id, name: work.name });
+                  }
+                : undefined
+            }
           />
         ) : view === "archived" ? (
           <WorkRows
@@ -236,7 +244,17 @@ export function WorkCollection({
             list={`works:${projectId}:active`}
             entries={entries.active}
             row={row}
-            empty={<StartWork onNew={onNew} />}
+            empty={
+              onNew ? (
+                <StartWork onNew={onNew} />
+              ) : (
+                <div className="px-0.5">
+                  <ListLine>
+                    <Trans>No active Works.</Trans>
+                  </ListLine>
+                </div>
+              )
+            }
           />
         )}
       </div>

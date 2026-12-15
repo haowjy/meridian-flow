@@ -94,7 +94,7 @@ export function AdaptiveSwapBanner({
     <div
       role="status"
       data-swap-banner=""
-      className="mb-2 flex flex-nowrap items-center justify-between gap-2.5 rounded-lg border border-warning/35 bg-warning-tint px-2.5 py-1.5 text-xs leading-snug text-foreground [[data-picker-open]_&]:pointer-events-none [[data-picker-open]_&]:invisible"
+      className="mb-2 flex flex-nowrap items-center justify-between gap-2.5 rounded-lg border border-warning/35 bg-warning-tint px-2.5 py-1.5 text-xs leading-snug text-foreground"
     >
       <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
         <AlertTriangle aria-hidden className="size-3.5 shrink-0 text-warning-ink" />

@@ -59,7 +59,6 @@ export function useChatDraftToolbarControl({
       },
       render: ({ terminalClose }) => (
         <WorkDraftRows
-          as="radio"
           label={t`Draft`}
           drafts={workDraftVersions(
             drafts,

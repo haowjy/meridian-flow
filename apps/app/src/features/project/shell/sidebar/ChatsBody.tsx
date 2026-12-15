@@ -21,7 +21,11 @@ import { ChatFeedList } from "@/components/app/ChatFeedList";
 import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
 import { RowWord, withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuItem, useMenuActionDispatch } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  useMenuActionDispatch,
+} from "@/components/ui/dropdown-menu";
 import { ListRow, ListRowField } from "@/components/ui/list-row";
 import { ListSection } from "@/components/ui/list-section";
 import { OverflowMenu } from "@/components/ui/overflow-menu";
@@ -628,10 +632,13 @@ const ChatRow = memo(function ChatRow({
                     </DropdownMenuItem>
                   ) : null}
                   {canMutateChat ? (
-                    <DropdownMenuItem variant="destructive" onSelect={() => dispatch(onDelete)}>
-                      <Trash2 aria-hidden />
-                      <span>{t`Delete`}</span>
-                    </DropdownMenuItem>
+                    <>
+                      {created ? <DropdownMenuSeparator /> : null}
+                      <DropdownMenuItem variant="destructive" onSelect={() => dispatch(onDelete)}>
+                        <Trash2 aria-hidden />
+                        <span>{t`Delete`}</span>
+                      </DropdownMenuItem>
+                    </>
                   ) : null}
                 </OverflowMenu>
               ) : null

@@ -10,7 +10,7 @@ import { useWorks } from "@/client/query/useWorks";
 import type { OpenDocument } from "@/client/stores";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
-import { workDraftVersions } from "@/features/draft-review/work-draft-menu";
+import { useWorkDraftMenu } from "@/features/draft-review/work-draft-menu";
 import { useHostDocumentPaint } from "@/features/project/DocumentReview";
 import { useShellTreeVersion } from "@/features/project/tree-version";
 import { escapeCssIdent } from "@/lib/css-selector";
@@ -34,6 +34,16 @@ export function DocumentVersionMenu({
   const { works, nameOf } = useWorks(projectId);
   const shown = paint?.draft ?? null;
   const draftOnly = useDraftOnly(projectId, shown?.draftId ?? null)(documentId);
+  const selectDraft = (draftId: string, itemKey: string) => {
+    setDocumentView(accountId, projectId, documentId, { pin: { draftId, itemKey } });
+    followToChip(documentId);
+  };
+  const workMenu = useWorkDraftMenu(
+    projectId,
+    shell,
+    (draftId) => shown?.draftId === draftId,
+    (id) => selectDraft(id, draftItemKey(id as DraftId, documentId as DocumentId)),
+  );
   if (!draftable) return null;
 
   const draftWork = (draft: string) => works?.find((candidate) => candidate.draftId === draft);
@@ -51,15 +61,7 @@ export function DocumentVersionMenu({
     });
   const scopeDraft = paint?.scopeDraftId ?? null;
 
-  const selectDraft = (draftId: string, itemKey: string) => {
-    setDocumentView(accountId, projectId, documentId, { pin: { draftId, itemKey } });
-    followToChip(documentId);
-  };
-  const workEntries = workDraftVersions(
-    shell?.workDrafts?.drafts ?? [],
-    (draftId) => shown?.draftId === draftId,
-    (draftId) => selectDraft(draftId, draftItemKey(draftId as DraftId, documentId as DocumentId)),
-  );
+  const workEntries = workMenu?.drafts ?? [];
   const workDraftIds = new Set(workEntries.map((draft) => draft.key));
   const detailOf = (hint: DocumentDraftHint | undefined) =>
     hint?.tree ? (
@@ -100,11 +102,18 @@ export function DocumentVersionMenu({
       ? (draftName(shown.draftId, shownLabel) ?? t`Unnamed draft`)
       : null;
 
+  const currentDraftName =
+    typeof workDraft?.name === "string"
+      ? workDraft.name
+      : typeof outOfScope === "string"
+        ? outOfScope
+        : undefined;
+
   return (
     <DraftSwitcher
       showing={showing}
       drafts={drafts}
-      owner={outOfScope ?? (workEntries.length > 1 ? workDraft?.name : undefined)}
+      currentDraftName={currentDraftName}
       onShowLive={
         draftOnly
           ? undefined
@@ -113,6 +122,8 @@ export function DocumentVersionMenu({
               followToChip(documentId);
             }
       }
+      onNewDraft={workMenu?.onNewDraft}
+      onDeleteDraft={workDraft ? workMenu?.onDeleteDraft : undefined}
       touch={touch}
     />
   );

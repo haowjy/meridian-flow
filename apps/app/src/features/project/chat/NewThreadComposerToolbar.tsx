@@ -2,7 +2,6 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
-import { useRef, useState } from "react";
 import { useWorks } from "@/client/query/useWorks";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
@@ -14,19 +13,13 @@ import {
   type ComposerToolbarControl,
   createComposerToolbarModel,
 } from "@/features/chat/composer/toolbar";
-import {
-  deriveWorkPickerViewModel,
-  useWriteModeToolbarControl,
-  WorkPickerPanel,
-} from "@/features/chat/composer/work-controls";
+import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
+import { useWorkToolbarPanel, type WorkChoice } from "@/features/project/work/WorkMenuPanel";
 
 export function NewThreadComposerToolbar({
   projectId,
   work,
   selectedWorkId,
-  works,
-  noWork,
-  worksStatus,
   agent: selectedAgent,
   overrides,
   rememberedOverrides,
@@ -34,22 +27,17 @@ export function NewThreadComposerToolbar({
   onAgentChange,
   onWorkChange,
   onWriteModeChange,
-  onRetryWorks,
 }: {
   projectId: string;
   work: Work | null;
   selectedWorkId: string | null;
-  works: Work[];
-  noWork: Work | null;
-  worksStatus: "loading" | "error" | "ready";
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
   rememberedOverrides?: (slug: string) => ThreadOverrides;
   writeMode: AiWriteMode;
   onAgentChange(choice: AgentChoice): void;
-  onWorkChange(work: Work): void;
+  onWorkChange(work: WorkChoice): void;
   onWriteModeChange(mode: AiWriteMode): void;
-  onRetryWorks(): void;
 }) {
   const agent = useComposerAgentToolbarControl({
     mode: "interactive",
@@ -63,11 +51,7 @@ export function NewThreadComposerToolbar({
     work,
     selectedWorkId,
     projectId,
-    works,
-    noWork,
-    worksStatus,
     onWorkChange,
-    onRetryWorks,
   });
   const mode = useWriteModeToolbarControl({ value: writeMode, onChoose: onWriteModeChange });
   return (
@@ -84,38 +68,23 @@ function useProspectiveWorkControl({
   work,
   selectedWorkId,
   projectId,
-  works,
-  noWork,
-  worksStatus,
   onWorkChange,
-  onRetryWorks,
 }: {
   projectId: string;
   work: Work | null;
   selectedWorkId: string | null;
-  works: Work[];
-  noWork: Work | null;
-  worksStatus: "loading" | "error" | "ready";
-  onWorkChange(work: Work): void;
-  onRetryWorks(): void;
+  onWorkChange(work: WorkChoice): void;
 }): ComposerToolbarControl {
-  const [query, setQuery] = useState("");
-  const searchRef = useRef<HTMLInputElement | null>(null);
-  const selectedRef = useRef<HTMLButtonElement | null>(null);
-  const firstRef = useRef<HTMLButtonElement | null>(null);
-  const retryRef = useRef<HTMLButtonElement | null>(null);
-  const catalog =
-    worksStatus === "error"
-      ? { status: "error" as const, retry: onRetryWorks }
-      : worksStatus === "loading" || !noWork
-        ? { status: "loading" as const }
-        : { status: "ready" as const, works, noWork, refreshing: false };
-  const view = deriveWorkPickerViewModel(catalog, query);
-
-  const unavailableLabel = selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`None`;
+  const unavailableLabel = selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`No Work`;
   const { nameOf } = useWorks(projectId);
   const name = work ? nameOf(work) : unavailableLabel;
   const label = t`Choose Work for new chat, currently ${name}`;
+  const panel = useWorkToolbarPanel({
+    projectId,
+    ariaLabel: t`Choose Work for new chat`,
+    currentWorkId: selectedWorkId,
+    onChoose: onWorkChange,
+  });
   return {
     id: "work",
     priority: 100,
@@ -129,38 +98,6 @@ function useProspectiveWorkControl({
         <WorkIdentity work={work} unavailableLabel={unavailableLabel} />
       </ComposerCurrentValueTrigger>
     ),
-    panel: {
-      ariaLabel: t`Choose Work for new chat`,
-      size: "catalog",
-      focus: {
-        pageId: view.status,
-        repairRevision: [query, ...view.works.map(({ id }) => id)].join("\0"),
-        candidates:
-          view.status === "ready"
-            ? [
-                { key: "search", ref: searchRef },
-                { key: `selected:${selectedWorkId}`, ref: selectedRef },
-                { key: `first:${view.works[0]?.id ?? "none"}`, ref: firstRef },
-              ]
-            : view.status === "error"
-              ? [{ key: "retry", ref: retryRef }]
-              : [],
-        fallback: "content",
-      },
-      render: ({ terminalClose }) => (
-        <WorkPickerPanel
-          purposeLabel={t`Choose Work for new chat`}
-          view={view}
-          currentWorkId={selectedWorkId}
-          onQueryChange={setQuery}
-          onChoose={(next) => {
-            onWorkChange(next);
-            terminalClose();
-          }}
-          searchRef={searchRef}
-          focusRefs={{ selected: selectedRef, first: firstRef, retry: retryRef }}
-        />
-      ),
-    },
+    panel,
   };
 }
