@@ -643,14 +643,6 @@
   content: " %%";
 }
 
-.meridian-inline-comment-delim {
-  font-family: var(--font-mono);
-  font-size: 0.78em;
-  color: var(--color-inline-comment-delim);
-  user-select: none;
-  flex-shrink: 0;
-}
-
 .meridian-editor-shell[data-inline-comments="hidden"]
   .ProseMirror
   :is([data-inline-comment], .meridian-comment-block) {
@@ -662,11 +654,10 @@
 }
 
 .meridian-comment-block-collapsed {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
+  position: relative;
+  display: block;
   width: 100%;
-  padding: 0.35rem 0.65rem;
+  padding: 0.35rem 3.5rem 0.35rem 0.65rem;
   border: 0;
   border-left: 2px dashed var(--color-inline-comment-border);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
@@ -691,15 +682,26 @@
 }
 
 .meridian-comment-block-preview {
+  display: block;
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.meridian-comment-block-preview::before {
+  content: attr(data-open-delim);
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  color: var(--color-inline-comment-delim);
+  user-select: none;
+}
+
 .meridian-comment-block-lines {
-  flex-shrink: 0;
+  position: absolute;
+  top: 50%;
+  right: 0.65rem;
+  transform: translateY(-50%);
   font-size: var(--text-xs);
   color: var(--color-inline-comment-delim);
 }

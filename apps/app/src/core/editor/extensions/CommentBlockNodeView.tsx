@@ -105,10 +105,10 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
           className="meridian-comment-block-collapsed"
           aria-label={firstLine ? t`Expand comment: ${firstLine}` : t`Expand empty comment`}
         >
-          <span className="meridian-inline-comment-delim" aria-hidden>
-            {openDelim}
-          </span>
-          <span className={cn("meridian-comment-block-preview", !firstLine && "italic opacity-70")}>
+          <span
+            className={cn("meridian-comment-block-preview", !firstLine && "italic opacity-70")}
+            data-open-delim={`${openDelim} `}
+          >
             {firstLine || t`Empty comment`}
           </span>
           {lineCount > 1 ? (
