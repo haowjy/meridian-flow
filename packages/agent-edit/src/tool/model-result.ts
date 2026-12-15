@@ -77,6 +77,12 @@ export interface AgentEditModelPayload {
     pageCount?: number;
     given: "media" | "text" | "description";
   };
+  originalFile?: {
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+    url: string;
+  };
   read?: {
     format: "full" | "outline" | "edits" | "changes";
     documentBlocks?: number;

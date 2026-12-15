@@ -19,6 +19,7 @@ export type EntryCapabilities = readonly Exclude<
   | "import-folder"
   | "import-files"
   | "edit-copy"
+  | "original-file"
   | "extract-to-space"
 >[];
 export type EntryCreation = (kind: ContextCreateKind, parentPath: string) => void;
@@ -32,10 +33,12 @@ function entryActions(
   canExtract?: boolean,
   canEditCopy?: boolean,
   canNewNote?: boolean,
+  canOriginalFile?: boolean,
 ): readonly EntryAction[] {
   const manage: EntryAction[] = [
     ...(canEditCopy ? (["edit-copy"] as const) : []),
     ...capabilities,
+    ...(canOriginalFile ? (["original-file"] as const) : []),
     ...(canExtract ? (["extract-to-space"] as const) : []),
   ];
   return create
@@ -64,6 +67,7 @@ export function useEntryInteraction({
   onEditCopy,
   onExtractToSpace,
   onNewNote,
+  onOriginalFile,
 }: {
   projectId: string;
   node: TreeEntry;
@@ -78,6 +82,7 @@ export function useEntryInteraction({
   onEditCopy?: () => void;
   onExtractToSpace?: (dir: TreeDirectory) => void;
   onNewNote?: () => void;
+  onOriginalFile?: () => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const control = useRef<HTMLElement | null>(null);
@@ -119,12 +124,14 @@ export function useEntryInteraction({
     node.kind === "dir" && Boolean(onExtractToSpace),
     Boolean(onEditCopy),
     node.kind === "file" && Boolean(onNewNote),
+    node.kind === "file" && Boolean(onOriginalFile),
   );
   const onAction = (action: EntryAction) => {
     if (!actions.includes(action)) return;
     if (action === "rename") setRenaming(true);
     else if (action === "move" || action === "copy") setPicking(action);
     else if (action === "edit-copy") onEditCopy?.();
+    else if (action === "original-file") onOriginalFile?.();
     else if (action === "extract-to-space" && node.kind === "dir") onExtractToSpace?.(node);
     else if (action === "new-note") onNewNote?.();
     else if (action === "import-folder") importHere?.start("folder");

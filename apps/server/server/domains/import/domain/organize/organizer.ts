@@ -255,7 +255,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       if (!node.area) throw new Error(`Import node has no area: ${node.id}`);
       const base = { id: node.id, area: node.area, parentId: node.parentId };
       if (node.kind === "folder") return [{ ...base, kind: "folder", name: node.name }];
-      const receipt = entriesById.get(node.id)?.receipt;
+      const entry = entriesById.get(node.id);
+      const receipt = entry?.receipt;
       if (!receipt) throw new Error(`Import node has no receipt: ${node.id}`);
       if (node.kind === "binary")
         return [
@@ -277,6 +278,15 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         ];
       const ahead = aheads.get(node.id);
       if (!ahead) throw new Error(`Import node has no first text: ${node.id}`);
+      const original =
+        receipt.facts.kind === "docx" && entry.reason !== "kept_as_file"
+          ? {
+              storageUrl: receipt.storageUrl,
+              filename: entry.selection.path.split("/").at(-1) || `${receipt.facts.name}.docx`,
+              mimeType: receipt.facts.mimeType,
+              sizeBytes: receipt.receivedSize,
+            }
+          : undefined;
       return [
         {
           ...base,
@@ -284,6 +294,7 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           name: node.filename,
           filetype: node.filetype,
           aheadMints: ahead.aheadMints,
+          ...(original ? { original } : {}),
         },
       ];
     });

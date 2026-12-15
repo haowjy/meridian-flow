@@ -90,6 +90,9 @@ function compactHeader(view: ResultView, result: AgentEditResultV1): string {
     tail.push(`removed: ${pastBlocks(view, write.deletedHashes ?? [], write.removedCount)}.`);
   }
   if (result.documentEmpty) tail.push("Document is now empty.");
+  if (result.originalFile) {
+    tail.push(`Original file: ${result.originalFile.filename} (${result.originalFile.url}).`);
+  }
   if (status === "reconciled") tail.push("Later edits were kept.");
   for (const { first, last, by } of write?.shifts ?? []) {
     const span =
@@ -281,6 +284,9 @@ function notes(view: ResultView, result: AgentEditResultV1): string[] {
     lines.push("later edits were kept.");
   }
   if (result.documentEmpty) lines.push("document is now empty.");
+  if (result.originalFile) {
+    lines.push(`original file: ${result.originalFile.filename} (${result.originalFile.url})`);
+  }
   if (result.unchanged) lines.push(UNCHANGED_NOTE);
   return lines;
 }

@@ -28,7 +28,9 @@ import {
   useRef,
   useState,
 } from "react";
+import { triggerDocumentOriginalDownload } from "@/client/api/document-originals-api";
 import { useDriverSnapshot } from "@/client/commands/driver-context";
+import { useProjectOriginals } from "@/client/query/useProjectOriginals";
 import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import type { RowMenu, RowMenuEntry } from "@/components/ui/row-menu";
@@ -1022,6 +1024,10 @@ function FileRow({
   onPinChange?: (entryKey: string, pinned: boolean) => void;
 }) {
   const env = useTreeEnv();
+  const originalsProjectId =
+    env.tree.list?.kind === "project" ? env.tree.list.projectId : env.projectId;
+  const originals = useProjectOriginals(originalsProjectId);
+  const original = originals.get(file.documentId);
   const isNormal = classifyTreeEntry(file.path) === "normal";
   const drop = useTreeDropTarget(
     { scheme: env.scheme, treeRootId: env.tree.root.entryId, folder: parent },
@@ -1040,6 +1046,9 @@ function FileRow({
     onEditCopy: env.editCopy?.(file) ?? undefined,
     onNewNote:
       isNormal && env.notes?.createNoteFor ? () => env.notes?.createNoteFor?.(file) : undefined,
+    onOriginalFile: original
+      ? () => triggerDocumentOriginalDownload(file.documentId, original.filename)
+      : undefined,
   });
   const pinned = interaction.renaming || interaction.picker.open;
   const entryKey = `file:${file.entryId}`;

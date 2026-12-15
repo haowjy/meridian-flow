@@ -197,6 +197,22 @@ export const documents = pgTable(
   ],
 );
 
+export const documentOriginals = pgTable(
+  "document_originals",
+  {
+    documentId: uuid("document_id")
+      .$type<DocumentId>()
+      .primaryKey()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    storageUrl: text("storage_url").notNull(),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [check("document_originals_size_bytes_nonneg", sql`${table.sizeBytes} >= 0`)],
+);
+
 export const uploadIntakes = pgTable(
   "upload_intakes",
   {

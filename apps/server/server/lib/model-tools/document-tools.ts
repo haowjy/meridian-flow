@@ -453,11 +453,25 @@ export async function readTrackedDocument(
           parsedUri.scheme,
         )
       : null;
+  const original = await deps.documentOriginals?.findByDocumentId(address.documentId as DocumentId);
+  const originalFile = original
+    ? {
+        filename: original.filename,
+        mimeType: original.mimeType,
+        sizeBytes: original.sizeBytes,
+        url: `/api/documents/${encodeURIComponent(address.documentId)}/original`,
+      }
+    : undefined;
   const notice = [owner && "notice" in owner ? owner.notice : null, surviving]
     .filter(Boolean)
     .join("\n");
   return {
-    output: { ...outcome.result, ...owner, ...(notice ? { notice } : {}) },
+    output: {
+      ...outcome.result,
+      ...owner,
+      ...(notice ? { notice } : {}),
+      ...(originalFile ? { originalFile } : {}),
+    },
     revision: outcome.revision,
     metadata: documentRevisionMetadata(address, outcome.revision),
     evidence: {

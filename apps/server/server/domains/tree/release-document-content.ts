@@ -7,6 +7,7 @@ import {
   documentEdits,
   documentForks,
   documentLinks,
+  documentOriginals,
   documentPreviousLocations,
   documentSnapshots,
   documents,
@@ -76,6 +77,10 @@ export async function releaseDocumentContent(
     .where(inArray(documentPreviousLocations.documentId, list));
   await tx.delete(agentEditWidCounters).where(inArray(agentEditWidCounters.documentId, list));
   await tx.delete(documentEdits).where(inArray(documentEdits.documentId, list));
+  const releasedOriginals = await tx
+    .delete(documentOriginals)
+    .where(inArray(documentOriginals.documentId, list))
+    .returning({ storageUrl: documentOriginals.storageUrl });
   const purgedAt = new Date();
   await tx
     .update(documents)
@@ -90,6 +95,9 @@ export async function releaseDocumentContent(
     .where(inArray(documents.id, list));
   return {
     documentIds: list,
-    storageUrls: held.flatMap(({ storageUrl }) => (storageUrl ? [storageUrl] : [])),
+    storageUrls: [
+      ...held.flatMap(({ storageUrl }) => (storageUrl ? [storageUrl] : [])),
+      ...releasedOriginals.map(({ storageUrl }) => storageUrl),
+    ],
   };
 }

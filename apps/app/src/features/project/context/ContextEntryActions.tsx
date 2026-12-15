@@ -4,6 +4,7 @@ import {
   ArchiveRestore,
   Copy,
   CopyPlus,
+  FileDown,
   FilePlus,
   Files,
   Folder,
@@ -31,6 +32,7 @@ export type EntryAction =
   | "move"
   | "edit-copy"
   | "copy"
+  | "original-file"
   | "extract-to-space"
   | "delete"
   | "restore";
@@ -66,6 +68,12 @@ const ENTRY_ACTIONS: readonly EntryActionSpec[] = [
   { action: "move", label: <Trans>Move…</Trans>, icon: FolderInput, group: "manage" },
   { action: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: CopyPlus, group: "manage" },
   { action: "copy", label: <Trans>Copy to…</Trans>, icon: Copy, group: "manage" },
+  {
+    action: "original-file",
+    label: <Trans>Original file</Trans>,
+    icon: FileDown,
+    group: "manage",
+  },
   {
     action: "extract-to-space",
     label: <Trans>Extract to space…</Trans>,

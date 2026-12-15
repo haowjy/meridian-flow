@@ -76,7 +76,9 @@ export async function sweepImportObjects(
           ].filter((key) => key !== null);
         return entry.receipt &&
           entry.state === "organized" &&
-          (entry.receipt.facts.kind === "binary" || entry.reason === "kept_as_file")
+          (entry.receipt.facts.kind === "binary" ||
+            entry.receipt.facts.kind === "docx" ||
+            entry.reason === "kept_as_file")
           ? [entry.receipt.objectKey, ...derivedObjectKeys(entry.receipt.objectKey)]
           : [];
       }),
