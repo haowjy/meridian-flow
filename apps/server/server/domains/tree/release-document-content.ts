@@ -16,7 +16,7 @@ import {
   threadShownLinks,
   userRecentDocuments,
 } from "@meridian/database/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -58,52 +58,14 @@ export async function releaseDocumentContent(
   const list = held.map(({ id }) => id as DocumentId);
   if (list.length === 0) return { documentIds: [], storageUrls: [] };
 
-  const releasedLinks = await tx
+  await tx
     .delete(documentOriginals)
-    .where(inArray(documentOriginals.documentId, list))
-    .returning({ originalDocumentId: documentOriginals.originalDocumentId });
-  await tx.delete(documentOriginals).where(inArray(documentOriginals.originalDocumentId, list));
-
-  const listSet = new Set<DocumentId>(list);
-  const candidateOriginals = [
-    ...new Set(
-      releasedLinks
-        .map(({ originalDocumentId }) => originalDocumentId)
-        .filter((id) => !listSet.has(id)),
-    ),
-  ];
-  if (candidateOriginals.length > 0) {
-    const stillReferenced = new Set(
-      (
-        await tx
-          .select({ originalDocumentId: documentOriginals.originalDocumentId })
-          .from(documentOriginals)
-          .where(inArray(documentOriginals.originalDocumentId, candidateOriginals))
-      ).map(({ originalDocumentId }) => originalDocumentId),
+    .where(
+      or(
+        inArray(documentOriginals.documentId, list),
+        inArray(documentOriginals.originalDocumentId, list),
+      ),
     );
-    const unreferencedOriginals = candidateOriginals.filter((id) => !stillReferenced.has(id));
-    if (unreferencedOriginals.length > 0) {
-      const originalRows = await tx
-        .select({
-          id: documents.id,
-          accountId: sql<UserId>`coalesce(${projects.userId}, ${documents.userId})`,
-          storageUrl: documents.storageUrl,
-          projectId: documents.projectId,
-          userId: documents.userId,
-        })
-        .from(documents)
-        .leftJoin(projects, eq(projects.id, documents.projectId))
-        .where(
-          and(inArray(documents.id, unreferencedOriginals), isNull(documents.contentPurgedAt)),
-        );
-      for (const row of originalRows) {
-        requireWriteKeys(keysForOwner(row));
-        held.push(row);
-        list.push(row.id as DocumentId);
-      }
-    }
-  }
-
   runAfterDrizzleCommit(() => collab.endRooms(list));
   await tx.delete(documentForks).where(inArray(documentForks.documentId, list));
   await tx

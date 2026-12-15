@@ -41,7 +41,7 @@ async function convertWithAssetPrefix(
   taken: ReadonlySet<string>,
 ): Promise<ConvertedDocx> {
   for (let attempt = 1; attempt <= MAX_PREFIX_ATTEMPTS; attempt++) {
-    const stem = attempt === 1 ? name : numberedName(name, attempt, "folder");
+    const stem = numberedName(name, attempt, "folder");
     const document = await convertDocx(bytes, {
       imageFolder: `/${ASSETS_ROOT}`,
       imagePrefix: `${stem}-`,

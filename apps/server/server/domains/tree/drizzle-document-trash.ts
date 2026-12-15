@@ -43,7 +43,6 @@ import {
   isNull,
   lte,
   notExists,
-  notInArray,
   or,
   type SQLWrapper,
   sql,
@@ -413,60 +412,51 @@ export function createDrizzleDocumentTrash(deps: {
         if (typeof taken === "string") return taken;
         if ((await keptDrafts(deps.db, taken.unsettled)).size) return "held";
         if ((await deps.purges.settle(taken.documentIds)) === "pending") return "held";
-        const linkedOriginals = await originalsExclusiveTo(taken.documentIds);
-        await deps.tree.submit({
+        const originals = await originalsOf(taken.documentIds);
+        const { result: purgedOriginals } = await deps.tree.submit({
           lists: [list],
           make: ([{ writer }]) => {
             // The records admitted since the first submission may have put a node inside:
             // the purge names exactly what this one found, and the replay rescues the rest.
             writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
-            purgeLinkedOriginals(writer, linkedOriginals);
+            return purgeOriginals(writer, originals);
           },
         });
-        return releaseDocumentContent(deps.db, deps.collab, taken.documentIds);
+        return releaseDocumentContent(deps.db, deps.collab, [
+          ...taken.documentIds,
+          ...purgedOriginals,
+        ]);
       },
     );
   }
 
-  async function originalsExclusiveTo(documentIds: readonly DocumentId[]): Promise<DocumentId[]> {
+  async function originalsOf(documentIds: readonly DocumentId[]): Promise<DocumentId[]> {
     if (documentIds.length === 0) return [];
-    const other = alias(documentOriginals, "other_document_originals");
     const rows = await currentDrizzleDb(deps.db)
-      .selectDistinct({ originalDocumentId: documentOriginals.originalDocumentId })
+      .select({ originalDocumentId: documentOriginals.originalDocumentId })
       .from(documentOriginals)
-      .where(
-        and(
-          inArray(documentOriginals.documentId, [...documentIds]),
-          notInArray(documentOriginals.originalDocumentId, [...documentIds]),
-          notExists(
-            currentDrizzleDb(deps.db)
-              .select({ one: sql`1` })
-              .from(other)
-              .where(
-                and(
-                  eq(other.originalDocumentId, documentOriginals.originalDocumentId),
-                  notInArray(other.documentId, [...documentIds]),
-                ),
-              ),
-          ),
-        ),
-      );
+      .where(inArray(documentOriginals.documentId, [...documentIds]));
     return rows.map(({ originalDocumentId }) => originalDocumentId);
   }
 
-  function purgeLinkedOriginals(writer: TreeWriter, originalIds: readonly DocumentId[]): void {
+  /**
+   * Purges each original that still stands alone in this list and names the ones it purged:
+   * only those have their content released. One trashed with its folder waits for that entry.
+   */
+  function purgeOriginals(writer: TreeWriter, originalIds: readonly DocumentId[]): DocumentId[] {
+    const purged: DocumentId[] = [];
     for (const originalId of originalIds) {
       const view = writer.view(LIVE);
       const node = view.nodes.get(originalId);
       if (!node || node.purged) continue;
-      if (!node.trashed) {
-        const deleted = writer.delete(LIVE, SYSTEM_ACTOR, originalId);
-        writer.purge(SYSTEM_ACTOR, deleted, [originalId]);
-        continue;
-      }
-      const entry = view.trash.find((each) => each.node === originalId);
-      if (entry) writer.purge(SYSTEM_ACTOR, { id: entry.id, node: entry.node }, [originalId]);
+      const entry = node.trashed
+        ? view.trash.find((each) => each.node === originalId)
+        : writer.delete(LIVE, SYSTEM_ACTOR, originalId);
+      if (!entry) continue;
+      writer.purge(SYSTEM_ACTOR, { id: entry.id, node: entry.node }, [originalId]);
+      purged.push(originalId);
     }
+    return purged;
   }
 
   /**
@@ -528,12 +518,13 @@ export function createDrizzleDocumentTrash(deps: {
           .limit(1);
         if (!still) return null;
         if ((await deps.purges.settle([documentId])) === "pending") return null;
-        const linkedOriginals = await originalsExclusiveTo([documentId]);
+        const originals = await originalsOf([documentId]);
         // The list that holds its create says the content is gone: the browsers keeping a copy
         // of a Discarded document delete it on this record, the one fact they can trust.
-        await deps.tree.submit({
+        const { result: purgedOriginals } = await deps.tree.submit({
           lists: [list],
           make: (copies) => {
+            const purged = new Set<DocumentId>();
             for (const { writer } of copies) {
               const create = listRecords(writer.doc).find(
                 (record) => record.type === "create" && record.node === documentId,
@@ -547,11 +538,12 @@ export function createDrizzleDocumentTrash(deps: {
                   },
                   [documentId],
                 );
-              purgeLinkedOriginals(writer, linkedOriginals);
+              for (const id of purgeOriginals(writer, originals)) purged.add(id);
             }
+            return [...purged];
           },
         });
-        return releaseDocumentContent(deps.db, deps.collab, [documentId]);
+        return releaseDocumentContent(deps.db, deps.collab, [documentId, ...purgedOriginals]);
       },
     );
   }
