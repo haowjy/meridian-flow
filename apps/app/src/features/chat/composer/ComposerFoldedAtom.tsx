@@ -2,7 +2,7 @@ import { composerFoldedNodeSpec } from "@meridian/prosemirror-schema";
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper } from "@tiptap/react";
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   type ComposerFoldedAttrs,
   parseClipboardFolded,
@@ -48,9 +48,18 @@ export const ComposerFoldedNode = Node.create({
   },
 });
 
-export function ComposerFoldedAtom({ node }: NodeViewProps) {
+export function ComposerFoldedAtom({ node, editor }: NodeViewProps) {
   const folded = node.attrs as ComposerFoldedAttrs;
   const [expanded, setExpanded] = useState(false);
+  const chipRef = useRef<HTMLSpanElement | null>(null);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const frame = requestAnimationFrame(() => {
+      chipRef.current?.scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [expanded]);
 
   return (
     <NodeViewWrapper
@@ -59,6 +68,7 @@ export function ComposerFoldedAtom({ node }: NodeViewProps) {
       contentEditable={false}
     >
       <span
+        ref={chipRef}
         data-composer-folded-chip=""
         data-folded-block=""
         data-expanded={expanded ? "" : undefined}
@@ -79,6 +89,10 @@ export function ComposerFoldedAtom({ node }: NodeViewProps) {
           onClick={(event) => {
             event.stopPropagation();
             setExpanded((open) => !open);
+            // Pointer clicks prevent button focus; keep the caret in the composer so Enter sends.
+            if (event.detail > 0 && !editor.isDestroyed && !editor.isFocused) {
+              editor.commands.focus(undefined, { scrollIntoView: false });
+            }
           }}
           className={cn(
             "focus-ring flex items-center gap-1 text-left text-xs font-medium text-foreground transition-colors hover:bg-ink-fill-strong/50",
@@ -97,7 +111,7 @@ export function ComposerFoldedAtom({ node }: NodeViewProps) {
         {expanded ? (
           <span
             data-folded-block-body=""
-            className="block max-h-48 overflow-y-auto border-t border-border-subtle px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground select-text"
+            className="block max-h-48 overflow-y-auto overscroll-contain border-t border-border-subtle px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] text-muted-foreground select-text"
           >
             {folded.text}
           </span>
