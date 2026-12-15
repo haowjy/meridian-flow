@@ -170,7 +170,7 @@ export function flattenTree({
       (child) =>
         child.origin === "import" || !env.visibleIds || env.visibleIds.has(child.node.entryId),
     );
-    const held = withGone(shown, rowId, env.notices.deleted(parentId));
+    const held = withGone(shown, rowId, env.notices.gone(parentId));
 
     let setSize = 0;
     for (const item of held) {

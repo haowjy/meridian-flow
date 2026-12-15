@@ -1,6 +1,4 @@
-import { loroRoomName } from "@meridian/contracts/protocol";
 import {
-  childrenOf,
   type NodeKind,
   pathOf,
   ROOT,
@@ -10,13 +8,7 @@ import {
   type View,
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
-import {
-  clearTreeFeedback,
-  type DeleteStep,
-  endWhenRestored,
-  type GoneTreeEntry,
-  rememberTreeStep,
-} from "./tree-undo";
+import { clearTreeFeedback, type DeleteStep, endWhenRestored, rememberTreeStep } from "./tree-undo";
 import { LIVE_VERSION, type TreeVersion } from "./tree-version";
 import type { TreeDestination, TreeView } from "./tree-view";
 
@@ -108,23 +100,8 @@ export class TreeActions {
 
   remove(nodes: readonly string[]): DeleteStep {
     const made = this.writable();
-    const replay = made.replay();
     const records = made.writer.deleteAll(made.view, this.actor, nodes);
-    const changed = stepOf(made.view, records);
-    const root = loroRoomName({ kind: "tree", list: made.session.list });
-    const gone = new Map<string, GoneTreeEntry>();
-    for (const node of changed.nodes) {
-      const at = replay.nodes.get(node);
-      if (!at) continue;
-      const siblings = childrenOf(replay, at.parent).map((child) => child.id);
-      gone.set(node, {
-        name: at.name,
-        kind: at.kind === "folder" ? "folder" : "document",
-        parent: at.parent === ROOT ? root : at.parent,
-        after: siblings.slice(0, siblings.indexOf(node)).reverse(),
-      });
-    }
-    const step: DeleteStep = { kind: "delete", ...changed, gone };
+    const step: DeleteStep = { kind: "delete", ...stepOf(made.view, records) };
     rememberTreeStep(made.session, step);
     endWhenRestored(made.session, step);
     return step;
