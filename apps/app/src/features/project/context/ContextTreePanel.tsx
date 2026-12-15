@@ -635,10 +635,11 @@ export function ContextTreePanel({
   );
 }
 
-function FoundEntries({
+export function FoundEntries({
   tree,
   scheme,
   rootPath,
+  rootPaths,
   search,
   activeDocumentId,
   onOpen,
@@ -647,6 +648,7 @@ function FoundEntries({
   tree: TreeView;
   scheme: ProjectContextTreeScheme;
   rootPath?: string;
+  rootPaths?: readonly string[];
   search: string;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
@@ -654,12 +656,21 @@ function FoundEntries({
 }) {
   const scrollElement = useScrollContainer();
   const coarse = useCoarsePointer();
-  const prefix = rootPath ? `${rootPath}/` : null;
+  const prefixes = useMemo(() => {
+    if (rootPaths) return rootPaths.map((root) => `${root}/`);
+    return rootPath ? [`${rootPath}/`] : null;
+  }, [rootPath, rootPaths]);
   const entries = useMemo(() => {
     const found = matchFileSuggestions(
       treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
-        if (prefix ? !path.startsWith(prefix) : path === "/") return false;
-        const relativePath = prefix ? path.slice(prefix.length) : path;
+        let relativePath = path;
+        if (prefixes) {
+          const matched = prefixes.find((prefix) => path.startsWith(prefix));
+          if (!matched) return false;
+          relativePath = path.slice(matched.length);
+        } else if (path === "/") {
+          return false;
+        }
         return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
       }),
       search,
@@ -668,7 +679,7 @@ function FoundEntries({
       const entry = tree.entry(match.entryId);
       return entry ? [{ entry, parent: match.parents.at(-1) }] : [];
     });
-  }, [tree, scheme, prefix, search]);
+  }, [tree, scheme, prefixes, search]);
 
   const virtualizer = useVirtualList({
     count: entries.length,
