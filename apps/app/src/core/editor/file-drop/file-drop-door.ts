@@ -22,6 +22,7 @@ import { type UploadRun, uploads } from "@/core/uploads/upload-store";
 import { fileTooLargeMessage } from "@/lib/upload-limit";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
+import { endUndoStep } from "../editor-history";
 import { documentReferenceNode } from "../extensions/at-reference/document-link-insertion";
 import { placeNodes } from "../extensions/reference-drop";
 import { imageIngressStorage } from "../images/image-ingress-runtime";
@@ -143,6 +144,71 @@ function sendRun(host: FileDropHost, documentId: string, file: File): UploadRun 
   return async (signal, onProgress) => {
     await host.send({ documentId, file, signal, onProgress });
   };
+}
+
+export function pickFileForUpload(onFile: (file: File) => void): void {
+  const input = window.document.createElement("input");
+  input.type = "file";
+  input.hidden = true;
+  const cleanup = () => input.remove();
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    cleanup();
+    if (file) onFile(file);
+  });
+  input.addEventListener("cancel", cleanup);
+  // In the document while the chooser is open, out of it afterwards. A detached
+  // input's click opens the chooser in Chrome and in nothing else.
+  window.document.body.append(input);
+  input.click();
+}
+
+export async function replaceFileChip(
+  editor: Editor,
+  range: { from: number; to: number },
+  file: File,
+): Promise<void> {
+  const host = fileDropHost(editor);
+  if (editor.isDestroyed || !editor.isEditable || !host) {
+    refuse(editor, t`Couldn't upload`);
+    return;
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    refuse(editor, fileTooLargeMessage());
+    return;
+  }
+  const expected = editor.state.doc.resolve(range.from).nodeAfter;
+  if (expected?.type.name !== "reference") return;
+  const pin = anchorRange(editor.state, range);
+  const documentId = crypto.randomUUID();
+  let name: string;
+  try {
+    name = await host.reserve({ documentId, file });
+  } catch (reason) {
+    console.warn("[file-drop] replacement upload refused", reason);
+    refuse(editor, uploadErrorMessage(reason, t`Couldn't upload`));
+    return;
+  }
+  if (editor.isDestroyed || !editor.isEditable) return;
+  const at = resolveAnchorIn(editor.state, pin);
+  const current = at ? editor.state.doc.resolve(at.from).nodeAfter : null;
+  if (!at || !current?.eq(expected)) return;
+  const uri = host.uriFor(name);
+  if (!uri) return;
+
+  host.onBegin?.(documentId, file);
+  uploads.begin(documentId, host.hostDocumentId, sendRun(host, documentId, file));
+  host.onCommit?.();
+  endUndoStep(editor.state);
+  editor.view.dispatch(
+    editor.state.tr.setNodeMarkup(at.from, undefined, {
+      ...current.attrs,
+      href: uri,
+      ref: `doc:${documentId}`,
+      label: name,
+    }),
+  );
+  endUndoStep(editor.state);
 }
 
 /**

@@ -125,6 +125,7 @@ export interface UploadIntakeRepository {
     actorUserId: string,
   ): Promise<UploadReservation | null>;
   readByProject(projectId: string, intakeId: string): Promise<UploadReservation | null>;
+  readManyByProject(projectId: string, intakeIds: readonly string[]): Promise<UploadReservation[]>;
   touch(projectId: string, intakeId: string, actorUserId: string): Promise<boolean>;
   claim(input: {
     projectId: string;
@@ -169,6 +170,11 @@ export interface UploadIntake {
     source?: UploadSourceDestination;
   }): Promise<UploadIntakeOutcome>;
   status(input: { projectId: string; intakeId: string; now?: Date }): Promise<UploadIntakeStatus>;
+  statuses(input: {
+    projectId: string;
+    intakeIds: readonly string[];
+    now?: Date;
+  }): Promise<ReadonlyMap<string, UploadIntakeStatus>>;
   heartbeat(input: { projectId: string; intakeId: string; actorUserId: string }): Promise<boolean>;
   sweepAbandoned(now?: Date): Promise<number>;
 }
@@ -197,6 +203,17 @@ function uploadName(
   return named.ok && classifyFiletype(fileType).kind !== "tracked" && named.value.extension === ""
     ? { ok: true as const, value: { ...named.value, ...splitExtension(named.value.name) } }
     : named;
+}
+
+function statusOf(reservation: UploadReservation | null, now: Date): UploadIntakeStatus {
+  if (!reservation) return { state: "missing" };
+  if (reservation.state === "finalized") {
+    return { state: "finalized", documentId: reservation.documentId };
+  }
+  if (reservation.updatedAt.getTime() < now.getTime() - UPLOAD_STALE_MS) {
+    return { state: "expired" };
+  }
+  return { state: "uploading" };
 }
 
 class FinishFault extends Error {}
@@ -451,15 +468,21 @@ export function createUploadIntake(deps: {
 
     async status(input) {
       const reservation = await deps.repository.readByProject(input.projectId, input.intakeId);
-      if (!reservation) return { state: "missing" };
-      if (reservation.state === "finalized") {
-        return { state: "finalized", documentId: reservation.documentId };
-      }
+      return statusOf(reservation, input.now ?? new Date());
+    },
+
+    async statuses(input) {
+      const result = new Map<string, UploadIntakeStatus>();
+      if (input.intakeIds.length === 0) return result;
       const now = input.now ?? new Date();
-      if (reservation.updatedAt.getTime() < now.getTime() - UPLOAD_STALE_MS) {
-        return { state: "expired" };
+      const reservations = await deps.repository.readManyByProject(
+        input.projectId,
+        input.intakeIds,
+      );
+      for (const reservation of reservations) {
+        result.set(reservation.intakeId, statusOf(reservation, now));
       }
-      return { state: "uploading" };
+      return result;
     },
 
     heartbeat(input) {

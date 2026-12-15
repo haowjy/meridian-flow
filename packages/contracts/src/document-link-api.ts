@@ -53,6 +53,8 @@ export type DocumentLinkAnswer =
       };
     }
   | { state: "gone"; settled?: true; trashedDocumentId?: string }
+  | { state: "uploading" }
+  | { state: "abandoned" }
   | { state: "missing"; uri: string }
   | { state: "unresolvable" };
 

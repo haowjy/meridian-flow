@@ -1,7 +1,9 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
-import { Copy, ExternalLink, Pencil, Unlink } from "lucide-react";
+import { Copy, ExternalLink, Pencil, Unlink, Upload } from "lucide-react";
 import { useState } from "react";
+
+import { fileDropHost, pickFileForUpload, replaceFileChip } from "@/core/editor/file-drop";
 
 import {
   canFollowLink,
@@ -50,8 +52,13 @@ export function LinkMenu({
         : menu.target
           ? linkTargetLabel(menu.target)
           : menu.href;
+  const isAbandoned = resolution?.state === "abandoned";
+  const isUploading = resolution?.state === "uploading";
+  const canReupload = isAbandoned && editor.isEditable && fileDropHost(editor) !== null;
   const followable =
     canFollowLink(menu.target, surface.navigator) &&
+    !isUploading &&
+    !isAbandoned &&
     (resolution?.state !== "gone" || Boolean(goneLinkDocumentId(resolution, { ref: menu.ref })));
   const [clipboard, setClipboard] = useState<ClipboardAvailability>(() => clipboardAccess().write);
 
@@ -75,6 +82,22 @@ export function LinkMenu({
       ) : null}
       {resolution?.state === "gone" ? (
         <EditorMenuLabel>{t`No longer available`}</EditorMenuLabel>
+      ) : null}
+      {isUploading ? <EditorMenuLabel>{t`Uploading`}</EditorMenuLabel> : null}
+      {isAbandoned ? <EditorMenuLabel>{t`This file never arrived`}</EditorMenuLabel> : null}
+      {canReupload ? (
+        <EditorMenuItem
+          onSelect={() => {
+            const range = linkMenuRange(menu);
+            close();
+            pickFileForUpload((file) => {
+              void replaceFileChip(editor, range, file);
+            });
+          }}
+        >
+          <Upload aria-hidden />
+          {t`Upload again`}
+        </EditorMenuItem>
       ) : null}
       {followable ? (
         <EditorMenuItem

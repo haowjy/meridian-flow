@@ -16,12 +16,12 @@ import {
   isReservedCommentPath,
   parseToolAddress,
 } from "@meridian/contracts/address";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import { ASSETS_FOLDER, sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { DocumentLinkScopes, Drafts } from "../domains/collab/index.js";
 import type { DocumentLinkResolver } from "../domains/context/index.js";
-import type { UploadIdentityPort } from "../domains/context/uploads/index.js";
+import type { UploadIdentityPort, UploadIntake } from "../domains/context/uploads/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver } from "../domains/projects/domain/work-authority.js";
 import { requireSpaceRole } from "../domains/projects/index.js";
@@ -37,7 +37,8 @@ export interface DocumentLinkRouteDeps {
   fileAccess: Pick<FileAccess, "listAccess">;
   drafts: Pick<Drafts, "viewForDraft">;
   documentTrash: Pick<DocumentTrash, "retained" | "retainedAtUris">;
-  files: Pick<UploadIdentityPort, "lookupDocuments">;
+  files: Pick<UploadIdentityPort, "lookupDocuments" | "existingDocumentIds">;
+  uploadIntake: Pick<UploadIntake, "statuses">;
 }
 
 type DocumentAnswer = Extract<DocumentLinkAnswer, { state: "document" }>["document"];
@@ -139,6 +140,14 @@ export async function handleDocumentLinkResolveRequest(
       candidateId && retainedIds.has(candidateId) ? candidateId : undefined,
     );
   }
+  await classifyUnfinishedUploads(deps, {
+    projectId,
+    links: request.links,
+    linkAddresses,
+    refResolutions,
+    retainedIds,
+    answers,
+  });
 
   const found: Array<{ index: number; document: DocumentAnswer }> = [];
   const unanswered: Array<{ index: number; uri: string }> = [];
@@ -214,6 +223,64 @@ export async function handleDocumentLinkResolveRequest(
   }
   await addFileFacts(deps.files, answers);
   return holderUri === undefined ? { answers } : { answers, holderUri };
+}
+
+function isUploadAddress(address: ResolvedDocumentHref | null): boolean {
+  if (address?.kind !== "document") return false;
+  const parsed = parseToolAddress(address.uri);
+  if (!parsed) return false;
+  return parsed.mount.kind === "uploads" || parsed.path.startsWith(`${ASSETS_FOLDER}/`);
+}
+
+async function classifyUnfinishedUploads(
+  deps: Pick<DocumentLinkRouteDeps, "uploadIntake" | "files">,
+  input: {
+    projectId: string;
+    links: ResolveDocumentLinksRequest["links"];
+    linkAddresses: ReadonlyArray<ResolvedDocumentHref | null>;
+    refResolutions: ReadonlyArray<{
+      index: number;
+      resolution: LinkResolution;
+      candidateId?: DocumentId;
+    }>;
+    retainedIds: ReadonlySet<DocumentId>;
+    answers: DocumentLinkAnswer[];
+  },
+): Promise<void> {
+  const candidates = input.refResolutions.flatMap(({ index, resolution, candidateId }) => {
+    if (resolution.kind !== "gone" || !candidateId || input.retainedIds.has(candidateId)) return [];
+    const parsed = parseLinkRef(input.links[index]?.ref ?? null);
+    if (parsed?.kind !== "doc") return [];
+    return [{ index, candidateId, address: input.linkAddresses[index] ?? null }];
+  });
+  if (candidates.length === 0) return;
+
+  const intakeIds = [...new Set(candidates.map(({ candidateId }) => candidateId))];
+  const uploadAddressIds = [
+    ...new Set(
+      candidates.flatMap(({ candidateId, address }) =>
+        isUploadAddress(address) ? [candidateId] : [],
+      ),
+    ),
+  ];
+
+  const [intakeStatuses, existingDocs] = await Promise.all([
+    deps.uploadIntake.statuses({ projectId: input.projectId, intakeIds }),
+    uploadAddressIds.length > 0
+      ? deps.files.existingDocumentIds(uploadAddressIds)
+      : Promise.resolve<ReadonlySet<string>>(new Set()),
+  ]);
+
+  for (const { index, candidateId, address } of candidates) {
+    const intake = intakeStatuses.get(candidateId);
+    if (intake?.state === "uploading") {
+      input.answers[index] = { state: "uploading" };
+    } else if (intake?.state === "expired") {
+      input.answers[index] = { state: "abandoned" };
+    } else if (!intake && isUploadAddress(address) && !existingDocs.has(candidateId)) {
+      input.answers[index] = { state: "abandoned" };
+    }
+  }
 }
 
 async function addFileFacts(

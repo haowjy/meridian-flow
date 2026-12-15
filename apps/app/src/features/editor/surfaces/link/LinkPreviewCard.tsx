@@ -1,11 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
-import { Check, Copy, ExternalLink, FilePlus, Pencil, Unlink } from "lucide-react";
-import { type CSSProperties, type Ref, useEffect, useState } from "react";
+import { Check, Copy, ExternalLink, FilePlus, Pencil, Unlink, Upload } from "lucide-react";
+import { type CSSProperties, type DragEvent, type Ref, useEffect, useState } from "react";
 
 import { IconButton } from "@/components/ui/icon-button";
 import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
+import { fileDropHost, pickFileForUpload, replaceFileChip } from "@/core/editor/file-drop";
 import {
   canFollowLink,
   goneLinkDocumentId,
@@ -56,6 +57,7 @@ export function LinkPreviewCard({
   const chrome = getEditorChrome(editor);
   const { projectId, holderUri } = useEditorScope();
   const [copied, setCopied] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
 
   const href = linkTargetHref(target);
   const isExternal = target.kind === "external";
@@ -63,6 +65,8 @@ export function LinkPreviewCard({
   const isFolder = resolution?.state === "folder";
   const isMissing = resolution?.state === "missing";
   const isGone = resolution?.state === "gone";
+  const isUploading = resolution?.state === "uploading";
+  const isAbandoned = resolution?.state === "abandoned";
   const isNote = isDocument && classifyDocumentKind(resolution.document.path) === "note";
   const documentId = isDocument ? resolution.document.documentId : null;
   const rawCreation = isMissing ? resolveMissingLinkCreation(href, holderUri) : null;
@@ -84,9 +88,12 @@ export function LinkPreviewCard({
 
   const followable =
     canFollowLink(target, surface?.navigator ?? null) &&
+    !isUploading &&
+    !isAbandoned &&
     (!isGone || Boolean(goneLinkDocumentId(resolution, { ref: refValue })));
 
   const canMutate = editor.isEditable && range !== null;
+  const canReupload = isAbandoned && canMutate && fileDropHost(editor) !== null;
 
   const handleOpen = () => {
     if (!followable) return;
@@ -121,12 +128,46 @@ export function LinkPreviewCard({
     onClose?.();
   };
 
+  const handleReupload = () => {
+    if (!canReupload || !range) return;
+    pickFileForUpload((file) => {
+      void replaceFileChip(editor, range, file);
+      onClose?.();
+    });
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!canReupload) return;
+    if (!Array.from(event.dataTransfer.types).includes("Files")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "copy";
+    if (!dropActive) setDropActive(true);
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!dropActive) return;
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    setDropActive(false);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!canReupload || !range) return;
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDropActive(false);
+    void replaceFileChip(editor, range, file);
+    onClose?.();
+  };
+
   const KindIcon = linkKindIcon(
     isExternal
       ? "external"
       : isMissing
         ? "missing"
-        : isGone
+        : isGone || isAbandoned
           ? "gone"
           : isFolder
             ? "folder"
@@ -140,6 +181,8 @@ export function LinkPreviewCard({
   return (
     <div
       ref={cardRef}
+      role="dialog"
+      aria-label={title}
       {...chromeAttrs}
       data-link-hint
       data-link-preview-card
@@ -148,9 +191,13 @@ export function LinkPreviewCard({
       style={style}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
+      onDragOver={canReupload ? handleDragOver : undefined}
+      onDragLeave={canReupload ? handleDragLeave : undefined}
+      onDrop={canReupload ? handleDrop : undefined}
       className={cn(
         "meridian-link-hint",
         isDocument ? "meridian-link-hint--rich" : "meridian-link-hint--compact",
+        dropActive && "border-focus bg-ink-fill",
       )}
     >
       {/* Top row: [icon] Clickable Title  [Copy/Create] [Edit] [Unlink] */}
@@ -184,7 +231,18 @@ export function LinkPreviewCard({
           </span>
         )}
         <div className="flex shrink-0 items-center gap-0.5">
-          {isMissing && creation ? (
+          {isAbandoned ? (
+            canReupload ? (
+              <button
+                type="button"
+                onClick={handleReupload}
+                className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-[11px] font-medium text-foreground hover:bg-ink-fill focus-visible:outline-2 focus-visible:outline-focus"
+              >
+                <Upload className="size-3" aria-hidden />
+                {t`Upload again`}
+              </button>
+            ) : null
+          ) : isMissing && creation ? (
             <button
               type="button"
               onClick={handleCreate}
@@ -207,7 +265,7 @@ export function LinkPreviewCard({
               )}
             </IconButton>
           )}
-          {canMutate ? (
+          {canMutate && !isAbandoned ? (
             <IconButton size="xs" variant="ghost" label={t`Edit link`} onClick={handleEdit}>
               <Pencil className="size-3.5" aria-hidden />
             </IconButton>
@@ -225,12 +283,20 @@ export function LinkPreviewCard({
         <DocumentPreview projectId={projectId} documentId={documentId} enabled={visible} />
       ) : null}
 
-      {/* Compact status note for Missing / Gone targets */}
+      {/* Compact status note for Missing / Gone / Uploading / Abandoned targets */}
       {isMissing ? (
         <div className="text-[11px] text-muted-foreground">{t`Doesn't exist yet`}</div>
       ) : null}
       {isGone ? (
         <div className="text-[11px] text-muted-foreground">{t`No longer available`}</div>
+      ) : null}
+      {isUploading ? <div className="text-[11px] text-muted-foreground">{t`Uploading`}</div> : null}
+      {isAbandoned ? (
+        <div className="text-[11px] text-muted-foreground">
+          {canReupload
+            ? t`This file never arrived. Drop a file here or upload it again.`
+            : t`This file never arrived.`}
+        </div>
       ) : null}
     </div>
   );

@@ -96,6 +96,10 @@ function usePictureTarget(
       const path = resolveDocumentHref(key.href, null)?.uri ?? key.href;
       return { kind: "unavailable", message: t`No image has been uploaded to ${path} yet.` };
     }
+    case "uploading":
+      return { kind: "resolving" };
+    case "abandoned":
+      return { kind: "unavailable", message: t`This image never finished uploading.` };
     case "gone":
     case "folder":
       return { kind: "unavailable", message: goneMessage() };

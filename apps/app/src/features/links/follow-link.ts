@@ -90,6 +90,11 @@ export async function followProjectLink({
     openFolder?.(knownFolderId);
     return;
   }
+  if (known?.state === "uploading" || known?.state === "abandoned") {
+    settle();
+    reporter.clear();
+    return;
+  }
   if (known?.state === "gone") {
     settle();
     reporter.clear();
@@ -108,6 +113,10 @@ export async function followProjectLink({
   settle();
   if (signal.aborted) return;
 
+  if (entry?.state === "uploading" || entry?.state === "abandoned") {
+    reporter.clear();
+    return;
+  }
   if (entry?.state === "gone") {
     reporter.clear();
     const documentId = goneLinkDocumentId(entry, link);
