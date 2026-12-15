@@ -2,7 +2,15 @@ import { t } from "@lingui/core/macro";
 import type { ReferenceNodeInput } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
 import { notifyFailure } from "@/components/app/failure-toast";
 import {
@@ -37,6 +45,7 @@ import { useShowInText } from "./useShowInText";
 
 type ProseCheckControllerProps = {
   editor: Editor | null;
+  scrollRef: RefObject<HTMLElement | null>;
   projectId: string | null;
   documentId: string;
   draftId: string | null;
@@ -59,8 +68,38 @@ function snippetForBlock(text: string, findingExcerpt?: string): string {
   return `${source.slice(0, 71).trimEnd()}…`;
 }
 
+function firstVisibleBlockId(
+  editor: Editor,
+  scrollContainer: HTMLElement | null,
+  blocks: readonly ExtractedBlock[],
+): string | null {
+  if (editor.isDestroyed || blocks.length === 0) return null;
+  const domRect = editor.view.dom.getBoundingClientRect();
+  if (domRect.width === 0 || domRect.height === 0) return null;
+
+  const viewportTop = scrollContainer ? scrollContainer.getBoundingClientRect().top : 0;
+  const top = Math.max(viewportTop + 8, domRect.top + 8);
+  if (top >= domRect.bottom) return null;
+
+  const at = editor.view.posAtCoords({
+    left: domRect.left + domRect.width / 2,
+    top,
+  });
+  if (!at) return null;
+
+  let lo = 0;
+  let hi = blocks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (blocks[mid]!.endPos <= at.pos) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo < blocks.length ? blocks[lo]!.blockId : null;
+}
+
 export function useProseCheckController({
   editor,
+  scrollRef,
   projectId,
   documentId,
   draftId,
@@ -120,9 +159,11 @@ export function useProseCheckController({
     if (!viewKey || !seat || !editor || editor.isDestroyed) return;
     const detach = attachProseCheckPlugin(editor);
     let editedBlockId: string | null = null;
+    const viewportStartBlockId = () =>
+      firstVisibleBlockId(editor, scrollRef.current, blocksRef.current);
     const push = () => {
       blocksRef.current = extractEligibleBlocks(editor.state.doc);
-      seat.update({ viewKey, blocks: blocksRef.current, editedBlockId });
+      seat.update({ viewKey, blocks: blocksRef.current, editedBlockId, viewportStartBlockId });
     };
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return;
@@ -141,7 +182,7 @@ export function useProseCheckController({
       blocksRef.current = [];
       setActivePopover(null);
     };
-  }, [editor, seat, viewKey]);
+  }, [editor, scrollRef, seat, viewKey]);
 
   const marks = Boolean(viewKey) && showInText && !cleanMode;
 

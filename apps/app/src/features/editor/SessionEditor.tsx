@@ -562,6 +562,7 @@ function ActiveSessionEditorView({
   const inPane = useOptionalPanePlace() !== null;
   const proseCheck = useProseCheckController({
     editor,
+    scrollRef: scrollContainerRef,
     projectId: projectId ?? null,
     documentId,
     draftId,

@@ -93,7 +93,10 @@ stateDiagram-v2
 exist, the detector is installed, on and not unavailable, the tab is visible, the queue is not
 paused, the 2 s mount hold is over, and (on CPU only) typing has paused. View, blocks, runtime
 state, visibility, Pause/Resume, both timers, cache lookups and finished jobs all call `pump()`.
-A finished job only writes its result; it never decides whether the queue advances.
+A finished job only writes its result; it never decides whether the queue advances. `nextBlock()`
+picks the edited block first, then the first ready block from the top of the editor's scroll
+viewport onward (wrapping to the start of the document); it reads the viewport only when more than
+one block is ready, so scrolling and typing in a scored document pay no layout cost.
 
 Each tier (`tier1` WebGPU, `tier2` CPU) allows 2 failures in 7 days in
 `flow:meld-backend-failures`, scoped by `navigator.userAgent`, before it is skipped. A score that
