@@ -195,14 +195,11 @@ export function ListRow({
         pointed && !current && !selected && "bg-ink-fill",
       )}
     >
-      {tooltip ? (
-        <Tooltip>
-          <TooltipTrigger asChild>{control}</TooltipTrigger>
-          <TooltipContent side="right">{tooltip}</TooltipContent>
-        </Tooltip>
-      ) : (
-        control
-      )}
+      {/* Always wrapped: a row gaining or losing its tooltip must not remount the focused control. */}
+      <Tooltip open={tooltip ? undefined : false}>
+        <TooltipTrigger asChild>{control}</TooltipTrigger>
+        {tooltip ? <TooltipContent side="right">{tooltip}</TooltipContent> : null}
+      </Tooltip>
       {accessory}
       {notice}
       {actions || menu ? (
