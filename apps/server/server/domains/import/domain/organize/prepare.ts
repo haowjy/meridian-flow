@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
-import { IMPORT_ADMISSION, importNodeId } from "@meridian/contracts";
+import { ASSETS_ROOT, IMPORT_ADMISSION, importNodeId } from "@meridian/contracts";
 import { numberedName } from "@meridian/contracts/protocol";
-import { type ImagePreviewFailureReason, saveImagePreview } from "../../../file-intake/index.js";
+import {
+  type ConvertedDocx,
+  convertDocx,
+  type ImagePreviewFailureReason,
+  saveImagePreview,
+} from "../../../file-intake/index.js";
 import type { ObjectStorePort } from "../../../storage/index.js";
-import type { ConvertedDocument, DocumentConverterPort } from "../../ports/document-converter.js";
 import type { ImportEntry, ImportEntryPatch } from "../../ports/import-repository.js";
 import { classify } from "../classify.js";
 import { derivedNodePath } from "../plan.js";
@@ -17,7 +21,7 @@ export type PreparationResult = {
   images: ImportEntry[];
 };
 
-const MAX_FOLDER_ATTEMPTS = 20;
+const MAX_PREFIX_ATTEMPTS = 20;
 
 async function storedKeys(objects: ObjectStorePort, importId: string): Promise<Set<string>> {
   const keys = new Set<string>();
@@ -31,29 +35,34 @@ async function storedKeys(objects: ObjectStorePort, importId: string): Promise<S
   return keys;
 }
 
-async function convertBesideTaken(
-  converter: DocumentConverterPort,
+async function convertWithAssetPrefix(
   bytes: Uint8Array,
   name: string,
-  directory: string[],
   taken: ReadonlySet<string>,
-): Promise<{ document: ConvertedDocument; folder: string }> {
-  for (let attempt = 1; attempt <= MAX_FOLDER_ATTEMPTS; attempt++) {
-    const folder = numberedName(name, attempt, "folder");
-    const document = await converter.convert(bytes, folder);
-    if (!document.images.some((image) => taken.has([...directory, folder, image.name].join("/"))))
-      return { document, folder };
+): Promise<ConvertedDocx> {
+  for (let attempt = 1; attempt <= MAX_PREFIX_ATTEMPTS; attempt++) {
+    const stem = numberedName(name, attempt, "folder");
+    const document = await convertDocx(bytes, {
+      imageFolder: `/${ASSETS_ROOT}`,
+      imagePrefix: `${stem}-`,
+    });
+    if (!document.images.some((image) => taken.has(`${ASSETS_ROOT}/${image.name}`)))
+      return document;
   }
-  throw new Error("No free folder for the document's images");
+  throw new Error("No free asset prefix for the document's images");
 }
 
 export async function prepareImportEntries(
   deps: {
     objects: ObjectStorePort;
-    converter: DocumentConverterPort;
     previewFailed(reason: ImagePreviewFailureReason): void;
   },
-  input: { importId: string; projectId: string; entries: readonly ImportEntry[] },
+  input: {
+    importId: string;
+    projectId: string;
+    entries: readonly ImportEntry[];
+    hasActiveWork?: boolean;
+  },
 ): Promise<PreparationResult> {
   const patches: PreparationPatch[] = [];
   const createdKeys: string[] = [];
@@ -103,19 +112,15 @@ export async function prepareImportEntries(
     const previous = derivedCount.get(entry.id) ?? 0;
     for (const image of input.entries)
       if (image.selection.derivedFrom === entry.id) taken.delete(image.selection.path);
-    const directory = entry.selection.path.split("/").slice(0, -1);
     const original = await deps.objects.get(entry.receipt.objectKey);
     if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
-    let document: ConvertedDocument;
-    let folder: string;
+    let document: ConvertedDocx;
     try {
-      ({ document, folder } = await convertBesideTaken(
-        deps.converter,
+      document = await convertWithAssetPrefix(
         original.value.bytes,
         entry.receipt.facts.name,
-        directory,
         taken,
-      ));
+      );
       if (total - previous + document.images.length > IMPORT_ADMISSION.files)
         throw new Error("Too many embedded images for this import");
     } catch {
@@ -125,7 +130,7 @@ export async function prepareImportEntries(
     }
     total += document.images.length - previous;
     for (const image of document.images) {
-      const path = [...directory, folder, image.name].join("/");
+      const path = `${ASSETS_ROOT}/${image.name}`;
       taken.add(path);
       const { facts } = await classify(image.name, image.bytes);
       const id = entryId++;
@@ -179,11 +184,19 @@ export async function prepareImportEntries(
         convertedKey: null,
       });
     }
+    const useOriginal = document.hasTrackedChanges && Boolean(input.hasActiveWork);
+    const body = useOriginal ? document.markdownOriginal : document.markdownAccepted;
+    const reason =
+      document.hasTrackedChanges && !input.hasActiveWork
+        ? ("tracked_changes_accepted" as const)
+        : entry.reason === "kept_as_file" || entry.reason === "tracked_changes_accepted"
+          ? null
+          : entry.reason;
     const key = stagingKey(input.importId, entry.entryId);
-    const markdown = await deps.objects.put(key, Buffer.from(document.markdown), "text/markdown");
+    const markdown = await deps.objects.put(key, Buffer.from(body), "text/markdown");
     if (!markdown.ok) throw new Error(`Could not store converted import object ${key}`);
     createdKeys.push(key);
-    patches.push({ id: entry.id, patch: { convertedKey: key, reason: null } });
+    patches.push({ id: entry.id, patch: { convertedKey: key, reason } });
   }
   return { patches, createdKeys, reconverted, images };
 }

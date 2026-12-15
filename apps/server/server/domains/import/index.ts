@@ -1,19 +1,24 @@
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import type { CollabDomain } from "../collab/index.js";
+import type { Comments } from "../comments/index.js";
 import {
   type ContextImportReveal,
   createDrizzleContextImportDestinationLookup,
   createDrizzleContextImportRead,
 } from "../context/index.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../observability/index.js";
+import type { WorkProjectionMutation } from "../projects/index.js";
 import type { ObjectStorePort } from "../storage/index.js";
 import { createContextImportTreeWriter } from "./adapters/context-tree-writer.js";
+import { createDrizzleDocxImportFinishing } from "./adapters/drizzle-docx-finishing.js";
 import { createDrizzleImportRepository } from "./adapters/drizzle-import-repository.js";
 import { createDrizzleOrganizeQueue } from "./adapters/drizzle-organize-queue.js";
-import { createMammothDocumentConverter } from "./adapters/mammoth-document-converter.js";
 import { sweepImportObjects } from "./domain/object-sweep.js";
-import { createImportOrganizer } from "./domain/organize/organizer.js";
+import {
+  createImportOrganizer,
+  type DocxImportFinishingPort,
+} from "./domain/organize/organizer.js";
 import { createImportAdmission } from "./domain/receive-admission.js";
 import { createImportUploadService, queryOpenImports } from "./domain/upload-service.js";
 import type { OrganizeWake } from "./ports/organize-wake.js";
@@ -32,12 +37,24 @@ export function createProductionImportOrganizer(deps: {
   documents: CollabDomain;
   reveal: ContextImportReveal;
   attachImportedComments?(commentIds: readonly DocumentId[]): Promise<void>;
+  docxFinishing?: DocxImportFinishingPort;
+  comments?: Pick<Comments, "importDocxComments" | "anchorCommentsInDraft">;
+  pendingDraft?: Pick<WorkProjectionMutation, "mutate">;
 }): ImportOrganizer {
+  const docxFinishing =
+    deps.docxFinishing ??
+    (deps.comments && deps.pendingDraft
+      ? createDrizzleDocxImportFinishing({
+          db: deps.db,
+          documents: deps.documents,
+          pendingDraft: deps.pendingDraft,
+          comments: deps.comments,
+        })
+      : undefined);
   return createImportOrganizer({
     repository: createDrizzleImportRepository(deps.db),
     queue: createDrizzleOrganizeQueue(deps.db),
     objects: deps.objects,
-    converter: createMammothDocumentConverter(),
     binder: deps.documents.importBinder,
     documents: deps.documents,
     read: (record) => {
@@ -46,6 +63,7 @@ export function createProductionImportOrganizer(deps: {
     },
     reveal: deps.reveal,
     ...(deps.attachImportedComments ? { attachImportedComments: deps.attachImportedComments } : {}),
+    ...(docxFinishing ? { docxFinishing } : {}),
     previewFailed: (reason) =>
       emitEvent(deps.eventSink, {
         level: "warn",

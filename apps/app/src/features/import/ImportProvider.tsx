@@ -74,15 +74,19 @@ export function useImportPanel(scope: ImportPanelScope) {
 export const useRevealImport = () => useContext(PanelContext)?.reveal;
 export function ImportProvider({
   projectId,
+  workId,
   children,
 }: {
   projectId: string;
+  workId?: string;
   children: ReactNode;
 }) {
   const coordinator = useImportCoordinator()!;
   const folder = useRef<HTMLInputElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const choice = useRef<{ destination: ImportDestination; kind: PickKind } | null>(null);
+  const workIdRef = useRef(workId);
+  workIdRef.current = workId;
   const begin = (
     destination: ImportDestination,
     label: string,
@@ -102,7 +106,7 @@ export function ImportProvider({
         return selection;
       },
       rootName,
-      options,
+      { ...options, workId: workIdRef.current },
     );
   const { imports } = useImportsSnapshot(coordinator);
   const own = useMemo(

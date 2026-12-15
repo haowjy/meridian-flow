@@ -7,6 +7,7 @@ import type {
   ImportState,
   ImportSummary,
   ImportUnreadableReason,
+  WorkId,
 } from "@meridian/contracts";
 import type { ImportMaintenanceCutoffs } from "../domain/maintenance-policy.js";
 import type { ImportPlacement } from "../domain/placement.js";
@@ -15,6 +16,7 @@ export type ImportRoot = ImportSelection["roots"][number] & { id: string | null;
 export interface ImportRecord {
   id: string;
   projectId: string | null;
+  workId: WorkId | null;
   userId: string;
   destinationUri: string;
   folderId: string | null;
@@ -64,7 +66,7 @@ export type ImportEntry = ImportEntryBase &
     | { kind: "unreadable"; entryId: number; receipt: null }
   );
 export type ImportPatch = Partial<
-  Omit<ImportRecord, "id" | "projectId" | "userId" | "fingerprint" | "createdAt">
+  Omit<ImportRecord, "id" | "projectId" | "workId" | "userId" | "fingerprint" | "createdAt">
 >;
 export type ImportEntryPatch = Partial<
   Pick<ImportEntry, "state" | "reason" | "changedAfterUpload" | "convertedKey" | "receipt">

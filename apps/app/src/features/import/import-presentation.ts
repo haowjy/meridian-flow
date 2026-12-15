@@ -29,6 +29,7 @@ export function importState(summary: ImportSummary, local: LocalUpload): ImportS
   if (summary.state === "finished") return summary.counts.needsLook ? "needs-look" : "done";
   if (local.stopLost) return "adding";
   if (summary.state === "failed") return "failed";
+  if (summary.state === "finishing") return "adding";
   if (summary.state === "organizing") {
     if (summary.waiting) return "waiting";
     return summary.counts.prepared +

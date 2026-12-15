@@ -36,6 +36,12 @@ export {
   createDocumentUriResolver,
   type DocumentLastAddress,
 } from "./document-uri-resolver.js";
+export {
+  createDrizzleDocumentOriginals,
+  type DocumentOriginal,
+  type DocumentOriginalSummary,
+  type DocumentOriginalsRepository,
+} from "./drizzle-document-originals.js";
 export { createDrizzleDocumentTrash } from "./drizzle-document-trash.js";
 export { livingDocumentSql } from "./living-document.js";
 export { pendingDocuments, pendingFolders } from "./pending-documents.js";

@@ -488,6 +488,12 @@ CREATE TABLE "document_links" (
 	CONSTRAINT "document_links_source_document_id_link_key_pk" PRIMARY KEY("source_document_id","link_key")
 );
 --> statement-breakpoint
+CREATE TABLE "document_originals" (
+	"document_id" uuid PRIMARY KEY NOT NULL,
+	"original_document_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "document_previous_locations" (
 	"list_id" uuid NOT NULL,
 	"path" text NOT NULL,
@@ -712,6 +718,7 @@ CREATE TABLE "import_entries" (
 CREATE TABLE "imports" (
 	"id" uuid PRIMARY KEY NOT NULL,
 	"project_id" uuid,
+	"work_id" uuid,
 	"user_id" uuid NOT NULL,
 	"destination_uri" text NOT NULL,
 	"folder_id" uuid,
@@ -1172,6 +1179,8 @@ ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_project_id_projects_id_fk" F
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_work_id_works_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."works"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_links" ADD CONSTRAINT "document_links_source_document_id_documents_id_fk" FOREIGN KEY ("source_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_originals" ADD CONSTRAINT "document_originals_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_originals" ADD CONSTRAINT "document_originals_original_document_id_documents_id_fk" FOREIGN KEY ("original_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_previous_locations" ADD CONSTRAINT "document_previous_locations_list_id_tree_lists_id_fk" FOREIGN KEY ("list_id") REFERENCES "public"."tree_lists"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_previous_locations" ADD CONSTRAINT "document_previous_locations_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_successions" ADD CONSTRAINT "document_successions_old_document_id_documents_id_fk" FOREIGN KEY ("old_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1308,6 +1317,7 @@ CREATE UNIQUE INDEX "tree_lists_work" ON "tree_lists" USING btree ("work_id") WH
 CREATE UNIQUE INDEX "tree_lists_lineage" ON "tree_lists" USING btree ("root_thread_id") WHERE "tree_lists"."root_thread_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id") WHERE "document_links"."target_document_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id") WHERE "document_links"."ahead_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_originals_original_document_id" ON "document_originals" USING btree ("original_document_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_path" ON "document_previous_locations" USING hash ("path");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_list" ON "document_previous_locations" USING btree ("list_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_document" ON "document_previous_locations" USING btree ("document_id");--> statement-breakpoint
@@ -1346,7 +1356,7 @@ CREATE INDEX "import_entries_import_order" ON "import_entries" USING btree ("imp
 CREATE INDEX "import_entries_import_state" ON "import_entries" USING btree ("import_id","state");--> statement-breakpoint
 CREATE INDEX "imports_project_created" ON "imports" USING btree ("project_id","created_at");--> statement-breakpoint
 CREATE INDEX "imports_user_open" ON "imports" USING btree ("user_id") WHERE "imports"."acknowledged_at" IS NULL;--> statement-breakpoint
-CREATE INDEX "imports_organize_claim" ON "imports" USING btree ("state","lease_until") WHERE "imports"."state" = 'organizing';--> statement-breakpoint
+CREATE INDEX "imports_organize_claim" ON "imports" USING btree ("state","lease_until") WHERE "imports"."state" IN ('organizing', 'finishing');--> statement-breakpoint
 CREATE INDEX "imports_upload_expiry" ON "imports" USING btree ("last_activity_at") WHERE "imports"."state" = 'uploading';--> statement-breakpoint
 CREATE INDEX "document_forks_document" ON "document_forks" USING btree ("document_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "connected_apps_user_client" ON "connected_apps" USING btree ("user_id","client_id");--> statement-breakpoint

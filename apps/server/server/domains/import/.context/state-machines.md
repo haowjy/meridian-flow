@@ -9,17 +9,21 @@ stateDiagram-v2
   [*] --> uploading: created with entries still awaiting bytes
   [*] --> organizing: created with nothing awaiting
   uploading --> organizing: no entry remains awaiting
-  organizing --> finished: reveal commits
+  organizing --> finishing: reveal commits
+  finishing --> finished: projections, comments, and tracked-changes drafts complete
   organizing --> failed: five claims without progress
-  failed --> organizing: Retry
+  finishing --> failed: five claims without progress
+  failed --> organizing: Retry before reveal
+  failed --> finishing: Retry after reveal
   uploading --> cancelled: Stop, expiry after 7 days, or project deletion
   organizing --> cancelled: Stop or project deletion
-  failed --> cancelled: Stop, expiry after 7 days, or project deletion
+  finishing --> cancelled: project deletion
+  failed --> cancelled: Stop before reveal, expiry after 7 days, or project deletion
   finished --> cancelled: project deletion
   cancelled --> [*]
 ```
 
-Finish and reveal commit together; Stop loses after reveal and otherwise returns before sweeping. Failed is retryable, not terminal. Acknowledgement is not a state. Recheck the token and state under the lock on every organizer write so a replaced lease cannot write over its successor. See [job under a lease](../../../../../../.context/state-machines/job-under-a-lease.md).
+Reveal commits the tree and moves the import to `finishing` while holding the lease; Stop loses once `revealedAt` is set. `finishing` runs idempotently outside the reveal transaction (refreshing projections, attaching imported comments, creating Flow comments from `.docx`, and writing `.docx` tracked changes to the active Work's default draft) and is retried by the organize queue on failure before transitioning to `finished`. Failed is retryable, not terminal. Acknowledgement is not a state. Recheck the token and state under the lock on every organizer write so a replaced lease cannot write over its successor. See [job under a lease](../../../../../../.context/state-machines/job-under-a-lease.md).
 
 ## Import entry
 

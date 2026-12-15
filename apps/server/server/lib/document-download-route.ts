@@ -59,3 +59,24 @@ export async function downloadDocument(
   setHeader(event, "Content-Disposition", disposition);
   return read.value;
 }
+
+export async function downloadDocumentOriginal(
+  services: Pick<AppServices, "documentOriginals" | "objectStore">,
+  documentId: string,
+  event: H3Event,
+) {
+  const original = await services.documentOriginals.findByDocumentId(documentId as DocumentId);
+  if (!original) throw createError({ statusCode: 404, message: "Original file not found" });
+  const key = objectStoreKeyFromStorageUrl(original.storageUrl);
+  if (!key) throw createError({ statusCode: 500, message: "Original file storage URL is invalid" });
+  const signed = await services.objectStore.getSignedUrl(key, {
+    contentDisposition: attachmentDisposition(original.filename),
+  });
+  if (!signed.ok)
+    throw createError({
+      statusCode: signed.error.code === "not_found" ? 404 : 502,
+      message: signed.error.message,
+    });
+  setHeader(event, "Cache-Control", "no-store");
+  return sendRedirect(event, signed.value, 302);
+}

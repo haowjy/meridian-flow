@@ -67,6 +67,7 @@ const root = z
 const schema = z
   .object({
     importId: z.uuid(),
+    workId: z.uuid().optional(),
     destination: z
       .object({
         folderUri: z.string().refine((uri) => {

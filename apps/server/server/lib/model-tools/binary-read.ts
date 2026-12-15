@@ -25,6 +25,8 @@ import {
 
 export type ReadPlacement = "tool-result" | "user-message";
 
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
 const staticReader = { schema: buildDocumentSchema() };
 
 type FileFacts = Omit<NonNullable<AgentEditResultV1["file"]>, "given">;
@@ -70,6 +72,10 @@ export async function readBinaryFile(
       message: `${file.name} (${file.mediaType}, ${file.sizeBytes} bytes): ${reason}`,
     });
 
+  if (file.mediaType === DOCX_MIME_TYPE || ref.extension.toLowerCase() === "docx") {
+    const docxRead = await readDocxSiblings(deps, call, file, input, fragment);
+    if (docxRead) return done(docxRead);
+  }
   const source = textSource(ref, file.mediaType);
   if (source === "epub")
     return {
@@ -152,6 +158,46 @@ function textSource(ref: BinaryFileRef, mediaType: string): TextSource | null {
   return mediaType === "application/epub+zip" || ref.extension.toLowerCase() === "epub"
     ? "epub"
     : null;
+}
+
+async function readDocxSiblings(
+  deps: ToolWiringDeps,
+  call: ToolCall,
+  file: FileFacts,
+  input: ReadToolInput,
+  fragment: string | undefined,
+): Promise<AgentEditResultV1 | null> {
+  const siblings = await deps.chatUploads?.docxSiblings(file.documentId);
+  if (!siblings?.markdown) return null;
+  const mdRead = await call.context.port.read(siblings.markdown.uri);
+  if (!mdRead.ok) return null;
+  let combined = mdRead.value.content;
+  let commentsUri: string | null = null;
+  if (siblings.comments) {
+    const commentsRead = await call.context.port.read(siblings.comments.uri);
+    if (commentsRead.ok && commentsRead.value.content.trim().length > 0) {
+      commentsUri = siblings.comments.uri;
+      combined = combined
+        ? `${combined}\n\n---\n\n${commentsRead.value.content}`
+        : commentsRead.value.content;
+    }
+  }
+  const read = readStaticMarkdown({ ...staticReader, view: deps.documentView }, combined, {
+    path: formatDocumentFile({ filePath: file.uri, fragment }),
+    documentId: file.documentId,
+    ...(input.in !== undefined ? { in: input.in } : {}),
+    ...(input.around !== undefined ? { around: input.around } : {}),
+    ...(input.format ? { format: input.format } : {}),
+  }).result;
+  if (read.status !== "success") return read;
+  const siblingNote = commentsUri
+    ? `also saved at ${siblings.markdown.uri}; Word comments at ${commentsUri}`
+    : `also saved at ${siblings.markdown.uri}`;
+  return {
+    ...read,
+    file: { ...file, given: "text" },
+    notice: `This is the converted Markdown from ${file.name} (${siblingNote}). The original .docx stays at ${file.uri}.`,
+  };
 }
 
 function result(file: FileFacts, given: Given, payload: { message?: string }): AgentEditResultV1 {

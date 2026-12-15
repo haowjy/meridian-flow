@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
@@ -7,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { importApi } from "./import-api-port";
 import { ImportCoordinator, type ImportsSnapshot, type TrackedImport } from "./import-coordinator";
@@ -58,8 +60,16 @@ function ImportWatch({
   item: TrackedImport;
   coordinator: ImportCoordinator;
 }) {
+  const queryClient = useQueryClient();
   const { state, title } = importPresentation(summary, local);
   useImportMilestone(state, title);
+  useEffect(() => {
+    if (summary.state === "finished") {
+      void queryClient.invalidateQueries({
+        queryKey: projectQueryKeys.originals(summary.projectId),
+      });
+    }
+  }, [queryClient, summary.projectId, summary.state]);
   useEffect(() => {
     if (summary.state === "finished" && detail?.state !== "finished" && !local.error && !local.busy)
       void coordinator.loadDetail(importId);

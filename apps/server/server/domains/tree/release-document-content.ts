@@ -7,6 +7,7 @@ import {
   documentEdits,
   documentForks,
   documentLinks,
+  documentOriginals,
   documentPreviousLocations,
   documentSnapshots,
   documents,
@@ -15,7 +16,7 @@ import {
   threadShownLinks,
   userRecentDocuments,
 } from "@meridian/database/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   requireWriteKeys,
@@ -56,6 +57,15 @@ export async function releaseDocumentContent(
   for (const row of held) requireWriteKeys(keysForOwner(row));
   const list = held.map(({ id }) => id as DocumentId);
   if (list.length === 0) return { documentIds: [], storageUrls: [] };
+
+  await tx
+    .delete(documentOriginals)
+    .where(
+      or(
+        inArray(documentOriginals.documentId, list),
+        inArray(documentOriginals.originalDocumentId, list),
+      ),
+    );
   runAfterDrizzleCommit(() => collab.endRooms(list));
   await tx.delete(documentForks).where(inArray(documentForks.documentId, list));
   await tx

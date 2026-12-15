@@ -8,9 +8,15 @@ export type HeldFile = {
   file: File;
   changed?: boolean;
 };
-export function buildSelection(selection: Selection, importId: string, destinationUri: string) {
+export function buildSelection(
+  selection: Selection,
+  importId: string,
+  destinationUri: string,
+  workId?: string,
+) {
   const command: ImportSelection = {
     importId,
+    ...(workId ? { workId } : {}),
     destination: { folderUri: destinationUri },
     roots: [],
     folders: [],

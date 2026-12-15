@@ -1,8 +1,10 @@
-import { importAreaPath } from "@meridian/contracts";
+import { importAreaPath, ORIGINALS_ROOT } from "@meridian/contracts";
 import { childAtSegment } from "@meridian/contracts/protocol";
-import type { ProjectId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
+import { documentOriginals } from "@meridian/database/schema";
 import { type CreateInput, childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
+import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { AheadRegistration, LinkAheadRegistry, TreeListStore } from "../../tree/index.js";
 import type { ContextImportReveal, ImportRevealNode } from "../ports/context-import-reveal.js";
 
@@ -26,10 +28,26 @@ export function createDrizzleContextImportReveal(deps: {
         else tops.set(JSON.stringify([node.area, node.parentId]), [node]);
       }
 
+      const originalNodes = nodes.flatMap((node) =>
+        node.kind === "document" && node.original
+          ? [{ documentId: node.id as DocumentId, original: node.original }]
+          : [],
+      );
+
       await deps.tree.submit({
         lists: [{ kind: "project", projectId }],
         make: ([{ writer }]) => {
           const inputs: CreateInput[] = [];
+          const ensurePath = (path: string) => {
+            let parent = ROOT;
+            for (const name of path.split("/").filter(Boolean)) {
+              const folder = childAtSegment(childrenOf(writer.view(LIVE), parent), name, "folder");
+              parent =
+                folder?.id ??
+                writer.create(LIVE, SYSTEM_ACTOR, { kind: "folder", name, parent }).node;
+            }
+            return parent;
+          };
           // Preserve the plan’s sibling arrival order so predicted segments match replay.
           const place = (kids: ImportRevealNode[], parent: string) => {
             for (const node of kids) {
@@ -46,23 +64,40 @@ export function createDrizzleContextImportReveal(deps: {
           };
           for (const [key, kids] of tops) {
             const [area, parentId] = JSON.parse(key) as [ImportRevealNode["area"], string | null];
-            let parent = parentId ?? ROOT;
-            if (!parentId)
-              for (const name of importAreaPath(area).split("/").filter(Boolean)) {
-                const folder = childAtSegment(
-                  childrenOf(writer.view(LIVE), parent),
-                  name,
-                  "folder",
-                );
-                parent =
-                  folder?.id ??
-                  writer.create(LIVE, SYSTEM_ACTOR, { kind: "folder", name, parent }).node;
-              }
+            const parent = parentId ?? ensurePath(importAreaPath(area));
             place(kids, parent);
+          }
+          if (originalNodes.length > 0) {
+            const originalsParent = ensurePath(ORIGINALS_ROOT);
+            for (const { original } of originalNodes) {
+              inputs.push({
+                node: original.id,
+                kind: "file",
+                name: original.filename,
+                parent: originalsParent,
+                blob: {
+                  storageKey: original.storageUrl,
+                  mime: original.mimeType,
+                  size: original.sizeBytes,
+                },
+              });
+            }
           }
           writer.createAll(LIVE, SYSTEM_ACTOR, inputs);
         },
       });
+
+      if (originalNodes.length > 0) {
+        await currentDrizzleDb(deps.db)
+          .insert(documentOriginals)
+          .values(
+            originalNodes.map(({ documentId, original }) => ({
+              documentId,
+              originalDocumentId: original.id as DocumentId,
+            })),
+          )
+          .onConflictDoNothing();
+      }
 
       const registrations: AheadRegistration[] = nodes.flatMap((node) =>
         node.kind === "document"

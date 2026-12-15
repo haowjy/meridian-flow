@@ -43,5 +43,12 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
 - Concurrent finishes can overwrite the same final key after one has checked it. A
   writer retry sends the same bytes; changing this assumption would require an
   attempt-scoped object key.
+- A `.docx` chat upload keeps the original `.docx` as its primary finalized binary row and, in
+  the same finalize transaction, inserts deterministic finalized sibling rows (`<intakeId>:md`,
+  `<intakeId>:comments` when comments exist, and `<intakeId>:image:N` for extracted images) so
+  retries are idempotent and reading the `.docx` pill URI can resolve the converted Markdown and
+  comments by intake ID without guessing filenames. Extracted images are persisted before
+  `<stem>.md` so link binding resolves relative image paths inside the transaction. If conversion
+  fails, the primary `.docx` still finalizes on its own.
 
 [uploads]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/uploads.md

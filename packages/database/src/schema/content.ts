@@ -197,6 +197,22 @@ export const documents = pgTable(
   ],
 );
 
+export const documentOriginals = pgTable(
+  "document_originals",
+  {
+    documentId: uuid("document_id")
+      .$type<DocumentId>()
+      .primaryKey()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    originalDocumentId: uuid("original_document_id")
+      .$type<DocumentId>()
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [index("document_originals_original_document_id").on(table.originalDocumentId)],
+);
+
 export const uploadIntakes = pgTable(
   "upload_intakes",
   {

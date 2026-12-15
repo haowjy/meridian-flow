@@ -308,6 +308,28 @@ export function createDrizzleUploadIntakeRepository(
       }
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },
+    async insertFinalizedChatSibling(input): Promise<PlacedUpload | null> {
+      const [row] = await currentDrizzleDb(db)
+        .insert(uploadIntakes)
+        .values({
+          projectId: input.projectId as never,
+          intakeId: input.intakeId,
+          actorUserId: input.actorUserId as never,
+          ownerThreadId: input.chatId as never,
+          documentId: input.documentId as never,
+          filename: input.filename,
+          mimeType: input.mimeType,
+          sizeBytes: input.sizeBytes,
+          objectKey: input.objectKey,
+          fileType: input.fileType,
+          finalPath: input.finalPath,
+          state: "finalized",
+        })
+        .onConflictDoNothing()
+        .returning();
+      if (!row) return null;
+      return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
+    },
     async listAbandoned(cutoff, limit) {
       return currentDrizzleDb(db)
         .select({

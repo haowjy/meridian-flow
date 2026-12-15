@@ -7,9 +7,11 @@ import type {
   SpaceMountSummary,
 } from "@meridian/contracts/protocol";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Link2 } from "lucide-react";
+import { ArrowUpRight, FileDown, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { documentOriginalUrl } from "@/client/api/document-originals-api";
+import { useProjectOriginals } from "@/client/query/useProjectOriginals";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
@@ -77,6 +79,11 @@ export function DocumentIdentityBar({
     !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
   const placementOpen = fieldOpen && showChip;
   const manuscriptState = useManuscriptState(projectId, document);
+  const originals = useProjectOriginals(
+    mounted?.targetSpaceId ?? projectId,
+    document.kind !== "new",
+  );
+  const originalFile = document.kind !== "new" ? originals.get(document.documentId) : undefined;
 
   return (
     <>
@@ -131,11 +138,37 @@ export function DocumentIdentityBar({
             document={document}
             writable={!readOnly && !draftItemKey}
           />
+          {originalFile ? (
+            <OriginalFileChip documentId={document.documentId} filename={originalFile.filename} />
+          ) : null}
           <ReviewChangesButton document={document} />
           <DocumentVersionMenu projectId={projectId} document={document} />
         </div>
       </DocumentStatePortal>
     </>
+  );
+}
+
+function OriginalFileChip({ documentId, filename }: { documentId: string; filename: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Chip
+          kind="state"
+          tone="neutral"
+          asChild
+          className="focus-ring cursor-pointer no-underline hover:border-border hover:bg-ink-fill hover:text-foreground"
+        >
+          <a href={documentOriginalUrl(documentId)} download={filename}>
+            <FileDown className="size-3 shrink-0" aria-hidden />
+            <span>
+              <Trans>Original file</Trans>
+            </span>
+          </a>
+        </Chip>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{filename}</TooltipContent>
+    </Tooltip>
   );
 }
 

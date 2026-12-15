@@ -1,5 +1,5 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
-import { spellDocumentHref } from "@meridian/contracts";
+import { type DraftId, importNodeId, spellDocumentHref } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type {
   AddCommentInput,
@@ -23,14 +23,15 @@ import { documents } from "@meridian/database/schema";
 import {
   formatCommentReply,
   generateCommentSlug,
+  type PassageQuote,
   parseCommentMarkdown,
   parseCommentReplyForAppend,
   serializeCommentMarkdown,
   updateCommentFrontmatter,
 } from "@meridian/markup/comments";
 import { firstBodyParagraphLink } from "@meridian/markup/links";
-import { childrenOf, ROOT } from "@meridian/project-tree";
-import { and, eq } from "drizzle-orm";
+import { childrenOf, LIVE, ROOT } from "@meridian/project-tree";
+import { and, eq, inArray } from "drizzle-orm";
 import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import {
   currentDrizzleDb,
@@ -39,11 +40,12 @@ import {
 } from "../../shared/drizzle-transaction.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { CollabDomain, DocumentWriteOrigin } from "../collab/index.js";
+import { type DocxComment, threadDocxComments } from "../file-intake/index.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { Outputs } from "../outputs/index.js";
 import { hasSpaceRole } from "../projects/index.js";
 import { isWritingComment, LIVE_TREE, type TreeListStore, type TreeReader } from "../tree/index.js";
-import { commentMarkSpans, extractQuote, markSelection, quoteRange, selection } from "./anchors.js";
+import { extractQuote, markQuotes, markSelection, selection } from "./anchors.js";
 import {
   type CommentActor,
   commentRoom,
@@ -68,6 +70,25 @@ function chapterLinkFor(chapter: { name: string; path: string }) {
     label: chapter.name,
     href: spellDocumentHref(null, { kind: "document", uri: chapter.path }),
   };
+}
+
+function docxCommentThreads(
+  projectId: string,
+  importId: string,
+  entryId: string,
+  comments: readonly DocxComment[],
+  fallbackDate: string,
+) {
+  return threadDocxComments(comments, fallbackDate).map((thread) => ({
+    ...thread,
+    commentId: importNodeId({
+      projectId,
+      importId,
+      rootId: 0,
+      kind: "derived",
+      path: `docx-comment:${entryId}:${thread.root.id}`,
+    }) as DocumentId,
+  }));
 }
 
 export function createComments(deps: {
@@ -492,19 +513,211 @@ export function createComments(deps: {
         await collab.editMarkdownRoom(
           { documentId: chapterId, view: LIVE_TREE, origin: { type: "system" } },
           async (doc) => {
-            const existing = commentMarkSpans(doc);
-            for (const item of items) {
-              if (existing.has(item.commentId)) continue;
-              const range = quoteRange(doc, item);
-              if (!range) continue;
-              const runs = selection(doc, range);
-              if (runs.some((run) => run.markable)) {
-                markSelection(doc, runs, item.commentId);
-              }
-            }
+            markQuotes(
+              doc,
+              items.map((item) => ({ commentId: item.commentId, quote: item })),
+            );
           },
         );
       }
+    },
+
+    async importDocxComments(input: {
+      projectId: string;
+      userId: string;
+      importId: string;
+      entryId: string;
+      documentId: DocumentId;
+      comments: readonly DocxComment[];
+      anchorTarget: "original" | "accepted";
+      fallbackDate: string;
+    }): Promise<{ draftAnchors: { commentId: DocumentId; quote: PassageQuote }[] }> {
+      const threads = docxCommentThreads(
+        input.projectId,
+        input.importId,
+        input.entryId,
+        input.comments,
+        input.fallbackDate,
+      );
+      if (threads.length === 0) return { draftAnchors: [] };
+
+      return runInDrizzleTransaction(
+        db,
+        {
+          label: "comments.importDocx",
+          writeKeys: { projects: [input.projectId] },
+          retryMissingWriteKeys: true,
+        },
+        async () => {
+          const found = await deps.tree.findById(LIVE_TREE, input.documentId);
+          if (
+            found.kind !== "found" ||
+            found.document.storageUrl ||
+            isWritingComment(found.document)
+          )
+            return { draftAnchors: [] };
+          const owner = found.document;
+
+          const existingRows = await tx()
+            .select({ id: documents.id })
+            .from(documents)
+            .where(
+              and(
+                eq(documents.projectId, input.projectId),
+                inArray(
+                  documents.id,
+                  threads.map((thread) => thread.commentId),
+                ),
+              ),
+            );
+          const existingIds = new Set(existingRows.map((row) => row.id));
+          const toCreate = threads.filter((thread) => !existingIds.has(thread.commentId));
+
+          if (toCreate.length > 0) {
+            await deps.lists.submit({
+              lists: [{ kind: "project", projectId: input.projectId }],
+              make: ([{ writer }]) => {
+                const folderId = ensureCommentFolder(
+                  writer,
+                  LIVE,
+                  input.userId,
+                  owner.folderId ?? ROOT,
+                );
+                const projection = writer.view(LIVE);
+                const slugs = childrenOf(projection, folderId).map((node) =>
+                  node.name.replace(/\.md$/, ""),
+                );
+                for (const thread of toCreate) {
+                  if (projection.nodes.has(thread.commentId)) continue;
+                  const name = generateCommentSlug(thread.root.body, slugs);
+                  slugs.push(name.replace(/\.md$/, ""));
+                  writer.create(LIVE, input.userId, {
+                    node: thread.commentId,
+                    parent: folderId,
+                    kind: "document",
+                    name,
+                    filetype: "markdown",
+                  });
+                }
+              },
+            });
+
+            const metadata: WritingCommentMetadata = { creatorUserId: input.userId };
+            await tx()
+              .update(documents)
+              .set({ metadata: { writingComment: metadata } })
+              .where(
+                inArray(
+                  documents.id,
+                  toCreate.map((thread) => thread.commentId),
+                ),
+              );
+
+            const chapterLink = chapterLinkFor(owner);
+            for (const thread of toCreate) {
+              const quote =
+                input.anchorTarget === "original"
+                  ? (thread.root.anchors.original ?? thread.root.anchors.accepted)
+                  : (thread.root.anchors.accepted ?? thread.root.anchors.original);
+              const source = serializeCommentMarkdown({
+                body: thread.root.body,
+                replies: thread.replies.map((reply) => ({
+                  author: reply.author,
+                  created: reply.date ?? input.fallbackDate,
+                  body: reply.body,
+                })),
+                tags: [],
+                status: thread.root.resolved ? "resolved" : "open",
+                author: thread.root.author,
+                created: thread.root.date ?? input.fallbackDate,
+                ...(quote ?? {}),
+                chapterLink,
+              });
+              const content = await collab.bindMarkdown({
+                holder: { documentId: thread.commentId },
+                markdown: source,
+                view: LIVE_TREE,
+              });
+              await collab.editMarkdownRoom(
+                { documentId: thread.commentId, view: LIVE_TREE, origin: { type: "system" } },
+                async (room) => {
+                  room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...content.blocks] });
+                },
+              );
+              await runAfterDrizzleCommit(() =>
+                collab.refreshDocumentProjection({ documentId: thread.commentId }),
+              );
+            }
+          }
+
+          const liveAnchors: { commentId: DocumentId; quote: PassageQuote }[] = [];
+          const draftAnchors: { commentId: DocumentId; quote: PassageQuote }[] = [];
+          for (const thread of threads) {
+            if (input.anchorTarget === "original") {
+              if (!thread.root.onInsertedText && thread.root.anchors.original) {
+                liveAnchors.push({
+                  commentId: thread.commentId,
+                  quote: thread.root.anchors.original,
+                });
+              }
+              if (thread.root.anchors.accepted) {
+                draftAnchors.push({
+                  commentId: thread.commentId,
+                  quote: thread.root.anchors.accepted,
+                });
+              }
+            } else if (thread.root.anchors.accepted) {
+              liveAnchors.push({
+                commentId: thread.commentId,
+                quote: thread.root.anchors.accepted,
+              });
+            }
+          }
+
+          if (liveAnchors.length > 0) {
+            await collab.editMarkdownRoom(
+              { documentId: input.documentId, view: LIVE_TREE, origin: { type: "system" } },
+              async (doc) => {
+                markQuotes(doc, liveAnchors);
+              },
+            );
+            await runAfterDrizzleCommit(() =>
+              collab.refreshDocumentProjection({ documentId: input.documentId }),
+            );
+          }
+
+          return { draftAnchors };
+        },
+      );
+    },
+
+    async anchorCommentsInDraft(input: {
+      projectId: string;
+      documentId: DocumentId;
+      draftId: DraftId;
+      items: readonly { commentId: DocumentId; quote: PassageQuote }[];
+    }): Promise<void> {
+      if (input.items.length === 0) return;
+      await runInDrizzleTransaction(
+        db,
+        {
+          label: "comments.anchorDraft",
+          writeKeys: { projects: [input.projectId] },
+          retryMissingWriteKeys: true,
+        },
+        async () => {
+          await collab.editMarkdownRoom(
+            {
+              documentId: input.documentId,
+              view: { kind: "draft", draftId: input.draftId },
+              origin: { type: "system" },
+            },
+            async (doc) => {
+              markQuotes(doc, input.items);
+            },
+          );
+        },
+      );
     },
   };
 }

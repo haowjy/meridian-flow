@@ -2,6 +2,14 @@ import type { AheadMint } from "@meridian/agent-edit/integration";
 import type { ImportArea } from "@meridian/contracts";
 import type { BlobRef } from "@meridian/project-tree";
 
+export type ImportRevealOriginal = {
+  id: string;
+  storageUrl: string;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+};
+
 export type ImportRevealNode = {
   id: string;
   area: ImportArea;
@@ -13,6 +21,7 @@ export type ImportRevealNode = {
       kind: "document";
       filetype: string;
       aheadMints: readonly AheadMint[];
+      original?: ImportRevealOriginal;
     }
   | {
       kind: "file";

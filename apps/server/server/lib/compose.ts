@@ -262,9 +262,11 @@ import {
 import { createTrashRemovals } from "../domains/tree/adapters/trash-removals.js";
 import {
   createDrizzleDocumentAddressStore,
+  createDrizzleDocumentOriginals,
   createDrizzleDocumentTrash,
   createTreeReader,
   type DocumentAddressResolver,
+  type DocumentOriginalsRepository,
   type DocumentTrash,
   type LinkAheadRegistry,
   loadChatUploadRows,
@@ -352,6 +354,7 @@ export type AppServices = {
   spaceMounts: ReturnType<typeof createSpaceMounts>;
   extractToSpace: ReturnType<typeof createExtractToSpace>;
   contextPorts: UnifiedContextPortFactory;
+  documentOriginals: DocumentOriginalsRepository;
   documentTrash: DocumentTrash;
   projectContextAvailability: ProjectContextAvailabilityPort;
   documentAddresses: DocumentAddressResolver;
@@ -726,6 +729,7 @@ export async function createProductionApp(input: {
   const presence = createPresenceRelay();
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
+  const documentOriginals = createDrizzleDocumentOriginals(db);
   const documentView = numberedView;
   const documentReadHints = createDocumentReadHints({
     db,
@@ -982,6 +986,11 @@ export async function createProductionApp(input: {
       ahead: linkAheadRegistry,
     }),
     attachImportedComments: (commentIds) => comments.attachImportedComments(commentIds),
+    comments: {
+      importDocxComments: (input) => comments.importDocxComments(input),
+      anchorCommentsInDraft: (input) => comments.anchorCommentsInDraft(input),
+    },
+    pendingDraft: workProjectionMutation,
   });
   const workContext = createWorkContextReader({
     threads: threadRepos.threads,
@@ -1180,6 +1189,7 @@ export async function createProductionApp(input: {
     sandboxTaskManager,
     isSubscribed: billingUsage.isSubscribed,
     documentRemovals,
+    chatUploads,
     documentTrash,
     agentCatalog,
   };
@@ -1578,6 +1588,7 @@ export async function createProductionApp(input: {
         },
         projectId,
       ),
+    documentOriginals,
     documentTrash,
     projectContextAvailability,
     documentAddresses: createDocumentAddressResolver({

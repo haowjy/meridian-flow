@@ -457,7 +457,11 @@ export async function readTrackedDocument(
     .filter(Boolean)
     .join("\n");
   return {
-    output: { ...outcome.result, ...owner, ...(notice ? { notice } : {}) },
+    output: {
+      ...outcome.result,
+      ...owner,
+      ...(notice ? { notice } : {}),
+    },
     revision: outcome.revision,
     metadata: documentRevisionMetadata(address, outcome.revision),
     evidence: {

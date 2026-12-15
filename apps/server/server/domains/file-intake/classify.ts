@@ -23,12 +23,18 @@ export function normalizeFilename(filename: string): string {
   return !safe || safe === "." || safe === ".." ? "upload" : safe;
 }
 
+const DOCX_MIME_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
 export async function classifyUpload(input: {
   filename: string;
   mimeType: string;
   bytes: Uint8Array;
 }) {
   const sniffed = await sniffMime(input.bytes);
+  // ZIP-based OOXML archives whose word/ entry starts past the 8 KiB head sample sniff as zip.
+  if (sniffed === "application/zip" && filetypeForKnownPath(input.filename) === "docx") {
+    return { fileType: "docx" as Filetype, mimeType: DOCX_MIME_TYPE, sniffed };
+  }
   const mimeType = sniffed ?? normalizeMime(input.mimeType);
   const fileType = classifyUploadType(mimeType, sniffed ? null : input.filename, input.bytes);
   return { fileType, mimeType, sniffed };
