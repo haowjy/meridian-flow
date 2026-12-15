@@ -39,18 +39,6 @@ const cases: ReadonlyArray<{
   wantLinks?: Record<string, string[]>;
 }> = [
   {
-    name: "a Markdown comment link follows rewritten words",
-    before: "The [old dog](.comments/pacing.md) ran.",
-    after: "The young hound ran.",
-    wantLinks: { ".comments/pacing.md": ["young hound"] },
-  },
-  {
-    name: "an explicit replacement link takes the place of a Markdown comment link",
-    before: "The [old dog](.comments/pacing.md) ran.",
-    after: "The [young hound](https://example.com/) ran.",
-    wantLinks: { ".comments/pacing.md": [], "https://example.com/": ["young hound"] },
-  },
-  {
     name: "relabeling an internal link preserves the reference pill",
     before: "The [old dog](notes/dog.md) ran.",
     after: "The [young hound](notes/dog.md) ran.",

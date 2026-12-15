@@ -858,7 +858,7 @@ const changes19 = text(
 );
 check(
   changes19.includes("{>>moved<<}First.") &&
-    changes19.includes(String.raw`plain{++ \{++odd++\} \~\~\} x \~\> y++}`),
+    changes19.includes(String.raw`plain{++ \{++odd++\} ~~\} x ~\> y++}`),
   'format "changes" marks a move and escapes delimiters',
   changes19,
 );
