@@ -40,10 +40,9 @@ function isForgottenDuringWalk(
 export async function latestRowAt(
   turns: LatestRowTurns,
   leaf: TurnId | null,
-): Promise<{ latest: Turn | null; walkedOver: Turn[] }> {
+): Promise<{ latest: Turn | null }> {
   const graph = turnGraph(turns);
   const handedBackByThread = new Map<ThreadId, ReadonlySet<string>>();
-  const walkedOver: Turn[] = [];
   const seen = new Set<string>();
   const liveIdsAfter = new Set<string>();
   const emptyClosing = new Set<string>();
@@ -51,15 +50,13 @@ export async function latestRowAt(
   while (current && !seen.has(current.id)) {
     seen.add(current.id);
     if (!(await isHandedBackUserTurn(turns, current, handedBackByThread))) {
-      if (!isForgottenDuringWalk(current, liveIdsAfter, emptyClosing)) {
-        if (isClosingRow(current)) return { latest: current, walkedOver };
-        walkedOver.push(current);
-      }
+      if (!isForgottenDuringWalk(current, liveIdsAfter, emptyClosing) && isClosingRow(current))
+        return { latest: current };
       liveIdsAfter.add(current.id);
     }
     current = current.prevTurnId ? await graph.findById(current.prevTurnId as TurnId) : null;
   }
-  return { latest: null, walkedOver };
+  return { latest: null };
 }
 
 export async function firstClosingRowAfter(

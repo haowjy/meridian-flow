@@ -27,12 +27,8 @@ export { createBoundConversation } from "./domain/bound-conversation.js";
 export { isCacheReset } from "./domain/cache-reset.js";
 export { toIsoString } from "./domain/contract-serialization.js";
 export {
-  type ConversationSearchBatch,
-  type ConversationWindowResult,
   isTurnOnTranscript,
-  type ReadConversationWindowOptions,
   readConversationWindow,
-  type SearchConversationOptions,
   searchConversationCandidates,
 } from "./domain/conversation-window.js";
 export { ForkCutoffOwnerNotFoundError, findCutoffOwnerThreadId } from "./domain/cutoff-owner.js";
@@ -154,7 +150,6 @@ export {
   derivationSeedMetadata,
   encodeMediaInclusionMetadata,
   foregroundMessageMetadata,
-  HandoffSeedMetadataCodec,
   handoffSeedMetadata,
   InboxMessageMetadataCodec,
   inboxMessageMetadata,

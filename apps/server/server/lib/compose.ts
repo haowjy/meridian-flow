@@ -528,7 +528,6 @@ export async function createProductionApp(input: {
   const rawRunClaim = createDrizzleRunClaim(db, {
     holderId: `${process.pid}-${crypto.randomUUID()}`,
   });
-  const statusReader = rawRunClaim;
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
   const treeLists = createDrizzleTreeListStore({
@@ -995,8 +994,8 @@ export async function createProductionApp(input: {
   let preExpiryWake: PreExpiryWakeScheduler | undefined;
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
-      statusReader.read(threadId),
-      statusReader.readRunningTurnId(threadId),
+      rawRunClaim.read(threadId),
+      rawRunClaim.readRunningTurnId(threadId),
     ]);
     await threadEventHub.appendEvent(threadId, {
       type: "thread.status",
@@ -1194,7 +1193,7 @@ export async function createProductionApp(input: {
   }
   for (const registration of createInspectionToolRegistrations({
     repos: threadRepos,
-    statusReader,
+    statusReader: rawRunClaim,
     registry: toolRegistry,
     chatFiles: contextPorts.chatFiles,
     async tokenizer(caller) {
@@ -1269,7 +1268,7 @@ export async function createProductionApp(input: {
     readThreadActivity(
       {
         threads: threadRepos.threads,
-        statusReader,
+        statusReader: rawRunClaim,
         executionReports: threadRepos.executionReports,
       },
       threadId,
@@ -1538,7 +1537,7 @@ export async function createProductionApp(input: {
     journalWriter,
     threadEventHub,
     threadRuntime: createThreadRuntimeService({
-      statusReader,
+      statusReader: rawRunClaim,
       threads: threadRepos.threads,
       executionReports: threadRepos.executionReports,
       readRunState: (threadId) => readRunStateAtHead(db, threadId),

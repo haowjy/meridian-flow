@@ -104,8 +104,7 @@ export async function executeCompaction({
             requestInHand: decision.requestInHand,
             funding: summaryFunding,
             knownTooLarge:
-              decision.knownTooLarge ??
-              previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id, "compaction"),
+              decision.knownTooLarge ?? previousAttemptRejectedAsTooLarge(allTurns, currentTurn.id),
             retainedMessages: decision.plan.retainedSuffix.flatMap(({ turn, blocks }) =>
               turnContextMessages(
                 turn,

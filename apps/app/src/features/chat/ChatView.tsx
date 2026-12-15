@@ -90,7 +90,7 @@ import { useOpenChatThread } from "./ChatThreadNavigation";
 import { chatLineageId } from "./chat-scratch-owner";
 import { useControlTurnAnnouncements } from "./compaction/useControlTurnAnnouncements";
 import { useRegisterChatComposer } from "./composer-insertion";
-import { composerRun } from "./composer-run";
+import { replyStreaming } from "./composer-run";
 import {
   canDeriveFrom,
   type TurnDerivation,
@@ -201,7 +201,7 @@ export function ChatView({
   const asks = useThreadAsks(threadId);
   const replyRetry = useReplyRetry({ threadId, storedTurns });
   const intent = derivation?.intent;
-  const { standIns: replyStandIns, retried: retriedReplies, requestOf } = replyRetry;
+  const { standIns, retried: retriedReplies, requestOf } = replyRetry;
   const isStandIn = useCallback((turnId: string) => requestOf(turnId) !== null, [requestOf]);
   const activity = useThreadActivity({
     threadId,
@@ -241,7 +241,6 @@ export function ChatView({
         : null,
     [derivation?.state, intent, storedTurns, threadId],
   );
-  const standIns = replyStandIns;
   const awaitingSubagents = runningBackgroundSubagents.length > 0;
   const turnFacts = useMemo<TurnFacts>(
     () => ({
@@ -261,8 +260,8 @@ export function ChatView({
       .find((turn) => turn.role === "assistant" && replyRetry.requestOf(turn.id) === null) ?? null;
   const isStreaming = latestAssistantTurn?.status === "streaming";
   const working = isBusy(runState) && !(isAwaitingExecution(runState) && usageBlocked);
-  const run = useMemo(() => composerRun(turns), [turns]);
-  const running = run !== null || working;
+  const streaming = useMemo(() => replyStreaming(turns), [turns]);
+  const running = streaming || working;
 
   const pageTitle = activeThread?.title ? displayThreadTitle(activeThread.title) : t`New chat`;
   const listedChat = useTopChat(projectId, activeThread);

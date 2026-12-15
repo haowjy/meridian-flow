@@ -85,14 +85,6 @@ export const DerivationSeedMetadataCodec = z.object({
   derivation: z.enum(["fork", "handoff"]),
 });
 
-export const HandoffSeedMetadataCodec = DerivationSeedMetadataCodec.extend({
-  derivation: z.literal("handoff"),
-  sourceThreadId: z.string().min(1),
-  sourceRef: z.string().min(1),
-  sourceTitle: z.string().nullable(),
-  cutoffTurnId: z.string().min(1),
-}).passthrough();
-
 const modelElisionsCodec = z.array(
   z.object({
     blockId: z.string(),

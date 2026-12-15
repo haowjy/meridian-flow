@@ -11,7 +11,7 @@ import {
 import { readConversationExcerpt } from "../spawn/thread-history.js";
 import type { ToolRegistry } from "../tools/types.js";
 
-export const HANDOFF_EXCERPT_TOKENS = 600;
+const HANDOFF_EXCERPT_TOKENS = 600;
 
 export interface HandoffSeedRendererDeps {
   repos: ThreadRepositories;

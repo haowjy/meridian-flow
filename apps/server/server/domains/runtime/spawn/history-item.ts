@@ -219,21 +219,6 @@ function failureCode(value: JsonValue | undefined): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-export function redactWriteArgs(args: JsonObject): JsonObject {
-  const {
-    content: _content,
-    find: _find,
-    around: _around,
-    edits: _edits,
-    oldText: _oldText,
-    newText: _newText,
-    old_string: _oldString,
-    new_string: _newString,
-    ...kept
-  } = args;
-  return kept;
-}
-
 export function editRecord(turn: Turn, args: JsonObject) {
   return `edit record from ${historyTime(turn)}; the document may have changed since\n${JSON.stringify(args)}`;
 }

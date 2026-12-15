@@ -21,6 +21,7 @@ import {
   readConversationWindow,
   searchConversationCandidates,
 } from "../../threads/index.js";
+import { withoutDocumentBody } from "../tools/document-text.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { callLine, shortenCallArgs } from "./history-call-line.js";
 import {
@@ -32,7 +33,6 @@ import {
   editRecord,
   type HistoryInclude,
   historyTime,
-  redactWriteArgs,
   toolPairMap,
 } from "./history-item.js";
 import {
@@ -803,7 +803,7 @@ async function searchHistory(p: Projection, input: ThreadHistoryInput) {
         } else if (item.kind === "tool" && showTools) {
           const safeArgs = item.withheld
             ? null
-            : shortenCallArgs(item.tool, item.write ? redactWriteArgs(item.args) : item.args);
+            : shortenCallArgs(item.tool, item.write ? withoutDocumentBody(item.args) : item.args);
           parts.push(callLine({ ...callItem(item, live), args: safeArgs }));
           if (showToolResults && item.result !== undefined) {
             parts.push(item.result);

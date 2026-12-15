@@ -4,7 +4,6 @@ import { CompactionMetadataCodec } from "../../threads/index.js";
 export function previousAttemptRejectedAsTooLarge(
   turns: readonly Turn[],
   currentTurnId: string,
-  ownerKind: "compaction",
 ): boolean {
   const byId = new Map(turns.map((turn) => [turn.id, turn]));
   const current = byId.get(currentTurnId);
@@ -20,12 +19,8 @@ export function previousAttemptRejectedAsTooLarge(
           ));
   let turn = current ? stepBack(current, current.prevTurnId) : undefined;
   while (turn) {
-    if (turn.status !== "pending") {
-      if (ownerKind === "compaction" && turn.role === "compaction")
-        return (
-          CompactionMetadataCodec.safeParse(turn.metadata).data?.reason === "request_too_large"
-        );
-    }
+    if (turn.status !== "pending" && turn.role === "compaction")
+      return CompactionMetadataCodec.safeParse(turn.metadata).data?.reason === "request_too_large";
     turn = stepBack(turn, turn.prevTurnId);
   }
   return false;

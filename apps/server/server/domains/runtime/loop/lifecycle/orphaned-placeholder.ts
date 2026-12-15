@@ -25,10 +25,8 @@ export async function finalizeOrphanedTurns(
     if (isTerminalTurnStatus(turn.status)) continue;
     if (turn.role === "compaction" && turn.status === "pending" && turn.executionId === null)
       continue;
-    const placeholder = isPendingPlaceholder(turn);
     const sweeps =
-      (placeholder && turn.role === "compaction") ||
-      (turn.role === "assistant" && thread?.kind !== "subagent");
+      isPendingPlaceholder(turn) || (turn.role === "assistant" && thread?.kind !== "subagent");
     if (!sweeps && (input.scope !== "claimed" || !isExecutionTurn(turn))) continue;
     const compaction = turn.role === "compaction";
     const completion = await finalizeExecution(deps, {
