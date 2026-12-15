@@ -52,7 +52,7 @@ function createGutterWidget(blockId: string, result: ParagraphCheckResult): HTML
   btn.dataset.proseCheckGutter = blockId;
   btn.setAttribute("aria-label", `${pct}% AI signal`);
   btn.title = `${pct}% AI signal`;
-  btn.textContent = `${pct}%`;
+  btn.textContent = String(pct);
   return btn;
 }
 

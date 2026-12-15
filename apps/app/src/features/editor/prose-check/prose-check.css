@@ -13,7 +13,9 @@
 
 /* Leading-gutter score: sits in the 22px clearance between the drag handle
    (column left - 44px .. - 22px, see block-geometry.ts) and the text, so the
-   two never overlap whether or not either is hovered. */
+   two never overlap. Left of the handle there is no room: the editor's left
+   padding is only 48px. The number carries no "%" so it ends 6px before the
+   text instead of reading as part of the first word; its label keeps the %. */
 .meridian-editor .ProseMirror .prose-check-gutter-score {
   position: absolute;
   left: -22px;
@@ -22,7 +24,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
-  width: 20px;
+  width: 16px;
   height: 20px;
   padding: 0;
   border: 0;
@@ -33,7 +35,6 @@
   font-style: normal;
   font-weight: 500;
   line-height: 1;
-  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--color-muted-foreground);
