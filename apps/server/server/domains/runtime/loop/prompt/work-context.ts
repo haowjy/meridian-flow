@@ -87,13 +87,12 @@ function currentWorkLines(work: ContextWork): string[] {
 }
 
 export function writeModeLine(mode: AiWriteMode, archived = false): string {
-  if (mode === "direct") {
-    return archived
-      ? "Write mode: auto-apply (edits land live; this Work is archived, so scratch notes are saved out of sight until work unarchive)"
-      : "Write mode: auto-apply (edits land live)";
+  const label = mode === "direct" ? "auto-apply" : "draft";
+  if (archived) {
+    return `Write mode: ${label} (this Work is archived: edits wait for review in its draft and scratch notes are kept, both out of sight until the writer unarchives it; ~/.mars/ and ~/.meridian/ stay live)`;
   }
-  return archived
-    ? "Write mode: draft (this Work is archived, so edits and scratch notes are saved out of sight until work unarchive; ~/.mars/ and ~/.meridian/ stay live)"
+  return mode === "direct"
+    ? "Write mode: auto-apply (edits land live)"
     : "Write mode: draft (edits wait in this chat's draft until the writer applies or discards them; .meridian/scratch/, ~/.mars/ and ~/.meridian/ stay live)";
 }
 
