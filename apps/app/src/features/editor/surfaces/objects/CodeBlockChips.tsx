@@ -75,6 +75,8 @@ export function CodeBlockChips({
         <FenceLanguageItems editor={editor} target={target} />
       </EditorMenu>
 
+      <span className="meridian-code-chips-divider" aria-hidden="true" />
+
       <div className="meridian-code-chip-actions">
         <IconButton
           type="button"

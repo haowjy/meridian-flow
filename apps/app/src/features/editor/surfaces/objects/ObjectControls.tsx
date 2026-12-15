@@ -8,9 +8,9 @@
  * has no room for.
  *
  * Diagram and image rows are `OverlayIconRow`s. A code block uses
- * `CodeBlockChips` inside its reserved top header row instead: same inside
- * node-view ownership, integrated into the header band so controls never cover
- * line 1 or shift the code.
+ * `CodeBlockChips` as a floating pill tucked into its reserved top padding
+ * instead: same inside node-view ownership, so controls never cover line 1 or
+ * shift the code.
  *
  * **Nothing here names an object type.** Which objects this surface serves, what
  * their ⋯ offers, and which keys they answer are all reads of
