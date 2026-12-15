@@ -119,7 +119,7 @@ export function PickerSearch({
 }
 
 export function PickerSeparator({ className }: { className?: string }) {
-  return <hr className={cn("border-0", dropdownMenuSeparatorClass, className)} />;
+  return <hr className={cn("shrink-0 border-0", dropdownMenuSeparatorClass, className)} />;
 }
 
 export function PickerResults({
