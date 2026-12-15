@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { ReferenceNodeInput } from "@meridian/thread-client";
+import type { MessageDoc, ReferenceNodeInput } from "@meridian/thread-client";
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import {
@@ -11,7 +11,12 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
+import {
+  type ComposerDraftScope,
+  composerSessionDraft,
+} from "@/client/chat-submissions/composer-drafts";
 import {
   type DocumentCheck,
   type DocumentCheckSeat,
@@ -19,7 +24,9 @@ import {
 } from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
-import { buildFoldedMessageEnvelope, useSendToOpenChat } from "@/features/chat/send-to-open-chat";
+import { buildFoldedMessageDoc } from "@/features/chat/send-to-open-chat";
+import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
+import { useOptionalPlace, useOptionalShowingChat } from "@/features/project/side/SideView";
 import { clampFoldedSummary, openAskAiComposer } from "../surfaces/ask-ai";
 import {
   AiCheckBubble,
@@ -518,20 +525,13 @@ function ProseCheckBubblePanel({
   onSent: () => void;
   onOpenSettings: () => void;
 }) {
-  const sendToOpenChat = useSendToOpenChat(projectId);
-  const [sending, setSending] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
-  const mountedRef = useRef(true);
+  const accountId = useAccountId();
+  const showingChat = useOptionalShowingChat();
+  const place = useOptionalPlace();
+  const chatNav = useOptionalChatNavigation();
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const handleSendFindings = useCallback(async () => {
-    if (sending || elevated.length === 0 || !holderUri) return;
+  const handleSendFindings = useCallback(() => {
+    if (!projectId || elevated.length === 0 || !holderUri) return;
     const foldedTurn = formatPreliminaryCheckTurn({
       documentTitle,
       backend: documentCheck.backend,
@@ -552,26 +552,29 @@ function ProseCheckBubblePanel({
       summary: clampFoldedSummary(foldedTurn.summary),
       text: foldedTurn.text,
     };
-    const envelope = buildFoldedMessageEnvelope({ reference, folded });
-    setSendError(null);
-    setSending(true);
-    const sent = await sendToOpenChat({ envelope, titleHint: folded.summary });
-    if (!mountedRef.current) return;
-    setSending(false);
-    if (!sent) {
-      setSendError(t`Couldn't send message`);
-      return;
+    const doc = buildFoldedMessageDoc({ reference, folded }) as MessageDoc;
+    const targetThreadId = typeof showingChat === "string" ? showingChat : null;
+    const pane = place?.({ kind: "chat", chatId: targetThreadId }) ?? "main";
+    if (pane === "main" && showingChat === undefined) {
+      void chatNav?.openNewChat();
     }
+    const scope: ComposerDraftScope = targetThreadId
+      ? { kind: "chat", id: targetThreadId }
+      : { kind: pane === "side" ? "side-new-chat" : "new-chat", id: projectId };
+    composerSessionDraft(accountId, scope).appendDoc(doc, { focus: true });
     onSent();
   }, [
+    accountId,
+    chatNav,
     documentCheck.backend,
     documentId,
     documentTitle,
     elevated,
     holderUri,
     onSent,
-    sendToOpenChat,
-    sending,
+    place,
+    projectId,
+    showingChat,
   ]);
 
   return (
@@ -585,9 +588,7 @@ function ProseCheckBubblePanel({
       showInText={showInText}
       onShowInTextChange={onShowInTextChange}
       onJumpToParagraph={onJumpToParagraph}
-      onSendFindings={() => void handleSendFindings()}
-      sendingFindings={sending}
-      sendFindingsError={sendError}
+      onSendFindings={handleSendFindings}
       onOpenSettings={onOpenSettings}
     />
   );
