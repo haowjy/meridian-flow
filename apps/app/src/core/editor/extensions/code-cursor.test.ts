@@ -2,11 +2,17 @@
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { Mark as PMMark } from "@tiptap/pm/model";
-import { type EditorState, Selection, TextSelection } from "@tiptap/pm/state";
+import { EditorState, Selection, TextSelection } from "@tiptap/pm/state";
 import type { Decoration } from "@tiptap/pm/view";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStandaloneEditor, type StandaloneEditor } from "@/test-support/standalone-editor";
-import { activeCodeRun, graphemeStep, inlineCodeCursorDecorations } from "./code-cursor";
+import {
+  activeCodeRun,
+  graphemeStep,
+  inlineCodeCursorArrow,
+  inlineCodeCursorDecorations,
+  stepAcrossBlockBoundary,
+} from "./code-cursor";
 import { type InlineCommentDisplay, inlineCommentDisplayKey } from "./comment-conversion";
 
 const IS_MAC = typeof navigator !== "undefined" && /Mac|iP(hone|[oa]d)/.test(navigator.platform);
@@ -28,6 +34,14 @@ function setDoc(
 }
 
 function setCaret(editor: Editor, pos: number, marks: readonly PMMark[] | null = []): void {
+  const { selection, storedMarks } = editor.state;
+  if (
+    selection.empty &&
+    selection.from === pos &&
+    (marks === null || (marks.length === 0 && storedMarks !== null && storedMarks.length === 0))
+  ) {
+    return;
+  }
   const tr = editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos));
   if (marks !== null) tr.setStoredMarks(marks);
   editor.view.dispatch(tr);
@@ -40,8 +54,9 @@ function pressKey(editor: Editor, key: string, init: KeyboardEventInit = {}): bo
     cancelable: true,
     ...init,
   });
-  editor.view.dom.dispatchEvent(event);
-  return event.defaultPrevented;
+  return Boolean(
+    editor.view.someProp("handleKeyDown", (fn) => fn(editor.view, event)) || event.defaultPrevented,
+  );
 }
 
 function typeChar(editor: Editor, character: string): void {
@@ -238,7 +253,8 @@ describe("code-cursor invariants", () => {
       content: { type: "doc", content: [{ type: "paragraph" }] },
     });
     editor = fixture.editor;
-    editor.view.dom.focus();
+    // Do not focus the DOM: ProseMirror's selectionToDOM creates a live Range per dispatch,
+    // which accumulates in jsdom's WeakRef range set and makes DOM updates O(N^2).
   });
 
   afterAll(() => {
@@ -294,9 +310,9 @@ describe("code-cursor invariants", () => {
       return stops;
     }
 
-    function walkBackward(segments: readonly InlineSegment[]): string[] {
+    function walkBackward(segments: readonly InlineSegment[], reuseDoc = false): string[] {
       const label = segments.map((s) => s.name).join(" + ");
-      setDoc(editor, buildParagraph(segments), "collapsed");
+      if (!reuseDoc) setDoc(editor, buildParagraph(segments), "collapsed");
       const para = editor.state.doc.firstChild;
       if (!para) throw new Error(`[${label}] missing paragraph`);
       const startPos = 1;
@@ -349,16 +365,123 @@ describe("code-cursor invariants", () => {
       for (const pair of allPairs(INLINE_SEGMENTS)) {
         const label = pair.map((s) => s.name).join(" + ");
         const forward = walkForward(pair);
-        const backward = walkBackward(pair);
+        const backward = walkBackward(pair, true);
         expect(backward.slice().reverse(), `[${label}] reverse mismatch`).toEqual(forward);
       }
     });
 
     it("all 343 inline triples: ArrowRight and ArrowLeft are exact reverses with <=1 boundary caret", () => {
+      // Full EditorView + DOM keymap dispatch is covered by the 49-pair test above; run the 343
+      // triples directly against EditorState with the same plugin stack to avoid 8,500+ jsdom DOM
+      // reconciliations while exercising the exact same state machine, appendTransaction, and
+      // decoration invariants.
+      const inlineTemplate = EditorState.create({
+        doc: editor.schema.nodeFromJSON({ type: "doc", content: [{ type: "paragraph" }] }),
+        plugins: editor.state.plugins,
+      });
+      const runStateWalk = (baseState: EditorState, direction: -1 | 1, label: string): string[] => {
+        const para = baseState.doc.firstChild;
+        if (!para) throw new Error(`[${label}] missing paragraph`);
+        const startPos = 1;
+        const endPos = 1 + para.content.size;
+        const initialPos = direction === 1 ? startPos : endPos;
+        let state = baseState.apply(
+          baseState.tr
+            .setSelection(TextSelection.create(baseState.doc, initialPos))
+            .setStoredMarks([]),
+        );
+        const headlessView = {
+          get state() {
+            return state;
+          },
+          dispatch(tr: EditorState["tr"]) {
+            state = state.apply(tr);
+          },
+        } as unknown as Editor["view"];
+
+        const stops: string[] = [stopSignature(state)];
+        const seen = new Set<string>(stops);
+        const maxSteps = para.content.size * 4 + 8;
+
+        for (let step = 0; step < maxSteps; step++) {
+          const carets = countBoundaryCarets(state);
+          expect(
+            carets.caretStart + carets.boundaryWidget,
+            `[${label}] >1 boundary caret (${direction === 1 ? "forward" : "reverse"}) at ${stops.at(-1)}: ${JSON.stringify(carets)}`,
+          ).toBeLessThanOrEqual(1);
+
+          const prevPos = state.selection.from;
+          const prevSig = stops[stops.length - 1];
+          let moved = inlineCodeCursorArrow(state, headlessView, direction, {
+            hiddenComments: false,
+          });
+          if (!moved) {
+            const { $from, empty } = state.selection;
+            if (empty && $from.parent.isTextblock) {
+              if (direction === 1 && $from.pos < $from.end() && $from.nodeAfter) {
+                const after = $from.nodeAfter;
+                const delta = after.isText ? graphemeStep(after.text ?? "", 1) : after.nodeSize;
+                if (delta > 0) {
+                  state = state.apply(
+                    state.tr.setSelection(TextSelection.create(state.doc, $from.pos + delta)),
+                  );
+                  moved = true;
+                }
+              } else if (direction === -1 && $from.pos > $from.start() && $from.nodeBefore) {
+                const before = $from.nodeBefore;
+                const delta = before.isText ? graphemeStep(before.text ?? "", -1) : before.nodeSize;
+                if (delta > 0) {
+                  state = state.apply(
+                    state.tr.setSelection(TextSelection.create(state.doc, $from.pos - delta)),
+                  );
+                  moved = true;
+                }
+              }
+            }
+          }
+          const nextPos = state.selection.from;
+          const nextSig = stopSignature(state);
+
+          if (!moved) {
+            const wantEnd = direction === 1 ? endPos : startPos;
+            expect(nextPos, `[${label}] stalled before edge at ${prevSig}`).toBe(wantEnd);
+            expect(activeMarkId(state), `[${label}] ended inside a mark at ${nextSig}`).toBe(
+              "plain",
+            );
+            break;
+          }
+
+          if (direction === 1) {
+            expect(
+              nextPos,
+              `[${label}] ArrowRight moved backward ${prevSig} -> ${nextSig}`,
+            ).toBeGreaterThanOrEqual(prevPos);
+          } else {
+            expect(
+              nextPos,
+              `[${label}] ArrowLeft moved forward ${prevSig} -> ${nextSig}`,
+            ).toBeLessThanOrEqual(prevPos);
+          }
+          expect(nextSig, `[${label}] made no progress at ${prevSig}`).not.toBe(prevSig);
+          expect(seen.has(nextSig), `[${label}] looped to ${nextSig}`).toBe(false);
+          seen.add(nextSig);
+          stops.push(nextSig);
+        }
+
+        expect(state.selection.from, `[${label}] did not reach paragraph edge`).toBe(
+          direction === 1 ? endPos : startPos,
+        );
+        return stops;
+      };
+
       for (const triple of allTriples(INLINE_SEGMENTS)) {
         const label = triple.map((s) => s.name).join(" + ");
-        const forward = walkForward(triple);
-        const backward = walkBackward(triple);
+        const doc = editor.schema.nodeFromJSON({ type: "doc", content: buildParagraph(triple) });
+        const baseState = inlineTemplate.apply(
+          inlineTemplate.tr.replaceWith(0, inlineTemplate.doc.content.size, doc.content),
+        );
+        const forward = runStateWalk(baseState, 1, label);
+        const backward = runStateWalk(baseState, -1, label);
         expect(backward.slice().reverse(), `[${label}] reverse mismatch`).toEqual(forward);
       }
     });
@@ -366,15 +489,33 @@ describe("code-cursor invariants", () => {
     it("all 49 inline pairs: typing at every reachable stop lands with the exact mark activeCodeRun reports", () => {
       for (const pair of allPairs(INLINE_SEGMENTS)) {
         const label = pair.map((s) => s.name).join(" + ");
-        const forward = walkForward(pair);
+        const content = buildParagraph(pair);
+        setDoc(editor, content, "collapsed");
+        const para = editor.state.doc.firstChild;
+        if (!para) throw new Error(`[${label}] missing paragraph`);
+        const maxSteps = para.content.size * 4 + 8;
 
-        for (let stopIndex = 0; stopIndex < forward.length; stopIndex++) {
-          setDoc(editor, buildParagraph(pair), "collapsed");
-          setCaret(editor, 1, []);
-          for (let i = 0; i < stopIndex; i++) {
-            stepHorizontalInParagraph(editor, 1);
-          }
-          const sig = stopSignature(editor.state);
+        // Collect each reachable stop once, then verify typing at each stop directly.
+        const reachable: Array<{ pos: number; marks: readonly PMMark[] | null; sig: string }> = [
+          {
+            pos: editor.state.selection.from,
+            marks: editor.state.storedMarks,
+            sig: stopSignature(editor.state),
+          },
+        ];
+        for (let step = 0; step < maxSteps; step++) {
+          if (!stepHorizontalInParagraph(editor, 1)) break;
+          reachable.push({
+            pos: editor.state.selection.from,
+            marks: editor.state.storedMarks,
+            sig: stopSignature(editor.state),
+          });
+        }
+
+        for (let stopIndex = 0; stopIndex < reachable.length; stopIndex++) {
+          const stop = reachable[stopIndex];
+          setDoc(editor, content, "collapsed");
+          setCaret(editor, stop.pos, stop.marks);
           const expectedMark = activeMarkId(editor.state);
 
           typeChar(editor, "x");
@@ -383,12 +524,12 @@ describe("code-cursor invariants", () => {
           const insertedNode = $after.nodeBefore;
           expect(
             insertedNode?.isText && insertedNode.text?.endsWith("x"),
-            `[${label}] stop ${stopIndex} (${sig}): typed 'x' not found before caret`,
+            `[${label}] stop ${stopIndex} (${stop.sig}): typed 'x' not found before caret`,
           ).toBe(true);
           const actualCodeMark = insertedNode?.marks.find((m) => m.type.spec.code) ?? null;
           expect(
             markIdentity(actualCodeMark),
-            `[${label}] stop ${stopIndex} (${sig}): typed mark mismatch`,
+            `[${label}] stop ${stopIndex} (${stop.sig}): typed mark mismatch`,
           ).toBe(expectedMark);
         }
       }
@@ -618,7 +759,6 @@ describe("code-cursor invariants", () => {
       nested: false,
       node: {
         type: "code_block",
-        attrs: { language: "ts" },
         content: [{ type: "text", text: "code" }],
       },
     },
@@ -642,7 +782,7 @@ describe("code-cursor invariants", () => {
       nested: true,
       node: {
         type: "code_block",
-        attrs: { language: "ts", path: "-", kind: "bullet", marker: "item" },
+        attrs: { path: "-", kind: "bullet", marker: "item" },
         content: [{ type: "text", text: "ncode" }],
       },
     },
@@ -679,34 +819,38 @@ describe("code-cursor invariants", () => {
     }
 
     it("hidden mode: no ArrowUp/Down/Left/Right from any visible block ever lands inside comment_block (all pairs & triples)", () => {
-      const combos: BlockKind[][] = [...allPairs(BLOCK_KINDS), ...allTriples(BLOCK_KINDS)];
+      const checks: ReadonlyArray<{
+        edge: "start" | "end";
+        key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
+        dir: -1 | 1;
+        vertical: boolean;
+      }> = [
+        { edge: "start", key: "ArrowUp", dir: -1, vertical: true },
+        { edge: "start", key: "ArrowLeft", dir: -1, vertical: false },
+        { edge: "end", key: "ArrowDown", dir: 1, vertical: true },
+        { edge: "end", key: "ArrowRight", dir: 1, vertical: false },
+      ];
 
-      for (const blocks of combos) {
+      // Pairs run through the full EditorView + TipTap keymap stack + DOM NodeViews.
+      for (const blocks of allPairs(BLOCK_KINDS)) {
+        if (!blocks.some((b) => b.hiddenInHiddenMode)) continue;
+        if (!blocks.some((b) => !b.hiddenInHiddenMode)) continue;
         const label = blocks.map((b) => b.name).join(" | ");
         const content = blocks.map((b) => b.node);
         setDoc(editor, content, "hidden");
         let baseDoc = editor.state.doc;
+        let positions = blockPositions(editor);
 
         for (let idx = 0; idx < blocks.length; idx++) {
           if (blocks[idx].hiddenInHiddenMode) continue;
-
-          const checks: Array<{
-            edge: "start" | "end";
-            key: "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
-            dir: -1 | 1;
-          }> = [
-            { edge: "start", key: "ArrowUp", dir: -1 },
-            { edge: "start", key: "ArrowLeft", dir: -1 },
-            { edge: "end", key: "ArrowDown", dir: 1 },
-            { edge: "end", key: "ArrowRight", dir: 1 },
-          ];
 
           for (const check of checks) {
             if (editor.state.doc !== baseDoc) {
               setDoc(editor, content, "hidden");
               baseDoc = editor.state.doc;
+              positions = blockPositions(editor);
             }
-            const bp = blockPositions(editor)[idx];
+            const bp = positions[idx];
             const node = editor.state.doc.child(idx);
             const caretPos = check.edge === "start" ? bp.pos + 1 : bp.pos + 1 + node.content.size;
             setCaret(editor, caretPos);
@@ -715,6 +859,78 @@ describe("code-cursor invariants", () => {
 
             expect(
               editor.state.selection.$from.parent.type.name,
+              `[${label}] from block ${idx} (${blocks[idx].name}) ${check.key} landed in comment_block`,
+            ).not.toBe("comment_block");
+          }
+        }
+      }
+
+      // Triples run against EditorState with the same plugin stack to avoid constructing hundreds
+      // of jsdom NodeViews while testing every 3-block hidden-comment transition.
+      const basePlugins = editor.state.plugins;
+      const hiddenSeed = EditorState.create({
+        doc: editor.schema.nodeFromJSON({ type: "doc", content: [{ type: "paragraph" }] }),
+        plugins: basePlugins,
+      });
+      const hiddenTemplate = hiddenSeed.apply(
+        hiddenSeed.tr.setMeta(inlineCommentDisplayKey, { display: "hidden" }),
+      );
+      for (const blocks of allTriples(BLOCK_KINDS)) {
+        if (!blocks.some((b) => b.hiddenInHiddenMode)) continue;
+        if (!blocks.some((b) => !b.hiddenInHiddenMode)) continue;
+        const label = blocks.map((b) => b.name).join(" | ");
+        const doc = editor.schema.nodeFromJSON({
+          type: "doc",
+          content: blocks.map((b) => b.node),
+        });
+        const baseState = hiddenTemplate.apply(
+          hiddenTemplate.tr.replaceWith(0, hiddenTemplate.doc.content.size, doc.content),
+        );
+        const positions: Array<{ pos: number; size: number }> = [];
+        let offset = 0;
+        doc.forEach((child) => {
+          positions.push({ pos: offset, size: child.content.size });
+          offset += child.nodeSize;
+        });
+
+        for (let idx = 0; idx < blocks.length; idx++) {
+          if (blocks[idx].hiddenInHiddenMode) continue;
+          const bp = positions[idx];
+
+          for (const check of checks) {
+            const caretPos = check.edge === "start" ? bp.pos + 1 : bp.pos + 1 + bp.size;
+            let state = baseState.apply(
+              baseState.tr.setSelection(TextSelection.create(baseState.doc, caretPos)),
+            );
+            const headlessView = {
+              get state() {
+                return state;
+              },
+              dispatch(tr: EditorState["tr"]) {
+                state = state.apply(tr);
+              },
+              endOfTextblock() {
+                return true;
+              },
+            } as unknown as Editor["view"];
+
+            const handled = stepAcrossBlockBoundary(headlessView, check.dir, check.vertical, {
+              hiddenComments: true,
+            });
+            if (!handled) {
+              const { $from } = state.selection;
+              if ($from.parent.isTextblock && $from.depth >= 1) {
+                const boundary = check.dir === -1 ? $from.before() - 1 : $from.after() + 1;
+                if (boundary >= 0 && boundary <= state.doc.content.size) {
+                  state = state.apply(
+                    state.tr.setSelection(Selection.near(state.doc.resolve(boundary), check.dir)),
+                  );
+                }
+              }
+            }
+
+            expect(
+              state.selection.$from.parent.type.name,
               `[${label}] from block ${idx} (${blocks[idx].name}) ${check.key} landed in comment_block`,
             ).not.toBe("comment_block");
           }

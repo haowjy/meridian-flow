@@ -390,7 +390,7 @@ export type BlockBoundaryOptions = {
  * folded comment blocks, and hidden comment blocks. Guarantees no transition ever lands inside
  * a hidden comment or stalls on a React NodeView's non-editable chrome.
  */
-function stepAcrossBlockBoundary(
+export function stepAcrossBlockBoundary(
   view: EditorView,
   direction: -1 | 1,
   isVertical: boolean,

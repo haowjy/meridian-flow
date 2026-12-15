@@ -9,13 +9,13 @@ pnpm test:probes lowering
 pnpm test:probes lowering -- --examples
 ```
 
-The named cases assert what the write leaves in the room: Markdown comment links
-carry onto rewritten words unless the write supplies a link there; ordinary
-hyperlinks do not carry. They also cover legacy comment marks on adjacent
-replacements (including CJK), a merged space, a grown word, a kept word and a
-deleted word, and bold and italic through format additions, removals
-and text replacement. The concurrent typing case checks that a letter typed
-inside a grown word survives the rewrite.
+The named cases assert what the write leaves in the room: relabeling an internal
+link preserves its reference pill, ordinary hyperlinks do not carry when omitted,
+and `comment` marks follow word correspondence across adjacent replacements
+(including CJK), a merged space, a grown word, a kept word, and a deleted word,
+alongside bold and italic format additions, removals, and text replacement. The
+concurrent typing case checks that a letter typed inside a grown word survives
+the rewrite.
 
 The corpus holds 60 saved `deepseek-flash` rewrites of 30 public-domain novel
 paragraphs after a writer inserted a phrase or retyped a word. It lowers each

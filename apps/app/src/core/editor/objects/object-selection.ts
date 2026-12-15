@@ -43,7 +43,7 @@ export function selectedObject(state: EditorState): ObjectAt | null {
 export function objectBeside(
   state: EditorState,
   direction: 1 | -1,
-  vertical?: { atEdge?: boolean },
+  vertical?: { atEdge?: boolean | (() => boolean) },
 ): ObjectAt | null {
   const { selection } = state;
   if (!selection.empty) return null;
@@ -54,16 +54,15 @@ export function objectBeside(
     return { node: inline, pos: direction === 1 ? $pos.pos : $pos.pos - inline.nodeSize };
   }
 
-  const edge =
-    vertical?.atEdge ??
-    (direction === 1 ? $pos.parentOffset === $pos.parent.content.size : $pos.parentOffset === 0);
-  if (!edge) return null;
-
+  let candidate: ObjectAt | null = null;
   for (let depth = $pos.depth; depth > 0; depth -= 1) {
     const parent = $pos.node(depth - 1);
     if (vertical && parent.type.spec.tableRole === "row") {
       const cell = cellAcross($pos, depth, direction);
-      if (cell) return entryObject(cell.node, cell.pos, direction);
+      if (cell) {
+        candidate = entryObject(cell.node, cell.pos, direction);
+        break;
+      }
       depth -= 1;
       continue;
     }
@@ -73,10 +72,18 @@ export function objectBeside(
     const sibling = parent.child(siblingIndex);
     let pos = $pos.start(depth - 1);
     for (let index = 0; index < siblingIndex; index += 1) pos += parent.child(index).nodeSize;
-    return entryObject(sibling, pos, direction);
+    candidate = entryObject(sibling, pos, direction);
+    break;
   }
+  if (!candidate) return null;
 
-  return null;
+  const atBlockEdge =
+    direction === 1 ? $pos.parentOffset === $pos.parent.content.size : $pos.parentOffset === 0;
+  const edge =
+    typeof vertical?.atEdge === "function"
+      ? atBlockEdge || vertical.atEdge()
+      : (vertical?.atEdge ?? atBlockEdge);
+  return edge ? candidate : null;
 }
 
 function cellAcross($pos: ResolvedPos, depth: number, direction: 1 | -1): ObjectAt | null {

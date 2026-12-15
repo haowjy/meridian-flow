@@ -576,7 +576,9 @@ function walk(
     state,
     direction,
     lines && {
-      atEdge: inText ? lines.endOfTextblock(direction === 1 ? "down" : "up", state) : undefined,
+      atEdge: inText
+        ? () => lines.endOfTextblock(direction === 1 ? "down" : "up", state)
+        : undefined,
     },
   );
   if (!beside) return false;
