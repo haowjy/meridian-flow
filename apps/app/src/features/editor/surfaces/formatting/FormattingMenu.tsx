@@ -30,8 +30,8 @@ import {
 } from "../../chrome";
 import { useEditorCommentActions } from "../../comments";
 import { useEditorScope } from "../../editor-scope";
-import { clampFoldedSummary, openAskAiComposer } from "../../prose-check/AskAiComposer";
 import { highlightRange } from "../../range-highlight";
+import { clampFoldedSummary, openAskAiComposer } from "../ask-ai";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
 import { ClipboardMenuItems } from "./clipboard-menu";

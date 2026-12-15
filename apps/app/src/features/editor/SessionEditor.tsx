@@ -560,6 +560,7 @@ function ActiveSessionEditorView({
   const proseCheck = useProseCheckController({
     editor,
     scrollRef: scrollContainerRef,
+    projectId: projectId ?? null,
     documentId,
     draftId,
     holderUri,

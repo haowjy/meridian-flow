@@ -19,9 +19,9 @@ import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu
 import { LinkSurfaces } from "@/features/editor/surfaces/link/LinkSurfaces";
 import { useOpenInEditor } from "@/features/project/context/open-project-document";
 import { cn } from "@/lib/utils";
-import { EditorPopover } from "../chrome";
-import { useEditorScope } from "../editor-scope";
-import { highlightRange } from "../range-highlight";
+import { EditorPopover } from "../../chrome";
+import { useEditorScope } from "../../editor-scope";
+import { highlightRange } from "../../range-highlight";
 
 export type AskAiOpenRequest = {
   /** ProseMirror range in the host editor to anchor to and highlight. */

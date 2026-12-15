@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
-import { AskAiComposer } from "./prose-check/AskAiComposer";
+import { AskAiComposer } from "./surfaces/ask-ai";
 import { BLOCK_MOVEMENT_SURFACE_ID, BlockMovementSurface } from "./surfaces/blocks";
 import { FormattingMenu } from "./surfaces/formatting";
 import { ImageIngressOverlay } from "./surfaces/images";
