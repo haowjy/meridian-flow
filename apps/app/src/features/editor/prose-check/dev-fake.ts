@@ -9,6 +9,7 @@ import type {
   LocalDetector,
   ParagraphCheckResult,
 } from "@/core/prose-check";
+import { DocumentCheckSeats } from "@/core/prose-check";
 
 export const DEV_FAKE_STORAGE_KEY = "flow:prose-check-fake";
 
@@ -497,8 +498,12 @@ export function devFakeDocumentCheck(): DocumentCheckSource {
 }
 
 function createFakeDocumentCheck(): DocumentCheckSource {
-  let owner: object | null = null;
   let input: DocumentCheckInput | null = null;
+  const seats = new DocumentCheckSeats(() => {
+    input = null;
+    clearStale();
+    recompute();
+  });
   const stale = new Map<string, ReturnType<typeof setTimeout>>();
   const docListeners = new Set<() => void>();
   let prior = new Map<
@@ -586,45 +591,31 @@ function createFakeDocumentCheck(): DocumentCheckSource {
     };
   }
 
+  function update(next: DocumentCheckInput): void {
+    if (input?.viewKey !== next.viewKey) clearStale();
+    const edited = next.editedBlockId;
+    const before = input?.blocks.find((b) => b.blockId === edited)?.text;
+    const after = next.blocks.find((b) => b.blockId === edited)?.text;
+    input = next;
+    if (edited && before !== undefined && before !== after) {
+      const timer = stale.get(edited);
+      if (timer) clearTimeout(timer);
+      stale.set(
+        edited,
+        setTimeout(() => {
+          stale.delete(edited);
+          recompute();
+        }, FAKE_STALE_MS),
+      );
+    }
+    recompute();
+  }
+
   subscribe(recompute);
 
   return {
-    claim() {
-      const token = {};
-      owner = token;
-      input = null;
-      clearStale();
-      recompute();
-      return {
-        update(next) {
-          if (owner !== token) return;
-          if (input?.viewKey !== next.viewKey) clearStale();
-          const edited = next.editedBlockId;
-          const before = input?.blocks.find((b) => b.blockId === edited)?.text;
-          const after = next.blocks.find((b) => b.blockId === edited)?.text;
-          input = next;
-          if (edited && before !== undefined && before !== after) {
-            const timer = stale.get(edited);
-            if (timer) clearTimeout(timer);
-            stale.set(
-              edited,
-              setTimeout(() => {
-                stale.delete(edited);
-                recompute();
-              }, FAKE_STALE_MS),
-            );
-          }
-          recompute();
-        },
-        release() {
-          if (owner !== token) return;
-          owner = null;
-          input = null;
-          clearStale();
-          recompute();
-        },
-      };
-    },
+    enlist: () => seats.enlist(update),
+    getOwner: () => seats.owner,
     subscribe(listener) {
       docListeners.add(listener);
       return () => {

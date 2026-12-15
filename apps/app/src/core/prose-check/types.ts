@@ -75,14 +75,17 @@ export type DocumentCheckInput = {
 };
 
 /** The main pane's claim on the one scheduler; only the holder feeds it or releases it. */
-export type DocumentCheckOwner = {
+/** The on-screen document editor's hold on the one scheduler; see `seats.ts`. */
+export type DocumentCheckSeat = {
+  /** Ignored unless this seat owns the check. */
   update(input: DocumentCheckInput): void;
   release(): void;
 };
 
 export type DocumentCheckSource = {
-  /** Only the main pane's editor claims; a newer claim replaces an older one. */
-  claim(): DocumentCheckOwner;
+  enlist(): DocumentCheckSeat;
+  /** Listeners hear ownership changes too. */
+  getOwner(): DocumentCheckSeat | null;
   subscribe(listener: () => void): () => void;
   getSnapshot(): DocumentCheck;
 };

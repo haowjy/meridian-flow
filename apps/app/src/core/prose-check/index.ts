@@ -9,6 +9,7 @@ export {
   type PreliminaryCheckPromptInput,
   type PreliminaryCheckTurn,
 } from "./preliminary-check-prompt";
+export { DocumentCheckSeats } from "./seats";
 
 export type {
   CheckBand,
@@ -16,7 +17,7 @@ export type {
   DetectorState,
   DocumentCheck,
   DocumentCheckInput,
-  DocumentCheckOwner,
+  DocumentCheckSeat,
   DocumentCheckSource,
   FlaggedSpan,
   LocalDetector,
@@ -39,5 +40,5 @@ export function useLocalDetector(): LocalDetector | null {
   }, [state]);
 }
 
-/** The one scheduler: the main pane's editor claims it, anyone may read it. */
+/** The one scheduler: the on-screen document editor enlists and feeds it, anyone may read it. */
 export const documentCheckSource: DocumentCheckSource = documentCheckScheduler;

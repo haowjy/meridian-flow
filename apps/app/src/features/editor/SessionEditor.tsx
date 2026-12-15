@@ -48,6 +48,7 @@ import {
   type NoteReference,
   useRegisterPageNotes,
 } from "@/features/project/note-popout/note-popout-context";
+import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
@@ -557,6 +558,8 @@ function ActiveSessionEditorView({
   const isNote = Boolean(holderUri && classifyDocumentKind(holderUri) === "note");
   const documentKind = isNote ? "note" : "chapter";
 
+  // The Notepad popout renders outside any pane.
+  const inPane = useOptionalPanePlace() !== null;
   const proseCheck = useProseCheckController({
     editor,
     projectId: projectId ?? null,
@@ -564,7 +567,7 @@ function ActiveSessionEditorView({
     draftId,
     holderUri,
     active,
-    owner: inMain,
+    canOwn: inPane,
     eligibleDocument:
       identity.schemaType === "document" && !isNote && !documentInTrash && showWordCount,
     cleanMode: editorComments.viewMode === "clean",

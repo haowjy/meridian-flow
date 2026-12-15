@@ -16,10 +16,11 @@ import {
   getCachedScores,
   putCachedScore,
 } from "./score-cache";
+import { DocumentCheckSeats } from "./seats";
 import type {
   DocumentCheck,
   DocumentCheckInput,
-  DocumentCheckOwner,
+  DocumentCheckSeat,
   FlaggedSpan,
   ParagraphCheckResult,
 } from "./types";
@@ -97,14 +98,13 @@ function isVisible(): boolean {
 }
 
 /**
- * Scores the main pane's document, one paragraph at a time. The queue only
+ * Scores the owning editor's document (see `seats.ts`), one paragraph at a time. The queue only
  * advances from `pump()`, which reads every condition that gates it; anything
  * that changes one of them calls `pump()`. A finishing job only writes its
  * result, so it can't decide whether the current view advances.
  */
 export class DocumentCheckScheduler {
   private listeners = new Set<() => void>();
-  private owner: object | null = null;
   private viewKey: string | null = null;
   private generation = 0;
   private blocks = new Map<string, Block>();
@@ -138,29 +138,27 @@ export class DocumentCheckScheduler {
 
   getSnapshot = (): DocumentCheck => this.snapshot;
 
-  /** Called by the main pane's editor only. A newer claim replaces an older one. */
-  claim(): DocumentCheckOwner {
-    const token = {};
+  private seats = new DocumentCheckSeats(() => this.onOwnerChange());
+
+  enlist(): DocumentCheckSeat {
     this.wire();
+    return this.seats.enlist((input) => this.update(input));
+  }
+
+  getOwner = (): DocumentCheckSeat | null => this.seats.owner;
+
+  /** A new owner starts from its own document, the way a document switch does. */
+  private onOwnerChange(): void {
     if (this.releaseTimer) clearTimeout(this.releaseTimer);
     this.releaseTimer = null;
-    if (this.owner) this.resetView();
-    this.owner = token;
-    return {
-      update: (input) => {
-        if (this.owner === token) this.update(input);
-      },
-      release: () => {
-        if (this.owner !== token) return;
-        this.owner = null;
-        this.resetView();
-        this.flush();
-        this.releaseTimer = setTimeout(() => {
-          this.releaseTimer = null;
-          if (!this.owner) meldRuntime.unloadWorker();
-        }, RELEASE_UNLOAD_MS);
-      },
-    };
+    this.resetView();
+    this.flush();
+    this.pump();
+    if (this.seats.owner) return;
+    this.releaseTimer = setTimeout(() => {
+      this.releaseTimer = null;
+      if (!this.seats.owner) meldRuntime.unloadWorker();
+    }, RELEASE_UNLOAD_MS);
   }
 
   pause = (): void => {
@@ -357,7 +355,7 @@ export class DocumentCheckScheduler {
 
   /** The one place the queue advances. */
   private pump(): void {
-    if (this.job || !this.owner || !this.viewKey || !this.active || !this.backend) return;
+    if (this.job || !this.seats.owner || !this.viewKey || !this.active || !this.backend) return;
     if (this.paused || this.mountHold || !isVisible()) return;
     // CPU scoring competes with typing for cores; GPU keeps going.
     if (this.typingHold && this.backend === "cpu") return;
@@ -464,7 +462,7 @@ export class DocumentCheckScheduler {
 
   private computeSnapshot(): DocumentCheck {
     const base = { pause: this.pause, resume: this.resume, ignore: this.ignore };
-    if (!this.owner || !this.viewKey || !this.active || !this.backend) {
+    if (!this.seats.owner || !this.viewKey || !this.active || !this.backend) {
       return { ...base, status: { kind: "off" }, backend: null, results: new Map() };
     }
     const results = new Map<string, ParagraphCheckResult>();

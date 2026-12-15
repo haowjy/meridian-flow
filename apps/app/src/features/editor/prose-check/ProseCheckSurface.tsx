@@ -5,7 +5,11 @@ import type { Transaction } from "@tiptap/pm/state";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { type DocumentCheck, formatPreliminaryCheckTurn } from "@/core/prose-check";
+import {
+  type DocumentCheck,
+  type DocumentCheckSeat,
+  formatPreliminaryCheckTurn,
+} from "@/core/prose-check";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { documentDisplayName } from "@/features/chat/document-display-name";
 import { buildFoldedMessageEnvelope, useSendToOpenChat } from "@/features/chat/send-to-open-chat";
@@ -38,8 +42,8 @@ type ProseCheckControllerProps = {
   draftId: string | null;
   holderUri: string | null;
   active: boolean;
-  /** The main pane's editor owns the one scheduler; every other editor shows plain word count. */
-  owner: boolean;
+  /** False in the Notepad popout. Only the owning editor (`seats.ts`) checks its document; others show plain word count. */
+  canOwn: boolean;
   /** True only for non-note, non-trashed prose documents with word count visible. */
   eligibleDocument: boolean;
   /** True in Clean prose mode — hides both the pill segment and all in-editor marks. */
@@ -62,7 +66,7 @@ export function useProseCheckController({
   draftId,
   holderUri,
   active,
-  owner,
+  canOwn,
   eligibleDocument,
   cleanMode,
 }: ProseCheckControllerProps) {
@@ -83,10 +87,26 @@ export function useProseCheckController({
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
 
-  const viewKey =
-    owner && active && eligibleDocument && editor && !editor.isDestroyed
-      ? `${documentId}:${draftId ?? "live"}`
-      : null;
+  // `active` is false for kept editors, so this is the on-screen document.
+  const live = canOwn && active && eligibleDocument && editor !== null && !editor.isDestroyed;
+  const [seat, setSeat] = useState<DocumentCheckSeat | null>(null);
+
+  useEffect(() => {
+    if (!live) return;
+    const next = source.enlist();
+    setSeat(next);
+    return () => {
+      next.release();
+      setSeat(null);
+    };
+  }, [live, source]);
+
+  const owned = useSyncExternalStore(
+    seat ? source.subscribe : noSubscription,
+    () => seat !== null && source.getOwner() === seat,
+    () => false,
+  );
+  const viewKey = owned && live ? `${documentId}:${draftId ?? "live"}` : null;
 
   const documentCheck = useSyncExternalStore(
     viewKey ? source.subscribe : noSubscription,
@@ -94,16 +114,15 @@ export function useProseCheckController({
     source.getSnapshot,
   );
 
-  // Claim the scheduler, attach the marks plugin and feed it the document's
-  // blocks straight from editor transactions.
+  // While this editor owns the scheduler, attach the marks plugin and feed it
+  // the document's blocks straight from editor transactions.
   useEffect(() => {
-    if (!viewKey || !editor || editor.isDestroyed) return;
+    if (!viewKey || !seat || !editor || editor.isDestroyed) return;
     const detach = attachProseCheckPlugin(editor);
-    const claim = source.claim();
     let editedBlockId: string | null = null;
     const push = () => {
       blocksRef.current = extractEligibleBlocks(editor.state.doc);
-      claim.update({ viewKey, blocks: blocksRef.current, editedBlockId });
+      seat.update({ viewKey, blocks: blocksRef.current, editedBlockId });
     };
     const onTransaction = ({ transaction }: { transaction: Transaction }) => {
       if (!transaction.docChanged) return;
@@ -118,12 +137,11 @@ export function useProseCheckController({
     editor.on("transaction", onTransaction);
     return () => {
       editor.off("transaction", onTransaction);
-      claim.release();
       detach();
       blocksRef.current = [];
       setActivePopover(null);
     };
-  }, [editor, source, viewKey]);
+  }, [editor, seat, viewKey]);
 
   const marks = Boolean(viewKey) && showInText && !cleanMode;
 
