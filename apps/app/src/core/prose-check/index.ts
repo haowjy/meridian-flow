@@ -3,6 +3,13 @@ import { documentCheckScheduler } from "./check-scheduler";
 import { meldRuntime } from "./meld-runtime";
 import type { DocumentCheck, DocumentCheckInput, LocalDetector } from "./types";
 
+export {
+  formatPreliminaryCheckTurn,
+  type PreliminaryCheckParagraph,
+  type PreliminaryCheckPromptInput,
+  type PreliminaryCheckTurn,
+} from "./preliminary-check-prompt";
+
 export type {
   CheckBand,
   CheckBlock,

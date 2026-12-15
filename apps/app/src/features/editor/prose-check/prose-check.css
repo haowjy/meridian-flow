@@ -1,0 +1,142 @@
+/* Prose check — ephemeral in-editor marks & leading-gutter scores.
+   Shown only when "Show in text" is on and never in Clean prose mode. */
+
+.meridian-editor .ProseMirror .prose-check-has-gutter {
+  position: relative;
+}
+
+.meridian-editor .ProseMirror .prose-check-flash {
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--color-primary) 13%, transparent);
+  transition: background-color 180ms ease-out;
+}
+
+/* Leading-gutter score: sits in Flow's reserved 48-64px leading gutter.
+   z-index stays below .meridian-block-handle (z-index: 30) and fades out
+   on paragraph hover in editable mode so the 6-dot drag handle stays unobstructed. */
+.meridian-editor .ProseMirror .prose-check-gutter-score {
+  position: absolute;
+  left: -42px;
+  top: 3px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 34px;
+  height: 20px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-muted-foreground);
+  cursor: pointer;
+  user-select: none;
+  transition:
+    opacity var(--default-transition-duration) ease-out,
+    background-color var(--default-transition-duration) ease-out;
+}
+
+.meridian-editor .ProseMirror .prose-check-gutter-score:hover {
+  background: var(--color-ink-fill);
+}
+
+.meridian-editor .ProseMirror .prose-check-gutter-score:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.meridian-editor .ProseMirror .prose-check-gutter-high {
+  color: var(--color-cinnabar);
+  font-weight: 600;
+}
+
+.meridian-editor .ProseMirror .prose-check-gutter-moderate {
+  color: var(--color-warning-ink);
+}
+
+.meridian-editor .ProseMirror .prose-check-gutter-queued {
+  cursor: default;
+  pointer-events: none;
+}
+
+/* Fade out the gutter score when the paragraph is hovered in editable mode so
+   the 6-dot drag handle at left: -44px (z-index: 30) never visually collides. */
+.meridian-editor
+  .ProseMirror[contenteditable="true"]
+  > .prose-check-has-gutter:hover
+  > .prose-check-gutter-score:not(:hover):not(:focus-visible) {
+  opacity: 0;
+}
+
+.meridian-editor .ProseMirror .prose-check-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--color-border);
+}
+
+.meridian-editor .ProseMirror .prose-check-dot.is-active {
+  background: var(--color-primary);
+  animation: proseCheckPulse 1.2s ease-in-out infinite;
+}
+
+/* Inline MELD hotspot underlines — wavy underline only, never background fill
+   so Flow's yellow comment highlights (--color-comment-bg) stay distinct. */
+.meridian-editor .ProseMirror .prose-check-meld {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  border-radius: 2px;
+  transition: background-color var(--default-transition-duration) ease-out;
+}
+
+.meridian-editor .ProseMirror .prose-check-meld-high {
+  text-decoration-color: color-mix(in oklab, var(--color-cinnabar) 72%, transparent);
+}
+
+.meridian-editor .ProseMirror .prose-check-meld-high:hover,
+.meridian-editor .ProseMirror .prose-check-meld-high.is-active {
+  background: color-mix(in oklab, var(--color-cinnabar) 10%, transparent);
+}
+
+.meridian-editor .ProseMirror .prose-check-meld-moderate {
+  text-decoration-color: color-mix(in oklab, var(--color-warning) 82%, transparent);
+}
+
+.meridian-editor .ProseMirror .prose-check-meld-moderate:hover,
+.meridian-editor .ProseMirror .prose-check-meld-moderate.is-active {
+  background: color-mix(in oklab, var(--color-warning) 14%, transparent);
+}
+
+.prose-check-pill-pulse {
+  animation: proseCheckPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes proseCheckPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .meridian-editor .ProseMirror .prose-check-dot.is-active,
+  .prose-check-pill-pulse {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+}

@@ -53,6 +53,7 @@ import { ByoUsageList } from "@/features/billing/ByoUsageList";
 import { UsageCard } from "@/features/billing/UsageCard";
 import { ConnectedAppsSection } from "@/features/connected-apps/ConnectedAppsSection";
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
+import { LocalDetectorSettingsRow } from "@/features/editor/prose-check/LocalDetectorSettingsRow";
 import { AiAccountsSection } from "@/features/providers/AiAccountsSection";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { useTextSize } from "@/hooks/use-text-size";
@@ -431,6 +432,7 @@ function PreferencesSection({ presentation = "desktop" }: { presentation?: Secti
             </SelectContent>
           </Select>
         </div>
+        <LocalDetectorSettingsRow />
       </section>
     </div>
   );
