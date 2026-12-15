@@ -5,6 +5,7 @@ import type { WorkRepository } from "../../projects/index.js";
 import { writeModeSwitchMetadata } from "../../threads/index.js";
 import { contentForBlockInput } from "./block-helpers.js";
 import { createLocalTurn } from "./local-turn.js";
+import { writeModeLine } from "./work-context.js";
 
 export interface WriteModeSwitchPort {
   setWorkDefault(workId: WorkId, mode: AiWriteMode, projectId: string): Promise<void>;
@@ -46,7 +47,7 @@ export function writeModeSwitchTurn(input: {
     id: turn.id,
     turnId: turn.id,
     blockType: "text",
-    textContent: `Write mode: ${input.mode === "direct" ? "auto-apply" : "draft"}`,
+    textContent: writeModeLine(input.mode),
     sequence: 0,
     status: "complete",
   });

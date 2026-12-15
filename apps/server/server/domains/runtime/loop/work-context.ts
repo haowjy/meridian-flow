@@ -78,11 +78,21 @@ function currentWorkLines(work: ContextWork): string[] {
   else lines.push("Goal:", ...goal.split("\n").map((line) => `  ${line}`));
   const archived = isWorkArchived(work);
   if (archived) {
-    lines.push(work.status ? `Status: ${work.status} (archived)` : "Status: archived");
+    lines.push(
+      work.status
+        ? `Status: ${work.status} (archived — drafts and scratch pad are frozen; use work unarchive to edit them)`
+        : "Status: archived (drafts and scratch pad are frozen; use work unarchive to edit them)",
+    );
   } else if (work.status !== null) {
     lines.push(`Status: ${work.status}`);
   }
   return lines;
+}
+
+export function writeModeLine(mode: AiWriteMode): string {
+  return mode === "direct"
+    ? "Write mode: auto-apply (edits land live)"
+    : "Write mode: draft (edits wait in this chat's draft until applied; .meridian/scratch/ and ~/.mars/ ~/.meridian/ stay live)";
 }
 
 function dirAddress(address: string): string {
@@ -114,10 +124,9 @@ export function renderWorkspaceText(input: {
           }),
         )
       : null;
-  const writeMode = input.aiWriteMode === "direct" ? "auto-apply" : "draft";
   const workSection = [
     ...currentWorkLines(input.current),
-    `Write mode: ${writeMode}`,
+    writeModeLine(input.aiWriteMode),
     ...(workScratch
       ? [`Scratch pad: ${workScratch} (current Work)`]
       : lineage
