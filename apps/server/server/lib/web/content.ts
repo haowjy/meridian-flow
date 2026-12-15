@@ -92,7 +92,7 @@ function readPage(
   let resultText = outline
     ? `${blocks} blocks. Use section, range, or find to read more.\n\n${text}`
     : text;
-  if (resultText.length > OUTLINE_FIRST_CHARS)
+  if (result.read?.truncated || resultText.length > OUTLINE_FIRST_CHARS)
     resultText = `${resultText.slice(0, OUTLINE_FIRST_CHARS)}\n\n[Text limit reached. Use a smaller range or find.]`;
   return "source" in snapshot
     ? { kind: "page", ...snapshot.source, text: resultText, outline, blocks }

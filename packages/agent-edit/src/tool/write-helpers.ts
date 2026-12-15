@@ -48,7 +48,11 @@ export function readSuccess(read: RenderedRead): InternalWriteResult {
   return {
     status: "success",
     model: {
-      read: { format: read.format, documentBlocks: read.documentBlocks },
+      read: {
+        format: read.format,
+        documentBlocks: read.documentBlocks,
+        ...(read.truncated ? { truncated: read.truncated } : {}),
+      },
       blocks:
         read.blocks.length > 0
           ? [

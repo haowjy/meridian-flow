@@ -67,7 +67,7 @@ function headings(projected: DocumentProjection) {
 export const numberedView: DocumentView = {
   name: "numbered",
   descriptions: {
-    read: "Read numbered paragraphs.",
+    read: 'Read numbered paragraphs. Long reads return ~10,000-token pages ending at a paragraph boundary; continue with in: [start, end] or jump by heading with format: "outline".',
     edit: 'Batch edits to one document. Replace oldText with newText ("" deletes) or insert with position.',
     readPath: "Document path; #heading-slug selects a section.",
     editPath: "Document path; #heading-slug selects a section.",
