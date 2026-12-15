@@ -1,3 +1,4 @@
+import { defaultHandlers, type Handle, type Unsafe } from "mdast-util-to-markdown";
 import type { Node as PMNode, Schema } from "prosemirror-model";
 import remarkGfm from "remark-gfm";
 import remarkStringify from "remark-stringify";
@@ -94,6 +95,7 @@ function buildMarkupCodec(
       throw new Error(`codec missing BlockCodec for schema node "${blockName}"`);
   }
 
+  const baseTextHandler = options.export ? exportText : defaultHandlers.text;
   const parseProcessor = markdownParser(remarkPlugins);
   const stringifyProcessor = unified()
     .use(remarkStringify, {
@@ -101,6 +103,16 @@ function buildMarkupCodec(
       handlers: {
         ...attentionHandlers,
         ...(options.export ? { text: exportText } : {}),
+      },
+    })
+    .use(remarkGfm)
+    .use(remarkPlugins);
+  const minimalStringifyProcessor = unified()
+    .use(remarkStringify, {
+      ...MARKDOWN_STRINGIFY_OPTIONS,
+      handlers: {
+        ...attentionHandlers,
+        text: minimalTextHandler(baseTextHandler),
       },
     })
     .use(remarkGfm)
@@ -131,8 +143,30 @@ function buildMarkupCodec(
   };
   const parseMarkdown = (content: string): MdastRoot =>
     parsePreparedMarkdown(preprocess(content).value);
-  const stringifyMarkdown = (root: MdastRoot): string =>
+  const stringifyFull = (root: MdastRoot): string =>
     stringifyProcessor.stringify(root as Parameters<typeof stringifyProcessor.stringify>[0]);
+  const stringifyMinimal = (root: MdastRoot): string =>
+    minimalStringifyProcessor.stringify(
+      root as Parameters<typeof minimalStringifyProcessor.stringify>[0],
+    );
+  const stringifyMarkdown = (
+    root: MdastRoot,
+    stringifyOptions?: { inListItem?: boolean },
+  ): string => {
+    if (!hasRelaxedCandidate(root)) return stringifyFull(root);
+    const minimal = stringifyMinimal(root);
+    const full = stringifyFull(root);
+    if (minimal === full) return minimal;
+    const sample = stringifyOptions?.inListItem ? prefixListItem : identity;
+    try {
+      if (sameMdast(parseMarkdown(sample(minimal)), parseMarkdown(sample(full)))) {
+        return minimal;
+      }
+    } catch {
+      // Minimal escaping that triggers a parse error (e.g. MDX) falls back to full escaping.
+    }
+    return full;
+  };
 
   const parseBlocks = (content: string, baseCtx: ParseContext): PMNode[] =>
     parseTopLevel(content, baseCtx, false).blocks;
@@ -319,7 +353,10 @@ function buildMarkupCodec(
     serializeNested(blockList, (block, facts) => {
       const innermost = facts.steps.at(-1);
       const leadsQuote = innermost?.type === "quote" && innermost.opens;
-      const body = trimOneTrailingNewline(serializeOne(block, { ...ctx, leadsQuote }));
+      const leadsListItem = facts.marker === "item";
+      const body = trimOneTrailingNewline(
+        serializeOne(block, { ...ctx, leadsQuote, leadsListItem }),
+      );
       return blankEmpty && body === EMPTY_PARAGRAPH_SENTINEL ? "" : body;
     });
 
@@ -450,4 +487,129 @@ function ensureTrailingNewline(value: string): string {
 
 function trimOneTrailingNewline(value: string): string {
   return value.endsWith("\n") ? value.slice(0, -1) : value;
+}
+
+const RELAXED_PHRASING_CHARS = new Set(["*", "_", "~", "[", "!", "(", "&", "`", "@", ".", ":"]);
+const RELAXED_AT_BREAK_CHARS = new Set(["[", "_", "~"]);
+const RELAXED_CANDIDATE = /[*_~[`@&]|!$|www\.|[ps]:\/|(?:^|\])\(/i;
+const IGNORED_AST_KEYS = new Set(["position", "estree"]);
+
+function minimalTextHandler(baseText: Handle): Handle {
+  const filteredByState = new WeakMap<object, Unsafe[]>();
+  return (node, parent, state, info) => {
+    let minimal = filteredByState.get(state);
+    if (!minimal) {
+      minimal = filterMinimalUnsafe(state.unsafe);
+      filteredByState.set(state, minimal);
+    }
+    const previous = state.unsafe;
+    state.unsafe = minimal;
+    try {
+      return baseText(node, parent, state, info);
+    } finally {
+      state.unsafe = previous;
+    }
+  };
+}
+
+function filterMinimalUnsafe(rules: readonly Unsafe[]): Unsafe[] {
+  const out: Unsafe[] = [];
+  for (const rule of rules) {
+    if (rule.atBreak) {
+      if (!RELAXED_AT_BREAK_CHARS.has(rule.character)) out.push(rule);
+      continue;
+    }
+    if (!RELAXED_PHRASING_CHARS.has(rule.character)) {
+      out.push(rule);
+      continue;
+    }
+    const inConstruct = rule.inConstruct;
+    if (inConstruct === "phrasing") continue;
+    if (Array.isArray(inConstruct) && inConstruct.includes("phrasing")) {
+      const rest = inConstruct.filter((name) => name !== "phrasing");
+      if (rest.length > 0) out.push({ ...rule, inConstruct: rest });
+      continue;
+    }
+    out.push(rule);
+  }
+  return out;
+}
+
+function hasRelaxedCandidate(node: unknown): boolean {
+  if (!node || typeof node !== "object") return false;
+  const record = node as { type?: unknown; value?: unknown; children?: unknown[] };
+  if (record.type === "text" && typeof record.value === "string") {
+    return RELAXED_CANDIDATE.test(record.value);
+  }
+  if (Array.isArray(record.children)) {
+    for (const child of record.children) {
+      if (hasRelaxedCandidate(child)) return true;
+    }
+  }
+  return false;
+}
+
+function sameMdast(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== typeof b || a === null || b === null) return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b)) return false;
+    const left = coalesceAdjacentText(a);
+    const right = coalesceAdjacentText(b);
+    if (left.length !== right.length) return false;
+    for (let i = 0; i < left.length; i++) {
+      if (!sameMdast(left[i], right[i])) return false;
+    }
+    return true;
+  }
+  if (typeof a !== "object") return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  for (const key of Object.keys(left)) {
+    if (IGNORED_AST_KEYS.has(key)) continue;
+    if (!Object.hasOwn(right, key) || !sameMdast(left[key], right[key])) return false;
+  }
+  for (const key of Object.keys(right)) {
+    if (IGNORED_AST_KEYS.has(key)) continue;
+    if (!Object.hasOwn(left, key)) return false;
+  }
+  return true;
+}
+
+function coalesceAdjacentText(nodes: readonly unknown[]): readonly unknown[] {
+  let hasAdjacent = false;
+  for (let i = 1; i < nodes.length; i++) {
+    if (isPlainTextNode(nodes[i - 1]) && isPlainTextNode(nodes[i])) {
+      hasAdjacent = true;
+      break;
+    }
+  }
+  if (!hasAdjacent) return nodes;
+  const out: unknown[] = [];
+  for (const node of nodes) {
+    const prev = out.at(-1);
+    if (isPlainTextNode(prev) && isPlainTextNode(node)) {
+      out[out.length - 1] = { type: "text", value: prev.value + node.value };
+    } else {
+      out.push(node);
+    }
+  }
+  return out;
+}
+
+function isPlainTextNode(node: unknown): node is { type: "text"; value: string } {
+  if (!node || typeof node !== "object") return false;
+  const record = node as Record<string, unknown>;
+  return record.type === "text" && typeof record.value === "string";
+}
+
+function prefixListItem(value: string): string {
+  return value
+    .split("\n")
+    .map((line, index) => (index === 0 ? `- ${line}` : line === "" ? "" : `  ${line}`))
+    .join("\n");
+}
+
+function identity(value: string): string {
+  return value;
 }

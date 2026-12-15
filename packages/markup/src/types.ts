@@ -57,6 +57,7 @@ export interface SerializeContext {
   schema: Schema;
   links: DocumentLinkScope;
   leadsQuote?: boolean;
+  leadsListItem?: boolean;
 }
 
 export interface ParseContext {
