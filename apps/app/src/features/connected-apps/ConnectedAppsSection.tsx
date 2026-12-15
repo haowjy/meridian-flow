@@ -1,10 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ConnectedAppView } from "@meridian/contracts/mcp";
-import { Check, Copy, Laptop } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Laptop } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useConnectedApps, useDisconnectConnectedApp } from "@/client/query/useConnectedApps";
-import { notifyFailure } from "@/components/app/failure-toast";
+import { CopyableBlock } from "@/components/app/CopyableBlock";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
@@ -22,12 +22,34 @@ const SETUP_CLIENTS: ReadonlyArray<{ id: SetupClient; label: string }> = [
   { id: "other", label: "Other" },
 ];
 
-function matchSetupClient(app: ConnectedAppView): SetupClient {
+// The label an MCP client sends as `clientInfo.name`, matched loosely. Order matters:
+// "claude code" must win over "claude".
+const KNOWN_APPS: ReadonlyArray<{
+  match: (label: string) => boolean;
+  mark: string;
+  setup: SetupClient;
+}> = [
+  {
+    match: (l) => l.startsWith("claude code") || l === "claude-code",
+    mark: "CC",
+    setup: "claude-code",
+  },
+  { match: (l) => l.startsWith("codex"), mark: "Cx", setup: "codex" },
+  { match: (l) => l.startsWith("claude"), mark: "C", setup: "claude" },
+  { match: (l) => l.startsWith("cursor"), mark: "Cu", setup: "other" },
+  { match: (l) => l.startsWith("opencode"), mark: "OC", setup: "other" },
+  { match: (l) => l.startsWith("windsurf"), mark: "W", setup: "other" },
+  {
+    match: (l) =>
+      l.startsWith("vs code") || l.startsWith("vscode") || l.includes("visual studio code"),
+    mark: "VS",
+    setup: "other",
+  },
+];
+
+function knownApp(app: ConnectedAppView) {
   const label = app.clientLabel.trim().toLowerCase();
-  if (label === "claude code") return "claude-code";
-  if (label === "codex") return "codex";
-  if (label === "claude") return "claude";
-  return "other";
+  return KNOWN_APPS.find((known) => known.match(label)) ?? null;
 }
 
 function formatConnectedDate(iso: string): string {
@@ -43,50 +65,91 @@ function formatConnectedDate(iso: string): string {
 const PLUGIN_INSTALL_GUIDE_URL =
   "https://github.com/haowjy/meridian-flow-plugin/blob/main/INSTALL.md";
 
-function setupContent(
-  client: SetupClient,
-  mode: SetupMode,
-  mcpUrl: string,
-): { text: string; note?: string } {
-  if (mode === "prompt") {
-    switch (client) {
-      case "claude-code":
-        return {
-          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
-          note: t`Paste this into Claude Code to install the plugin and sign in.`,
-        };
-      case "codex":
-        return {
-          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
-          note: t`Paste this into Codex to connect Meridian Flow and sign in.`,
-        };
-      case "claude":
-      case "other":
-        break;
-    }
-  }
+type SetupStep = {
+  lead?: ReactNode;
+  block?: { text: string; linePrefix?: string; kind?: "code" | "prose" };
+  note?: ReactNode;
+};
 
+function promptSteps(client: "claude-code" | "codex"): SetupStep[] {
+  if (client === "claude-code") {
+    return [
+      {
+        lead: <Trans>Paste this into Claude Code:</Trans>,
+        block: {
+          kind: "prose",
+          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
+        },
+        note: (
+          <Trans>Claude Code installs the plugin and opens your browser to approve access.</Trans>
+        ),
+      },
+    ];
+  }
+  return [
+    {
+      lead: <Trans>Paste this into Codex:</Trans>,
+      block: {
+        kind: "prose",
+        text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
+      },
+      note: <Trans>Codex adds Meridian Flow and opens your browser to approve access.</Trans>,
+    },
+  ];
+}
+
+function manualSteps(client: SetupClient, mcpUrl: string): SetupStep[] {
   switch (client) {
     case "claude-code":
-      return {
-        text: `claude mcp add --transport http meridian-flow ${mcpUrl}`,
-        note: t`Run in your terminal, then run /mcp in Claude Code to sign in.`,
-      };
+      return [
+        {
+          lead: <Trans>Install the Meridian Flow plugin in Claude Code (recommended):</Trans>,
+          block: {
+            linePrefix: "›",
+            text: "/plugin marketplace add haowjy/meridian-flow-plugin\n/plugin install meridian-flow@meridian-flow-plugin",
+          },
+        },
+        {
+          lead: <Trans>Or add only the MCP server, from your terminal:</Trans>,
+          block: {
+            linePrefix: "$",
+            text: `claude mcp add --transport http meridian-flow ${mcpUrl}`,
+          },
+        },
+        {
+          note: (
+            <Trans>
+              To sign in, run <code className="font-mono">/mcp</code> in Claude Code and approve
+              access in your browser. No API key to copy.
+            </Trans>
+          ),
+        },
+      ];
     case "codex":
-      return {
-        text: `codex mcp add meridian-flow --url ${mcpUrl} && codex mcp login meridian-flow`,
-        note: t`Run in your terminal and approve access in the browser window that opens.`,
-      };
+      return [
+        {
+          lead: <Trans>Run in your terminal:</Trans>,
+          block: {
+            linePrefix: "$",
+            text: `codex mcp add meridian-flow --url ${mcpUrl}\ncodex mcp login meridian-flow`,
+          },
+          note: <Trans>Approve access in the browser window that opens. No API key to copy.</Trans>,
+        },
+      ];
     case "claude":
-      return {
-        text: mcpUrl,
-        note: t`Paste into Claude Settings → Connectors → Add custom connector.`,
-      };
+      return [
+        {
+          block: { text: mcpUrl },
+          note: <Trans>Paste into Claude Settings → Connectors → Add custom connector.</Trans>,
+        },
+      ];
     case "other":
-      return {
-        text: mcpUrl,
-        note: t`Streamable HTTP MCP endpoint with OAuth sign-in.`,
-      };
+      return [
+        {
+          block: { text: mcpUrl },
+          note: <Trans>Streamable HTTP MCP endpoint with browser OAuth sign-in.</Trans>,
+        },
+      ];
   }
 }
 
@@ -147,8 +210,8 @@ export function ConnectedAppsSection() {
               return (
                 <li key={app.id} className="py-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Laptop className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                    <div className="flex min-w-0 items-center gap-3">
+                      <AppMark app={app} />
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-foreground">
                           {app.clientLabel}
@@ -194,54 +257,32 @@ export function ConnectedAppsSection() {
   );
 }
 
+function AppMark({ app }: { app: ConnectedAppView }) {
+  const known = knownApp(app);
+  return (
+    <span
+      className="grid size-9 shrink-0 place-items-center rounded-md border border-border-subtle bg-ink-fill text-xs font-semibold tracking-tight text-foreground"
+      aria-hidden
+    >
+      {known ? known.mark : <Laptop className="size-4 text-muted-foreground" />}
+    </span>
+  );
+}
+
 function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now: number }) {
   const [client, setClient] = useState<SetupClient>("claude-code");
   const [mode, setMode] = useState<SetupMode>("prompt");
-  const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-    };
-  }, []);
 
   const mcpUrl = typeof window !== "undefined" ? `${window.location.origin}/mcp` : "/mcp";
-  const supportsPrompt = client === "claude-code" || client === "codex";
-  const effectiveMode: SetupMode = supportsPrompt ? mode : "manual";
-  const content = setupContent(client, effectiveMode, mcpUrl);
+  const promptClient = client === "claude-code" || client === "codex" ? client : null;
+  const steps =
+    promptClient && mode === "prompt" ? promptSteps(promptClient) : manualSteps(client, mcpUrl);
   const connectedByClient = new Map<SetupClient, ConnectedAppView>();
   for (const app of apps) {
-    const bucket = matchSetupClient(app);
+    const bucket = knownApp(app)?.setup ?? "other";
     if (!connectedByClient.has(bucket)) connectedByClient.set(bucket, app);
   }
   const matchedApp = connectedByClient.get(client) ?? null;
-
-  const handleSelectClient = (next: SetupClient) => {
-    setClient(next);
-    setCopied(false);
-  };
-
-  const handleSelectMode = (next: SetupMode) => {
-    setMode(next);
-    setCopied(false);
-  };
-
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(content.text);
-      setCopied(true);
-      if (copyTimer.current !== null) window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      notifyFailure({
-        key: "connected-apps:copy",
-        title: t`Couldn't copy`,
-        brief: true,
-        detail: error,
-      });
-    }
-  };
 
   return (
     <section className="mt-6 border-t border-border-subtle pt-5" aria-label={t`Connect an app`}>
@@ -253,7 +294,7 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
         <SegmentedTabs
           label={t`App client`}
           value={client}
-          onChange={handleSelectClient}
+          onChange={setClient}
           options={SETUP_CLIENTS.map((item) => {
             const isConnected = connectedByClient.has(item.id);
             const label = item.id === "other" ? t`Other` : item.label;
@@ -270,11 +311,11 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
             };
           })}
         />
-        {supportsPrompt ? (
+        {promptClient ? (
           <SegmentedTabs
             label={t`Setup method`}
             value={mode}
-            onChange={handleSelectMode}
+            onChange={setMode}
             options={[
               { value: "prompt", label: t`Prompt` },
               { value: "manual", label: t`Manual` },
@@ -283,32 +324,21 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
         ) : null}
       </div>
 
-      <div className="mt-3 rounded-lg border border-border bg-card p-3">
-        <div className="flex items-start justify-between gap-3">
-          {effectiveMode === "manual" ? (
-            <code className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-foreground">
-              {content.text}
-            </code>
-          ) : (
-            <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">{content.text}</p>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="shrink-0"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? (
-              <Check className="size-3.5" aria-hidden />
-            ) : (
-              <Copy className="size-3.5" aria-hidden />
-            )}
-            {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
-          </Button>
-        </div>
-        {content.note ? <p className="mt-2 text-xs text-muted-foreground">{content.note}</p> : null}
-        <div className="mt-3 flex items-center gap-1.5 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
+      <div className="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-card p-3">
+        {steps.map((step, index) => (
+          <div key={index} className="flex flex-col gap-1.5">
+            {step.lead ? <p className="text-sm text-muted-foreground">{step.lead}</p> : null}
+            {step.block ? (
+              <CopyableBlock
+                text={step.block.text}
+                kind={step.block.kind}
+                linePrefix={step.block.linePrefix}
+              />
+            ) : null}
+            {step.note ? <p className="text-xs text-muted-foreground">{step.note}</p> : null}
+          </div>
+        ))}
+        <div className="flex items-center gap-1.5 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
           <span
             className={
               matchedApp
