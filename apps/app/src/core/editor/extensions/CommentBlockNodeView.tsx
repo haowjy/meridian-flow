@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { Selection, TextSelection } from "@tiptap/pm/state";
+import { TextSelection } from "@tiptap/pm/state";
 import {
   NodeViewContent,
   type NodeViewProps,
@@ -9,7 +9,7 @@ import {
 import { Trash2 } from "lucide-react";
 import { useCallback } from "react";
 import { cn } from "@/lib/utils";
-import { exitFence } from "../objects";
+import { leaveBlock } from "./code-cursor";
 import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
 
 export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeViewProps) {
@@ -23,7 +23,8 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
         const { from, to } = target.state.selection;
         const innerStart = currentPos + 1;
         const innerEnd = currentPos + node.nodeSize - 1;
-        selectionInside = to >= innerStart && from <= innerEnd;
+        selectionInside =
+          (from >= innerStart && from <= innerEnd) || (to >= innerStart && to <= innerEnd);
       }
       return {
         isEditable: target.isEditable,
@@ -70,17 +71,12 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     const { from, to } = state.selection;
     const innerStart = currentPos + 1;
     const innerEnd = currentPos + node.nodeSize - 1;
-    const selectionInside = to >= innerStart && from <= innerEnd;
+    const selectionInside =
+      (from >= innerStart && from <= innerEnd) || (to >= innerStart && to <= innerEnd);
     const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: currentPos });
     if (selectionInside) {
-      const afterPos = currentPos + node.nodeSize;
-      if (state.doc.nodeAt(afterPos)) {
-        tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
-      } else if (currentPos > 0) {
-        tr.setSelection(Selection.near(state.doc.resolve(currentPos), -1));
-      } else {
-        exitFence(tr);
-      }
+      const hiddenComments = getInlineCommentState(state).display === "hidden";
+      leaveBlock(tr, state.doc.resolve(innerStart), hiddenComments, true);
     }
     editor.view.dispatch(tr);
   }, [editor, getPos, node.nodeSize]);

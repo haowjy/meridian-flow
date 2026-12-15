@@ -13,7 +13,6 @@ export {
   caretHomeFromObjectTransaction,
   caretInsideNodeAt,
   caretInsideObjectTransaction,
-  exitFence,
   gapCursorFits,
   insertBesideFence,
   type ObjectAt,

@@ -2,14 +2,15 @@ import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
 import { documentNodes } from "@meridian/prosemirror-schema";
 import { InputRule, mergeAttributes, Node } from "@tiptap/core";
 import { Fragment } from "@tiptap/pm/model";
-import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
+import { Plugin, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
-import { exitFence } from "../objects";
 import { CommentBlockNodeView } from "./CommentBlockNodeView";
 import {
   extendSelectionIntoCommentBlock,
   fencedBlockExitKeymap,
   findAdjacentVisibleBlock,
+  leaveBlock,
+  selectBlockTarget,
   stepAcrossBlockBoundary,
 } from "./code-cursor";
 import {
@@ -125,73 +126,112 @@ export const CommentBlock = Node.create({
   },
 
   addKeyboardShortcuts() {
-    const adjacentBlock = (direction: -1 | 1) => {
-      const { $from } = this.editor.state.selection;
-      if ($from.depth < 1) return null;
-      const parent = $from.node($from.depth - 1);
-      const index = $from.index($from.depth - 1);
-      const targetIndex = index + direction;
-      if (targetIndex < 0 || targetIndex >= parent.childCount) return null;
-      return { parent, index, target: parent.child(targetIndex) };
+    const isHidden = () => getInlineCommentState(this.editor.state).display === "hidden";
+
+    const collapseOnExit = (tr: import("@tiptap/pm/state").Transaction, blockPos: number) => {
+      if (tr.doc.nodeAt(blockPos)?.type.name === this.name) {
+        tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+      }
     };
 
-    /** Blocks silent cross-type merges into/out of a `comment_block` (visible or hidden). */
-    const blockCrossCommentJoin = (direction: -1 | 1): boolean => {
-      const { $from, empty } = this.editor.state.selection;
-      if (!empty) return false;
+    /**
+     * Prevents silent cross-type merges with a `comment_block` on Backspace/Delete:
+     * - An empty block beside a comment is deleted cleanly.
+     * - A seam-only range selection (e.g. Shift+Right into a comment boundary with 0 comment chars)
+     *   collapses without merging.
+     * - A non-empty block at its edge steps into the comment (visible) or stops (hidden).
+     */
+    const handleCrossCommentDelete = (direction: -1 | 1): boolean => {
+      const { state, view } = this.editor;
+      const { $from, $to, empty } = state.selection;
+      const hidden = isHidden();
+
+      if (!empty) {
+        if ($from.sameParent($to)) return false;
+        const seamOnly =
+          $from.parentOffset === $from.parent.content.size &&
+          $to.parentOffset === 0 &&
+          ($from.parent.type.name === this.name || $to.parent.type.name === this.name);
+        if (!seamOnly) return false;
+        const keepPos = $from.parent.type.name === this.name ? $to.pos : $from.pos;
+        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, keepPos)));
+        return true;
+      }
+
       const atEdge =
         direction === -1
           ? $from.parentOffset === 0
           : $from.parentOffset === $from.parent.content.size;
-      return atEdge && adjacentBlock(direction)?.target.type.name === this.name;
+      if (!atEdge) return false;
+      const immediate = findAdjacentVisibleBlock($from, direction, false);
+      if (immediate?.node.type.name !== this.name) return false;
+
+      if ($from.parent.content.size === 0) {
+        const blockFrom = $from.before();
+        const blockTo = $from.after();
+        const target = findAdjacentVisibleBlock($from, direction, hidden);
+        const tr = state.tr.delete(blockFrom, blockTo);
+        if (target) {
+          const mappedPos = tr.mapping.map(target.pos);
+          const mappedNode = tr.doc.nodeAt(mappedPos);
+          if (mappedNode) {
+            selectBlockTarget(tr, { ...target, pos: mappedPos, node: mappedNode }, direction);
+          }
+        }
+        view.dispatch(tr);
+        return true;
+      }
+
+      if (hidden) return true;
+      return stepAcrossBlockBoundary(view, direction, false, { hiddenComments: false });
     };
 
     const fenced = fencedBlockExitKeymap(this.name, {
-      onExit: (tr, blockPos) => {
-        tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-      },
+      isHidden,
+      onExit: collapseOnExit,
     });
+
+    const step = (direction: -1 | 1, isVertical: boolean) =>
+      stepAcrossBlockBoundary(this.editor.view, direction, isVertical, {
+        hiddenComments: isHidden(),
+        onExit: collapseOnExit,
+      });
 
     return {
       Backspace: () => {
         const { $from, empty } = this.editor.state.selection;
-        if (!empty) return false;
-        if ($from.parent.type.name === this.name && $from.parentOffset === 0) {
+        if (empty && $from.parent.type.name === this.name && $from.parentOffset === 0) {
           return uncommentBlock(this.editor, $from.before(), "start");
         }
-        return blockCrossCommentJoin(-1);
+        return handleCrossCommentDelete(-1);
       },
-      "Alt-Backspace": () => blockCrossCommentJoin(-1),
-      "Mod-Backspace": () => blockCrossCommentJoin(-1),
+      "Alt-Backspace": () => handleCrossCommentDelete(-1),
+      "Mod-Backspace": () => handleCrossCommentDelete(-1),
       Delete: () => {
         const { $from, empty } = this.editor.state.selection;
-        if (!empty) return false;
         if (
+          empty &&
           $from.parent.type.name === this.name &&
           $from.parentOffset === $from.parent.content.size
         ) {
           return uncommentBlock(this.editor, $from.before(), "end");
         }
-        return blockCrossCommentJoin(1);
+        return handleCrossCommentDelete(1);
       },
-      "Alt-Delete": () => blockCrossCommentJoin(1),
-      "Mod-Delete": () => blockCrossCommentJoin(1),
-      ArrowLeft: (ctx) =>
-        fenced.ArrowLeft(ctx) ||
-        stepAcrossBlockBoundary(this.editor.view, -1, false, { fromFenced: false }),
-      ArrowRight: (ctx) =>
-        fenced.ArrowRight(ctx) ||
-        stepAcrossBlockBoundary(this.editor.view, 1, false, { fromFenced: false }),
-      ArrowUp: (ctx) =>
-        fenced.ArrowUp(ctx) ||
-        stepAcrossBlockBoundary(this.editor.view, -1, true, { fromFenced: false }),
-      ArrowDown: (ctx) =>
-        fenced.ArrowDown(ctx) ||
-        stepAcrossBlockBoundary(this.editor.view, 1, true, { fromFenced: false }),
-      "Shift-ArrowLeft": () => extendSelectionIntoCommentBlock(this.editor.view, -1, false),
-      "Shift-ArrowRight": () => extendSelectionIntoCommentBlock(this.editor.view, 1, false),
-      "Shift-ArrowUp": () => extendSelectionIntoCommentBlock(this.editor.view, -1, true),
-      "Shift-ArrowDown": () => extendSelectionIntoCommentBlock(this.editor.view, 1, true),
+      "Alt-Delete": () => handleCrossCommentDelete(1),
+      "Mod-Delete": () => handleCrossCommentDelete(1),
+      ArrowLeft: () => step(-1, false),
+      ArrowRight: () => step(1, false),
+      ArrowUp: () => step(-1, true),
+      ArrowDown: () => step(1, true),
+      "Shift-ArrowLeft": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, -1, false, isHidden()),
+      "Shift-ArrowRight": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, 1, false, isHidden()),
+      "Shift-ArrowUp": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, -1, true, isHidden()),
+      "Shift-ArrowDown": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, 1, true, isHidden()),
       Enter: fenced.Enter,
       "Mod-Enter": fenced["Mod-Enter"],
       Escape: () => {
@@ -199,15 +239,8 @@ export const CommentBlock = Node.create({
         const { $from } = state.selection;
         if ($from.parent.type.name !== this.name) return false;
         const blockPos = $from.before();
-        const hiddenComments = getInlineCommentState(state).display === "hidden";
-        const target = findAdjacentVisibleBlock($from, 1, hiddenComments);
         const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        if (target) {
-          const pos = target.node.isTextblock ? target.pos + 1 : target.pos;
-          tr.setSelection(Selection.near(state.doc.resolve(pos), 1));
-        } else if (!exitFence(tr)) {
-          return false;
-        }
+        if (!leaveBlock(tr, $from, isHidden())) return false;
         view.dispatch(tr);
         return true;
       },

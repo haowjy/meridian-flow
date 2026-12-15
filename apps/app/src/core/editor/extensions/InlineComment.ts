@@ -7,7 +7,7 @@ import type { MarkSpec, Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { type EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { pastSlop } from "../chrome";
-import { activeCodeRun, graphemeStep } from "./code-cursor";
+import { activeCodeRun, findAdjacentVisibleBlock, graphemeStep } from "./code-cursor";
 import {
   findInlineCommentRun,
   getInlineCommentState,
@@ -32,10 +32,9 @@ function inProse(state: EditorState): boolean {
 }
 
 function activeInlineCommentRun(state: EditorState): InlineCommentRun | null {
-  // In Hidden mode the caret is always in prose, never inside a hidden comment.
-  if (getInlineCommentState(state).display === "hidden") return null;
-  const run = activeCodeRun(state, false);
-  return run && run.mark.type.name === "inline_comment" ? run : null;
+  const hidden = getInlineCommentState(state).display === "hidden";
+  const run = activeCodeRun(state, hidden);
+  return run?.mark.type.name === "inline_comment" ? run : null;
 }
 
 /** Walks past contiguous hidden inline comments in `direction`, returning the far edge or null. */
@@ -75,10 +74,7 @@ function deleteAdjacentInHidden(state: EditorState, view: EditorView, direction:
     tr.delete(cursor, cursor + step);
     tr.setSelection(TextSelection.create(tr.doc, cursor));
   } else {
-    const parent = $from.depth >= 1 ? $from.node($from.depth - 1) : null;
-    const targetIdx = parent ? $from.index($from.depth - 1) + direction : -1;
-    const adjBlock =
-      parent && targetIdx >= 0 && targetIdx < parent.childCount ? parent.child(targetIdx) : null;
+    const adjBlock = findAdjacentVisibleBlock($from, direction, false)?.node ?? null;
     if (adjBlock?.type.name !== "comment_block") {
       const moved = state.apply(
         state.tr.setSelection(TextSelection.create(state.doc, cursor)).setStoredMarks([]),
@@ -615,15 +611,22 @@ export const InlineComment = Mark.create({
             }
           }
 
-          // 3. In Hidden mode, clear inline_comment from storedMarks so typing at a hidden
-          // comment's edge always lands in prose instead of extending the inclusive mark.
-          if (isHidden) {
+          // 3. Clear orphaned `inline_comment` storedMarks when in Hidden mode OR when deleting
+          // the last character of an inline comment leaves no run at the caret.
+          {
             const currentTr = tr as Transaction | null;
             const sel = currentTr ? currentTr.selection : newState.selection;
             if (sel.empty) {
               const activeMarks =
                 (currentTr ? currentTr.storedMarks : newState.storedMarks) ?? sel.$from.marks();
-              if (activeMarks.some((m) => m.type.name === "inline_comment")) {
+              const hasCommentMark = activeMarks.some((m) => m.type.name === "inline_comment");
+              const orphanedAfterDelete =
+                hasCommentMark &&
+                localDocTrs.length > 0 &&
+                oldState.selection.empty &&
+                activeInlineCommentRun(oldState) !== null &&
+                activeInlineCommentRun(newState) === null;
+              if (hasCommentMark && (isHidden || orphanedAfterDelete)) {
                 ensureTr().setStoredMarks(
                   activeMarks.filter((m) => m.type.name !== "inline_comment"),
                 );

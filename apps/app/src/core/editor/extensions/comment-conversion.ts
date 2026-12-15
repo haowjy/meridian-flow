@@ -5,7 +5,7 @@ import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/mo
 import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { markdownClipboardSerializer } from "../markdown-paste";
-import { findMarkRun, type MarkRun } from "./code-cursor";
+import { findMarkRun, leaveBlock, type MarkRun } from "./code-cursor";
 import { landAt } from "./nesting";
 
 // A comment's text is the Markdown source of what it hides, as it sits in the file: commenting a
@@ -47,8 +47,8 @@ export function setInlineCommentDisplay(editor: Editor, display: InlineCommentDi
   if (display === "collapsed" || display === "hidden") {
     const { $from } = state.selection;
     if ($from.parent.type.name === "comment_block") {
-      const afterPos = Math.min($from.after(), state.doc.content.size);
-      tr.setSelection(TextSelection.near(state.doc.resolve(afterPos))).setStoredMarks([]);
+      leaveBlock(tr, $from, display === "hidden", true);
+      tr.setStoredMarks([]);
     } else {
       const run = findInlineCommentRun(state.doc, $from.pos);
       if (run) {

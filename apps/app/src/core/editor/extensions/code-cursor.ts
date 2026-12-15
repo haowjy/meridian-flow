@@ -10,7 +10,7 @@ import {
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { insertBesideFence } from "../objects";
-import { getInlineCommentState } from "./comment-conversion";
+import { isFencedBlock } from "../objects/object-types";
 
 const graphemeSegmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -32,112 +32,87 @@ export type MarkRun = {
   mark: PMMark;
 };
 
-function visibleCodeMark(node: PMNode | null | undefined, hiddenComments: boolean): PMMark | null {
-  if (!node?.isText) return null;
-  const mark = node.marks.find((m) => m.type.spec.code) ?? null;
-  if (!mark) return null;
-  if (hiddenComments && mark.type.name === "inline_comment") return null;
-  return mark;
-}
+type MarkMatcher = (node: PMNode) => PMMark | null;
 
-/** Finds the contiguous run of `markName` containing `pos` (inclusive of both boundaries). */
-export function findMarkRun(doc: PMNode, pos: number, markName: string): MarkRun | null {
-  const $pos = doc.resolve(pos);
-  if (!$pos.parent.isTextblock) return null;
-  const parentStart = $pos.start();
-  let runStart = -1;
-  let runEnd = -1;
-  let runText = "";
-  let runMark: PMMark | null = null;
-
-  const finish = (): MarkRun | null => {
-    if (runStart !== -1 && runMark && pos >= runStart && pos <= runEnd) {
-      return { from: runStart, to: runEnd, text: runText, mark: runMark };
-    }
-    runStart = -1;
-    runEnd = -1;
-    runText = "";
-    runMark = null;
-    return null;
+function visibleCodeMark(hiddenComments: boolean): MarkMatcher {
+  return (node) => {
+    if (!node.isText) return null;
+    const mark = node.marks.find((m) => m.type.spec.code) ?? null;
+    if (!mark) return null;
+    if (hiddenComments && mark.type.name === "inline_comment") return null;
+    return mark;
   };
-
-  let offset = 0;
-  for (let i = 0; i < $pos.parent.childCount; i++) {
-    const child = $pos.parent.child(i);
-    const childFrom = parentStart + offset;
-    const childTo = childFrom + child.nodeSize;
-    offset += child.nodeSize;
-    const mark = child.isText ? (child.marks.find((m) => m.type.name === markName) ?? null) : null;
-    if (mark) {
-      if (runMark && !runMark.eq(mark)) {
-        const hit = finish();
-        if (hit) return hit;
-      }
-      if (runStart === -1) {
-        runStart = childFrom;
-        runMark = mark;
-      }
-      runEnd = childTo;
-      runText += child.text ?? "";
-    } else {
-      const hit = finish();
-      if (hit) return hit;
-    }
-  }
-  return finish();
 }
 
-function runInDirection(
-  doc: PMNode,
-  pos: number,
+/**
+ * Finds the contiguous textblock run matching `matchMark` in `direction` (`-1` = ending at or
+ * containing `$pos`, `1` = starting at or containing `$pos`) without allocating a child array.
+ */
+function findRunInDirection(
+  $pos: ResolvedPos,
   direction: -1 | 1,
-  hiddenComments: boolean,
+  matchMark: MarkMatcher,
 ): MarkRun | null {
-  const $pos = doc.resolve(pos);
   if (!$pos.parent.isTextblock) return null;
   const parent = $pos.parent;
-  const parentStart = $pos.start();
-  const target = direction === -1 ? $pos.nodeBefore : $pos.nodeAfter;
-  const mark = visibleCodeMark(target, hiddenComments);
+  let startIdx = $pos.index();
+  if ($pos.textOffset === 0 && direction === -1) {
+    startIdx -= 1;
+  }
+  if (startIdx < 0 || startIdx >= parent.childCount) return null;
+
+  const mark = matchMark(parent.child(startIdx));
   if (!mark) return null;
 
-  // Walk sibling children of the textblock to find the exact contiguous run with `mark.eq()`.
-  let offset = 0;
-  const children: Array<{ node: PMNode; from: number; to: number }> = [];
-  for (let i = 0; i < parent.childCount; i++) {
-    const node = parent.child(i);
-    const from = parentStart + offset;
-    const to = from + node.nodeSize;
-    children.push({ node, from, to });
-    offset += node.nodeSize;
-  }
-
-  const startIdx =
-    direction === -1
-      ? children.findIndex((c) => c.from < pos && pos <= c.to)
-      : children.findIndex((c) => c.from <= pos && pos < c.to);
-  if (startIdx === -1) return null;
-
   let first = startIdx;
-  while (first > 0) {
-    const prevMark = visibleCodeMark(children[first - 1].node, hiddenComments);
-    if (!prevMark?.eq(mark)) break;
+  while (first > 0 && matchMark(parent.child(first - 1))?.eq(mark)) {
     first -= 1;
   }
   let last = startIdx;
-  while (last + 1 < children.length) {
-    const nextMark = visibleCodeMark(children[last + 1].node, hiddenComments);
-    if (!nextMark?.eq(mark)) break;
+  while (last + 1 < parent.childCount && matchMark(parent.child(last + 1))?.eq(mark)) {
     last += 1;
   }
 
+  let from = $pos.start();
+  for (let i = 0; i < first; i++) from += parent.child(i).nodeSize;
+  let to = from;
   let text = "";
-  for (let i = first; i <= last; i++) text += children[i].node.text ?? "";
-  return { from: children[first].from, to: children[last].to, text, mark };
+  for (let i = first; i <= last; i++) {
+    const child = parent.child(i);
+    to += child.nodeSize;
+    text += child.text ?? "";
+  }
+  return { from, to, text, mark };
+}
+
+/** Finds the contiguous run of `markName` containing `pos` (inclusive, left-biased at touching runs). */
+export function findMarkRun(doc: PMNode, pos: number, markName: string): MarkRun | null {
+  const $pos = doc.resolve(pos);
+  const match: MarkMatcher = (node) =>
+    node.isText ? (node.marks.find((m) => m.type.name === markName) ?? null) : null;
+  return findRunInDirection($pos, -1, match) ?? findRunInDirection($pos, 1, match);
 }
 
 function isPlaceholderRun(run: MarkRun): boolean {
   return run.mark.type.name === "inline_comment" && run.text === EMPTY_INLINE_COMMENT_PLACEHOLDER;
+}
+
+function resolveActiveFromSides(
+  state: EditorState,
+  left: MarkRun | null,
+  right: MarkRun | null,
+  hiddenComments: boolean,
+): MarkRun | null {
+  if (left && right && left.mark.eq(right.mark)) return left;
+  const activeMarks = state.storedMarks ?? state.selection.$from.marks();
+  const activeMark =
+    activeMarks.find(
+      (m) => m.type.spec.code && !(hiddenComments && m.type.name === "inline_comment"),
+    ) ?? null;
+  if (!activeMark) return null;
+  if (right?.mark.eq(activeMark)) return right;
+  if (left?.mark.eq(activeMark)) return left;
+  return null;
 }
 
 /**
@@ -147,28 +122,17 @@ function isPlaceholderRun(run: MarkRun): boolean {
 export function activeCodeRun(state: EditorState, hiddenComments: boolean): MarkRun | null {
   const { $from, $to, empty } = state.selection;
   if (!$from.parent.isTextblock) return null;
+  const match = visibleCodeMark(hiddenComments);
 
   if (!empty) {
     if (!$from.sameParent($to)) return null;
-    const right = runInDirection(state.doc, $from.pos, 1, hiddenComments);
+    const right = findRunInDirection($from, 1, match);
     return right && $from.pos >= right.from && $to.pos <= right.to ? right : null;
   }
 
-  const left = runInDirection(state.doc, $from.pos, -1, hiddenComments);
-  const right = runInDirection(state.doc, $from.pos, 1, hiddenComments);
-  if (left && right && left.mark.eq(right.mark)) {
-    return left;
-  }
-
-  const activeMarks = state.storedMarks ?? $from.marks();
-  const activeMark =
-    activeMarks.find(
-      (m) => m.type.spec.code && !(hiddenComments && m.type.name === "inline_comment"),
-    ) ?? null;
-  if (!activeMark) return null;
-  if (right?.mark.eq(activeMark)) return right;
-  if (left?.mark.eq(activeMark)) return left;
-  return null;
+  const left = findRunInDirection($from, -1, match);
+  const right = findRunInDirection($from, 1, match);
+  return resolveActiveFromSides(state, left, right, hiddenComments);
 }
 
 export type InlineCodeArrowOptions = {
@@ -192,10 +156,11 @@ export function inlineCodeCursorArrow(
   if (!empty || !$from.parent.isTextblock) return false;
 
   const pos = $from.pos;
-  const left = runInDirection(state.doc, pos, -1, opts.hiddenComments);
-  const right = runInDirection(state.doc, pos, 1, opts.hiddenComments);
+  const match = visibleCodeMark(opts.hiddenComments);
+  const left = findRunInDirection($from, -1, match);
+  const right = findRunInDirection($from, 1, match);
   const strictlyInside = Boolean(left && right && left.mark.eq(right.mark));
-  const active = activeCodeRun(state, opts.hiddenComments);
+  const active = resolveActiveFromSides(state, left, right, opts.hiddenComments);
 
   const dispatchAt = (targetPos: number, marks: readonly PMMark[], exited?: MarkRun): boolean => {
     const tr = state.tr
@@ -208,64 +173,45 @@ export function inlineCodeCursorArrow(
     return true;
   };
 
-  if (direction === 1) {
-    if (strictlyInside && right) {
-      const afterText = state.doc.textBetween(pos, right.to, "");
-      const step = graphemeStep(afterText, 1);
-      if (step > 0 && pos + step === right.to) {
-        return dispatchAt(right.to, [right.mark]);
-      }
-      return false;
-    }
-
-    if (active && active.to === pos) {
-      return dispatchAt(pos, [], active);
-    }
-    if (!active && right) {
-      if (isPlaceholderRun(right)) {
-        return dispatchAt(right.to, [right.mark]);
-      }
-      return dispatchAt(pos, [right.mark]);
-    }
-    if (active && active.from === pos) {
-      const step = graphemeStep(active.text, 1);
-      if (step > 0) {
-        return dispatchAt(pos + step, [active.mark]);
-      }
+  const ahead = direction === 1 ? right : left;
+  if (strictlyInside && ahead) {
+    const edge = direction === 1 ? ahead.to : ahead.from;
+    const textBetween =
+      direction === 1 ? state.doc.textBetween(pos, edge, "") : state.doc.textBetween(edge, pos, "");
+    const step = graphemeStep(textBetween, direction);
+    if (step > 0 && pos + direction * step === edge) {
+      return dispatchAt(edge, [ahead.mark]);
     }
     return false;
   }
 
-  // direction === -1
-  if (strictlyInside && left) {
-    const beforeText = state.doc.textBetween(left.from, pos, "");
-    const step = graphemeStep(beforeText, -1);
-    if (step > 0 && pos - step === left.from) {
-      return dispatchAt(left.from, [left.mark]);
-    }
-    return false;
-  }
-
-  if (active && active.from === pos) {
+  // Exiting active run at its far edge in `direction`.
+  if (active && pos === (direction === 1 ? active.to : active.from)) {
     return dispatchAt(pos, [], active);
   }
-  if (!active && left) {
-    return dispatchAt(pos, [left.mark]);
+  // Entering `ahead` run from outside.
+  if (!active && ahead) {
+    if (direction === 1 && isPlaceholderRun(ahead)) {
+      return dispatchAt(ahead.to, [ahead.mark]);
+    }
+    return dispatchAt(pos, [ahead.mark]);
   }
-  if (active && active.to === pos) {
-    if (isPlaceholderRun(active)) {
+  // Stepping inside active run from its near edge (explicit so widgets/atom chips never trap).
+  if (active && pos === (direction === 1 ? active.from : active.to)) {
+    if (direction === -1 && isPlaceholderRun(active)) {
       return dispatchAt(active.from, [], active);
     }
-    const step = graphemeStep(active.text, -1);
+    const step = graphemeStep(active.text, direction);
     if (step > 0) {
-      return dispatchAt(pos - step, [active.mark]);
+      return dispatchAt(pos + direction * step, [active.mark]);
     }
   }
-  if (!active && pos > $from.start() && !left) {
+  // Moving left from plain text onto a mark's right edge must land outside (`storedMarks = []`).
+  if (direction === -1 && !active && pos > $from.start() && !left) {
     const nodeBefore = $from.nodeBefore;
     if (nodeBefore?.isText && nodeBefore.text) {
       const step = graphemeStep(nodeBefore.text, -1);
-      if (step > 0 && runInDirection(state.doc, pos - step, -1, opts.hiddenComments)) {
+      if (step > 0 && findRunInDirection(state.doc.resolve(pos - step), -1, match)) {
         return dispatchAt(pos - step, []);
       }
     }
@@ -275,8 +221,8 @@ export function inlineCodeCursorArrow(
 
 /**
  * Single unified decoration pass for `code` active ring and boundary carets:
- * - Emits `data-caret-start` on the active run's inline decoration (drawn via `::before`, never
- *   splitting a pill or inserting a widget inside a mark).
+ * - Emits `data-caret-start` on `[active.from, active.from + 1]` only (so multi-node runs like
+ *   `` `ab**cd**` `` always draw at most one caret, and never split a pill).
  * - Emits at most ONE `.meridian-boundary-caret` widget (`marks: []`) when outside a mark where
  *   ProseMirror's native `domAtPos` would draw inside the mark.
  */
@@ -285,34 +231,31 @@ export function inlineCodeCursorDecorations(
   hiddenComments: boolean,
 ): DecorationSet {
   const { $from, empty } = state.selection;
+  if (!$from.parent.isTextblock) return DecorationSet.empty;
+
+  const match = visibleCodeMark(hiddenComments);
+  const left = empty ? findRunInDirection($from, -1, match) : null;
+  const right = empty ? findRunInDirection($from, 1, match) : null;
+  const active = empty
+    ? resolveActiveFromSides(state, left, right, hiddenComments)
+    : activeCodeRun(state, hiddenComments);
+
   const decorations: Decoration[] = [];
-  const active = activeCodeRun(state, hiddenComments);
-
-  if (active && active.mark.type.name === "code") {
-    const attrs: Record<string, string> = { "data-inline-code-active": "" };
-    if (empty && $from.pos === active.from && $from.parentOffset > 0) {
-      attrs["data-caret-start"] = "";
+  if (active) {
+    if (active.mark.type.name === "code") {
+      decorations.push(
+        Decoration.inline(active.from, active.to, { "data-inline-code-active": "" }),
+      );
     }
-    decorations.push(Decoration.inline(active.from, active.to, attrs));
-  } else if (
-    active &&
-    active.mark.type.name === "inline_comment" &&
-    empty &&
-    $from.pos === active.from &&
-    $from.parentOffset > 0
-  ) {
-    decorations.push(Decoration.inline(active.from, active.to, { "data-caret-start": "" }));
-  }
-
-  if (empty && $from.parent.isTextblock && !active) {
-    const left = runInDirection(state.doc, $from.pos, -1, hiddenComments);
-    const right = runInDirection(state.doc, $from.pos, 1, hiddenComments);
-    let side: -1 | 1 | null = null;
-    if (left) {
-      side = 1;
-    } else if (right && $from.parentOffset === 0) {
-      side = -1;
+    if (empty && $from.pos === active.from && $from.parentOffset > 0 && active.from < active.to) {
+      decorations.push(
+        Decoration.inline(active.from, Math.min(active.from + 1, active.to), {
+          "data-caret-start": "",
+        }),
+      );
     }
+  } else if (empty) {
+    const side: -1 | 1 | null = left ? 1 : right && $from.parentOffset === 0 ? -1 : null;
     if (side !== null) {
       decorations.push(
         Decoration.widget(
@@ -373,7 +316,7 @@ export function findAdjacentVisibleBlock(
   return null;
 }
 
-function selectBlockTarget(tr: Transaction, target: AdjacentBlock, direction: -1 | 1): void {
+export function selectBlockTarget(tr: Transaction, target: AdjacentBlock, direction: -1 | 1): void {
   if (target.node.isTextblock) {
     const pos = direction === -1 ? target.pos + 1 + target.node.content.size : target.pos + 1;
     tr.setSelection(TextSelection.create(tr.doc, pos));
@@ -387,8 +330,50 @@ function selectBlockTarget(tr: Transaction, target: AdjacentBlock, direction: -1
   tr.setSelection(Selection.near(tr.doc.resolve(edge), direction));
 }
 
+/**
+ * Moves the selection out of `$from`'s block into the nearest visible sibling (preferring after,
+ * then before), or inserts a paragraph after when leaving a lone fenced block.
+ */
+export function leaveBlock(
+  tr: Transaction,
+  $from: ResolvedPos,
+  hiddenComments: boolean,
+  preferBeforeFallback = false,
+): boolean {
+  const after = findAdjacentVisibleBlock($from, 1, hiddenComments);
+  if (after) {
+    selectBlockTarget(tr, after, 1);
+    return true;
+  }
+  if (preferBeforeFallback) {
+    const before = findAdjacentVisibleBlock($from, -1, hiddenComments);
+    if (before) {
+      selectBlockTarget(tr, before, -1);
+      return true;
+    }
+  }
+  return insertBesideFence(tr, "after");
+}
+
+function isAtBlockEdge(
+  view: EditorView,
+  $pos: ResolvedPos,
+  direction: -1 | 1,
+  isVertical: boolean,
+): boolean {
+  const atEdge =
+    direction === -1 ? $pos.parentOffset === 0 : $pos.parentOffset === $pos.parent.content.size;
+  if (!isVertical) return atEdge;
+  if (atEdge) return true;
+  const hasNewline =
+    direction === -1
+      ? $pos.parent.textBetween(0, $pos.parentOffset).includes("\n")
+      : $pos.parent.textBetween($pos.parentOffset, $pos.parent.content.size).includes("\n");
+  return !hasNewline && view.endOfTextblock(direction === -1 ? "up" : "down");
+}
+
 export type BlockBoundaryOptions = {
-  fromFenced: boolean;
+  hiddenComments: boolean;
   onExit?: (tr: Transaction, blockPos: number) => void;
 };
 
@@ -406,41 +391,28 @@ export function stepAcrossBlockBoundary(
   const { state } = view;
   const { empty, $from } = state.selection;
   if (!empty || !$from.parent.isTextblock || $from.depth < 1) return false;
+  if (!isAtBlockEdge(view, $from, direction, isVertical)) return false;
 
-  const atEdge =
-    direction === -1 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size;
-
-  if (!isVertical && !atEdge) return false;
-
-  if (isVertical && !atEdge) {
-    const hasNewline =
-      direction === -1
-        ? $from.parent.textBetween(0, $from.parentOffset).includes("\n")
-        : $from.parent.textBetween($from.parentOffset, $from.parent.content.size).includes("\n");
-    if (hasNewline) return false;
-    if (!view.endOfTextblock(direction === -1 ? "up" : "down")) return false;
-  }
-
-  const hiddenComments = getInlineCommentState(state).display === "hidden";
+  const { hiddenComments } = opts;
+  const fromFenced = isFencedBlock($from.parent);
   const target = findAdjacentVisibleBlock($from, direction, hiddenComments);
   const blockPos = $from.before();
   const leavingComment = $from.parent.type.name === "comment_block";
+  const atEdge =
+    direction === -1 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size;
 
   if (!target) {
-    if (isVertical && opts.fromFenced) {
+    if (isVertical && fromFenced) {
       const tr = state.tr;
       if (!insertBesideFence(tr, direction === -1 ? "before" : "after")) return false;
       opts.onExit?.(tr, tr.mapping.map(blockPos));
       view.dispatch(tr);
       return true;
     }
-    // If hidden comment blocks sit between us and the doc edge, consume the key so we don't enter them.
     if (hiddenComments) {
       const parent = $from.node($from.depth - 1);
       const nextIdx = $from.index($from.depth - 1) + direction;
-      if (nextIdx >= 0 && nextIdx < parent.childCount) {
-        return true;
-      }
+      if (nextIdx >= 0 && nextIdx < parent.childCount) return true;
     }
     return false;
   }
@@ -450,7 +422,7 @@ export function stepAcrossBlockBoundary(
     leavingComment ||
     enteringComment ||
     target.skippedHidden ||
-    (opts.fromFenced && isVertical && direction === 1 && atEdge);
+    (fromFenced && isVertical && direction === 1 && atEdge);
   if (!shouldHandle) return false;
 
   const tr = state.tr;
@@ -468,17 +440,13 @@ export function extendSelectionIntoCommentBlock(
   view: EditorView,
   direction: -1 | 1,
   isVertical: boolean,
+  hiddenComments: boolean,
 ): boolean {
+  if (hiddenComments) return false;
   const { state } = view;
   const { $anchor, $head } = state.selection;
   if (!$head.parent.isTextblock || $head.depth < 1) return false;
-  const hiddenComments = getInlineCommentState(state).display === "hidden";
-  if (hiddenComments) return false;
-
-  const atEdge =
-    direction === -1 ? $head.parentOffset === 0 : $head.parentOffset === $head.parent.content.size;
-  if (!atEdge && !isVertical) return false;
-  if (isVertical && !atEdge && !view.endOfTextblock(direction === -1 ? "up" : "down")) return false;
+  if (!isAtBlockEdge(view, $head, direction, isVertical)) return false;
 
   const target = findAdjacentVisibleBlock($head, direction, false);
   if (target?.node.type.name !== "comment_block") return false;
@@ -489,6 +457,7 @@ export function extendSelectionIntoCommentBlock(
 }
 
 export type FencedBlockExitOptions = {
+  isHidden?: (state: EditorState) => boolean;
   onExit?: (tr: Transaction, blockPos: number) => void;
 };
 
@@ -503,7 +472,13 @@ export function fencedBlockExitKeymap(
   "Enter" | "Mod-Enter" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight",
   KeyboardShortcutCommand
 > {
-  const inBlock = (state: EditorState) => state.selection.$from.parent.type.name === typeName;
+  const hiddenOf = (state: EditorState) => opts.isHidden?.(state) ?? false;
+  const step = (state: EditorState, view: EditorView, dir: -1 | 1, vertical: boolean) =>
+    state.selection.$from.parent.type.name === typeName &&
+    stepAcrossBlockBoundary(view, dir, vertical, {
+      hiddenComments: hiddenOf(state),
+      onExit: opts.onExit,
+    });
 
   return {
     Enter: ({ editor }) => {
@@ -531,17 +506,9 @@ export function fencedBlockExitKeymap(
       view.dispatch(tr);
       return true;
     },
-    ArrowDown: ({ editor }) =>
-      inBlock(editor.state) &&
-      stepAcrossBlockBoundary(editor.view, 1, true, { fromFenced: true, onExit: opts.onExit }),
-    ArrowUp: ({ editor }) =>
-      inBlock(editor.state) &&
-      stepAcrossBlockBoundary(editor.view, -1, true, { fromFenced: true, onExit: opts.onExit }),
-    ArrowLeft: ({ editor }) =>
-      inBlock(editor.state) &&
-      stepAcrossBlockBoundary(editor.view, -1, false, { fromFenced: true, onExit: opts.onExit }),
-    ArrowRight: ({ editor }) =>
-      inBlock(editor.state) &&
-      stepAcrossBlockBoundary(editor.view, 1, false, { fromFenced: true, onExit: opts.onExit }),
+    ArrowDown: ({ editor }) => step(editor.state, editor.view, 1, true),
+    ArrowUp: ({ editor }) => step(editor.state, editor.view, -1, true),
+    ArrowLeft: ({ editor }) => step(editor.state, editor.view, -1, false),
+    ArrowRight: ({ editor }) => step(editor.state, editor.view, 1, false),
   };
 }

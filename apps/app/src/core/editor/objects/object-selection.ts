@@ -348,7 +348,7 @@ export function documentEndTransaction(state: EditorState): Transaction | null {
   const last = Selection.atEnd(doc);
   if (!isFencedBlock(last.$head.parent)) return null;
   const transaction = state.tr.setSelection(last);
-  return exitFence(transaction) ? transaction : null;
+  return insertBesideFence(transaction, "after") ? transaction : null;
 }
 
 export function insertBesideFence(tr: Transaction, side: "before" | "after"): boolean {
@@ -363,10 +363,6 @@ export function insertBesideFence(tr: Transaction, side: "before" | "after"): bo
   tr.insert(pos, landAt([line], fence));
   tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView();
   return true;
-}
-
-export function exitFence(tr: Transaction): boolean {
-  return insertBesideFence(tr, "after");
 }
 
 /** prosemirror-gapcursor ships `GapCursor.valid` but does not declare it, so the reach into an undeclared static lives here and nowhere else. */

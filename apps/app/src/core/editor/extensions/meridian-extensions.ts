@@ -159,10 +159,27 @@ export const MeridianCode = Code.extend({
         },
       });
     };
+    const unwrapAtEdge = (edge: "start" | "end") => {
+      const { state, view } = this.editor;
+      const { $from, empty } = state.selection;
+      if (!empty) return false;
+      const run = activeCodeRun(state, false);
+      if (!run || run.mark.type.name !== this.name) return false;
+      const targetPos = edge === "start" ? run.from : run.to;
+      if ($from.pos !== targetPos) return false;
+      const tr = state.tr
+        .removeMark(run.from, run.to, this.type)
+        .setSelection(TextSelection.create(state.doc, targetPos))
+        .setStoredMarks([]);
+      view.dispatch(tr);
+      return true;
+    };
     return {
       ...this.parent?.(),
       ArrowLeft: () => step(-1),
       ArrowRight: () => step(1),
+      Backspace: () => unwrapAtEdge("start"),
+      Delete: () => unwrapAtEdge("end"),
     };
   },
 
@@ -176,11 +193,10 @@ export const MeridianCode = Code.extend({
           if (!transactions.some((tr) => tr.docChanged)) return null;
           if (!oldState.selection.empty || !newState.selection.empty) return null;
           const { $from } = newState.selection;
-          if ($from.parentOffset !== 0 || $from.parent.content.size !== 0) return null;
           const activeMarks = newState.storedMarks ?? $from.marks();
           if (!activeMarks.some((m) => m.type.name === markName)) return null;
-          const prev = activeCodeRun(oldState, false);
-          if (!prev || prev.mark.type.name !== markName) return null;
+          if (activeCodeRun(newState, false)?.mark.type.name === markName) return null;
+          if (activeCodeRun(oldState, false)?.mark.type.name !== markName) return null;
           return newState.tr.setStoredMarks(activeMarks.filter((m) => m.type.name !== markName));
         },
         props: {
@@ -465,11 +481,14 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
   addKeyboardShortcuts() {
     return {
       ...this.parent?.(),
-      ...fencedBlockExitKeymap(this.name),
+      ...fencedBlockExitKeymap(this.name, {
+        isHidden: (state) => getInlineCommentState(state).display === "hidden",
+      }),
       Backspace: ({ editor }) => {
         const { empty, $anchor } = editor.state.selection;
-        if (!empty || $anchor.parent.type !== this.type) return false;
-        if ($anchor.pos !== 1 && $anchor.parent.textContent.length > 0) return false;
+        if (!empty || $anchor.parent.type !== this.type || $anchor.parentOffset !== 0) {
+          return false;
+        }
         if (!editor.schema.nodes.paragraph) return true;
         return editor.commands.setParagraph();
       },
