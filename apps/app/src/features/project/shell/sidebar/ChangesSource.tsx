@@ -56,10 +56,11 @@ export function useSourceViewState(
   work: Work | null,
 ): [SourceView, (next: SourceView) => void] {
   const accountId = useAccountId();
-  const stored = useSourceView(accountId, projectId, sourceKey);
+  const workId = work?.id ?? null;
+  const stored = useSourceView(accountId, projectId, sourceKey, workId ?? "");
   const setView = useCallback(
-    (next: SourceView) => writeSourceView(accountId, projectId, sourceKey, next),
-    [accountId, projectId, sourceKey],
+    (next: SourceView) => writeSourceView(accountId, projectId, sourceKey, next, workId),
+    [accountId, projectId, sourceKey, workId],
   );
   return [work ? stored : "files", setView];
 }
@@ -69,19 +70,32 @@ export function SourceViewToggle({
   view,
   onChange,
   count,
+  spaceName,
 }: {
   filesLabel: string;
   view: SourceView;
   onChange: (next: SourceView) => void;
   count: number;
+  /** Names the Space when several switches share a list, so each has its own accessible name. */
+  spaceName?: string;
 }) {
   return view === "files" ? (
-    <Button variant="quiet" size="xs" onClick={() => onChange("changes")}>
+    <Button
+      variant="quiet"
+      size="xs"
+      aria-label={spaceName ? t`Changes in ${spaceName}` : undefined}
+      onClick={() => onChange("changes")}
+    >
       {t`Changes`}
-      {count > 0 ? <LabelNote>{count}</LabelNote> : null}
+      {count > 0 ? <LabelNote className="tabular-nums">{count}</LabelNote> : null}
     </Button>
   ) : (
-    <Button variant="quiet" size="xs" onClick={() => onChange("files")}>
+    <Button
+      variant="quiet"
+      size="xs"
+      aria-label={spaceName ? t`Files in ${spaceName}` : undefined}
+      onClick={() => onChange("files")}
+    >
       {filesLabel}
     </Button>
   );

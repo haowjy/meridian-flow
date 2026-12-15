@@ -360,6 +360,7 @@ function AttachedSpaceMount({
                 view={view}
                 onChange={setView}
                 count={pendingCount}
+                spaceName={mount.targetName}
               />
             </span>
           ) : null

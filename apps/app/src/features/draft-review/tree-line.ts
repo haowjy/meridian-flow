@@ -11,6 +11,10 @@ export type TreeLine =
 const nameOf = (location: DisplayLocation | null | undefined) =>
   (location && titleFromPath(location.path)) || t`Untitled document`;
 
+/** The folder a path sits in, by name: a sidebar line names a folder rather than truncating a path. */
+export const parentFolderName = (path: string | undefined): string | null =>
+  path?.split("/").filter(Boolean).slice(0, -1).at(-1) ?? null;
+
 export function treeLineOf(
   item: Pick<DraftItem, "tree" | "contextLocation" | "documentName">,
 ): TreeLine | null {
@@ -60,8 +64,10 @@ export function fileChangeTooltip(
     return showing === "live" ? t`Renaming to ${line.place}` : t`Was ${line.name}`;
   }
   if (line?.kind === "move") {
-    const from = file.tree?.movedFrom?.path.replace(/^\/+/, "");
-    return showing === "live" || !from ? t`Moving to ${line.place}` : t`Moved from ${from}`;
+    const from = parentFolderName(file.tree?.movedFrom?.path);
+    const to = parentFolderName(file.contextLocation?.path);
+    if (showing === "draft" && from) return t`Moved from ${from}`;
+    return to ? t`Moving to ${to}` : t`Moving to the top`;
   }
   if (line?.kind === "reorder") return t`Changing position`;
   if (file.pending) return t`Edited`;

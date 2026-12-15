@@ -583,14 +583,6 @@ export function ContextTreePanel({
       label={showingChanges ? t`Changes` : paneLabel}
       actions={
         <>
-          {sourceView && !search ? (
-            <SourceViewToggle
-              filesLabel={paneLabel}
-              view={sourceView.view}
-              onChange={sourceView.onChange}
-              count={sourceView.count}
-            />
-          ) : null}
           {showingChanges ? (
             sourceView?.actions
           ) : (
@@ -599,6 +591,14 @@ export function ContextTreePanel({
               {creationActions}
             </>
           )}
+          {sourceView && !search ? (
+            <SourceViewToggle
+              filesLabel={paneLabel}
+              view={sourceView.view}
+              onChange={sourceView.onChange}
+              count={sourceView.count}
+            />
+          ) : null}
         </>
       }
       drop={drop}

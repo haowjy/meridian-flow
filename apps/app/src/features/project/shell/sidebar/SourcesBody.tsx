@@ -548,7 +548,7 @@ export function SourcesBody({
     (section: SidebarSection, options?: { agentFolders?: true; view?: SourceViewMode }) => {
       setAgentFolderSection(options?.agentFolders ? section : null);
       writeSidebarSection(accountId, projectId, section);
-      if (options?.view) writeSourceView(accountId, projectId, section, options.view);
+      if (options?.view) writeSourceView(accountId, projectId, section, options.view, null);
     },
     [accountId, projectId],
   );
