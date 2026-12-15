@@ -8,9 +8,9 @@ import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { role } from "@/components/ui/roles";
+import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { i18n } from "@/lib/i18n";
 import { formatRelativeTime } from "@/lib/relative-time";
-import { cn } from "@/lib/utils";
 
 type SetupClient = "claude-code" | "codex" | "claude" | "other";
 type SetupMode = "prompt" | "manual";
@@ -228,67 +228,24 @@ function ConnectAppPanel() {
       </h3>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <div
-          role="tablist"
-          aria-label={t`App client`}
-          className="flex flex-wrap items-center gap-1"
-        >
-          {SETUP_CLIENTS.map((item) => {
-            const active = client === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleSelectClient(item.id)}
-                className={cn(
-                  "focus-ring rounded-md px-2.5 py-1 text-xs transition-colors",
-                  active
-                    ? "bg-ink-fill-strong font-medium text-foreground"
-                    : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
-                )}
-              >
-                {item.id === "other" ? <Trans>Other</Trans> : item.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div
-          role="tablist"
-          aria-label={t`Setup method`}
-          className="inline-flex items-center rounded-md bg-ink-fill p-0.5"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "prompt"}
-            onClick={() => handleSelectMode("prompt")}
-            className={cn(
-              "focus-ring rounded px-2 py-1 text-xs transition-colors",
-              mode === "prompt"
-                ? "bg-card font-medium text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Trans>Prompt</Trans>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === "manual"}
-            onClick={() => handleSelectMode("manual")}
-            className={cn(
-              "focus-ring rounded px-2 py-1 text-xs transition-colors",
-              mode === "manual"
-                ? "bg-card font-medium text-foreground shadow-xs"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Trans>Manual</Trans>
-          </button>
-        </div>
+        <SegmentedTabs
+          label={t`App client`}
+          value={client}
+          onChange={handleSelectClient}
+          options={SETUP_CLIENTS.map((item) => ({
+            value: item.id,
+            label: item.id === "other" ? t`Other` : item.label,
+          }))}
+        />
+        <SegmentedTabs
+          label={t`Setup method`}
+          value={mode}
+          onChange={handleSelectMode}
+          options={[
+            { value: "prompt", label: t`Prompt` },
+            { value: "manual", label: t`Manual` },
+          ]}
+        />
       </div>
 
       <div className="mt-3 rounded-lg border border-border bg-card p-3">
