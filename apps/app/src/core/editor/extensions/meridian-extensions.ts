@@ -63,7 +63,7 @@ import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
 import {
   activeCodeRun,
-  fencedBlockExitKeymap,
+  fencedBlockKeymap,
   inlineCodeCursorArrow,
   inlineCodeCursorDecorations,
 } from "./code-cursor";
@@ -167,10 +167,8 @@ export const MeridianCode = Code.extend({
       if (!run || run.mark.type.name !== this.name) return false;
       const targetPos = edge === "start" ? run.from : run.to;
       if ($from.pos !== targetPos) return false;
-      const tr = state.tr
-        .removeMark(run.from, run.to, this.type)
-        .setSelection(TextSelection.create(state.doc, targetPos))
-        .setStoredMarks([]);
+      const tr = state.tr.removeMark(run.from, run.to, this.type);
+      tr.setSelection(TextSelection.create(tr.doc, targetPos)).setStoredMarks([]);
       view.dispatch(tr);
       return true;
     };
@@ -481,17 +479,25 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
   addKeyboardShortcuts() {
     return {
       ...this.parent?.(),
-      ...fencedBlockExitKeymap(this.name, {
+      ...fencedBlockKeymap(this.name, {
         isHidden: (state) => getInlineCommentState(state).display === "hidden",
+        unwrap: (editor, blockPos, caret) => {
+          if (!editor.schema.nodes.paragraph) return true;
+          if (!editor.commands.setParagraph()) return false;
+          const node = editor.state.doc.nodeAt(blockPos);
+          if (!node) return true;
+          const targetPos = caret === "end" ? blockPos + 1 + node.content.size : blockPos + 1;
+          editor.view.dispatch(
+            editor.state.tr.setSelection(
+              TextSelection.create(
+                editor.state.doc,
+                Math.min(targetPos, editor.state.doc.content.size),
+              ),
+            ),
+          );
+          return true;
+        },
       }),
-      Backspace: ({ editor }) => {
-        const { empty, $anchor } = editor.state.selection;
-        if (!empty || $anchor.parent.type !== this.type || $anchor.parentOffset !== 0) {
-          return false;
-        }
-        if (!editor.schema.nodes.paragraph) return true;
-        return editor.commands.setParagraph();
-      },
     };
   },
 

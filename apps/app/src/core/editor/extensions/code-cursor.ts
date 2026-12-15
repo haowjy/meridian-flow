@@ -1,5 +1,5 @@
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
-import type { KeyboardShortcutCommand } from "@tiptap/core";
+import type { Editor, KeyboardShortcutCommand } from "@tiptap/core";
 import type { Mark as PMMark, Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import {
   type EditorState,
@@ -456,29 +456,111 @@ export function extendSelectionIntoCommentBlock(
   return true;
 }
 
-export type FencedBlockExitOptions = {
+/**
+ * Prevents silent cross-type merges with any fenced block (`code_block` or `comment_block`) on
+ * Backspace/Delete:
+ * - An empty block beside a fence is deleted cleanly.
+ * - A seam-only range selection (e.g. Shift+Right across only the block seam) collapses without
+ *   merging.
+ * - A non-empty block at its edge steps into the fence (visible) or stops (hidden comment).
+ */
+export function handleCrossFenceDelete(
+  view: EditorView,
+  direction: -1 | 1,
+  hiddenComments: boolean,
+): boolean {
+  const { state } = view;
+  const { $from, $to, empty } = state.selection;
+
+  if (!empty) {
+    if ($from.sameParent($to)) return false;
+    const seamOnly =
+      $from.parentOffset === $from.parent.content.size &&
+      $to.parentOffset === 0 &&
+      (isFencedBlock($from.parent) || isFencedBlock($to.parent));
+    if (!seamOnly) return false;
+    const keepPos = isFencedBlock($from.parent) ? $to.pos : $from.pos;
+    view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, keepPos)));
+    return true;
+  }
+
+  if (isFencedBlock($from.parent)) return false;
+  const atEdge =
+    direction === -1 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size;
+  if (!atEdge) return false;
+  const immediate = findAdjacentVisibleBlock($from, direction, false);
+  if (!immediate || !isFencedBlock(immediate.node)) return false;
+  // Same-type fenced blocks (e.g. code_block next to code_block) only guard cross-type merges.
+  if (immediate.node.type === $from.parent.type) return false;
+
+  if ($from.parent.content.size === 0) {
+    const blockFrom = $from.before();
+    const blockTo = $from.after();
+    const target = findAdjacentVisibleBlock($from, direction, hiddenComments);
+    const tr = state.tr.delete(blockFrom, blockTo);
+    if (target) {
+      const mappedPos = tr.mapping.map(target.pos);
+      const mappedNode = tr.doc.nodeAt(mappedPos);
+      if (mappedNode) {
+        selectBlockTarget(tr, { ...target, pos: mappedPos, node: mappedNode }, direction);
+      }
+    }
+    view.dispatch(tr);
+    return true;
+  }
+
+  if (isHiddenBlock(immediate.node, hiddenComments)) return true;
+  const tr = state.tr;
+  selectBlockTarget(tr, immediate, direction);
+  view.dispatch(tr);
+  return true;
+}
+
+export type FencedBlockKeymapOptions = {
   isHidden?: (state: EditorState) => boolean;
+  /** Unwraps the fence at `blockPos` into prose/paragraph, placing caret at `caret` edge. */
+  unwrap: (editor: Editor, blockPos: number, caret: "start" | "end") => boolean;
+  /** Optional hook when leaving this fence (e.g. collapse `comment_block`). */
   onExit?: (tr: Transaction, blockPos: number) => void;
+  /** When true, also intercepts arrows/cross-deletes from outside this fence. */
+  handleOuterBoundaries?: boolean;
 };
 
 /**
- * Shared exit & boundary navigation shortcuts for fenced `code: true` blocks (`code_block`,
- * `comment_block`): triple-Enter, Mod-Enter, ArrowUp/ArrowDown/ArrowLeft/ArrowRight.
+ * Single shared keymap for all fenced `code: true` blocks (`code_block`, `comment_block`):
+ * triple-Enter, Mod-Enter, ArrowUp/Down/Left/Right, offset-0 Backspace / end Delete unwrap,
+ * and cross-fence delete protection.
  */
-export function fencedBlockExitKeymap(
+export function fencedBlockKeymap(
   typeName: string,
-  opts: FencedBlockExitOptions = {},
+  opts: FencedBlockKeymapOptions,
 ): Record<
-  "Enter" | "Mod-Enter" | "ArrowDown" | "ArrowUp" | "ArrowLeft" | "ArrowRight",
+  | "Enter"
+  | "Mod-Enter"
+  | "ArrowDown"
+  | "ArrowUp"
+  | "ArrowLeft"
+  | "ArrowRight"
+  | "Backspace"
+  | "Alt-Backspace"
+  | "Mod-Backspace"
+  | "Delete"
+  | "Alt-Delete"
+  | "Mod-Delete",
   KeyboardShortcutCommand
 > {
   const hiddenOf = (state: EditorState) => opts.isHidden?.(state) ?? false;
-  const step = (state: EditorState, view: EditorView, dir: -1 | 1, vertical: boolean) =>
-    state.selection.$from.parent.type.name === typeName &&
-    stepAcrossBlockBoundary(view, dir, vertical, {
+  const step = (state: EditorState, view: EditorView, dir: -1 | 1, vertical: boolean) => {
+    if (!opts.handleOuterBoundaries && state.selection.$from.parent.type.name !== typeName) {
+      return false;
+    }
+    return stepAcrossBlockBoundary(view, dir, vertical, {
       hiddenComments: hiddenOf(state),
       onExit: opts.onExit,
     });
+  };
+  const crossDelete = (state: EditorState, view: EditorView, dir: -1 | 1) =>
+    opts.handleOuterBoundaries ? handleCrossFenceDelete(view, dir, hiddenOf(state)) : false;
 
   return {
     Enter: ({ editor }) => {
@@ -510,5 +592,27 @@ export function fencedBlockExitKeymap(
     ArrowUp: ({ editor }) => step(editor.state, editor.view, -1, true),
     ArrowLeft: ({ editor }) => step(editor.state, editor.view, -1, false),
     ArrowRight: ({ editor }) => step(editor.state, editor.view, 1, false),
+    Backspace: ({ editor }) => {
+      const { $from, empty } = editor.state.selection;
+      if (empty && $from.parent.type.name === typeName && $from.parentOffset === 0) {
+        return opts.unwrap(editor, $from.before(), "start");
+      }
+      return crossDelete(editor.state, editor.view, -1);
+    },
+    "Alt-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1),
+    "Mod-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1),
+    Delete: ({ editor }) => {
+      const { $from, empty } = editor.state.selection;
+      if (
+        empty &&
+        $from.parent.type.name === typeName &&
+        $from.parentOffset === $from.parent.content.size
+      ) {
+        return opts.unwrap(editor, $from.before(), "end");
+      }
+      return crossDelete(editor.state, editor.view, 1);
+    },
+    "Alt-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1),
+    "Mod-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1),
   };
 }
