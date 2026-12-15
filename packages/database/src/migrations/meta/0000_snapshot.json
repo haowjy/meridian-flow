@@ -2309,6 +2309,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "metadata": {
+          "name": "metadata",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -2491,6 +2497,28 @@
           ],
           "isUnique": false,
           "where": "\"threads\".\"deleted_by_work_id\" IS NOT NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "threads_mcp_changelog_active": {
+          "name": "threads_mcp_changelog_active",
+          "columns": [
+            {
+              "expression": "created_by_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"threads\".\"deleted_at\" IS NULL AND \"threads\".\"metadata\" ? 'mcpChangeLog'",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4910,7 +4938,7 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
-          "default": 4002000
+          "default": 4003000
         },
         "content_seq": {
           "name": "content_seq",

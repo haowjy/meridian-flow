@@ -208,6 +208,8 @@ const TurnItemView = memo(function TurnItemView({
 
   if (item.kind === "process") {
     if (!item.visible) return null;
+    const hasReasoning = item.runs.some((run) => run.kind === "reasoning");
+    if (!digest && !hasReasoning && item.digest.failed === 0) return null;
     return (
       <div data-turn-item-kind="process">
         <ProcessDisclosure

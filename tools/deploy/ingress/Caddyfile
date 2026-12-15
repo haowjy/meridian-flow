@@ -30,7 +30,7 @@
 		import upstream {env.APP_UPSTREAM}
 	}
 
-	@server path /api/* /ws/*
+	@server path /api/* /ws/* /mcp /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/*
 	handle @server {
 		import upstream {env.SERVER_UPSTREAM}
 	}

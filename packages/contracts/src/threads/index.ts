@@ -199,9 +199,15 @@ export type JournalEventType =
   | "notification.delivered"
   | "file.written";
 
-export type { Thread, ThreadOverrides, ThreadVisibility } from "./thread.js";
+export type {
+  McpChangeLogMetadata,
+  Thread,
+  ThreadOverrides,
+  ThreadVisibility,
+} from "./thread.js";
 export {
   NO_OVERRIDES,
+  readMcpChangeLog,
   threadOverridesSchema,
   threadSchema,
   threadVisibilitySchema,

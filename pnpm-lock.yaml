@@ -588,6 +588,9 @@ importers:
       htmlparser2:
         specifier: ^12.0.0
         version: 12.0.0
+      jose:
+        specifier: ^6.2.18
+        version: 6.2.18
       just-bash:
         specifier: ^3.6.2
         version: 3.6.2(patch_hash=9a8f8596fc4fa62fd9be822a626d0b41737271eb6a2d4ec6bced471a84d5aef9)(supports-color@7.2.0)

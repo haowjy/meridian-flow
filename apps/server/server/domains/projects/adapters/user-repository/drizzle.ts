@@ -18,6 +18,14 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
   const { db } = deps;
 
   return {
+    async findByExternalId(externalId: string): Promise<{ id: UserId } | null> {
+      const [row] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.externalId, externalId))
+        .limit(1);
+      return row ? { id: row.id as UserId } : null;
+    },
     async ensureUser(input: EnsureUserInput): Promise<ProvisionedUser> {
       // Never SET users.email on a no-change update; FOR UPDATE queues behind FK key-share locks
       const [current] = await db

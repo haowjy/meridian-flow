@@ -61,12 +61,13 @@ export {
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";
 export {
+  type ExternalTurnDelivery,
   HandBackConflictError,
   InvalidBranchTargetError,
 } from "./loop/delivery/runtime-delivery.js";
 export { type ClaudeHarnessDeps, executeClaudeHarness } from "./loop/execute-claude-harness.js";
 export type { HostedHarness, HostedHarnessExecuteInput } from "./loop/hosted-harness.js";
-export { INLINE_MEDIA_BYTES } from "./loop/media-context.js";
+export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/media-context.js";
 export { linkExpirySeconds } from "./loop/media-link-window.js";
 export { createOrchestrator } from "./loop/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
@@ -117,10 +118,10 @@ export {
   RuntimeShuttingDownError,
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
-export {
-  type ModelMaker,
-  type ResolveClaudeModelEndpoint,
-  type TurnRoute,
+export type {
+  ModelMaker,
+  ResolveClaudeModelEndpoint,
+  TurnRoute,
 } from "./loop/runner-selection.js";
 export {
   isSkillsUri,

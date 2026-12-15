@@ -3,58 +3,76 @@
 ## Start here
 
 - [server and authorization](../flow-mcp-server.ts)
-- [bearer tokens](../token.ts)
-- [route](../../../routes/api/projects/[projectId]/mcp.ts)
+- [WorkOS OAuth and PRM](../oauth.ts)
+- [hosted turn tokens](../token.ts)
+- [MCP route](../../../routes/mcp.ts)
+- [OAuth Protected Resource Metadata routes](../../../routes/.well-known/oauth-protected-resource/mcp.ts)
 
-Flow's own tools, served over Streamable HTTP MCP to an agent Flow doesn't run itself: a
-hosted `claude` CLI, or a writer's local one. Calls go straight to the composed
-`toolExecutor` and the tools registered in `toolRegistry`, so an MCP edit is the same
-command, Undo handle and draft/live placement as one from Flow's own loop. Don't give MCP its
-own tool code or schemas.
+Flow's own tools, served over Streamable HTTP MCP at `/mcp` to both hosted `claude` runs and
+external laptop CLIs (`claude`, `codex`, `opencode`). Calls go straight to the composed
+`toolExecutor` and `toolRegistry`, so an MCP edit is the same command, Undo handle, and
+draft/live placement as one from Flow's own loop. Don't give MCP its own tool code or schemas.
 
-## A token is one turn
+## Two auth paths on `/mcp`
 
-Every document edit belongs to a real turn: `document_edits.turn_id` references `turns`,
-and Undo, the writer's review and file access all resolve through the chat. So a token
-names `(userId, projectId, threadId, turnId)`, never just a project. The host that runs
-the turn mints the token (`app.flowMcp.tokens.mint`) for that turn and gives it to the
-agent as `Authorization: Bearer`. There is no cookie path and no minting route yet: a
-local CLI has no Flow turn to edit in until something creates one.
+1. **Hosted turns (`Bearer fmcp1.…`):** Stateless HMAC tokens (`token.ts`) minted by the host for
+   `(userId, projectId, threadId, turnId)`. Each request checks Space membership, chat access,
+   and that the turn still exists on that chat with a non-terminal status so Stop cuts off a slow
+   container immediately. Failure returns `401` without `resource_metadata`.
+   The signing key is derived from `MCP_TOKEN_KEY`; rotating `MCP_TOKEN_KEY` invalidates every
+   outstanding hosted Flow MCP token.
+2. **Account-wide laptop callers (WorkOS AuthKit OAuth JWT, plus dev-only bearer token when
+   `DEV_AUTH_BYPASS=1`):**
+   - Missing `Authorization` or an invalid/expired JWT returns `401` with `WWW-Authenticate`
+     pointing at `<MERIDIAN_APP_ORIGIN>/.well-known/oauth-protected-resource/mcp` (when
+     `WORKOS_AUTHKIT_DOMAIN` is configured).
+   - JWTs are verified with `jose` against `https://<WORKOS_AUTHKIT_DOMAIN>/oauth2/jwks`
+     (`iss`, `aud === "<MERIDIAN_APP_ORIGIN>/mcp"`, rejecting `sub_profile === "ai_agent"`),
+     mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
+   - Account-wide callers are rate-limited under `USER_LIMITS.mcp` and gated by
+     `BillingUsagePolicy.isSubscribed(userId)`. Unsubscribed accounts receive `403` JSON (never
+     `401` with `resource_metadata`, which would loop OAuth clients).
+   - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
+     `DEV_AUTH_BYPASS=1` in local development, and only on requests `devAuthAppliesToRequest`
+     accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as
+     any user, since a same-origin request needs no CORS preflight to send `Authorization`.
 
-Each request checks Space membership, chat access, and that the turn still exists on that chat
-with a non-terminal status, because access or the turn itself can end before the token expires.
-The project in the URL must match the token's.
+## Space addressing and external change log
 
-All MCP edits in a turn share one response id, `flowMcpResponseId(turnId)`. Undo, review
-chips, and live lineage query `document_edits` and `tree_edit_receipts` by `(threadId, turnId)`,
-so each model call in a hosted turn still uses its own `model_responses.id`, while
-`command-recovery.ts` resolves unanswered non-loop `documentCommand` calls under
-`flowMcpResponseId(turnId)`. When `_meta["claudecode/toolUseId"]` is present on `tools/call`,
-the server uses it as the tool call id and returns `{ result, metadata, blockId }` under
-`_meta["meridian.flow/toolResult"]`.
+- **Hosted turns** keep the pinned chat's flat core tools (`resolveAgentThreadTurnContext`, minus
+  `ask_user`), with no `space` tool and no `space` argument.
+- **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`): one `space` tool
+  (`command: "list"`) plus the flat core tools with an optional `space` argument injected on each
+  schema and stripped before `toolExecutor.executeTool` (strict Zod schemas reject unknown keys).
+  If `space` is omitted and the writer has one non-personal Space, Flow auto-picks it; otherwise
+  it returns a teaching error listing their Spaces.
+- Each `(userId, projectId)` pair uses one live external change-log thread tagged with
+  `threads.metadata = { mcpChangeLog: { clientLabel } }`, created lazily on first Space tool use.
+  Soft-deleting that thread in Flow causes the next MCP call to create a fresh change log.
+- Pure reads (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run through
+  `toolExecutor.executeTool` with a synthetic UUID `turnId` without creating a turn row.
+- Mutating calls run through `delivery.runExternalTurn`, which holds `meridian:thread-run:<threadId>`
+  (serializing parallel writes and keeping orphan repair off live calls), drains queued notices
+  and write-mode switches under `withThreadLock`, inserts a `pending` assistant turn
+  (`runnerKind: "mcp"`), executes the tool, and settles `turn.created`, `tool_use` + `tool_result`
+  (`responseId: null`), and `turn.completed` in an abort-independent `finally`.
+- When a writer Forks an assistant-first change log, `context-builder.ts` prepends a minimal
+  synthetic user frame (`[Earlier edits made via external MCP.]`) before the first non-system
+  message so Anthropic accepts the conversation.
 
-The signing key is derived from `MCP_TOKEN_KEY`, which also encrypts stored connection
-tokens; the derivation keeps one key from serving two purposes. Rotating `MCP_TOKEN_KEY`
-invalidates every outstanding Flow MCP token.
+## Shared mechanics
 
-## What is served
+All MCP edits in a turn share one response id, `flowMcpResponseId(turnId)`. Undo, review chips,
+and live lineage query `document_edits` and `tree_edit_receipts` by `(threadId, turnId)`. When
+`_meta["claudecode/toolUseId"]` is present on `tools/call`, the server uses it as the tool call
+id and returns `{ result, metadata, blockId }` under `_meta["meridian.flow/toolResult"]`.
 
-The listed tools are the chat's Agent policy (`resolveAgentThreadTurnContext`), cut to
-the flat core tools: a read-only Agent sees no `edit`, `write`, `move`, `delete` or
-`undo`. `ask_user` is left out because answering it suspends the run, and a hosted CLI
-can't be suspended mid-process; `spawn` isn't a core tool, so it is never listed. Calls to
-tools that aren't listed fail as not found.
+Every resolved media part goes back as a standard MCP content block (preferring its preview when
+within `INLINE_MEDIA_BYTES`, else the original within `INLINE_MEDIA_BYTES`): `image` for images,
+`audio` for audio, and embedded binary `resource` blobs for PDFs, video, and other media. When
+media is missing, exceeds `INLINE_MEDIA_BYTES`, or fails storage resolution (`MediaResolutionError`),
+it falls back to a `text` block from `describeMedia` with the specific reason; unexpected errors
+rethrow.
 
-The tools run with the chat's current Work binding, so `work switch` changes later calls.
-MCP calls record no read evidence (there are no tool-result blocks to key it to), so an
-edit plans against the document as it is when the call arrives.
-
-An image media part goes back as an MCP `image` block (its preview when it has one), and
-falls back to its text placeholder when it is gone, over `INLINE_MEDIA_BYTES`, or storage
-fails. Flow applies no model media limits here: the `claude` CLI (2.1.347, probed) shrinks
-an oversized image to a JPEG itself, and turns a type the API refuses (SVG, TIFF, HEIC) into
-a note, so neither can fail the turn. PDFs stay text placeholders: no MCP content type
-reaches Anthropic as a `document` block through the CLI.
-
-The handler is stateless: one MCP `Server` per HTTP request, and `GET`/`DELETE` answer
-405 for 2025-era clients.
+The handler is stateless: one MCP `Server` per HTTP request, and `GET`/`DELETE` answer 405 for
+2025-era clients.

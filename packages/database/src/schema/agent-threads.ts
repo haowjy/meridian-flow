@@ -95,6 +95,7 @@ export const threads = pgTable(
     aiWriteMode: text("ai_write_mode").$type<AiWriteMode>().notNull().default("direct"),
     modelOverride: text("model_override"),
     effortOverride: text("effort_override").$type<ReasoningLevel>(),
+    metadata: jsonb("metadata").$type<JsonValue>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: softDeleteAt(),
@@ -127,6 +128,9 @@ export const threads = pgTable(
     index("threads_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
+    index("threads_mcp_changelog_active")
+      .on(table.createdByUserId, table.projectId)
+      .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),
     foreignKey({
       columns: [table.projectId, table.rootThreadId],
       foreignColumns: [table.projectId, table.id],

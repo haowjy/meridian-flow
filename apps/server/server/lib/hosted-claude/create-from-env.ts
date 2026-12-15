@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ProjectId, UserId } from "@meridian/contracts";
+import type { UserId } from "@meridian/contracts";
 import {
   createUnisolatedLocalBackend,
   localSandboxPath,
@@ -104,7 +104,7 @@ export function createHostedClaudeFromEnv(
     sandboxHost,
     resolveModelEndpoint,
     mintMcpToken: deps.mintMcpToken,
-    mcpUrlFor: (projectId: ProjectId) => `${mcpInternalBaseUrl}/api/projects/${projectId}/mcp`,
+    mcpUrl: `${mcpInternalBaseUrl}/mcp`,
     commands: deps.commands,
     ...(environment.FLOW_CLAUDE_BINARY ? { binary: environment.FLOW_CLAUDE_BINARY } : {}),
   };

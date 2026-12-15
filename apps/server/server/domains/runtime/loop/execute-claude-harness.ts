@@ -69,7 +69,7 @@ export interface ClaudeHarnessDeps {
     },
     ttlMs: number,
   ) => string;
-  mcpUrlFor: (projectId: ProjectId) => string;
+  mcpUrl: string;
   commands: CommandResolver;
   binary?: string;
   timeoutSeconds?: number;
@@ -244,7 +244,7 @@ export async function executeClaudeHarness(
         mcpServers: {
           flow: {
             type: "http",
-            url: claudeDeps.mcpUrlFor(thread.projectId as ProjectId),
+            url: claudeDeps.mcpUrl,
             headers: { Authorization: `Bearer ${mcpToken}` },
           },
         },

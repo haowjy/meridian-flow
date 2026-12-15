@@ -63,6 +63,7 @@ export function mapThread(
     spawnStatus: row.spawnStatus as Thread["spawnStatus"],
     totalCostUsd: decimalString(row.totalCostUsd),
     turnCount: row.turnCount,
+    metadata: row.metadata ?? null,
     createdAt: toIsoString(row.createdAt),
     updatedAt: toIsoString(row.updatedAt),
     lastActivityAt: toIsoString(row.lastActivityAt),

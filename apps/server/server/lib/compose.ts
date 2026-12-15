@@ -10,6 +10,7 @@ import type {
   UpdateImportRequest,
   UpdateImportResponse,
 } from "@meridian/contracts/agents";
+import { resolveDevAuthUser } from "@meridian/contracts/dev-auth";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
@@ -298,7 +299,11 @@ import {
   parseSessionKey,
   sessionKey,
 } from "./mcp-client.js";
-import { createFlowMcpServer, type FlowMcpServer } from "./mcp-server/flow-mcp-server.js";
+import {
+  createFlowMcpServer,
+  type FlowMcpServer,
+  resolveFlowMcpOAuthConfig,
+} from "./mcp-server/flow-mcp-server.js";
 import { createFlowMcpTokens } from "./mcp-server/token.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
@@ -1134,15 +1139,29 @@ export async function createProductionApp(input: {
     objects: objectStore,
     eventSink,
   });
+  const devAuthUser = resolveDevAuthUser(environment);
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
+    users,
     projects: projectRepo,
+    workRepo,
     threadRepos,
     agentRevisions,
     agentCatalog,
     toolRegistry,
     toolExecutor,
     mediaResolver,
+    delivery,
+    eventSink,
+    isSubscribed: billingUsage.isSubscribed,
+    oauth: resolveFlowMcpOAuthConfig(environment),
+    devAuth: devAuthUser
+      ? {
+          enabled: true,
+          token: environment.FLOW_DEV_MCP_TOKEN?.trim() || undefined,
+          defaultExternalUserId: devAuthUser.externalId,
+        }
+      : { enabled: false },
   });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(

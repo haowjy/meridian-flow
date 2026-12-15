@@ -465,6 +465,7 @@ type RowChat = {
   title: string | null;
   workId?: string | null;
   work?: { id: string } | null;
+  isLocalChangeLog?: boolean;
   visibility?: ThreadVisibility;
   userId?: string;
   chatState?: ChatState;
@@ -544,6 +545,7 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
+            meta={chat.isLocalChangeLog ? <Trans>Local</Trans> : undefined}
             controlProps={
               chatState.state === "needs_you"
                 ? { title: needsYouLabel(chatState.reason) }

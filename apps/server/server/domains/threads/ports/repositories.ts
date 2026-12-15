@@ -237,6 +237,7 @@ export interface CreateThreadInput {
   parentThreadId?: ThreadId | null;
   spawnStatus?: SpawnStatus | null;
   spawnDepth?: number;
+  metadata?: JsonValue | null;
 }
 
 export interface UpdateSpawnLifecycleInput {
@@ -277,6 +278,7 @@ export interface ThreadRepository {
     | null
   >;
   findLiveByProjectRef(projectId: ProjectId, ref: string): Promise<Thread | null>;
+  findLiveMcpChangeLog(userId: UserId, projectId: ProjectId): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

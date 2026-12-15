@@ -224,6 +224,7 @@ export function createDrizzleThreadRepository(
           rootThreadId: threadId,
           spawnStatus: normalized.spawnStatus,
           spawnDepth: normalized.spawnDepth,
+          metadata: input.metadata ?? null,
         },
         { rootWorkId: input.workId },
       );
@@ -321,6 +322,28 @@ export function createDrizzleThreadRepository(
             isNull(schema.projects.deletedAt),
           ),
         );
+      return row ? mapThread(row) : null;
+    },
+    async findLiveMcpChangeLog(userId: UserId, projectId: ProjectId) {
+      const [row] = await currentDrizzleDb(db)
+        .select({
+          ...threadColumns,
+          workId: schema.threadWorks.workId,
+        })
+        .from(schema.threads)
+        .innerJoin(schema.projects, eq(schema.threads.projectId, schema.projects.id))
+        .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
+        .where(
+          and(
+            eq(schema.threads.createdByUserId, userId),
+            eq(schema.threads.projectId, projectId),
+            isNull(schema.threads.deletedAt),
+            isNull(schema.projects.deletedAt),
+            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
+          ),
+        )
+        .orderBy(desc(schema.threads.createdAt))
+        .limit(1);
       return row ? mapThread(row) : null;
     },
     async findByIdIncludingDeleted(id: ThreadId, actorUserId?: UserId) {

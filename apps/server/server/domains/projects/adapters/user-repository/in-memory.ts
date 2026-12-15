@@ -21,6 +21,10 @@ export function createInMemoryUserRepository(): UserRepository {
   }
 
   return {
+    async findByExternalId(externalId: string): Promise<{ id: UserId } | null> {
+      const existing = rowsByExternalId.get(externalId);
+      return existing ? { id: existing.id } : null;
+    },
     async ensureUser(input: EnsureUserInput): Promise<ProvisionedUser> {
       const existing = rowsByExternalId.get(input.externalId);
       const emailOwner = [...rowsByExternalId.values()].find((row) => row.email === input.email);

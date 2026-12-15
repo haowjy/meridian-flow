@@ -14,5 +14,5 @@
       "@meridian/prosemirror-schema": ["../../packages/prosemirror-schema/src/index.ts"]
     }
   },
-  "include": ["server/**/*", "nitro.config.ts"]
+  "include": ["server/**/*", "server/routes/.well-known/**/*", "nitro.config.ts"]
 }

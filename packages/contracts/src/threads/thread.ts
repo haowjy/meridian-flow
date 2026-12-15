@@ -41,6 +41,7 @@ export const threadSchema = z.object({
   spawnStatus: z.enum(["running", "succeeded", "failed", "cancelled"]).nullable(),
   totalCostUsd: z.string(),
   turnCount: z.number().int().nonnegative(),
+  metadata: z.json().nullable().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
   lastActivityAt: z.string(),
@@ -48,3 +49,16 @@ export const threadSchema = z.object({
 });
 
 export type Thread = z.infer<typeof threadSchema>;
+
+export type McpChangeLogMetadata = {
+  clientLabel: string;
+};
+
+export function readMcpChangeLog(metadata: unknown): McpChangeLogMetadata | null {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return null;
+  const raw = (metadata as Record<string, unknown>).mcpChangeLog;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const clientLabel = (raw as Record<string, unknown>).clientLabel;
+  if (typeof clientLabel !== "string" || clientLabel.trim().length === 0) return null;
+  return { clientLabel: clientLabel.trim() };
+}
