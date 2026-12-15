@@ -329,7 +329,7 @@ export class DocumentCheckScheduler {
 
   /** Batches IndexedDB reads for blocks not looked up yet; a full cache never loads the worker. */
   private lookUp(): void {
-    const batch: Array<{ block: Block; key: string }> = [];
+    const batch: Array<{ blockId: string; textHash: string; key: string }> = [];
     for (const block of this.blocks.values()) {
       if (block.lookup !== "pending" || block.stale || !block.prep) continue;
       block.lookup = "loading";
@@ -338,15 +338,16 @@ export class DocumentCheckScheduler {
         this.maxTokens,
         block.prep.textHash,
       );
-      batch.push({ block, key });
+      batch.push({ blockId: block.blockId, textHash: block.prep.textHash, key });
     }
     if (batch.length === 0) return;
     const generation = this.generation;
     const maxTokens = this.maxTokens;
     void getCachedScores(batch.map((b) => b.key)).then((hits) => {
       if (generation !== this.generation || maxTokens !== this.maxTokens) return;
-      for (const { block, key } of batch) {
-        if (this.blocks.get(block.blockId) !== block || block.lookup !== "loading") continue;
+      for (const { blockId, textHash, key } of batch) {
+        const block = this.blocks.get(blockId);
+        if (!block || block.prep?.textHash !== textHash || block.lookup !== "loading") continue;
         block.lookup = "done";
         block.score = hits.get(key) ?? null;
         this.setResult(block);
