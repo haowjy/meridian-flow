@@ -1100,6 +1100,7 @@ export async function createProductionApp(input: {
     bashRunner: createWorkerBashRunner(),
     documentRemovals,
     documentOriginals,
+    chatUploads,
     documentTrash,
     agentCatalog,
   };

@@ -22,11 +22,15 @@ import {
 } from "@meridian/contracts/protocol";
 import type { BlobRef } from "@meridian/project-tree";
 import {
+  CONVERSION_LIMITS,
+  type ConvertedDocx,
   classifyUpload,
+  convertDocx,
   ingestStoredObject,
   intakeFilename,
   normalizeFilename,
   normalizeMime,
+  saveImagePreview,
 } from "../../file-intake/index.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -36,6 +40,12 @@ import {
 } from "../../storage/index.js";
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
+import {
+  docxSiblingDocumentId,
+  docxSiblingIntakeId,
+  formatDocxChatMarkdown,
+  formatDocxCommentsMarkdown,
+} from "./docx-chat-siblings.js";
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
@@ -135,6 +145,19 @@ export interface UploadIntakeRepository {
   readForFinalize(projectId: string, intakeId: string): Promise<UploadReservation>;
   chatPathTaken(projectId: string, chatId: string, path: string): Promise<boolean>;
   finalize(projectId: string, intakeId: string, finalPath: string): Promise<PlacedUpload>;
+  insertFinalizedChatSibling(input: {
+    projectId: string;
+    chatId: string;
+    actorUserId: string;
+    intakeId: string;
+    documentId: string;
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+    objectKey: string;
+    fileType: Filetype;
+    finalPath: string;
+  }): Promise<PlacedUpload | null>;
   listAbandoned(
     cutoff: Date,
     limit: number,
@@ -387,6 +410,147 @@ export function createUploadIntake(deps: {
             ...(hasPreview && previewDimensions ? { previewDimensions } : {}),
           };
 
+      type PreparedDocxImage = {
+        name: string;
+        intakeId: string;
+        documentId: string;
+        objectKey: string;
+        fileType: Filetype;
+        mimeType: string;
+        sizeBytes: number;
+        blob: BlobRef;
+      };
+      type PreparedDocxChat = {
+        converted: ConvertedDocx;
+        images: PreparedDocxImage[];
+      };
+
+      let preparedDocx: PreparedDocxChat | null = null;
+      const uploadedSiblingKeys: string[] = [];
+      if (claimed.owner.kind === "chat" && claimed.fileType === "docx") {
+        try {
+          const original = await deps.objectStore.get(claimed.objectKey, {
+            maxBytes: CONVERSION_LIMITS.originalBytes,
+          });
+          if (!original.ok) {
+            emitEvent(deps.eventSink, {
+              level: "warn",
+              source: "context.upload-intake",
+              name: "docx_conversion.failed",
+              payload: {
+                documentId: claimed.documentId,
+                intakeId: claimed.intakeId,
+                reason: original.error.code,
+              },
+            });
+          } else {
+            const converted = await convertDocx(original.value.bytes, {
+              imageFolder: "",
+              imagePrefix: `${parsed.value.name}-`,
+            });
+            const preparedImages: PreparedDocxImage[] = [];
+            let imageStoreFailed = false;
+            for (const [index, image] of converted.images.entries()) {
+              const imgDocumentId = docxSiblingDocumentId(claimed.documentId, { image: index + 1 });
+              const imgIntakeId = docxSiblingIntakeId(claimed.intakeId, { image: index + 1 });
+              const imgObjectKey = `uploads/${projectId}/${imgDocumentId}`;
+              const classified = await classifyUpload({
+                filename: image.name,
+                mimeType: image.mimeType,
+                bytes: image.bytes,
+              });
+              const stored = await deps.objectStore.put(
+                imgObjectKey,
+                image.bytes,
+                classified.mimeType,
+              );
+              if (!stored.ok) {
+                imageStoreFailed = true;
+                emitEvent(deps.eventSink, {
+                  level: "warn",
+                  source: "context.upload-intake",
+                  name: "docx_conversion.failed",
+                  payload: {
+                    documentId: claimed.documentId,
+                    intakeId: claimed.intakeId,
+                    reason: `image_store_${stored.error.code}`,
+                  },
+                });
+                break;
+              }
+              uploadedSiblingKeys.push(imgObjectKey);
+              const preview =
+                classified.fileType === "image"
+                  ? await saveImagePreview({
+                      objectStore: deps.objectStore,
+                      storageUrl: stored.value.storageUrl,
+                      bytes: image.bytes,
+                      onFailure: (reason) =>
+                        emitEvent(deps.eventSink, {
+                          level: "warn",
+                          source: "context.upload-intake",
+                          name: "image_preview.failed",
+                          payload: { documentId: imgDocumentId, reason },
+                        }),
+                    })
+                  : null;
+              preparedImages.push({
+                name: image.name,
+                intakeId: imgIntakeId,
+                documentId: imgDocumentId,
+                objectKey: imgObjectKey,
+                fileType: classified.fileType,
+                mimeType: classified.mimeType,
+                sizeBytes: image.bytes.byteLength,
+                blob: {
+                  storageKey: stored.value.storageUrl,
+                  mime: classified.mimeType,
+                  size: image.bytes.byteLength,
+                  ...(preview?.hasPreview ? { hasPreview: true } : {}),
+                  ...(preview?.dimensions ? { imageDimensions: preview.dimensions } : {}),
+                  ...(preview?.hasPreview && preview.previewDimensions
+                    ? { previewDimensions: preview.previewDimensions }
+                    : {}),
+                },
+              });
+            }
+            if (imageStoreFailed) {
+              if (uploadedSiblingKeys.length > 0) {
+                await deps.release.keys(uploadedSiblingKeys.splice(0));
+              }
+            } else {
+              preparedDocx = { converted, images: preparedImages };
+            }
+          }
+        } catch (error) {
+          if (uploadedSiblingKeys.length > 0) {
+            await deps.release.keys(uploadedSiblingKeys.splice(0));
+          }
+          emitEvent(deps.eventSink, {
+            level: "warn",
+            source: "context.upload-intake",
+            name: "docx_conversion.failed",
+            payload: {
+              documentId: claimed.documentId,
+              intakeId: claimed.intakeId,
+              reason: error instanceof Error ? error.message : "conversion_failed",
+            },
+          });
+        }
+      }
+
+      const allocateChatPath = async (chatId: string, desired: string, documentId: string) => {
+        const taken = (path: string) => deps.repository.chatPathTaken(projectId, chatId, path);
+        const id = idHex(documentId);
+        let path = desired;
+        for (let width = 4; await taken(path); width += 1)
+          path = entrySegment(
+            desired,
+            width <= id.length ? id.slice(0, width) : id + width.toString(16),
+          );
+        return path;
+      };
+
       const place = async (placed: PlacedUpload) => {
         return deps.repository.transaction(async () => {
           const current = await deps.repository.readForFinalize(projectId, raw.intakeId);
@@ -395,19 +559,11 @@ export function createUploadIntake(deps: {
           // The project write key serializes allocation; a committed attachment never changes name.
           const chat = placed.owner.kind === "chat" ? placed.owner : null;
           const chatPlacement = chat
-            ? await (async () => {
-                const taken = (path: string) =>
-                  deps.repository.chatPathTaken(projectId, chat.chatId, path);
-                const name = placed.finalPath;
-                const id = idHex(placed.documentId);
-                let path = name;
-                for (let width = 4; await taken(path); width += 1)
-                  path = entrySegment(
-                    name,
-                    width <= id.length ? id.slice(0, width) : id + width.toString(16),
-                  );
-                return deps.repository.finalize(projectId, raw.intakeId, path);
-              })()
+            ? await deps.repository.finalize(
+                projectId,
+                raw.intakeId,
+                await allocateChatPath(chat.chatId, placed.finalPath, placed.documentId),
+              )
             : null;
           const persisted = await deps.content.persist({
             reservation: chatPlacement ?? placed,
@@ -419,6 +575,121 @@ export function createUploadIntake(deps: {
             ...(source ? { source } : {}),
           });
           if (!persisted.ok) throw new FinishFault("upload persistence failed");
+
+          if (chat && chatPlacement && preparedDocx) {
+            const imageRenames = new Map<string, string>();
+            for (const image of preparedDocx.images) {
+              const allocatedPath = await allocateChatPath(
+                chat.chatId,
+                image.name,
+                image.documentId,
+              );
+              if (allocatedPath !== image.name) imageRenames.set(image.name, allocatedPath);
+              const imgSibling = await deps.repository.insertFinalizedChatSibling({
+                projectId,
+                chatId: chat.chatId,
+                actorUserId: raw.actorUserId,
+                intakeId: image.intakeId,
+                documentId: image.documentId,
+                filename: image.name,
+                mimeType: image.mimeType,
+                sizeBytes: image.sizeBytes,
+                objectKey: image.objectKey,
+                fileType: image.fileType,
+                finalPath: allocatedPath,
+              });
+              if (imgSibling) {
+                const persistedImg = await deps.content.persist({
+                  reservation: imgSibling,
+                  text: "",
+                  actorUserId: raw.actorUserId,
+                  mimeType: image.mimeType,
+                  sizeBytes: image.sizeBytes,
+                  blob: image.blob,
+                });
+                if (!persistedImg.ok)
+                  throw new FinishFault("docx image sibling persistence failed");
+              }
+            }
+
+            const primaryStem = splitExtension(chatPlacement.finalPath).name || parsed.value.name;
+            const mdText = formatDocxChatMarkdown({
+              primaryFilename: chatPlacement.finalPath,
+              markdownAccepted: preparedDocx.converted.markdownAccepted,
+              hasTrackedChanges: preparedDocx.converted.hasTrackedChanges,
+              imageRenames,
+            });
+            const mdSizeBytes = Buffer.byteLength(mdText, "utf8");
+            const mdDocumentId = docxSiblingDocumentId(claimed.documentId, "md");
+            const mdFilename = `${primaryStem}.md`;
+            const mdPath = await allocateChatPath(chat.chatId, mdFilename, mdDocumentId);
+            const mdSibling = await deps.repository.insertFinalizedChatSibling({
+              projectId,
+              chatId: chat.chatId,
+              actorUserId: raw.actorUserId,
+              intakeId: docxSiblingIntakeId(claimed.intakeId, "md"),
+              documentId: mdDocumentId,
+              filename: mdFilename,
+              mimeType: "text/markdown",
+              sizeBytes: mdSizeBytes,
+              objectKey: `uploads/${projectId}/${mdDocumentId}`,
+              fileType: "markdown",
+              finalPath: mdPath,
+            });
+            if (mdSibling) {
+              const persistedMd = await deps.content.persist({
+                reservation: mdSibling,
+                text: mdText,
+                actorUserId: raw.actorUserId,
+                mimeType: "text/markdown",
+                sizeBytes: mdSizeBytes,
+                blob: null,
+              });
+              if (!persistedMd.ok)
+                throw new FinishFault("docx markdown sibling persistence failed");
+            }
+
+            if (preparedDocx.converted.comments.length > 0) {
+              const commentsText = formatDocxCommentsMarkdown(
+                chatPlacement.finalPath,
+                preparedDocx.converted.comments,
+              );
+              const commentsSizeBytes = Buffer.byteLength(commentsText, "utf8");
+              const commentsDocumentId = docxSiblingDocumentId(claimed.documentId, "comments");
+              const commentsFilename = `${primaryStem} comments.md`;
+              const commentsPath = await allocateChatPath(
+                chat.chatId,
+                commentsFilename,
+                commentsDocumentId,
+              );
+              const commentsSibling = await deps.repository.insertFinalizedChatSibling({
+                projectId,
+                chatId: chat.chatId,
+                actorUserId: raw.actorUserId,
+                intakeId: docxSiblingIntakeId(claimed.intakeId, "comments"),
+                documentId: commentsDocumentId,
+                filename: commentsFilename,
+                mimeType: "text/markdown",
+                sizeBytes: commentsSizeBytes,
+                objectKey: `uploads/${projectId}/${commentsDocumentId}`,
+                fileType: "markdown",
+                finalPath: commentsPath,
+              });
+              if (commentsSibling) {
+                const persistedComments = await deps.content.persist({
+                  reservation: commentsSibling,
+                  text: commentsText,
+                  actorUserId: raw.actorUserId,
+                  mimeType: "text/markdown",
+                  sizeBytes: commentsSizeBytes,
+                  blob: null,
+                });
+                if (!persistedComments.ok)
+                  throw new FinishFault("docx comments sibling persistence failed");
+              }
+            }
+          }
+
           return {
             kind: "finalized" as const,
             reservation:
@@ -435,6 +706,9 @@ export function createUploadIntake(deps: {
         await deps.release.keys(tracked ? [incomingKey, claimed.objectKey] : [incomingKey]);
         return { ok: true, value: resultOf(outcome.reservation, source) };
       } catch (error) {
+        if (uploadedSiblingKeys.length > 0) {
+          await deps.release.keys(uploadedSiblingKeys);
+        }
         emitEvent(deps.eventSink, {
           level: "warn",
           source: "context.upload-intake",

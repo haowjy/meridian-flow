@@ -27,3 +27,4 @@ export {
   ingestStoredObject,
 } from "./ingest.js";
 export { normalizeMime, sniffMime } from "./mime.js";
+export { CONVERSION_LIMITS } from "./text/limits.js";

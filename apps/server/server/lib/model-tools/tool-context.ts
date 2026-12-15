@@ -30,7 +30,7 @@ import {
   resolveRetainedThreadContext,
   type ThreadContextResolution,
 } from "../../domains/context/context-port-resolution.js";
-import { joinPath } from "../../domains/context/index.js";
+import { type ChatUploads, joinPath } from "../../domains/context/index.js";
 import type { ContextError, ContextPort } from "../../domains/context/ports/context-port.js";
 import type { UnifiedContextPortFactory } from "../../domains/context/unified-context-port-factory.js";
 import type { AgentChain, FileAccess, Principal } from "../../domains/file-policy/index.js";
@@ -81,6 +81,7 @@ export interface ToolWiringDeps {
   >;
   documentRemovals: DocumentRemovals;
   documentOriginals?: Pick<DocumentOriginalsRepository, "findByDocumentId">;
+  chatUploads?: Pick<ChatUploads, "docxSiblings">;
   documentTrash: Pick<DocumentTrash, "retained">;
   agentRevisions: SkillFilesDeps["agentRevisions"];
   readAgentChain(threadId: ThreadId): Promise<AgentChain>;
