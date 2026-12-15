@@ -3,13 +3,14 @@ import { create } from "zustand";
 import type { SourceView, TreeTab } from "@/client/project-shell/store";
 
 type SidebarTabs = {
-  asked: { source: TreeTab; view?: SourceView } | null;
-  reveal: (source: TreeTab, view?: SourceView) => void;
+  asked: { source: TreeTab; view?: SourceView; workId?: string } | null;
+  /** `workId` names the Work whose Changes to open: the sidebar remembers Changes per Work. */
+  reveal: (source: TreeTab, view?: SourceView, workId?: string) => void;
   settle: () => void;
 };
 
 export const useSidebarTabs = create<SidebarTabs>((set) => ({
   asked: null,
-  reveal: (source, view) => set({ asked: view ? { source, view } : { source } }),
+  reveal: (source, view, workId) => set({ asked: { source, view, workId } }),
   settle: () => set({ asked: null }),
 }));

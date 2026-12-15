@@ -545,10 +545,15 @@ export function SourcesBody({
   const showAgentFolders = agentFolderSection === source;
   const closeAgentFolders = useCallback(() => setAgentFolderSection(null), []);
   const pickSection = useCallback(
-    (section: SidebarSection, options?: { agentFolders?: true; view?: SourceViewMode }) => {
+    (
+      section: SidebarSection,
+      options?: { agentFolders?: true; view?: SourceViewMode; workId?: string },
+    ) => {
       setAgentFolderSection(options?.agentFolders ? section : null);
       writeSidebarSection(accountId, projectId, section);
-      if (options?.view) writeSourceView(accountId, projectId, section, options.view, null);
+      if (options?.view) {
+        writeSourceView(accountId, projectId, section, options.view, options.workId ?? null);
+      }
     },
     [accountId, projectId],
   );
@@ -562,7 +567,7 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    pickSection(asked.source, { view: asked.view });
+    pickSection(asked.source, { view: asked.view, workId: asked.workId });
     settle();
   }, [asked, settle, pickSection]);
   const creating = useOptionalTreeCreation()?.request;
