@@ -17,7 +17,9 @@ about: Something goes wrong for writers or developers, or is missing
 <!-- Walk it through as a writer meets it:
      - Setup: the commit, how to start it (`pnpm dev`, provider), seed data.
      - Steps: numbered, driving the running app.
-     - Screenshots or a video beside the steps, uploaded with `gh issue edit --attach`.
+     - Visuals (required whenever the issue is visible in the UI or editor): attach
+       screenshots or a short video showing the problem as it appears on main,
+       uploaded with `gh issue create --attach` or `gh issue edit --attach`.
      - Expect: what main does, and what it should do.
      Paste errors and output verbatim. If you couldn't reproduce it, say what
      you saw and what you tried. -->
@@ -27,6 +29,7 @@ about: Something goes wrong for writers or developers, or is missing
 1. Setup: ...
 2. ...
 3. Expect: main ... It should ...
+4. Visual: <!-- Attach a screenshot or short video showing the issue where applicable (`gh issue create --attach` / `gh issue edit --attach`). Remove only for non-visual/server-only issues. -->
 
 ## Benchmarks
 
