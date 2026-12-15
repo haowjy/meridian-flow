@@ -44,7 +44,6 @@ import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
-import { NotesPill } from "@/features/project/note-popout/NotesPill";
 import {
   type NoteReference,
   useRegisterPageNotes,
@@ -716,14 +715,7 @@ function ActiveSessionEditorView({
             ) : (
               <SyncStatus session={session} />
             )}
-            {editor && showWordCount ? (
-              <>
-                <WordCount editor={editor} />
-                {projectId && active ? (
-                  <NotesPill projectId={projectId} pageId={documentId} />
-                ) : null}
-              </>
-            ) : null}
+            {editor && showWordCount ? <WordCount editor={editor} /> : null}
           </div>
           <EditorChromeHost editor={editor} active={active} />
           <span id={leaveHintId} hidden>
