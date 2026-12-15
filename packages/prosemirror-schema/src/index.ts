@@ -249,6 +249,18 @@ export const composerSkillNodeSpec = {
   },
 } satisfies NodeSpec;
 
+export const composerFoldedNodeSpec = {
+  group: "inline pill",
+  inline: true,
+  atom: true,
+  selectable: true,
+  draggable: true,
+  attrs: {
+    summary: { default: "" },
+    text: { default: "" },
+  },
+} satisfies NodeSpec;
+
 export const composerNodes = {
   doc: { content: "block+" },
   paragraph: withoutBlockId(documentNodes.paragraph),
@@ -258,6 +270,7 @@ export const composerNodes = {
   code_block: withoutBlockId(documentNodes.code_block),
   reference: documentNodes.reference,
   composerSkill: composerSkillNodeSpec,
+  composerFolded: composerFoldedNodeSpec,
 } satisfies Record<string, NodeSpec>;
 
 export const composerMarks = {

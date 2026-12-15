@@ -109,6 +109,14 @@ function projectRow(accountId: string, entry: NewChatSubmission, actions: Thread
   return row;
 }
 
+export function driveRecordedSubmission(accountId: string, threadId: string): void {
+  const model = models.get(JSON.stringify([accountId, threadId]));
+  if (!model || model.epoch !== getChatSubmissionEpoch()) return;
+  for (const binding of model.bindings) {
+    binding.drive();
+  }
+}
+
 export function recordAndProjectSubmission(
   accountId: string,
   entry: NewChatSubmission,
@@ -376,7 +384,15 @@ export class ChatSubmissionOwner {
               ? {
                   kind: "message" as const,
                   turnId: targetTurn.id,
-                  preview: oneLinePreview(projectWriterText(targetTurn).text),
+                  preview: oneLinePreview(
+                    (() => {
+                      const projected = projectWriterText(targetTurn);
+                      return (
+                        projected.text.trim() ||
+                        projected.folded.map((folded) => folded.summary).join(" ")
+                      );
+                    })(),
+                  ),
                 }
               : null;
           if (!target.recoverEdit(editTarget, entry.draft, entry.recordId)) return false;
@@ -750,6 +766,10 @@ export class ChatSubmissionOwner {
     for (const { occurrence } of this.model.unsavedSwitches.values())
       this.log({ ...occurrence, kind: "unsaved" }, "moot");
   }
+
+  drive = () => {
+    if (this.options.current()) void this.driver.drive(this.options.threadId);
+  };
 
   dispose() {
     if (this.epoch !== getChatSubmissionEpoch()) this.endAccountFailures();

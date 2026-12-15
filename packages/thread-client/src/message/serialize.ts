@@ -1,8 +1,10 @@
-import type {
-  ReferenceOccurrence,
-  SkillOccurrence,
-  SubmittedReference,
-  UserMessageBlock,
+import {
+  FOLDED_SUMMARY_MAX_LENGTH,
+  type FoldedOccurrence,
+  type ReferenceOccurrence,
+  type SkillOccurrence,
+  type SubmittedReference,
+  type UserMessageBlock,
 } from "@meridian/contracts/protocol";
 import { type PMNode, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import {
@@ -12,7 +14,12 @@ import {
   messageDocumentSchema,
   messageMarkdownCodec,
 } from "./codec";
-import { parseReferenceNodeAttrs, referenceOccurrence, skillOccurrence } from "./occurrences";
+import {
+  foldedOccurrence,
+  parseReferenceNodeAttrs,
+  referenceOccurrence,
+  skillOccurrence,
+} from "./occurrences";
 import type { MessageDoc, MessageMark, ParsedReferenceNode, SerializedMessage } from "./types";
 
 function longestBacktickRun(value: string): number {
@@ -37,7 +44,13 @@ function collectRawText(node: MessageDoc): string {
 
 function hasAuthoredContent(node: MessageDoc): boolean {
   if (node.type === "text") return Boolean(node.text && node.text.length > 0);
-  if (node.type === "reference" || node.type === "composerSkill") return true;
+  if (
+    node.type === "reference" ||
+    node.type === "composerSkill" ||
+    node.type === "composerFolded"
+  ) {
+    return true;
+  }
   if (node.type === "horizontal_rule") return true;
   return (node.content ?? []).some(hasAuthoredContent);
 }
@@ -73,7 +86,7 @@ export function serializeMessageDoc(
   const sentinel = createSentinel(collectRawText(doc));
 
   const blocks: UserMessageBlock[] = [];
-  const occurrences: (ReferenceOccurrence | SkillOccurrence)[] = [];
+  const occurrences: (ReferenceOccurrence | SkillOccurrence | FoldedOccurrence)[] = [];
   const references = new Map<string, SubmittedReference>();
   const activatedSkillSlugs: string[] = [];
   const seenSkillSlugs = new Set<string>();
@@ -132,6 +145,26 @@ export function serializeMessageDoc(
               ? { type: "text", text: placeholder, marks }
               : { type: "text", text: placeholder },
           );
+        }
+        continue;
+      }
+      if (node.type === "composerFolded") {
+        const rawSummary = node.attrs?.summary;
+        const foldedText = node.attrs?.text;
+        if (
+          typeof rawSummary === "string" &&
+          rawSummary.trim().length > 0 &&
+          typeof foldedText === "string" &&
+          foldedText.trim().length > 0
+        ) {
+          const summary =
+            rawSummary.length > FOLDED_SUMMARY_MAX_LENGTH
+              ? rawSummary.slice(0, FOLDED_SUMMARY_MAX_LENGTH)
+              : rawSummary;
+          const occurrence = foldedOccurrence({ summary, text: foldedText });
+          const id = occurrences.length;
+          occurrences.push(occurrence);
+          out.push({ type: "text", text: sentinel.format(id) });
         }
         continue;
       }

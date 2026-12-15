@@ -43,6 +43,7 @@ export type ParsedReferenceNode =
     };
 
 export type MessageSkill = { slug: string; name: string; description: string };
+export type MessageFolded = { summary: string; text: string };
 
 export type MessageMark = {
   type: string;
@@ -68,6 +69,10 @@ export type MessageSkillNode = {
   type: "composerSkill";
   attrs: MessageSkill;
 };
+export type MessageFoldedNode = {
+  type: "composerFolded";
+  attrs: MessageFolded;
+};
 export type MessageReferenceNode = {
   type: "reference";
   attrs: MessageReferenceAttrs;
@@ -76,6 +81,7 @@ export type MessageTextNode = { type: "text"; text: string };
 export type MessageHardBreakNode = { type: "hard_break" };
 export type MessageInlineNode =
   | MessageSkillNode
+  | MessageFoldedNode
   | MessageReferenceNode
   | MessageTextNode
   | MessageHardBreakNode;

@@ -1,8 +1,14 @@
 import { classifyLinkTarget, isInternalLinkTarget, parseLinkRef } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import type { SubmittedReference, UserMessageBlock } from "@meridian/contracts/protocol";
+import {
+  FOLDED_SUMMARY_MAX_LENGTH,
+  type SubmittedReference,
+  type UserMessageBlock,
+} from "@meridian/contracts/protocol";
 import { buildComposerSchema } from "@meridian/prosemirror-schema";
 import {
+  foldedNode,
+  type MessageFolded,
   type MessageSkill,
   parseReferenceNodeAttrs,
   type ReferenceNodeInput,
@@ -36,6 +42,7 @@ export type ComposerSubmitEnvelope = Readonly<{
 }>;
 
 export type ComposerSkillAttrs = MessageSkill;
+export type ComposerFoldedAttrs = MessageFolded;
 
 /** A row the picker chose; one matched through an alias keeps the alias as the chip's text. */
 export function pickedRowReference(row: ReferenceTerminalRow): ReferenceNodeInput {
@@ -80,12 +87,38 @@ export function parseClipboardSkill(raw: string | null): ComposerSkillAttrs | nu
   return { slug: value.slug, name: value.name, description: value.description };
 }
 
+export function parseClipboardFolded(raw: string | null): ComposerFoldedAttrs | null {
+  if (!raw) return null;
+  let value: ComposerFoldedAttrs;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (
+    !value ||
+    typeof value !== "object" ||
+    typeof value.summary !== "string" ||
+    value.summary.trim().length === 0 ||
+    value.summary.length > FOLDED_SUMMARY_MAX_LENGTH ||
+    typeof value.text !== "string" ||
+    value.text.trim().length === 0
+  ) {
+    return null;
+  }
+  return { summary: value.summary, text: value.text };
+}
+
 export function composerReferenceContent(reference: ReferenceNodeInput): JSONContent {
   return referenceNode(reference);
 }
 
 export function composerSkillContent(skill: ComposerSkillAttrs): JSONContent {
   return { type: "composerSkill", attrs: skill };
+}
+
+export function composerFoldedContent(folded: ComposerFoldedAttrs): JSONContent {
+  return foldedNode(folded);
 }
 
 export function composerSelection(selection: Selection): ComposerSelection {
@@ -119,6 +152,14 @@ export function composerDocHasContent(node: JSONContent): boolean {
   if (node.type === "reference" || node.type === "horizontal_rule") return true;
   if (node.type === "composerSkill") {
     return typeof node.attrs?.slug === "string" && node.attrs.slug.length > 0;
+  }
+  if (node.type === "composerFolded") {
+    return (
+      typeof node.attrs?.summary === "string" &&
+      node.attrs.summary.trim().length > 0 &&
+      typeof node.attrs?.text === "string" &&
+      node.attrs.text.trim().length > 0
+    );
   }
   if (node.type === "code_block") {
     return (node.content ?? []).some((child) => Boolean(child.text && child.text.length > 0));
@@ -225,6 +266,8 @@ export function parseRestorableComposerDraft(value: unknown): ComposerDraftSnaps
       }
       if (node.type === "composerSkill" && !parseClipboardSkill(JSON.stringify(node.attrs)))
         throw new Error("Invalid skill");
+      if (node.type === "composerFolded" && !parseClipboardFolded(JSON.stringify(node.attrs)))
+        throw new Error("Invalid folded block");
       return {
         ...node,
         ...(node.content

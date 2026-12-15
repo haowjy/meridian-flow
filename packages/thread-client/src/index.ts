@@ -7,6 +7,8 @@ export * from "./hand-back";
 export { buildMessageDoc } from "./message/build";
 export { composerDocFromHandedBack, prependMessageDoc } from "./message/hand-back";
 export {
+  foldedNode,
+  foldedOccurrence,
   parseReferenceNodeAttrs,
   referenceNode,
   referenceNodeAttrs,
@@ -18,6 +20,8 @@ export { serializeMessageDoc } from "./message/serialize";
 export type {
   BuiltMessageDoc,
   MessageDoc,
+  MessageFolded,
+  MessageFoldedNode,
   MessageHardBreakNode,
   MessageInlineNode,
   MessageParagraphNode,
@@ -135,6 +139,7 @@ export {
 } from "./view/view-transcript";
 export {
   projectWriterText,
+  type WriterFoldedOccurrence,
   type WriterReferenceOccurrence,
   type WriterSkillOccurrence,
   type WriterText,

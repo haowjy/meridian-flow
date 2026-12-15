@@ -1,18 +1,19 @@
 import { createHash } from "node:crypto";
 import { type LinkAddressKind, spellDocumentHref } from "@meridian/contracts";
 import { isAddressRoot, parseToolAddress } from "@meridian/contracts/address";
-import type {
-  AcceptedAdmission,
-  AdmissionFingerprint,
-  AdmissionLookup,
-  AdmissionLookupRequest,
-  AdmittedMessageBlock,
-  RetireAdmissionRequest,
-  RetireAdmissionResult,
-  SubmittedReference,
-  UserMessageBlock,
-  UserTurnAdmissionInput,
-  UserTurnAdmissionResult,
+import {
+  type AcceptedAdmission,
+  type AdmissionFingerprint,
+  type AdmissionLookup,
+  type AdmissionLookupRequest,
+  type AdmittedMessageBlock,
+  FOLDED_SUMMARY_MAX_LENGTH,
+  type RetireAdmissionRequest,
+  type RetireAdmissionResult,
+  type SubmittedReference,
+  type UserMessageBlock,
+  type UserTurnAdmissionInput,
+  type UserTurnAdmissionResult,
 } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
@@ -81,8 +82,26 @@ function canonicalUri(value: unknown, location: string): string {
   return value;
 }
 
+function assertNever(value: never): never {
+  throw new Error(`Unexpected block variant: ${JSON.stringify(value)}`);
+}
+
 function userMessageText(blocks: readonly (UserMessageBlock | AdmittedMessageBlock)[]): string {
-  return blocks.map((block) => (block.type === "image" ? "" : block.text)).join("");
+  return blocks
+    .map((block) => {
+      switch (block.type) {
+        case "image":
+          return "";
+        case "text":
+        case "reference":
+        case "skill":
+        case "folded":
+          return block.text;
+        default:
+          return assertNever(block);
+      }
+    })
+    .join("");
 }
 
 export function parseUserMessageBlocks(value: unknown): UserMessageBlock[] {
@@ -137,6 +156,23 @@ export function parseUserMessageBlocks(value: unknown): UserMessageBlock[] {
         slug: candidate.slug,
         name: typeof candidate.name === "string" ? candidate.name : "",
         description: typeof candidate.description === "string" ? candidate.description : "",
+      });
+      continue;
+    }
+    if (candidate.type === "folded") {
+      if (
+        typeof candidate.summary !== "string" ||
+        candidate.summary.trim().length === 0 ||
+        candidate.summary.length > FOLDED_SUMMARY_MAX_LENGTH ||
+        typeof candidate.text !== "string" ||
+        candidate.text.trim().length === 0
+      ) {
+        throw new InvalidAdmissionError(`blocks[${index}] has invalid folded content`);
+      }
+      blocks.push({
+        type: "folded",
+        summary: candidate.summary,
+        text: candidate.text,
       });
       continue;
     }
@@ -211,10 +247,20 @@ function validateReferenceMembership(
 ): void {
   const submitted = new Set(references.map(referenceIdentity));
   for (const [index, block] of blocks.entries()) {
-    if (block.type === "text" || block.type === "skill") continue;
-    const key = referenceIdentity(block);
-    if (!submitted.has(key)) {
-      throw new InvalidAdmissionError(`blocks[${index}] has no submitted reference`);
+    switch (block.type) {
+      case "text":
+      case "skill":
+      case "folded":
+        continue;
+      case "reference": {
+        const key = referenceIdentity(block);
+        if (!submitted.has(key)) {
+          throw new InvalidAdmissionError(`blocks[${index}] has no submitted reference`);
+        }
+        break;
+      }
+      default:
+        assertNever(block);
     }
   }
 }
@@ -423,23 +469,30 @@ export function createUserTurnAdmission(deps: {
       }
       type ResolvedBlock = Exclude<AdmittedMessageBlock, { type: "image" }>;
       const admittedBlocks = blocks.map((block): ResolvedBlock => {
-        if (block.type === "text") return block;
-        if (block.type === "skill") {
-          return !allowedSkillSet || allowedSkillSet.has(block.slug)
-            ? block
-            : { type: "text", text: block.text };
+        switch (block.type) {
+          case "text":
+          case "folded":
+            return block;
+          case "skill":
+            return !allowedSkillSet || allowedSkillSet.has(block.slug)
+              ? block
+              : { type: "text", text: block.text };
+          case "reference": {
+            const key = referenceIdentity(block);
+            const admittedUri = admittedUris.get(key);
+            if (admittedUri === undefined) {
+              return { ...block, unavailable: true };
+            }
+            if (admittedUri === block.uri) return block;
+            return {
+              ...block,
+              uri: admittedUri,
+              text: requalifyLinkText(block.text, block.kind, block.uri, admittedUri),
+            };
+          }
+          default:
+            return assertNever(block);
         }
-        const key = referenceIdentity(block);
-        const admittedUri = admittedUris.get(key);
-        if (admittedUri === undefined) {
-          return { ...block, unavailable: true };
-        }
-        if (admittedUri === block.uri) return block;
-        return {
-          ...block,
-          uri: admittedUri,
-          text: requalifyLinkText(block.text, block.kind, block.uri, admittedUri),
-        };
       });
       const storedBlocks: AdmittedMessageBlock[] = [];
       const media = new Map<string, Awaited<ReturnType<ChatMediaPort["admit"]>>>();

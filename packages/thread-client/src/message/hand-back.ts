@@ -9,7 +9,7 @@ import {
   messageMarkdownCodec,
   type Sentinel,
 } from "./codec";
-import { referenceNode } from "./occurrences";
+import { foldedNode, referenceNode } from "./occurrences";
 import type { MessageDoc, MessageInlineNode, MessageMark } from "./types";
 
 type InlinePlaceholder = {
@@ -130,6 +130,10 @@ function normalizeCodeBlock(
   };
 }
 
+function assertNever(value: never): never {
+  throw new Error(`Unexpected user message block: ${JSON.stringify(value)}`);
+}
+
 function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   const rawText = blocks.map((block) => (block.type === "text" ? block.text : "")).join("");
   const sentinel = createSentinel(rawText);
@@ -142,42 +146,53 @@ function blocksOf(blocks: readonly UserMessageBlock[]): MessageDoc[] {
   };
 
   for (const block of blocks) {
-    if (block.type === "text") {
-      markdown += block.text;
-    } else if (block.type === "skill") {
-      pushPlaceholder(
-        {
-          type: "composerSkill",
-          attrs: { slug: block.slug, name: block.name, description: block.description },
-        },
-        block.text,
-      );
-    } else if (block.kind === "folder") {
-      if (parseRequestId(block.folderId)) {
+    switch (block.type) {
+      case "text":
+        markdown += block.text;
+        break;
+      case "skill":
         pushPlaceholder(
-          referenceNode({
-            kind: "folder",
-            folderId: block.folderId,
-            uri: block.uri,
-            label: spelledLabel(block.text),
-          }),
+          {
+            type: "composerSkill",
+            attrs: { slug: block.slug, name: block.name, description: block.description },
+          },
           block.text,
         );
-      } else {
-        markdown += block.text;
-      }
-    } else if (parseRequestId(block.documentId)) {
-      pushPlaceholder(
-        referenceNode({
-          kind: "document",
-          documentId: block.documentId,
-          uri: block.uri,
-          label: spelledLabel(block.text),
-        }),
-        block.text,
-      );
-    } else {
-      markdown += block.text;
+        break;
+      case "folded":
+        pushPlaceholder(foldedNode({ summary: block.summary, text: block.text }), block.text);
+        break;
+      case "reference":
+        if (block.kind === "folder") {
+          if (parseRequestId(block.folderId)) {
+            pushPlaceholder(
+              referenceNode({
+                kind: "folder",
+                folderId: block.folderId,
+                uri: block.uri,
+                label: spelledLabel(block.text),
+              }),
+              block.text,
+            );
+          } else {
+            markdown += block.text;
+          }
+        } else if (parseRequestId(block.documentId)) {
+          pushPlaceholder(
+            referenceNode({
+              kind: "document",
+              documentId: block.documentId,
+              uri: block.uri,
+              label: spelledLabel(block.text),
+            }),
+            block.text,
+          );
+        } else {
+          markdown += block.text;
+        }
+        break;
+      default:
+        assertNever(block);
     }
   }
 
@@ -242,6 +257,7 @@ function hasContent(node: MessageDoc): boolean {
   if (node.type === "text") return !!node.text;
   if (
     node.type === "composerSkill" ||
+    node.type === "composerFolded" ||
     node.type === "reference" ||
     node.type === "hard_break" ||
     node.type === "horizontal_rule"

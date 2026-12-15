@@ -475,6 +475,10 @@ export function usePlace(): Place {
   return useSideView().place;
 }
 
+export function useOptionalPlace(): Place | null {
+  return useContext(SideViewContext)?.place ?? null;
+}
+
 export function usePlaceChat(): (threadId: string, from: PanePlace | undefined) => void {
   const place = useSideView().place;
   const { openChat } = useChatNavigation();

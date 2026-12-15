@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { ReactNode } from "react";
-
+import { AskAiComposer } from "./prose-check/AskAiComposer";
 import { BLOCK_MOVEMENT_SURFACE_ID, BlockMovementSurface } from "./surfaces/blocks";
 import { FormattingMenu } from "./surfaces/formatting";
 import { ImageIngressOverlay } from "./surfaces/images";
@@ -17,6 +17,7 @@ type EditorChromeSurface = {
 
 export const EDITOR_CHROME_SURFACES: readonly EditorChromeSurface[] = [
   { id: "formatting-menu", render: ({ editor }) => <FormattingMenu editor={editor} /> },
+  { id: "ask-ai", render: ({ editor }) => <AskAiComposer editor={editor} /> },
   { id: "object-controls", render: ({ editor }) => <ObjectControls editor={editor} /> },
   { id: "table-chrome", render: ({ editor }) => <TableChrome editor={editor} /> },
   { id: "slash-menu", render: (props) => <SlashMenu {...props} /> },

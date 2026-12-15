@@ -11,11 +11,14 @@ import {
   MessageSquareDashed,
   MessageSquarePlus,
   Repeat,
+  Sparkles,
   Strikethrough,
 } from "lucide-react";
 import { type ComponentType, useEffect, useRef, useState } from "react";
 
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { openLinkForm } from "@/core/editor/links/editor";
+import { documentDisplayName } from "@/features/chat/document-display-name";
 import { cn } from "@/lib/utils";
 import {
   EditorMenu,
@@ -26,6 +29,8 @@ import {
   EditorMenuSubTrigger,
 } from "../../chrome";
 import { useEditorCommentActions } from "../../comments";
+import { useEditorScope } from "../../editor-scope";
+import { clampFoldedSummary, openAskAiComposer } from "../../prose-check/AskAiComposer";
 import { highlightRange } from "../../range-highlight";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
@@ -60,6 +65,38 @@ const menuSelectionKey = new PluginKey<DecorationSet>("formatting-menu-selection
 export function FormattingMenu({ editor }: { editor: Editor }) {
   const [anchor, setAnchor] = useState<FormattingMenuPoint | null>(null);
   const commentActions = useEditorCommentActions();
+  const scope = useEditorScope();
+  const { canEditSpace } = useSpaceRole(scope.projectId ?? "");
+  const canAskAi = Boolean(scope.projectId && scope.documentId && scope.holderUri && canEditSpace);
+
+  const handleAskAi = () => {
+    if (!scope.holderUri) return;
+    const { state } = editor;
+    let { from, to } = state.selection;
+    if (from === to) {
+      const { $from } = state.selection;
+      if ($from.parent.isTextblock) {
+        from = $from.start();
+        to = $from.end();
+      }
+    }
+    const passage = state.doc.textBetween(from, to, "\n\n").trim();
+    const docTitle = documentDisplayName(scope.holderUri);
+    const summary = passage
+      ? clampFoldedSummary(t`Passage from ${docTitle}`)
+      : clampFoldedSummary(docTitle);
+    const text = passage || docTitle;
+    const compactQuote = passage.replace(/\s+/g, " ");
+    const quote = compactQuote
+      ? `“${compactQuote.length > 100 ? `${compactQuote.slice(0, 100)}…` : compactQuote}”`
+      : docTitle;
+    openAskAiComposer(editor, {
+      range: { from, to },
+      folded: { summary, text },
+      badge: docTitle,
+      quote,
+    });
+  };
 
   useFormattingMenuDoors(editor, setAnchor);
 
@@ -113,6 +150,12 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
             <EditorMenuItem onSelect={commentActions.openCommentComposer}>
               <MessageSquarePlus />
               {t`Add comment`}
+            </EditorMenuItem>
+          ) : null}
+          {canAskAi ? (
+            <EditorMenuItem onSelect={handleAskAi}>
+              <Sparkles />
+              {t`Ask AI`}
             </EditorMenuItem>
           ) : null}
           {model.inTable ? (

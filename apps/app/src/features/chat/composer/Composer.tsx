@@ -49,6 +49,7 @@ import { useOpenInEditor } from "@/features/project/context/open-project-documen
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { cn } from "@/lib/utils";
 import { ComposerAttachmentTray, registerLocalUploadPreview } from "../attachments";
+import { ComposerFoldedAtom, ComposerFoldedNode } from "./ComposerFoldedAtom";
 import { ComposerSkillAtom, ComposerSkillNode } from "./ComposerSkillAtom";
 import { ConnectionLine } from "./ConnectionLine";
 import {
@@ -193,6 +194,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       ComposerSkillNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(ComposerSkillAtom, {
+            attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
+            update: ({ oldNode, newNode }) => oldNode.eq(newNode),
+          }),
+      }),
+      ComposerFoldedNode.extend({
+        addNodeView: () =>
+          ReactNodeViewRenderer(ComposerFoldedAtom, {
             attrs: { "data-link-chip-slot": "", "data-drag-handle": "" },
             update: ({ oldNode, newNode }) => oldNode.eq(newNode),
           }),

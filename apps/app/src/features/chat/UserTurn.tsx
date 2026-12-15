@@ -1,8 +1,8 @@
 import { t } from "@lingui/core/macro";
 import type { Turn } from "@meridian/contracts/protocol";
-import type { BranchControls, WriterText } from "@meridian/thread-client";
-import { Loader2, Pencil, X } from "lucide-react";
-import { memo, type ReactNode } from "react";
+import type { BranchControls, WriterFoldedOccurrence, WriterText } from "@meridian/thread-client";
+import { ChevronRight, Loader2, Pencil, X } from "lucide-react";
+import { memo, type ReactNode, useState } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { useTopChatId } from "@/client/query/useTopChat";
 import { Button } from "@/components/ui/button";
@@ -86,15 +86,27 @@ export const UserTurn = memo(function UserTurn({
   }
 
   const queuedRow = queued && turn.status !== "pending" && turn.status !== "error";
+  const hasVisibleText = projected.text.trim().length > 0;
   const content = (
-    <Markdown
-      breaks
-      references={projected.references}
-      skills={projected.skills}
-      onOpenReference={openRef}
-    >
-      {projected.text}
-    </Markdown>
+    <>
+      {hasVisibleText ? (
+        <Markdown
+          breaks
+          references={projected.references}
+          skills={projected.skills}
+          onOpenReference={openRef}
+        >
+          {projected.text}
+        </Markdown>
+      ) : null}
+      {projected.folded.length > 0 ? (
+        <div className={cn("flex flex-col gap-1.5", hasVisibleText && "mt-2")}>
+          {projected.folded.map((item, index) => (
+            <FoldedBlockDisclosure key={`${index}:${item.summary}`} item={item} />
+          ))}
+        </div>
+      ) : null}
+    </>
   );
 
   const hasFooter = Boolean(
@@ -248,3 +260,38 @@ export const UserTurn = memo(function UserTurn({
   );
 });
 UserTurn.displayName = "UserTurn";
+
+function FoldedBlockDisclosure({ item }: { item: WriterFoldedOccurrence }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div
+      data-folded-block=""
+      data-expanded={expanded ? "" : undefined}
+      className="overflow-hidden rounded-md border border-border-subtle bg-card/70"
+    >
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((open) => !open)}
+        className="focus-ring flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-ink-fill"
+      >
+        <span className="truncate">{item.summary}</span>
+        <ChevronRight
+          className={cn(
+            "size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none",
+            expanded && "rotate-90",
+          )}
+          aria-hidden
+        />
+      </button>
+      {expanded ? (
+        <div
+          data-folded-block-body=""
+          className="border-t border-border-subtle px-2.5 py-2 text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground"
+        >
+          {item.text}
+        </div>
+      ) : null}
+    </div>
+  );
+}
