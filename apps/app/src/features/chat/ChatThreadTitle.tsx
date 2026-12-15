@@ -7,7 +7,6 @@ import { useProjectThreadGroups } from "@/features/project/data/project-thread-g
 import { TitleEditSlot } from "@/features/project/shell/TitleEditSlot";
 import { titleChipClass } from "@/features/project/shell/tab-chip";
 import { displayThreadTitle } from "@/lib/thread-title";
-import { cn } from "@/lib/utils";
 import { subagentMarkName } from "./subagent/display";
 import { ThreadSwitcherPopover } from "./ThreadSwitcherPopover";
 
@@ -46,7 +45,7 @@ function ExistingThreadTitle({
       label={t`Rename chat`}
       failure={() => t`Couldn't rename this chat`}
       rename={rename}
-      fieldClassName={cn(titleChipClass("quiet"), "pane-title")}
+      wrapField={(field) => <span className={titleChipClass("quiet")}>{field}</span>}
       failureClassName={failureClassName}
     >
       {({ start, triggerRef }) => (
