@@ -1,13 +1,13 @@
 import { t } from "@lingui/core/macro";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ChatCard, ChatCardAnchor } from "@meridian/thread-client";
 import { ExternalLink } from "lucide-react";
 import { createContext, memo, type ReactNode, useContext } from "react";
 import type { UserTurnRecovery } from "@/client/chat-submissions/presentation";
 import { FailureCard } from "@/components/app/FailureCard";
 import { Button } from "@/components/ui/button";
+import { PROVIDER_BILLING_URLS, providerName } from "@/features/providers/provider-names";
 import { chatCardDetail, chatCardText } from "./chat-card-copy";
-
-const ANTHROPIC_CONSOLE_BILLING_URL = "https://console.anthropic.com/settings/billing";
 
 export type ChatCardHandlers = {
   retryReply: (turnId: string) => void;
@@ -21,10 +21,10 @@ export type ChatCardHandlers = {
   addUsage: () => void;
   byo: {
     openAiAccounts: () => void;
-    switchToFlowCredits: (turnId: string) => void;
+    switchToFlowCredits: (turnId: string, provider: AiProviderId) => void;
     useAnthropicApiKey: () => void;
     hasPausedAnthropicKey: boolean;
-    canSwitchToFlowCredits: boolean;
+    canSwitchToFlowCredits: (provider: AiProviderId) => boolean;
     switchingToFlowCredits: boolean;
   };
 };
@@ -73,6 +73,7 @@ export function sameChatCards(left: readonly ChatCard[], right: readonly ChatCar
     count: "value",
     text: "value",
     requestId: "value",
+    byoProvider: "value",
   } satisfies Record<keyof ChatCard, "value" | "failure" | "anchor">;
   return (
     left.length === right.length &&
@@ -273,6 +274,8 @@ function CardAction({
     case "byo_recovery": {
       if (typeof anchor === "string" || !("turn" in anchor)) return null;
       const turnId = anchor.turn;
+      const provider = card.byoProvider ?? "anthropic";
+      const name = providerName(provider);
       const showOpenAiAccounts = card.copy === "byo-auth-failed" || card.copy === "byo-unavailable";
       return (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
@@ -282,18 +285,18 @@ function CardAction({
               asChild
               variant="outline"
               size="xs"
-              data-chat-card-action="open_anthropic_billing"
+              data-chat-card-action="open_provider_billing"
             >
-              <a href={ANTHROPIC_CONSOLE_BILLING_URL} target="_blank" rel="noreferrer">
-                {t`Open Anthropic billing`}
+              <a href={PROVIDER_BILLING_URLS[provider]} target="_blank" rel="noreferrer">
+                {t`Open ${name} billing`}
                 <ExternalLink aria-hidden />
               </a>
             </Button>
           ) : null}
-          {handlers.byo.canSwitchToFlowCredits
+          {handlers.byo.canSwitchToFlowCredits(provider)
             ? button(
-                t`Switch Claude models to Flow credits`,
-                () => handlers.byo.switchToFlowCredits(turnId),
+                t`Use Flow credits instead of ${name}`,
+                () => handlers.byo.switchToFlowCredits(turnId, provider),
                 handlers.byo.switchingToFlowCredits,
               )
             : null}

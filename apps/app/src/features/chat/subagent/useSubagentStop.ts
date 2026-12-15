@@ -95,6 +95,7 @@ export function useSubagentStop(input: { threadId: string; accountId: string }):
             count: 0,
             text: null,
             requestId: null,
+            byoProvider: null,
           },
         ]
       : handBackCards(unresolved, view);

@@ -1,5 +1,6 @@
 import type { TypedFailureReason } from "@meridian/contracts/failures";
 import type { McpConnectionId, McpPinId } from "@meridian/contracts/mcp";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import { SummaryRejectionReasonCodec } from "@meridian/contracts/runtime";
 import {
   type JsonObject,
@@ -382,7 +383,12 @@ const REPLY_PROVIDER_MESSAGE_LIMIT = 1_000;
 
 export function replyFailureMetadata(
   metadata: JsonValue | null | undefined,
-  failure: { reason: string; retryable?: boolean; providerError?: ProviderErrorResponse },
+  failure: {
+    reason: string;
+    retryable?: boolean;
+    providerError?: ProviderErrorResponse;
+    byoProvider?: AiProviderId;
+  },
 ): JsonObject {
   const previous =
     metadata && typeof metadata === "object" && !Array.isArray(metadata)
@@ -391,11 +397,13 @@ export function replyFailureMetadata(
   const preserved = { ...previous };
   delete preserved.retryable;
   delete preserved.providerError;
-  const { providerError } = failure;
+  delete preserved.byoProvider;
+  const { providerError, byoProvider } = failure;
   return {
     ...preserved,
     reason: failure.reason,
     ...(failure.retryable === undefined ? {} : { retryable: failure.retryable }),
+    ...(byoProvider ? { byoProvider } : {}),
     ...(providerError
       ? {
           providerError: {

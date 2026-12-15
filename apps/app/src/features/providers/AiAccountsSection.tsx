@@ -21,10 +21,10 @@ import { Input } from "@/components/ui/input";
 import { role } from "@/components/ui/roles";
 import { i18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { providerName as providerNameFor } from "./provider-names";
 
 interface ProviderDisplayConfig {
   id: AiProviderId;
-  name: () => string;
   description: () => string;
   placeholder: string;
   consoleUrl: string;
@@ -34,7 +34,6 @@ interface ProviderDisplayConfig {
 const PROVIDER_CARDS: readonly ProviderDisplayConfig[] = [
   {
     id: "openrouter",
-    name: () => t`OpenRouter`,
     description: () => t`Covers Claude, GPT, Gemini, and more with one key.`,
     placeholder: "sk-or-...",
     consoleUrl: "https://openrouter.ai/keys",
@@ -42,7 +41,6 @@ const PROVIDER_CARDS: readonly ProviderDisplayConfig[] = [
   },
   {
     id: "anthropic",
-    name: () => t`Anthropic`,
     description: () => t`Direct billing for Claude models.`,
     placeholder: "sk-ant-...",
     consoleUrl: "https://console.anthropic.com/settings/keys",
@@ -50,7 +48,6 @@ const PROVIDER_CARDS: readonly ProviderDisplayConfig[] = [
   },
   {
     id: "openai",
-    name: () => t`OpenAI`,
     description: () => t`Direct billing for GPT models.`,
     placeholder: "sk-...",
     consoleUrl: "https://platform.openai.com/api-keys",
@@ -58,7 +55,6 @@ const PROVIDER_CARDS: readonly ProviderDisplayConfig[] = [
   },
   {
     id: "google",
-    name: () => t`Google Gemini`,
     description: () => t`Direct billing for Gemini models.`,
     placeholder: "AIza...",
     consoleUrl: "https://aistudio.google.com/apikey",
@@ -134,12 +130,12 @@ function ProviderKeyCard({
   const saveKey = useSaveProviderApiKey(config.id);
   const checkKey = useCheckProviderApiKey(config.id);
   const removeKey = useRemoveProviderApiKey(config.id);
-  const setRouting = useSetProviderRouting(config.id);
+  const setRouting = useSetProviderRouting();
 
   const [editing, setEditing] = useState(false);
   const [draftKey, setDraftKey] = useState("");
 
-  const providerName = config.name();
+  const providerName = providerNameFor(config.id);
   const route = account?.route ?? "flow";
   const apiKey = account?.apiKey ?? null;
   const trimmedDraft = draftKey.trim();
@@ -176,7 +172,7 @@ function ProviderKeyCard({
 
   const switchRoute = (next: "flow" | "api_key") => {
     setRouting.reset();
-    setRouting.mutate(next);
+    setRouting.mutate({ provider: config.id, route: next });
   };
 
   const handleCheck = () => {
@@ -202,7 +198,7 @@ function ProviderKeyCard({
         ? {
             message: t`Couldn't update routing for ${providerName}.`,
             retry: () => {
-              if (setRouting.variables) switchRoute(setRouting.variables);
+              if (setRouting.variables) switchRoute(setRouting.variables.route);
             },
           }
         : null;
@@ -291,7 +287,7 @@ function ProviderKeyCard({
                 variant="outline"
                 disabled={busy}
                 aria-busy={
-                  setRouting.isPending && setRouting.variables === "flow" ? true : undefined
+                  setRouting.isPending && setRouting.variables?.route === "flow" ? true : undefined
                 }
                 onClick={() => switchRoute("flow")}
               >
@@ -304,7 +300,9 @@ function ProviderKeyCard({
                 variant="outline"
                 disabled={busy}
                 aria-busy={
-                  setRouting.isPending && setRouting.variables === "api_key" ? true : undefined
+                  setRouting.isPending && setRouting.variables?.route === "api_key"
+                    ? true
+                    : undefined
                 }
                 onClick={() => switchRoute("api_key")}
               >

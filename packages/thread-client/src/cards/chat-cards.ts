@@ -7,7 +7,11 @@ import {
   usageFailure,
 } from "@meridian/contracts/failures";
 import type { Turn } from "@meridian/contracts/protocol";
-import { isProviderDeclined, replyProviderError } from "@meridian/contracts/protocol";
+import {
+  isProviderDeclined,
+  replyByoProvider,
+  replyProviderError,
+} from "@meridian/contracts/protocol";
 import { type ControlBody, isHandoffSeed, readCompactionFacts } from "@meridian/contracts/threads";
 import { type CommandFailure, occurrenceKey } from "../commands";
 import type { UnresolvedHandBack } from "../hand-back/operation";
@@ -54,9 +58,9 @@ function replyFailure(turn: Turn): Failure {
 
 function card(
   fields: Pick<ChatCard, "key" | "failure" | "copy" | "action" | "anchor"> &
-    Partial<Pick<ChatCard, "count" | "text" | "requestId">>,
+    Partial<Pick<ChatCard, "count" | "text" | "requestId" | "byoProvider">>,
 ): ChatCard {
-  return { count: 1, text: null, requestId: null, ...fields };
+  return { count: 1, text: null, requestId: null, byoProvider: null, ...fields };
 }
 
 /**
@@ -177,6 +181,7 @@ export function chatCards(input: ChatCardsInput): ChatCards {
           action: byoCopy ? "byo_recovery" : canEditMessage ? "edit_message" : "retry",
           anchor: onTurn(turn.id),
           text: providerMessage,
+          byoProvider: byoCopy ? replyByoProvider(turn.metadata) : null,
         }),
       );
     }

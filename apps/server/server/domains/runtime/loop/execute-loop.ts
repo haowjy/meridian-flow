@@ -847,6 +847,7 @@ export async function executeLoop({
             reason: call.kind,
             error: meridianErrorFromSystem(call.kind, call.message),
             ...(call.providerError ? { providerError: call.providerError } : {}),
+            ...(route.kind === "byo_api_key" ? { byoProvider: route.provider } : {}),
           });
         return stop;
       }

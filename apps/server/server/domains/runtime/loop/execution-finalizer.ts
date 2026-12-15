@@ -1,5 +1,6 @@
 import type { MeridianError } from "@meridian/contracts/errors";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import {
@@ -37,6 +38,7 @@ export type TerminalCause =
       reason: string;
       error: MeridianError | string;
       providerError?: ProviderErrorResponse;
+      byoProvider?: AiProviderId;
     }
   | { kind: "cancelled"; reason: string };
 
@@ -238,6 +240,7 @@ export async function finalizeExecution(
                 ...(effectiveCause.providerError
                   ? { providerError: effectiveCause.providerError }
                   : {}),
+                ...(effectiveCause.byoProvider ? { byoProvider: effectiveCause.byoProvider } : {}),
               }),
             }
           : {}),

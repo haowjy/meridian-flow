@@ -116,12 +116,13 @@ export function useRemoveProviderApiKey(provider: AiProviderId) {
   return useProviderMutation<void>(() => removeProviderApiKey(provider));
 }
 
-export function useSetProviderRouting(provider: AiProviderId) {
+export function useSetProviderRouting() {
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   return useMutation({
-    mutationFn: (route: ProviderRoute) => setProviderRouting(provider, { route }),
-    onMutate: async (route) => {
+    mutationFn: ({ provider, route }: { provider: AiProviderId; route: ProviderRoute }) =>
+      setProviderRouting(provider, { route }),
+    onMutate: async ({ provider, route }) => {
       await queryClient.cancelQueries({ queryKey: providersQueryKey(accountId) });
       const previous = queryClient.getQueryData<ProviderAccountView[]>(
         providersQueryKey(accountId),
@@ -131,7 +132,7 @@ export function useSetProviderRouting(provider: AiProviderId) {
       );
       return { previous };
     },
-    onError: (_error, _route, context) => {
+    onError: (_error, _variables, context) => {
       if (context?.previous) {
         queryClient.setQueryData(providersQueryKey(accountId), context.previous);
       }

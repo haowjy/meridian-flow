@@ -1,6 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import type { ChatCard } from "@meridian/thread-client";
+import { providerName } from "@/features/providers/provider-names";
 import { controlStatusCopy, controlWithdrawFailedCopy } from "./thread-controls/control-copy";
+
+function byoName(card: ChatCard): string {
+  return providerName(card.byoProvider ?? "anthropic");
+}
 
 export function chatCardText(card: ChatCard): string {
   switch (card.copy) {
@@ -10,14 +15,22 @@ export function chatCardText(card: ChatCard): string {
       return t`Reply failed`;
     case "reply-declined":
       return t`The model provider refused this message`;
-    case "byo-auth-failed":
-      return t`Your Anthropic API key wasn't accepted.`;
-    case "byo-limit-reached":
-      return t`Your Anthropic limit was reached.`;
-    case "byo-credits-exhausted":
-      return t`Your Anthropic account is out of credit.`;
-    case "byo-unavailable":
-      return t`Your own Anthropic connection isn't available here.`;
+    case "byo-auth-failed": {
+      const name = byoName(card);
+      return t`Your ${name} API key wasn't accepted.`;
+    }
+    case "byo-limit-reached": {
+      const name = byoName(card);
+      return t`Your ${name} limit was reached.`;
+    }
+    case "byo-credits-exhausted": {
+      const name = byoName(card);
+      return t`Your ${name} account is out of credit.`;
+    }
+    case "byo-unavailable": {
+      const name = byoName(card);
+      return t`Your own ${name} connection isn't available here.`;
+    }
     case "compaction-failed":
       return t`Couldn't summarize earlier messages`;
     case "brief-failed":
@@ -62,8 +75,10 @@ export function chatCardText(card: ChatCard): string {
 
 export function chatCardDetail(card: ChatCard): string | null {
   switch (card.copy) {
-    case "byo-credits-exhausted":
-      return t`Add credit in Anthropic Console, or switch to Flow credits.`;
+    case "byo-credits-exhausted": {
+      const name = byoName(card);
+      return t`Add credit to your ${name} account, or switch to Flow credits.`;
+    }
     case "byo-limit-reached":
       return t`Wait a moment, then Retry.`;
     default:

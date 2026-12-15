@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { newDraftId } from "@meridian/contracts";
 import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
+import type { AiProviderId } from "@meridian/contracts/providers";
 import {
   answeredControlIds,
   type HandBackResult,
@@ -493,35 +494,46 @@ export function ChatView({
   const addUsageCard = useCommittedEvent(() => openSettings("usage"));
   const openAiAccountsCard = useCommittedEvent(() => openSettings("ai-accounts"));
   const billingBalance = useBillingBalance();
-  const providers = useProviders();
-  const anthropicAccount = providers.data?.find((item) => item.provider === "anthropic") ?? null;
-  const setProviderRouting = useSetProviderRouting("anthropic");
-  const canSwitchToFlowCredits =
-    (billingBalance.data?.canStartTurn ?? false) && anthropicAccount?.route === "api_key";
+  const providerAccounts = useProviders().data;
+  const anthropicAccount = providerAccounts?.find((item) => item.provider === "anthropic") ?? null;
+  const setProviderRouting = useSetProviderRouting();
+  const canStartFlowTurn = billingBalance.data?.canStartTurn ?? false;
+  const canSwitchToFlowCredits = useCallback(
+    (provider: AiProviderId) =>
+      canStartFlowTurn &&
+      providerAccounts?.find((item) => item.provider === provider)?.route === "api_key",
+    [canStartFlowTurn, providerAccounts],
+  );
   const hasPausedAnthropicKey =
     Boolean(anthropicAccount?.apiKey) && anthropicAccount?.route === "flow";
-  const switchToFlowCreditsCard = useCommittedEvent((turnId: string) => {
-    setProviderRouting.mutate("flow", {
-      onSuccess: () => retryReplyCard(turnId),
-      onError: (error) => {
-        notifyFailure({
-          key: "byo-switch-flow",
-          title: t`Couldn't switch to Flow credits`,
-          detail: error instanceof Error ? error.message : String(error),
-        });
+  const switchToFlowCreditsCard = useCommittedEvent((turnId: string, provider: AiProviderId) => {
+    setProviderRouting.mutate(
+      { provider, route: "flow" },
+      {
+        onSuccess: () => retryReplyCard(turnId),
+        onError: (error) => {
+          notifyFailure({
+            key: "byo-switch-flow",
+            title: t`Couldn't switch to Flow credits`,
+            detail: error instanceof Error ? error.message : String(error),
+          });
+        },
       },
-    });
+    );
   });
   const useAnthropicApiKeyCard = useCommittedEvent(() => {
-    setProviderRouting.mutate("api_key", {
-      onError: (error) => {
-        notifyFailure({
-          key: "byo-switch-api-key",
-          title: t`Couldn't switch to your Anthropic API key`,
-          detail: error instanceof Error ? error.message : String(error),
-        });
+    setProviderRouting.mutate(
+      { provider: "anthropic", route: "api_key" },
+      {
+        onError: (error) => {
+          notifyFailure({
+            key: "byo-switch-api-key",
+            title: t`Couldn't switch to your Anthropic API key`,
+            detail: error instanceof Error ? error.message : String(error),
+          });
+        },
       },
-    });
+    );
   });
   const cardHandlers = useMemo<ChatCardHandlers>(
     () => ({
