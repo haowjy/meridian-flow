@@ -328,21 +328,20 @@
 .document-code-block {
   position: relative;
 }
-/* Copy sits centred on the first line and owns a column the code never runs under. */
-.document-code-block > pre {
-  padding-right: 2.5rem;
-  overflow-x: hidden;
-}
-.document-code-block > pre > code {
-  display: block;
-  overflow-x: auto;
-}
 .document-code-copy {
   position: absolute;
-  top: calc(0.875rem + 0.8125em * 0.8 - 0.75rem);
+  top: 0.5rem;
   right: 0.5rem;
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
   opacity: 0;
   pointer-events: none;
+  transition:
+    opacity var(--default-transition-duration) ease-out,
+    color var(--default-transition-duration) ease-out,
+    background-color var(--default-transition-duration) ease-out;
 }
 .document-code-block:hover .document-code-copy,
 .document-code-block:focus-within .document-code-copy {

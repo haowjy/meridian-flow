@@ -1,9 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ConnectedAppView } from "@meridian/contracts/mcp";
-import { Laptop } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useConnectedApps, useDisconnectConnectedApp } from "@/client/query/useConnectedApps";
+import { ClientBrandIcon } from "@/components/app/ClientBrandIcon";
 import { CopyableBlock } from "@/components/app/CopyableBlock";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
@@ -16,18 +16,16 @@ import { formatRelativeTime } from "@/lib/relative-time";
 type SetupClient = "claude-code" | "codex" | "claude" | "other";
 type SetupMode = "prompt" | "manual";
 
-const KNOWN_APPS: Readonly<Record<string, { mark: string; setup: SetupClient }>> = {
-  "Claude Code": { mark: "CC", setup: "claude-code" },
-  Codex: { mark: "Cx", setup: "codex" },
-  Claude: { mark: "C", setup: "claude" },
-  Cursor: { mark: "Cu", setup: "other" },
-  OpenCode: { mark: "OC", setup: "other" },
-  Windsurf: { mark: "W", setup: "other" },
-  "VS Code": { mark: "VS", setup: "other" },
+const SETUP_CLIENT_BY_LABEL: Readonly<Record<string, SetupClient>> = {
+  "Claude Code": "claude-code",
+  Codex: "codex",
+  Claude: "claude",
 };
 
-function knownApp(app: ConnectedAppView) {
-  return Object.hasOwn(KNOWN_APPS, app.clientLabel) ? KNOWN_APPS[app.clientLabel] : null;
+function setupClientFor(app: ConnectedAppView): SetupClient {
+  return Object.hasOwn(SETUP_CLIENT_BY_LABEL, app.clientLabel)
+    ? SETUP_CLIENT_BY_LABEL[app.clientLabel]
+    : "other";
 }
 
 function formatConnectedDate(iso: string): string {
@@ -228,13 +226,12 @@ export function ConnectedAppsSection() {
 }
 
 function AppMark({ app }: { app: ConnectedAppView }) {
-  const known = knownApp(app);
   return (
     <span
-      className="grid size-9 shrink-0 place-items-center rounded-md border border-border-subtle bg-ink-fill text-xs font-semibold tracking-tight text-foreground"
+      className="grid size-9 shrink-0 place-items-center rounded-md border border-border-subtle bg-ink-fill text-foreground"
       aria-hidden
     >
-      {known ? known.mark : <Laptop className="size-4 text-muted-foreground" />}
+      <ClientBrandIcon label={app.clientLabel} />
     </span>
   );
 }
@@ -255,7 +252,7 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
   ];
   const connectedByClient = new Map<SetupClient, ConnectedAppView>();
   for (const app of apps) {
-    const bucket = knownApp(app)?.setup ?? "other";
+    const bucket = setupClientFor(app);
     if (!connectedByClient.has(bucket)) connectedByClient.set(bucket, app);
   }
   const matchedApp = connectedByClient.get(client) ?? null;
