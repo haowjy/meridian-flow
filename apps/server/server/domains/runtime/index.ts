@@ -109,6 +109,7 @@ export type {
 export { DEFAULT_LEASE_TTL_MS } from "./loop/ports.js";
 export {
   cacheColdAt,
+  cacheTtlSeconds,
   createPrefixCacheStateService,
   type DerivePrefixCacheStateInput,
   derivePrefixCacheState,
@@ -165,6 +166,23 @@ export {
   createSandboxHost,
   type SandboxHost,
 } from "./sandbox/sandbox-host.js";
+export { createSandboxToolResultUpdater } from "./sandbox/task-block-updater.js";
+export {
+  BoundedOutput,
+  type CreateSandboxTaskManagerOptions,
+  createSandboxTaskManager,
+  type SandboxTaskAuth,
+  type SandboxTaskManager,
+  type SandboxTaskSyncOutcome,
+  type StartSandboxTaskInput,
+  type StartSandboxTaskResult,
+} from "./sandbox/task-manager.js";
+export {
+  DEFAULT_SANDBOX_TASK_POLICY,
+  resolveCheckInDelayMs,
+  resolveSandboxTaskPolicy,
+  type SandboxTaskPolicy,
+} from "./sandbox/task-policy.js";
 export {
   type CreateSandboxUsageMeterOptions,
   createSandboxUsageMeter,

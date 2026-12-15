@@ -166,6 +166,7 @@ import {
   type CommandResolver,
   type ConnectionsPort,
   cacheColdAt,
+  cacheTtlSeconds,
   createChildRunCoordinator,
   createChildRunDriver,
   createCommandRecovery,
@@ -185,6 +186,8 @@ import {
   createPrefixCacheStateService,
   createReportPublisher,
   createRunStarter,
+  createSandboxTaskManager,
+  createSandboxToolResultUpdater,
   createSpawnToolRegistrations,
   createSubagentActivityRefresher,
   createToolExecutor,
@@ -205,6 +208,7 @@ import {
   readAgentChain,
   readChainPermission,
   readRunStateAtHead,
+  type SandboxTaskManager,
   sweepWakes,
   type ThreadControls,
   type ToolExecutor,
@@ -416,6 +420,7 @@ export type AppServices = {
   fileAccess: FileAccess;
   fileAccessChanges: FileAccessChanges;
   notices: NoticePort;
+  sandboxTaskManager?: SandboxTaskManager;
 };
 
 function stripeReady(env: NodeJS.ProcessEnv): boolean {
@@ -1051,6 +1056,55 @@ export async function createProductionApp(input: {
     },
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
+  const sandboxTaskManager = sandbox
+    ? createSandboxTaskManager({
+        ...(sandbox.taskPolicy ? { policy: sandbox.taskPolicy } : {}),
+        updateToolResultBlock: createSandboxToolResultUpdater({
+          repos: threadRepos,
+          eventWriter: threadEventHub,
+        }),
+        async enqueueSystemUpdate({ threadId, text, idempotencyKey }) {
+          await delivery.withThreadLock(threadId, async (producer) => {
+            await producer.enqueue({
+              threadId,
+              intent: "message",
+              provenance: { kind: "system", source: "sandbox_task" },
+              body: { kind: "text", text },
+              idempotencyKey,
+            });
+          });
+          await wakeIfRunnable(threadId);
+        },
+        async isThreadRunning(threadId) {
+          return (await runClaim.holder(threadId)) !== null;
+        },
+        async resolveKvCacheTtlSeconds(threadId) {
+          const thread = await threadRepos.threads.findById(threadId);
+          if (!thread) return null;
+          const modelId = await threadModelId({
+            thread,
+            agentRevisions,
+            agentCatalog,
+            gateway,
+          });
+          const model = modelInfo(gateway, modelId);
+          return cacheTtlSeconds(model?.promptCache, thread.kind);
+        },
+        onError(error, context) {
+          emitEvent(eventSink, {
+            level: "warn",
+            source: "runtime.sandbox",
+            name: "sandbox_task.error",
+            correlation: { threadId: context.threadId },
+            payload: {
+              ...(context.taskId ? { taskId: context.taskId } : {}),
+              phase: context.phase,
+              message: error instanceof Error ? error.message : String(error),
+            },
+          });
+        },
+      })
+    : undefined;
   const chatMedia = createChatMedia({
     identities: uploadIdentity,
     objects: objectStore,
@@ -1095,6 +1149,7 @@ export async function createProductionApp(input: {
     shownLinks: documentSync.modelEvidence(),
     bashRunner: createWorkerBashRunner(),
     sandboxHost: sandbox?.sandboxHost,
+    sandboxTaskManager,
     isSubscribed: billingUsage.isSubscribed,
     documentRemovals,
     documentTrash,
@@ -1566,6 +1621,7 @@ export async function createProductionApp(input: {
     runClaim,
     toolRegistry,
     toolExecutor,
+    sandboxTaskManager,
     flowMcp,
     modelRequestDebug,
     mockModelScript: debugPaths ? (mockScript ?? null) : null,
@@ -1615,6 +1671,7 @@ export async function createProductionApp(input: {
             agentPresence.dispose();
             presence.dispose();
             await settleCleanups([
+              () => sandboxTaskManager?.close() ?? Promise.resolve(),
               () => hostedHarness?.close() ?? Promise.resolve(),
               () => sandbox?.close() ?? Promise.resolve(),
               () => flowMcp.close(),

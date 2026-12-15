@@ -9,6 +9,7 @@ import { createReadHandler, createWriteHandler } from "./document-tools.js";
 import { createGrepHandler } from "./grep-handler.js";
 import { createLsHandler } from "./listing-tools.js";
 import { createBashHandler } from "./mini-bash.js";
+import { createBashTaskHandler } from "./sandbox-bash.js";
 import { createSaveAgentsRegistration } from "./save-agents.js";
 import type { ToolWiringDeps } from "./tool-context.js";
 import { createWorkHandler } from "./work-tool.js";
@@ -33,6 +34,7 @@ export function createModelToolRegistrations(deps: ToolWiringDeps): ToolRegistra
         ls: createLsHandler(deps),
         grep: createGrepHandler(deps),
         bash: createBashHandler(deps),
+        ...(hasRealSandbox ? { bash_task: createBashTaskHandler(deps) } : {}),
       },
       hasRealSandbox ? { hasRealSandbox } : undefined,
     ),

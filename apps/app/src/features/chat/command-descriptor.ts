@@ -384,6 +384,44 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     pathlessTitle: null,
     expand: "renderer",
   },
+  "bash-task": {
+    Icon: SquareTerminal,
+    phrases: (tool) => {
+      const input = toolInputObject(tool);
+      const action = stringInput(input, "action");
+      const taskId = stringInput(input, "taskId");
+      switch (action) {
+        case "wait":
+          return {
+            active: { verb: t`Waiting on task…`, ...(taskId ? { parameter: taskId } : {}) },
+            complete: { verb: t`Waited on task`, ...(taskId ? { parameter: taskId } : {}) },
+          };
+        case "stop":
+          return {
+            active: { verb: t`Stopping task…`, ...(taskId ? { parameter: taskId } : {}) },
+            complete: { verb: t`Stopped task`, ...(taskId ? { parameter: taskId } : {}) },
+          };
+        case "unmonitor":
+          return {
+            active: { verb: t`Unmonitoring task…`, ...(taskId ? { parameter: taskId } : {}) },
+            complete: { verb: t`Unmonitored task`, ...(taskId ? { parameter: taskId } : {}) },
+          };
+        case "monitor":
+          return {
+            active: { verb: t`Monitoring task…`, ...(taskId ? { parameter: taskId } : {}) },
+            complete: { verb: t`Monitored task`, ...(taskId ? { parameter: taskId } : {}) },
+          };
+        default:
+          return {
+            active: { verb: t`Checking task…`, ...(taskId ? { parameter: taskId } : {}) },
+            complete: { verb: t`Checked task`, ...(taskId ? { parameter: taskId } : {}) },
+          };
+      }
+    },
+    failureVerb: () => t`Couldn't update background task`,
+    pathlessTitle: null,
+    expand: "renderer",
+  },
   unknown: {
     Icon: Wrench,
     phrases: (tool) => {

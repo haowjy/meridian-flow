@@ -15,6 +15,7 @@ import {
   createSandboxUsageMeter,
   type SandboxCreditDebit,
   type SandboxHost,
+  type SandboxTaskPolicy,
   type SandboxUsageMeter,
 } from "../../domains/runtime/index.js";
 
@@ -42,11 +43,13 @@ export interface SandboxEnvInput {
 export interface CreateSandboxFromEnvDeps {
   eventSink: EventSink;
   debit: SandboxCreditDebit;
+  taskPolicy?: Partial<SandboxTaskPolicy>;
 }
 
 export interface ConfiguredSandbox {
   readonly sandboxHost: SandboxHost;
   readonly meter: SandboxUsageMeter;
+  readonly taskPolicy?: Partial<SandboxTaskPolicy>;
   close(): Promise<void>;
 }
 
@@ -290,6 +293,7 @@ export function createSandboxFromEnv(
   return {
     sandboxHost,
     meter,
+    ...(deps.taskPolicy ? { taskPolicy: deps.taskPolicy } : {}),
     async close() {
       try {
         await sandboxHost.close();

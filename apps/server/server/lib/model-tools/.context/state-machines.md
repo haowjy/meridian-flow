@@ -52,16 +52,25 @@ stateDiagram-v2
 ## Sandbox-bash call
 
 One `bash` tool call routed to a subscribed writer's persistent Linux sandbox,
-from lease acquisition and pull through manifest-based diff, unified flush, and
-selective `.flow-sync.json` persistence.
+from lease acquisition and pull through fast sync completion or auto-detach to
+background (`SandboxTaskManager`), throttled live streaming, KV-cache-aware
+check-ins, manifest-based diff, unified flush, and selective `.flow-sync.json`
+persistence.
 
 ```mermaid
 stateDiagram-v2
   [*] --> leasing: subscribed writer with sandbox backend
-  leasing --> pulling: chat lease acquired, load .flow-sync.json
+  leasing --> pulling: chat lease acquired (per-chat sync lock), load .flow-sync.json
   pulling --> executing: Space docs synced, LRU pruned, manifest saved
-  executing --> aborted: Stop (manifest untouched, nothing flushed)
-  executing --> scanning: command exits
+  executing --> aborted: Stop before detach (manifest untouched, nothing flushed)
+  executing --> detached: background=true or sync wait (detachAfterMs..maxSyncWaitMs) elapses
+  executing --> scanning: fast command exits before detach
+  state detached {
+    [*] --> running: taskId returned; lease stays held; streamFlushIntervalMs -> block.updated
+    running --> running: check-in timer (KV-cache-aware; skipped if thread busy; maxCheckInsPerTask)
+    running --> finishing: exit, stop, or maxTaskRuntimeMs timeout
+    finishing --> [*]: serialized syncOut -> final block.updated -> release lease -> completion wake (if monitored & not stopped)
+  }
   scanning --> batch_refused: >500 files or >100 MiB changed (manifest untouched)
   scanning --> flushing: within batch cap
   state flushing {
@@ -74,10 +83,12 @@ stateDiagram-v2
   flushing --> persisting: update .flow-sync.json only for landed changes
   persisting --> done: release lease, merge evidence
   batch_refused --> done: release lease, empty files list + stderr guidance
+  detached --> done
   aborted --> [*]: release lease
   done --> [*]
 ```
 
-- **Manifest is the baseline.** `.flow-sync.json` lives on the sandbox disk beside `space/`, never in server memory alone. Tracked paths are `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
-- **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, aborts, and failed writes leave `.flow-sync.json` untouched for those paths so fixes on the next call still sync pending edits.
+- **Manifest is the baseline, serialized per chat.** `.flow-sync.json` lives on the sandbox disk beside `space/`, never in server memory alone. Pull and post-exec push both acquire a per-chat sync lock and reload `.flow-sync.json` before scanning so concurrent or background `bash` calls never clobber each other's baseline. Tracked paths are `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+- **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, pre-detach aborts, and failed writes leave `.flow-sync.json` untouched for those paths so fixes on the next call still sync pending edits.
 - **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush validation failures (such as a >2 MiB UTF-8 text file) all run before deletes in `flush()`; any failure holds trailing deletes back.
+- **Detached tasks hold their lease until exit.** While a background task runs, `activeLeases > 0` keeps the sandbox awake and metered; `unmonitor` suppresses check-ins and completion wakes without stopping the process or lifting `maxTaskRuntimeMs`.

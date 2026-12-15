@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, ThreadId, UserId } from "@meridian/contracts";
-import type { BashResult } from "@meridian/contracts/threads";
+import type { BashResult, BashTaskToolResult } from "@meridian/contracts/threads";
 import type { SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import {
   createUnisolatedLocalBackend,
@@ -19,7 +19,12 @@ import type {
   FileRef,
 } from "../../domains/context/ports/context-port.js";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
-import { createSandboxHost, type ToolHandlerContext } from "../../domains/runtime/index.js";
+import {
+  createSandboxHost,
+  createSandboxTaskManager,
+  type SandboxTaskPolicy,
+  type ToolHandlerContext,
+} from "../../domains/runtime/index.js";
 import { createInMemoryObjectStore, createObjectStorageUrl } from "../../domains/storage/index.js";
 import { WRITER_DISTRO_INSTALL_SCRIPT } from "../sandbox/writer-distro-script.js";
 
@@ -109,6 +114,7 @@ vi.mock("./tool-context.js", async (importOriginal) => {
 });
 
 import { createBashHandler } from "./mini-bash.js";
+import { createBashTaskHandler } from "./sandbox-bash.js";
 import type { ToolCall, ToolWiringDeps } from "./tool-context.js";
 
 const WRITER_ID = "writer-1" as UserId;
@@ -138,7 +144,11 @@ function testSpecForWriter(writerId: UserId): SandboxSpec {
   };
 }
 
-function createHarness(options: { subscribed: boolean; failBinaryUpload?: boolean }) {
+function createHarness(options: {
+  subscribed: boolean;
+  failBinaryUpload?: boolean;
+  taskPolicy?: Partial<SandboxTaskPolicy>;
+}) {
   mockWriteCommands.length = 0;
   mockTextFiles.clear();
   failWriteForPath = null;
@@ -278,11 +288,24 @@ function createHarness(options: { subscribed: boolean; failBinaryUpload?: boolea
     plan: { steps: [], writes: [], deletes: [] },
   }));
 
+  const blockUpdates: { result: BashResult; terminal: boolean }[] = [];
+  const wakes: { text: string; idempotencyKey: string }[] = [];
+  const sandboxTaskManager = createSandboxTaskManager({
+    ...(options.taskPolicy ? { policy: options.taskPolicy } : {}),
+    updateToolResultBlock: async ({ result, terminal }) => {
+      blockUpdates.push({ result, terminal });
+    },
+    enqueueSystemUpdate: async ({ text, idempotencyKey }) => {
+      wakes.push({ text, idempotencyKey });
+    },
+  });
+
   const deps = {
     __mockCall: mockCall,
     fileAccess: createAllowAllFileAccess(),
     objectStore,
     sandboxHost,
+    sandboxTaskManager,
     isSubscribed: async () => options.subscribed,
     shownLinks: { forDocument: async () => [] },
     bashRunner: { run: miniBashRun },
@@ -297,6 +320,7 @@ function createHarness(options: { subscribed: boolean; failBinaryUpload?: boolea
   } as unknown as ToolHandlerContext;
 
   const cleanup = async () => {
+    await sandboxTaskManager.close();
     await sandboxHost.close();
     rmSync(rootDir, { recursive: true, force: true });
   };
@@ -310,6 +334,9 @@ function createHarness(options: { subscribed: boolean; failBinaryUpload?: boolea
     getStatCalls: () => statCalls,
     miniBashRun,
     sandboxHost,
+    sandboxTaskManager,
+    blockUpdates,
+    wakes,
     cleanup,
   };
 }
@@ -709,6 +736,69 @@ describe("sandbox-bash", () => {
     expect(mockWriteCommands).toEqual([
       { command: "create", path: "ch1.md", content: "AgentEdit\n" },
     ]);
+  });
+
+  it("detaches a background command, syncs Space files on completion, fires wake, and works with bash_task", async () => {
+    const h = createHarness({
+      subscribed: true,
+      taskPolicy: { streamFlushIntervalMs: 50 },
+    });
+    cleanups.push(h.cleanup);
+
+    const bash = createBashHandler(h.deps);
+    const bashTask = createBashTaskHandler(h.deps);
+
+    const started = (await bash(
+      {
+        command: 'echo "working" && sleep 0.2 && printf "bg-result\\n" > bg-out.md && echo "done"',
+        background: true,
+      },
+      h.ctx,
+    )) as { output: BashResult };
+
+    expect(started.output.task?.status).toBe("running");
+    expect(started.output.task?.monitor).toBe(true);
+    const taskId = started.output.task?.id;
+    expect(taskId).toBeTruthy();
+
+    const waited = (await bashTask({ taskId, action: "wait", waitMs: 5_000 }, h.ctx)) as {
+      output: BashTaskToolResult;
+    };
+
+    expect(waited.output.status).toBe("completed");
+    expect(waited.output.exitCode).toBe(0);
+    expect(waited.output.stdoutTail).toContain("done");
+    expect(waited.output.files).toEqual([
+      expect.objectContaining({ change: "created", path: "bg-out.md" }),
+    ]);
+    expect(mockWriteCommands).toContainEqual({
+      command: "create",
+      path: "bg-out.md",
+      content: "bg-result\n",
+    });
+    expect(h.blockUpdates.at(-1)?.terminal).toBe(true);
+    expect(h.blockUpdates.at(-1)?.result.task?.status).toBe("completed");
+    expect(h.wakes).toHaveLength(1);
+    expect(h.wakes[0]?.text).toContain("bg-out.md");
+  });
+
+  it("serializes .flow-sync.json cleanly across concurrent bash calls in the same chat", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    const bash = createBashHandler(h.deps);
+    const [first, second] = (await Promise.all([
+      bash({ command: 'printf "one\\n" > concurrent-a.md' }, { ...h.ctx, toolCallId: "tc-a" }),
+      bash({ command: 'printf "two\\n" > concurrent-b.md' }, { ...h.ctx, toolCallId: "tc-b" }),
+    ])) as [{ output: BashResult }, { output: BashResult }];
+
+    expect(first.output.exitCode).toBe(0);
+    expect(second.output.exitCode).toBe(0);
+    const createdPaths = mockWriteCommands
+      .filter((cmd) => cmd.command === "create")
+      .map((cmd) => cmd.path);
+    expect(createdPaths).toContain("concurrent-a.md");
+    expect(createdPaths).toContain("concurrent-b.md");
   });
 
   it("keeps the bundled Fly writer-distro script identical to tools/sandbox/writer-distro/install-writer-distro.sh", () => {

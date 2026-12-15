@@ -16,6 +16,7 @@ export const TOOL_CATALOG = [
   "ls",
   "grep",
   "bash",
+  "bash_task",
   "skill",
   "ask_user",
   "spawn",
@@ -59,6 +60,8 @@ export function projectToolPolicy(
   );
   if (cap === "read") for (const tool of DOCUMENT_MUTATION_TOOLS) tools.delete(tool);
   if (!hasDocumentEditTools(tools)) tools.delete("save_agents");
+  if (tools.has("bash") && !denied.has("bash_task")) tools.add("bash_task");
+  if (!tools.has("bash")) tools.delete("bash_task");
   if (kind === "subagent") {
     tools.delete("ask_user");
     if (!denied.has(SUBAGENT_REPORT)) tools.add(SUBAGENT_REPORT);

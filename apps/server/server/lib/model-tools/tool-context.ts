@@ -39,6 +39,7 @@ import type { BoundAgentCatalog } from "../../domains/packages/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../../domains/projects/index.js";
 import {
   type SandboxHost,
+  type SandboxTaskManager,
   SKILLS_URI_ROOT,
   type SkillFilesDeps,
   type ThreadControls,
@@ -85,6 +86,7 @@ export interface ToolWiringDeps {
   shownLinks: Pick<ModelEvidence, "forDocument">;
   bashRunner: BashRunner;
   sandboxHost?: SandboxHost;
+  sandboxTaskManager?: SandboxTaskManager;
   isSubscribed?: (userId: UserId) => Promise<boolean>;
 }
 

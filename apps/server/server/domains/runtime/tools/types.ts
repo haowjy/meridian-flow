@@ -166,8 +166,8 @@ export interface ToolRegistration {
   historyKind?: "routine" | ((input: JsonObject) => "routine" | "receipt");
   source: "core" | "spawn" | "skill" | "mcp";
   definition: Tool;
-  /** Optional per-writer tool definition override (e.g. bash sandbox vs mini-bash by subscription). */
-  definitionForUser?: (userId: string) => Promise<Tool> | Tool;
+  /** Optional per-writer tool definition override (return null to hide the tool for this writer). */
+  definitionForUser?: (userId: string) => Promise<Tool | null> | Tool | null;
   input: z.ZodType;
   advertise?: boolean;
   execution:

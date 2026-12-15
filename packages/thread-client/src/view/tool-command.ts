@@ -11,7 +11,12 @@ import {
   isToolStoppedResult,
   type JsonValue,
 } from "@meridian/contracts/protocol";
-import type { BashResult, WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
+import type {
+  BashResult,
+  BashTaskToolResult,
+  WebFetchResult,
+  WebSearchResult,
+} from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
 import { jsonrepair } from "jsonrepair";
 import type { ToolView } from "./group-delivery-segments";
@@ -41,6 +46,7 @@ export type ToolCommand =
   | "web-search"
   | "web-fetch"
   | "bash"
+  | "bash-task"
   | "unknown";
 
 const DOCUMENT_WRITE_TOOLS = new Set<string>(DOCUMENT_MUTATION_TOOLS);
@@ -85,6 +91,8 @@ export function toolCommand(tool: ToolView): ToolCommand {
       return "web-fetch";
     case "bash":
       return "bash";
+    case "bash_task":
+      return "bash-task";
     default:
       return "unknown";
   }
@@ -552,11 +560,28 @@ export function bashResult(value: JsonValue | null): BashResult | null {
 export function bashFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
   const result = bashResult(tool.result);
+  if (!result) return false;
+  if (result.task?.status === "running") return false;
+  if (result.task?.status === "failed" || result.task?.status === "timed_out") return true;
   return (
-    !!result &&
-    ((result.exitCode !== 0 && result.stderr.trim().length > 0) ||
-      result.files.some((file) => file.failed))
+    (result.exitCode !== 0 && result.stderr.trim().length > 0) ||
+    result.files.some((file) => file.failed)
   );
+}
+
+export function bashTaskResult(value: JsonValue | null): BashTaskToolResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return typeof value.taskId === "string" &&
+    typeof value.status === "string" &&
+    typeof value.monitor === "boolean" &&
+    typeof value.command === "string" &&
+    typeof value.elapsedMs === "number" &&
+    typeof value.silentMs === "number" &&
+    typeof value.stdoutTail === "string" &&
+    typeof value.stderrTail === "string" &&
+    Array.isArray(value.files)
+    ? (value as unknown as BashTaskToolResult)
+    : null;
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

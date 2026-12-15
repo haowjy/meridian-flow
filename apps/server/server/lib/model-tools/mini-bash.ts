@@ -18,7 +18,12 @@ import {
   toolError,
 } from "./tool-context.js";
 
-type BashToolInput = { command: string; timeoutMs?: number };
+type BashToolInput = {
+  command: string;
+  timeoutMs?: number;
+  background?: boolean;
+  monitor?: boolean;
+};
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MINI_BASH_MAX_TIMEOUT_MS = 30_000;
@@ -146,17 +151,22 @@ function flowTree(
 
 export function createBashHandler(deps: ToolWiringDeps) {
   return async (input: unknown, ctx: ToolHandlerContext) => {
-    const { command, timeoutMs = DEFAULT_TIMEOUT_MS } = input as BashToolInput;
+    const { command, timeoutMs, background, monitor } = input as BashToolInput;
     const call = await resolveToolCall(deps, "bash", ctx);
     if (isToolError(call)) return call;
     const writerId = call.context.resolution.thread.userId as UserId;
     if (deps.sandboxHost && deps.isSubscribed && (await deps.isSubscribed(writerId))) {
-      return runSandboxBash(deps, call, ctx, { command, timeoutMs });
+      return runSandboxBash(deps, call, ctx, {
+        command,
+        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        ...(background !== undefined ? { background } : {}),
+        ...(monitor !== undefined ? { monitor } : {}),
+      });
     }
     const bases = new Map<string, Base>();
     const { run, plan } = await deps.bashRunner.run(flowTree(deps, call, ctx, bases), command, {
       signal: ctx.signal,
-      timeoutMs: Math.min(timeoutMs, MINI_BASH_MAX_TIMEOUT_MS),
+      timeoutMs: Math.min(timeoutMs ?? DEFAULT_TIMEOUT_MS, MINI_BASH_MAX_TIMEOUT_MS),
     });
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
     const write = createWriteHandler({

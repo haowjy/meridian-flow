@@ -28,7 +28,7 @@ type CustomBlockUpsertPayload = {
     id: string;
     turnId: string;
     responseId?: string | null;
-    blockType: "custom";
+    blockType: "custom" | "tool_result";
     sequence: number;
     content: JsonValue;
     provider?: string | null;
@@ -74,7 +74,7 @@ function parseCustomBlockUpsertPayload(value: unknown): CustomBlockUpsertPayload
   const block = (value as Record<string, unknown>).block;
   if (!block || typeof block !== "object" || Array.isArray(block)) return null;
   const candidate = block as Record<string, unknown>;
-  if (candidate.blockType !== "custom") return null;
+  if (candidate.blockType !== "custom" && candidate.blockType !== "tool_result") return null;
   if (typeof candidate.id !== "string" || candidate.id.length === 0) return null;
   if (typeof candidate.turnId !== "string" || candidate.turnId.length === 0) return null;
   if (typeof candidate.sequence !== "number" || !Number.isSafeInteger(candidate.sequence)) {
@@ -86,7 +86,7 @@ function parseCustomBlockUpsertPayload(value: unknown): CustomBlockUpsertPayload
       id: candidate.id,
       turnId: candidate.turnId,
       responseId: typeof candidate.responseId === "string" ? candidate.responseId : null,
-      blockType: "custom",
+      blockType: candidate.blockType,
       sequence: candidate.sequence,
       content: toBlockContent(candidate.content as JsonValue),
       provider: typeof candidate.provider === "string" ? candidate.provider : null,
@@ -382,7 +382,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
       id: payload.block.id,
       turnId: payload.block.turnId,
       responseId: payload.block.responseId ?? null,
-      blockType: "custom",
+      blockType: payload.block.blockType,
       sequence: payload.block.sequence,
       content: payload.block.content,
       provider: payload.block.provider ?? null,

@@ -98,11 +98,19 @@ in-process but then owns the deadline and Stop itself; keep `mini-bash-fs.ts`
 Node-free for it.
 
 **Sandbox-bash (subscribed writers with a sandbox backend).** Runs inside a
-persistent per-writer Linux sandbox (`SandboxHost`) with Writer Distro tools and
-up to 300s `timeoutMs`. Sync state lives on the sandbox disk at
-`/workspaces/<chatId>/.flow-sync.json` (never in server memory alone) so restarts
-and multi-instance routing keep one baseline and skip recreating externally deleted
-docs unless they hold unsynced local edits. Post-exec scans diff against that manifest rather than a before-scan:
+persistent per-writer Linux sandbox (`SandboxHost`) with Writer Distro tools.
+Tuning lives in `sandbox/task-policy.ts` (`SandboxTaskPolicy`): commands finish
+synchronously when fast, or auto-detach at `detachAfterMs` (configurable up to
+`maxSyncWaitMs`, or immediately with `background: true`) and return a `taskId`
+managed via `bash_task` (hidden from free-tier writers via `definitionForUser`
+returning `null`). Detached tasks keep their `ChatLease` held, stream throttled
+updates (`block.updated`) onto the originating `tool_result` block, schedule
+KV-cache-TTL-aware check-in wakes (skipped while the thread is active and capped
+by `maxCheckInsPerTask`), and fire a completion wake unless `monitor: false` or
+explicitly stopped. Sync state lives on the sandbox disk at
+`/workspaces/<chatId>/.flow-sync.json` (never in server memory alone) and pull/push
+are serialized per chat so concurrent or detached `bash` calls share one baseline.
+Post-exec scans diff against that reloaded manifest rather than a before-scan:
 tracked paths are `lstat`ed explicitly (so Space docs inside ignored folders,
 matched by `.flowignore`, or replaced by symlinks are never deleted), `ino`
 matching emits `move` steps to preserve document identity, binary uploads share
