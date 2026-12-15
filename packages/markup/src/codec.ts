@@ -95,28 +95,21 @@ function buildMarkupCodec(
       throw new Error(`codec missing BlockCodec for schema node "${blockName}"`);
   }
 
-  const baseTextHandler = options.export ? exportText : defaultHandlers.text;
   const parseProcessor = markdownParser(remarkPlugins);
-  const stringifyProcessor = unified()
-    .use(remarkStringify, {
-      ...MARKDOWN_STRINGIFY_OPTIONS,
-      handlers: {
-        ...attentionHandlers,
-        ...(options.export ? { text: exportText } : {}),
-      },
-    })
-    .use(remarkGfm)
-    .use(remarkPlugins);
-  const minimalStringifyProcessor = unified()
-    .use(remarkStringify, {
-      ...MARKDOWN_STRINGIFY_OPTIONS,
-      handlers: {
-        ...attentionHandlers,
-        text: minimalTextHandler(baseTextHandler),
-      },
-    })
-    .use(remarkGfm)
-    .use(remarkPlugins);
+  const stringifier = (text: Handle) => {
+    const processor = unified()
+      .use(remarkStringify, {
+        ...MARKDOWN_STRINGIFY_OPTIONS,
+        handlers: { ...attentionHandlers, text },
+      })
+      .use(remarkGfm)
+      .use(remarkPlugins);
+    return (root: MdastRoot): string =>
+      processor.stringify(root as Parameters<typeof processor.stringify>[0]);
+  };
+  const textHandler = options.export ? exportText : defaultHandlers.text;
+  const stringifyFull = stringifier(textHandler);
+  const stringifyMinimal = stringifier(minimalTextHandler(textHandler));
 
   const preprocess = (content: string): PreparedSource =>
     preprocessors.reduce((current, hook) => {
@@ -143,21 +136,13 @@ function buildMarkupCodec(
   };
   const parseMarkdown = (content: string): MdastRoot =>
     parsePreparedMarkdown(preprocess(content).value);
-  const stringifyFull = (root: MdastRoot): string =>
-    stringifyProcessor.stringify(root as Parameters<typeof stringifyProcessor.stringify>[0]);
-  const stringifyMinimal = (root: MdastRoot): string =>
-    minimalStringifyProcessor.stringify(
-      root as Parameters<typeof minimalStringifyProcessor.stringify>[0],
-    );
-  const stringifyMarkdown = (
-    root: MdastRoot,
-    stringifyOptions?: { inListItem?: boolean },
-  ): string => {
+  const stringifyMarkdown = (root: MdastRoot, inListItem = false): string => {
     if (!hasRelaxedCandidate(root)) return stringifyFull(root);
     const minimal = stringifyMinimal(root);
     const full = stringifyFull(root);
     if (minimal === full) return minimal;
-    const sample = stringifyOptions?.inListItem ? prefixListItem : identity;
+    // A list item's first line can become a task checkbox, so check it under a marker.
+    const sample = (value: string) => (inListItem ? prefixListItem(value) : value);
     try {
       if (sameMdast(parseMarkdown(sample(minimal)), parseMarkdown(sample(full)))) {
         return minimal;
@@ -608,8 +593,4 @@ function prefixListItem(value: string): string {
     .split("\n")
     .map((line, index) => (index === 0 ? `- ${line}` : line === "" ? "" : `  ${line}`))
     .join("\n");
-}
-
-function identity(value: string): string {
-  return value;
 }
