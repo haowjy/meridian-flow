@@ -306,6 +306,18 @@ export function commentMarkSpans(
   return result;
 }
 
+export function markQuotes(
+  doc: LoroDocument,
+  items: readonly { commentId: string; quote: Parameters<typeof quoteRange>[1] }[],
+): void {
+  const existing = commentMarkSpans(doc);
+  for (const { commentId, quote } of items) {
+    if (existing.has(commentId)) continue;
+    const range = quoteRange(doc, quote);
+    if (range) markSelection(doc, selection(doc, range), commentId);
+  }
+}
+
 export function markSelection(
   doc: LoroDocument,
   runs: readonly CommentRun[],

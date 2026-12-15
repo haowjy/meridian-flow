@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type PassageQuote, passageQuote } from "@meridian/markup/comments";
-import JSZip from "jszip";
+import { type Unzipped, unzipSync } from "fflate";
+import { CONVERSION_LIMITS, ConversionRefused } from "../text/limits.js";
 import {
   extractRunProps,
   type NumberingMap,
@@ -332,13 +333,25 @@ class ViewBuffer {
     this.blocks.push({ kind: "paragraph", markdown: escapeParagraphStart(inlineMd) });
   }
 
-  pushTable(markdown: string, cellPlainBlocks: readonly string[]): void {
+  pushTable(markdown: string, cells: readonly ViewBuffer[]): void {
     this.flushParagraph();
     if (markdown) {
       this.blocks.push({ kind: "table", markdown });
     }
-    for (const cell of cellPlainBlocks) {
-      if (cell.length > 0) this.plainBlocks.push(cell);
+    for (const cell of cells) {
+      const base = this.plainBlocks.length;
+      const shift = (point: AnchorPoint | null) =>
+        point && { blockIndex: point.blockIndex + base, offset: point.offset };
+      for (const [id, range] of cell.commentRanges) {
+        let own = this.commentRanges.get(id);
+        if (!own) {
+          own = { start: null, end: null };
+          this.commentRanges.set(id, own);
+        }
+        if (!own.start) own.start = shift(range.start);
+        if (range.end) own.end = shift(range.end);
+      }
+      this.plainBlocks.push(...cell.plainBlocks);
     }
   }
 
@@ -585,39 +598,64 @@ function renderCommentBody(
   return paragraphs.join("\n\n");
 }
 
-async function readZipText(zip: JSZip, path: string): Promise<string | null> {
-  const file = zip.file(path);
-  if (!file) return null;
-  return file.async("string");
+const { docx: LIMITS } = CONVERSION_LIMITS;
+const XML_PARTS = new Set([
+  "word/document.xml",
+  "word/_rels/document.xml.rels",
+  "word/styles.xml",
+  "word/numbering.xml",
+  "word/comments.xml",
+  "word/commentsExtended.xml",
+  "docProps/core.xml",
+]);
+
+function unzipDocx(bytes: Uint8Array): Unzipped {
+  let entries = 0;
+  let total = 0;
+  try {
+    return unzipSync(bytes, {
+      filter(file) {
+        entries += 1;
+        if (entries > LIMITS.entries)
+          throw new ConversionRefused("hostile", "The .docx has too many entries.");
+        if (!XML_PARTS.has(file.name) && !file.name.startsWith("word/media/")) return false;
+        // fflate inflates into a buffer of the declared size, so a lying header cannot overrun it.
+        if (file.originalSize > LIMITS.entryBytes)
+          throw new ConversionRefused("hostile", "A part of the .docx is too large.");
+        total += file.originalSize;
+        if (total > LIMITS.totalBytes)
+          throw new ConversionRefused("hostile", "The .docx inflates to too much data.");
+        return true;
+      },
+    });
+  } catch (cause) {
+    if (cause instanceof ConversionRefused) throw cause;
+    throw new Error(
+      `Invalid .docx archive: ${cause instanceof Error ? cause.message : String(cause)}`,
+    );
+  }
+}
+
+function zipText(files: Unzipped, path: string): string | null {
+  const data = files[path];
+  return data ? new TextDecoder("utf-8").decode(data) : null;
 }
 
 export async function convertDocx(
   bytes: Uint8Array,
   options: ConvertDocxOptions,
 ): Promise<ConvertedDocx> {
-  let zip: JSZip;
-  try {
-    zip = await JSZip.loadAsync(bytes);
-  } catch (cause) {
-    throw new Error(
-      `Invalid .docx archive: ${cause instanceof Error ? cause.message : String(cause)}`,
-    );
-  }
-
-  const documentXml = await readZipText(zip, "word/document.xml");
+  const files = unzipDocx(bytes);
+  const documentXml = zipText(files, "word/document.xml");
   if (!documentXml) {
     throw new Error("Invalid .docx archive: missing word/document.xml");
   }
-
-  const [relsXml, stylesXml, numberingXml, commentsXml, commentsExtXml, coreXml] =
-    await Promise.all([
-      readZipText(zip, "word/_rels/document.xml.rels"),
-      readZipText(zip, "word/styles.xml"),
-      readZipText(zip, "word/numbering.xml"),
-      readZipText(zip, "word/comments.xml"),
-      readZipText(zip, "word/commentsExtended.xml"),
-      readZipText(zip, "docProps/core.xml"),
-    ]);
+  const relsXml = zipText(files, "word/_rels/document.xml.rels");
+  const stylesXml = zipText(files, "word/styles.xml");
+  const numberingXml = zipText(files, "word/numbering.xml");
+  const commentsXml = zipText(files, "word/comments.xml");
+  const commentsExtXml = zipText(files, "word/commentsExtended.xml");
+  const coreXml = zipText(files, "docProps/core.xml");
 
   const doc = parseXml(documentXml, "word/document.xml");
   const body = firstChild(doc.documentElement, "body");
@@ -631,19 +669,6 @@ export async function convertDocx(
   const rawComments = parseComments(commentsXml, commentsExtXml);
   const documentModifiedAt = parseCoreModifiedAt(coreXml);
 
-  // Pre-load referenced media bytes so image naming during the DOM walk stays synchronous and deterministic.
-  const mediaBytesByTarget = new Map<string, Uint8Array>();
-  await Promise.all(
-    [...rels.values()].map(async (rel) => {
-      if (rel.targetMode?.toLowerCase() === "external") return;
-      const resolved = resolveWordTarget(rel.target);
-      if (!resolved?.startsWith("word/media/")) return;
-      const file = zip.file(resolved);
-      if (!file) return;
-      mediaBytesByTarget.set(resolved, await file.async("uint8array"));
-    }),
-  );
-
   const images: ExtractedImage[] = [];
   const imageNameByHash = new Map<string, string>();
   const imagePrefix = options.imagePrefix ?? "";
@@ -653,7 +678,7 @@ export async function convertDocx(
     if (!rel || rel.targetMode?.toLowerCase() === "external") return null;
     const resolved = resolveWordTarget(rel.target);
     if (!resolved) return null;
-    const data = mediaBytesByTarget.get(resolved);
+    const data = resolved.startsWith("word/media/") ? files[resolved] : undefined;
     if (!data) return null;
     const sha256 = createHash("sha256").update(data).digest("hex");
     let name = imageNameByHash.get(sha256);
@@ -775,10 +800,10 @@ export async function convertDocx(
           origBuf.markCommentEnd(id);
           accBuf.markCommentEnd(id);
         }
-      } else if (name === "ins") {
+      } else if (name === "ins" || name === "moveTo") {
         recordRevision("ins", child);
         walkParagraphChildren(child, paraStyleRun, href, false, inAccepted, origBuf, accBuf);
-      } else if (name === "del") {
+      } else if (name === "del" || name === "moveFrom") {
         recordRevision("del", child);
         walkParagraphChildren(child, paraStyleRun, href, inOriginal, false, origBuf, accBuf);
       } else if (name === "hyperlink") {
@@ -824,8 +849,8 @@ export async function convertDocx(
   const renderTable = (tblEl: Element) => {
     const origRows: string[][] = [];
     const accRows: string[][] = [];
-    const origCellPlain: string[] = [];
-    const accCellPlain: string[] = [];
+    const origCells: ViewBuffer[] = [];
+    const accCells: ViewBuffer[] = [];
 
     for (const rowEl of childElements(tblEl)) {
       if (localNameOf(rowEl) !== "tr") continue;
@@ -853,17 +878,17 @@ export async function convertDocx(
           cellAcc.endParagraph(origMeta.delBreak !== null);
         }
 
-        const formatCell = (buf: ViewBuffer, plainOut: string[]): string => {
+        const formatCell = (buf: ViewBuffer, cells: ViewBuffer[]): string => {
           buf.flushParagraph();
-          for (const p of buf.plainBlocks) plainOut.push(p);
+          cells.push(buf);
           return buf.blocks
             .map((b) => b.markdown.replace(/\n/g, "<br>").replace(/\|/g, "\\|"))
             .join("<br>")
             .trim();
         };
 
-        origRow.push(formatCell(cellOrig, origCellPlain));
-        accRow.push(formatCell(cellAcc, accCellPlain));
+        origRow.push(formatCell(cellOrig, origCells));
+        accRow.push(formatCell(cellAcc, accCells));
       }
 
       if (origRow.length > 0) origRows.push(origRow);
@@ -883,8 +908,8 @@ export async function convertDocx(
       return [header, sep, ...bodyRows].join("\n");
     };
 
-    original.pushTable(toGfmTable(origRows), origCellPlain);
-    accepted.pushTable(toGfmTable(accRows), accCellPlain);
+    original.pushTable(toGfmTable(origRows), origCells);
+    accepted.pushTable(toGfmTable(accRows), accCells);
   };
 
   const walkContainer = (container: Element) => {

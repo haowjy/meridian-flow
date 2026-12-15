@@ -1,5 +1,5 @@
 import { uuidV5 } from "../../../shared/model-edit-ids.js";
-import type { DocxComment } from "../../file-intake/index.js";
+import { type DocxComment, threadDocxComments } from "../../file-intake/index.js";
 
 const DOCX_SIBLING_NAMESPACE = "4d2d9c6e-8b5a-4f1e-9a3c-7e2b6d8f1c4a";
 
@@ -69,23 +69,9 @@ export function formatDocxCommentsMarkdown(
   primaryFilename: string,
   comments: readonly DocxComment[],
 ): string {
-  const byId = new Map(comments.map((comment) => [comment.id, comment]));
-  const roots: DocxComment[] = [];
-  const repliesByParent = new Map<string, DocxComment[]>();
-
-  for (const comment of comments) {
-    if (comment.parentId && byId.has(comment.parentId)) {
-      const list = repliesByParent.get(comment.parentId) ?? [];
-      list.push(comment);
-      repliesByParent.set(comment.parentId, list);
-    } else {
-      roots.push(comment);
-    }
-  }
-
   const sections: string[] = [`# Comments on ${primaryFilename}`];
 
-  for (const [index, root] of roots.entries()) {
+  for (const [index, { root, replies }] of threadDocxComments(comments, "").entries()) {
     const author = root.author.trim() || "Unknown";
     const date = formatCommentDate(root.date);
     const datePart = date ? ` (${date})` : "";
@@ -104,7 +90,6 @@ export function formatDocxCommentsMarkdown(
       lines.push("", body);
     }
 
-    const replies = repliesByParent.get(root.id) ?? [];
     if (replies.length > 0) {
       lines.push("");
       for (const reply of replies) {

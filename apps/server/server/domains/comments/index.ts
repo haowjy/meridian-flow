@@ -40,12 +40,12 @@ import {
 } from "../../shared/drizzle-transaction.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { CollabDomain, DocumentWriteOrigin } from "../collab/index.js";
-import type { DocxComment } from "../file-intake/index.js";
+import { type DocxComment, threadDocxComments } from "../file-intake/index.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { Outputs } from "../outputs/index.js";
 import { hasSpaceRole } from "../projects/index.js";
 import { isWritingComment, LIVE_TREE, type TreeListStore, type TreeReader } from "../tree/index.js";
-import { commentMarkSpans, extractQuote, markSelection, quoteRange, selection } from "./anchors.js";
+import { extractQuote, markQuotes, markSelection, selection } from "./anchors.js";
 import {
   type CommentActor,
   commentRoom,
@@ -72,62 +72,23 @@ function chapterLinkFor(chapter: { name: string; path: string }) {
   };
 }
 
-type DocxCommentThread = {
-  root: DocxComment;
-  replies: DocxComment[];
-  commentId: DocumentId;
-};
-
-function groupDocxComments(
+function docxCommentThreads(
   projectId: string,
   importId: string,
   entryId: string,
   comments: readonly DocxComment[],
   fallbackDate: string,
-): DocxCommentThread[] {
-  const byId = new Map(comments.map((comment) => [comment.id, comment]));
-  const rootOf = (comment: DocxComment): DocxComment => {
-    const seen = new Set<string>([comment.id]);
-    let current = comment;
-    while (current.parentId && !seen.has(current.parentId)) {
-      const parent = byId.get(current.parentId);
-      if (!parent) break;
-      seen.add(parent.id);
-      current = parent;
-    }
-    return current;
-  };
-  const grouped = new Map<
-    string,
-    { root: DocxComment; replies: { comment: DocxComment; order: number }[] }
-  >();
-  for (const [order, comment] of comments.entries()) {
-    const root = rootOf(comment);
-    let thread = grouped.get(root.id);
-    if (!thread) {
-      thread = { root, replies: [] };
-      grouped.set(root.id, thread);
-    }
-    if (comment.id !== root.id) thread.replies.push({ comment, order });
-  }
-  return [...grouped.values()].map(({ root, replies }) => {
-    replies.sort((a, b) => {
-      const aDate = a.comment.date ?? fallbackDate;
-      const bDate = b.comment.date ?? fallbackDate;
-      return aDate < bDate ? -1 : aDate > bDate ? 1 : a.order - b.order;
-    });
-    return {
-      root,
-      replies: replies.map((item) => item.comment),
-      commentId: importNodeId({
-        projectId,
-        importId,
-        rootId: 0,
-        kind: "derived",
-        path: `docx-comment:${entryId}:${root.id}`,
-      }) as DocumentId,
-    };
-  });
+) {
+  return threadDocxComments(comments, fallbackDate).map((thread) => ({
+    ...thread,
+    commentId: importNodeId({
+      projectId,
+      importId,
+      rootId: 0,
+      kind: "derived",
+      path: `docx-comment:${entryId}:${thread.root.id}`,
+    }) as DocumentId,
+  }));
 }
 
 export function createComments(deps: {
@@ -552,16 +513,10 @@ export function createComments(deps: {
         await collab.editMarkdownRoom(
           { documentId: chapterId, view: LIVE_TREE, origin: { type: "system" } },
           async (doc) => {
-            const existing = commentMarkSpans(doc);
-            for (const item of items) {
-              if (existing.has(item.commentId)) continue;
-              const range = quoteRange(doc, item);
-              if (!range) continue;
-              const runs = selection(doc, range);
-              if (runs.some((run) => run.markable)) {
-                markSelection(doc, runs, item.commentId);
-              }
-            }
+            markQuotes(
+              doc,
+              items.map((item) => ({ commentId: item.commentId, quote: item })),
+            );
           },
         );
       }
@@ -577,7 +532,7 @@ export function createComments(deps: {
       anchorTarget: "original" | "accepted";
       fallbackDate: string;
     }): Promise<{ draftAnchors: { commentId: DocumentId; quote: PassageQuote }[] }> {
-      const threads = groupDocxComments(
+      const threads = docxCommentThreads(
         input.projectId,
         input.importId,
         input.entryId,
@@ -723,16 +678,7 @@ export function createComments(deps: {
             await collab.editMarkdownRoom(
               { documentId: input.documentId, view: LIVE_TREE, origin: { type: "system" } },
               async (doc) => {
-                const existingMarks = commentMarkSpans(doc);
-                for (const item of liveAnchors) {
-                  if (existingMarks.has(item.commentId)) continue;
-                  const range = quoteRange(doc, item.quote);
-                  if (!range) continue;
-                  const runs = selection(doc, range);
-                  if (runs.some((run) => run.markable)) {
-                    markSelection(doc, runs, item.commentId);
-                  }
-                }
+                markQuotes(doc, liveAnchors);
               },
             );
             await runAfterDrizzleCommit(() =>
@@ -767,16 +713,7 @@ export function createComments(deps: {
               origin: { type: "system" },
             },
             async (doc) => {
-              const existingMarks = commentMarkSpans(doc);
-              for (const item of input.items) {
-                if (existingMarks.has(item.commentId)) continue;
-                const range = quoteRange(doc, item.quote);
-                if (!range) continue;
-                const runs = selection(doc, range);
-                if (runs.some((run) => run.markable)) {
-                  markSelection(doc, runs, item.commentId);
-                }
-              }
+              markQuotes(doc, input.items);
             },
           );
         },

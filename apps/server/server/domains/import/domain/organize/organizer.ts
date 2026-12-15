@@ -379,7 +379,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
       );
       if (commentIds.length > 0) await deps.attachImportedComments(commentIds);
     }
-    const fallbackPatches: { id: string; patch: { reason: "tracked_changes_accepted" } }[] = [];
     if (deps.docxFinishing) {
       const docxEntries = entries.filter(
         (entry): entry is Extract<ImportEntry, { kind: "file" }> =>
@@ -421,7 +420,13 @@ export function createImportOrganizer(deps: OrganizerDeps) {
               documentId,
               markdown: converted.markdownAccepted,
             });
-            fallbackPatches.push({ id: entry.id, patch: { reason: "tracked_changes_accepted" } });
+            // Record the Live rewrite now so a retried finish cannot overwrite edits made since.
+            const recorded = await deps.repository.organizeTransaction(claim, (locked) =>
+              deps.repository.updateEntries(locked.id, [
+                { id: entry.id, patch: { reason: "tracked_changes_accepted" } },
+              ]),
+            );
+            if (recorded.kind !== "committed") return 0;
           }
 
           const anchorTarget =
@@ -460,9 +465,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
     if (signal.aborted) return 0;
     const finished = await deps.repository.organizeTransaction(claim, async (locked) => {
       if (locked.state !== "finishing") return;
-      if (fallbackPatches.length > 0) {
-        await deps.repository.updateEntries(locked.id, fallbackPatches);
-      }
       const counts = await deps.repository.refreshCounts(locked.id);
       const now = await deps.repository.now();
       await deps.repository.update(locked.id, {

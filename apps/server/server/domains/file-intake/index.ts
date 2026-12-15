@@ -11,6 +11,7 @@ export {
   type DocxComment,
   type ExtractedImage,
   type TrackedChangeSummary,
+  threadDocxComments,
 } from "./docx/index.js";
 export { createHtmlToMarkdown } from "./html-markdown.js";
 export {

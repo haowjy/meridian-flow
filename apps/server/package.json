@@ -37,7 +37,6 @@
     "heic-decode": "^2.1.0",
     "htmlparser2": "^12.0.0",
     "jose": "^6.2.18",
-    "jszip": "3.10.2",
     "just-bash": "^3.6.2",
     "loro-crdt": "catalog:",
     "loro-protocol": "catalog:",
