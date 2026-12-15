@@ -110,6 +110,7 @@ export class DocumentCheckScheduler {
   private blocks = new Map<string, Block>();
   private order: readonly string[] = [];
   private editedBlockId: string | null = null;
+  private viewportStartBlockId: (() => string | null) | null = null;
 
   private backend: Backend | null = null;
   private active = false;
@@ -229,6 +230,7 @@ export class DocumentCheckScheduler {
     this.blocks.clear();
     this.order = [];
     this.editedBlockId = null;
+    this.viewportStartBlockId = null;
     this.mountHold = false;
     this.typingHold = false;
     if (this.mountTimer) clearTimeout(this.mountTimer);
@@ -250,6 +252,7 @@ export class DocumentCheckScheduler {
       }, MOUNT_DELAY_MS);
     }
     this.editedBlockId = input.editedBlockId;
+    this.viewportStartBlockId = input.viewportStartBlockId ?? null;
 
     let edited = false;
     for (const { blockId, text } of input.blocks) {
@@ -412,11 +415,28 @@ export class DocumentCheckScheduler {
       Boolean(block?.prep && !block.stale && block.lookup === "done" && !block.score);
     const edited = this.editedBlockId ? this.blocks.get(this.editedBlockId) : undefined;
     if (ready(edited)) return edited;
+
+    // Skip the viewport DOM read when zero or one block is ready (e.g. typing in a scored doc).
+    let firstReady: Block | null = null;
+    let readyCount = 0;
     for (const id of this.order) {
       const block = this.blocks.get(id);
-      if (ready(block)) return block;
+      if (!ready(block)) continue;
+      firstReady ??= block;
+      readyCount++;
+      if (readyCount > 1) break;
     }
-    return null;
+    if (readyCount <= 1) return firstReady;
+
+    const anchorId = this.viewportStartBlockId?.() ?? null;
+    const startIndex = anchorId ? this.order.indexOf(anchorId) : -1;
+    if (startIndex > 0) {
+      for (let i = startIndex; i < this.order.length; i++) {
+        const block = this.blocks.get(this.order[i]!);
+        if (ready(block)) return block;
+      }
+    }
+    return firstReady;
   }
 
   /** Replaces a block's result only when something the writer sees changed. */

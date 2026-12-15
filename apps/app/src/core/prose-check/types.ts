@@ -72,9 +72,10 @@ export type DocumentCheckInput = {
   viewKey: string; // document + Original/Draft; a change drops the queue at once
   blocks: readonly CheckBlock[]; // current eligible blocks; reuse a block's `text` string when unchanged
   editedBlockId: string | null; // block the caret last changed, scored first after debounce
+  /** Block at the top of the editor's scroll viewport; queried only when picking the next job. */
+  viewportStartBlockId?: () => string | null;
 };
 
-/** The main pane's claim on the one scheduler; only the holder feeds it or releases it. */
 /** The on-screen document editor's hold on the one scheduler; see `seats.ts`. */
 export type DocumentCheckSeat = {
   /** Ignored unless this seat owns the check. */
