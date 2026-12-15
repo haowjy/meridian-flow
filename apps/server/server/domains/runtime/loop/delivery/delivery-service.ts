@@ -1082,14 +1082,16 @@ export function createRuntimeDelivery(
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
-      async tryApplyImmediateWriteMode(threadId) {
+      // Only an external MCP log applies a writer's switch at once: it has no reply to wait for,
+      // and its pure reads never drain the queue. A held claim means an external turn is running;
+      // its own drain picks the switch up.
+      async applyWriteModeIfIdle(threadId) {
         const thread = await deps.repos.threads.findById(threadId);
-        if (!thread || readMcpChangeLog(thread.metadata) === null) return false;
+        if (!thread || readMcpChangeLog(thread.metadata) === null) return;
         const claim = await deps.runClaim.hold(threadId);
-        if (!claim) return false;
+        if (!claim) return;
         try {
           await drainQueuedControls(threadId);
-          return true;
         } finally {
           await claim.release();
         }
