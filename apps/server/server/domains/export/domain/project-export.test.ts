@@ -358,9 +358,9 @@ describe("project exports", () => {
     expect(text).toContain("[lore](../kb/Lore/Sects.md)");
     expect(text).toContain("[[Not a link]] ![[Not an embed]]");
     expect(text).toContain("\\[ref] [^1] \\[^2]\\(https");
-    expect(text).toContain("> [!warning]- A costly breakthrough\n> Not \\[!note]");
-    expect(text).toContain("> \\[!tip] second paragraph");
-    expect(text).toContain("\n\\[!note] outside a quote\n");
+    expect(text).toContain("> [!warning]- A costly breakthrough\n> Not [!note]");
+    expect(text).toContain("> [!tip] second paragraph");
+    expect(text).toContain("\n[!note] outside a quote\n");
     expect(text).toContain("\n[^1]: The ledger outlives the sect.\n");
     expect(ordinary.serialize(blocks, UNSCOPED_DOCUMENT_LINKS)).not.toContain("[[Not a link]]");
     const parsed = ordinary.parse(splitFrontmatter(text).body).blocks;
