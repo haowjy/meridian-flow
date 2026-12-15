@@ -8,7 +8,8 @@ import { cn } from "@/lib/utils";
 
 export type SegmentedTabOption<T extends string> = {
   value: T;
-  label: ReactNode;
+  label?: ReactNode;
+  ariaLabel?: string;
   icon?: LucideIcon;
   tooltip?: ReactNode;
   disabled?: boolean;
@@ -18,6 +19,8 @@ type SegmentedTabsBaseProps<T extends string> = {
   label: string;
   options: readonly SegmentedTabOption<T>[];
   fill?: boolean;
+  compact?: boolean;
+  tone?: "raised" | "flat";
   className?: string;
 };
 
@@ -34,7 +37,15 @@ type SegmentedTabsProps<T extends string> =
     });
 
 export function SegmentedTabs<T extends string>(props: SegmentedTabsProps<T>) {
-  const { label, value, options, fill = false, className } = props;
+  const {
+    label,
+    value,
+    options,
+    fill = false,
+    compact = false,
+    tone = "raised",
+    className,
+  } = props;
   const selectOption = (next: T) => {
     props.onChange(next);
   };
@@ -50,7 +61,8 @@ export function SegmentedTabs<T extends string>(props: SegmentedTabsProps<T>) {
       aria-label={label}
       onKeyDown={keys.onKeyDown}
       className={cn(
-        "flex shrink-0 items-center rounded-lg bg-ink-fill p-0.5",
+        "flex shrink-0 items-center bg-ink-fill p-0.5",
+        compact ? "h-8 rounded-md coarse:h-11" : "rounded-lg",
         !fill && "self-center",
         className,
       )}
@@ -64,6 +76,7 @@ export function SegmentedTabs<T extends string>(props: SegmentedTabsProps<T>) {
             type="button"
             role="tab"
             data-tab-value={option.value}
+            aria-label={option.ariaLabel}
             aria-selected={active}
             tabIndex={keys.tabIndex(option.value)}
             disabled={option.disabled}
@@ -75,16 +88,20 @@ export function SegmentedTabs<T extends string>(props: SegmentedTabsProps<T>) {
               }
             }}
             className={cn(
-              "focus-ring inline-flex h-7 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 font-medium transition-colors coarse:h-11 coarse:px-3.5",
-              role.row,
+              "focus-ring inline-flex shrink-0 items-center justify-center rounded-md font-medium transition-colors",
+              compact
+                ? "size-7 coarse:size-10"
+                : cn("h-7 gap-1.5 px-2.5 coarse:h-11 coarse:px-3.5", role.row),
               fill && "flex-1",
               active
-                ? "bg-background text-foreground shadow-raise dark:bg-ink-fill-strong"
+                ? tone === "flat"
+                  ? "bg-ink-fill-strong text-foreground"
+                  : "bg-background text-foreground shadow-raise dark:bg-ink-fill-strong"
                 : cn(role.secondary, "hover:text-foreground"),
               option.disabled && "cursor-not-allowed opacity-50 hover:text-muted-foreground",
             )}
           >
-            {Icon ? <Icon aria-hidden className="size-3.5" /> : null}
+            {Icon ? <Icon aria-hidden className={compact ? "size-4" : "size-3.5"} /> : null}
             {option.label}
           </button>
         );

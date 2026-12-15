@@ -64,13 +64,16 @@ export function LeftSidebar({
         />
       </div>
 
-      <WorkScopePicker
-        projectId={projectId}
-        workId={scope.workId}
-        onPick={scope.setWorkId}
-        onManage={() => manageWorks?.open()}
-      />
-      <MainModeSwitch projectId={projectId} className="mx-2" />
+      <div className="flex shrink-0 items-center gap-1.5 px-2">
+        <WorkScopePicker
+          projectId={projectId}
+          workId={scope.workId}
+          onPick={scope.setWorkId}
+          onManage={() => manageWorks?.open()}
+          className="min-w-0 flex-1"
+        />
+        <MainModeSwitch projectId={projectId} compact />
+      </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <SourcesBody
           projectId={projectId}

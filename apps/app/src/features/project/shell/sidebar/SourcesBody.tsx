@@ -1,9 +1,22 @@
 import { t } from "@lingui/core/macro";
-import { PERSONAL_SPACE_ALIAS, UNFILED_ROOT } from "@meridian/contracts/address";
+import {
+  ASSETS_ROOT,
+  ORIGINALS_ROOT,
+  PERSONAL_SPACE_ALIAS,
+  UNFILED_ROOT,
+} from "@meridian/contracts/address";
 import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import { Bot, Inbox, Link2, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
+import {
+  Bot,
+  FolderArchive,
+  Inbox,
+  Link2,
+  type LucideIcon,
+  MessageSquare,
+  Trash2,
+} from "lucide-react";
 import {
   type ComponentProps,
   type ComponentType,
@@ -37,12 +50,15 @@ import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
-import { ListRow } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
 import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { type TreeFile as ContextFile, withoutHiddenEntries } from "@/core/project-tree/tree-view";
+import {
+  type TreeFile as ContextFile,
+  type TreeView,
+  withoutHiddenEntries,
+} from "@/core/project-tree/tree-view";
 import { expandDeleteOf } from "@/features/agents/agent-entry-actions";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -88,8 +104,31 @@ import { useSidebarUndo } from "./use-sidebar-undo";
 const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = `/${UNFILED_ROOT}`;
+const ASSETS_PATH = `/${ASSETS_ROOT}`;
+const ORIGINALS_PATH = `/${ORIGINALS_ROOT}`;
+const MERIDIAN_ROOT = "/.meridian";
 
-const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SidebarSection[];
+const FOOT_SOURCES = ["unfiled", "assets", "trash"] as const satisfies readonly SidebarSection[];
+
+function isAssetsOrOriginalsPath(path: string): boolean {
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return (
+    normalized === ASSETS_PATH ||
+    normalized.startsWith(`${ASSETS_PATH}/`) ||
+    normalized === ORIGINALS_PATH ||
+    normalized.startsWith(`${ORIGINALS_PATH}/`)
+  );
+}
+
+function onlyAssetsAndOriginals(tree: TreeView): TreeView {
+  const include = ({ path }: { path: string }) =>
+    path === MERIDIAN_ROOT || isAssetsOrOriginalsPath(path);
+  return {
+    ...tree,
+    children: (id) => tree.children(id).filter(include),
+    files: () => tree.files().filter(include),
+  };
+}
 
 type WriteSources = {
   projectId: string;
@@ -338,6 +377,31 @@ function UnfiledActions() {
   );
 }
 
+function AssetsSource({ drop }: { drop: SourceDrop }) {
+  const sources = useWriteSources();
+  const space = sources.catalogs.space;
+  const filtered = useMemo(
+    () => (space.tree ? { ...space, tree: onlyAssetsAndOriginals(space.tree) } : space),
+    [space],
+  );
+  return (
+    <ContextTreePanel
+      scheme="space"
+      rootPath={MERIDIAN_ROOT}
+      label={t`Assets`}
+      allowCreate={false}
+      treeState={filtered}
+      writable={sources.writable.space}
+      projectId={sources.projectId}
+      editorWorkId={sources.editorWorkId}
+      activeDocumentId={sources.activeMountAlias !== null ? null : sources.activeDocumentId}
+      onSelectFile={sources.onSelectFile}
+      onPicked={sources.onPicked}
+      drop={drop}
+    />
+  );
+}
+
 const SOURCES: Record<SidebarSection, Source> = {
   chat: {
     label: () => t`Chats`,
@@ -450,6 +514,12 @@ const SOURCES: Record<SidebarSection, Source> = {
     icon: Inbox,
     ExtraActions: UnfiledActions,
   }),
+  assets: {
+    label: () => t`Assets`,
+    icon: FolderArchive,
+    useDrop: (reveal) => useRootDrop("space", reveal, ASSETS_PATH),
+    Body: AssetsSource,
+  },
   trash: {
     label: () => t`Trash`,
     icon: Trash2,
@@ -475,12 +545,17 @@ function listedInUnfiled(scheme: TreeKey, path: string): boolean {
   return scheme === "space" && /^\/?\.meridian\/unfiled(?:\/|$)/.test(path);
 }
 
+function listedInAssets(scheme: TreeKey, path: string): boolean {
+  return scheme === "space" && isAssetsOrOriginalsPath(path);
+}
+
 function sourceShowing(
   scheme: TreeKey,
   path: string,
   shown: SidebarSection,
 ): SidebarSection | null {
   if (listedInUnfiled(scheme, path)) return "unfiled";
+  if (listedInAssets(scheme, path)) return "assets";
   const inAgents = listedInAgents(scheme, path);
   if (scheme === "home") return inAgents ? "agents" : null;
   if (shown === scheme || (shown === "agents" && inAgents)) return shown;
@@ -584,14 +659,16 @@ export function SourcesBody({
     if (next) follow(next);
   }, [creatingMountAlias, creatingScheme, creatingPath, personalMount, follow]);
   const changes = useChangesScope(projectId);
-  const tabs = useMemo<readonly SidebarSection[]>(
-    () => [
+  const tabs = useMemo<readonly SidebarSection[]>(() => {
+    const rest = personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS;
+    return [
       "chat",
-      ...(personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS),
-    ],
-    [personalMount],
-  );
-  const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
+      "space",
+      ...(scratchWorkId ? (["scratch"] as const) : []),
+      ...rest.filter((tab) => tab !== "space"),
+    ];
+  }, [personalMount, scratchWorkId]);
+  const foot = FOOT_SOURCES;
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
     projectId,
@@ -834,7 +911,7 @@ export function SourcesBody({
             const treeScheme =
               source === "agents" && showAgentFolders
                 ? "home"
-                : source === "unfiled" || source === "agents"
+                : source === "unfiled" || source === "assets" || source === "agents"
                   ? "space"
                   : isTreeKey(source)
                     ? source
@@ -855,7 +932,7 @@ export function SourcesBody({
             <SourceView key={source} source={source} />
           </div>
           <SidebarNotesRow projectId={projectId} />
-          <div className="shrink-0 border-t border-border-subtle px-2 py-1">
+          <div className="flex shrink-0 items-center gap-1 border-t border-border-subtle px-2 py-1">
             {foot.map((key) => (
               <FootSource
                 key={key}
@@ -957,7 +1034,7 @@ function FootSource({
   current: boolean;
   onSelect: () => void;
 }) {
-  const { label, icon, useDrop } = SOURCES[source];
+  const { label, icon: Icon, useDrop } = SOURCES[source];
   const { catalogs } = useWriteSources();
   const tree = catalogs.space.tree;
   const count =
@@ -967,16 +1044,30 @@ function FootSource({
           .filter(({ path }) => path.startsWith(`${UNFILED_PATH}/`)).length
       : 0;
   const drop = useDrop(onSelect);
+  const name = label();
   return (
-    <DropRegion state={drop.dropState} flush>
-      <div {...drop.dropProps}>
-        <ListRow
-          icon={icon}
-          title={label()}
-          meta={count > 0 ? count : undefined}
-          current={current}
-          onOpen={onSelect}
-        />
+    <DropRegion state={drop.dropState} flush className="min-w-0 flex-1">
+      <div {...drop.dropProps} className="min-w-0">
+        <button
+          type="button"
+          aria-current={current ? "page" : undefined}
+          title={count > 0 ? `${name} (${count})` : name}
+          onClick={onSelect}
+          className={cn(
+            "focus-ring flex h-7 w-full min-w-0 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition-colors coarse:h-11",
+            drop.dropState === "over"
+              ? role.dropTarget
+              : current
+                ? cn(role.selected, "font-medium text-foreground")
+                : cn(role.secondary, role.hover, "hover:text-foreground"),
+          )}
+        >
+          <Icon className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{name}</span>
+          {count > 0 ? (
+            <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
+          ) : null}
+        </button>
       </div>
     </DropRegion>
   );

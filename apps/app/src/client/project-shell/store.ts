@@ -191,7 +191,7 @@ export function writeTreeVersionChoice(
 
 export const TREE_TABS = ["space", "attached", "personal", "agents"] as const;
 export type TreeTab = (typeof TREE_TABS)[number];
-const SIDEBAR_SECTIONS = ["chat", ...TREE_TABS, "scratch", "unfiled", "trash"] as const;
+const SIDEBAR_SECTIONS = ["chat", ...TREE_TABS, "scratch", "unfiled", "assets", "trash"] as const;
 export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
 
 function readSidebarSection(accountId: string, projectId: string): SidebarSection {
