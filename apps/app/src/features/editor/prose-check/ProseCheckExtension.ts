@@ -1,9 +1,13 @@
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey } from "@tiptap/pm/state";
+import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ParagraphCheckResult } from "@/core/prose-check";
-import { extractEligibleBlocks, mapRawSpanToPmRanges } from "./extract-blocks";
+import {
+  extractEligibleBlocks,
+  isEligibleProseParagraph,
+  mapRawSpanToPmRanges,
+} from "./extract-blocks";
 
 type DisplayInput = {
   /** Show in text is on and the view isn't Clean prose. */
@@ -70,10 +74,15 @@ function blockDecorations(
     if (showScored || showPending) classes.push("prose-check-has-gutter");
     if (isFlashed) classes.push("prose-check-flash");
     decorations.push(
-      Decoration.node(block.pos, block.endPos, {
-        class: classes.join(" "),
-        "data-prose-check-block": block.blockId,
-      }),
+      Decoration.node(
+        block.pos,
+        block.endPos,
+        {
+          class: classes.join(" "),
+          "data-prose-check-block": block.blockId,
+        },
+        { blockId: block.blockId },
+      ),
     );
   }
 
@@ -87,6 +96,7 @@ function blockDecorations(
       side: -1,
       key: widgetKey,
       ignoreSelection: true,
+      blockId: block.blockId,
     }),
   );
 
@@ -96,14 +106,19 @@ function blockDecorations(
   for (const finding of result.findings) {
     for (const range of mapRawSpanToPmRanges(block, finding.start, finding.end)) {
       decorations.push(
-        Decoration.inline(range.from, range.to, {
-          class:
-            activeFindingId === finding.id
-              ? `prose-check-meld ${bandClass} is-active`
-              : `prose-check-meld ${bandClass}`,
-          "data-prose-check-finding": finding.id,
-          "data-prose-check-block": block.blockId,
-        }),
+        Decoration.inline(
+          range.from,
+          range.to,
+          {
+            class:
+              activeFindingId === finding.id
+                ? `prose-check-meld ${bandClass} is-active`
+                : `prose-check-meld ${bandClass}`,
+            "data-prose-check-finding": finding.id,
+            "data-prose-check-block": block.blockId,
+          },
+          { blockId: block.blockId },
+        ),
       );
     }
   }
@@ -126,14 +141,16 @@ function buildDecorations(
   return decorations.length > 0 ? DecorationSet.create(doc, decorations) : DecorationSet.empty;
 }
 
-/** Rebuilds only the paragraphs whose result object changed; the scheduler reuses unchanged ones. */
+/** Rebuilds only paragraphs whose result changed and clears blocks that left the eligible set. */
 function patchDecorations(
   doc: PMNode,
   prior: ProseCheckPluginState,
   results: ReadonlyMap<string, ParagraphCheckResult>,
 ): DecorationSet {
   let decorations = prior.decorations;
+  const eligibleIds = new Set<string>();
   for (const block of extractEligibleBlocks(doc)) {
+    eligibleIds.add(block.blockId);
     const result = results.get(block.blockId);
     if (result === prior.results.get(block.blockId)) continue;
     // Inside the node only: `find` includes decorations touching the bounds, like the neighbour's.
@@ -148,7 +165,42 @@ function patchDecorations(
       ),
     );
   }
+  let removedIds: Set<string> | null = null;
+  for (const blockId of prior.results.keys()) {
+    if (!eligibleIds.has(blockId)) {
+      removedIds ??= new Set();
+      removedIds.add(blockId);
+    }
+  }
+  if (removedIds) {
+    const dropped = removedIds;
+    decorations = decorations.remove(
+      decorations.find(undefined, undefined, (spec) => dropped.has(spec.blockId)),
+    );
+  }
   return decorations;
+}
+
+function stripIneligibleTouched(tr: Transaction, decorations: DecorationSet): DecorationSet {
+  if (decorations === DecorationSet.empty) return decorations;
+  const size = tr.doc.content.size;
+  let next = decorations;
+  for (let i = 0; i < tr.mapping.maps.length; i += 1) {
+    const map = tr.mapping.maps[i];
+    if (!map) continue;
+    const tail = tr.mapping.slice(i + 1);
+    map.forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+      const from = Math.max(0, Math.min(size, tail.map(newStart, -1) - 1));
+      const to = Math.max(from, Math.min(size, tail.map(newEnd, 1) + 1));
+      tr.doc.nodesBetween(from, to, (node, pos) => {
+        if (!isEligibleProseParagraph(node) && node.nodeSize >= 2) {
+          next = next.remove(next.find(pos + 1, pos + node.nodeSize - 1));
+        }
+        return false;
+      });
+    });
+  }
+  return next;
 }
 
 function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
@@ -190,7 +242,8 @@ function createProseCheckPlugin(): Plugin<ProseCheckPluginState> {
         }
         if (!tr.docChanged || prior.decorations === DecorationSet.empty) return prior;
         // The edited paragraph's marks map with it until the scheduler sends its new result.
-        return { ...prior, decorations: prior.decorations.map(tr.mapping, tr.doc) };
+        const mapped = prior.decorations.map(tr.mapping, tr.doc);
+        return { ...prior, decorations: stripIneligibleTouched(tr, mapped) };
       },
     },
     props: {
