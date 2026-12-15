@@ -1015,4 +1015,136 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(listArchived.text).toContain("No archived Works.");
     expect(listArchived.text).toContain(`Current Work: ${work.handle} · Write mode: draft`);
   });
+
+  it("8. drains idle MCP write-mode controls immediately and queues them while a turn is in flight", async () => {
+    const { userId, projectId } = await seedUserAndSpace();
+    const { chat } = JSON.parse(
+      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+    ) as { chat: string };
+    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
+
+    // Idle MCP thread: writer switching to Draft applies immediately inside enqueueControl
+    const idleSwitch = await app.delivery.enqueueControl({
+      projectId,
+      threadId: thread.id,
+      provenance: { kind: "writer", actorId: userId },
+      id: randomUUID(),
+      control: { kind: "write_mode", mode: "draft" },
+    });
+    expect(idleSwitch.created).toBe(true);
+    expect(idleSwitch.response.turnId).not.toBeNull();
+    expect(idleSwitch.response.runState.mode).toBe("draft");
+    expect(idleSwitch.response.runState.items).toHaveLength(0);
+
+    const afterIdle = (await app.threadRepos.threads.findById(thread.id))!;
+    expect(afterIdle.aiWriteMode).toBe("draft");
+    // Pure read sees the new mode immediately without "(takes effect next reply)"
+    const listAfterIdle = await callMcpTool(app, userId, "work", { chat, command: "list" });
+    expect(listAfterIdle.isError).toBe(false);
+    expect(listAfterIdle.text).toContain("Write mode: draft");
+    expect(listAfterIdle.text).not.toContain("next reply");
+
+    // In-flight MCP thread (runClaim held): write-mode switch stays queued until claim releases
+    await app.runClaim.withExclusiveThread(thread.id, async () => {
+      const inFlightSwitch = await app.delivery.enqueueControl({
+        projectId,
+        threadId: thread.id,
+        provenance: { kind: "writer", actorId: userId },
+        id: randomUUID(),
+        control: { kind: "write_mode", mode: "direct" },
+      });
+      expect(inFlightSwitch.created).toBe(true);
+      expect(inFlightSwitch.response.turnId).toBeNull();
+      expect(inFlightSwitch.response.runState.mode).toBe("draft");
+      expect(inFlightSwitch.response.runState.items).toHaveLength(1);
+      expect(inFlightSwitch.response.runState.items[0]).toMatchObject({
+        control: {
+          kind: "write_mode",
+          mode: "direct",
+        },
+      });
+    });
+
+    // Next mutating MCP call drains the queued switch before executing
+    const writeRes = await callMcpTool(app, userId, "write", {
+      chat,
+      path: "After Drain",
+      content: "Lands live.",
+    });
+    expect(writeRes.isError).toBe(false);
+    const afterDrain = (await app.threadRepos.threads.findById(thread.id))!;
+    expect(afterDrain.aiWriteMode).toBe("direct");
+  });
+
+  it("9. piggybacks <system_update> on UI workspace/notice changes without echoing the model's own work commands", async () => {
+    const { userId, projectId } = await seedUserAndSpace();
+    const work = await createWork(
+      { works: app.workRepo },
+      { projectId, createdByUserId: userId, name: "Chapter 2" },
+    );
+    const { chat } = JSON.parse(
+      (await callMcpTool(app, userId, "space", { command: "open" })).text,
+    ) as { chat: string };
+    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chatRef(chat)))!;
+
+    // Baseline read: no <system_update>
+    const baseline = await callMcpTool(app, userId, "ls", { chat });
+    expect(baseline.isError).toBe(false);
+    expect(baseline.text).not.toContain("<system_update>");
+
+    // UI write-mode change -> next read gets <system_update> with updated workspace, once
+    await app.delivery.enqueueControl({
+      projectId,
+      threadId: thread.id,
+      provenance: { kind: "writer", actorId: userId },
+      id: randomUUID(),
+      control: { kind: "write_mode", mode: "draft" },
+    });
+    const afterUiSwitch = await callMcpTool(app, userId, "ls", { chat });
+    expect(afterUiSwitch.isError).toBe(false);
+    expect(afterUiSwitch.text).toContain("<system_update>");
+    expect(afterUiSwitch.text).toContain("Write mode: draft");
+
+    // Subsequent read with no further UI change -> no repeat <system_update>
+    const afterStable = await callMcpTool(app, userId, "ls", { chat });
+    expect(afterStable.isError).toBe(false);
+    expect(afterStable.text).not.toContain("<system_update>");
+
+    // Model's own work switch & write_mode -> no echo on the work call OR the following read
+    const selfSwitch = await callMcpTool(app, userId, "work", {
+      chat,
+      command: "switch",
+      work: work.handle,
+    });
+    expect(selfSwitch.isError).toBe(false);
+    expect(selfSwitch.text).not.toContain("<system_update>");
+
+    const selfMode = await callMcpTool(app, userId, "work", {
+      chat,
+      command: "write_mode",
+      mode: "direct",
+    });
+    expect(selfMode.isError).toBe(false);
+    expect(selfMode.text).not.toContain("<system_update>");
+
+    const afterSelf = await callMcpTool(app, userId, "ls", { chat });
+    expect(afterSelf.isError).toBe(false);
+    expect(afterSelf.text).not.toContain("<system_update>");
+
+    // Undo notice recorded on the thread -> delivered once on next read, then consumed
+    await app.notices.record({
+      kind: "undo",
+      scope: { kind: "thread", threadId: thread.id },
+      message: "The writer undid the edit to Scene 1.",
+      data: { turnId: randomUUID(), uri: "manuscript/Scene%201" },
+    });
+    const afterUndo = await callMcpTool(app, userId, "ls", { chat });
+    expect(afterUndo.isError).toBe(false);
+    expect(afterUndo.text).toContain("<system_update>");
+    expect(afterUndo.text).toContain("Scene 1");
+
+    const afterConsume = await callMcpTool(app, userId, "ls", { chat });
+    expect(afterConsume.isError).toBe(false);
+    expect(afterConsume.text).not.toContain("<system_update>");
+  });
 });

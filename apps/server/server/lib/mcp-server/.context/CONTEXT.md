@@ -46,7 +46,12 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   telling the model to call `space(command: "open")` once at the start of a conversation: one
   `space` tool (`command: "list" | "open"`) plus the flat core tools with a single required `chat`
   argument injected on each schema (stripped before `toolExecutor.executeTool`, along with any
-  legacy `space` key, because strict Zod schemas reject unknown keys).
+  legacy `space` key, because strict Zod schemas reject unknown keys). `serverForAccount` gates
+  only on `MCP_TOOL_NAMES` (not the placeholder Agent's tool policy), passes `agentSlug: null` and
+  `authorLabel: auth.clientLabel` (used for comment authorship), and `readAgentChain` returns
+  `permission: "edit"` for MCP change-log threads so customizing `general` cannot break external
+  MCP. Forking an MCP change log resolves a fresh default pickable Agent instead of inheriting the
+  placeholder binding.
 - **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
   (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
   `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
@@ -59,6 +64,17 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
   gets its handle back. Threads with `turn_count = 0` stay out of chat listings until their first
   mutation (`visibleMcpChangeLogSql`), so read-only sessions leave no trace in the sidebar.
+- **Live controls & `<system_update>` piggyback:** Writer write-mode controls (`POST /controls`)
+  on an idle MCP thread drain immediately inside `enqueueControl`'s `withThreadLock` via
+  non-blocking `runClaim.hold`, so pure reads see the new mode at once; if an external turn holds
+  `runClaim`, the switch stays queued and drains in `runExternalTurn`'s `finally`. To keep the
+  external client in sync with UI changes (Write mode, Work, Draft, Work goal/status, attached
+  Spaces, Undo), `threads.metadata.mcpChangeLog.lastWorkspaceFingerprint` (server-private, written
+  via atomic `jsonb_set`) records the last workspace fingerprint the client saw. After each Space
+  tool call returns, `serverForAccount` reads `workContext.readBinding` and `notices.peek` once:
+  non-`work` calls whose fingerprint changed append `renderWorkspace`, pending notices append
+  `formatNotices`, wrapped in a trailing `<system_update>` text block, and the new fingerprint and
+  notice consumption are persisted only after the tool returns cleanly.
 - **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
   `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64
   rows per room) and `forDocument` queries `thread_shown_links` directly by `(thread_id,

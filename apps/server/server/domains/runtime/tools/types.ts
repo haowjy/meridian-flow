@@ -58,6 +58,7 @@ export interface ToolExecutionContext {
   workBinding?: ThreadWorkBinding;
   commandOwner?: Pick<ModelEditKey, "accountId" | "projectId">;
   agentSlug: string | null;
+  authorLabel?: string | null;
   signal?: AbortSignal;
   emitOutputDelta?: (
     toolCallId: string,
@@ -111,6 +112,7 @@ export interface ToolHandlerContext {
   responseIdentity?: ResponseAuthorship;
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
+  authorLabel?: string | null;
   emitOutputDelta?: (chunk: { stream: "stdout" | "stderr"; text: string }) => void;
   emitConnectionCall?: (event: {
     sequence: number;

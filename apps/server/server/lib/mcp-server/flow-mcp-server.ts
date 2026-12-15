@@ -21,6 +21,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
 import { type ConnectedAppStore, DEFAULT_MCP_CLIENT_LABEL } from "../../domains/mcp/index.js";
+import type { NoticePort } from "../../domains/notices/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import {
@@ -35,6 +36,7 @@ import {
   type DocumentEvidence,
   describeMedia,
   type ExternalTurnDelivery,
+  formatNotices,
   INLINE_MEDIA_BYTES,
   type LinkWindow,
   MediaResolutionError,
@@ -42,6 +44,7 @@ import {
   type ResolvedMedia,
   recordStoredResult,
   resolveAgentThreadTurnContext,
+  systemUpdate,
   type ToolExecutor,
   type ToolRegistry,
   type WorkContextReader,
@@ -137,6 +140,16 @@ export function formatMcpChatHandle(
   return `${spaceShortId(projectId, allUserProjectIds)}:${ref}`;
 }
 
+function readMcpWorkspaceFingerprint(metadata: Thread["metadata"]): string | undefined {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return undefined;
+  const mcpChangeLog = (metadata as Record<string, unknown>).mcpChangeLog;
+  if (!mcpChangeLog || typeof mcpChangeLog !== "object" || Array.isArray(mcpChangeLog)) {
+    return undefined;
+  }
+  const fp = (mcpChangeLog as Record<string, unknown>).lastWorkspaceFingerprint;
+  return typeof fp === "string" && fp.length > 0 ? fp : undefined;
+}
+
 function isReadOnlyToolCall(name: string, args: Record<string, unknown>): boolean {
   if (ALWAYS_READ_ONLY_TOOLS.has(name)) return true;
   if (name === "work" && typeof args.command === "string") {
@@ -217,7 +230,8 @@ export interface FlowMcpServerDeps {
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "threadWorks" | "transaction">;
   blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
   documentEvidence: DocumentEvidence;
-  workContext: Pick<WorkContextReader, "renderWorkspace">;
+  workContext: Pick<WorkContextReader, "readBinding" | "renderWorkspace">;
+  notices: Pick<NoticePort, "peek" | "consume">;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
   toolRegistry: ToolRegistry;
@@ -643,7 +657,16 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
             throw new Error(`MCP session thread missing ref: ${thread.id}`);
           }
           const chat = formatMcpChatHandle(projectId, thread.ref, resolvedSpace.allProjectIds);
-          const workspace = await deps.workContext.renderWorkspace({ threadId: thread.id });
+          const [binding, workspace] = await Promise.all([
+            deps.workContext.readBinding(thread.id),
+            deps.workContext.renderWorkspace({ threadId: thread.id }),
+          ]);
+          if (binding.workspaceFingerprint) {
+            await deps.threadRepos.threads.setMcpWorkspaceFingerprint(
+              thread.id,
+              binding.workspaceFingerprint,
+            );
+          }
           return {
             content: [
               {
@@ -709,18 +732,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       // resolveMcpChatHandle only matches Spaces the user is a member of right now, which is
       // the "read" role, so a revoked membership already fails there.
       const projectId = thread.projectId as ProjectId;
-      const { agentSlug, tools } = await exposedTools(thread);
-      if (!tools.has(name)) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Tool "${name}" is not available under this Space change log's Agent policy.`,
-            },
-          ],
-          isError: true,
-        };
-      }
+      const lastFp = readMcpWorkspaceFingerprint(thread.metadata);
 
       const claudeToolUseId = request.params._meta?.["claudecode/toolUseId"];
       const callId =
@@ -745,7 +757,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
             turnId,
             responseIdentity: { modelResponseId: flowMcpResponseId(turnId) },
             commandOwner: { accountId: auth.userId, projectId },
-            agentSlug,
+            agentSlug: null,
+            authorLabel: auth.clientLabel,
             frontiers,
             shownNames,
             writeModeApplies: "immediate",
@@ -785,12 +798,46 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         }
       }
 
-      return {
-        content: await Promise.all(
-          result.content.map((part) =>
-            toMcpContentBlock(part, { projectId, threadId: thread.id, userId: auth.userId }),
-          ),
+      const [afterBinding, pendingNotices] = await Promise.all([
+        deps.workContext.readBinding(thread.id),
+        deps.notices.peek(thread.id),
+      ]);
+      const workspaceChanged =
+        name !== "work" &&
+        lastFp !== undefined &&
+        afterBinding.workspaceFingerprint !== undefined &&
+        afterBinding.workspaceFingerprint !== lastFp;
+      const updateSections: string[] = [];
+      if (workspaceChanged) {
+        const workspace = (await deps.workContext.renderWorkspace({ threadId: thread.id })).trim();
+        if (workspace) updateSections.push(workspace);
+      }
+      if (pendingNotices.length > 0) {
+        const noticeText = formatNotices(pendingNotices).trim();
+        if (noticeText) updateSections.push(noticeText);
+      }
+
+      const content = await Promise.all(
+        result.content.map((part) =>
+          toMcpContentBlock(part, { projectId, threadId: thread.id, userId: auth.userId }),
         ),
+      );
+      if (updateSections.length > 0) {
+        content.push({ type: "text", text: systemUpdate(updateSections.join("\n\n")) });
+      }
+
+      if (afterBinding.workspaceFingerprint && afterBinding.workspaceFingerprint !== lastFp) {
+        await deps.threadRepos.threads.setMcpWorkspaceFingerprint(
+          thread.id,
+          afterBinding.workspaceFingerprint,
+        );
+      }
+      if (pendingNotices.length > 0) {
+        await deps.notices.consume(pendingNotices.map((notice) => notice.id));
+      }
+
+      return {
+        content,
         isError: result.isError ?? false,
         _meta: { "meridian.flow/toolResult": formatToolResultMeta(result) },
       };

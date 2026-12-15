@@ -5,6 +5,7 @@ import {
   isPendingPlaceholder,
   type JsonValue,
   type OrchestratorEvent,
+  readMcpChangeLog,
   type Thread,
   type Turn,
 } from "@meridian/contracts/threads";
@@ -1081,6 +1082,18 @@ export function createRuntimeDelivery(
       answerRunState: inbox.answerRunState,
       acknowledge: (id, controlIds) => ack(id, controlIds),
       hasCompletedReply: (id) => hasCompletedReplyInLineage(deps.repos, id),
+      async tryApplyImmediateWriteMode(threadId) {
+        const thread = await deps.repos.threads.findById(threadId);
+        if (!thread || readMcpChangeLog(thread.metadata) === null) return false;
+        const claim = await deps.runClaim.hold(threadId);
+        if (!claim) return false;
+        try {
+          await drainQueuedControls(threadId);
+          return true;
+        } finally {
+          await claim.release();
+        }
+      },
     }),
     async yieldsAtBoundary(threadId: ThreadId) {
       return next((await eligiblePending(threadId)).eligible, "boundary").kind === "yield";
