@@ -1,4 +1,12 @@
-import { type DraftId, IMPORT_AREAS, importAreaPath, type WorkId } from "@meridian/contracts";
+import {
+  ASSETS_ROOT,
+  type DraftId,
+  IMPORT_AREAS,
+  importAreaPath,
+  importNodeId,
+  ORIGINALS_ROOT,
+  type WorkId,
+} from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
@@ -30,7 +38,7 @@ import type {
 import type { OrganizeClaim, OrganizeQueue } from "../../ports/organize-queue.js";
 import { createLinkIndex, type ImportLinkCandidate } from "../link-index.js";
 import { convertNote, respell } from "../note-conversion.js";
-import { plannedRoots } from "../plan.js";
+import { derivedNodePath, plannedRoots } from "../plan.js";
 import { stagingKeyTime } from "../staging-key.js";
 import { buildOrganizedTree, type OrganizedTree } from "./organize-tree.js";
 import { prepareImportEntries } from "./prepare.js";
@@ -289,6 +297,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
   }
 
   function revealNodes(
+    projectId: string,
+    importId: string,
     tree: OrganizedTree,
     entriesById: ReadonlyMap<string, ImportEntry>,
     aheads: ReadonlyMap<string, EntryAhead>,
@@ -321,11 +331,20 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         ];
       const ahead = aheads.get(node.id);
       if (!ahead) throw new Error(`Import node has no first text: ${node.id}`);
+      const originalFilename =
+        entry.selection.path.split("/").at(-1) || `${receipt.facts.name}.docx`;
       const original =
         receipt.facts.kind === "docx" && entry.reason !== "kept_as_file"
           ? {
+              id: importNodeId({
+                projectId,
+                importId,
+                rootId: node.rootId,
+                kind: "derived",
+                path: derivedNodePath(entry.id, `${ORIGINALS_ROOT}/${originalFilename}`),
+              }),
               storageUrl: receipt.storageUrl,
-              filename: entry.selection.path.split("/").at(-1) || `${receipt.facts.name}.docx`,
+              filename: originalFilename,
               mimeType: receipt.facts.mimeType,
               sizeBytes: receipt.receivedSize,
             }
@@ -389,12 +408,13 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           entry.reason !== "kept_as_file",
       );
       if (docxEntries.length > 0) {
-        const imageFolderByDocx = new Map<string, string>();
+        const imagePrefixByDocx = new Map<string, string>();
         for (const entry of entries) {
           const parentId = entry.selection.derivedFrom;
-          if (!parentId || imageFolderByDocx.has(parentId)) continue;
-          const folder = entry.selection.path.split("/").at(-2);
-          if (folder) imageFolderByDocx.set(parentId, folder);
+          if (!parentId || imagePrefixByDocx.has(parentId)) continue;
+          const filename = entry.selection.path.split("/").at(-1) ?? "";
+          const match = filename.match(/^(.*)image-\d+\.[^.]+$/);
+          if (match) imagePrefixByDocx.set(parentId, match[1] ?? "");
         }
         const activeWork = record.workId
           ? await deps.docxFinishing.resolveActiveWorkDraft(projectId, record.workId)
@@ -404,8 +424,11 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           const receipt = entry.receipt!;
           const original = await deps.objects.get(receipt.objectKey);
           if (!original.ok) throw new Error(`Could not read import object ${receipt.objectKey}`);
-          const imageFolder = imageFolderByDocx.get(entry.id) ?? receipt.facts.name;
-          const converted = await convertDocx(original.value.bytes, { imageFolder });
+          const imagePrefix = imagePrefixByDocx.get(entry.id) ?? `${receipt.facts.name}-`;
+          const converted = await convertDocx(original.value.bytes, {
+            imageFolder: `/${ASSETS_ROOT}`,
+            imagePrefix,
+          });
           const documentId = entry.id as DocumentId;
 
           const workInvalidated =
@@ -541,6 +564,8 @@ export function createImportOrganizer(deps: OrganizerDeps) {
     if (signal.aborted) return built;
     const revealed = await deps.repository.organizeTransaction(claim, async (locked) => {
       const revealedNodes = revealNodes(
+        projectId,
+        locked.id,
         tree,
         build.entriesById,
         await deps.repository.readAhead(locked.id),

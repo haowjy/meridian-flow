@@ -204,13 +204,13 @@ export const documentOriginals = pgTable(
       .$type<DocumentId>()
       .primaryKey()
       .references(() => documents.id, { onDelete: "cascade" }),
-    storageUrl: text("storage_url").notNull(),
-    filename: text("filename").notNull(),
-    mimeType: text("mime_type").notNull(),
-    sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
+    originalDocumentId: uuid("original_document_id")
+      .$type<DocumentId>()
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
     createdAt: createdAt(),
   },
-  (table) => [check("document_originals_size_bytes_nonneg", sql`${table.sizeBytes} >= 0`)],
+  (table) => [index("document_originals_original_document_id").on(table.originalDocumentId)],
 );
 
 export const uploadIntakes = pgTable(

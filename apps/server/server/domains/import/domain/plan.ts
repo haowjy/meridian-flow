@@ -126,6 +126,7 @@ export async function planSelection(
         (item) => item.rootId === root.rootId,
       )) {
         if (
+          ("derivedFrom" in entry && entry.derivedFrom) ||
           importPathDisposition(entry.path) ||
           (marker?.works && entry.path.split("/")[0] === EXPORT_WORKS_FOLDER)
         )
@@ -142,8 +143,26 @@ export async function planSelection(
       .sort((a, b) => codePointOrder(a.path, b.path))) {
       const filename =
         root.kind === "file" && !entry.path ? root.name : (entry.path.split("/").at(-1) ?? "");
+      if (entry.derivedFrom) {
+        nodes.push({
+          id: mintId("derived", root.rootId, derivedNodePath(entry.derivedFrom, entry.path)),
+          area: "assets",
+          parentId: null,
+          rootId: root.rootId,
+          entryId: entry.entryId,
+          path: entry.path,
+          filename,
+          ...entry.facts,
+          size: entry.size,
+          sha256: entry.sha256,
+          aliases: entry.aliases,
+          state: "planned",
+          reason: null,
+        });
+        continue;
+      }
       const skip =
-        entry.size > IMPORT_ADMISSION.fileBytes && !entry.derivedFrom
+        entry.size > IMPORT_ADMISSION.fileBytes
           ? "too_large"
           : marker?.works && entry.path.split("/")[0] === EXPORT_WORKS_FOLDER
             ? "export_works"
@@ -158,9 +177,7 @@ export async function planSelection(
         parentPath = folderNote;
       }
       nodes.push({
-        id: entry.derivedFrom
-          ? mintId("derived", root.rootId, derivedNodePath(entry.derivedFrom, entry.path))
-          : mintId("entry", root.rootId, entry.path),
+        id: mintId("entry", root.rootId, entry.path),
         ...(marker?.areas.get(entry.path.split("/")[0])
           ? { area: marker.areas.get(entry.path.split("/")[0]) }
           : {}),

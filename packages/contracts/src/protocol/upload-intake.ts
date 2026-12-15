@@ -1,3 +1,4 @@
+import { ASSETS_ROOT } from "../address.js";
 import type { ContextEntryValidationReason } from "../context-entry-validation.js";
 import type { Filetype } from "./filetype.js";
 
@@ -7,7 +8,7 @@ export type UploadOwner =
 
 export const MAX_UPLOAD_BYTES = 100_000_000;
 
-export const ASSETS_FOLDER = "assets";
+export const ASSETS_FOLDER = ASSETS_ROOT;
 
 /** Active upload senders heartbeat at this cadence; the server treats an open intake untouched past `UPLOAD_STALE_MS` as expired. */
 export const UPLOAD_HEARTBEAT_MS = 10_000;

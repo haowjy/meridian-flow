@@ -15,6 +15,7 @@ import { deletionPurgeAt, deletionPurgeCutoff } from "@meridian/contracts/retent
 import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
+  documentOriginals,
   documents,
   draftTreeNodes,
   projects,
@@ -30,6 +31,7 @@ import {
   listRecords,
   SYSTEM_ACTOR,
   settlementsOf,
+  type TreeWriter,
 } from "@meridian/project-tree";
 import {
   and,
@@ -41,6 +43,7 @@ import {
   isNull,
   lte,
   notExists,
+  notInArray,
   or,
   type SQLWrapper,
   sql,
@@ -410,17 +413,60 @@ export function createDrizzleDocumentTrash(deps: {
         if (typeof taken === "string") return taken;
         if ((await keptDrafts(deps.db, taken.unsettled)).size) return "held";
         if ((await deps.purges.settle(taken.documentIds)) === "pending") return "held";
+        const linkedOriginals = await originalsExclusiveTo(taken.documentIds);
         await deps.tree.submit({
           lists: [list],
           make: ([{ writer }]) => {
             // The records admitted since the first submission may have put a node inside:
             // the purge names exactly what this one found, and the replay rescues the rest.
             writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
+            purgeLinkedOriginals(writer, linkedOriginals);
           },
         });
         return releaseDocumentContent(deps.db, deps.collab, taken.documentIds);
       },
     );
+  }
+
+  async function originalsExclusiveTo(documentIds: readonly DocumentId[]): Promise<DocumentId[]> {
+    if (documentIds.length === 0) return [];
+    const other = alias(documentOriginals, "other_document_originals");
+    const rows = await currentDrizzleDb(deps.db)
+      .selectDistinct({ originalDocumentId: documentOriginals.originalDocumentId })
+      .from(documentOriginals)
+      .where(
+        and(
+          inArray(documentOriginals.documentId, [...documentIds]),
+          notInArray(documentOriginals.originalDocumentId, [...documentIds]),
+          notExists(
+            currentDrizzleDb(deps.db)
+              .select({ one: sql`1` })
+              .from(other)
+              .where(
+                and(
+                  eq(other.originalDocumentId, documentOriginals.originalDocumentId),
+                  notInArray(other.documentId, [...documentIds]),
+                ),
+              ),
+          ),
+        ),
+      );
+    return rows.map(({ originalDocumentId }) => originalDocumentId);
+  }
+
+  function purgeLinkedOriginals(writer: TreeWriter, originalIds: readonly DocumentId[]): void {
+    for (const originalId of originalIds) {
+      const view = writer.view(LIVE);
+      const node = view.nodes.get(originalId);
+      if (!node || node.purged) continue;
+      if (!node.trashed) {
+        const deleted = writer.delete(LIVE, SYSTEM_ACTOR, originalId);
+        writer.purge(SYSTEM_ACTOR, deleted, [originalId]);
+        continue;
+      }
+      const entry = view.trash.find((each) => each.node === originalId);
+      if (entry) writer.purge(SYSTEM_ACTOR, { id: entry.id, node: entry.node }, [originalId]);
+    }
   }
 
   /**
@@ -482,6 +528,7 @@ export function createDrizzleDocumentTrash(deps: {
           .limit(1);
         if (!still) return null;
         if ((await deps.purges.settle([documentId])) === "pending") return null;
+        const linkedOriginals = await originalsExclusiveTo([documentId]);
         // The list that holds its create says the content is gone: the browsers keeping a copy
         // of a Discarded document delete it on this record, the one fact they can trust.
         await deps.tree.submit({
@@ -500,6 +547,7 @@ export function createDrizzleDocumentTrash(deps: {
                   },
                   [documentId],
                 );
+              purgeLinkedOriginals(writer, linkedOriginals);
             }
           },
         });

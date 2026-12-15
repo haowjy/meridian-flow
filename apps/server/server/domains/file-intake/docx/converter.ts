@@ -196,12 +196,13 @@ function formatInlineTokens(tokens: readonly InlineToken[], escapeText: boolean)
 
 function encodeImagePath(imageFolder: string, name: string): string {
   if (!imageFolder) return name;
+  const leading = imageFolder.startsWith("/") ? "/" : "";
   const encodedFolder = imageFolder
     .split("/")
     .filter(Boolean)
     .map((segment) => encodeURIComponent(segment))
     .join("/");
-  return encodedFolder ? `${encodedFolder}/${name}` : name;
+  return encodedFolder ? `${leading}${encodedFolder}/${name}` : `${leading}${name}`;
 }
 
 class ViewBuffer {

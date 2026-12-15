@@ -490,12 +490,8 @@ CREATE TABLE "document_links" (
 --> statement-breakpoint
 CREATE TABLE "document_originals" (
 	"document_id" uuid PRIMARY KEY NOT NULL,
-	"storage_url" text NOT NULL,
-	"filename" text NOT NULL,
-	"mime_type" text NOT NULL,
-	"size_bytes" bigint NOT NULL,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "document_originals_size_bytes_nonneg" CHECK ("document_originals"."size_bytes" >= 0)
+	"original_document_id" uuid NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE "document_previous_locations" (
@@ -1184,6 +1180,7 @@ ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_user_id_users_id_fk" FOREIGN
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_work_id_works_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."works"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_links" ADD CONSTRAINT "document_links_source_document_id_documents_id_fk" FOREIGN KEY ("source_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_originals" ADD CONSTRAINT "document_originals_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "document_originals" ADD CONSTRAINT "document_originals_original_document_id_documents_id_fk" FOREIGN KEY ("original_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_previous_locations" ADD CONSTRAINT "document_previous_locations_list_id_tree_lists_id_fk" FOREIGN KEY ("list_id") REFERENCES "public"."tree_lists"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_previous_locations" ADD CONSTRAINT "document_previous_locations_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_successions" ADD CONSTRAINT "document_successions_old_document_id_documents_id_fk" FOREIGN KEY ("old_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1320,6 +1317,7 @@ CREATE UNIQUE INDEX "tree_lists_work" ON "tree_lists" USING btree ("work_id") WH
 CREATE UNIQUE INDEX "tree_lists_lineage" ON "tree_lists" USING btree ("root_thread_id") WHERE "tree_lists"."root_thread_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id") WHERE "document_links"."target_document_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id") WHERE "document_links"."ahead_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_originals_original_document_id" ON "document_originals" USING btree ("original_document_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_path" ON "document_previous_locations" USING hash ("path");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_list" ON "document_previous_locations" USING btree ("list_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_document" ON "document_previous_locations" USING btree ("document_id");--> statement-breakpoint

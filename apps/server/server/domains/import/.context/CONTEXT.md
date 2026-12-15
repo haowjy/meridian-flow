@@ -41,10 +41,11 @@ A file that can't become a document remains a binary under its literal
 name. For example, a document `binary` and a kept file `binary.md` both
 resolve: look up literal paths before suffix aliases and use the row's
 kind, not its suffix, when renaming, moving or copying. Embedded DOCX
-images are separate objects under a sibling folder, not data URLs.
-Derived row IDs cannot collide with selected files. Preserve the image's
-relative path in the conversion; if a late loss can't be repaired, surface
-it on the DOCX's "needs a look" status.
+images are separate file nodes under `.meridian/assets/`, not data URLs
+and not wrapped in a sibling folder beside the document; originals live as
+file nodes under `.meridian/originals/` linked from `document_originals`.
+Derived row IDs cannot collide with selected files. If a late loss can't
+be repaired, surface it on the DOCX's "needs a look" status.
 
 Freeze effective destination and top-level segments in the first plan so
 restarts don't change the paths already in seeded text. Bind selected link

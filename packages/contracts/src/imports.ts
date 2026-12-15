@@ -1,3 +1,4 @@
+import { ASSETS_ROOT, UNFILED_ROOT } from "./address.js";
 import type { WorkId } from "./ids.js";
 import type { UploadSignedPut } from "./protocol/upload-intake.js";
 
@@ -16,11 +17,14 @@ export interface ImportSelection {
   unreadable?: { rootId: number; path: string; reason?: ImportUnreadableReason }[];
   entries: { entryId: number; rootId: number; path: string; size: number; modifiedAt: number }[];
 }
-export const IMPORT_AREAS = ["space", "manuscript", "kb", "unfiled"] as const;
+export const IMPORT_AREAS = ["space", "manuscript", "kb", "unfiled", "assets"] as const;
 export type ImportArea = (typeof IMPORT_AREAS)[number];
 
 export function importAreaPath(area: ImportArea): string {
-  return area === "space" ? "" : area === "unfiled" ? ".meridian/unfiled" : area;
+  if (area === "space") return "";
+  if (area === "unfiled") return UNFILED_ROOT;
+  if (area === "assets") return ASSETS_ROOT;
+  return area;
 }
 export type ImportState =
   | "uploading"

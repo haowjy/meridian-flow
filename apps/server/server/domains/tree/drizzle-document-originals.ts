@@ -1,10 +1,12 @@
 import type { DocumentId, ProjectId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
-import { documentOriginals, documents } from "@meridian/database/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { documentOriginals, documents, treeNodes } from "@meridian/database/schema";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 export type DocumentOriginal = {
   documentId: DocumentId;
+  originalDocumentId: DocumentId;
   storageUrl: string;
   filename: string;
   mimeType: string;
@@ -13,6 +15,7 @@ export type DocumentOriginal = {
 
 export type DocumentOriginalSummary = {
   documentId: DocumentId;
+  originalDocumentId: DocumentId;
   filename: string;
   mimeType: string;
   sizeBytes: number;
@@ -24,34 +27,79 @@ export interface DocumentOriginalsRepository {
 }
 
 export function createDrizzleDocumentOriginals(db: Database): DocumentOriginalsRepository {
+  const originalDoc = alias(documents, "original_documents");
+
   return {
     async findByDocumentId(documentId) {
       const [row] = await db
         .select({
           documentId: documentOriginals.documentId,
-          storageUrl: documentOriginals.storageUrl,
-          filename: documentOriginals.filename,
-          mimeType: documentOriginals.mimeType,
-          sizeBytes: documentOriginals.sizeBytes,
+          originalDocumentId: documentOriginals.originalDocumentId,
+          storageUrl: originalDoc.storageUrl,
+          filename: treeNodes.name,
+          mimeType: originalDoc.mimeType,
+          sizeBytes: originalDoc.sizeBytes,
         })
         .from(documentOriginals)
         .innerJoin(documents, eq(documents.id, documentOriginals.documentId))
-        .where(and(eq(documentOriginals.documentId, documentId), isNull(documents.contentPurgedAt)))
+        .innerJoin(originalDoc, eq(originalDoc.id, documentOriginals.originalDocumentId))
+        .innerJoin(treeNodes, eq(treeNodes.id, documentOriginals.originalDocumentId))
+        .where(
+          and(
+            eq(documentOriginals.documentId, documentId),
+            isNull(documents.contentPurgedAt),
+            isNull(originalDoc.contentPurgedAt),
+            isNotNull(originalDoc.storageUrl),
+            isNull(treeNodes.trashRecord),
+          ),
+        )
         .limit(1);
-      return row ?? null;
+      if (!row?.storageUrl || !row.mimeType) return null;
+      return {
+        documentId: row.documentId,
+        originalDocumentId: row.originalDocumentId,
+        storageUrl: row.storageUrl,
+        filename: row.filename,
+        mimeType: row.mimeType,
+        sizeBytes: row.sizeBytes ?? 0,
+      };
     },
 
     async listByProjectId(projectId) {
-      return db
+      const rows = await db
         .select({
           documentId: documentOriginals.documentId,
-          filename: documentOriginals.filename,
-          mimeType: documentOriginals.mimeType,
-          sizeBytes: documentOriginals.sizeBytes,
+          originalDocumentId: documentOriginals.originalDocumentId,
+          filename: treeNodes.name,
+          mimeType: originalDoc.mimeType,
+          sizeBytes: originalDoc.sizeBytes,
         })
         .from(documentOriginals)
         .innerJoin(documents, eq(documents.id, documentOriginals.documentId))
-        .where(and(eq(documents.projectId, projectId), isNull(documents.contentPurgedAt)));
+        .innerJoin(originalDoc, eq(originalDoc.id, documentOriginals.originalDocumentId))
+        .innerJoin(treeNodes, eq(treeNodes.id, documentOriginals.originalDocumentId))
+        .where(
+          and(
+            eq(documents.projectId, projectId),
+            isNull(documents.contentPurgedAt),
+            isNull(originalDoc.contentPurgedAt),
+            isNotNull(originalDoc.storageUrl),
+            isNull(treeNodes.trashRecord),
+          ),
+        );
+      return rows.flatMap((row) =>
+        row.mimeType
+          ? [
+              {
+                documentId: row.documentId,
+                originalDocumentId: row.originalDocumentId,
+                filename: row.filename,
+                mimeType: row.mimeType,
+                sizeBytes: row.sizeBytes ?? 0,
+              },
+            ]
+          : [],
+      );
     },
   };
 }

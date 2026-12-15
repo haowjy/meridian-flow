@@ -25,6 +25,10 @@ export type MountMode = "read" | "edit" | "draftable";
 
 /** Where documents made without a place live; writers see it as its own area, not a hidden folder. */
 export const UNFILED_ROOT = ".meridian/unfiled";
+/** Where dropped and imported embedded assets live; hidden from the Files tree. */
+export const ASSETS_ROOT = ".meridian/assets";
+/** Where original files kept beside converted documents (e.g. `.docx`) live; hidden from the Files tree. */
+export const ORIGINALS_ROOT = ".meridian/originals";
 
 const SPACE_PREFIXES = {
   manuscript: "manuscript",

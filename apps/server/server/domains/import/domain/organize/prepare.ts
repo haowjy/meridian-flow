@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { IMPORT_ADMISSION, importNodeId } from "@meridian/contracts";
+import { ASSETS_ROOT, IMPORT_ADMISSION, importNodeId } from "@meridian/contracts";
 import { numberedName } from "@meridian/contracts/protocol";
 import {
   type ConvertedDocx,
@@ -21,7 +21,7 @@ export type PreparationResult = {
   images: ImportEntry[];
 };
 
-const MAX_FOLDER_ATTEMPTS = 20;
+const MAX_PREFIX_ATTEMPTS = 20;
 
 async function storedKeys(objects: ObjectStorePort, importId: string): Promise<Set<string>> {
   const keys = new Set<string>();
@@ -35,19 +35,21 @@ async function storedKeys(objects: ObjectStorePort, importId: string): Promise<S
   return keys;
 }
 
-async function convertBesideTaken(
+async function convertWithAssetPrefix(
   bytes: Uint8Array,
   name: string,
-  directory: string[],
   taken: ReadonlySet<string>,
-): Promise<{ document: ConvertedDocx; folder: string }> {
-  for (let attempt = 1; attempt <= MAX_FOLDER_ATTEMPTS; attempt++) {
-    const folder = numberedName(name, attempt, "folder");
-    const document = await convertDocx(bytes, { imageFolder: folder });
-    if (!document.images.some((image) => taken.has([...directory, folder, image.name].join("/"))))
-      return { document, folder };
+): Promise<ConvertedDocx> {
+  for (let attempt = 1; attempt <= MAX_PREFIX_ATTEMPTS; attempt++) {
+    const stem = attempt === 1 ? name : numberedName(name, attempt, "folder");
+    const document = await convertDocx(bytes, {
+      imageFolder: `/${ASSETS_ROOT}`,
+      imagePrefix: `${stem}-`,
+    });
+    if (!document.images.some((image) => taken.has(`${ASSETS_ROOT}/${image.name}`)))
+      return document;
   }
-  throw new Error("No free folder for the document's images");
+  throw new Error("No free asset prefix for the document's images");
 }
 
 export async function prepareImportEntries(
@@ -110,18 +112,15 @@ export async function prepareImportEntries(
     const previous = derivedCount.get(entry.id) ?? 0;
     for (const image of input.entries)
       if (image.selection.derivedFrom === entry.id) taken.delete(image.selection.path);
-    const directory = entry.selection.path.split("/").slice(0, -1);
     const original = await deps.objects.get(entry.receipt.objectKey);
     if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
     let document: ConvertedDocx;
-    let folder: string;
     try {
-      ({ document, folder } = await convertBesideTaken(
+      document = await convertWithAssetPrefix(
         original.value.bytes,
         entry.receipt.facts.name,
-        directory,
         taken,
-      ));
+      );
       if (total - previous + document.images.length > IMPORT_ADMISSION.files)
         throw new Error("Too many embedded images for this import");
     } catch {
@@ -131,7 +130,7 @@ export async function prepareImportEntries(
     }
     total += document.images.length - previous;
     for (const image of document.images) {
-      const path = [...directory, folder, image.name].join("/");
+      const path = `${ASSETS_ROOT}/${image.name}`;
       taken.add(path);
       const { facts } = await classify(image.name, image.bytes);
       const id = entryId++;

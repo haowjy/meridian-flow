@@ -3,6 +3,7 @@ import type { ImportArea } from "@meridian/contracts";
 import type { BlobRef } from "@meridian/project-tree";
 
 export type ImportRevealOriginal = {
+  id: string;
   storageUrl: string;
   filename: string;
   mimeType: string;
