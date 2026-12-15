@@ -12,7 +12,6 @@ import {
   isNested,
 } from "@meridian/prosemirror-schema";
 import {
-  type Editor,
   getAttributesFromExtensions,
   getRenderedAttributes,
   isiOS,
@@ -61,13 +60,8 @@ import { objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
-import {
-  activeCodeRun,
-  fencedBlockKeymap,
-  inlineCodeCursorArrow,
-  inlineCodeCursorDecorations,
-} from "./code-cursor";
-import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
+import { activeCodeRun, fencedBlockKeymap } from "./code-cursor";
+import { getInlineCommentState } from "./comment-conversion";
 import { landSlice } from "./nesting";
 
 type RenderAttrs = Record<string, unknown>;
@@ -143,22 +137,14 @@ export const MeridianEm = Italic.extend({
 
 export const MeridianCode = Code.extend({
   name: "code",
-  // Runs ahead of AutoPairExtension and MarkdownAutoformatExtension so closing `` ` `` and
-  // unified two-step cursor movement own inline `code: true` boundaries cleanly.
+  // Runs ahead of CodeCursorExtension (180) and AutoPairExtension so clean edge unwrap and
+  // closing `` ` `` fire before shared boundary movement. `exitable: false` disables TipTap's
+  // space-inserting ArrowRight so CodeCursorExtension owns two-step exit cleanly.
   priority: 250,
+  exitable: false,
   excludes: documentMarks.code.excludes,
 
   addKeyboardShortcuts() {
-    const step = (direction: -1 | 1) => {
-      const { state, view } = this.editor;
-      const hiddenComments = getInlineCommentState(state).display === "hidden";
-      return inlineCodeCursorArrow(state, view, direction, {
-        hiddenComments,
-        onExitComment: (tr, run) => {
-          tr.setMeta(inlineCommentDisplayKey, { collapse: run.from });
-        },
-      });
-    };
     const unwrapAtEdge = (edge: "start" | "end") => {
       const { state, view } = this.editor;
       const { $from, empty } = state.selection;
@@ -173,9 +159,7 @@ export const MeridianCode = Code.extend({
       return true;
     };
     return {
-      ...this.parent?.(),
-      ArrowLeft: () => step(-1),
-      ArrowRight: () => step(1),
+      "Mod-e": () => this.editor.commands.toggleCode(),
       Backspace: () => unwrapAtEdge("start"),
       Delete: () => unwrapAtEdge("end"),
     };
@@ -186,17 +170,7 @@ export const MeridianCode = Code.extend({
     return [
       ...(this.parent?.() ?? []),
       new Plugin({
-        key: new PluginKey("meridianCodeCursor"),
-        appendTransaction(transactions, oldState, newState) {
-          if (!transactions.some((tr) => tr.docChanged)) return null;
-          if (!oldState.selection.empty || !newState.selection.empty) return null;
-          const { $from } = newState.selection;
-          const activeMarks = newState.storedMarks ?? $from.marks();
-          if (!activeMarks.some((m) => m.type.name === markName)) return null;
-          if (activeCodeRun(newState, false)?.mark.type.name === markName) return null;
-          if (activeCodeRun(oldState, false)?.mark.type.name !== markName) return null;
-          return newState.tr.setStoredMarks(activeMarks.filter((m) => m.type.name !== markName));
-        },
+        key: new PluginKey("meridianCodeClose"),
         props: {
           handleTextInput(view, from, to, text) {
             if (text !== "`" || from !== to) return false;
@@ -208,10 +182,6 @@ export const MeridianCode = Code.extend({
                 .setStoredMarks([]),
             );
             return true;
-          },
-          decorations(state) {
-            const hiddenComments = getInlineCommentState(state).display === "hidden";
-            return inlineCodeCursorDecorations(state, hiddenComments);
           },
         },
       }),
@@ -437,6 +407,9 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
   CodeBlockLowlightOptions & { plainView?: boolean }
 >({
   name: "code_block",
+  // Run after MarkdownAutoformatExtension (200) so Backspace reverts a just-opened fence, and
+  // ahead of CodeCursorExtension (180) so offset-0 Backspace / end Delete unwrap runs first.
+  priority: 190,
 
   addOptions() {
     const parent = this.parent?.();
@@ -481,22 +454,7 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
       ...this.parent?.(),
       ...fencedBlockKeymap(this.name, {
         isHidden: (state) => getInlineCommentState(state).display === "hidden",
-        unwrap: (editor, blockPos, caret) => {
-          if (!editor.schema.nodes.paragraph) return true;
-          if (!editor.commands.setParagraph()) return false;
-          const node = editor.state.doc.nodeAt(blockPos);
-          if (!node) return true;
-          const targetPos = caret === "end" ? blockPos + 1 + node.content.size : blockPos + 1;
-          editor.view.dispatch(
-            editor.state.tr.setSelection(
-              TextSelection.create(
-                editor.state.doc,
-                Math.min(targetPos, editor.state.doc.content.size),
-              ),
-            ),
-          );
-          return true;
-        },
+        unwrap: (editor) => editor.commands.setParagraph(),
       }),
     };
   },

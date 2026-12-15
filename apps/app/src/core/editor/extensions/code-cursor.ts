@@ -1,9 +1,11 @@
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
-import type { Editor, KeyboardShortcutCommand } from "@tiptap/core";
+import { type Editor, Extension, type KeyboardShortcutCommand } from "@tiptap/core";
 import type { Mark as PMMark, Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import {
   type EditorState,
   NodeSelection,
+  Plugin,
+  PluginKey,
   Selection,
   TextSelection,
   type Transaction,
@@ -285,7 +287,7 @@ export function inlineCodeCursorDecorations(
 
 // ─── Visible block-stop resolver & fenced-block keymap ──────────────
 
-export type AdjacentBlock = {
+type AdjacentBlock = {
   node: PMNode;
   pos: number;
   index: number;
@@ -322,7 +324,7 @@ export function findAdjacentVisibleBlock(
   return null;
 }
 
-export function selectBlockTarget(tr: Transaction, target: AdjacentBlock, direction: -1 | 1): void {
+function selectBlockTarget(tr: Transaction, target: AdjacentBlock, direction: -1 | 1): void {
   if (target.node.isTextblock) {
     const pos = direction === -1 ? target.pos + 1 + target.node.content.size : target.pos + 1;
     tr.setSelection(TextSelection.create(tr.doc, pos));
@@ -388,7 +390,7 @@ export type BlockBoundaryOptions = {
  * folded comment blocks, and hidden comment blocks. Guarantees no transition ever lands inside
  * a hidden comment or stalls on a React NodeView's non-editable chrome.
  */
-export function stepAcrossBlockBoundary(
+function stepAcrossBlockBoundary(
   view: EditorView,
   direction: -1 | 1,
   isVertical: boolean,
@@ -470,11 +472,10 @@ export function extendSelectionIntoCommentBlock(
  *   merging.
  * - A non-empty block at its edge steps into the fence (visible) or stops (hidden comment).
  */
-export function handleCrossFenceDelete(
+function handleCrossFenceDelete(
   view: EditorView,
   direction: -1 | 1,
   hiddenComments: boolean,
-  allowUnwrapInsideFence = false,
 ): boolean {
   const { state } = view;
   const { $from, $to, empty } = state.selection;
@@ -491,7 +492,6 @@ export function handleCrossFenceDelete(
     return true;
   }
 
-  if (allowUnwrapInsideFence && isFencedBlock($from.parent)) return false;
   const atEdge =
     direction === -1 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size;
   if (!atEdge) return false;
@@ -530,14 +530,12 @@ export type FencedBlockKeymapOptions = {
   unwrap: (editor: Editor, blockPos: number, caret: "start" | "end") => boolean;
   /** Optional hook when leaving this fence (e.g. collapse `comment_block`). */
   onExit?: (tr: Transaction, blockPos: number) => void;
-  /** When true, also intercepts arrows/cross-deletes from outside this fence. */
-  handleOuterBoundaries?: boolean;
 };
 
 /**
- * Single shared keymap for all fenced `code: true` blocks (`code_block`, `comment_block`):
- * triple-Enter, Mod-Enter, ArrowUp/Down/Left/Right, offset-0 Backspace / end Delete unwrap,
- * and cross-fence delete protection.
+ * Shared inside-fence keymap for all `code: true` blocks (`code_block`, `comment_block`):
+ * triple-Enter, Mod-Enter, ArrowUp/Down/Left/Right exits, and offset-0 Backspace / end Delete unwrap.
+ * Outer-boundary navigation and cross-fence delete protection live in `CodeCursorExtension`.
  */
 export function fencedBlockKeymap(
   typeName: string,
@@ -550,32 +548,17 @@ export function fencedBlockKeymap(
   | "ArrowLeft"
   | "ArrowRight"
   | "Backspace"
-  | "Alt-Backspace"
-  | "Mod-Backspace"
-  | "Delete"
-  | "Alt-Delete"
-  | "Mod-Delete",
+  | "Delete",
   KeyboardShortcutCommand
 > {
   const hiddenOf = (state: EditorState) => opts.isHidden?.(state) ?? false;
   const step = (state: EditorState, view: EditorView, dir: -1 | 1, vertical: boolean) => {
-    if (!opts.handleOuterBoundaries && state.selection.$from.parent.type.name !== typeName) {
-      return false;
-    }
+    if (state.selection.$from.parent.type.name !== typeName) return false;
     return stepAcrossBlockBoundary(view, dir, vertical, {
       hiddenComments: hiddenOf(state),
       onExit: opts.onExit,
     });
   };
-  const crossDelete = (
-    state: EditorState,
-    view: EditorView,
-    dir: -1 | 1,
-    allowUnwrapInsideFence: boolean,
-  ) =>
-    opts.handleOuterBoundaries
-      ? handleCrossFenceDelete(view, dir, hiddenOf(state), allowUnwrapInsideFence)
-      : false;
 
   return {
     Enter: ({ editor }) => {
@@ -612,10 +595,8 @@ export function fencedBlockKeymap(
       if (empty && $from.parent.type.name === typeName && $from.parentOffset === 0) {
         return opts.unwrap(editor, $from.before(), "start");
       }
-      return crossDelete(editor.state, editor.view, -1, true);
+      return false;
     },
-    "Alt-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1, false),
-    "Mod-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1, false),
     Delete: ({ editor }) => {
       const { $from, empty } = editor.state.selection;
       if (
@@ -625,9 +606,109 @@ export function fencedBlockKeymap(
       ) {
         return opts.unwrap(editor, $from.before(), "end");
       }
-      return crossDelete(editor.state, editor.view, 1, true);
+      return false;
     },
-    "Alt-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1, false),
-    "Mod-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1, false),
   };
 }
+
+export type CodeCursorExtensionOptions = {
+  isHiddenComments: (state: EditorState) => boolean;
+  onExitComment?: (tr: Transaction, run: MarkRun) => void;
+};
+
+/**
+ * Shared cursor & boundary owner for all `code: true` marks (`code`, `inline_comment`) and fenced
+ * blocks (`code_block`, `comment_block`). Runs at priority 180 — after per-type extensions
+ * (250/190) and MarkdownAutoformatExtension (200), and ahead of nesting/reference/default keymaps (100).
+ */
+export const CodeCursorExtension = Extension.create<CodeCursorExtensionOptions>({
+  name: "codeCursor",
+  priority: 180,
+
+  addOptions() {
+    return {
+      isHiddenComments: () => false,
+      onExitComment: undefined,
+    };
+  },
+
+  addKeyboardShortcuts() {
+    const isHidden = () => this.options.isHiddenComments(this.editor.state);
+    const arrowHorizontal = (direction: -1 | 1) => {
+      const { state, view } = this.editor;
+      const hiddenComments = isHidden();
+      if (
+        inlineCodeCursorArrow(state, view, direction, {
+          hiddenComments,
+          onExitComment: this.options.onExitComment,
+        })
+      ) {
+        return true;
+      }
+      return stepAcrossBlockBoundary(view, direction, false, { hiddenComments });
+    };
+    const arrowVertical = (direction: -1 | 1) =>
+      stepAcrossBlockBoundary(this.editor.view, direction, true, { hiddenComments: isHidden() });
+    const crossDelete = (direction: -1 | 1) =>
+      handleCrossFenceDelete(this.editor.view, direction, isHidden());
+
+    return {
+      ArrowLeft: () => arrowHorizontal(-1),
+      ArrowRight: () => arrowHorizontal(1),
+      ArrowUp: () => arrowVertical(-1),
+      ArrowDown: () => arrowVertical(1),
+      "Shift-ArrowLeft": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, -1, false, isHidden()),
+      "Shift-ArrowRight": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, 1, false, isHidden()),
+      "Shift-ArrowUp": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, -1, true, isHidden()),
+      "Shift-ArrowDown": () =>
+        extendSelectionIntoCommentBlock(this.editor.view, 1, true, isHidden()),
+      Backspace: () => crossDelete(-1),
+      "Alt-Backspace": () => crossDelete(-1),
+      "Mod-Backspace": () => crossDelete(-1),
+      Delete: () => crossDelete(1),
+      "Alt-Delete": () => crossDelete(1),
+      "Mod-Delete": () => crossDelete(1),
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const isHiddenComments = this.options.isHiddenComments;
+    return [
+      new Plugin({
+        key: new PluginKey("codeCursor"),
+        appendTransaction(transactions, oldState, newState) {
+          if (!newState.selection.empty) return null;
+          const hidden = isHiddenComments(newState);
+          const { $from } = newState.selection;
+          const activeMarks = newState.storedMarks ?? $from.marks();
+          const codeMarks = activeMarks.filter((m) => m.type.spec.code);
+          if (codeMarks.length === 0) return null;
+
+          const docChanged = transactions.some((tr) => tr.docChanged);
+          const oldRun =
+            docChanged && oldState.selection.empty ? activeCodeRun(oldState, false) : null;
+          const newRun = activeCodeRun(newState, hidden);
+
+          const toDrop = codeMarks.filter((mark) => {
+            if (hidden && mark.type.name === "inline_comment") return true;
+            if (oldRun?.mark.type === mark.type && newRun?.mark.type !== mark.type) {
+              return true;
+            }
+            return false;
+          });
+          if (toDrop.length === 0) return null;
+          const dropSet = new Set(toDrop.map((m) => m.type));
+          return newState.tr.setStoredMarks(activeMarks.filter((m) => !dropSet.has(m.type)));
+        },
+        props: {
+          decorations(state) {
+            return inlineCodeCursorDecorations(state, isHiddenComments(state));
+          },
+        },
+      }),
+    ];
+  },
+});

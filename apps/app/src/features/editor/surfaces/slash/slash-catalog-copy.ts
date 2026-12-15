@@ -71,7 +71,7 @@ export function documentSlashCatalog(
         id: "comment",
         group: "insert",
         label: t`Comment block`,
-        aliases: [t`comment`, t`note`, t`html comment`, t`obsidian`],
+        aliases: [t`comment`, t`note`, t`html comment`],
       },
       {
         id: "image",

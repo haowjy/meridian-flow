@@ -84,9 +84,7 @@ export function requestInlineCommentReveal(editor: Editor): void {
   inlineCommentStorage(editor)?.onReveal?.();
 }
 
-export type InlineCommentRun = MarkRun;
-
-export function findInlineCommentRun(doc: PMNode, pos: number): InlineCommentRun | null {
+export function findInlineCommentRun(doc: PMNode, pos: number): MarkRun | null {
   return findMarkRun(doc, pos, "inline_comment");
 }
 
@@ -177,37 +175,10 @@ function wrapInlineCommentRange(editor: Editor, from: number, to: number): boole
   return true;
 }
 
-/** Toggles the `inline_comment` mark on the current selection (formatting menu / toolbar). */
-export function toggleInlineCommentMark(editor: Editor): boolean {
+/** Toggles a `comment_block`: uncomments when inside one, otherwise wraps the block range as Markdown. */
+export function toggleCommentBlock(editor: Editor): boolean {
   const { state, view } = editor;
-  const { selection } = state;
-  const { $from, $to } = selection;
-
-  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
-  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
-    const done = uncommentInlineRange(editor, inlineRun.from, inlineRun.to);
-    view.focus();
-    return done;
-  }
-
-  if (editor.isActive("inline_comment")) {
-    return editor.chain().focus().unsetMark("inline_comment").run();
-  }
-
-  requestInlineCommentReveal(editor);
-
-  if ($from.sameParent($to)) {
-    return wrapInlineCommentRange(editor, selection.from, selection.to);
-  }
-
-  return editor.chain().focus().setMark("inline_comment", { syntax: "html" }).run();
-}
-
-/** Turn into → Inline comment: uncomments a comment block/run, comments part of a paragraph inline, or comments whole blocks. */
-export function toggleComment(editor: Editor): boolean {
-  const { state, view } = editor;
-  const { selection } = state;
-  const { $from, $to } = selection;
+  const { $from, $to } = state.selection;
 
   if ($from.sameParent($to) && $from.parent.type.name === "comment_block") {
     const done = uncommentBlock(editor, $from.before());
@@ -215,23 +186,7 @@ export function toggleComment(editor: Editor): boolean {
     return done;
   }
 
-  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
-  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
-    const done = uncommentInlineRange(editor, inlineRun.from, inlineRun.to);
-    view.focus();
-    return done;
-  }
-
   requestInlineCommentReveal(editor);
-
-  const partOfParagraph =
-    !selection.empty &&
-    $from.sameParent($to) &&
-    $from.parent.type.name === "paragraph" &&
-    ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size);
-  if (partOfParagraph) {
-    return wrapInlineCommentRange(editor, selection.from, selection.to);
-  }
 
   const range = $from.blockRange($to);
   if (!range) return false;
@@ -247,4 +202,44 @@ export function toggleComment(editor: Editor): boolean {
   view.dispatch(tr);
   view.focus();
   return true;
+}
+
+/** Toggles an `inline_comment` mark: uncomments when inside one, serializes same-block selections, or delegates multi-block selections to `toggleCommentBlock`. */
+export function toggleInlineComment(editor: Editor): boolean {
+  const { state, view } = editor;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
+  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
+    const done = uncommentInlineRange(editor, inlineRun.from, inlineRun.to);
+    view.focus();
+    return done;
+  }
+
+  if (!$from.sameParent($to)) {
+    return toggleCommentBlock(editor);
+  }
+
+  requestInlineCommentReveal(editor);
+  return wrapInlineCommentRange(editor, selection.from, selection.to);
+}
+
+/** `Mod-/`: uncomments an existing comment, comments part of a paragraph inline, or comments whole blocks. */
+export function toggleComment(editor: Editor): boolean {
+  const { state } = editor;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
+  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
+    return toggleInlineComment(editor);
+  }
+
+  const partOfParagraph =
+    !selection.empty &&
+    $from.sameParent($to) &&
+    $from.parent.type.name === "paragraph" &&
+    ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size);
+  return partOfParagraph ? toggleInlineComment(editor) : toggleCommentBlock(editor);
 }

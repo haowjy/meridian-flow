@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { TextSelection } from "@tiptap/pm/state";
+import { type EditorState, TextSelection } from "@tiptap/pm/state";
 import {
   NodeViewContent,
   type NodeViewProps,
@@ -12,20 +12,22 @@ import { cn } from "@/lib/utils";
 import { leaveBlock } from "./code-cursor";
 import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
 
+function isSelectionInsideNode(state: EditorState, pos: number, nodeSize: number): boolean {
+  const { from, to } = state.selection;
+  const innerStart = pos + 1;
+  const innerEnd = pos + nodeSize - 1;
+  return (from >= innerStart && from <= innerEnd) || (to >= innerStart && to <= innerEnd);
+}
+
 export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeViewProps) {
   const editorState = useEditorState({
     editor,
     selector: ({ editor: target }) => {
       const currentPos = typeof getPos === "function" ? getPos() : undefined;
       const { display, expanded } = getInlineCommentState(target.state);
-      let selectionInside = false;
-      if (typeof currentPos === "number") {
-        const { from, to } = target.state.selection;
-        const innerStart = currentPos + 1;
-        const innerEnd = currentPos + node.nodeSize - 1;
-        selectionInside =
-          (from >= innerStart && from <= innerEnd) || (to >= innerStart && to <= innerEnd);
-      }
+      const selectionInside =
+        typeof currentPos === "number" &&
+        isSelectionInsideNode(target.state, currentPos, node.nodeSize);
       return {
         isEditable: target.isEditable,
         display,
@@ -68,15 +70,10 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     const currentPos = typeof getPos === "function" ? getPos() : undefined;
     if (typeof currentPos !== "number") return;
     const { state } = editor;
-    const { from, to } = state.selection;
-    const innerStart = currentPos + 1;
-    const innerEnd = currentPos + node.nodeSize - 1;
-    const selectionInside =
-      (from >= innerStart && from <= innerEnd) || (to >= innerStart && to <= innerEnd);
     const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: currentPos });
-    if (selectionInside) {
+    if (isSelectionInsideNode(state, currentPos, node.nodeSize)) {
       const hiddenComments = getInlineCommentState(state).display === "hidden";
-      leaveBlock(tr, state.doc.resolve(innerStart), hiddenComments, true);
+      leaveBlock(tr, state.doc.resolve(currentPos + 1), hiddenComments, true);
     }
     editor.view.dispatch(tr);
   }, [editor, getPos, node.nodeSize]);

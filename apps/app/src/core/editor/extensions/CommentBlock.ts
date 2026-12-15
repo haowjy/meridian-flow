@@ -5,7 +5,7 @@ import { Fragment } from "@tiptap/pm/model";
 import { Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CommentBlockNodeView } from "./CommentBlockNodeView";
-import { extendSelectionIntoCommentBlock, fencedBlockKeymap, leaveBlock } from "./code-cursor";
+import { fencedBlockKeymap, leaveBlock } from "./code-cursor";
 import {
   commentBlockOf,
   getInlineCommentState,
@@ -132,16 +132,7 @@ export const CommentBlock = Node.create({
         isHidden,
         unwrap: (editor, blockPos, caret) => uncommentBlock(editor, blockPos, caret),
         onExit: collapseOnExit,
-        handleOuterBoundaries: true,
       }),
-      "Shift-ArrowLeft": () =>
-        extendSelectionIntoCommentBlock(this.editor.view, -1, false, isHidden()),
-      "Shift-ArrowRight": () =>
-        extendSelectionIntoCommentBlock(this.editor.view, 1, false, isHidden()),
-      "Shift-ArrowUp": () =>
-        extendSelectionIntoCommentBlock(this.editor.view, -1, true, isHidden()),
-      "Shift-ArrowDown": () =>
-        extendSelectionIntoCommentBlock(this.editor.view, 1, true, isHidden()),
       Escape: () => {
         const { state, view } = this.editor;
         const { $from } = state.selection;

@@ -12,8 +12,8 @@ import {
   undoEditorHistory,
 } from "@/core/editor/editor-history";
 import {
-  toggleComment,
-  toggleInlineCommentMark,
+  toggleCommentBlock,
+  toggleInlineComment,
 } from "@/core/editor/extensions/comment-conversion";
 import {
   selectedSequence,
@@ -257,7 +257,7 @@ function applyBlockType(editor: Editor, id: BlockTypeId): boolean {
     case "quote":
       return editor.chain().focus().toggleQuote().run();
     case "commentBlock":
-      return toggleComment(editor);
+      return toggleCommentBlock(editor);
     default:
       return editor.chain().focus().toggleCodeBlock().run();
   }
@@ -329,7 +329,7 @@ export function toggleBulletListBlock(editor: Editor): boolean {
 
 export function toggleTextMark(editor: Editor, mark: ToolbarMarkName): boolean {
   if (!canWrite(editor) || markBlocker(editor, mark)) return false;
-  if (mark === "inline_comment") return toggleInlineCommentMark(editor);
+  if (mark === "inline_comment") return toggleInlineComment(editor);
   const chain = editor.chain().focus();
   if (mark === "strong") return chain.toggleBold().run();
   if (mark === "em") return chain.toggleItalic().run();
