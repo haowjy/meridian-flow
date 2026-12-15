@@ -87,9 +87,8 @@ export async function prepareReceipts(
       continue;
     }
     const incomingPrefix = `incoming/imports/${record.id}/${part.entryId}/`;
-    const legacyPrefix = `imports/${record.id}/${part.entryId}/`;
     if (
-      (!part.objectKey.startsWith(incomingPrefix) && !part.objectKey.startsWith(legacyPrefix)) ||
+      !part.objectKey.startsWith(incomingPrefix) ||
       !Number.isFinite(stagingKeyTime(part.objectKey))
     ) {
       throw new ImportError(400, "invalid_import_file_parts");
