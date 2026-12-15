@@ -40,6 +40,9 @@ function formatConnectedDate(iso: string): string {
   }).format(date);
 }
 
+const PLUGIN_INSTALL_GUIDE_URL =
+  "https://github.com/haowjy/meridian-flow-plugin/blob/main/INSTALL.md";
+
 function setupContent(
   client: SetupClient,
   mode: SetupMode,
@@ -49,13 +52,13 @@ function setupContent(
     switch (client) {
       case "claude-code":
         return {
-          text: `Run \`claude mcp add --transport http meridian-flow ${mcpUrl}\`, then tell me to run \`/mcp\` to sign in.`,
-          note: t`Paste into Claude Code, then run /mcp to approve access in your browser.`,
+          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
+          note: t`Paste this into Claude Code to install the plugin and sign in.`,
         };
       case "codex":
         return {
-          text: `Run \`codex mcp add meridian-flow --url ${mcpUrl}\` and \`codex mcp login meridian-flow\` so I can sign in in my browser.`,
-          note: t`Paste into Codex and approve access in the browser window that opens.`,
+          text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
+          note: t`Paste this into Codex to connect Meridian Flow and sign in.`,
         };
       case "claude":
       case "other":
