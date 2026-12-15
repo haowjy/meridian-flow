@@ -33,12 +33,15 @@ type FenceMenuProps = {
 };
 
 export function FenceLanguageItems({ editor, target }: FenceMenuProps) {
+  const current = fenceLanguage(target);
   return (
     <EditorMenuRadioGroup
-      value={fenceLanguage(target)}
-      onValueChange={(next) =>
-        setFenceLanguage(editor, target.pos, next === PLAIN_LANGUAGE ? "" : next)
-      }
+      value={current}
+      onValueChange={(next) => {
+        // Radix reports the checked item again on re-pick; keep the writer's alias (js stays js).
+        if (next === current) return;
+        setFenceLanguage(editor, target.pos, next === PLAIN_LANGUAGE ? "" : next);
+      }}
     >
       {FENCE_LANGUAGE_IDS.map((id) => (
         <EditorMenuRadioItem key={id} value={id}>
