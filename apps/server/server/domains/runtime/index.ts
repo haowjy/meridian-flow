@@ -166,6 +166,13 @@ export {
   type SandboxHost,
 } from "./sandbox/sandbox-host.js";
 export {
+  type CreateSandboxUsageMeterOptions,
+  createSandboxUsageMeter,
+  type SandboxCreditDebit,
+  type SandboxCreditDebitInput,
+  type SandboxUsageMeter,
+} from "./sandbox/usage-meter.js";
+export {
   appendSubagentActivity,
   appendSubagentActivityBestEffort,
   createSubagentActivityRefresher,

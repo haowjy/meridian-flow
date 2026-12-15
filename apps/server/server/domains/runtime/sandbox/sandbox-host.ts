@@ -15,6 +15,8 @@ export interface ChatLease {
     mountHomeDir: string;
     mcpConfigPath: string;
   };
+  /** Sandbox-internal path for `sandbox.writeFile` / `sandbox.readFile` (always starts with `/`). */
+  readonly workspaceSandboxPath: string;
   /** Sandbox-internal path for `sandbox.writeFile` (always starts with `/`). */
   readonly mcpConfigSandboxPath: string;
   /** True iff `sessionId` is present in this sandbox. */
@@ -39,6 +41,12 @@ export interface SandboxHost {
 export interface CreateSandboxHostOptions {
   backend: SandboxBackend;
   idleMs?: number;
+  /** When true, idle timeout and host close keep the writer's persistent sandbox alive instead of calling destroy(). */
+  persistent?: boolean;
+  /** Builds the SandboxSpec for a writer; defaults to the hosted Claude spec. */
+  specForWriter?: (writerId: UserId) => SandboxSpec;
+  /** Fired when a writer's active lease count transitions 0 -> 1 (true) or 1 -> 0 (false). */
+  onActiveChange?: (writerId: UserId, active: boolean) => void;
   resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
 }
 
@@ -86,12 +94,36 @@ async function destroyBestEffort(sandbox: Sandbox | null): Promise<void> {
 }
 
 export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHost {
-  const { backend, idleMs = DEFAULT_IDLE_MS, resolveExecPath = (_, path) => path } = options;
+  const {
+    backend,
+    idleMs = DEFAULT_IDLE_MS,
+    persistent = false,
+    specForWriter = writerSandboxSpec,
+    onActiveChange,
+    resolveExecPath = (_, path) => path,
+  } = options;
 
   const entries = new Map<UserId, WriterEntry>();
   const pendingDestroys = new Set<Promise<void>>();
   let closed = false;
   let closing: Promise<void> | null = null;
+
+  function notifyActiveChange(writerId: UserId, active: boolean): void {
+    if (!onActiveChange) return;
+    try {
+      onActiveChange(writerId, active);
+    } catch {
+      // Metering hooks must not break sandbox lease lifecycle.
+    }
+  }
+
+  function decrementLease(entry: WriterEntry): void {
+    const wasActive = entry.activeLeases > 0;
+    entry.activeLeases = Math.max(0, entry.activeLeases - 1);
+    if (wasActive && entry.activeLeases === 0) {
+      notifyActiveChange(entry.writerId, false);
+    }
+  }
 
   function trackDestroy(sandbox: Sandbox | null): Promise<void> {
     if (!sandbox) return Promise.resolve();
@@ -125,7 +157,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       entries.delete(entry.writerId);
       const sandbox = entry.sandbox;
       entry.sandbox = null;
-      void trackDestroy(sandbox);
+      if (!persistent) void trackDestroy(sandbox);
       return;
     }
     if (!entry.sandbox) {
@@ -133,6 +165,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       return;
     }
     clearIdleTimer(entry);
+    if (persistent) return;
     const timer = setTimeout(() => {
       entry.idleTimer = null;
       if (entry.activeLeases > 0) return;
@@ -165,9 +198,9 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     }
 
     const creating = (async () => {
-      const created = await backend.create(writerSandboxSpec(entry.writerId), signal);
+      const created = await backend.create(specForWriter(entry.writerId), signal);
       if (closed) {
-        await destroyBestEffort(created);
+        if (!persistent) await destroyBestEffort(created);
         throw new Error("SandboxHost is closed");
       }
       await created.writeFile(`${CLI_CONFIG_DIR}/.keep`, EMPTY_BYTES, signal);
@@ -191,7 +224,9 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       const entry = getOrCreateEntry(writerId);
       // Count the lease before any await so a concurrent release can't idle out or drop this entry.
       clearIdleTimer(entry);
+      const wasActive = entry.activeLeases > 0;
       entry.activeLeases += 1;
+      if (!wasActive) notifyActiveChange(writerId, true);
 
       try {
         const activeSandbox = await ensureSandbox(entry, signal);
@@ -218,6 +253,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
             mountHomeDir: resolveExecPath(activeSandbox, mountHomeSandbox),
             mcpConfigPath: resolveExecPath(activeSandbox, mcpConfigSandboxPath),
           },
+          workspaceSandboxPath: cwdSandbox,
           mcpConfigSandboxPath,
           hasSession(sessionId: string) {
             return (
@@ -236,17 +272,17 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
               entry.knownSessions.clear();
               entry.preparedChats.clear();
             }
-            await destroyBestEffort(activeSandbox);
+            if (!persistent) await destroyBestEffort(activeSandbox);
           },
           async release() {
             if (released) return;
             released = true;
-            entry.activeLeases = Math.max(0, entry.activeLeases - 1);
+            decrementLease(entry);
             armIdleTimerIfUnused(entry);
           },
         };
       } catch (error) {
-        entry.activeLeases = Math.max(0, entry.activeLeases - 1);
+        decrementLease(entry);
         armIdleTimerIfUnused(entry);
         throw error;
       }
@@ -269,16 +305,20 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
 
         for (const entry of snapshot) {
           clearIdleTimer(entry);
+          if (entry.activeLeases > 0) {
+            entry.activeLeases = 0;
+            notifyActiveChange(entry.writerId, false);
+          }
           if (entry.sandbox) {
             const sandbox = entry.sandbox;
             entry.sandbox = null;
-            toDestroy.push(destroyBestEffort(sandbox));
+            if (!persistent) toDestroy.push(destroyBestEffort(sandbox));
           }
           if (entry.creating) {
             const creating = entry.creating;
             toDestroy.push(
               creating.then(
-                (sandbox) => destroyBestEffort(sandbox),
+                (sandbox) => (persistent ? undefined : destroyBestEffort(sandbox)),
                 () => undefined,
               ),
             );

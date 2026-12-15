@@ -1,27 +1,15 @@
-import { mkdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import type { UserId } from "@meridian/contracts";
-import {
-  createUnisolatedLocalBackend,
-  localSandboxPath,
-} from "@meridian-flow/runtime/sandbox/local";
-import { type EventSink, emitEvent } from "../../domains/observability/index.js";
 import {
   type ClaudeHarnessDeps,
   type CommandResolver,
-  createSandboxHost,
   executeClaudeHarness,
   type HostedHarness,
   type ResolveClaudeModelEndpoint,
+  type SandboxHost,
 } from "../../domains/runtime/index.js";
 
 export interface HostedClaudeEnvInput {
-  NODE_ENV?: string;
-  APP_ENV?: string;
   PORT?: string;
-  FLOW_SANDBOX_BACKEND?: string;
-  FLOW_SANDBOX_LOCAL_ROOT?: string;
   FLOW_CLAUDE_HARNESS_FORCE?: string;
   FLOW_MCP_INTERNAL_URL?: string;
   FLOW_DEEPSEEK_API_KEY?: string;
@@ -29,7 +17,7 @@ export interface HostedClaudeEnvInput {
 }
 
 export interface CreateHostedClaudeFromEnvDeps {
-  eventSink: EventSink;
+  sandboxHost?: SandboxHost;
   mintMcpToken: ClaudeHarnessDeps["mintMcpToken"];
   commands: CommandResolver;
 }
@@ -38,43 +26,8 @@ export function createHostedClaudeFromEnv(
   environment: HostedClaudeEnvInput,
   deps: CreateHostedClaudeFromEnvDeps,
 ): HostedHarness | undefined {
-  const isProductionEnv =
-    environment.NODE_ENV === "production" || environment.APP_ENV === "production";
-  const useLocalSandbox = !isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local";
-
-  if (!useLocalSandbox) {
-    if (isProductionEnv && environment.FLOW_SANDBOX_BACKEND === "local") {
-      emitEvent(deps.eventSink, {
-        level: "warn",
-        source: "compose",
-        name: "sandbox.local_backend_ignored_in_production",
-        payload: {
-          message:
-            "Ignoring FLOW_SANDBOX_BACKEND=local in production; hosted Claude runner is disabled",
-        },
-      });
-    }
-    return undefined;
-  }
-
-  const ownedLocalSandboxRoot = !environment.FLOW_SANDBOX_LOCAL_ROOT
-    ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
-    : null;
-  const localSandboxRoot = environment.FLOW_SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
-  mkdirSync(localSandboxRoot, { recursive: true });
-  const cleanupOwnedSandboxRoot = () => {
-    if (!ownedLocalSandboxRoot) return;
-    rmSync(ownedLocalSandboxRoot, { recursive: true, force: true });
-  };
-  if (ownedLocalSandboxRoot) {
-    process.once("exit", cleanupOwnedSandboxRoot);
-  }
-
-  const sandboxHost = createSandboxHost({
-    backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
-    resolveExecPath: (sandbox, sandboxPath) =>
-      localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
-  });
+  const { sandboxHost } = deps;
+  if (!sandboxHost) return undefined;
 
   const devForceClaudeHarness = environment.FLOW_CLAUDE_HARNESS_FORCE === "1";
   const mcpInternalBaseUrl = (
@@ -121,14 +74,7 @@ export function createHostedClaudeFromEnv(
     hasSession: (writerId: UserId, sessionId: string) =>
       sandboxHost.hasSession(writerId, sessionId),
     async close() {
-      try {
-        await sandboxHost.close();
-      } finally {
-        if (ownedLocalSandboxRoot) {
-          process.off("exit", cleanupOwnedSandboxRoot);
-          cleanupOwnedSandboxRoot();
-        }
-      }
+      // SandboxHost lifecycle is owned by compose.ts.
     },
   };
 }

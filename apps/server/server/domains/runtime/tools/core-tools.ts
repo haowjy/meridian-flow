@@ -247,7 +247,7 @@ const BashToolInputSchema = z.strictObject({
     .number()
     .int()
     .positive()
-    .max(30_000)
+    .max(300_000)
     .optional()
     .describe("Wall-clock limit; default 15000."),
 });
@@ -478,7 +478,7 @@ export function createCoreToolRegistrations(
       input: BashToolInputSchema,
       execution: { type: "server", handler: handlers.bash },
       sequential: true,
-      timeoutMs: 120_000,
+      timeoutMs: 330_000,
       renderResult: renderAsText(renderBashResult),
     },
     {

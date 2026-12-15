@@ -5,7 +5,7 @@ import type {
   WriteErrorStatus,
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
-import type { ResponseAuthorship } from "@meridian/contracts";
+import type { ResponseAuthorship, UserId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import {
@@ -38,11 +38,10 @@ import type { EventSink } from "../../domains/observability/index.js";
 import type { BoundAgentCatalog } from "../../domains/packages/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../../domains/projects/index.js";
 import {
-  type ConnectionsPort,
+  type SandboxHost,
   SKILLS_URI_ROOT,
   type SkillFilesDeps,
   type ThreadControls,
-  type WorkContextReader,
 } from "../../domains/runtime/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../domains/storage/index.js";
 import type {
@@ -85,6 +84,8 @@ export interface ToolWiringDeps {
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
   shownLinks: Pick<ModelEvidence, "forDocument">;
   bashRunner: BashRunner;
+  sandboxHost?: SandboxHost;
+  isSubscribed?: (userId: UserId) => Promise<boolean>;
 }
 
 export type ToolErrorOutput = { isError: true; output: MeridianError };

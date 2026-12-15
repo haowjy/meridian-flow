@@ -1,0 +1,194 @@
+import {
+  type AgentEditResultV1,
+  createReplyMutations,
+  type DocumentToolCommand,
+  documentObservation,
+  type LinkShowing,
+  type ObservationFrontier,
+} from "@meridian/agent-edit/integration";
+import type { ProjectId, UserId } from "@meridian/contracts";
+import type { ModelEditKey } from "@meridian/contracts/drafts";
+import type { BashFileChange, JsonValue } from "@meridian/contracts/threads";
+import {
+  addDelta,
+  decodeDelta,
+  emptyShown,
+} from "../../domains/context/tree-commands/names-shown.js";
+import type { ResultEvidence, ToolHandlerContext } from "../../domains/runtime/index.js";
+import { linkViewKey, type ShownLink } from "../../shared/model-evidence.js";
+import type { createWriteHandler } from "./document-tools.js";
+import type { FlowPlan } from "./mini-bash-fs.js";
+import { evidenceOf } from "./shown-link-capture.js";
+import { namesEvidence } from "./shown-paths.js";
+import type { ToolCall } from "./tool-context.js";
+
+export type WriteHandler = ReturnType<typeof createWriteHandler>;
+
+/** What one read inside the call showed: the base its writes plan against, and its evidence. */
+export type Base = { frontier?: ObservationFrontier; showing?: LinkShowing };
+
+export type Landed = { change: BashFileChange; evidence?: ResultEvidence };
+
+/** Links this call's reads showed, as the latest showing until the call's evidence is stored. */
+export function shownInCall(showing: LinkShowing | undefined): ShownLink[] {
+  if (!showing) return [];
+  return showing.links.map((link) => ({
+    ...link,
+    holderUri: showing.holderUri,
+    view: linkViewKey(showing.view),
+    at: Number.MAX_SAFE_INTEGER,
+  }));
+}
+
+const deleteCommand = (path: string) => ({
+  command: { command: "delete", path } as DocumentToolCommand,
+  change: { change: "deleted", path } satisfies BashFileChange,
+});
+
+/**
+ * Hands the plan to the document tools one change at a time, each its own model edit keyed under
+ * this call, so every document gets one write with one Undo receipt and partial failure is visible.
+ * Deletes come last and are kept when anything before them failed: `cp a b && rm a` must not send
+ * `a` to Trash when `b` never saved.
+ */
+export async function flush(
+  write: WriteHandler,
+  call: ToolCall,
+  ctx: ToolHandlerContext,
+  plan: FlowPlan,
+  bases: ReadonlyMap<string, Base>,
+): Promise<Landed[]> {
+  const commands: { command: DocumentToolCommand; change: BashFileChange }[] = [
+    ...plan.steps.map((step) =>
+      step.op === "mkdir"
+        ? {
+            command: { command: "create", path: step.path } as DocumentToolCommand,
+            change: { change: "folder", path: step.path } satisfies BashFileChange,
+          }
+        : step.op === "mv"
+          ? {
+              command: {
+                command: "move",
+                path: step.to,
+                from: { path: step.from },
+              } as DocumentToolCommand,
+              change: { change: "moved", path: step.to, from: step.from } satisfies BashFileChange,
+            }
+          : deleteCommand(step.path),
+    ),
+    ...plan.writes.map(({ path, text, documentId }) => ({
+      command: { command: "create", path, content: text } as DocumentToolCommand,
+      change: { change: documentId ? "edited" : "created", path } satisfies BashFileChange,
+    })),
+  ];
+  const deletes = plan.deletes.map(deleteCommand);
+  if (commands.length + deletes.length === 0) return [];
+  const responseId = ctx.responseIdentity?.modelResponseId;
+  if (!responseId || !ctx.toolCallId) throw new Error("bash writes need the call's model response");
+  const thread = call.context.resolution.thread;
+  const frontiers: ToolHandlerContext["frontiers"] =
+    ctx.frontiers || bases.size > 0
+      ? {
+          recording: ctx.frontiers?.recording ?? (async () => null),
+          recordingMany: ctx.frontiers?.recordingMany ?? (async () => new Map()),
+          planning: async (documentId: string) => {
+            const base = bases.get(documentId)?.frontier;
+            return base
+              ? documentObservation([base])
+              : (ctx.frontiers?.planning(documentId) ?? null);
+          },
+          planningShown: ctx.frontiers?.planningShown ?? (async () => []),
+          reply: ctx.frontiers?.reply ?? createReplyMutations(),
+        }
+      : undefined;
+  const landed: Landed[] = [];
+  for (const [index, { command, change }] of [...commands, ...deletes].entries()) {
+    const isDelete = index >= commands.length;
+    if (isDelete && landed.slice(0, commands.length).some((item) => item.change.failed)) {
+      landed.push({ change: { ...change, failed: "not deleted, as an earlier change failed" } });
+      continue;
+    }
+    const key: ModelEditKey = {
+      threadId: thread.id as ModelEditKey["threadId"],
+      responseId,
+      toolCallId: `${ctx.toolCallId}:${index}`,
+      accountId: thread.userId as UserId,
+      projectId: thread.projectId as ProjectId,
+    };
+    let evidence: ResultEvidence | undefined;
+    const outcome = await write(command, {
+      ...ctx,
+      ...(frontiers ? { frontiers } : {}),
+      modelEdit: {
+        key,
+        render(raw) {
+          const answer = raw as { isError?: boolean; output?: unknown; evidence?: ResultEvidence };
+          evidence = answer.evidence;
+          return {
+            toolResult: {
+              toolCallId: key.toolCallId,
+              content: [],
+              result: JSON.parse(JSON.stringify(answer.output ?? null)) as JsonValue,
+              ...(answer.isError ? { isError: true } : {}),
+            },
+          };
+        },
+      },
+    });
+    landed.push({ change: settled(change, outcome), ...(evidence ? { evidence } : {}) });
+  }
+  return landed;
+}
+
+export function settled(change: BashFileChange, outcome: unknown): BashFileChange {
+  const edit = (
+    outcome as {
+      modelEdit?: {
+        status: string;
+        result?: { toolResult: { result: unknown; isError?: boolean } };
+      };
+    }
+  ).modelEdit;
+  const toolResult = edit?.result?.toolResult;
+  const result = toolResult?.result as Partial<AgentEditResultV1> | null | undefined;
+  if (!edit || edit.status === "never" || !toolResult) return { ...change, failed: "not saved" };
+  if (
+    toolResult.isError ||
+    !result ||
+    (result.status !== "success" && result.status !== "returned")
+  )
+    return { ...change, failed: result?.message ?? "not saved" };
+  return {
+    ...change,
+    ...(result.path ? { path: result.path } : {}),
+    ...(result.write?.id ? { edit: result.write.id } : {}),
+    ...(result.destination ? { destination: result.destination } : {}),
+  };
+}
+
+/** The call's evidence: every document it read, then every write, so a write's frontier wins. */
+export function mergedEvidence(
+  landed: readonly Landed[],
+  bases: ReadonlyMap<string, Base>,
+): ResultEvidence | undefined {
+  const all = [
+    ...[...bases].map(([documentId, base]) => evidenceOf(documentId, base)),
+    ...landed.flatMap((item) => (item.evidence ? [item.evidence] : [])),
+  ];
+  if (all.length === 0) return undefined;
+  const names = emptyShown();
+  for (const item of all) if (item.names) addDelta(names, decodeDelta(item.names.snapshot));
+  return {
+    shown: all.flatMap((item) => item.shown),
+    documents: all.flatMap((item) => [
+      ...(item.frontier ? [item.frontier] : []),
+      ...(item.documents ?? []),
+    ]),
+    ...namesEvidence({
+      whole: [...names.whole],
+      names: [...names.names].flatMap(([folder, named]) =>
+        [...named].map(([name, node]): [string, string, string | null] => [folder, name, node]),
+      ),
+    }),
+  };
+}

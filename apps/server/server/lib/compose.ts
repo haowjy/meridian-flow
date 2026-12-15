@@ -315,6 +315,7 @@ import { settleCleanups } from "./process-shutdown.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
 import { createConnections } from "./runtime-host/connections.js";
 import { createContextMediaResolver } from "./runtime-host/media-resolver.js";
+import { createSandboxFromEnv } from "./sandbox/create-from-env.js";
 import { APP_DRAIN_DEADLINE_MS } from "./shutdown-deadlines.js";
 import { createWebContent } from "./web/content.js";
 import { createWebFromEnv } from "./web/create-from-env.js";
@@ -1016,8 +1017,12 @@ export async function createProductionApp(input: {
   });
   const flowMcpTokens = createFlowMcpTokens(mcpTokenKey);
   const modelMaker: ModelMaker = (id) => (id ? registeredModels.get(id)?.maker : undefined);
-  const hostedHarness = createHostedClaudeFromEnv(environment, {
+  const sandbox = createSandboxFromEnv(environment, {
     eventSink,
+    debit: (input) => creditLedger.debit(input),
+  });
+  const hostedHarness = createHostedClaudeFromEnv(environment, {
+    sandboxHost: sandbox?.sandboxHost,
     mintMcpToken: (scope, ttlMs) => flowMcpTokens.mint(scope, ttlMs),
     commands: commandResolver,
   });
@@ -1089,6 +1094,8 @@ export async function createProductionApp(input: {
     readChainPermission: readPermission,
     shownLinks: documentSync.modelEvidence(),
     bashRunner: createWorkerBashRunner(),
+    sandboxHost: sandbox?.sandboxHost,
+    isSubscribed: billingUsage.isSubscribed,
     documentRemovals,
     documentTrash,
     agentCatalog,
@@ -1609,6 +1616,7 @@ export async function createProductionApp(input: {
             presence.dispose();
             await settleCleanups([
               () => hostedHarness?.close() ?? Promise.resolve(),
+              () => sandbox?.close() ?? Promise.resolve(),
               () => flowMcp.close(),
             ]);
           }
