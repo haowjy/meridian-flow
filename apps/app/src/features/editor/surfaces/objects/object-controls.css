@@ -1,13 +1,3 @@
-.meridian-editor .ProseMirror .node-code_block {
-  --code-block-pad-top: 2.75rem;
-}
-
-@media (pointer: coarse) {
-  .meridian-editor .ProseMirror .node-code_block {
-    --code-block-pad-top: 4rem;
-  }
-}
-
 .meridian-editor .ProseMirror .meridian-code-block {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -20,7 +10,7 @@
   border: 0;
   border-radius: 0;
   background: transparent;
-  padding: var(--code-block-pad-top) 1rem 1rem;
+  padding: 0.875rem 1rem;
 }
 
 .meridian-editor .ProseMirror [data-node-view-wrapper] pre {
@@ -33,9 +23,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Plain code blocks reserve top padding inside their border so the floating
-   pill sits tucked in the top-right corner without covering line 1 or
-   shifting the code on hover. */
 .meridian-object-overlay.meridian-code-chips[data-placement="inside"] {
   top: 0.5rem;
   right: 0.5rem;
