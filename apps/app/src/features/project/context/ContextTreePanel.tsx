@@ -579,7 +579,7 @@ export function ContextTreePanel({
     if (creating || showAgentFolders) setSearch(null);
     if (creating) onShowFiles?.("files");
   }, [creating, showAgentFolders, onShowFiles]);
-  const showingChanges = Boolean(sourceView && sourceView.view === "changes");
+  const showingChanges = sourceView?.view === "changes" && !search;
   return (
     <SourcePane
       label={showingChanges ? t`Changes` : paneLabel}
@@ -593,7 +593,7 @@ export function ContextTreePanel({
               count={sourceView.count}
             />
           ) : null}
-          {showingChanges && !search ? (
+          {showingChanges ? (
             sourceView?.actions
           ) : (
             <>
