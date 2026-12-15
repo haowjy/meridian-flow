@@ -95,7 +95,9 @@ import {
   listOpenImports,
 } from "../domains/import/index.js";
 import {
+  type ConnectedAppStore,
   createDrizzleCallStore,
+  createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
   createMcpConnections,
   createTokenCipher,
@@ -377,6 +379,7 @@ export type AppServices = {
   providerCredentials: ProviderCredentialsService;
   modelAvailability: WriterModelAvailability;
   mcpConnections: McpConnections;
+  connectedApps: ConnectedAppStore;
   connections: ConnectionsPort;
   recentDocuments: RecentDocumentsRepository;
   orchestrator: RunTurnPort;
@@ -1140,6 +1143,7 @@ export async function createProductionApp(input: {
     eventSink,
   });
   const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     users,
@@ -1154,6 +1158,7 @@ export async function createProductionApp(input: {
     delivery,
     eventSink,
     isSubscribed: billingUsage.isSubscribed,
+    connectedApps,
     oauth: resolveFlowMcpOAuthConfig(environment),
     devAuth: devAuthUser
       ? {
@@ -1534,6 +1539,7 @@ export async function createProductionApp(input: {
     providerCredentials,
     modelAvailability,
     mcpConnections,
+    connectedApps,
     connections,
     recentDocuments,
     orchestrator,

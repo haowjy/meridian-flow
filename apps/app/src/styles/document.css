@@ -332,15 +332,16 @@
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
-  display: grid;
-  place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--radius-sm);
-  color: var(--color-muted-foreground);
-  background: var(--color-ink-fill);
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-float);
   opacity: 0;
   pointer-events: none;
+  transition:
+    opacity var(--default-transition-duration) ease-out,
+    color var(--default-transition-duration) ease-out,
+    background-color var(--default-transition-duration) ease-out;
 }
 .document-code-block:hover .document-code-copy,
 .document-code-block:focus-within .document-code-copy {

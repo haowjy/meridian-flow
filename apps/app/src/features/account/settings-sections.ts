@@ -3,6 +3,7 @@ export const SETTINGS_SECTIONS = [
   "preferences",
   "ai-accounts",
   "connections",
+  "connected-apps",
   "usage",
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];

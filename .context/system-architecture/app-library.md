@@ -13,6 +13,7 @@ flowchart LR
   account["account<br/><small>the account menu and settings</small>"]:::feature
   providers["providers<br/><small>AI accounts and API keys</small>"]:::feature
   connections["connections<br/><small>the writer's MCP connections</small>"]:::feature
+  connected-apps["connected-apps<br/><small>local apps connected to Flow</small>"]:::feature
   billing["billing<br/><small>usage and credits</small>"]:::feature
   routes["routes<br/><small>the pages</small>"]:::context
   project["project<br/><small>the workspace shell</small>"]:::context
@@ -31,6 +32,8 @@ flowchart LR
   providers -->|"saves, checks, routes and removes keys through"| client
   account -->|"shows the Connections section from"| connections
   connections -->|"adds, checks and removes connections through"| client
+  account -->|"shows the Connected apps section from"| connected-apps
+  connected-apps -->|"lists and disconnects apps through"| client
   project -->|"marks a connection that isn't working in a new chat with"| connections
   routes -->|"mounts the usage page"| billing
   %% at routes 0 200
@@ -119,6 +122,13 @@ Reading the list starts server checks; keep the single shared query.
 
 - Kind: feature
 - Paths: `apps/app/src/features/connections`
+
+## connected-apps
+
+Local apps connected to the writer's Flow account over `/mcp`, plus copy-paste setup snippets.
+
+- Kind: feature
+- Paths: `apps/app/src/features/connected-apps`
 
 ## billing
 

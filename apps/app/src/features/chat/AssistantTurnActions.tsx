@@ -2,11 +2,9 @@ import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import type { Turn } from "@meridian/contracts/protocol";
 import { cacheHitPercent, type ViewRow } from "@meridian/thread-client";
-import { Bug, Check, Copy } from "lucide-react";
-import { useState } from "react";
-import { CopyTextButton } from "@/components/app/CopyTextButton";
+import { Bug } from "lucide-react";
+import { CopyIconButton } from "@/components/app/CopyTextButton";
 import { IconButton } from "@/components/ui/icon-button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   DEBUG_FEATURE_ALLOWED,
   openLlmCalls,
@@ -67,7 +65,6 @@ export function AssistantTurnActions({
   const { i18n } = useLingui();
   const { enabled } = useDebugEnabled();
   const statsForNerds = useStatsForNerds();
-  const [copied, setCopied] = useState(false);
   const { parts: responseParts, stats } = response;
   const threadHitPercent = threadUsage
     ? cacheHitPercent(threadUsage.cacheReadTokens, threadUsage.cacheReportedInputTokens)
@@ -150,8 +147,6 @@ export function AssistantTurnActions({
       ),
     },
   ];
-  const copyLabel = t`Copy`;
-  const copiedLabel = t`Copied`;
 
   return (
     <div
@@ -159,25 +154,11 @@ export function AssistantTurnActions({
       data-assistant-turn-actions
     >
       {markdown ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <CopyTextButton
-              text={markdown}
-              html={() => assistantTurnCopyHtml(markdown)}
-              variant="quiet"
-              size="icon-xs"
-              aria-label={copyLabel}
-              copiedLabel={copiedLabel}
-              copiedContent={<Check aria-hidden />}
-              onCopiedChange={setCopied}
-            >
-              <Copy aria-hidden />
-            </CopyTextButton>
-          </TooltipTrigger>
-          <TooltipContent side={TURN_ACTION_TOOLTIP_SIDE}>
-            {copied ? copiedLabel : copyLabel}
-          </TooltipContent>
-        </Tooltip>
+        <CopyIconButton
+          text={markdown}
+          html={() => assistantTurnCopyHtml(markdown)}
+          tooltipSide={TURN_ACTION_TOOLTIP_SIDE}
+        />
       ) : null}
       <DeriveTurnActions turnId={turn.id} />
       {statsForNerds && stats.callCount > 0 ? (

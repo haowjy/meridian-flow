@@ -26,6 +26,10 @@
   --color-focus: oklch(0.52 0.1 165);
 
   --color-brand-jade: oklch(0.536 0.082 175);
+  --color-brand-claude: #d97757;
+  --color-brand-google: #4285f4;
+  --color-brand-deepseek: #4d6bfe;
+  --color-brand-vscode: #007acc;
   --color-primary: oklch(0.52 0.1 165);
   --color-primary-foreground: oklch(1 0 0);
   --color-jade-text: oklch(0.44 0.088 165);

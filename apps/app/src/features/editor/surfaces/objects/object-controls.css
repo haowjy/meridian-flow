@@ -1,3 +1,18 @@
+.meridian-editor .ProseMirror .meridian-code-block {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-ink-fill);
+  overflow: hidden;
+}
+
+.meridian-editor .ProseMirror .meridian-code-block > pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.875rem 1rem;
+}
+
 .meridian-editor .ProseMirror [data-node-view-wrapper] pre {
   white-space: pre;
   overflow-x: auto;
@@ -8,11 +23,17 @@
   overflow-wrap: anywhere;
 }
 
+.meridian-object-overlay.meridian-code-chips[data-placement="inside"] {
+  top: 0.5rem;
+  right: 0.5rem;
+}
+
 .meridian-code-chips {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.0625rem;
-  padding: 0.0625rem;
+  gap: 0.125rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.1875rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   background: var(--color-card);
@@ -21,14 +42,22 @@
 }
 
 .meridian-code-chip-language {
-  color: var(--color-muted-foreground);
+  min-width: 0;
 }
 
-.meridian-code-chip-divider {
+.meridian-code-chips-divider {
   align-self: stretch;
   width: 1px;
   margin: 0.1875rem 0.125rem;
   background: var(--color-border-subtle);
+  flex-shrink: 0;
+}
+
+.meridian-code-chip-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  flex-shrink: 0;
 }
 
 /* The lightbox is a viewer, so it gives the whole frame to the canvas: no

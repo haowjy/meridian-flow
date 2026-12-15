@@ -6,18 +6,14 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChooserMark } from "@/components/ui/marks";
 import { editorChromeAttributes } from "@/core/editor/chrome";
+import { fenceLanguageLabel } from "@/core/editor/objects";
 import {
   EditorMenu,
   useChromeSuppressed,
   useEditorChrome,
   useObjectOverlayCorner,
 } from "@/features/editor/chrome";
-import {
-  FenceLanguageItems,
-  FenceShapeItems,
-  fenceLanguage,
-  fenceLanguageLabel,
-} from "./fence-menu-items";
+import { FenceLanguageItems, FenceShapeItems, fenceLanguage } from "./fence-menu-items";
 import type { ObjectSurfaceTarget } from "./object-anchors";
 import { copyText } from "./object-commands";
 import type { RunVerb } from "./verb-feedback";
@@ -68,10 +64,10 @@ export function CodeBlockChips({
         id="code-language"
         open={menu === "language"}
         onOpenChange={openChange("language")}
-        align="end"
+        align="start"
         trigger={
-          <Button type="button" size="xs" variant="ghost" className="meridian-code-chip-language">
-            {fenceLanguageLabel(fenceLanguage(target))}
+          <Button type="button" size="xs" variant="quiet" className="meridian-code-chip-language">
+            <span className="truncate">{fenceLanguageLabel(fenceLanguage(target))}</span>
             <ChooserMark />
           </Button>
         }
@@ -79,32 +75,34 @@ export function CodeBlockChips({
         <FenceLanguageItems editor={editor} target={target} />
       </EditorMenu>
 
-      <span className="meridian-code-chip-divider" aria-hidden />
+      <span className="meridian-code-chips-divider" aria-hidden="true" />
 
-      <IconButton
-        type="button"
-        size="xs"
-        variant="ghost"
-        label={t`Copy code`}
-        onClick={() => run(copyText(target.node.textContent), "copy")}
-      >
-        <Copy aria-hidden />
-      </IconButton>
+      <div className="meridian-code-chip-actions">
+        <IconButton
+          type="button"
+          size="xs"
+          variant="quiet"
+          label={t`Copy code`}
+          onClick={() => run(copyText(target.node.textContent), "copy")}
+        >
+          <Copy aria-hidden />
+        </IconButton>
 
-      <EditorMenu
-        editor={editor}
-        id="code-overflow"
-        open={menu === "overflow"}
-        onOpenChange={openChange("overflow")}
-        align="end"
-        trigger={
-          <IconButton type="button" size="xs" variant="ghost" label={t`More`}>
-            <Ellipsis aria-hidden />
-          </IconButton>
-        }
-      >
-        <FenceShapeItems editor={editor} target={target} />
-      </EditorMenu>
+        <EditorMenu
+          editor={editor}
+          id="code-overflow"
+          open={menu === "overflow"}
+          onOpenChange={openChange("overflow")}
+          align="end"
+          trigger={
+            <IconButton type="button" size="xs" variant="quiet" label={t`More`}>
+              <Ellipsis aria-hidden />
+            </IconButton>
+          }
+        >
+          <FenceShapeItems editor={editor} target={target} />
+        </EditorMenu>
+      </div>
     </div>,
     placement.container,
   );

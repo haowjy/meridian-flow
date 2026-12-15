@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Check, Copy } from "lucide-react";
 import { createElement, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CopyIconButton } from "@/components/app/CopyTextButton";
 import {
   DiagramBody,
   type DiagramProvider,
@@ -53,7 +53,6 @@ const DiagramBlock = memo(
 );
 
 function CodeBlock({ node, throttle = false }: { node: PMNode; throttle?: boolean }) {
-  const [copied, setCopied] = useState(false);
   const source = node.textContent;
   const language = node.attrs.language as string | null;
   const [snapshot, setSnapshot] = useState({ source, language });
@@ -116,23 +115,7 @@ function CodeBlock({ node, throttle = false }: { node: PMNode; throttle?: boolea
           )}
         </code>
       </pre>
-      <button
-        type="button"
-        className="document-code-copy focus-ring"
-        aria-label={copied ? t`Copied` : t`Copy code`}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(node.textContent);
-            setCopied(true);
-          } catch {
-            setCopied(false);
-          }
-        }}
-        onBlur={() => setCopied(false)}
-        onMouseLeave={() => setCopied(false)}
-      >
-        {copied ? <Check size={16} /> : <Copy size={16} />}
-      </button>
+      <CopyIconButton text={source} label={t`Copy code`} className="document-code-copy" />
     </div>
   );
 }

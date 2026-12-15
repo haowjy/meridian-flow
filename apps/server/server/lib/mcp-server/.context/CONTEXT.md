@@ -29,9 +29,12 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
    - JWTs are verified with `jose` against `https://<WORKOS_AUTHKIT_DOMAIN>/oauth2/jwks`
      (`iss`, `aud === "<MERIDIAN_APP_ORIGIN>/mcp"`, rejecting `sub_profile === "ai_agent"`),
      mapped to a Flow user via `UserRepository.findByExternalId(payload.sub)`.
-   - Account-wide callers are rate-limited under `USER_LIMITS.mcp` and gated by
-     `BillingUsagePolicy.isSubscribed(userId)`. Unsubscribed accounts receive `403` JSON (never
-     `401` with `resource_metadata`, which would loop OAuth clients).
+   - Unsubscribed accounts receive `403` JSON rather than `401` with `resource_metadata`, which
+     would loop OAuth clients.
+   - A connected app's label never downgrades to the fallback, because only `initialize` carries
+     `clientInfo`.
+   - Revocation is tracked per grant `sid`, because refresh tokens mint new access tokens with the
+     same `sid`; a disconnect must hold until a fresh browser sign-in creates a new grant.
    - `Bearer dev:<userId|externalId>` (and optional `FLOW_DEV_MCP_TOKEN`) is accepted only when
      `DEV_AUTH_BYPASS=1` in local development, and only on requests `devAuthAppliesToRequest`
      accepts (local Host, own Origin): a DNS-rebound page could otherwise drive the dev stack as
