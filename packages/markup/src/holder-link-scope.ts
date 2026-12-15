@@ -94,7 +94,7 @@ export function createHolderLinkScope(
       const link = { ref: attrs.ref, href: attrs.src };
       const resolution =
         parseLinkRef(attrs.ref)?.kind === "folder" ? { kind: "gone" as const } : resolve(link);
-      return spellStoredLink(link, holder, resolution, "space-root");
+      return spellStoredLink(link, holder, resolution, "holder");
     },
     documentFor(uri) {
       const document = catalog.documentFor(uri);
@@ -135,13 +135,14 @@ export type FreshAssignment =
   | { kind: "ahead"; ref: AheadRef; href: string; address: string };
 
 /**
- * Pass 3 of ref assignment, the same on server and client: classify; an
- * internal document address names the document `documentFor` finds there
- * (exact, then unique extension-omitted), while a directory address names the
- * folder `folderFor` finds there. Each is spelled with its target kind; a
- * missing document gets a fresh ahead ref at `aheadAddress`, while a missing
- * folder keeps its directory address. External and contextual hrefs, and a
- * source root (no address to mint for), stay literal.
+ * Pass 3 of ref assignment, the same on server and client: classify under the
+ * holder grammar; an internal document address names the document `documentFor`
+ * finds there (exact, then unique extension-omitted), while a directory address
+ * names the folder `folderFor` finds there. When a bare relative path finds
+ * nothing beside the document, try the same path from the Space root before
+ * falling back to an ahead ref (or missing folder address) beside the document.
+ * External and contextual hrefs, and a source root (no address to mint for),
+ * stay literal.
  */
 export function assignFreshLink(input: {
   href: string;
@@ -155,24 +156,44 @@ export function assignFreshLink(input: {
   folderFor: (uri: string) => { folderId: string; uri: string } | null;
   mint?: () => AheadRef;
 }): FreshAssignment {
-  const classified =
+  const classify = (holderUri: string | null) =>
     input.grammar === "link"
-      ? classifyWrittenLink(input.href, input.holderUri)
-      : classifyWrittenSource(input.href);
+      ? classifyWrittenLink(input.href, holderUri)
+      : classifyWrittenSource(input.href, holderUri);
+  const classified = classify(input.holderUri);
   if (classified.kind !== "internal") return { kind: "literal" };
+  const fallbackRoot = spaceRootFallbackHolder(input.href, input.holderUri);
+  const fallbackClassified = fallbackRoot ? classify(fallbackRoot) : null;
+  const fallback =
+    fallbackClassified?.kind === "internal" &&
+    (fallbackClassified.uri !== classified.uri || fallbackClassified.target !== classified.target)
+      ? fallbackClassified
+      : null;
+
   if (classified.target === "folder") {
     if (input.grammar === "source") return { kind: "literal" };
     const folder = input.folderFor(classified.uri);
-    return folder
-      ? {
+    if (folder) {
+      return {
+        kind: "folder",
+        ref: folderRef(folder.folderId),
+        href: storedHref({ kind: "folder", uri: folder.uri }, classified.suffix),
+      };
+    }
+    if (fallback?.target === "folder") {
+      const rootFolder = input.folderFor(fallback.uri);
+      if (rootFolder) {
+        return {
           kind: "folder",
-          ref: folderRef(folder.folderId),
-          href: storedHref({ kind: "folder", uri: folder.uri }, classified.suffix),
-        }
-      : {
-          kind: "folder-address",
-          href: storedHref({ kind: "folder", uri: classified.uri }, classified.suffix),
+          ref: folderRef(rootFolder.folderId),
+          href: storedHref({ kind: "folder", uri: rootFolder.uri }, fallback.suffix),
         };
+      }
+    }
+    return {
+      kind: "folder-address",
+      href: storedHref({ kind: "folder", uri: classified.uri }, classified.suffix),
+    };
   }
   const document = input.documentFor(classified.uri);
   if (document && document.presence !== "draft")
@@ -181,6 +202,28 @@ export function assignFreshLink(input: {
       ref: documentRef(document.documentId),
       href: storedHref({ kind: "document", uri: document.uri }, classified.suffix),
     };
+  if (!document && fallback?.target === "document") {
+    const rootDocument = input.documentFor(fallback.uri);
+    if (rootDocument && rootDocument.presence !== "draft") {
+      return {
+        kind: "document",
+        ref: documentRef(rootDocument.documentId),
+        href: storedHref({ kind: "document", uri: rootDocument.uri }, fallback.suffix),
+      };
+    }
+    if (rootDocument) {
+      const address = aheadAddress(rootDocument.uri, input.grammar);
+      if (address) {
+        const ref = (input.mint ?? mintAheadRef)();
+        return {
+          kind: "ahead",
+          ref: aheadRefWithTarget(ref, rootDocument.documentId),
+          href: storedHref({ kind: "document", uri: address }, fallback.suffix),
+          address,
+        };
+      }
+    }
+  }
   const address = aheadAddress(document?.uri ?? classified.uri, input.grammar);
   if (!address) return { kind: "literal" };
   const ref = (input.mint ?? mintAheadRef)();
@@ -211,8 +254,8 @@ export function qualifyWrittenHref(href: string, uploadsChat: string | undefined
 
 /**
  * The decoded addresses written links and sources in `blocks` may resolve to:
- * what a host must load before assigning their refs. Links resolve against the
- * holder, sources under the space-root grammar; both after
+ * what a host must load before assigning their refs. Both resolve against the
+ * holder (and, for bare relative paths, the Space root fallback) after
  * `qualifyWrittenHref`.
  */
 export function writtenAddresses(
@@ -221,13 +264,18 @@ export function writtenAddresses(
   uploadsChat?: string,
 ): ResolvedDocumentHref[] {
   const out = new Map<string, ResolvedDocumentHref>();
+  const add = (target: ResolvedDocumentHref | null) => {
+    if (target) out.set(`${target.kind}:${target.uri}`, target);
+  };
   for (const { kind, attrs } of walkLinkOccurrences(blocks)) {
     const href = qualifyWrittenHref(attrs.href, uploadsChat);
-    const target =
+    const resolveFor = (baseUri: string | null) =>
       kind === "link"
-        ? internalTarget(classifyWrittenLink(href, holderUri))
-        : writtenSourceTarget(href);
-    if (target) out.set(`${target.kind}:${target.uri}`, target);
+        ? internalTarget(classifyWrittenLink(href, baseUri))
+        : writtenSourceTarget(href, baseUri);
+    add(resolveFor(holderUri));
+    const fallbackRoot = spaceRootFallbackHolder(href, holderUri);
+    if (fallbackRoot) add(resolveFor(fallbackRoot));
   }
   return [...out.values()];
 }
@@ -253,11 +301,32 @@ export function settledAheads(
   return settled;
 }
 
-export function writtenSourceTarget(src: string): ResolvedDocumentHref | null {
-  const written = classifyWrittenSource(src);
+export function writtenSourceTarget(
+  src: string,
+  holderUri: string | null,
+): ResolvedDocumentHref | null {
+  const written = classifyWrittenSource(src, holderUri);
   return written.kind === "internal" && written.target === "document"
     ? { kind: "document", uri: written.uri, suffix: written.suffix }
     : null;
+}
+
+export function spaceRootFallbackHolder(href: string, holderUri: string | null): string | null {
+  if (!holderUri) return null;
+  if (
+    href.startsWith("/") ||
+    href.startsWith("./") ||
+    href.startsWith("../") ||
+    href.startsWith("~")
+  )
+    return null;
+  const holder = parseToolAddress(holderUri);
+  if (!holder || holder.mount.kind === "home") return null;
+  if (holder.mount.kind === "mount") {
+    return holder.path ? formatAddress({ mount: holder.mount, path: "" }) : null;
+  }
+  if (holder.mount.kind === "space" && !holder.path) return null;
+  return "/";
 }
 
 function internalTarget(written: WrittenLinkClass): ResolvedDocumentHref | null {

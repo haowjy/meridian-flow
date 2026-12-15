@@ -1,10 +1,11 @@
 export const DOCUMENT_DIALECT_CORE_INSTRUCTION = [
   "# Meridian Markdown",
   "",
-  "Use these forms in documents only; chat replies are plain Markdown.",
-  "- Links: `[Arrival](chapter-213)` (relative within top-level folder), `/path` from project root, or `~/spaces/…`. Wrap spaces in `<…>` (`[Gate](<The Second Gate>)`). `[[Title]]` is plain text.",
+  "Chat replies and documents use the same Markdown; only documents lay out `<Layout>`.",
+  "",
+  "- Links: in a document, `[Ch 213](ch-213)` is beside it and `[Kael](/characters/kael)` starts at the Space root; in chat, `[Arrival](chapters/arrival)`. Wrap a target with spaces in `<…>`: `[Gate](</places/The Second Gate>)`. `[[…]]` is not a link.",
+  '- Images work like links: `![Map](/assets/map.png)`, or `<img src="/assets/map.png" alt="Map" width="240" />` to set a width.',
   "- Tables: HTML `<table>` with block cells (`<td><p>…</p></td>`); pipe tables are converted.",
-  '- Layout: `<Layout align="center">` or `align="right"`, closed by `</Layout>`, around one block or table. `widths="120,,80"` sets table column widths in pixels (empty = auto).',
-  '- Images use project-relative paths: `![alt](assets/map.png)` or `<img src="assets/map.png" alt="…" width="240" />`.',
-  "- Comments: inline `<!-- … -->` or `%% … %%` (collapsed in the editor, excluded from word count and published outputs) for in-file notes, placeholders, or cut lines; keep the document's existing syntax. Use the `comment` tool (`.comments/`) instead for review feedback, questions, or discussions meant to be replied to and resolved.",
+  '- Layout: `<Layout align="center">` or `align="right"` around one block or table, closed by `</Layout>`; `widths="120,,80"` sets table column widths in pixels (empty = auto).',
+  "- Notes to self: `<!-- … -->`, folded in the editor and left out of word count and published output; use it for placeholders, cut lines or a reason. Keep `%% … %%` where a document already uses it. For feedback someone should answer or resolve, use the `comment` tool.",
 ].join("\n");

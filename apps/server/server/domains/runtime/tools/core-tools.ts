@@ -166,7 +166,7 @@ const LsToolInputSchema = z.preprocess(
       path: z
         .string()
         .min(1)
-        .describe("Folder path, e.g. `/` or `manuscript/`; omit to list all available roots.")
+        .describe("Folder path, e.g. `chapters/`; omit to list all available roots.")
         .optional(),
       glob: z.string().min(1).describe("Only paths matching this glob.").optional(),
       verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),

@@ -269,8 +269,8 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       {
         kind: "ahead",
         ref: `ahead:${id.open}`,
-        href: "/assets/50%25.png",
-        address: "assets/50%.png",
+        href: "/manuscript/book/assets/50%25.png",
+        address: "manuscript/book/assets/50%.png",
       },
     ],
     [
@@ -300,7 +300,10 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       ),
       "preloaded source addresses",
     )
-    .toEqual([{ kind: "document", uri: "assets/50%.png", suffix: "" }]);
+    .toEqual([
+      { kind: "document", uri: "manuscript/book/assets/50%.png", suffix: "" },
+      { kind: "document", uri: "assets/50%.png", suffix: "" },
+    ]);
 });
 
 it("takes the chapter link from the first paragraph after leading headings and blank lines", () => {

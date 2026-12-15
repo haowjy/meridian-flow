@@ -257,10 +257,10 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
     return readAbsolute(path);
   // Models drop the leading "/" on system paths; no folder beside a document is named .meridian.
   if (path === ".meridian" || path.startsWith(".meridian/")) return readAbsolute(`/${path}`);
-  if (!holder?.path) return null;
+  if (!holder) return null;
 
-  const parts = holder.path.split("/");
-  parts.pop();
+  const parts = holder.path ? holder.path.split("/") : [];
+  if (parts.length > 0) parts.pop();
   for (const part of segments(path)) {
     if (part !== "..") parts.push(part);
     else if (parts.pop() === undefined) return null;

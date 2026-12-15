@@ -334,17 +334,18 @@ it("classifies written links and mints ahead addresses by grammar", () => {
       .soft(classifyWrittenLink(href, holderUri), `link ${href} in ${holderUri}`)
       .toEqual(expected);
 
-  const sources: [string, ReturnType<typeof classifyWrittenSource>][] = [
-    ["assets/gate.png", internal("assets/gate.png", "")],
-    ["assets/", { kind: "external" }],
-    ["/kb/maps/realm.png", internal("kb/maps/realm.png", "")],
-    ["../../escape.png", { kind: "external" }],
-    ["https://example.com/a.png", { kind: "external" }],
-    ["//cdn.example.com/map.png", { kind: "external" }],
-    ["assets/50%.png?v=50%", internal("assets/50%.png", "?v=50%")],
+  const sources: [string, string | null, ReturnType<typeof classifyWrittenSource>][] = [
+    ["assets/gate.png", "/", internal("assets/gate.png", "")],
+    ["../assets/gate.png", "chapters/ch1", internal("assets/gate.png", "")],
+    ["assets/", "/", { kind: "external" }],
+    ["/kb/maps/realm.png", "chapters/ch1", internal("kb/maps/realm.png", "")],
+    ["../../escape.png", "chapters/ch1", { kind: "external" }],
+    ["https://example.com/a.png", "chapters/ch1", { kind: "external" }],
+    ["//cdn.example.com/map.png", "chapters/ch1", { kind: "external" }],
+    ["assets/50%.png?v=50%", "/", internal("assets/50%.png", "?v=50%")],
   ];
-  for (const [src, expected] of sources)
-    expect.soft(classifyWrittenSource(src), `source ${src}`).toEqual(expected);
+  for (const [src, holderUri, expected] of sources)
+    expect.soft(classifyWrittenSource(src, holderUri), `source ${src}`).toEqual(expected);
 
   const minted: [string, "link" | "source", string | null][] = [
     ["manuscript/book/ch12", "link", "manuscript/book/ch12"],
@@ -439,24 +440,24 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     {
       written: "assets/map%23one.png",
       kind: "source",
-      address: "assets/map#one.png",
-      stored: "/assets/map%23one.png",
-      spelled: "/assets/map%23one.png",
+      address: "manuscript/book/assets/map#one.png",
+      stored: "/manuscript/book/assets/map%23one.png",
+      spelled: "assets/map%23one.png",
     },
     {
       written: "assets/100%25%2520.png?v=2#crop",
       kind: "source",
-      address: "assets/100%%20.png",
-      stored: "/assets/100%25%2520.png?v=2#crop",
-      spelled: "/assets/100%25%2520.png?v=2#crop",
+      address: "manuscript/book/assets/100%%20.png",
+      stored: "/manuscript/book/assets/100%25%2520.png?v=2#crop",
+      spelled: "assets/100%25%2520.png?v=2#crop",
     },
   ];
   for (const row of roundTrips) {
-    const grammar = row.kind === "link" ? "holder" : "space-root";
+    const grammar = "holder";
     const classified =
       row.kind === "link"
         ? classifyWrittenLink(row.written, holder.uri)
-        : classifyWrittenSource(row.written);
+        : classifyWrittenSource(row.written, holder.uri);
     if (classified.kind !== "internal") {
       expect.soft(classified.kind, row.written).toBe("internal");
       continue;
