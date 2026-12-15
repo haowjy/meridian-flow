@@ -32,7 +32,7 @@ flowchart LR
 
 The pages: TanStack file routes, and the server-side sign-in code.
 
-Mount the account provider tree in the authenticated layout, never by pathname. Sign-out reaches `/end-session` by full document navigation.
+Mount the account provider tree in the authenticated layout, never by pathname. Sign-out reaches `/end-session` by full document navigation. `/meld-worker-frame` serves the hidden `Document-Isolation-Policy` iframe for the CPU WASM MELD worker without isolating the parent app.
 
 - Kind: module
 - Paths: `apps/app/src/routes`, `apps/app/src/server`
