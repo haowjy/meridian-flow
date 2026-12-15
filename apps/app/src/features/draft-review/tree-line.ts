@@ -1,28 +1,64 @@
 import { t } from "@lingui/core/macro";
 import { titleFromPath } from "@meridian/contracts";
-import { COMMENT_FOLDER } from "@meridian/contracts/address";
+import { COMMENT_FOLDER, UNFILED_ROOT } from "@meridian/contracts/address";
 import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
 import { type DisplayLocation, describeMove } from "@/features/chat/document-display-name";
 import type { FolderChange } from "./tree-groups";
 
+export type FolderPlace = { kind: "folder"; name: string } | { kind: "top" };
+
 export type TreeLine =
-  | { kind: "rename" | "move" | "reorder"; name: string; place: string }
+  | { kind: "rename" | "reorder"; name: string; place: string }
+  | { kind: "move"; name: string; place: string; from: FolderPlace | null; to: FolderPlace | null }
   | { kind: "delete"; name: string };
+
+type DraftFileSummaryInput = Pick<
+  DraftItem,
+  "tree" | "contextLocation" | "documentName" | "isNew" | "pending"
+>;
 
 const nameOf = (location: DisplayLocation | null | undefined) =>
   (location && titleFromPath(location.path)) || t`Untitled document`;
 
-/** The folder a path sits in, by name: a sidebar line names a folder rather than truncating a path. */
-export function parentFolderName(path: string | undefined): string | null {
-  const folder = path
-    ?.split("/")
-    .filter(Boolean)
-    .slice(0, -1)
-    .map((segment) => readSegment(segment).name)
-    .filter((name) => name !== COMMENT_FOLDER)
-    .at(-1);
-  return folder ?? null;
+function lastFolderSegment(segments: readonly string[]): string | null {
+  return (
+    segments
+      .slice(0, -1)
+      .map((segment) => readSegment(segment).name)
+      .filter((name) => name !== COMMENT_FOLDER)
+      .at(-1) ?? null
+  );
+}
+
+function parentFolderOf(
+  location: Pick<DisplayLocation, "scheme" | "path"> | null | undefined,
+): FolderPlace | null {
+  if (!location?.path) return null;
+  const trimmed = location.path.replace(/^\/+/, "");
+  if (location.scheme === "space" && trimmed.startsWith(`${UNFILED_ROOT}/`)) {
+    const segments = trimmed
+      .slice(UNFILED_ROOT.length)
+      .replace(/^\/+/, "")
+      .split("/")
+      .filter(Boolean);
+    if (segments.length === 0) return null;
+    return { kind: "folder", name: lastFolderSegment(segments) ?? t`Unfiled` };
+  }
+  const segments = trimmed.split("/").filter(Boolean);
+  if (segments.length === 0) return null;
+  const folder = lastFolderSegment(segments);
+  return folder ? { kind: "folder", name: folder } : { kind: "top" };
+}
+
+function movingToCopy(to: FolderPlace | null): string {
+  if (!to) return t`Moved`;
+  return to.kind === "top" ? t`Moving to the top` : t`Moving to ${to.name}`;
+}
+
+function movedFromCopy(from: FolderPlace | null): string {
+  if (!from) return t`Moved`;
+  return from.kind === "top" ? t`Moved from the top` : t`Moved from ${from.name}`;
 }
 
 export function treeLineOf(
@@ -33,6 +69,15 @@ export function treeLineOf(
     return { kind: "delete", name: item.documentName || nameOf(item.contextLocation) };
   if (!tree?.movedFrom || !item.contextLocation) return null;
   const move = describeMove(tree.movedFrom, item.contextLocation);
+  if (move.kind === "move") {
+    return {
+      kind: "move",
+      name: nameOf(tree.movedFrom),
+      place: move.place,
+      from: parentFolderOf(tree.movedFrom),
+      to: parentFolderOf(item.contextLocation),
+    };
+  }
   return { kind: move.kind, name: nameOf(tree.movedFrom), place: move.place };
 }
 
@@ -63,25 +108,34 @@ export function opensAsDocument(
   return item.pending || (item.isNew && !item.binary) || isTreeOnly(item);
 }
 
+export function fileChangeSummary(item: DraftFileSummaryInput): string | null {
+  if (item.isNew) {
+    const place = parentFolderOf(item.contextLocation);
+    return place?.kind === "folder" ? t`New in ${place.name}` : t`New`;
+  }
+  const line = treeLineOf(item);
+  if (line?.kind === "delete") return t`Deleted`;
+  if (line?.kind === "rename") return t`Was ${line.name}`;
+  if (line?.kind === "move") return movingToCopy(line.to);
+  if (line?.kind === "reorder") return t`Changing position`;
+  return item.pending ? t`Edited` : null;
+}
+
 export function fileChangeTooltip(
-  file: Pick<DraftItem, "tree" | "contextLocation" | "documentName" | "isNew" | "pending">,
+  item: DraftFileSummaryInput,
   showing: "live" | "draft",
 ): string | null {
-  if (file.isNew) return t`New in this draft`;
-  const line = treeLineOf(file);
+  if (item.isNew) return t`New in this draft`;
+  const line = treeLineOf(item);
   if (line?.kind === "delete") return t`Deleted`;
   if (line?.kind === "rename") {
     return showing === "live" ? t`Renaming to ${line.place}` : t`Was ${line.name}`;
   }
   if (line?.kind === "move") {
-    const from = parentFolderName(file.tree?.movedFrom?.path);
-    const to = parentFolderName(file.contextLocation?.path);
-    if (showing === "draft" && from) return t`Moved from ${from}`;
-    return to ? t`Moving to ${to}` : t`Moving to the top`;
+    return showing === "draft" ? movedFromCopy(line.from) : movingToCopy(line.to);
   }
   if (line?.kind === "reorder") return t`Changing position`;
-  if (file.pending) return t`Edited`;
-  return null;
+  return item.pending ? t`Edited` : null;
 }
 
 export function folderChangeTooltip(change: FolderChange): string | null {

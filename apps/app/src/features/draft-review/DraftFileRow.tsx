@@ -15,7 +15,7 @@ import { draftCopyView } from "./copy-view";
 import { DraftImagePreview } from "./DraftImagePreview";
 import { ReviewActions } from "./ReviewActions";
 import { landingFaultSentence } from "./tree-groups";
-import { opensAsDocument, parentFolderName, treeLineOf } from "./tree-line";
+import { fileChangeSummary, opensAsDocument, treeLineOf } from "./tree-line";
 import type { WorkDraftCommands } from "./usePressCommands";
 
 export function DraftFileRow({
@@ -136,28 +136,11 @@ export function DraftFileRow({
 }
 
 function changeSummary(file: ReviewFileTarget) {
-  const line = treeLineOf(file.item);
-  const place = parentFolderName(file.contextLocation?.path);
-  const edited = file.item.pending ? t`Edited` : null;
-  const tree = file.item.isNew
-    ? place
-      ? t`New in ${place}`
-      : t`New`
-    : line?.kind === "delete"
-      ? t`Deleted`
-      : line?.kind === "rename"
-        ? t`Was ${line.name}`
-        : line?.kind === "move"
-          ? place
-            ? t`Moving to ${place}`
-            : t`Moving to the top`
-          : line?.kind === "reorder"
-            ? t`Changing position`
-            : edited;
-  if (!tree) return null;
+  const summary = fileChangeSummary(file.item);
+  if (!summary) return null;
   return (
     <span className="flex min-w-0 flex-wrap gap-x-2">
-      <span className="min-w-0 truncate">{tree}</span>
+      <span className="min-w-0 truncate">{summary}</span>
     </span>
   );
 }
