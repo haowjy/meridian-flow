@@ -18,11 +18,14 @@ import {
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
 import { contentForBlockInput } from "../block-helpers.js";
-import { finalizeExecution } from "../execution-finalizer.js";
-import type { HostedHarness } from "../hosted-harness.js";
-import { drainInbox, planMessageTurns } from "../inbox-context.js";
+import { createLocalTurn, currentTurnKind, reservationTurn } from "../controls/local-turn.js";
+import { createThreadControls } from "../controls/thread-controls.js";
+import { LOOP_RUNNER } from "../controls/thread-setup.js";
+import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../controls/write-mode-switch.js";
+import { finalizeExecution } from "../execution/execution-finalizer.js";
+import type { HostedHarness } from "../execution/hosted-harness.js";
+import { handBackFingerprint } from "../execution/stop-rule.js";
 import { latestRowAt } from "../latest-row.js";
-import { createLocalTurn, currentTurnKind, reservationTurn } from "../local-turn.js";
 import {
   branchBoundCallerTurnId,
   type InboxWorkSelection,
@@ -31,22 +34,19 @@ import {
   prefixRows,
   queuedWriteModeSwitch,
   type WriteModeSwitchMessage,
-} from "../next-inbox-work.js";
+} from "../lifecycle/next-inbox-work.js";
+import { preparationFailureError } from "../lifecycle/preparation-failure.js";
+import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../lifecycle/runner-selection.js";
 import { persistAndAppendEvents, persistAndAppendTurnStartEvents } from "../persistence.js";
 import type { InboxMessage, Lease, MessageDraft, RunClaim, RunStarter } from "../ports.js";
-import { preparationFailureError } from "../preparation-failure.js";
-import { hasReferenceEvidence } from "../reference-context.js";
+import { drainInbox, planMessageTurns } from "../prompt/inbox-context.js";
+import { hasReferenceEvidence } from "../prompt/reference-context.js";
+import type { WorkContextReader } from "../prompt/work-context.js";
 import {
   NoPendingWakeError,
   ReplyRetryUnavailableError,
   WakeRefusedError,
 } from "../run-turn-port.js";
-import { FLOW_CREDITS_ROUTE, readTurnPayer, withTurnPayer } from "../runner-selection.js";
-import { handBackFingerprint } from "../stop-rule.js";
-import { createThreadControls } from "../thread-controls.js";
-import { LOOP_RUNNER } from "../thread-setup.js";
-import type { WorkContextReader } from "../work-context.js";
-import { type WriteModeSwitchPort, writeModeSwitchTurn } from "../write-mode-switch.js";
 import type { HandBackStore } from "./delivery-ports.js";
 import { createExecutionSettlement, type ExecutionSettlementDeps } from "./execution-settlement.js";
 import {
@@ -490,7 +490,7 @@ export function createRuntimeDelivery(
       (
         | {
             kind: "start";
-            expectedForgetting?: import("../forget-failed-attempt.js").ForgettingDecision;
+            expectedForgetting?: import("../lifecycle/forget-failed-attempt.js").ForgettingDecision;
             persistPromptBake?: () => Promise<void>;
             claimExistingTurn?: () => Promise<void>;
             admit?: () => Promise<void>;

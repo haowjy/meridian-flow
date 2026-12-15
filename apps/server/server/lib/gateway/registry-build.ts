@@ -14,7 +14,7 @@ import type { PriceSchedule, ProviderCost, Rates } from "../../domains/runtime/c
 import {
   PROMPT_HINT_NAMES,
   type PromptHintName,
-} from "../../domains/runtime/loop/prompt-hint-catalog.js";
+} from "../../domains/runtime/loop/prompt/prompt-hint-catalog.js";
 import {
   CATALOG_MODELS,
   COMPACTION_SUMMARIZER_MODEL_ID,

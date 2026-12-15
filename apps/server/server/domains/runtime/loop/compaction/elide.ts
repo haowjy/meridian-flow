@@ -7,7 +7,7 @@ import { ToolCallPairing } from "@meridian-flow/runtime/gateway";
 import type { CompactionMetadata } from "../../../threads/index.js";
 import { type DocumentTextPolicy, showsDocumentText } from "../../tools/document-text.js";
 import { textContent } from "../../tools/tool-content.js";
-import { elideReferenceRead } from "../reference-context.js";
+import { elideReferenceRead } from "../prompt/reference-context.js";
 import type { RetainedTurnSlice } from "./tail.js";
 
 export type DocumentTextPolicies = (toolName: string) => DocumentTextPolicy | undefined;

@@ -19,8 +19,8 @@ import {
 } from "@meridian/contracts/threads";
 import type { BlockRepository } from "../../threads/index.js";
 import { classifyHistoryItem } from "../../threads/index.js";
-import { componentHistoryText } from "../loop/component-model-text.js";
-import { elideReferenceRead } from "../loop/reference-context.js";
+import { componentHistoryText } from "../loop/prompt/component-model-text.js";
+import { elideReferenceRead } from "../loop/prompt/reference-context.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { orderLikeSchema } from "./history-call-line.js";
 import type { HistoryTurn } from "./history-result.js";

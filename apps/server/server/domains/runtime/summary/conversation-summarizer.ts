@@ -7,10 +7,10 @@ import {
   resolveCompactionTrigger,
 } from "@meridian-flow/runtime/gateway";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import { modelResponseTimingFields } from "../loop/model-response-timing.js";
+import { modelResponseTimingFields } from "../loop/execution/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
+import { modelInfo } from "../loop/prompt/turn-context-assembly.js";
 import { systemUpdate } from "../loop/system-update.js";
-import { modelInfo } from "../loop/turn-context-assembly.js";
 import type { ModelCall, ModelDiscovery } from "../model-call.js";
 import type { ModelRequestDebugStore } from "../model-request-debug/index.js";
 import type {

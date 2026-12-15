@@ -9,7 +9,7 @@ import {
 } from "@meridian-flow/runtime/gateway";
 import { isCompactionSummaryTurn } from "../../threads/index.js";
 import type { ProjectedActiveHistory } from "../loop/compaction/index.js";
-import { turnContextMessages } from "../loop/context-builder.js";
+import { turnContextMessages } from "../loop/prompt/context-builder.js";
 
 const EXCERPT_CHARACTERS = 1200;
 

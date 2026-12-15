@@ -7,13 +7,13 @@ import {
   writerSendMetadata,
 } from "../../threads/index.js";
 import type { AskService } from "../asks/ask-service.js";
-import { activatedSkillMetadata } from "../loop/activated-skills.js";
+import { persistWriterTurn } from "../loop/controls/writer-enqueue.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
-import { queuedWriteModeSwitch } from "../loop/next-inbox-work.js";
+import { queuedWriteModeSwitch } from "../loop/lifecycle/next-inbox-work.js";
+import type { RunningTurnView } from "../loop/lifecycle/run-session.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
 import type { InboxMessage, InboxReader } from "../loop/ports.js";
-import type { RunningTurnView } from "../loop/run-session.js";
-import { persistWriterTurn } from "../loop/writer-enqueue.js";
+import { activatedSkillMetadata } from "../loop/prompt/activated-skills.js";
 import type { GivenAddresses } from "../ports/web.js";
 import {
   type AdmissionPersistencePort,

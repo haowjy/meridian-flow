@@ -4,10 +4,10 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [queued controls](../loop/thread-controls.ts)
-- [mode switch](../loop/write-mode-switch.ts)
-- [Work binding](../loop/work-context.ts)
-- [yield boundary](../loop/execute-loop.ts)
+- [queued controls](../loop/controls/thread-controls.ts)
+- [mode switch](../loop/controls/write-mode-switch.ts)
+- [Work binding](../loop/prompt/work-context.ts)
+- [yield boundary](../loop/execution/execute-loop.ts)
 
 See [transcript commands][commands] and [chat write mode][mode].
 

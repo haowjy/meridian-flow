@@ -4,7 +4,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [command repair](../loop/command-recovery.ts)
+- [command repair](../loop/lifecycle/command-recovery.ts)
 - [lease ownership](../adapters/drizzle-run-claim.ts)
 - [child report repair](../spawn/orphan-report-repair.ts)
 - [handoff recovery](../handoff/brief-service.ts)

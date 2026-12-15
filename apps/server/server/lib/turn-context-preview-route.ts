@@ -5,8 +5,8 @@ import type { AgentRevisionStore, BoundAgentCatalog } from "../domains/packages/
 import {
   type AssembleNextTurnContextInput,
   assembleNextTurnContext,
-} from "../domains/runtime/loop/turn-context-assembly.js";
-import type { WorkContextReader } from "../domains/runtime/loop/work-context.js";
+} from "../domains/runtime/loop/prompt/turn-context-assembly.js";
+import type { WorkContextReader } from "../domains/runtime/loop/prompt/work-context.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import type { ConnectionsPort } from "../domains/runtime/ports/connections.js";
 import type { ToolExecutor, ToolRegistry } from "../domains/runtime/tools/index.js";

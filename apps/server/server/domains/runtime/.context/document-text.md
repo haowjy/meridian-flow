@@ -5,9 +5,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [labelled tool output](../tools/document-text.ts)
-- [observation frontiers](../loop/frontier-recording.ts)
-- [reference context](../loop/reference-context.ts)
-- [replay evidence](../loop/compaction-revisions.ts)
+- [observation frontiers](../loop/lifecycle/frontier-recording.ts)
+- [reference context](../loop/prompt/reference-context.ts)
+- [replay evidence](../loop/compaction/compaction-revisions.ts)
 
 ## Stored labels and replay
 

@@ -4,7 +4,7 @@
 // Each action is one committed DB transaction or provider/runtime boundary, matching:
 //   - apps/server/server/domains/runtime/handoff/brief-service.ts
 //   - apps/server/server/domains/runtime/handoff/seed.ts
-//   - apps/server/server/domains/runtime/loop/orphaned-placeholder.ts
+//   - apps/server/server/domains/runtime/loop/lifecycle/orphaned-placeholder.ts
 
 module brief_lifecycle {
   const SERVERS: Set[int]

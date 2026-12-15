@@ -8,7 +8,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [run settlement](../loop/delivery/execution-settlement.ts)
 - [turn admission](../admission/user-turn-admission.ts)
 - [durable hand-back](../adapters/drizzle-hand-backs.ts)
-- [materialized context](../loop/turn-context-assembly.ts)
+- [materialized context](../loop/prompt/turn-context-assembly.ts)
 
 The durable boundary between input and a run. See
 [run preparation][preparation] and [controls](controls.md).

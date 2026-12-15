@@ -20,7 +20,7 @@ else {
     const { createDrizzleRepositoriesForTest } = await import(
       "../../../test-support/thread-repositories.js"
     );
-    const { beginPromptEpoch } = await import("../../runtime/loop/begin-prompt-epoch.js");
+    const { beginPromptEpoch } = await import("../../runtime/loop/lifecycle/begin-prompt-epoch.js");
     const { hashPromptBakeContent } = await import("./prompt-bake-hash.js");
     const db = createDb(DATABASE_URL, { max: 4 });
     const repos = createDrizzleRepositoriesForTest(db);

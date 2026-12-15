@@ -15,9 +15,9 @@ import {
   type ToolReceiptCall,
 } from "@meridian-flow/runtime/history";
 import { orderTurnsByPosition, SystemUpdateMetadataCodec } from "../../threads/index.js";
-import { componentModelText } from "./component-model-text.js";
-import { describeMedia } from "./media-context.js";
-import { referenceReadText } from "./reference-context.js";
+import { componentModelText } from "./prompt/component-model-text.js";
+import { describeMedia } from "./prompt/media-context.js";
+import { referenceReadText } from "./prompt/reference-context.js";
 
 const MAX_RECEIPT_SUBJECT = 120;
 

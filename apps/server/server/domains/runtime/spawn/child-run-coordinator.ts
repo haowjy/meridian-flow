@@ -15,9 +15,9 @@ import type {
 } from "../../threads/index.js";
 import { createBoundConversation, TurnStartConflictError } from "../../threads/index.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
+import { readTurnPayer } from "../loop/lifecycle/runner-selection.js";
 import type { RunClaim, WakeRefusal } from "../loop/ports.js";
 import { WakeRefusedError } from "../loop/run-turn-port.js";
-import { readTurnPayer } from "../loop/runner-selection.js";
 import { threadReferenceBlock } from "../thread-reference.js";
 import { type InvalidArgumentsResult, renderInvalidArguments } from "../tools/invalid-arguments.js";
 import { appendSubagentActivity } from "./activity-event.js";

@@ -30,12 +30,6 @@ export {
   type HandoffBriefs,
   HandoffRetryError,
 } from "./handoff/brief-service.js";
-export {
-  type BeginPromptEpochInput,
-  type BoundaryCompletion,
-  beginPromptEpoch,
-} from "./loop/begin-prompt-epoch.js";
-export { createCommandRecovery } from "./loop/command-recovery.js";
 export { keepOpenInstructions } from "./loop/compaction/important-files.js";
 export type {
   CompactedThrough,
@@ -60,17 +54,43 @@ export {
   planCompaction,
   resolveCompactionTrigger,
 } from "./loop/compaction/index.js";
+export { previewThreadSwap } from "./loop/controls/preview-thread-swap.js";
+export { threadControlRequestSchema } from "./loop/controls/thread-control-request.js";
+export type { ThreadControls } from "./loop/controls/thread-controls.js";
+export { ThreadControlError } from "./loop/controls/thread-controls.js";
+export {
+  createWriteModeSwitchPort,
+  type WriteModeSwitchPort,
+} from "./loop/controls/write-mode-switch.js";
 export {
   type ExternalTurnDelivery,
   HandBackConflictError,
   InvalidBranchTargetError,
 } from "./loop/delivery/runtime-delivery.js";
-export { type ClaudeHarnessDeps, executeClaudeHarness } from "./loop/execute-claude-harness.js";
-export type { HostedHarness, HostedHarnessExecuteInput } from "./loop/hosted-harness.js";
-export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/media-context.js";
-export { linkExpirySeconds } from "./loop/media-link-window.js";
-export { createOrchestrator } from "./loop/orchestrator.js";
-export { finalizeOrphanedTurns } from "./loop/orphaned-placeholder.js";
+export {
+  type ClaudeHarnessDeps,
+  executeClaudeHarness,
+} from "./loop/execution/execute-claude-harness.js";
+export type { HostedHarness, HostedHarnessExecuteInput } from "./loop/execution/hosted-harness.js";
+export {
+  type BeginPromptEpochInput,
+  type BoundaryCompletion,
+  beginPromptEpoch,
+} from "./loop/lifecycle/begin-prompt-epoch.js";
+export { createCommandRecovery } from "./loop/lifecycle/command-recovery.js";
+export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";
+export { finalizeOrphanedTurns } from "./loop/lifecycle/orphaned-placeholder.js";
+export {
+  createRunSessions,
+  type TurnRunner,
+} from "./loop/lifecycle/run-session.js";
+export { createRunStarter } from "./loop/lifecycle/run-starter.js";
+export type {
+  ModelMaker,
+  ResolveClaudeModelEndpoint,
+  TurnRoute,
+} from "./loop/lifecycle/runner-selection.js";
+export { sweepWakes } from "./loop/lifecycle/sweep-wakes.js";
 export * from "./loop/permissions/index.js";
 export type {
   ContextPart,
@@ -98,13 +118,20 @@ export {
   type PrefixCacheStateRequest,
   type PrefixCacheStateServiceDeps,
 } from "./loop/prefix-cache-state.js";
-export { previewThreadSwap } from "./loop/preview-thread-swap.js";
-export type { ReferenceReader } from "./loop/reference-context.js";
+export { describeMedia, INLINE_MEDIA_BYTES } from "./loop/prompt/media-context.js";
+export { linkExpirySeconds } from "./loop/prompt/media-link-window.js";
+export type { ReferenceReader } from "./loop/prompt/reference-context.js";
 export {
-  createRunSessions,
-  type TurnRunner,
-} from "./loop/run-session.js";
-export { createRunStarter } from "./loop/run-starter.js";
+  isSkillsUri,
+  listSkillDir,
+  SKILLS_URI_ROOT,
+  type SkillFilesDeps,
+} from "./loop/prompt/skill-files.js";
+export {
+  type CurrentWorkBinding,
+  createWorkContextReader,
+  type WorkContextReader,
+} from "./loop/prompt/work-context.js";
 export {
   type DrainRunTurnInput,
   isDrainRun,
@@ -118,28 +145,7 @@ export {
   RuntimeShuttingDownError,
   type WriterRunTurnInput,
 } from "./loop/run-turn-port.js";
-export type {
-  ModelMaker,
-  ResolveClaudeModelEndpoint,
-  TurnRoute,
-} from "./loop/runner-selection.js";
-export {
-  isSkillsUri,
-  listSkillDir,
-  SKILLS_URI_ROOT,
-  type SkillFilesDeps,
-} from "./loop/skill-files.js";
-export { sweepWakes } from "./loop/sweep-wakes.js";
-export { threadControlRequestSchema } from "./loop/thread-control-request.js";
-export type { ThreadControls } from "./loop/thread-controls.js";
-export { ThreadControlError } from "./loop/thread-controls.js";
 export type { ThreadLock } from "./loop/thread-lock.js";
-export {
-  type CurrentWorkBinding,
-  createWorkContextReader,
-  type WorkContextReader,
-} from "./loop/work-context.js";
-export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";
 export { createModelCall, type ModelCall, type ModelDiscovery } from "./model-call.js";
 export type { ChatMediaPort } from "./ports/chat-media.js";
 export type { CommandResolver } from "./ports/command-resolver.js";

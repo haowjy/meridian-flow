@@ -3,8 +3,8 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ExecutionReportCorrelation } from "@meridian/contracts/spawn";
 import type { BlockUpsertedRow, JsonValue, Turn } from "@meridian/contracts/threads";
 import type { Tool } from "@meridian-flow/runtime/gateway";
+import type { TurnPayer } from "./lifecycle/runner-selection.js";
 import type { CurrentTurn, Lease, WakeRefusal } from "./ports.js";
-import type { TurnPayer } from "./runner-selection.js";
 
 interface RunTurnBase {
   threadId: ThreadId;

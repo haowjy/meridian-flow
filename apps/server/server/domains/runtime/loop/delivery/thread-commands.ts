@@ -16,7 +16,6 @@ import {
   threadAsk,
   toIsoString,
 } from "../../../threads/index.js";
-import { branchBoundCallerTurnId } from "../next-inbox-work.js";
 import {
   decideDeparture,
   decideHandBack,
@@ -26,7 +25,8 @@ import {
   handBackFingerprint,
   type StopDecision,
   type StopFacts,
-} from "../stop-rule.js";
+} from "../execution/stop-rule.js";
+import { branchBoundCallerTurnId } from "../lifecycle/next-inbox-work.js";
 import type { ThreadLock } from "../thread-lock.js";
 import type {
   DeliveryLeaseStore,

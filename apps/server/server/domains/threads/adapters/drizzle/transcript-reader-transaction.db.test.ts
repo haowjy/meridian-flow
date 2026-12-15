@@ -28,7 +28,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const { createDrizzleThreadLock } = await import(
       "../../../runtime/adapters/drizzle-thread-lock.js"
     );
-    const { finalizeOrphanedTurns } = await import("../../../runtime/loop/orphaned-placeholder.js");
+    const { finalizeOrphanedTurns } = await import(
+      "../../../runtime/loop/lifecycle/orphaned-placeholder.js"
+    );
 
     assertThrowawayDatabaseForRunDbTests(DATABASE_URL);
     const db = createDb(DATABASE_URL, { max: 4 });

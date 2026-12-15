@@ -6,13 +6,13 @@
 // paid model call itself (never merging two code steps into one), matching:
 //   - apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts
 //   - apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts
-//   - apps/server/server/domains/runtime/loop/stop-rule.ts
+//   - apps/server/server/domains/runtime/loop/execution/stop-rule.ts
 //   - apps/server/server/domains/runtime/loop/delivery/thread-commands.ts
 //   - apps/server/server/domains/runtime/loop/delivery/delivery-service.ts
 //   - apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts
-//   - apps/server/server/domains/runtime/loop/execute-loop.ts
-//   - apps/server/server/domains/runtime/loop/execution-finalizer.ts
-//   - apps/server/server/domains/runtime/loop/compaction-phase.ts
+//   - apps/server/server/domains/runtime/loop/execution/execute-loop.ts
+//   - apps/server/server/domains/runtime/loop/execution/execution-finalizer.ts
+//   - apps/server/server/domains/runtime/loop/compaction/compaction-phase.ts
 //   - apps/server/server/domains/runtime/model-call.ts
 
 module run_lease {

@@ -10,7 +10,7 @@ import type {
   ThreadStatus,
 } from "@meridian/contracts/threads";
 import type { ModelUsageOwner } from "../../../shared/usage-owner.js";
-import type { TurnPayer } from "./runner-selection.js";
+import type { TurnPayer } from "./lifecycle/runner-selection.js";
 
 export interface TurnCreditAdmission {
   canStartTurn(userId: string): Promise<boolean>;

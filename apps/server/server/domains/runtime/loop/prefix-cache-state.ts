@@ -25,8 +25,8 @@ import {
   type TurnRepository,
   walkLocalAncestors,
 } from "../../threads/index.js";
-import { linkWindowAt } from "./media-link-window.js";
-import { FLOW_CACHE_PARTITION } from "./thread-setup.js";
+import { FLOW_CACHE_PARTITION } from "./controls/thread-setup.js";
+import { linkWindowAt } from "./prompt/media-link-window.js";
 
 function readCachePartition(requestParams: ModelResponse["requestParams"]): string {
   const value =
