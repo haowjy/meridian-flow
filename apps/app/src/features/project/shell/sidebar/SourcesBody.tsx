@@ -53,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { role } from "@/components/ui/roles";
+import { SettledSearchField } from "@/components/ui/search-field";
 import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
@@ -66,7 +67,12 @@ import { useOptionalImports } from "@/features/import/ImportProvider";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
-import { ContextTreeBody, ContextTreePanel, useContextTree } from "../../context/ContextTreePanel";
+import {
+  ContextTreeBody,
+  ContextTreePanel,
+  FoundEntries,
+  useContextTree,
+} from "../../context/ContextTreePanel";
 import { schemeIcon, schemeLabel } from "../../context/context-schemes";
 import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
@@ -360,10 +366,13 @@ function UnfiledActions() {
   );
 }
 
+const ASSETS_ROOTS = [ASSETS_PATH, ORIGINALS_PATH] as const;
+
 function AssetsSource({ drop }: { drop: SourceDrop }) {
   const sources = useWriteSources();
   const space = sources.catalogs.space;
   const activeDocumentId = sources.activeMountAlias !== null ? null : sources.activeDocumentId;
+  const [search, setSearch] = useState<string | null>(null);
   const assetsTreeState = useMemo(
     () =>
       space.tree
@@ -396,18 +405,42 @@ function AssetsSource({ drop }: { drop: SourceDrop }) {
   const hasOriginals = Boolean(originals.rootFolder && !originals.empty);
 
   return (
-    <SourcePane label={t`Assets`} drop={drop}>
-      <ContextTreeBody
-        tree={assets}
-        label={t`Assets`}
-        emptyLine={hasOriginals ? <Trans>No assets yet.</Trans> : <Trans>No files yet.</Trans>}
-      />
-      {hasOriginals ? (
-        <div className="mt-2">
-          <ListSectionHeader level={3} label={t`Originals`} />
-          <ContextTreeBody tree={originals} label={t`Originals`} />
-        </div>
-      ) : null}
+    <SourcePane
+      label={t`Assets`}
+      drop={drop}
+      search={<SettledSearchField label={t`Find in Assets`} value={search} onSettle={setSearch} />}
+    >
+      {search && space.tree ? (
+        <FoundEntries
+          tree={space.tree}
+          scheme="space"
+          rootPaths={ASSETS_ROOTS}
+          search={search}
+          activeDocumentId={activeDocumentId}
+          onOpen={(file) => sources.onSelectFile("space", file, { focus: true })}
+          onOpenFolder={(folderId) => {
+            setSearch(null);
+            const path = space.tree?.entry(folderId)?.path;
+            const target = path && underPath(ORIGINALS_PATH, path) ? originals : assets;
+            target.openFolder(folderId);
+            target.focusRow(`folder:${folderId}`);
+          }}
+        />
+      ) : (
+        <>
+          <ContextTreeBody
+            tree={assets}
+            label={t`Assets`}
+            emptyLine={<Trans>No assets yet.</Trans>}
+          />
+          {hasOriginals ? (
+            <div className="mt-2">
+              <ListSectionHeader level={3} label={t`Originals`} />
+              <ContextTreeBody tree={originals} label={t`Originals`} />
+            </div>
+          ) : null}
+        </>
+      )}
     </SourcePane>
   );
 }
