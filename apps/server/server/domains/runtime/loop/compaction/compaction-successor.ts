@@ -17,6 +17,7 @@ import { contentForBlockInput, localBlockFromEvent } from "../block-helpers.js";
 import type { DeliveryBoundary, DeliveryBoundarySelection } from "../delivery/runtime-delivery.js";
 import { beginPromptEpoch } from "../lifecycle/begin-prompt-epoch.js";
 import type { OrchestratorDeps } from "../lifecycle/orchestrator.js";
+import type { TurnPayer } from "../lifecycle/runner-selection.js";
 import { persistAndAppendEvents } from "../persistence.js";
 import type { InboxDrain } from "../prompt/inbox-context.js";
 import { mediaUnitKey, mediaUnits } from "../prompt/media-context.js";
@@ -212,14 +213,25 @@ export async function prepareCompactionSuccessor(args: {
   input: RunLoopInput;
   thread: Thread;
   placeholder: Turn;
+  payer: TurnPayer;
   allTurns: Turn[];
   allBlocks: Block[];
   decision: Decision;
   outcome: SummaryOutcome;
   projection: ProjectedActiveHistory;
 }): Promise<PreparedCompaction> {
-  const { deps, input, thread, placeholder, allTurns, allBlocks, decision, outcome, projection } =
-    args;
+  const {
+    deps,
+    input,
+    thread,
+    placeholder,
+    payer,
+    allTurns,
+    allBlocks,
+    decision,
+    outcome,
+    projection,
+  } = args;
   if (decision.refusal)
     return {
       kind: "failed",
@@ -348,6 +360,7 @@ export async function prepareCompactionSuccessor(args: {
             ...reshown.blocks.map(localBlockFromEvent),
             ...lateBlocks,
           ],
+          payer,
           baseTools: contextInput.baseTools,
           readReferences: false,
           skipCompaction: true,

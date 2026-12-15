@@ -77,6 +77,11 @@ export function withTurnPayer(metadata: Turn["metadata"], payer: TurnPayer): Jso
   return { ...base, payer: payer as unknown as JsonValue };
 }
 
+export function parseTurnPayer(value: unknown): TurnPayer | null {
+  const parsed = turnPayerSchema.safeParse(value);
+  return parsed.success ? (parsed.data as TurnPayer) : null;
+}
+
 export function readTurnPayer(turn: Pick<Turn, "metadata"> | null | undefined): TurnPayer | null {
   const metadata = turn?.metadata;
   if (
@@ -87,8 +92,7 @@ export function readTurnPayer(turn: Pick<Turn, "metadata"> | null | undefined): 
   ) {
     return null;
   }
-  const parsed = turnPayerSchema.safeParse(metadata.payer);
-  return parsed.success ? (parsed.data as TurnPayer) : null;
+  return parseTurnPayer(metadata.payer);
 }
 
 export interface ClaudeModelEndpoint {

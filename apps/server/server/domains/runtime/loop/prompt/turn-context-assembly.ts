@@ -43,7 +43,7 @@ import {
 } from "../compaction/index.js";
 import { reasoningBeforeAgentSwap } from "../controls/thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "../execution/tool-updates.js";
-import { deriveTurnRoute, type ModelMaker, readTurnPayer } from "../lifecycle/runner-selection.js";
+import { deriveTurnRoute, type ModelMaker, type TurnPayer } from "../lifecycle/runner-selection.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "../prefix-cache-state.js";
 import {
   resolveThreadModelAvailableSkills,
@@ -82,6 +82,7 @@ export interface AssembleNextTurnContextInput {
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   openrouterGateway?: Pick<Gateway, "listModels">;
   modelMaker?: ModelMaker;
+  payer?: TurnPayer | null;
   promptHintsFor: (modelId: string | undefined) => readonly PromptHintName[];
   compactionPolicyFor: (modelId: string | undefined) => CompactionPolicy;
   mediaResolver?: MediaResolverPort;
@@ -454,15 +455,14 @@ export async function prepareNextTurnContext(
 }
 
 function mediaModelForTurn(
-  input: Pick<AssembleNextTurnContextInput, "turns" | "openrouterGateway" | "modelMaker">,
+  input: Pick<AssembleNextTurnContextInput, "payer" | "openrouterGateway" | "modelMaker">,
   resolvedModel: ModelInfo | undefined,
   modelId: string | undefined,
 ): ModelInfo | null {
   const effectiveId = resolvedModel?.id ?? modelId;
-  if (effectiveId && input.openrouterGateway && input.modelMaker) {
-    const payer = readTurnPayer(input.turns.findLast((turn) => readTurnPayer(turn) !== null));
-    const route = payer ? deriveTurnRoute(payer, effectiveId, input.modelMaker) : null;
-    if (route?.kind === "byo_api_key" && route.provider === "openrouter") {
+  if (effectiveId && input.payer && input.openrouterGateway && input.modelMaker) {
+    const route = deriveTurnRoute(input.payer, effectiveId, input.modelMaker);
+    if (route.kind === "byo_api_key" && route.provider === "openrouter") {
       return (
         input.openrouterGateway.listModels().find((model) => model.id === effectiveId) ??
         resolvedModel ??

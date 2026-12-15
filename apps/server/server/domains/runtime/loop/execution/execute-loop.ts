@@ -316,6 +316,7 @@ export async function executeLoop({
               )
             : allTurns,
           blocks: allBlocks,
+          payer,
           drain,
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,

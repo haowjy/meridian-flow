@@ -75,6 +75,7 @@ export async function generateHandoffBrief(
       referenceTurnId: metadata.cutoffTurnId,
       currentTurnId: seed.id,
       ...context,
+      payer: null,
       readReferences: false,
       skipCompaction: true,
       signal,
