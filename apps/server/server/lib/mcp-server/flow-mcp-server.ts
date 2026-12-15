@@ -115,22 +115,26 @@ function compactSpaceId(id: string): string {
   return id.replace(/-/g, "").toLowerCase();
 }
 
+export function spaceShortId(targetId: string, allSpaceIds: readonly string[]): string {
+  const target = compactSpaceId(targetId);
+  const others = allSpaceIds.map(compactSpaceId).filter((id) => id !== target);
+  let len = Math.min(4, target.length);
+  while (len < target.length) {
+    const candidate = target.slice(0, len);
+    if (!others.some((other) => other.startsWith(candidate))) {
+      return candidate;
+    }
+    len += 1;
+  }
+  return target;
+}
+
 export function formatMcpChatHandle(
   projectId: string,
   ref: string,
   allUserProjectIds: readonly string[],
 ): string {
-  const target = compactSpaceId(projectId);
-  const others = allUserProjectIds.map(compactSpaceId).filter((id) => id !== target);
-  let len = Math.min(4, target.length);
-  while (len < target.length) {
-    const candidate = target.slice(0, len);
-    if (!others.some((other) => other.startsWith(candidate))) {
-      return `${candidate}:${ref}`;
-    }
-    len += 1;
-  }
-  return `${target}:${ref}`;
+  return `${spaceShortId(projectId, allUserProjectIds)}:${ref}`;
 }
 
 function isReadOnlyToolCall(name: string, args: Record<string, unknown>): boolean {
@@ -313,7 +317,10 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   }
 
   async function listAccessibleSpaces(userId: UserId) {
-    const all = await deps.projects.listByUser(userId);
+    const raw = await deps.projects.listByUser(userId);
+    const all = [...raw].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
+    );
     const nonPersonal = all.filter((project) => !project.isPersonal);
     const visible = nonPersonal.length > 0 ? nonPersonal : all;
     return { all, visible };
@@ -321,9 +328,13 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
   function formatSpacesList(
     spaces: ReadonlyArray<{ id: string; name: string; role: string }>,
+    allProjectIds: readonly string[],
   ): string {
     return spaces
-      .map((space) => `- ${space.name} (id: ${space.id}, role: ${space.role})`)
+      .map(
+        (space) =>
+          `- ${space.name} (id: ${spaceShortId(space.id, allProjectIds)}, role: ${space.role})`,
+      )
       .join("\n");
   }
 
@@ -360,8 +371,21 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       if (exactNameMatches.length > 1) {
         return {
           ok: false,
-          message: `Multiple Spaces are named "${spaceArg}". Pass the Space ID instead:\n${formatSpacesList(exactNameMatches)}`,
+          message: `Multiple Spaces are named "${spaceArg}". Pass the Space ID instead:\n${formatSpacesList(exactNameMatches, allProjectIds)}`,
         };
+      }
+      const normalizedPrefix = compactSpaceId(spaceArg);
+      if (HEX_PREFIX_PATTERN.test(normalizedPrefix)) {
+        const byPrefix = all.find((project) =>
+          compactSpaceId(project.id).startsWith(normalizedPrefix),
+        );
+        if (byPrefix) {
+          return {
+            ok: true,
+            project: { id: byPrefix.id as ProjectId, name: byPrefix.name, role: byPrefix.role },
+            allProjectIds,
+          };
+        }
       }
       if (visible.length === 0) {
         return {
@@ -371,7 +395,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       }
       return {
         ok: false,
-        message: `Space "${spaceArg}" not found. Available Spaces:\n${formatSpacesList(visible)}\nPass the Space ID or exact name in the \`space\` argument.`,
+        message: `Space "${spaceArg}" not found. Available Spaces:\n${formatSpacesList(visible, allProjectIds)}\nPass the Space ID or exact name in the \`space\` argument.`,
       };
     }
 
@@ -388,7 +412,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     }
     return {
       ok: false,
-      message: `Multiple Spaces are available. Pass the \`space\` argument with a Space ID or exact name:\n${formatSpacesList(visible)}`,
+      message: `Multiple Spaces are available. Pass the \`space\` argument with a Space ID or exact name:\n${formatSpacesList(visible, allProjectIds)}`,
     };
   }
 
@@ -411,40 +435,22 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     }
 
     const { all } = await listAccessibleSpaces(userId);
-    const matchingSpaces = all.filter((project) => compactSpaceId(project.id).startsWith(prefix));
-    const matches: Array<{ thread: Thread; space: (typeof all)[number] }> = [];
-    for (const space of matchingSpaces) {
-      const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
-        space.id as ProjectId,
-        ref,
-      );
-      if (
-        candidate &&
-        candidate.userId === userId &&
-        readMcpChangeLog(candidate.metadata) !== null
-      ) {
-        matches.push({ thread: candidate, space });
-      }
-    }
-
-    if (matches.length === 1 && matches[0]) {
-      return { ok: true, thread: matches[0].thread };
-    }
-    if (matches.length === 0) {
+    const matchedSpace = all.find((project) => compactSpaceId(project.id).startsWith(prefix));
+    if (!matchedSpace) {
       return { ok: false, message: unknownError };
     }
-
-    const allProjectIds = all.map((project) => project.id);
-    const list = matches
-      .map(
-        (match) =>
-          `- ${match.space.name}: "${formatMcpChatHandle(match.space.id, ref, allProjectIds)}"`,
-      )
-      .join("\n");
-    return {
-      ok: false,
-      message: `Multiple Spaces match chat handle "${trimmed}":\n${list}\nPass one of the disambiguated chat handles above.`,
-    };
+    const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
+      matchedSpace.id as ProjectId,
+      ref,
+    );
+    if (
+      !candidate ||
+      candidate.userId !== userId ||
+      readMcpChangeLog(candidate.metadata) === null
+    ) {
+      return { ok: false, message: unknownError };
+    }
+    return { ok: true, thread: candidate };
   }
 
   async function createSessionThread(
@@ -576,7 +582,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
       if (name === "space") {
         if (args.command === "list") {
-          const { visible } = await listAccessibleSpaces(auth.userId);
+          const { all, visible } = await listAccessibleSpaces(auth.userId);
+          const allProjectIds = all.map((project) => project.id);
           return {
             content: [
               {
@@ -584,7 +591,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
                 text: JSON.stringify(
                   {
                     spaces: visible.map((space) => ({
-                      id: space.id,
+                      id: spaceShortId(space.id, allProjectIds),
                       name: space.name,
                       role: space.role,
                     })),
@@ -643,7 +650,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
                 text: JSON.stringify(
                   {
                     chat,
-                    space: { id: projectId, name: resolvedSpace.project.name },
+                    space: resolvedSpace.project.name,
                     workspace,
                   },
                   null,

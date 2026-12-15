@@ -516,7 +516,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(threadA!.id).not.toBe(threadB!.id);
   });
 
-  it("3. resolves <spacePrefix>:<cN> handles across Spaces without collisions, disambiguates later prefix collisions, and returns 403 for Viewers", async () => {
+  it("3. resolves <spacePrefix>:<cN> handles across Spaces, uses spaceShortId everywhere, and returns 403 for Viewers", async () => {
     const userId = randomUUID() as UserId;
     await db.insert(schema.users).values(conformanceUserValues(userId, `ext-${userId}`));
 
@@ -527,21 +527,34 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     await app.projectRepo.create({ id: spaceAId, userId, title: "Space A" });
     await app.projectRepo.create({ id: spaceBId, userId, title: "Space B" });
 
-    // Both Space A and Space B allocate c1, but distinct 4-hex prefixes avoid any collision
-    const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "Space A" });
+    // space(command: "list") returns short hex IDs (no 36-char UUIDs)
+    const listedBefore = await callMcpTool(app, userId, "space", { command: "list" });
+    expect(listedBefore.isError).toBe(false);
+    const parsedListBefore = JSON.parse(listedBefore.text) as {
+      spaces: Array<{ id: string; name: string; role: string }>;
+    };
+    expect(parsedListBefore.spaces).toEqual([
+      { id: "a3f2", name: "Space A", role: "owner" },
+      { id: "9d01", name: "Space B", role: "owner" },
+    ]);
+
+    // space(command: "open") accepts shortId and returns space as a plain Space name string
+    const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "a3f2" });
     expect(openedA.isError).toBe(false);
-    const { chat: chatA } = JSON.parse(openedA.text) as { chat: string };
-    expect(chatA).toBe("a3f2:c1");
+    const parsedOpenA = JSON.parse(openedA.text) as { chat: string; space: string };
+    expect(parsedOpenA.chat).toBe("a3f2:c1");
+    expect(parsedOpenA.space).toBe("Space A");
 
     const openedB = await callMcpTool(app, userId, "space", { command: "open", space: "Space B" });
     expect(openedB.isError).toBe(false);
-    const { chat: chatB } = JSON.parse(openedB.text) as { chat: string };
-    expect(chatB).toBe("9d01:c1");
+    const parsedOpenB = JSON.parse(openedB.text) as { chat: string; space: string };
+    expect(parsedOpenB.chat).toBe("9d01:c1");
+    expect(parsedOpenB.space).toBe("Space B");
 
     expect(
       (
         await callMcpTool(app, userId, "write", {
-          chat: chatA,
+          chat: parsedOpenA.chat,
           path: "OnlyInA",
           content: "Hello Space A",
         })
@@ -550,45 +563,58 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(
       (
         await callMcpTool(app, userId, "write", {
-          chat: chatB,
+          chat: parsedOpenB.chat,
           path: "OnlyInB",
           content: "Hello Space B",
         })
       ).isError,
     ).toBe(false);
 
-    const lsA = await callMcpTool(app, userId, "ls", { chat: chatA });
+    const lsA = await callMcpTool(app, userId, "ls", { chat: parsedOpenA.chat });
     expect(lsA.isError).toBe(false);
     expect(lsA.text).toContain("OnlyInA");
     expect(lsA.text).not.toContain("OnlyInB");
 
-    const lsB = await callMcpTool(app, userId, "ls", { chat: chatB });
+    const lsB = await callMcpTool(app, userId, "ls", { chat: parsedOpenB.chat });
     expect(lsB.isError).toBe(false);
     expect(lsB.text).toContain("OnlyInB");
     expect(lsB.text).not.toContain("OnlyInA");
 
-    // Create a third Space C sharing the 4-hex prefix "a3f2" with Space A
+    // Create a third Space C sharing the 4-hex prefix "a3f2" with Space A (later createdAt)
     await app.projectRepo.create({ id: spaceCId, userId, title: "Space C" });
+    await db
+      .update(schema.projects)
+      .set({ createdAt: new Date(Date.now() + 10_000) })
+      .where(eq(schema.projects.id, spaceCId));
 
-    // Before Space C has a live MCP c1, the older 4-char handle "a3f2:c1" still resolves to Space A
-    const lsAStillWorks = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
-    expect(lsAStillWorks.isError).toBe(false);
-    expect(lsAStillWorks.text).toContain("OnlyInA");
+    // space(command: "list") now disambiguates both to 5 chars
+    const listedAfter = await callMcpTool(app, userId, "space", { command: "list" });
+    expect(listedAfter.isError).toBe(false);
+    const parsedListAfter = JSON.parse(listedAfter.text) as {
+      spaces: Array<{ id: string; name: string; role: string }>;
+    };
+    expect(parsedListAfter.spaces).toEqual([
+      { id: "a3f21", name: "Space A", role: "owner" },
+      { id: "9d01", name: "Space B", role: "owner" },
+      { id: "a3f29", name: "Space C", role: "owner" },
+    ]);
 
-    // Opening Space C mints a 5-hex handle "a3f29:c1"
+    // Future mints for both Space A and Space C use 5 chars
+    const openedA2 = await callMcpTool(app, userId, "space", { command: "open", space: "a3f21" });
+    expect(openedA2.isError).toBe(false);
+    expect((JSON.parse(openedA2.text) as { chat: string }).chat).toBe("a3f21:c2");
+
     const openedC = await callMcpTool(app, userId, "space", { command: "open", space: "Space C" });
     expect(openedC.isError).toBe(false);
     const { chat: chatC } = JSON.parse(openedC.text) as { chat: string };
     expect(chatC).toBe("a3f29:c1");
 
-    // Now the older 4-char handle "a3f2:c1" matches both Space A (c1) and Space C (c1) -> disambiguation error
-    const ambiguous = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
-    expect(ambiguous.isError).toBe(true);
-    expect(ambiguous.text).toContain('Multiple Spaces match chat handle "a3f2:c1":');
-    expect(ambiguous.text).toContain('"a3f21:c1"');
-    expect(ambiguous.text).toContain('"a3f29:c1"');
+    // An older 4-char handle "a3f2:c1" deterministically resolves to Space A (earliest createdAt),
+    // even though Space C also has a live MCP "c1", while "a3f29:c1" resolves to Space C.
+    const lsOldPrefix = await callMcpTool(app, userId, "ls", { chat: "a3f2:c1" });
+    expect(lsOldPrefix.isError).toBe(false);
+    expect(lsOldPrefix.text).toContain("OnlyInA");
 
-    // Disambiguated 5-char handles resolve cleanly to each Space
     const lsADisambig = await callMcpTool(app, userId, "ls", { chat: "a3f21:c1" });
     expect(lsADisambig.isError).toBe(false);
     expect(lsADisambig.text).toContain("OnlyInA");

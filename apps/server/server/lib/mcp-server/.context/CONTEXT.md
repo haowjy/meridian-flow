@@ -49,15 +49,18 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   legacy `space` key, because strict Zod schemas reject unknown keys).
 - **Per-session isolation:** `space(command: "open")` resolves the Space, creates one primary
   change-log thread tagged with `threads.metadata = { mcpChangeLog: { clientLabel } }`, and
-  returns `{ chat: "<spacePrefix>:<cN>", space, workspace }` where `<spacePrefix>` is the shortest
-  unique lowercase hex prefix (`>= 4` chars, hyphens stripped) of `project.id` among the user's
-  accessible Spaces. Every other Space tool call requires `chat` (`<prefix>:<ref>`, accepting any
-  prefix length `>= 4` through full UUID and stripping a leading `@` on `<ref>`) and resolves it by
-  matching the user's accessible Spaces by prefix and calling `findLiveByProjectRef` (verifying
-  `userId` and `readMcpChangeLog(metadata) !== null`). Missing, malformed, unknown, soft-deleted,
-  or non-MCP handles return a short teaching error pointing to `space(command: "open")`; if a newly
-  created Space shares an older prefix and also has a live MCP thread with the same `cN`, the error
-  lists each matching Space's disambiguated handle. Trash restore can never collide because
+  returns `{ chat: "<spacePrefix>:<cN>", space, workspace }` (plain Space name string, zero 36-char
+  UUIDs) where `<spacePrefix>` is `spaceShortId` — the shortest unique lowercase hex prefix (`>= 4`
+  chars, hyphens stripped) of `project.id` among the user's accessible Spaces (`space(command:
+  "list")` uses the same `spaceShortId`). Accessible Spaces are sorted deterministically by
+  `(createdAt ASC, id ASC)`, so every other Space tool call requires `chat` (`<prefix>:<ref>`,
+  accepting any prefix length `>= 4` through full UUID and stripping a leading `@` on `<ref>`) and
+  resolves it by taking the earliest matching Space in `(createdAt ASC, id ASC)` order and calling
+  `findLiveByProjectRef` once (verifying `userId` and `readMcpChangeLog(metadata) !== null`). That
+  keeps older 4-char handles resolving cleanly to the earlier Space even if a newer Space shares
+  that 4-hex prefix, while new mints use 5+ chars. Missing, malformed, unknown, soft-deleted, or
+  non-MCP handles return a short teaching error pointing to `space(command: "open")`. Trash restore
+  can never collide because
   `threads.ref` is permanent and never reused. Threads with `turn_count = 0` stay hidden from
   primary chat listings until their first mutation (`visibleMcpChangeLogSql`).
 - **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
