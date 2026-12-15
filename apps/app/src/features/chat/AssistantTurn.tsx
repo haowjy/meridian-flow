@@ -76,7 +76,12 @@ function AssistantTurnComponent({
     >
       <div className="flex flex-col gap-[var(--chat-space-block)]">
         {items.map((item) => (
-          <TurnItemView key={itemRenderKey(item)} item={item} threadId={resolvedThreadId} />
+          <TurnItemView
+            key={itemRenderKey(item)}
+            item={item}
+            threadId={resolvedThreadId}
+            hideFallbackThinking={turn.runnerKind === "mcp"}
+          />
         ))}
         <AskReceipt threadId={resolvedThreadId} turnId={turn.id} />
         {deliveries.length ? (
@@ -186,9 +191,11 @@ function dedupeTurnEditDocuments<T extends { uri: string; scope: "live" | "draft
 const TurnItemView = memo(function TurnItemView({
   item,
   threadId,
+  hideFallbackThinking,
 }: {
   item: ViewItem;
   threadId: string;
+  hideFallbackThinking: boolean;
 }) {
   const digest = useMemo(
     () => (item.kind === "process" ? thinkingDigest(item.digest) : null),
@@ -208,6 +215,7 @@ const TurnItemView = memo(function TurnItemView({
 
   if (item.kind === "process") {
     if (!item.visible) return null;
+    if (hideFallbackThinking && !digest && item.digest.failed === 0) return null;
     return (
       <div data-turn-item-kind="process">
         <ProcessDisclosure
