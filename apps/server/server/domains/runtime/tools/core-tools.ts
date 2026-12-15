@@ -197,7 +197,7 @@ const grepToolInputSchema = (view: DocumentView) =>
         path: z
           .string()
           .min(1)
-          .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
+          .describe("Path to search under, e.g. chapters/, characters/ or a document.")
           .optional(),
         glob: z
           .string()
@@ -456,7 +456,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "comment",
         description:
-          "List writing and published comments. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
+          "List or manage margin writing comments (.comments/) and published comments — use for review feedback, questions, or discussions to reply to and resolve (use inline <!-- … --> or %% … %% in the document for in-file notes or placeholders). For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
         inputSchema: modelToolSchema(CommentToolInputSchema),
       },
       input: CommentToolInputSchema,
