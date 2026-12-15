@@ -71,8 +71,7 @@ stateDiagram-v2
   and Apply and Discard keep their own Undo in the editor and result notice. A
   step with only closed owners keeps its place and is passed over until an owner
   reopens. A delete
-  still in force that hides nothing also rests: hide its struck-through rows and
-  pass over it until it hides something again. Restore, Undo and purge end a
-  delete no longer in force.
+  still in force that hides nothing also rests: pass over it until it hides
+  something again. Restore, Undo and purge end a delete no longer in force.
 
 [undo]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/undo.md#which-undo-does-what
