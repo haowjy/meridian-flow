@@ -124,11 +124,11 @@
   & code {
     overflow-wrap: anywhere;
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     background: var(--color-ink-fill);
     color: var(--color-foreground);
-    padding: 0.05rem 0.3rem;
-    font-size: 0.875em;
+    padding: 0.05em 0.35em;
+    font-size: 0.925em;
   }
 
   & :is(a, [role="link"]) code {

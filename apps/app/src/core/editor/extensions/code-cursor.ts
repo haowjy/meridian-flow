@@ -468,6 +468,7 @@ export function handleCrossFenceDelete(
   view: EditorView,
   direction: -1 | 1,
   hiddenComments: boolean,
+  allowUnwrapInsideFence = false,
 ): boolean {
   const { state } = view;
   const { $from, $to, empty } = state.selection;
@@ -484,7 +485,7 @@ export function handleCrossFenceDelete(
     return true;
   }
 
-  if (isFencedBlock($from.parent)) return false;
+  if (allowUnwrapInsideFence && isFencedBlock($from.parent)) return false;
   const atEdge =
     direction === -1 ? $from.parentOffset === 0 : $from.parentOffset === $from.parent.content.size;
   if (!atEdge) return false;
@@ -559,8 +560,15 @@ export function fencedBlockKeymap(
       onExit: opts.onExit,
     });
   };
-  const crossDelete = (state: EditorState, view: EditorView, dir: -1 | 1) =>
-    opts.handleOuterBoundaries ? handleCrossFenceDelete(view, dir, hiddenOf(state)) : false;
+  const crossDelete = (
+    state: EditorState,
+    view: EditorView,
+    dir: -1 | 1,
+    allowUnwrapInsideFence: boolean,
+  ) =>
+    opts.handleOuterBoundaries
+      ? handleCrossFenceDelete(view, dir, hiddenOf(state), allowUnwrapInsideFence)
+      : false;
 
   return {
     Enter: ({ editor }) => {
@@ -597,10 +605,10 @@ export function fencedBlockKeymap(
       if (empty && $from.parent.type.name === typeName && $from.parentOffset === 0) {
         return opts.unwrap(editor, $from.before(), "start");
       }
-      return crossDelete(editor.state, editor.view, -1);
+      return crossDelete(editor.state, editor.view, -1, true);
     },
-    "Alt-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1),
-    "Mod-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1),
+    "Alt-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1, false),
+    "Mod-Backspace": ({ editor }) => crossDelete(editor.state, editor.view, -1, false),
     Delete: ({ editor }) => {
       const { $from, empty } = editor.state.selection;
       if (
@@ -610,9 +618,9 @@ export function fencedBlockKeymap(
       ) {
         return opts.unwrap(editor, $from.before(), "end");
       }
-      return crossDelete(editor.state, editor.view, 1);
+      return crossDelete(editor.state, editor.view, 1, true);
     },
-    "Alt-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1),
-    "Mod-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1),
+    "Alt-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1, false),
+    "Mod-Delete": ({ editor }) => crossDelete(editor.state, editor.view, 1, false),
   };
 }
