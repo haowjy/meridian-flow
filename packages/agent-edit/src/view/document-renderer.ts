@@ -7,7 +7,7 @@ import type { ReadCommand } from "../tool/types.js";
 import type { DocumentView, ScopeResult } from "./document-view.js";
 import { resolveViewScope } from "./resolve-view.js";
 
-export const READ_TOKEN_LIMIT = 10_000;
+const READ_TOKEN_LIMIT = 10_000;
 
 function isCjkCodePoint(point: number): boolean {
   return (
@@ -19,30 +19,15 @@ function isCjkCodePoint(point: number): boolean {
   );
 }
 
-function countTokenUnits(text: string): { nonCjkBytes: number; cjkCodePoints: number } {
-  let nonCjkBytes = 0;
-  let cjkCodePoints = 0;
+function estimateTokens(text: string): number {
+  let tokens = 0;
   for (let i = 0; i < text.length; i++) {
     const point = text.codePointAt(i) as number;
     if (point > 0xffff) i++;
-    if (isCjkCodePoint(point)) {
-      cjkCodePoints++;
-    } else if (point <= 0x7f) {
-      nonCjkBytes += 1;
-    } else if (point <= 0x7ff) {
-      nonCjkBytes += 2;
-    } else if (point <= 0xffff) {
-      nonCjkBytes += 3;
-    } else {
-      nonCjkBytes += 4;
-    }
+    if (isCjkCodePoint(point)) tokens += 1.2;
+    else tokens += (point <= 0x7f ? 1 : point <= 0x7ff ? 2 : point <= 0xffff ? 3 : 4) / 4;
   }
-  return { nonCjkBytes, cjkCodePoints };
-}
-
-export function estimateReadTokens(text: string): number {
-  const { nonCjkBytes, cjkCodePoints } = countTokenUnits(text);
-  return Math.ceil(nonCjkBytes / 4 + cjkCodePoints * 1.2);
+  return tokens;
 }
 
 export interface DocumentRenderAddress {
@@ -112,7 +97,6 @@ export function renderRead(
   codec: Pick<AgentEditCodec, "serializeBlockBodies">,
   format: "full" | "outline",
   ledger?: ShownLinkLedger,
-  tokenLimit: number = READ_TOKEN_LIMIT,
 ): RenderedRead {
   const headingBlocks =
     format === "outline" ? selected.filter((block) => block.ref.headingLevel() !== undefined) : [];
@@ -123,8 +107,7 @@ export function renderRead(
   const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
   const labels = view.numbering.labels(projected.map(({ key }) => key));
   const items: RenderedRead["blocks"] = [];
-  let nonCjkBytes = 0;
-  let cjkCodePoints = 0;
+  let tokens = 0;
   let truncated: AgentEditReadTruncation | undefined;
 
   for (let index = 0; index < shown.length; index++) {
@@ -137,23 +120,16 @@ export function renderRead(
       const renderedLine = view.blockLine(hash, body);
       const lineText =
         gapLine !== undefined ? `${gapLine}\n${renderedLine}\n` : `${renderedLine}\n`;
-      const units = countTokenUnits(lineText);
-      const nextNonCjkBytes = nonCjkBytes + units.nonCjkBytes;
-      const nextCjkCodePoints = cjkCodePoints + units.cjkCodePoints;
-      if (
-        items.length > 0 &&
-        Math.ceil(nextNonCjkBytes / 4 + nextCjkCodePoints * 1.2) > tokenLimit
-      ) {
+      tokens += estimateTokens(lineText);
+      if (items.length > 0 && tokens > READ_TOKEN_LIMIT) {
         const first = picked[0] + 1;
         const last = picked[index - 1] + 1;
         const next = picked[index] + 1;
         const selectionEnd = picked[shown.length - 1] + 1;
         const end = Math.min(selectionEnd, next + Math.max(items.length, 100) - 1);
-        truncated = { first, last, next, end, tokenLimit };
+        truncated = { first, last, next, end, tokenLimit: READ_TOKEN_LIMIT };
         break;
       }
-      nonCjkBytes = nextNonCjkBytes;
-      cjkCodePoints = nextCjkCodePoints;
     }
     ledger?.record(block.key, block.node, body);
     items.push({

@@ -82,7 +82,7 @@ export function readStaticMarkdown(
     };
     const blockNumbers = new Map(selection.projected.map(({ key }, index) => [key, index + 1]));
     const format = command.format === "outline" ? "outline" : "full";
-    const rendered = renderRead(view, selection, source, format);
+    let rendered = renderRead(view, selection, source, format);
     const { openingChars } = options;
     if (format === "outline" && openingChars !== undefined) {
       const headings = spans.flatMap(({ heading }, index) => (heading ? [index] : []));
@@ -92,19 +92,18 @@ export function readStaticMarkdown(
         length += bodies[i].length + 2;
         return length <= openingChars;
       });
-      if (rendered.format === "outline") {
-        rendered.blocks.push(
-          ...renderRead(view, { ...selection, selected: opening }, source, "full").blocks,
-        );
-      } else {
-        rendered.format = "outline";
-        rendered.blocks = renderRead(
-          view,
-          { ...selection, selected: opening },
-          source,
-          "full",
-        ).blocks;
-      }
+      const openingBlocks = renderRead(
+        view,
+        { ...selection, selected: opening },
+        source,
+        "full",
+      ).blocks;
+      rendered = {
+        format: "outline",
+        blocks:
+          rendered.format === "outline" ? [...rendered.blocks, ...openingBlocks] : openingBlocks,
+        documentBlocks: rendered.documentBlocks,
+      };
     }
     for (const block of rendered.blocks) block.number = blockNumbers.get(block.blockId);
     return toOutcome(view.name, "read", readSuccess(rendered), command.path);
