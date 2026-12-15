@@ -8,6 +8,7 @@ import {
   Code,
   Italic,
   Link as LinkIcon,
+  MessageSquareDashed,
   MessageSquarePlus,
   Repeat,
   Strikethrough,
@@ -51,6 +52,7 @@ const MARK_ICONS: Record<FormattingMarkId, ComponentType<{ className?: string }>
   italic: Italic,
   strike: Strikethrough,
   code: Code,
+  inlineComment: MessageSquareDashed,
 };
 
 const menuSelectionKey = new PluginKey<DecorationSet>("formatting-menu-selection");

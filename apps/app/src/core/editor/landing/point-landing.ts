@@ -2,7 +2,7 @@ import type { Node as PMNode } from "@tiptap/pm/model";
 import type { EditorState } from "@tiptap/pm/state";
 
 import { caretInsideNodeAt } from "../objects/object-selection";
-import { isCodeBlock, isObjectLike, isOpaqueObject } from "../objects/object-types";
+import { isCodeBlock, isFencedBlock, isObjectLike, isOpaqueObject } from "../objects/object-types";
 import { snapOutOfAtom } from "./inline-snap";
 
 export type Point = { x: number; y: number };
@@ -193,7 +193,10 @@ function seamBefore(
   const pos = after ? after.pos : before ? before.pos + before.node.nodeSize : container.pos + 1;
 
   const empty = [before, after].flatMap((child) =>
-    child?.node.isTextblock && child.node.content.size === 0 && !isObjectLike(child.node)
+    child?.node.isTextblock &&
+    child.node.content.size === 0 &&
+    !isObjectLike(child.node) &&
+    !isFencedBlock(child.node)
       ? [child]
       : [],
   );

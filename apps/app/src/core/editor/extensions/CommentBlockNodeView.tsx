@@ -1,16 +1,23 @@
 import { t } from "@lingui/core/macro";
-import { Selection, TextSelection } from "@tiptap/pm/state";
+import { type EditorState, TextSelection } from "@tiptap/pm/state";
 import {
   NodeViewContent,
   type NodeViewProps,
   NodeViewWrapper,
   useEditorState,
 } from "@tiptap/react";
-import { Trash2 } from "lucide-react";
+import { ChevronUp, Trash2 } from "lucide-react";
 import { useCallback } from "react";
 import { cn } from "@/lib/utils";
-import { exitFence } from "../objects";
+import { leaveBlock } from "./code-cursor";
 import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
+
+function isSelectionInsideNode(state: EditorState, pos: number, nodeSize: number): boolean {
+  const { from, to } = state.selection;
+  const innerStart = pos + 1;
+  const innerEnd = pos + nodeSize - 1;
+  return (from >= innerStart && from <= innerEnd) || (to >= innerStart && to <= innerEnd);
+}
 
 export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeViewProps) {
   const editorState = useEditorState({
@@ -18,11 +25,9 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     selector: ({ editor: target }) => {
       const currentPos = typeof getPos === "function" ? getPos() : undefined;
       const { display, expanded } = getInlineCommentState(target.state);
-      let selectionInside = false;
-      if (typeof currentPos === "number") {
-        const { from, to } = target.state.selection;
-        selectionInside = from >= currentPos + 1 && to <= currentPos + node.nodeSize - 1;
-      }
+      const selectionInside =
+        typeof currentPos === "number" &&
+        isSelectionInsideNode(target.state, currentPos, node.nodeSize);
       return {
         isEditable: target.isEditable,
         display,
@@ -37,8 +42,6 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
 
   const { expanded, display } = editorState;
   const syntax = node.attrs.syntax === "obsidian" ? "obsidian" : "html";
-  const openDelim = syntax === "obsidian" ? "%%" : "<!--";
-  const closeDelim = syntax === "obsidian" ? "%%" : "-->";
 
   const fullText = node.textContent;
   const firstLine =
@@ -65,18 +68,10 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     const currentPos = typeof getPos === "function" ? getPos() : undefined;
     if (typeof currentPos !== "number") return;
     const { state } = editor;
-    const { from, to } = state.selection;
-    const selectionInside = from >= currentPos + 1 && to <= currentPos + node.nodeSize - 1;
     const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: currentPos });
-    if (selectionInside) {
-      const afterPos = currentPos + node.nodeSize;
-      if (state.doc.nodeAt(afterPos)) {
-        tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
-      } else if (currentPos > 0) {
-        tr.setSelection(Selection.near(state.doc.resolve(currentPos), -1));
-      } else {
-        exitFence(tr);
-      }
+    if (isSelectionInsideNode(state, currentPos, node.nodeSize)) {
+      const hiddenComments = getInlineCommentState(state).display === "hidden";
+      leaveBlock(tr, state.doc.resolve(currentPos + 1), hiddenComments, true);
     }
     editor.view.dispatch(tr);
   }, [editor, getPos, node.nodeSize]);
@@ -100,26 +95,7 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
       data-expanded={expanded ? "true" : "false"}
       className={cn("meridian-comment-block", selected && "is-selected")}
     >
-      {!expanded ? (
-        <button
-          type="button"
-          contentEditable={false}
-          onClick={handleExpand}
-          className="meridian-comment-block-collapsed"
-          aria-label={firstLine ? t`Expand comment: ${firstLine}` : t`Expand empty comment`}
-        >
-          <span className="meridian-inline-comment-delim" aria-hidden>
-            {openDelim}
-          </span>
-          <span className={cn("meridian-comment-block-preview", !firstLine && "italic opacity-70")}>
-            {firstLine || t`Empty comment`}
-          </span>
-          {lineCount > 1 ? (
-            <span className="meridian-comment-block-lines">{t`${lineCount} lines`}</span>
-          ) : null}
-        </button>
-      ) : null}
-
+      {/* Content host stays first and unconditional so expanding/collapsing never shifts its DOM index. */}
       <div
         className={cn(
           "meridian-comment-block-expanded",
@@ -139,26 +115,56 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
         ) : null}
         <div
           className="meridian-comment-block-live"
-          data-open-delim={`${openDelim} `}
-          data-close-delim={` ${closeDelim}`}
+          data-empty={fullText.length === 0 ? "true" : undefined}
         >
-          <NodeViewContent className="meridian-comment-block-body" />
+          <NodeViewContent as="div" className="meridian-comment-block-body" />
         </div>
-        {editorState.isEditable ? (
+        {display !== "expanded" || editorState.isEditable ? (
           <span className="meridian-comment-block-actions" contentEditable={false}>
-            <button
-              type="button"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={handleDelete}
-              className="meridian-comment-block-icon-btn"
-              aria-label={t`Delete comment`}
-              title={t`Delete comment`}
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden />
-            </button>
+            {display !== "expanded" ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleCollapse}
+                className="meridian-comment-block-icon-btn"
+                aria-label={t`Collapse comment`}
+                title={t`Collapse comment`}
+              >
+                <ChevronUp className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
+            {editorState.isEditable ? (
+              <button
+                type="button"
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={handleDelete}
+                className="meridian-comment-block-icon-btn"
+                aria-label={t`Delete comment`}
+                title={t`Delete comment`}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            ) : null}
           </span>
         ) : null}
       </div>
+
+      {!expanded ? (
+        <button
+          type="button"
+          contentEditable={false}
+          onClick={handleExpand}
+          className="meridian-comment-block-collapsed"
+          aria-label={firstLine ? t`Expand comment: ${firstLine}` : t`Expand empty comment`}
+        >
+          <span className={cn("meridian-comment-block-preview", !firstLine && "italic opacity-70")}>
+            {firstLine || t`Empty comment`}
+          </span>
+          {lineCount > 1 ? (
+            <span className="meridian-comment-block-lines">{t`${lineCount} lines`}</span>
+          ) : null}
+        </button>
+      ) : null}
     </NodeViewWrapper>
   );
 }

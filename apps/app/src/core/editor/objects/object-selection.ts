@@ -348,18 +348,18 @@ export function documentEndTransaction(state: EditorState): Transaction | null {
   const last = Selection.atEnd(doc);
   if (!isFencedBlock(last.$head.parent)) return null;
   const transaction = state.tr.setSelection(last);
-  return exitFence(transaction) ? transaction : null;
+  return insertBesideFence(transaction, "after") ? transaction : null;
 }
 
-export function exitFence(tr: Transaction): boolean {
+export function insertBesideFence(tr: Transaction, side: "before" | "after"): boolean {
   const { $head } = tr.selection;
   const fence = $head.parent;
   const above = $head.node(-1);
-  const after = $head.indexAfter(-1);
+  const index = side === "before" ? $head.index(-1) : $head.indexAfter(-1);
   const paragraph = tr.doc.type.schema.nodes.paragraph;
-  if (!paragraph || !above.canReplaceWith(after, after, paragraph)) return false;
+  if (!paragraph || !above.canReplaceWith(index, index, paragraph)) return false;
   const line = paragraph.create();
-  const pos = $head.after();
+  const pos = side === "before" ? $head.before() : $head.after();
   tr.insert(pos, landAt([line], fence));
   tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView();
   return true;

@@ -11,7 +11,10 @@ import {
   redoEditorHistory,
   undoEditorHistory,
 } from "@/core/editor/editor-history";
-import { toggleComment } from "@/core/editor/extensions/comment-conversion";
+import {
+  toggleCommentBlock,
+  toggleInlineComment,
+} from "@/core/editor/extensions/comment-conversion";
 import {
   selectedSequence,
   selectionIsQuoted,
@@ -33,6 +36,7 @@ export type ToolbarControlId =
   | "bold"
   | "italic"
   | "codeBlock"
+  | "commentBlock"
   | "bulletList"
   | "link"
   | "alignment"
@@ -65,7 +69,7 @@ export type ToolbarControlStates = Record<ToolbarControlId, ToolbarControlState>
 
 export type BlockTypeState = ToolbarControlState & { blockedBy: BlockTypeRefusalReason | null };
 
-export type ToolbarMarkName = "strong" | "em" | "code" | "strike";
+export type ToolbarMarkName = "strong" | "em" | "code" | "strike" | "inline_comment";
 
 export type HeadingBlockTypeId = `heading${HeadingLevel}`;
 
@@ -122,6 +126,7 @@ const CONTROL_IDS: readonly ToolbarControlId[] = [
   "bold",
   "italic",
   "codeBlock",
+  "commentBlock",
   "bulletList",
   "link",
   "alignment",
@@ -153,6 +158,10 @@ export function documentToolbarControls(context: ToolbarContext): ToolbarControl
     italic: blockedFirst(readOnly, textMarkState(editor, "em")),
     codeBlock: {
       active: isActive(editor.state, "code_block"),
+      blockedBy: readOnly ?? codeBlockRefusal(editor),
+    },
+    commentBlock: {
+      active: isActive(editor.state, "comment_block"),
       blockedBy: readOnly ?? codeBlockRefusal(editor),
     },
     bulletList: {
@@ -248,7 +257,7 @@ function applyBlockType(editor: Editor, id: BlockTypeId): boolean {
     case "quote":
       return editor.chain().focus().toggleQuote().run();
     case "commentBlock":
-      return toggleComment(editor);
+      return toggleCommentBlock(editor);
     default:
       return editor.chain().focus().toggleCodeBlock().run();
   }
@@ -310,12 +319,17 @@ export function toggleCodeBlockBlock(editor: Editor): boolean {
   return turnIntoBlockType(editor, "codeBlock");
 }
 
+export function toggleCommentBlockBlock(editor: Editor): boolean {
+  return turnIntoBlockType(editor, "commentBlock");
+}
+
 export function toggleBulletListBlock(editor: Editor): boolean {
   return turnIntoBlockType(editor, "bulletList");
 }
 
 export function toggleTextMark(editor: Editor, mark: ToolbarMarkName): boolean {
   if (!canWrite(editor) || markBlocker(editor, mark)) return false;
+  if (mark === "inline_comment") return toggleInlineComment(editor);
   const chain = editor.chain().focus();
   if (mark === "strong") return chain.toggleBold().run();
   if (mark === "em") return chain.toggleItalic().run();

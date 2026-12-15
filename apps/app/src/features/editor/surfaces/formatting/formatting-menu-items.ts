@@ -12,7 +12,7 @@ import {
 } from "../toolbar";
 import type { FormattingBlockedReason } from "./formatting-copy";
 
-export type FormattingMarkId = "bold" | "italic" | "strike" | "code";
+export type FormattingMarkId = "bold" | "italic" | "strike" | "code" | "inlineComment";
 
 export type FormattingClipboardId = "cut" | "copy" | "paste";
 export type FormattingItemState = {
@@ -33,6 +33,7 @@ export const FORMATTING_MARKS: Record<FormattingMarkId, ToolbarMarkName> = {
   italic: "em",
   strike: "strike",
   code: "code",
+  inlineComment: "inline_comment",
 };
 
 export const FORMATTING_CLIPBOARD_IDS: readonly FormattingClipboardId[] = ["cut", "copy", "paste"];
@@ -42,6 +43,7 @@ export const FORMATTING_MARK_IDS: readonly FormattingMarkId[] = [
   "italic",
   "strike",
   "code",
+  "inlineComment",
 ];
 
 export function formattingMenuModel(editor: Editor): FormattingMenuModel {

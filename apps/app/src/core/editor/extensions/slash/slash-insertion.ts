@@ -9,6 +9,7 @@ import { defaultDiagramProvider } from "../../diagrams";
 import { acceptsInlineImage } from "../../images";
 import { engageObject } from "../../objects";
 import { replaceBlock } from "../block-type";
+import { inlineCommentDisplayKey, requestInlineCommentReveal } from "../comment-conversion";
 import { addPropertyToTransaction } from "../Frontmatter";
 import { afterList } from "../nesting";
 import type { SlashCommandCatalog, SlashCommandId, SlashCommandItem } from "./slash-catalog";
@@ -19,6 +20,7 @@ const TABLE_ROWS = 3;
 type SlashBlock = {
   node: JSONContent;
   caret: "inside" | "after";
+  revealComment?: boolean;
 };
 
 type SlashInsertion =
@@ -41,8 +43,12 @@ function tableRow(cell: "table_header" | "table_cell"): JSONContent {
   };
 }
 
-function block(node: JSONContent, caret: "inside" | "after" = "inside"): SlashInsertion {
-  return { strategy: "block", node, caret };
+function block(
+  node: JSONContent,
+  caret: "inside" | "after" = "inside",
+  revealComment?: boolean,
+): SlashInsertion {
+  return { strategy: "block", node, caret, revealComment };
 }
 
 function toggle(apply: SlashToggle): SlashInsertion {
@@ -70,6 +76,7 @@ const SLASH_INSERTIONS: Record<SlashCommandId, SlashInsertion> = {
   }),
   diagram: diagramInsertion(),
   code: block({ type: "code_block" }),
+  comment: block({ type: "comment_block", attrs: { syntax: "html" } }, "inside", true),
   image: { strategy: "image" },
   property: { strategy: "property" },
 };
@@ -197,12 +204,16 @@ export function applySlashCommand(
         target.mode === "convert" ? editor.schema.nodeFromJSON(target.block.node) : target.node;
       if (target.mode === "convert") replaceBlock(tr, start, made, target.block.node.attrs ?? {});
       else tr.insert(start, made);
+      if (target.block.revealComment) tr.setMeta(inlineCommentDisplayKey, { expand: start });
       landCaret(tr, start, tr.doc.nodeAt(start)?.nodeSize ?? made.nodeSize, target.block.caret);
       return true;
     })
     .run();
 
-  if (applied) openNewObject(editor, start);
+  if (applied) {
+    if (target.block.revealComment) requestInlineCommentReveal(editor);
+    openNewObject(editor, start);
+  }
   return applied;
 }
 

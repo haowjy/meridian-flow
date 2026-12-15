@@ -16,6 +16,8 @@ import { AtReferenceExtension, type AtReferenceExtensionOptions } from "./extens
 import { AutoPairExtension } from "./extensions/auto-pair";
 import { BlockIdExtension } from "./extensions/block-id";
 import { CommentMark } from "./extensions/CommentMark";
+import { CodeCursorExtension } from "./extensions/code-cursor";
+import { getInlineCommentState, inlineCommentDisplayKey } from "./extensions/comment-conversion";
 import { Frontmatter, FrontmatterEntry } from "./extensions/Frontmatter";
 import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
@@ -313,6 +315,12 @@ export function createProseCoreExtensions({
     MeridianStrong,
     MeridianEm,
     MeridianCode,
+    CodeCursorExtension.configure({
+      isHiddenComments: (state) => getInlineCommentState(state).display === "hidden",
+      onExitComment: (tr, run) => {
+        tr.setMeta(inlineCommentDisplayKey, { collapse: run.from });
+      },
+    }),
     MeridianLink,
     MeridianReference,
     NestingExtension,

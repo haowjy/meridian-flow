@@ -6,6 +6,7 @@ import {
   ListOrdered,
   ListTodo,
   type LucideIcon,
+  MessageSquareDashed,
   Minus,
   SlidersHorizontal,
   Table,
@@ -27,6 +28,7 @@ export const SLASH_MENU_ICONS: Record<SlashCommandId, LucideIcon> = {
   table: Table,
   diagram: Workflow,
   code: Code,
+  comment: MessageSquareDashed,
   image: Image,
   property: SlidersHorizontal,
 };
