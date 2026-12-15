@@ -73,6 +73,8 @@ type SideView = {
   side: SideItem;
   main: MainForSide;
   chatOnScreen: string | null;
+  /** Thread id on screen, `null` when New chat is on screen, or `undefined` when no chat is shown. */
+  showingChat: string | null | undefined;
   hostChatId: string | null;
   revealed: number;
   browseFolder: BrowseFolderTarget | null;
@@ -389,6 +391,7 @@ export function SideViewProvider({
       side,
       main,
       chatOnScreen,
+      showingChat: showing,
       hostChatId,
       revealed,
       browseFolder,
@@ -450,6 +453,10 @@ export function useChatOnScreen(): string | null {
 
 export function useOptionalChatOnScreen(): string | null {
   return useContext(SideViewContext)?.chatOnScreen ?? null;
+}
+
+export function useOptionalShowingChat(): string | null | undefined {
+  return useContext(SideViewContext)?.showingChat;
 }
 
 export function useHostChatId(): string | null {

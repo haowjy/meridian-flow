@@ -15,7 +15,7 @@ import { submitToThread } from "@/client/chat-submissions/owner";
 import { useLastShownChat } from "@/client/project-shell/store";
 import { useThreadActions } from "@/client/stores";
 import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
-import { useOptionalChatOnScreen, useOptionalPlace } from "@/features/project/side/SideView";
+import { useOptionalPlace, useOptionalShowingChat } from "@/features/project/side/SideView";
 import { sendProjectChat } from "./send-project-chat";
 import { newestPrimaryThread, useNewChatDefaults } from "./useNewChatDefaults";
 
@@ -79,7 +79,7 @@ export function useSendToOpenChat(projectId: string | null) {
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
   const threadActions = useThreadActions();
-  const chatOnScreen = useOptionalChatOnScreen();
+  const showingChat = useOptionalShowingChat();
   const lastShownChatId = useLastShownChat(accountId, projectId ?? "");
   const place = useOptionalPlace();
   const chatNav = useOptionalChatNavigation();
@@ -97,12 +97,16 @@ export function useSendToOpenChat(projectId: string | null) {
       };
 
       const { threads, threadsError, scope, works, agents } = defaults;
-      const candidateId = chatOnScreen ?? (lastShownChatId || null);
-      const openThreadId =
-        candidateId &&
-        (threads === null ||
-          threads.some((thread) => thread.id === candidateId) ||
-          isThreadAwaitingCreation(accountId, candidateId))
+      const isNewChatOnScreen = showingChat === null;
+      const candidateId = isNewChatOnScreen
+        ? null
+        : ((typeof showingChat === "string" ? showingChat : null) ?? (lastShownChatId || null));
+      const openThreadId = isNewChatOnScreen
+        ? null
+        : candidateId &&
+            (threads === null ||
+              threads.some((thread) => thread.id === candidateId) ||
+              isThreadAwaitingCreation(accountId, candidateId))
           ? candidateId
           : (newestPrimaryThread(threads, scope.workId)?.id ?? null);
 
@@ -154,11 +158,11 @@ export function useSendToOpenChat(projectId: string | null) {
       accountId,
       accountSignal,
       chatNav,
-      chatOnScreen,
       defaults,
       lastShownChatId,
       place,
       projectId,
+      showingChat,
       threadActions,
     ],
   );

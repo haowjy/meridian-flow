@@ -181,7 +181,10 @@ export class ComposerSessionDraft {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private dirty = false;
   private version = 0;
-  private external: { seq: number; draft: ComposerDraftSnapshot | null } = { seq: 0, draft: null };
+  private external: { seq: number; draft: ComposerDraftSnapshot | null; focus?: boolean } = {
+    seq: 0,
+    draft: null,
+  };
   private editExternal: { seq: number; draft: ComposerDraftSnapshot | null } = {
     seq: 0,
     draft: null,
@@ -378,6 +381,26 @@ export class ComposerSessionDraft {
     return this.current && composerDocHasContent(this.current.doc) ? this.current : null;
   }
 
+  /** Appends `doc` after anything the writer already typed, validating through the restorable draft parser. */
+  appendDoc(doc: MessageDoc, options?: { focus?: boolean }): boolean {
+    const typed = this.typed();
+    const combined = typed ? prependMessageDoc(typed.doc as MessageDoc, doc) : doc;
+    const canonical = canonicalComposerDoc(combined as ComposerDraftSnapshot["doc"]);
+    const end = composerDocEnd(canonical);
+    const next = parseRestorableComposerDraft({
+      revision: this.nextRevision(typed?.revision ?? 0),
+      selection: { anchor: end, head: end },
+      doc: canonical,
+    });
+    if (!next) return false;
+    return this.commit(next, {
+      received: this.received,
+      notices: this.notices,
+      handBacks: this.handBacksPending,
+      ...(options?.focus ? { focus: true } : {}),
+    });
+  }
+
   private withReturned(returned: readonly ComposerDraftSnapshot[]): ComposerDraftSnapshot {
     const typed = this.typed();
     const stack = (snapshots: readonly ComposerDraftSnapshot[]) =>
@@ -418,6 +441,7 @@ export class ComposerSessionDraft {
       notices: DeletedChatCard[];
       handBacks: PendingHandBack[];
       editSession?: StoredEditSession | null;
+      focus?: boolean;
     },
   ): boolean {
     if (this.timer !== null) {
@@ -440,6 +464,7 @@ export class ComposerSessionDraft {
       this.external = {
         seq: this.external.seq + 1,
         draft,
+        ...(next.focus ? { focus: true } : {}),
       };
     }
     if (nextEdit !== this.activeEdit && nextEdit !== null) {

@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
@@ -41,8 +40,6 @@ type AiCheckBubbleProps = {
   onShowInTextChange: (next: boolean) => void;
   onJumpToParagraph: (blockId: string) => void;
   onSendFindings: () => void;
-  sendingFindings?: boolean;
-  sendFindingsError?: string | null;
   onOpenSettings: () => void;
 };
 
@@ -59,8 +56,6 @@ export function AiCheckBubble({
   onShowInTextChange,
   onJumpToParagraph,
   onSendFindings,
-  sendingFindings = false,
-  sendFindingsError = null,
   onOpenSettings,
 }: AiCheckBubbleProps) {
   const { state } = detector;
@@ -318,12 +313,14 @@ export function AiCheckBubble({
 
         <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
 
-        <SendFindingsButton
+        <Button
+          size="xs"
+          className="w-full"
           disabled={elevated.length === 0}
-          sending={sendingFindings}
-          error={sendFindingsError}
           onClick={onSendFindings}
-        />
+        >
+          <Trans>Send findings to chat</Trans>
+        </Button>
       </BubbleFrame>
     );
   }
@@ -388,12 +385,14 @@ export function AiCheckBubble({
 
       <ShowInTextRow checked={showInText} onCheckedChange={onShowInTextChange} />
 
-      <SendFindingsButton
+      <Button
+        size="xs"
+        className="w-full"
         disabled={elevated.length === 0}
-        sending={sendingFindings}
-        error={sendFindingsError}
         onClick={onSendFindings}
-      />
+      >
+        <Trans>Send findings to chat</Trans>
+      </Button>
     </BubbleFrame>
   );
 }
@@ -480,47 +479,6 @@ function ShowInTextRow({
         <Trans>Show in text</Trans>
       </span>
       <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={t`Show in text`} />
-    </div>
-  );
-}
-
-function SendFindingsButton({
-  disabled,
-  sending,
-  error,
-  onClick,
-}: {
-  disabled: boolean;
-  sending: boolean;
-  error: string | null;
-  onClick: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-1">
-      <Button
-        size="xs"
-        className="w-full"
-        disabled={disabled || sending}
-        aria-busy={sending || undefined}
-        onClick={onClick}
-      >
-        <span className="inline-grid place-items-center">
-          <span className={cn("col-start-1 row-start-1", sending && "invisible")}>
-            <Trans>Send findings to chat</Trans>
-          </span>
-          {sending ? (
-            <Loader2
-              className="col-start-1 row-start-1 size-3 motion-safe:animate-spin"
-              aria-hidden
-            />
-          ) : null}
-        </span>
-      </Button>
-      {error ? (
-        <p role="alert" className="text-center text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
     </div>
   );
 }
