@@ -22,6 +22,14 @@ const SETUP_CLIENTS: ReadonlyArray<{ id: SetupClient; label: string }> = [
   { id: "other", label: "Other" },
 ];
 
+function matchSetupClient(app: ConnectedAppView): SetupClient {
+  const label = app.clientLabel.trim().toLowerCase();
+  if (label === "claude code") return "claude-code";
+  if (label === "codex") return "codex";
+  if (label === "claude") return "claude";
+  return "other";
+}
+
 function formatConnectedDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
@@ -178,12 +186,12 @@ export function ConnectedAppsSection() {
         )}
       </section>
 
-      <ConnectAppPanel />
+      <ConnectAppPanel apps={apps} now={now} />
     </div>
   );
 }
 
-function ConnectAppPanel() {
+function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now: number }) {
   const [client, setClient] = useState<SetupClient>("claude-code");
   const [mode, setMode] = useState<SetupMode>("prompt");
   const [copied, setCopied] = useState(false);
@@ -199,6 +207,12 @@ function ConnectAppPanel() {
   const supportsPrompt = client === "claude-code" || client === "codex";
   const effectiveMode: SetupMode = supportsPrompt ? mode : "manual";
   const content = setupContent(client, effectiveMode, mcpUrl);
+  const connectedByClient = new Map<SetupClient, ConnectedAppView>();
+  for (const app of apps) {
+    const bucket = matchSetupClient(app);
+    if (!connectedByClient.has(bucket)) connectedByClient.set(bucket, app);
+  }
+  const matchedApp = connectedByClient.get(client) ?? null;
 
   const handleSelectClient = (next: SetupClient) => {
     setClient(next);
@@ -237,10 +251,21 @@ function ConnectAppPanel() {
           label={t`App client`}
           value={client}
           onChange={handleSelectClient}
-          options={SETUP_CLIENTS.map((item) => ({
-            value: item.id,
-            label: item.id === "other" ? t`Other` : item.label,
-          }))}
+          options={SETUP_CLIENTS.map((item) => {
+            const isConnected = connectedByClient.has(item.id);
+            const label = item.id === "other" ? t`Other` : item.label;
+            return {
+              value: item.id,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  {isConnected ? (
+                    <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+                  ) : null}
+                  <span>{label}</span>
+                </span>
+              ),
+            };
+          })}
         />
         {supportsPrompt ? (
           <SegmentedTabs
@@ -280,6 +305,25 @@ function ConnectAppPanel() {
           </Button>
         </div>
         {content.note ? <p className="mt-2 text-xs text-muted-foreground">{content.note}</p> : null}
+        <div className="mt-3 flex items-center gap-1.5 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
+          <span
+            className={
+              matchedApp
+                ? "size-1.5 shrink-0 rounded-full bg-primary"
+                : "size-1.5 shrink-0 rounded-full bg-muted-foreground/40"
+            }
+            aria-hidden
+          />
+          {matchedApp ? (
+            <span>
+              <Trans>Connected · Last used {formatRelativeTime(matchedApp.lastUsedAt, now)}</Trans>
+            </span>
+          ) : (
+            <span>
+              <Trans>Not connected yet</Trans>
+            </span>
+          )}
+        </div>
       </div>
     </section>
   );
