@@ -5,7 +5,7 @@ import { isReservedCommentPath } from "@meridian/contracts/address";
 import { documentFileTypeFor, splitExtension } from "@meridian/contracts/protocol";
 import type { BashFileChange, BashResult } from "@meridian/contracts/threads";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
-import type { ChatLease, SandboxHost, ToolHandlerContext } from "../../domains/runtime/index.js";
+import type { ChatLease, ToolHandlerContext } from "../../domains/runtime/index.js";
 import {
   createObjectStorageUrl,
   objectStoreKeyFromStorageUrl,
@@ -22,10 +22,14 @@ const OUTPUT_CAP_BYTES = 256 * 1024;
 const MAX_CHANGED_FILES = 500;
 const MAX_BATCH_BYTES = 100 * 1024 * 1024;
 const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+const MAX_CHAT_WORKSPACES = 10;
 const NUL_SNIFF_BYTES = 8 * 1024;
+const INLINE_PAYLOAD_LIMIT = 32 * 1024;
 
 const encoder = new TextEncoder();
-const decoder = new TextDecoder("utf-8");
+const strictUtf8Decoder = new TextDecoder("utf-8", { fatal: true });
+const manifestDecoder = new TextDecoder("utf-8");
 
 const BINARY_EXTENSIONS = new Set([
   ".epub",
@@ -45,6 +49,7 @@ const BINARY_EXTENSIONS = new Set([
   ".zip",
   ".gz",
   ".tar",
+  ".wasm",
   ".woff2",
   ".ttf",
   ".otf",
@@ -69,6 +74,7 @@ const EXTENSION_MIME: Record<string, string> = {
   ".zip": "application/zip",
   ".gz": "application/gzip",
   ".tar": "application/x-tar",
+  ".wasm": "application/wasm",
   ".woff2": "font/woff2",
   ".ttf": "font/ttf",
   ".otf": "font/otf",
@@ -82,51 +88,155 @@ interface ManifestEntry {
   updatedAt?: string;
   storageUrl?: string;
   size: number;
-  mtimeMs: number;
+  mtimeNs: string;
+  ino: string;
 }
 
-interface WorkspaceManifest {
-  sandboxId: string;
-  files: Map<string, ManifestEntry>;
+interface DiskManifest {
+  version: 1;
+  entries: Record<string, ManifestEntry>;
 }
 
 interface StatEntry {
   size: number;
-  mtimeMs: number;
   mtimeNs: string;
+  ino: string;
 }
 
-const manifestsByHost = new WeakMap<SandboxHost, Map<string, WorkspaceManifest>>();
+type TrackedScanResult =
+  | { status: "missing" }
+  | { status: "other" }
+  | { status: "file"; stat: StatEntry };
 
-function getWorkspaceManifest(
-  host: SandboxHost,
-  writerId: UserId,
-  chatId: ThreadId,
-  sandboxId: string,
-): WorkspaceManifest {
-  let perHost = manifestsByHost.get(host);
-  if (!perHost) {
-    perHost = new Map();
-    manifestsByHost.set(host, perHost);
-  }
-  const key = `${writerId}:${chatId}`;
-  const existing = perHost.get(key);
-  if (existing && existing.sandboxId === sandboxId) return existing;
-  const created: WorkspaceManifest = { sandboxId, files: new Map() };
-  perHost.set(key, created);
-  return created;
+interface AfterExecScan {
+  tracked: Map<string, TrackedScanResult>;
+  untracked: { path: string; stat: StatEntry }[];
 }
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
+function chatDirFor(lease: ChatLease): string {
+  return lease.workspaceSandboxPath.replace(/\/space$/, "");
+}
+
+function manifestPathFor(lease: ChatLease): string {
+  return `${chatDirFor(lease)}/.flow-sync.json`;
+}
+
+async function loadManifest(lease: ChatLease, signal?: AbortSignal): Promise<DiskManifest> {
+  const read = await lease.sandbox.readFile(manifestPathFor(lease), {
+    maxBytes: MAX_MANIFEST_BYTES,
+    signal,
+  });
+  if (!read.ok) return { version: 1, entries: {} };
+  try {
+    const parsed = JSON.parse(manifestDecoder.decode(read.bytes)) as Partial<DiskManifest>;
+    if (
+      parsed &&
+      parsed.version === 1 &&
+      parsed.entries &&
+      typeof parsed.entries === "object" &&
+      !Array.isArray(parsed.entries)
+    ) {
+      return { version: 1, entries: parsed.entries };
+    }
+  } catch {
+    // Corrupt manifest starts clean.
+  }
+  return { version: 1, entries: {} };
+}
+
+async function saveManifest(
+  lease: ChatLease,
+  manifest: DiskManifest,
+  signal?: AbortSignal,
+): Promise<void> {
+  const bytes = encoder.encode(JSON.stringify(manifest));
+  await lease.sandbox.writeFile(manifestPathFor(lease), bytes, signal);
+}
+
 /**
- * Cross-platform pruned stat walk run inside the sandbox workspace.
- * Ignores common build/dependency/cache folders, `.keep`, `.comments`, and `.flowignore` patterns.
- * Outputs a JSON array of `[relPath, sizeBytes, mtimeMs, mtimeNs]`.
+ * Runs inside the sandbox `space/` directory after pulling files from Space:
+ * 1. Touches `../.last-used` and prunes oldest inactive chat directories under `/workspaces/` beyond MAX_CHAT_WORKSPACES.
+ * 2. `lstat`s every newly pulled file so `.flow-sync.json` records its exact `{ size, mtimeNs, ino }`.
+ * 3. For files deleted externally in Space, removes them from `space/` ONLY if their disk stat still matches the manifest (preserving unsynced local edits).
  */
-const STAT_WALK_SCRIPT = `
+const PULL_FINALIZE_SCRIPT = `
+const fs = require("node:fs");
+const path = require("node:path");
+const root = process.cwd();
+const arg = process.argv[1];
+const reqPath = arg === "@file" ? path.join(root, "..", ".flow-pull-req.json") : null;
+const payload = JSON.parse(reqPath ? fs.readFileSync(reqPath, "utf8") : arg);
+if (reqPath) { try { fs.unlinkSync(reqPath); } catch {} }
+
+const chatDir = path.join(root, "..");
+const workspacesDir = path.join(chatDir, "..");
+try { fs.writeFileSync(path.join(chatDir, ".last-used"), ""); } catch {}
+
+const activeSet = new Set(payload.active || []);
+const maxWorkspaces = payload.maxWorkspaces || 10;
+try {
+  const dirs = fs.readdirSync(workspacesDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+  if (dirs.length > maxWorkspaces) {
+    const candidates = [];
+    for (const d of dirs) {
+      if (activeSet.has(d.name)) continue;
+      const full = path.join(workspacesDir, d.name);
+      let mtime = 0;
+      try {
+        mtime = fs.statSync(path.join(full, ".last-used")).mtimeMs;
+      } catch {
+        try { mtime = fs.statSync(full).mtimeMs; } catch {}
+      }
+      candidates.push({ name: d.name, full, mtime });
+    }
+    candidates.sort((a, b) => a.mtime - b.mtime);
+    let excess = dirs.length - maxWorkspaces;
+    for (const c of candidates) {
+      if (excess <= 0) break;
+      try { fs.rmSync(c.full, { recursive: true, force: true }); excess -= 1; } catch {}
+    }
+  }
+} catch {}
+
+const stats = [];
+for (const rel of payload.written || []) {
+  try {
+    const st = fs.lstatSync(path.join(root, rel), { bigint: true });
+    if (st.isFile()) {
+      stats.push([rel, Number(st.size), st.mtimeNs.toString(), st.ino.toString()]);
+    }
+  } catch {}
+}
+
+for (const item of payload.removed || []) {
+  const full = path.join(root, item.path);
+  try {
+    const st = fs.lstatSync(full, { bigint: true });
+    if (
+      st.isFile() &&
+      Number(st.size) === item.size &&
+      st.mtimeNs.toString() === item.mtimeNs &&
+      st.ino.toString() === item.ino
+    ) {
+      fs.unlinkSync(full);
+    }
+  } catch {}
+}
+
+process.stdout.write(JSON.stringify(stats));
+`.trim();
+
+/**
+ * Post-exec scan inside `space/` against `../.flow-sync.json`:
+ * 1. Explicitly `lstat`s every tracked path from `.flow-sync.json`, even inside ignored folders or `.flowignore`.
+ * 2. Walks `space/`, skipping ignored directories/patterns ONLY for untracked paths.
+ * Outputs `{ tracked: Record<string, null | "other" | [size, mtimeNs, ino]>, untracked: [rel, size, mtimeNs, ino][] }`.
+ */
+const AFTER_EXEC_SCAN_SCRIPT = `
 const fs = require("node:fs");
 const path = require("node:path");
 const IGNORED_NAMES = new Set([
@@ -152,6 +262,32 @@ function loadFlowIgnore(root) {
   return rules;
 }
 const root = process.cwd();
+let trackedKeys = [];
+try {
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, "..", ".flow-sync.json"), "utf8"));
+  if (manifest && manifest.entries && typeof manifest.entries === "object") {
+    trackedKeys = Object.keys(manifest.entries);
+  }
+} catch {}
+const trackedSet = new Set(trackedKeys);
+const tracked = {};
+for (const rel of trackedKeys) {
+  try {
+    const st = fs.lstatSync(path.join(root, rel), { bigint: true });
+    if (st.isFile()) {
+      tracked[rel] = [Number(st.size), st.mtimeNs.toString(), st.ino.toString()];
+    } else {
+      tracked[rel] = "other";
+    }
+  } catch (err) {
+    if (err && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
+      tracked[rel] = null;
+    } else {
+      tracked[rel] = "other";
+    }
+  }
+}
+
 const rules = loadFlowIgnore(root);
 function isIgnored(rel, name, isDir) {
   if (IGNORED_NAMES.has(name)) return true;
@@ -162,7 +298,7 @@ function isIgnored(rel, name, isDir) {
   }
   return false;
 }
-const out = [];
+const untracked = [];
 function walk(dir, prefix) {
   let entries;
   try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -175,25 +311,31 @@ function walk(dir, prefix) {
     if (isIgnored(rel, name, isDir)) continue;
     if (isDir) {
       walk(full, rel);
-    } else if (entry.isFile()) {
+    } else if (entry.isFile() && !trackedSet.has(rel)) {
       try {
         const st = fs.lstatSync(full, { bigint: true });
-        out.push([rel, Number(st.size), Number(st.mtimeNs / 1000000n), st.mtimeNs.toString()]);
+        untracked.push([rel, Number(st.size), st.mtimeNs.toString(), st.ino.toString()]);
       } catch {}
     }
   }
 }
 walk(root, "");
-process.stdout.write(JSON.stringify(out));
+process.stdout.write(JSON.stringify({ tracked, untracked }));
 `.trim();
 
-async function statWalk(lease: ChatLease, signal?: AbortSignal): Promise<Map<string, StatEntry>> {
+async function execNodeScript(
+  lease: ChatLease,
+  script: string,
+  arg: string | undefined,
+  signal?: AbortSignal,
+): Promise<string> {
+  const argPart = arg !== undefined ? ` ${shellQuote(arg)}` : "";
   let stdout = "";
   let stderr = "";
   let exitCode = 1;
   for await (const chunk of lease.sandbox.exec(
     {
-      command: `cd ${shellQuote(lease.paths.cwd)} && node -e ${shellQuote(STAT_WALK_SCRIPT)}`,
+      command: `cd ${shellQuote(lease.paths.cwd)} && node -e ${shellQuote(script)}${argPart}`,
       timeoutSeconds: 15,
     },
     signal,
@@ -203,14 +345,35 @@ async function statWalk(lease: ChatLease, signal?: AbortSignal): Promise<Map<str
     else if (chunk.type === "exit") exitCode = chunk.code;
   }
   if (exitCode !== 0) {
-    throw new Error(`Sandbox stat walk failed (exit ${exitCode}): ${stderr.trim()}`);
+    throw new Error(`Sandbox sync helper failed (exit ${exitCode}): ${stderr.trim()}`);
   }
-  const rows = JSON.parse(stdout || "[]") as [string, number, number, string][];
-  const map = new Map<string, StatEntry>();
-  for (const [relPath, size, mtimeMs, mtimeNs] of rows) {
-    map.set(relPath, { size, mtimeMs, mtimeNs });
+  return stdout;
+}
+
+async function scanAfterExec(lease: ChatLease, signal?: AbortSignal): Promise<AfterExecScan> {
+  const stdout = await execNodeScript(lease, AFTER_EXEC_SCAN_SCRIPT, undefined, signal);
+  const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[]}') as {
+    tracked: Record<string, null | "other" | [number, string, string]>;
+    untracked: [string, number, string, string][];
+  };
+  const tracked = new Map<string, TrackedScanResult>();
+  for (const [rel, value] of Object.entries(parsed.tracked)) {
+    if (value === null) {
+      tracked.set(rel, { status: "missing" });
+    } else if (value === "other") {
+      tracked.set(rel, { status: "other" });
+    } else {
+      tracked.set(rel, {
+        status: "file",
+        stat: { size: value[0], mtimeNs: value[1], ino: value[2] },
+      });
+    }
   }
-  return map;
+  const untracked = parsed.untracked.map(([path, size, mtimeNs, ino]) => ({
+    path,
+    stat: { size, mtimeNs, ino },
+  }));
+  return { tracked, untracked };
 }
 
 class BoundedOutput {
@@ -244,15 +407,29 @@ class BoundedOutput {
   }
 }
 
-function isBinaryFile(path: string, bytes: Uint8Array): boolean {
-  if (bytes.byteLength > MAX_TEXT_BYTES) return true;
+type ClassifiedFile =
+  | { kind: "binary" }
+  | { kind: "text"; text: string }
+  | { kind: "text_too_large"; sizeBytes: number };
+
+function classifyFile(path: string, bytes: Uint8Array): ClassifiedFile {
   const dot = path.lastIndexOf(".");
-  if (dot !== -1 && BINARY_EXTENSIONS.has(path.slice(dot).toLowerCase())) return true;
+  if (dot !== -1 && BINARY_EXTENSIONS.has(path.slice(dot).toLowerCase())) {
+    return { kind: "binary" };
+  }
   const sniffLen = Math.min(bytes.byteLength, NUL_SNIFF_BYTES);
   for (let i = 0; i < sniffLen; i += 1) {
-    if (bytes[i] === 0) return true;
+    if (bytes[i] === 0) return { kind: "binary" };
   }
-  return false;
+  try {
+    const text = strictUtf8Decoder.decode(bytes);
+    if (bytes.byteLength > MAX_TEXT_BYTES) {
+      return { kind: "text_too_large", sizeBytes: bytes.byteLength };
+    }
+    return { kind: "text", text };
+  } catch {
+    return { kind: "binary" };
+  }
 }
 
 async function detectBinaryMime(path: string, bytes: Uint8Array): Promise<string> {
@@ -311,12 +488,14 @@ async function pullSpaceIntoSandbox(
   call: ToolCall,
   ctx: ToolHandlerContext,
   lease: ChatLease,
-  manifest: WorkspaceManifest,
+  chatId: ThreadId,
+  manifest: DiskManifest,
   bases: Map<string, Base>,
 ): Promise<void> {
   const { port } = call.context;
   const { principal } = call;
   const seenPaths = new Set<string>();
+  const writtenPaths: string[] = [];
 
   async function walkSpace(address: string): Promise<void> {
     const listed = await port.list(address === "" ? "/" : address);
@@ -346,7 +525,7 @@ async function pullSpaceIntoSandbox(
       if (!entry.documentId || !access.get(entry.documentId as DocumentId)?.level) continue;
       seenPaths.add(relPath);
 
-      const prev = manifest.files.get(relPath);
+      const prev = manifest.entries[relPath];
       const sandboxPath = `${lease.workspaceSandboxPath}/${relPath}`;
 
       if (entry.editable) {
@@ -374,27 +553,30 @@ async function pullSpaceIntoSandbox(
         if (base.frontier || base.showing) {
           bases.set(resolved.documentId, base);
         }
-        manifest.files.set(relPath, {
+        manifest.entries[relPath] = {
           documentId: resolved.documentId,
           kind: "text",
           ...(outcome.frontier ? { baseFrontier: outcome.frontier } : {}),
           ...(outcome.showing ? { showing: outcome.showing } : {}),
           ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
           size: bytes.byteLength,
-          mtimeMs: 0,
-        });
+          mtimeNs: "0",
+          ino: "0",
+        };
+        writtenPaths.push(relPath);
       } else {
-        const ref = await port.stat(relPath);
-        if (!ref.ok || ref.value.kind !== "binary") continue;
-        const storageUrl = ref.value.storageUrl;
         const unchanged =
           prev &&
           prev.kind === "binary" &&
           prev.documentId === entry.documentId &&
-          prev.storageUrl === storageUrl &&
           entry.updatedAt !== undefined &&
-          prev.updatedAt === entry.updatedAt;
+          prev.updatedAt === entry.updatedAt &&
+          (entry.sizeBytes === undefined || prev.size === entry.sizeBytes);
         if (unchanged) continue;
+
+        const ref = await port.stat(relPath);
+        if (!ref.ok || ref.value.kind !== "binary") continue;
+        const storageUrl = ref.value.storageUrl;
 
         const key = objectStoreKeyFromStorageUrl(storageUrl);
         if (!key) continue;
@@ -402,40 +584,73 @@ async function pullSpaceIntoSandbox(
         if (!stored.ok) continue;
 
         await lease.sandbox.writeFile(sandboxPath, stored.value.bytes, ctx.signal);
-        manifest.files.set(relPath, {
+        manifest.entries[relPath] = {
           documentId: entry.documentId,
           kind: "binary",
           storageUrl,
           ...(entry.updatedAt !== undefined ? { updatedAt: entry.updatedAt } : {}),
           size: stored.value.bytes.byteLength,
-          mtimeMs: 0,
-        });
+          mtimeNs: "0",
+          ino: "0",
+        };
+        writtenPaths.push(relPath);
       }
     }
   }
 
   await walkSpace("");
 
-  // Remove files that were previously pulled from Space but no longer exist in Space.
-  const removedFromSpace: string[] = [];
-  for (const path of manifest.files.keys()) {
-    if (!seenPaths.has(path)) {
-      manifest.files.delete(path);
-      removedFromSpace.push(path);
+  const removedFromSpace: { path: string; size: number; mtimeNs: string; ino: string }[] = [];
+  for (const [relPath, entry] of Object.entries(manifest.entries)) {
+    if (!seenPaths.has(relPath)) {
+      removedFromSpace.push({
+        path: relPath,
+        size: entry.size,
+        mtimeNs: entry.mtimeNs,
+        ino: entry.ino,
+      });
+      delete manifest.entries[relPath];
     }
   }
-  if (removedFromSpace.length > 0) {
-    const rmArgs = removedFromSpace.map(shellQuote).join(" ");
-    for await (const _chunk of lease.sandbox.exec(
-      {
-        command: `cd ${shellQuote(lease.paths.cwd)} && rm -f -- ${rmArgs}`,
-        timeoutSeconds: 15,
-      },
+
+  const active = [...new Set([chatId, ...lease.activeChatIds()])];
+  const payload = JSON.stringify({
+    active,
+    maxWorkspaces: MAX_CHAT_WORKSPACES,
+    written: writtenPaths,
+    removed: removedFromSpace,
+  });
+
+  let scriptArg = payload;
+  if (payload.length > INLINE_PAYLOAD_LIMIT) {
+    await lease.sandbox.writeFile(
+      `${chatDirFor(lease)}/.flow-pull-req.json`,
+      encoder.encode(payload),
       ctx.signal,
-    )) {
-      // Drain stream to completion.
+    );
+    scriptArg = "@file";
+  }
+
+  const statsJson = await execNodeScript(lease, PULL_FINALIZE_SCRIPT, scriptArg, ctx.signal);
+  const rows = JSON.parse(statsJson || "[]") as [string, number, string, string][];
+  for (const [relPath, size, mtimeNs, ino] of rows) {
+    const entry = manifest.entries[relPath];
+    if (entry) {
+      entry.size = size;
+      entry.mtimeNs = mtimeNs;
+      entry.ino = ino;
     }
   }
+
+  await saveManifest(lease, manifest, ctx.signal);
+}
+
+interface PendingMove {
+  from: string;
+  to: string;
+  entry: ManifestEntry;
+  afterStat: StatEntry;
+  contentChanged: boolean;
 }
 
 export async function runSandboxBash(
@@ -454,23 +669,13 @@ export async function runSandboxBash(
 
   const lease = await sandboxHost.openChat(writerId, chatId, ctx.signal);
   try {
-    const manifest = getWorkspaceManifest(sandboxHost, writerId, chatId, lease.sandbox.id);
+    const manifest = await loadManifest(lease, ctx.signal);
     const bases = new Map<string, Base>();
 
-    // 1. Sync-In: pull new/changed Space text & binary docs into sandbox workspace.
-    await pullSpaceIntoSandbox(deps, call, ctx, lease, manifest, bases);
+    // 1. Sync-In: pull new/changed Space text & binary docs, prune old chat workspaces, save manifest.
+    await pullSpaceIntoSandbox(deps, call, ctx, lease, chatId, manifest, bases);
 
-    // 2. Pre-exec pruned stat snapshot.
-    const beforeSnapshot = await statWalk(lease, ctx.signal);
-    for (const [relPath, stat] of beforeSnapshot) {
-      const entry = manifest.files.get(relPath);
-      if (entry) {
-        entry.size = stat.size;
-        entry.mtimeMs = stat.mtimeMs;
-      }
-    }
-
-    // 3. Execute command in workspace cwd with bounded output.
+    // 2. Execute command in workspace cwd with bounded output.
     const clampedTimeoutMs = Math.min(Math.max(1_000, input.timeoutMs), MAX_SANDBOX_TIMEOUT_MS);
     const timeoutSeconds = Math.ceil(clampedTimeoutMs / 1000);
     const stdoutBuf = new BoundedOutput();
@@ -491,32 +696,91 @@ export async function runSandboxBash(
 
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
 
-    // 4. Post-exec pruned stat walk and diff.
-    const afterSnapshot = await statWalk(lease, ctx.signal);
+    // 3. Post-exec scan against the persisted manifest (no before-scan).
+    const scan = await scanAfterExec(lease, ctx.signal);
 
-    const changed: { path: string; stat: StatEntry }[] = [];
-    for (const [relPath, after] of afterSnapshot) {
-      const before = beforeSnapshot.get(relPath);
-      if (!before || before.size !== after.size || before.mtimeNs !== after.mtimeNs) {
-        changed.push({ path: relPath, stat: after });
+    const missingTracked: string[] = [];
+    const modified: { path: string; stat: StatEntry; entry: ManifestEntry }[] = [];
+
+    for (const [relPath, entry] of Object.entries(manifest.entries)) {
+      const state = scan.tracked.get(relPath);
+      if (!state || state.status === "missing") {
+        missingTracked.push(relPath);
+      } else if (state.status === "file") {
+        if (
+          state.stat.size !== entry.size ||
+          state.stat.mtimeNs !== entry.mtimeNs ||
+          state.stat.ino !== entry.ino
+        ) {
+          modified.push({ path: relPath, stat: state.stat, entry });
+        }
       }
+      // status === "other" (e.g. symlink replacing a tracked file): leave tracked entry alone, do not delete.
     }
-    changed.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
-    const deleted: string[] = [];
-    for (const relPath of manifest.files.keys()) {
-      if (!afterSnapshot.has(relPath)) {
-        deleted.push(relPath);
+    // Detect moves by matching inode of a newly created regular file to a missing tracked file.
+    const missingByIno = new Map<string, string[]>();
+    for (const relPath of missingTracked) {
+      const ino = manifest.entries[relPath]?.ino;
+      if (!ino || ino === "0") continue;
+      const list = missingByIno.get(ino) ?? [];
+      list.push(relPath);
+      missingByIno.set(ino, list);
+    }
+
+    const moves: PendingMove[] = [];
+    const movedFromSet = new Set<string>();
+    const created: { path: string; stat: StatEntry }[] = [];
+
+    for (const item of scan.untracked) {
+      const candidates = missingByIno.get(item.stat.ino);
+      const fromPath = candidates?.shift();
+      if (fromPath) {
+        const entry = manifest.entries[fromPath];
+        if (entry) {
+          movedFromSet.add(fromPath);
+          const contentChanged =
+            item.stat.size !== entry.size || item.stat.mtimeNs !== entry.mtimeNs;
+          moves.push({
+            from: fromPath,
+            to: item.path,
+            entry,
+            afterStat: item.stat,
+            contentChanged,
+          });
+          continue;
+        }
       }
+      created.push(item);
     }
-    deleted.sort();
 
-    // 5. Enforce batch cap before reading/syncing.
-    const totalChangedFiles = changed.length + deleted.length;
-    const totalChangedBytes = changed.reduce((sum, item) => sum + item.stat.size, 0);
+    const deleted = missingTracked.filter((relPath) => !movedFromSet.has(relPath)).sort();
+    moves.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+
+    // Files whose content needs to be read and uploaded/written.
+    const toWrite: {
+      path: string;
+      stat: StatEntry;
+      existing?: ManifestEntry;
+    }[] = [
+      ...modified.map((item) => ({ path: item.path, stat: item.stat, existing: item.entry })),
+      ...created.map((item) => ({ path: item.path, stat: item.stat })),
+      ...moves
+        .filter((move) => move.contentChanged)
+        .map((move) => ({ path: move.to, stat: move.afterStat, existing: move.entry })),
+    ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+    // 4. Enforce batch cap before reading/syncing (without touching .flow-sync.json).
+    const totalChangedFiles = modified.length + created.length + moves.length + deleted.length;
+    const totalChangedBytes = toWrite.reduce((sum, item) => sum + item.stat.size, 0);
     if (totalChangedFiles > MAX_CHANGED_FILES || totalChangedBytes > MAX_BATCH_BYTES) {
       const folder = largestTopLevelFolder(
-        changed.map((item) => ({ path: item.path, size: item.stat.size })),
+        [
+          ...toWrite.map((item) => ({ path: item.path, size: item.stat.size })),
+          ...moves
+            .filter((move) => !move.contentChanged)
+            .map((move) => ({ path: move.to, size: 0 })),
+        ],
         deleted,
       );
       const folderLabel = folder === "." ? "workspace root" : `${folder}/`;
@@ -526,23 +790,28 @@ export async function runSandboxBash(
         exitCode,
         stdout: stdoutBuf.toString(),
         stderr: stderrBuf.toString(),
-        files: [{ change: "edited", path: folder === "." ? "." : `${folder}/`, failed: refusal }],
+        files: [],
       };
       return { output };
     }
 
-    // 6. Classify and flush changed/deleted files back to Space.
+    // 5. Classify changed files and build one unified flush (moves -> text writes -> binary writes -> deletes).
     const textWrites: FlowPlan["writes"] = [];
-    const binaryChanges: BashFileChange[] = [];
+    const textWriteMeta = new Map<string, { stat: StatEntry; existing?: ManifestEntry }>();
+    const preFailed: BashFileChange[] = [];
+    const binaryWrites: (() => Promise<BashFileChange>)[] = [];
+    const succeededBinaries = new Map<
+      string,
+      { documentId: string; storageUrl: string; stat: StatEntry }
+    >();
 
-    for (const { path: relPath, stat } of changed) {
-      const existing = manifest.files.get(relPath);
+    for (const { path: relPath, stat, existing } of toWrite) {
       const read = await lease.sandbox.readFile(`${lease.workspaceSandboxPath}/${relPath}`, {
         maxBytes: MAX_BATCH_BYTES,
         signal: ctx.signal,
       });
       if (!read.ok) {
-        binaryChanges.push({
+        preFailed.push({
           change: existing ? "edited" : "created",
           path: relPath,
           failed:
@@ -551,49 +820,57 @@ export async function runSandboxBash(
         continue;
       }
 
-      if (isBinaryFile(relPath, read.bytes)) {
-        const mimeType = await detectBinaryMime(relPath, read.bytes);
-        const fileType = documentFileTypeFor({ filetype: null, mimeType }) ?? "binary";
-        const key = `sandbox/${projectId}/${randomUUID()}`;
-        const put = await deps.objectStore.put(key, read.bytes, mimeType);
-        if (!put.ok) {
-          binaryChanges.push({
-            change: existing ? "edited" : "created",
-            path: relPath,
-            failed: put.error.message,
-          });
-          continue;
-        }
-        const storageUrl = createObjectStorageUrl(key);
-        const basename = relPath.slice(relPath.lastIndexOf("/") + 1);
-        const written = await call.context.port.writeBinary(relPath, {
-          fileType,
-          storageUrl,
-          mimeType,
-          sizeBytes: read.bytes.byteLength,
-          filename: splitExtension(basename),
-        });
-        if (!written.ok) {
-          binaryChanges.push({
-            change: existing ? "edited" : "created",
-            path: relPath,
-            failed: ("message" in written.error && written.error.message) || written.error.code,
-          });
-          continue;
-        }
-        manifest.files.set(relPath, {
-          documentId: written.value.documentId,
-          kind: "binary",
-          storageUrl,
-          size: stat.size,
-          mtimeMs: stat.mtimeMs,
-        });
-        binaryChanges.push({
+      const classified = classifyFile(relPath, read.bytes);
+      if (classified.kind === "text_too_large") {
+        preFailed.push({
           change: existing ? "edited" : "created",
-          path: written.value.uri || relPath,
+          path: relPath,
+          failed: `text file exceeds ${formatMiB(MAX_TEXT_BYTES)} limit (${formatMiB(classified.sizeBytes)}); split it into smaller documents or add it to .flowignore`,
+        });
+        continue;
+      }
+
+      if (classified.kind === "binary") {
+        const bytes = read.bytes;
+        binaryWrites.push(async (): Promise<BashFileChange> => {
+          const mimeType = await detectBinaryMime(relPath, bytes);
+          const fileType = documentFileTypeFor({ filetype: null, mimeType }) ?? "binary";
+          const key = `sandbox/${projectId}/${randomUUID()}`;
+          const put = await deps.objectStore.put(key, bytes, mimeType);
+          if (!put.ok) {
+            return {
+              change: existing ? "edited" : "created",
+              path: relPath,
+              failed: put.error.message,
+            };
+          }
+          const storageUrl = createObjectStorageUrl(key);
+          const basename = relPath.slice(relPath.lastIndexOf("/") + 1);
+          const written = await call.context.port.writeBinary(relPath, {
+            fileType,
+            storageUrl,
+            mimeType,
+            sizeBytes: bytes.byteLength,
+            filename: splitExtension(basename),
+          });
+          if (!written.ok) {
+            return {
+              change: existing ? "edited" : "created",
+              path: relPath,
+              failed: ("message" in written.error && written.error.message) || written.error.code,
+            };
+          }
+          succeededBinaries.set(relPath, {
+            documentId: written.value.documentId,
+            storageUrl,
+            stat,
+          });
+          return {
+            change: existing ? "edited" : "created",
+            path: written.value.uri || relPath,
+          };
         });
       } else {
-        const text = decoder.decode(read.bytes);
         if (existing?.kind === "text" && (existing.baseFrontier || existing.showing)) {
           bases.set(existing.documentId, {
             ...(existing.baseFrontier ? { frontier: existing.baseFrontier } : {}),
@@ -602,14 +879,15 @@ export async function runSandboxBash(
         }
         textWrites.push({
           path: relPath,
-          text,
+          text: classified.text,
           documentId: existing?.kind === "text" ? existing.documentId : null,
         });
+        textWriteMeta.set(relPath, { stat, existing });
       }
     }
 
     const plan: FlowPlan = {
-      steps: [],
+      steps: moves.map((move) => ({ op: "mv" as const, from: move.from, to: move.to })),
       writes: textWrites,
       deletes: deleted,
     };
@@ -624,27 +902,68 @@ export async function runSandboxBash(
       },
     });
 
-    const landed = await flush(write, call, ctx, plan, bases);
+    const landed = await flush(write, call, ctx, plan, bases, { preFailed, binaryWrites });
 
-    // Update manifest for deleted files that succeeded, and invalidate updatedAt for written text files
-    // so the next call refreshes their new Loro frontier and updatedAt.
+    // 6. Update .flow-sync.json ONLY for changes that actually landed.
+    let manifestDirty = false;
+    const moveByTo = new Map(moves.map((move) => [move.to, move]));
+
     for (const item of landed) {
       if (item.change.failed) continue;
-      if (item.change.change === "deleted") {
-        manifest.files.delete(item.change.path);
+      if (item.change.change === "moved") {
+        const move = moveByTo.get(item.change.path);
+        if (move) {
+          delete manifest.entries[move.from];
+          manifest.entries[move.to] = {
+            ...move.entry,
+            // If content also changed, keep old size/mtimeNs until the content write succeeds below.
+            size: move.contentChanged ? move.entry.size : move.afterStat.size,
+            mtimeNs: move.contentChanged ? move.entry.mtimeNs : move.afterStat.mtimeNs,
+            ino: move.afterStat.ino,
+          };
+          manifestDirty = true;
+        }
+      } else if (item.change.change === "deleted") {
+        if (Object.hasOwn(manifest.entries, item.change.path)) {
+          delete manifest.entries[item.change.path];
+          manifestDirty = true;
+        }
       } else if (item.change.change === "edited" || item.change.change === "created") {
-        const existing = manifest.files.get(item.change.path);
-        if (existing) {
-          existing.updatedAt = undefined;
+        const textMeta = textWriteMeta.get(item.change.path);
+        if (textMeta) {
+          manifest.entries[item.change.path] = {
+            documentId: textMeta.existing?.documentId ?? "",
+            kind: "text",
+            size: textMeta.stat.size,
+            mtimeNs: textMeta.stat.mtimeNs,
+            ino: textMeta.stat.ino,
+          };
+          manifestDirty = true;
         }
       }
+    }
+
+    for (const [relPath, bin] of succeededBinaries) {
+      manifest.entries[relPath] = {
+        documentId: bin.documentId,
+        kind: "binary",
+        storageUrl: bin.storageUrl,
+        size: bin.stat.size,
+        mtimeNs: bin.stat.mtimeNs,
+        ino: bin.stat.ino,
+      };
+      manifestDirty = true;
+    }
+
+    if (manifestDirty) {
+      await saveManifest(lease, manifest, ctx.signal);
     }
 
     const output: BashResult = {
       exitCode,
       stdout: stdoutBuf.toString(),
       stderr: stderrBuf.toString(),
-      files: [...landed.map((item) => item.change), ...binaryChanges],
+      files: landed.map((item) => item.change),
     };
     const evidence = mergedEvidence(landed, bases);
     return { output, ...(evidence ? { evidence } : {}) };

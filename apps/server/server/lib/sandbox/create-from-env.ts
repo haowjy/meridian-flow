@@ -1,8 +1,9 @@
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import type { UserId } from "@meridian/contracts";
-import type { SandboxSpec } from "@meridian-flow/runtime/sandbox";
+import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import { createDockerSandboxBackend } from "@meridian-flow/runtime/sandbox/docker";
 import { createFlySpritesSandboxBackend } from "@meridian-flow/runtime/sandbox/fly";
 import {
@@ -20,9 +21,13 @@ import {
 
 const DEFAULT_SANDBOX_IMAGE = "meridian-writer-distro:local";
 const DEFAULT_LIFETIME_SECONDS = 3600;
-const DEFAULT_FLY_SPRITES_PREFIX = "flow-writer";
 // 4 millicredits/s ≈ $0.144/hr active compute (100,000 millicredits = $1.00).
 const DEFAULT_FLY_MILLICREDITS_PER_SECOND = 4;
+const WRITER_DISTRO_VERSION = "1";
+const WRITER_DISTRO_MARKER = "/usr/local/share/meridian-writer-distro.version";
+const WRITER_DISTRO_SCRIPT_PATH = fileURLToPath(
+  new URL("../../../../../tools/sandbox/writer-distro/install-writer-distro.sh", import.meta.url),
+);
 
 export interface SandboxEnvInput {
   NODE_ENV?: string;
@@ -47,10 +52,25 @@ export interface ConfiguredSandbox {
   close(): Promise<void>;
 }
 
+interface SelectedBackend {
+  backend: SandboxBackend;
+  millicreditsPerSecond: number;
+  nameForWriter: (writerId: UserId) => string;
+  resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
+  onSandboxReady?: (sandbox: Sandbox, signal?: AbortSignal) => Promise<void>;
+  onClose?: () => void;
+}
+
 function parseRate(raw: string | undefined, fallback: number): number {
   if (!raw) return fallback;
   const parsed = Number(raw);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function flyEnvTag(environment: SandboxEnvInput): string {
+  const raw = (environment.APP_ENV || environment.NODE_ENV || "dev").trim().toLowerCase();
+  const sanitized = raw.replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  return sanitized || "dev";
 }
 
 function defaultSpecForWriter(image: string, nameForWriter: (writerId: UserId) => string) {
@@ -63,44 +83,64 @@ function defaultSpecForWriter(image: string, nameForWriter: (writerId: UserId) =
     image,
     cpu: 2,
     memoryMiB: 2048,
-    network: { kind: "hosts", hosts: ["api.anthropic.com"] },
+    // @meridian-flow/runtime@0.12.2 expresses allow-all egress via wildcard hosts (first-match allow "*" before deny "*").
+    network: { kind: "hosts", hosts: ["*"] },
     mounts: [],
     workdir: "/workspaces",
     lifetimeSeconds: DEFAULT_LIFETIME_SECONDS,
   });
 }
 
-function createMeter(
-  deps: CreateSandboxFromEnvDeps,
-  millicreditsPerSecond: number,
-): SandboxUsageMeter {
-  return createSandboxUsageMeter({
-    debit: deps.debit,
-    millicreditsPerSecond,
-    onError: (error, writerId) => {
-      emitEvent(deps.eventSink, {
-        level: "error",
-        source: "runtime.sandbox",
-        name: "sandbox.usage_debit_failed",
-        payload: {
-          writerId,
-          message: error instanceof Error ? error.message : String(error),
-        },
-      });
-    },
-  });
+async function execCapture(
+  sandbox: Sandbox,
+  command: string,
+  timeoutSeconds: number,
+  signal?: AbortSignal,
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  let stdout = "";
+  let stderr = "";
+  let exitCode = 1;
+  for await (const chunk of sandbox.exec({ command, timeoutSeconds }, signal)) {
+    if (chunk.type === "stdout") stdout += chunk.data;
+    else if (chunk.type === "stderr") stderr += chunk.data;
+    else if (chunk.type === "exit") exitCode = chunk.code;
+  }
+  return { exitCode, stdout, stderr };
 }
 
-export function createSandboxFromEnv(
+export async function provisionWriterDistro(sandbox: Sandbox, signal?: AbortSignal): Promise<void> {
+  const check = await execCapture(
+    sandbox,
+    `cat ${WRITER_DISTRO_MARKER} 2>/dev/null || true`,
+    15,
+    signal,
+  );
+  if (check.exitCode === 0 && check.stdout.trim() === WRITER_DISTRO_VERSION) {
+    return;
+  }
+
+  const scriptBytes = new Uint8Array(readFileSync(WRITER_DISTRO_SCRIPT_PATH));
+  await sandbox.writeFile("/tmp/install-writer-distro.sh", scriptBytes, signal);
+  const install = await execCapture(
+    sandbox,
+    `(sudo bash /tmp/install-writer-distro.sh || bash /tmp/install-writer-distro.sh) && rm -f /tmp/install-writer-distro.sh`,
+    600,
+    signal,
+  );
+  if (install.exitCode !== 0) {
+    throw new Error(
+      `Failed to provision writer distro in sandbox ${sandbox.id} (exit ${install.exitCode}): ${install.stderr.trim() || install.stdout.trim()}`,
+    );
+  }
+}
+
+function selectBackend(
+  backendKind: string,
   environment: SandboxEnvInput,
   deps: CreateSandboxFromEnvDeps,
-): ConfiguredSandbox | undefined {
-  const backendKind = environment.FLOW_SANDBOX_BACKEND?.trim();
-  if (!backendKind) return undefined;
-
+): SelectedBackend | undefined {
   const isProductionEnv =
     environment.NODE_ENV === "production" || environment.APP_ENV === "production";
-  const image = environment.FLOW_SANDBOX_IMAGE?.trim() || DEFAULT_SANDBOX_IMAGE;
 
   if (backendKind === "local") {
     if (isProductionEnv) {
@@ -129,32 +169,18 @@ export function createSandboxFromEnv(
       process.once("exit", cleanupOwnedSandboxRoot);
     }
 
-    const meter = createMeter(deps, parseRate(environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND, 0));
-    const sandboxHost = createSandboxHost({
+    return {
       backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
-      specForWriter: defaultSpecForWriter(image, (writerId) => `flow-sandbox-${writerId}`),
-      onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
+      millicreditsPerSecond: parseRate(environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND, 0),
+      nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
       resolveExecPath: (sandbox, sandboxPath) =>
         localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
-    });
-
-    return {
-      sandboxHost,
-      meter,
-      async close() {
-        try {
-          await sandboxHost.close();
-        } finally {
-          try {
-            await meter.close();
-          } finally {
-            if (ownedLocalSandboxRoot) {
-              process.off("exit", cleanupOwnedSandboxRoot);
-              cleanupOwnedSandboxRoot();
-            }
+      onClose: ownedLocalSandboxRoot
+        ? () => {
+            process.off("exit", cleanupOwnedSandboxRoot);
+            cleanupOwnedSandboxRoot();
           }
-        }
-      },
+        : undefined,
     };
   }
 
@@ -171,26 +197,13 @@ export function createSandboxFromEnv(
       return undefined;
     }
 
-    const meter = createMeter(deps, parseRate(environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND, 0));
-    const sandboxHost = createSandboxHost({
+    return {
       backend: createDockerSandboxBackend({
         reuseByName: true,
         removeOnDestroy: false,
       }),
-      specForWriter: defaultSpecForWriter(image, (writerId) => `flow-sandbox-${writerId}`),
-      onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
-    });
-
-    return {
-      sandboxHost,
-      meter,
-      async close() {
-        try {
-          await sandboxHost.close();
-        } finally {
-          await meter.close();
-        }
-      },
+      millicreditsPerSecond: parseRate(environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND, 0),
+      nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
     };
   }
 
@@ -209,17 +222,11 @@ export function createSandboxFromEnv(
     }
 
     const baseUrl = environment.FLOW_FLY_SPRITES_BASE_URL?.trim() || undefined;
-    const rawPrefix = environment.FLOW_FLY_SPRITES_PREFIX?.trim() || DEFAULT_FLY_SPRITES_PREFIX;
+    const rawPrefix =
+      environment.FLOW_FLY_SPRITES_PREFIX?.trim() || `flow-writer-${flyEnvTag(environment)}-`;
     const namePrefix = rawPrefix.endsWith("-") ? rawPrefix : `${rawPrefix}-`;
 
-    const meter = createMeter(
-      deps,
-      parseRate(
-        environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND,
-        DEFAULT_FLY_MILLICREDITS_PER_SECOND,
-      ),
-    );
-    const sandboxHost = createSandboxHost({
+    return {
       backend: createFlySpritesSandboxBackend({
         token,
         ...(baseUrl ? { baseUrl } : {}),
@@ -227,21 +234,12 @@ export function createSandboxFromEnv(
         reuseExisting: true,
         namePrefix,
       }),
-      persistent: true,
-      specForWriter: defaultSpecForWriter(image, (writerId) => writerId),
-      onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
-    });
-
-    return {
-      sandboxHost,
-      meter,
-      async close() {
-        try {
-          await sandboxHost.close();
-        } finally {
-          await meter.close();
-        }
-      },
+      millicreditsPerSecond: parseRate(
+        environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND,
+        DEFAULT_FLY_MILLICREDITS_PER_SECOND,
+      ),
+      nameForWriter: (writerId) => writerId,
+      onSandboxReady: provisionWriterDistro,
     };
   }
 
@@ -255,4 +253,56 @@ export function createSandboxFromEnv(
     },
   });
   return undefined;
+}
+
+export function createSandboxFromEnv(
+  environment: SandboxEnvInput,
+  deps: CreateSandboxFromEnvDeps,
+): ConfiguredSandbox | undefined {
+  const backendKind = environment.FLOW_SANDBOX_BACKEND?.trim();
+  if (!backendKind) return undefined;
+
+  const selected = selectBackend(backendKind, environment, deps);
+  if (!selected) return undefined;
+
+  const image = environment.FLOW_SANDBOX_IMAGE?.trim() || DEFAULT_SANDBOX_IMAGE;
+  const meter = createSandboxUsageMeter({
+    debit: deps.debit,
+    millicreditsPerSecond: selected.millicreditsPerSecond,
+    onError: (error, writerId) => {
+      emitEvent(deps.eventSink, {
+        level: "error",
+        source: "runtime.sandbox",
+        name: "sandbox.usage_debit_failed",
+        payload: {
+          writerId,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    },
+  });
+
+  const sandboxHost = createSandboxHost({
+    backend: selected.backend,
+    specForWriter: defaultSpecForWriter(image, selected.nameForWriter),
+    onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
+    ...(selected.resolveExecPath ? { resolveExecPath: selected.resolveExecPath } : {}),
+    ...(selected.onSandboxReady ? { onSandboxReady: selected.onSandboxReady } : {}),
+  });
+
+  return {
+    sandboxHost,
+    meter,
+    async close() {
+      try {
+        await sandboxHost.close();
+      } finally {
+        try {
+          await meter.close();
+        } finally {
+          selected.onClose?.();
+        }
+      }
+    },
+  };
 }

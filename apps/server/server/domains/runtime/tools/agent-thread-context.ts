@@ -91,7 +91,15 @@ export async function resolveAgentThreadTurnContext(
     return tool ? [tool] : [];
   });
   const policy = deferredTools.length ? new Set([...held, "mcp_call", "mcp_describe"]) : held;
-  const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
+  const resolvedBaseTools = input.baseTools
+    ? await Promise.all(
+        input.baseTools.map(async (tool) => {
+          const reg = input.toolRegistry.getRegistration(tool.name);
+          return reg?.definitionForUser ? await reg.definitionForUser(input.thread.userId) : tool;
+        }),
+      )
+    : [];
+  const tools = advertiseTools([...resolvedBaseTools, ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,

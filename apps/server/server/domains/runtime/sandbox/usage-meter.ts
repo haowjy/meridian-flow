@@ -26,7 +26,7 @@ export interface SandboxUsageMeter {
 
 interface ActiveWriterWindow {
   readonly writerId: UserId;
-  readonly windowStartMs: number;
+  readonly windowId: string;
   lastFlushMs: number;
   seq: number;
   timer: ReturnType<typeof setInterval> | null;
@@ -58,7 +58,7 @@ export function createSandboxUsageMeter(
 
     const seq = state.seq;
     state.seq += 1;
-    const usageEventId = `sandbox:${state.writerId}:${state.windowStartMs}:${seq}`;
+    const usageEventId = `sandbox:${state.writerId}:${state.windowId}:${seq}`;
     const task = Promise.resolve()
       .then(() =>
         debit({
@@ -94,7 +94,7 @@ export function createSandboxUsageMeter(
         const startedAt = now();
         const state: ActiveWriterWindow = {
           writerId,
-          windowStartMs: startedAt,
+          windowId: crypto.randomUUID(),
           lastFlushMs: startedAt,
           seq: 0,
           timer: null,

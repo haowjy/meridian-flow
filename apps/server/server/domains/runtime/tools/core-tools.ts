@@ -241,7 +241,18 @@ const CommentToolInputSchema = z
   .strict();
 export type CommentToolInput = z.output<typeof CommentToolInputSchema>;
 
-const BashToolInputSchema = z.strictObject({
+const MiniBashToolInputSchema = z.strictObject({
+  command: z.string().min(1).describe("Shell command line, run from the active Space's root."),
+  timeoutMs: z
+    .number()
+    .int()
+    .positive()
+    .max(30_000)
+    .optional()
+    .describe("Wall-clock limit in ms (max 30000); default 15000."),
+});
+
+const SandboxBashToolInputSchema = z.strictObject({
   command: z.string().min(1).describe("Shell command line, run from the active Space's root."),
   timeoutMs: z
     .number()
@@ -249,8 +260,14 @@ const BashToolInputSchema = z.strictObject({
     .positive()
     .max(300_000)
     .optional()
-    .describe("Wall-clock limit; default 15000."),
+    .describe("Wall-clock limit in ms (max 300000); default 15000."),
 });
+
+const MINI_BASH_DESCRIPTION =
+  "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.";
+
+const SANDBOX_BASH_DESCRIPTION =
+  "Run a command in a persistent Linux sandbox with Writer Distro tools (python3, uv, node, pandoc, typst, ffmpeg, convert, dot, rg, jq, zip/unzip, pdftotext, hunspell, espeak-ng). Edits to Space files sync automatically (text via Loro merge, binaries to Space storage); timeoutMs up to 300000 (5 min).";
 
 export const CORE_TOOL_NAMES = [
   "read",
@@ -311,10 +328,28 @@ function documentExecutionError(command: (error: ToolExecutionError) => AgentEdi
     });
 }
 
+export interface CreateCoreToolRegistrationsOptions {
+  hasRealSandbox?: (writerId: string) => Promise<boolean> | boolean;
+}
+
 export function createCoreToolRegistrations(
   view: DocumentView,
   handlers: CoreToolHandlers,
+  options?: CreateCoreToolRegistrationsOptions,
 ): ToolRegistration[] {
+  const miniBashDefinition = {
+    type: "function" as const,
+    name: "bash",
+    description: MINI_BASH_DESCRIPTION,
+    inputSchema: modelToolSchema(MiniBashToolInputSchema),
+  };
+  const sandboxBashDefinition = {
+    type: "function" as const,
+    name: "bash",
+    description: SANDBOX_BASH_DESCRIPTION,
+    inputSchema: modelToolSchema(SandboxBashToolInputSchema),
+  };
+  const hasRealSandbox = options?.hasRealSandbox;
   const readInput = readToolInputSchema(view.descriptions);
   const editInput = editToolInputSchema(view.descriptions);
   const grepInput = grepToolInputSchema(view);
@@ -468,17 +503,17 @@ export function createCoreToolRegistrations(
     },
     {
       source: "core",
-      definition: {
-        type: "function",
-        name: "bash",
-        description:
-          "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.",
-        inputSchema: modelToolSchema(BashToolInputSchema),
-      },
-      input: BashToolInputSchema,
+      definition: miniBashDefinition,
+      ...(hasRealSandbox
+        ? {
+            definitionForUser: async (writerId: string) =>
+              (await hasRealSandbox(writerId)) ? sandboxBashDefinition : miniBashDefinition,
+          }
+        : {}),
+      input: hasRealSandbox ? SandboxBashToolInputSchema : MiniBashToolInputSchema,
       execution: { type: "server", handler: handlers.bash },
       sequential: true,
-      timeoutMs: 330_000,
+      timeoutMs: hasRealSandbox ? 330_000 : 35_000,
       renderResult: renderAsText(renderBashResult),
     },
     {

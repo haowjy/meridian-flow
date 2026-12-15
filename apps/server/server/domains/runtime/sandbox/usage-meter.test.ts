@@ -1,5 +1,5 @@
 import type { ThreadId, UserId } from "@meridian/contracts";
-import type { Sandbox, SandboxBackend } from "@meridian-flow/runtime/sandbox";
+import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSandboxHost } from "./sandbox-host.js";
 import { createSandboxUsageMeter, type SandboxCreditDebitInput } from "./usage-meter.js";
@@ -7,6 +7,20 @@ import { createSandboxUsageMeter, type SandboxCreditDebitInput } from "./usage-m
 const WRITER_A = "writer-a" as UserId;
 const CHAT_1 = "chat-1" as ThreadId;
 const CHAT_2 = "chat-2" as ThreadId;
+
+function testSpecForWriter(writerId: UserId): SandboxSpec {
+  return {
+    name: `test-${writerId}`,
+    labels: { app: "meridian-flow", writerId },
+    image: "meridian-writer-distro:local",
+    cpu: 2,
+    memoryMiB: 2048,
+    network: { kind: "hosts", hosts: ["*"] },
+    mounts: [],
+    workdir: "/workspaces",
+    lifetimeSeconds: 3600,
+  };
+}
 
 function makeFakeBackend() {
   let nextId = 1;
@@ -46,7 +60,7 @@ describe("SandboxUsageMeter", () => {
     vi.useRealTimers();
   });
 
-  it("debits accrued active time on inUse -> 0 with deterministic usageEventId", async () => {
+  it("debits accrued active time on inUse -> 0 with UUID window usageEventId", async () => {
     let nowMs = 1_000_000;
     const debits: SandboxCreditDebitInput[] = [];
     const meter = createSandboxUsageMeter({
@@ -63,14 +77,40 @@ describe("SandboxUsageMeter", () => {
     meter.onActiveChange(WRITER_A, false);
     await meter.close();
 
-    expect(debits).toEqual([
-      {
-        userId: WRITER_A,
-        sandbox: true,
-        millicredits: "450",
-        usageEventId: `sandbox:${WRITER_A}:1000000:0`,
+    expect(debits).toHaveLength(1);
+    expect(debits[0]).toMatchObject({
+      userId: WRITER_A,
+      sandbox: true,
+      millicredits: "450",
+    });
+    expect(debits[0]?.usageEventId).toMatch(/^sandbox:writer-a:[0-9a-f-]+:0$/);
+  });
+
+  it("assigns distinct usageEventIds to two windows starting in the same millisecond", async () => {
+    let nowMs = 1_000_000;
+    const debits: SandboxCreditDebitInput[] = [];
+    const meter = createSandboxUsageMeter({
+      millicreditsPerSecond: 10,
+      flushIntervalMs: 5 * 60_000,
+      now: () => nowMs,
+      debit: async (input) => {
+        debits.push(input);
       },
-    ]);
+    });
+
+    meter.onActiveChange(WRITER_A, true);
+    nowMs += 1_000;
+    meter.onActiveChange(WRITER_A, false);
+
+    // Second window starts at the exact same timestamp as the first window ended (or even same ms).
+    nowMs = 1_000_000;
+    meter.onActiveChange(WRITER_A, true);
+    nowMs += 1_000;
+    meter.onActiveChange(WRITER_A, false);
+    await meter.close();
+
+    expect(debits).toHaveLength(2);
+    expect(debits[0]?.usageEventId).not.toBe(debits[1]?.usageEventId);
   });
 
   it("never calls debit when millicreditsPerSecond <= 0", async () => {
@@ -110,29 +150,17 @@ describe("SandboxUsageMeter", () => {
     meter.onActiveChange(WRITER_A, false);
     await meter.close();
 
-    expect(debits).toEqual([
-      {
-        userId: WRITER_A,
-        sandbox: true,
-        millicredits: "600",
-        usageEventId: `sandbox:${WRITER_A}:10000000:0`,
-      },
-      {
-        userId: WRITER_A,
-        sandbox: true,
-        millicredits: "600",
-        usageEventId: `sandbox:${WRITER_A}:10000000:1`,
-      },
-      {
-        userId: WRITER_A,
-        sandbox: true,
-        millicredits: "60",
-        usageEventId: `sandbox:${WRITER_A}:10000000:2`,
-      },
+    expect(debits).toHaveLength(3);
+    expect(debits.map((d) => d.millicredits)).toEqual(["600", "600", "60"]);
+    const prefix = debits[0]?.usageEventId.replace(/:0$/, "");
+    expect(debits.map((d) => d.usageEventId)).toEqual([
+      `${prefix}:0`,
+      `${prefix}:1`,
+      `${prefix}:2`,
     ]);
   });
 
-  it("does not double-bill concurrent leases on the same writer and preserves persistent sandboxes", async () => {
+  it("does not double-bill concurrent leases, runs onSandboxReady once, and destroys on host close", async () => {
     let nowMs = 5_000_000;
     const debits: SandboxCreditDebitInput[] = [];
     const meter = createSandboxUsageMeter({
@@ -145,17 +173,23 @@ describe("SandboxUsageMeter", () => {
     });
 
     const { backend, getDestroyCalls } = makeFakeBackend();
+    const onSandboxReady = vi.fn(async () => {});
     const host = createSandboxHost({
       backend,
-      persistent: true,
+      specForWriter: testSpecForWriter,
+      onSandboxReady,
       idleMs: 10,
       onActiveChange: (writerId, active) => meter.onActiveChange(writerId, active),
     });
 
-    const lease1 = await host.openChat(WRITER_A, CHAT_1);
-    nowMs += 10_000;
-    const lease2 = await host.openChat(WRITER_A, CHAT_2);
-    nowMs += 20_000;
+    const [lease1, lease2] = await Promise.all([
+      host.openChat(WRITER_A, CHAT_1),
+      host.openChat(WRITER_A, CHAT_2),
+    ]);
+    expect(onSandboxReady).toHaveBeenCalledOnce();
+    expect(lease1.activeChatIds()).toEqual(new Set([CHAT_1, CHAT_2]));
+
+    nowMs += 30_000;
     await lease1.release();
     // Still active via lease2 — should NOT have flushed yet.
     expect(debits).toHaveLength(0);
@@ -166,16 +200,14 @@ describe("SandboxUsageMeter", () => {
     await meter.close();
 
     // Total elapsed across overlapping leases = 40s * 5 = 200 mc (billed once, not twice).
-    expect(debits).toEqual([
-      {
-        userId: WRITER_A,
-        sandbox: true,
-        millicredits: "200",
-        usageEventId: `sandbox:${WRITER_A}:5000000:0`,
-      },
-    ]);
-    // Persistent mode never calls sandbox.destroy() on idle or host close.
-    expect(getDestroyCalls()).toBe(0);
+    expect(debits).toHaveLength(1);
+    expect(debits[0]).toMatchObject({
+      userId: WRITER_A,
+      sandbox: true,
+      millicredits: "200",
+    });
+    // Backends own disk persistence; SandboxHost calls destroy() on close/idle to free memory.
+    expect(getDestroyCalls()).toBe(1);
   });
 
   it("flushes active writers when close() is called", async () => {

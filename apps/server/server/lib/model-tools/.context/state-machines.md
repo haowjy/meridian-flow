@@ -5,6 +5,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [mini-bash handler](../mini-bash.ts)
+- [sandbox-bash handler](../sandbox-bash.ts)
+- [bash flush](../bash-flush.ts)
 - [document filesystem](../mini-bash-fs.ts)
 - [worker runner](../mini-bash-runner.ts)
 - [bash tool contract](../../../domains/runtime/.context/tools.md#bash)
@@ -46,3 +48,36 @@ stateDiagram-v2
 - **No flush on Stop or deadline; deletes hold on earlier failure.** One wall-clock deadline covers queue wait and execution. A stopped or timed-out command flushes nothing, and trailing deletes are held if an earlier step or write failed so `cp a b && rm a` never loses `a`.
 - **Denial during execution.** `FlowDocumentFs` asks the host's file grant before staging a write, `mkdir`, `mv` or `rm` and throws `EACCES` or `EROFS` inside bash, so a refused step fails in place without dropping earlier output.
 - **Read frontier and evidence.** Writes plan against what the call read (never the current head), one Undo receipt per touched document, and read-only calls still emit their read evidence so a follow-up `write` plans against what `bash` showed.
+
+## Sandbox-bash call
+
+One `bash` tool call routed to a subscribed writer's persistent Linux sandbox,
+from lease acquisition and pull through manifest-based diff, unified flush, and
+selective `.flow-sync.json` persistence.
+
+```mermaid
+stateDiagram-v2
+  [*] --> leasing: subscribed writer with sandbox backend
+  leasing --> pulling: chat lease acquired, load .flow-sync.json
+  pulling --> executing: Space docs synced, LRU pruned, manifest saved
+  executing --> aborted: Stop (manifest untouched, nothing flushed)
+  executing --> scanning: command exits
+  scanning --> batch_refused: >500 files or >100 MiB changed (manifest untouched)
+  scanning --> flushing: within batch cap
+  state flushing {
+    [*] --> moves: inode-matched renames
+    moves --> text_writes: UTF-8 documents (<=2 MiB)
+    text_writes --> binary_writes: objectStore.put + writeBinary
+    binary_writes --> held_back: any pre-failure, move, text or binary write failed
+    binary_writes --> deletes_settled: all earlier changes landed (missing tracked paths deleted)
+  }
+  flushing --> persisting: update .flow-sync.json only for landed changes
+  persisting --> done: release lease, merge evidence
+  batch_refused --> done: release lease, empty files list + stderr guidance
+  aborted --> [*]: release lease
+  done --> [*]
+```
+
+- **Manifest is the baseline.** `.flow-sync.json` lives on the sandbox disk beside `space/`, never in server memory alone. Tracked paths are `lstat`ed explicitly after execution so Space docs in ignored folders, matched by `.flowignore`, or replaced by symlinks are never deleted.
+- **No silent loss on refusal, Stop, or failure.** Batch-cap refusals, aborts, and failed writes leave `.flow-sync.json` untouched for those paths so fixes on the next call still sync pending edits.
+- **Unified delete holdback.** Moves, text writes, binary uploads, and pre-flush validation failures (such as a >2 MiB UTF-8 text file) all run before deletes in `flush()`; any failure holds trailing deletes back.

@@ -4,7 +4,6 @@ import type { Sandbox, SandboxBackend, SandboxSpec } from "@meridian-flow/runtim
 const EMPTY_BYTES = new Uint8Array(0);
 const CLI_CONFIG_DIR = "/cli-config";
 const DEFAULT_IDLE_MS = 10 * 60_000;
-const DEFAULT_LIFETIME_SECONDS = 3600;
 
 export interface ChatLease {
   readonly sandbox: Sandbox;
@@ -19,6 +18,8 @@ export interface ChatLease {
   readonly workspaceSandboxPath: string;
   /** Sandbox-internal path for `sandbox.writeFile` (always starts with `/`). */
   readonly mcpConfigSandboxPath: string;
+  /** Chat IDs currently holding an active lease on this writer's sandbox. */
+  activeChatIds(): ReadonlySet<string>;
   /** True iff `sessionId` is present in this sandbox. */
   hasSession(sessionId: string): boolean;
   /** Records a completed sessionId on this sandbox. */
@@ -41,30 +42,13 @@ export interface SandboxHost {
 export interface CreateSandboxHostOptions {
   backend: SandboxBackend;
   idleMs?: number;
-  /** When true, idle timeout and host close keep the writer's persistent sandbox alive instead of calling destroy(). */
-  persistent?: boolean;
-  /** Builds the SandboxSpec for a writer; defaults to the hosted Claude spec. */
-  specForWriter?: (writerId: UserId) => SandboxSpec;
+  /** Builds the SandboxSpec for a writer. */
+  specForWriter: (writerId: UserId) => SandboxSpec;
+  /** Invoked once inside single-flight creation before a newly created sandbox is handed to callers. */
+  onSandboxReady?: (sandbox: Sandbox, signal?: AbortSignal) => Promise<void>;
   /** Fired when a writer's active lease count transitions 0 -> 1 (true) or 1 -> 0 (false). */
   onActiveChange?: (writerId: UserId, active: boolean) => void;
   resolveExecPath?: (sandbox: Sandbox, sandboxPath: string) => string;
-}
-
-function writerSandboxSpec(writerId: UserId): SandboxSpec {
-  return {
-    name: "flow-claude",
-    labels: {
-      app: "meridian-flow",
-      writerId,
-    },
-    image: "flow-claude:local",
-    cpu: 1,
-    memoryMiB: 1024,
-    network: { kind: "hosts", hosts: ["api.anthropic.com"] },
-    mounts: [],
-    workdir: "/workspaces",
-    lifetimeSeconds: DEFAULT_LIFETIME_SECONDS,
-  };
 }
 
 interface WriterEntry {
@@ -72,6 +56,7 @@ interface WriterEntry {
   sandbox: Sandbox | null;
   creating: Promise<Sandbox> | null;
   activeLeases: number;
+  readonly activeChats: Map<string, number>;
   readonly knownSessions: Set<string>;
   readonly preparedChats: Set<string>;
   idleTimer: ReturnType<typeof setTimeout> | null;
@@ -97,8 +82,8 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
   const {
     backend,
     idleMs = DEFAULT_IDLE_MS,
-    persistent = false,
-    specForWriter = writerSandboxSpec,
+    specForWriter,
+    onSandboxReady,
     onActiveChange,
     resolveExecPath = (_, path) => path,
   } = options;
@@ -117,7 +102,11 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
     }
   }
 
-  function decrementLease(entry: WriterEntry): void {
+  function decrementLease(entry: WriterEntry, chatId: string): void {
+    const chatCount = (entry.activeChats.get(chatId) ?? 0) - 1;
+    if (chatCount <= 0) entry.activeChats.delete(chatId);
+    else entry.activeChats.set(chatId, chatCount);
+
     const wasActive = entry.activeLeases > 0;
     entry.activeLeases = Math.max(0, entry.activeLeases - 1);
     if (wasActive && entry.activeLeases === 0) {
@@ -143,6 +132,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       sandbox: null,
       creating: null,
       activeLeases: 0,
+      activeChats: new Map(),
       knownSessions: new Set(),
       preparedChats: new Set(),
       idleTimer: null,
@@ -157,7 +147,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       entries.delete(entry.writerId);
       const sandbox = entry.sandbox;
       entry.sandbox = null;
-      if (!persistent) void trackDestroy(sandbox);
+      void trackDestroy(sandbox);
       return;
     }
     if (!entry.sandbox) {
@@ -165,7 +155,6 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       return;
     }
     clearIdleTimer(entry);
-    if (persistent) return;
     const timer = setTimeout(() => {
       entry.idleTimer = null;
       if (entry.activeLeases > 0) return;
@@ -199,11 +188,21 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
 
     const creating = (async () => {
       const created = await backend.create(specForWriter(entry.writerId), signal);
-      if (closed) {
-        if (!persistent) await destroyBestEffort(created);
-        throw new Error("SandboxHost is closed");
+      try {
+        if (closed) {
+          throw new Error("SandboxHost is closed");
+        }
+        await created.writeFile(`${CLI_CONFIG_DIR}/.keep`, EMPTY_BYTES, signal);
+        if (onSandboxReady) {
+          await onSandboxReady(created, signal);
+        }
+        if (closed) {
+          throw new Error("SandboxHost is closed");
+        }
+      } catch (error) {
+        await destroyBestEffort(created);
+        throw error;
       }
-      await created.writeFile(`${CLI_CONFIG_DIR}/.keep`, EMPTY_BYTES, signal);
       entry.sandbox = created;
       entry.knownSessions.clear();
       entry.preparedChats.clear();
@@ -226,6 +225,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
       clearIdleTimer(entry);
       const wasActive = entry.activeLeases > 0;
       entry.activeLeases += 1;
+      entry.activeChats.set(chatId, (entry.activeChats.get(chatId) ?? 0) + 1);
       if (!wasActive) notifyActiveChange(writerId, true);
 
       try {
@@ -255,6 +255,9 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
           },
           workspaceSandboxPath: cwdSandbox,
           mcpConfigSandboxPath,
+          activeChatIds() {
+            return new Set(entry.activeChats.keys());
+          },
           hasSession(sessionId: string) {
             return (
               !invalidated && entry.sandbox === activeSandbox && entry.knownSessions.has(sessionId)
@@ -272,17 +275,17 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
               entry.knownSessions.clear();
               entry.preparedChats.clear();
             }
-            if (!persistent) await destroyBestEffort(activeSandbox);
+            await destroyBestEffort(activeSandbox);
           },
           async release() {
             if (released) return;
             released = true;
-            decrementLease(entry);
+            decrementLease(entry, chatId);
             armIdleTimerIfUnused(entry);
           },
         };
       } catch (error) {
-        decrementLease(entry);
+        decrementLease(entry, chatId);
         armIdleTimerIfUnused(entry);
         throw error;
       }
@@ -305,6 +308,7 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
 
         for (const entry of snapshot) {
           clearIdleTimer(entry);
+          entry.activeChats.clear();
           if (entry.activeLeases > 0) {
             entry.activeLeases = 0;
             notifyActiveChange(entry.writerId, false);
@@ -312,13 +316,13 @@ export function createSandboxHost(options: CreateSandboxHostOptions): SandboxHos
           if (entry.sandbox) {
             const sandbox = entry.sandbox;
             entry.sandbox = null;
-            if (!persistent) toDestroy.push(destroyBestEffort(sandbox));
+            toDestroy.push(destroyBestEffort(sandbox));
           }
           if (entry.creating) {
             const creating = entry.creating;
             toDestroy.push(
               creating.then(
-                (sandbox) => (persistent ? undefined : destroyBestEffort(sandbox)),
+                (sandbox) => destroyBestEffort(sandbox),
                 () => undefined,
               ),
             );

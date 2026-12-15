@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, ThreadId, UserId } from "@meridian/contracts";
 import type { BashResult } from "@meridian/contracts/threads";
+import type { SandboxSpec } from "@meridian-flow/runtime/sandbox";
 import {
   createUnisolatedLocalBackend,
   localSandboxPath,
@@ -21,6 +22,9 @@ import { createSandboxHost, type ToolHandlerContext } from "../../domains/runtim
 import { createInMemoryObjectStore, createObjectStorageUrl } from "../../domains/storage/index.js";
 
 const mockWriteCommands: DocumentToolCommand[] = [];
+const mockTextFiles = new Map<string, { text: string; updatedAt: string }>();
+let failWriteForPath: string | null = null;
+let writeCounter = 0;
 
 vi.mock("./document-tools.js", () => ({
   resolveDocumentAddress: vi.fn(async (_ctx: unknown, _op: string, path: string) => ({
@@ -30,9 +34,39 @@ vi.mock("./document-tools.js", () => ({
   createWriteHandler: vi.fn(() => {
     return async (command: DocumentToolCommand, ctx: ToolHandlerContext) => {
       mockWriteCommands.push(command);
+      const path = "path" in command ? command.path : undefined;
+      if (failWriteForPath && path === failWriteForPath) {
+        const errResult = { status: "error", message: "simulated write failure" };
+        return {
+          modelEdit: {
+            status: "failed",
+            result: ctx.modelEdit?.render({ isError: true, output: errResult }) ?? {
+              toolResult: { toolCallId: "x", content: [], result: errResult, isError: true },
+            },
+          },
+        };
+      }
+      writeCounter += 1;
+      const now = `2026-12-15T00:00:${String(writeCounter).padStart(2, "0")}Z`;
+      if (command.command === "create" && typeof command.content === "string") {
+        mockTextFiles.set(command.path, { text: command.content, updatedAt: now });
+      } else if (command.command === "delete") {
+        mockTextFiles.delete(command.path);
+      } else if (
+        command.command === "move" &&
+        command.from &&
+        "path" in command.from &&
+        typeof command.from.path === "string"
+      ) {
+        const existing = mockTextFiles.get(command.from.path);
+        if (existing) {
+          mockTextFiles.delete(command.from.path);
+          mockTextFiles.set(command.path, { text: existing.text, updatedAt: now });
+        }
+      }
       const result = {
         status: "success",
-        path: "path" in command ? command.path : undefined,
+        path,
         write: { id: `edit:${mockWriteCommands.length}` },
       };
       return {
@@ -51,8 +85,6 @@ vi.mock("./file-access.js", () => ({
   documentGrant: vi.fn(async () => ({ level: "edit", destination: { kind: "live" } })),
   agentPrincipal: vi.fn(async () => ({ kind: "agent", userId: "user-1" })),
 }));
-
-const mockTextFiles = new Map<string, { text: string; updatedAt: string }>();
 
 vi.mock("./read-document.js", () => ({
   readDocument: vi.fn(async (_deps: unknown, _grant: unknown, resolved: { uri: string }) => {
@@ -90,17 +122,45 @@ interface BinaryDocRecord {
   updatedAt: string;
 }
 
-function createHarness(options: { subscribed: boolean }) {
+function testSpecForWriter(writerId: UserId): SandboxSpec {
+  return {
+    name: `test-${writerId}`,
+    labels: { app: "meridian-flow", writerId },
+    image: "meridian-writer-distro:local",
+    cpu: 2,
+    memoryMiB: 2048,
+    network: { kind: "hosts", hosts: ["*"] },
+    mounts: [],
+    workdir: "/workspaces",
+    lifetimeSeconds: 3600,
+  };
+}
+
+function createHarness(options: { subscribed: boolean; failBinaryUpload?: boolean }) {
   mockWriteCommands.length = 0;
   mockTextFiles.clear();
+  failWriteForPath = null;
+  writeCounter = 0;
 
   const rootDir = mkdtempSync(join(tmpdir(), "sandbox-bash-test-"));
-  const objectStore = createInMemoryObjectStore();
+  const baseStore = createInMemoryObjectStore();
+  const objectStore = options.failBinaryUpload
+    ? {
+        get: baseStore.get.bind(baseStore),
+        delete: baseStore.delete.bind(baseStore),
+        put: vi.fn(async () => ({
+          ok: false as const,
+          error: { code: "storage_error" as const, message: "simulated objectStore failure" },
+        })),
+      }
+    : baseStore;
   const binaryDocs = new Map<string, BinaryDocRecord>();
   const writeBinaryCalls: { uri: string; options: ContextWriteBinaryOptions }[] = [];
+  let statCalls = 0;
 
   const sandboxHost = createSandboxHost({
     backend: createUnisolatedLocalBackend({ rootDir }),
+    specForWriter: testSpecForWriter,
     resolveExecPath: (sandbox, sandboxPath) => localSandboxPath(rootDir, sandbox.id, sandboxPath),
   });
 
@@ -161,6 +221,7 @@ function createHarness(options: { subscribed: boolean }) {
     ): Promise<
       { ok: true; value: FileRef } | { ok: false; error: { code: "not_found"; uri: string } }
     > {
+      statCalls += 1;
       const bin = binaryDocs.get(uri);
       if (bin) {
         return {
@@ -241,9 +302,10 @@ function createHarness(options: { subscribed: boolean }) {
   return {
     deps,
     ctx,
-    objectStore,
+    objectStore: baseStore,
     binaryDocs,
     writeBinaryCalls,
+    getStatCalls: () => statCalls,
     miniBashRun,
     sandboxHost,
     cleanup,
@@ -304,11 +366,229 @@ describe("sandbox-bash", () => {
     ]);
   });
 
-  it("pulls binary input from objectStore and uploads binary output via objectStore.put + writeBinary", async () => {
+  it("does NOT delete Space docs inside ignored folders (build/, .notes/) on a no-op command", async () => {
     const h = createHarness({ subscribed: true });
     cleanups.push(h.cleanup);
 
-    // Seed a binary PNG input in objectStore + Space
+    mockTextFiles.set("build/magic.md", {
+      text: "Worldbuilding magic rules.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+    mockTextFiles.set(".notes/idea.md", {
+      text: "Secret plot twist.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    const handler = createBashHandler(h.deps);
+    const res = (await handler({ command: "echo hi" }, h.ctx)) as { output: BashResult };
+
+    expect(res.output.exitCode).toBe(0);
+    expect(res.output.files).toEqual([]);
+    expect(mockWriteCommands).toEqual([]);
+    expect(mockTextFiles.has("build/magic.md")).toBe(true);
+    expect(mockTextFiles.has(".notes/idea.md")).toBe(true);
+  });
+
+  it("does NOT delete existing Space docs when .flowignore matches them", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    mockTextFiles.set("drafts/ch1.md", {
+      text: "Chapter 1 draft.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    const handler = createBashHandler(h.deps);
+    const res = (await handler({ command: "printf 'drafts/\\n' > .flowignore" }, h.ctx)) as {
+      output: BashResult;
+    };
+
+    expect(res.output.exitCode).toBe(0);
+    expect(res.output.files.some((f) => f.change === "deleted")).toBe(false);
+    expect(mockTextFiles.has("drafts/ch1.md")).toBe(true);
+  });
+
+  it("emits a move (not create+delete) for mv ch1.md chapter-01.md", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    mockTextFiles.set("ch1.md", {
+      text: "Original chapter one.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    const handler = createBashHandler(h.deps);
+    const res = (await handler({ command: "mv ch1.md chapter-01.md" }, h.ctx)) as {
+      output: BashResult;
+    };
+
+    expect(res.output.exitCode).toBe(0);
+    expect(mockWriteCommands).toEqual([
+      { command: "move", path: "chapter-01.md", from: { path: "ch1.md" } },
+    ]);
+    expect(res.output.files).toEqual([
+      expect.objectContaining({ change: "moved", path: "chapter-01.md", from: "ch1.md" }),
+    ]);
+  });
+
+  it("does NOT delete a tracked file replaced by a symlink", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    mockTextFiles.set("ch1.md", {
+      text: "Chapter 1.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+    mockTextFiles.set("other.md", {
+      text: "Other.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    const handler = createBashHandler(h.deps);
+    const res = (await handler({ command: "ln -sf other.md ch1.md" }, h.ctx)) as {
+      output: BashResult;
+    };
+
+    expect(res.output.exitCode).toBe(0);
+    expect(res.output.files.some((f) => f.change === "deleted")).toBe(false);
+    expect(mockTextFiles.has("ch1.md")).toBe(true);
+  });
+
+  it("keeps refused batch-cap edits unsynced so they sync on the next call once fixed", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    mockTextFiles.set("ch1.md", {
+      text: "Before.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    const handler = createBashHandler(h.deps);
+    const first = (await handler(
+      {
+        command:
+          'printf "After.\\n" > ch1.md && node -e \'const fs=require("fs"); fs.mkdirSync("huge_out",{recursive:true}); for(let i=0;i<505;i++) fs.writeFileSync("huge_out/f"+i+".txt","x");\'',
+      },
+      h.ctx,
+    )) as { output: BashResult };
+
+    expect(first.output.exitCode).toBe(0);
+    expect(first.output.stderr).toContain("exceeds batch cap");
+    expect(first.output.stderr).toContain("huge_out/");
+    expect(first.output.files).toEqual([]);
+    expect(mockWriteCommands).toHaveLength(0);
+
+    // Next call ignores huge_out/ via .flowignore — the earlier ch1.md edit must still sync!
+    const second = (await handler({ command: "printf 'huge_out/\\n' > .flowignore" }, h.ctx)) as {
+      output: BashResult;
+    };
+
+    expect(second.output.exitCode).toBe(0);
+    expect(mockWriteCommands).toEqual(
+      expect.arrayContaining([{ command: "create", path: "ch1.md", content: "After.\n" }]),
+    );
+  });
+
+  it("keeps failed text writes unsynced so they retry on the next call", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    mockTextFiles.set("ch1.md", {
+      text: "Before.\n",
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    failWriteForPath = "ch1.md";
+    const handler = createBashHandler(h.deps);
+    const first = (await handler({ command: 'printf "After.\\n" > ch1.md' }, h.ctx)) as {
+      output: BashResult;
+    };
+
+    expect(first.output.files).toEqual([
+      expect.objectContaining({
+        change: "edited",
+        path: "ch1.md",
+        failed: "simulated write failure",
+      }),
+    ]);
+
+    // Clear failure and run a no-op command — ch1.md must still sync!
+    failWriteForPath = null;
+    mockWriteCommands.length = 0;
+    const second = (await handler({ command: "true" }, h.ctx)) as { output: BashResult };
+
+    expect(second.output.files).toEqual([
+      expect.objectContaining({ change: "edited", path: "ch1.md", edit: expect.any(String) }),
+    ]);
+    expect(mockWriteCommands).toEqual([{ command: "create", path: "ch1.md", content: "After.\n" }]);
+  });
+
+  it("does NOT upload > 2 MB UTF-8 text files as application/octet-stream", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
+    const handler = createBashHandler(h.deps);
+    const res = (await handler(
+      {
+        command:
+          'node -e \'require("fs").writeFileSync("giant.md", "a".repeat(2.5 * 1024 * 1024))\'',
+      },
+      h.ctx,
+    )) as { output: BashResult };
+
+    expect(res.output.exitCode).toBe(0);
+    expect(h.writeBinaryCalls).toHaveLength(0);
+    expect(res.output.files).toEqual([
+      expect.objectContaining({
+        change: "created",
+        path: "giant.md",
+        failed: expect.stringContaining("text file exceeds"),
+      }),
+    ]);
+  });
+
+  it("holds back pending deletes when a binary upload fails", async () => {
+    const h = createHarness({ subscribed: true, failBinaryUpload: true });
+    cleanups.push(h.cleanup);
+
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+    await h.objectStore.put("incoming/cover.png", pngBytes, "image/png");
+    h.binaryDocs.set("cover.png", {
+      documentId: "doc:cover.png" as DocumentId,
+      uri: "cover.png",
+      storageUrl: createObjectStorageUrl("incoming/cover.png"),
+      mimeType: "image/png",
+      sizeBytes: pngBytes.byteLength,
+      updatedAt: "2026-12-15T00:00:00Z",
+    });
+
+    const handler = createBashHandler(h.deps);
+    // Copy to new file (new inode) and delete old file — binary upload fails, so delete MUST be held back!
+    const res = (await handler(
+      { command: "cp cover.png art-cover.png && rm cover.png" },
+      h.ctx,
+    )) as { output: BashResult };
+
+    expect(res.output.exitCode).toBe(0);
+    expect(mockWriteCommands).toEqual([]);
+    expect(res.output.files).toEqual([
+      expect.objectContaining({
+        change: "created",
+        path: "art-cover.png",
+        failed: "simulated objectStore failure",
+      }),
+      expect.objectContaining({
+        change: "deleted",
+        path: "cover.png",
+        failed: "not deleted, as an earlier change failed",
+      }),
+    ]);
+  });
+
+  it("pulls binary input from objectStore, skips port.stat on unchanged binary, and uploads binary output", async () => {
+    const h = createHarness({ subscribed: true });
+    cleanups.push(h.cleanup);
+
     const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
     await h.objectStore.put("incoming/cover.png", pngBytes, "image/png");
     h.binaryDocs.set("assets/cover.png", {
@@ -339,6 +619,13 @@ describe("sandbox-bash", () => {
         expect.objectContaining({ change: "created", path: "exports/book.epub" }),
       ]),
     );
+    const statsAfterFirst = h.getStatCalls();
+    expect(statsAfterFirst).toBe(1);
+
+    // Second call: assets/cover.png is unchanged (same updatedAt + sizeBytes), so port.stat must NOT be called for it.
+    await handler({ command: "echo ok" }, h.ctx);
+    // Only exports/book.epub (which lacked updatedAt in manifest after writeBinary) may stat; assets/cover.png does not.
+    expect(h.getStatCalls()).toBe(statsAfterFirst + 1);
   });
 
   it("ignores .git, node_modules, .venv, and .flowignore entries", async () => {
@@ -368,25 +655,6 @@ describe("sandbox-bash", () => {
     expect(paths).not.toContain("node_modules/pkg/index.js");
     expect(paths).not.toContain(".venv/lib/site.py");
     expect(paths).not.toContain("scratch_out/temp.txt");
-  });
-
-  it("refuses to sync when batch cap (>500 files) is exceeded and names the top-level folder", async () => {
-    const h = createHarness({ subscribed: true });
-    cleanups.push(h.cleanup);
-
-    const handler = createBashHandler(h.deps);
-    const res = (await handler(
-      {
-        command:
-          'node -e \'const fs=require("fs"); fs.mkdirSync("huge_out",{recursive:true}); for(let i=0;i<505;i++) fs.writeFileSync("huge_out/f"+i+".txt","x");\'',
-      },
-      h.ctx,
-    )) as { output: BashResult };
-
-    expect(res.output.exitCode).toBe(0);
-    expect(res.output.stderr).toContain("exceeds batch cap");
-    expect(res.output.stderr).toContain("huge_out/");
-    expect(mockWriteCommands).toHaveLength(0);
   });
 
   it("falls back to mini-bash for free-tier writers without waking the sandbox", async () => {

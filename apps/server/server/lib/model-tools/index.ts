@@ -1,3 +1,4 @@
+import type { UserId } from "@meridian/contracts";
 import {
   createCoreToolRegistrations,
   createSkillToolRegistrations,
@@ -16,16 +17,25 @@ export { createReferenceReader } from "./reference-reader.js";
 export type { ToolWiringDeps } from "./tool-context.js";
 
 export function createModelToolRegistrations(deps: ToolWiringDeps): ToolRegistration[] {
+  const isSubscribed = deps.isSubscribed;
+  const hasRealSandbox =
+    deps.sandboxHost && isSubscribed
+      ? (writerId: string) => isSubscribed(writerId as UserId)
+      : undefined;
   return [
-    ...createCoreToolRegistrations(deps.documentView, {
-      read: createReadHandler(deps),
-      write: createWriteHandler(deps),
-      work: createWorkHandler(deps),
-      comment: createCommentHandler(deps),
-      ls: createLsHandler(deps),
-      grep: createGrepHandler(deps),
-      bash: createBashHandler(deps),
-    }),
+    ...createCoreToolRegistrations(
+      deps.documentView,
+      {
+        read: createReadHandler(deps),
+        write: createWriteHandler(deps),
+        work: createWorkHandler(deps),
+        comment: createCommentHandler(deps),
+        ls: createLsHandler(deps),
+        grep: createGrepHandler(deps),
+        bash: createBashHandler(deps),
+      },
+      hasRealSandbox ? { hasRealSandbox } : undefined,
+    ),
     createSaveAgentsRegistration(deps),
     ...createSkillToolRegistrations(deps),
   ];

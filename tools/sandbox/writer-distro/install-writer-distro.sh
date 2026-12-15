@@ -58,3 +58,6 @@ if [ -z "$typst_bin" ]; then
   exit 1
 fi
 install -m 0755 "$typst_bin" /usr/local/bin/typst
+
+mkdir -p /usr/local/share
+printf '%s\n' '1' > /usr/local/share/meridian-writer-distro.version

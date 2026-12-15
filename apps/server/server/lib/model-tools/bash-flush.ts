@@ -45,11 +45,16 @@ const deleteCommand = (path: string) => ({
   change: { change: "deleted", path } satisfies BashFileChange,
 });
 
+export interface FlushExtras {
+  preFailed?: readonly BashFileChange[];
+  binaryWrites?: readonly (() => Promise<BashFileChange>)[];
+}
+
 /**
  * Hands the plan to the document tools one change at a time, each its own model edit keyed under
  * this call, so every document gets one write with one Undo receipt and partial failure is visible.
- * Deletes come last and are kept when anything before them failed: `cp a b && rm a` must not send
- * `a` to Trash when `b` never saved.
+ * Deletes come last and are kept when anything before them failed (including binary uploads or
+ * pre-flush validation errors): `cp a b && rm a` must not send `a` to Trash when `b` never saved.
  */
 export async function flush(
   write: WriteHandler,
@@ -57,7 +62,10 @@ export async function flush(
   ctx: ToolHandlerContext,
   plan: FlowPlan,
   bases: ReadonlyMap<string, Base>,
+  extras?: FlushExtras,
 ): Promise<Landed[]> {
+  const preFailed = extras?.preFailed ?? [];
+  const binaryWrites = extras?.binaryWrites ?? [];
   const commands: { command: DocumentToolCommand; change: BashFileChange }[] = [
     ...plan.steps.map((step) =>
       step.op === "mkdir"
@@ -82,35 +90,45 @@ export async function flush(
     })),
   ];
   const deletes = plan.deletes.map(deleteCommand);
-  if (commands.length + deletes.length === 0) return [];
-  const responseId = ctx.responseIdentity?.modelResponseId;
-  if (!responseId || !ctx.toolCallId) throw new Error("bash writes need the call's model response");
+  if (preFailed.length + commands.length + binaryWrites.length + deletes.length === 0) return [];
+
+  const landed: Landed[] = preFailed.map((change) => ({ change }));
+
+  const needsDocumentWrite = commands.length + deletes.length > 0;
+  let responseId: string | undefined;
+  let frontiers: ToolHandlerContext["frontiers"];
   const thread = call.context.resolution.thread;
-  const frontiers: ToolHandlerContext["frontiers"] =
-    ctx.frontiers || bases.size > 0
-      ? {
-          recording: ctx.frontiers?.recording ?? (async () => null),
-          recordingMany: ctx.frontiers?.recordingMany ?? (async () => new Map()),
-          planning: async (documentId: string) => {
-            const base = bases.get(documentId)?.frontier;
-            return base
-              ? documentObservation([base])
-              : (ctx.frontiers?.planning(documentId) ?? null);
-          },
-          planningShown: ctx.frontiers?.planningShown ?? (async () => []),
-          reply: ctx.frontiers?.reply ?? createReplyMutations(),
-        }
-      : undefined;
-  const landed: Landed[] = [];
-  for (const [index, { command, change }] of [...commands, ...deletes].entries()) {
-    const isDelete = index >= commands.length;
-    if (isDelete && landed.slice(0, commands.length).some((item) => item.change.failed)) {
-      landed.push({ change: { ...change, failed: "not deleted, as an earlier change failed" } });
-      continue;
+  if (needsDocumentWrite) {
+    responseId = ctx.responseIdentity?.modelResponseId;
+    if (!responseId || !ctx.toolCallId) {
+      throw new Error("bash writes need the call's model response");
     }
+    frontiers =
+      ctx.frontiers || bases.size > 0
+        ? {
+            recording: ctx.frontiers?.recording ?? (async () => null),
+            recordingMany: ctx.frontiers?.recordingMany ?? (async () => new Map()),
+            planning: async (documentId: string) => {
+              const base = bases.get(documentId)?.frontier;
+              return base
+                ? documentObservation([base])
+                : (ctx.frontiers?.planning(documentId) ?? null);
+            },
+            planningShown: ctx.frontiers?.planningShown ?? (async () => []),
+            reply: ctx.frontiers?.reply ?? createReplyMutations(),
+          }
+        : undefined;
+  }
+
+  let writeIndex = 0;
+  async function runDocumentCommand(
+    command: DocumentToolCommand,
+    change: BashFileChange,
+  ): Promise<Landed> {
+    const index = writeIndex++;
     const key: ModelEditKey = {
       threadId: thread.id as ModelEditKey["threadId"],
-      responseId,
+      responseId: responseId as string,
       toolCallId: `${ctx.toolCallId}:${index}`,
       accountId: thread.userId as UserId,
       projectId: thread.projectId as ProjectId,
@@ -135,8 +153,26 @@ export async function flush(
         },
       },
     });
-    landed.push({ change: settled(change, outcome), ...(evidence ? { evidence } : {}) });
+    return { change: settled(change, outcome), ...(evidence ? { evidence } : {}) };
   }
+
+  for (const { command, change } of commands) {
+    landed.push(await runDocumentCommand(command, change));
+  }
+
+  for (const runBinary of binaryWrites) {
+    landed.push({ change: await runBinary() });
+  }
+
+  const hadEarlierFailure = landed.some((item) => item.change.failed);
+  for (const { command, change } of deletes) {
+    if (hadEarlierFailure) {
+      landed.push({ change: { ...change, failed: "not deleted, as an earlier change failed" } });
+      continue;
+    }
+    landed.push(await runDocumentCommand(command, change));
+  }
+
   return landed;
 }
 
