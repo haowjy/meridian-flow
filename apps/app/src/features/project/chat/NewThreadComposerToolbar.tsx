@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
 import { useRef, useState } from "react";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
@@ -14,11 +15,9 @@ import {
   type ComposerToolbarControl,
   createComposerToolbarModel,
 } from "@/features/chat/composer/toolbar";
-import {
-  deriveWorkPickerViewModel,
-  useWriteModeToolbarControl,
-  WorkPickerPanel,
-} from "@/features/chat/composer/work-controls";
+import { useWriteModeToolbarControl } from "@/features/chat/composer/work-controls";
+import { useManageWorks } from "@/features/project/work/ManageWorksDialog";
+import { deriveWorkPickerViewModel, WorkMenuPanel } from "@/features/project/work/WorkMenuPanel";
 
 export function NewThreadComposerToolbar({
   projectId,
@@ -112,8 +111,10 @@ function useProspectiveWorkControl({
         : { status: "ready" as const, works, noWork, refreshing: false };
   const view = deriveWorkPickerViewModel(catalog, query);
 
-  const unavailableLabel = selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`None`;
+  const unavailableLabel = selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`No Work`;
   const { nameOf } = useWorks(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
+  const manageWorks = useManageWorks();
   const name = work ? nameOf(work) : unavailableLabel;
   const label = t`Choose Work for new chat, currently ${name}`;
   return {
@@ -148,12 +149,23 @@ function useProspectiveWorkControl({
         fallback: "content",
       },
       render: ({ terminalClose }) => (
-        <WorkPickerPanel
+        <WorkMenuPanel
+          projectId={projectId}
           purposeLabel={t`Choose Work for new chat`}
           view={view}
           currentWorkId={selectedWorkId}
           onQueryChange={setQuery}
+          onNewWork={
+            canEditSpace && manageWorks
+              ? () => {
+                  terminalClose();
+                  setQuery("");
+                  manageWorks.openCreate();
+                }
+              : undefined
+          }
           onChoose={(next) => {
+            setQuery("");
             onWorkChange(next);
             terminalClose();
           }}

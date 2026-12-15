@@ -30,26 +30,85 @@ import { WorkCollection, type WorksListTab } from "./WorkCollection";
 import { WorkCreationDestination } from "./WorkCreationDestination";
 import { WorkDetail } from "./WorkDetail";
 
+type CreateRequest = { onCreated?: (workId: string) => void };
+
 const ManageWorksContext = createContext<{
   open: () => void;
+  openCreate: (onCreated?: (workId: string) => void) => void;
   isOpen: boolean;
+  createRequest: CreateRequest | null;
   close: () => void;
+  closeCreate: () => void;
 } | null>(null);
 
-export function useManageWorks(): { open: () => void } | null {
+export function useManageWorks(): {
+  open: () => void;
+  openCreate: (onCreated?: (workId: string) => void) => void;
+} | null {
   return useContext(ManageWorksContext);
 }
 
 export function ManageWorksDialogHost({ projectId }: { projectId: string }) {
   const manage = useContext(ManageWorksContext);
-  return manage?.isOpen ? <ManageWorksDialog projectId={projectId} onClose={manage.close} /> : null;
+  if (!manage) return null;
+  return (
+    <>
+      {manage.isOpen ? <ManageWorksDialog projectId={projectId} onClose={manage.close} /> : null}
+      {manage.createRequest ? (
+        <QuickCreateWorkDialog
+          projectId={projectId}
+          onClose={manage.closeCreate}
+          onCreated={manage.createRequest.onCreated}
+        />
+      ) : null}
+    </>
+  );
+}
+
+function QuickCreateWorkDialog({
+  projectId,
+  onClose,
+  onCreated,
+}: {
+  projectId: string;
+  onClose: () => void;
+  onCreated?: (workId: string) => void;
+}) {
+  const createWork = useCreateWork(projectId);
+  return (
+    <CreationDialog
+      title={t`Create a Work`}
+      nameLabel={t`What are you working on?`}
+      namePlaceholder={t`Name this Work`}
+      details={{
+        label: t`What is your goal?`,
+        placeholder: t`Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss.`,
+      }}
+      submitLabel={t`Create Work`}
+      onClose={onClose}
+      onCreate={async ({ name, details }) => {
+        const workId = await createWork.create({ name, goal: details || undefined });
+        if (!workId) return;
+        onClose();
+        onCreated?.(workId);
+      }}
+    />
+  );
 }
 
 export function ManageWorksProvider({ children }: { children: ReactNode }) {
   const [isOpen, setOpen] = useState(false);
+  const [createRequest, setCreateRequest] = useState<CreateRequest | null>(null);
   const value = useMemo(
-    () => ({ open: () => setOpen(true), isOpen, close: () => setOpen(false) }),
-    [isOpen],
+    () => ({
+      open: () => setOpen(true),
+      openCreate: (onCreated?: (workId: string) => void) => setCreateRequest({ onCreated }),
+      isOpen,
+      createRequest,
+      close: () => setOpen(false),
+      closeCreate: () => setCreateRequest(null),
+    }),
+    [isOpen, createRequest],
   );
   return <ManageWorksContext.Provider value={value}>{children}</ManageWorksContext.Provider>;
 }

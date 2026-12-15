@@ -6,6 +6,7 @@ import { useAccountEpochSignal } from "@/client/account/account-context";
 import { announce } from "@/client/announcements";
 import { isMeridianApiError } from "@/client/api/http-client";
 import { useRebindThreadWork } from "@/client/query/useRebindThreadWork";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -13,11 +14,12 @@ import {
   ComposerCurrentValueTrigger,
   type ComposerToolbarControl,
 } from "@/features/chat/composer/toolbar";
+import { useManageWorks } from "@/features/project/work/ManageWorksDialog";
 import {
   deriveWorkPickerViewModel,
   type WorkCatalogView,
-  WorkPickerPanel,
-} from "@/features/chat/composer/work-controls";
+  WorkMenuPanel,
+} from "@/features/project/work/WorkMenuPanel";
 
 export function useComposerWorkToolbarControl({
   projectId,
@@ -30,6 +32,8 @@ export function useComposerWorkToolbarControl({
 }): ComposerToolbarControl {
   const [query, setQuery] = useState("");
   const { works, noWork, nameOf, status, isFetching, refetch } = useWorks(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
+  const manageWorks = useManageWorks();
   const mutation = useRebindThreadWork(projectId, threadId);
   const accountSignal = useAccountEpochSignal();
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -81,10 +85,21 @@ export function useComposerWorkToolbarControl({
         fallback: "content",
       },
       render: ({ terminalClose }) => (
-        <WorkPickerPanel
+        <WorkMenuPanel
+          projectId={projectId}
+          purposeLabel={t`Change work for this chat`}
           view={view}
           currentWorkId={work.id}
           onQueryChange={setQuery}
+          onNewWork={
+            canEditSpace && manageWorks
+              ? () => {
+                  terminalClose();
+                  setQuery("");
+                  manageWorks.openCreate();
+                }
+              : undefined
+          }
           onChoose={(target) => {
             terminalClose();
             setQuery("");
