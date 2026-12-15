@@ -12,6 +12,7 @@ export type ProjectChatSqlRow = {
   last_message_preview: string | null;
   last_activity_at_exact: string;
   is_favorite: boolean;
+  is_local_change_log: boolean;
   visibility: ProjectChatItem["visibility"];
   created_by_user_id: string;
 };
@@ -32,6 +33,7 @@ export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState):
     lastActivityAt: row.last_activity_at_exact,
     chatState,
     isFavorite: row.is_favorite,
+    ...(row.is_local_change_log ? { isLocalChangeLog: true } : {}),
     visibility: row.visibility,
     userId: row.created_by_user_id,
   };
@@ -83,6 +85,7 @@ export function chatFeedRowsSql(input: {
     SELECT t.id AS thread_id, t.title, t.visibility, t.created_by_user_id,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
       COALESCE(tus.is_favorite, false) AS is_favorite,
+      COALESCE(t.metadata ? 'mcpChangeLog', false) AS is_local_change_log,
       conversation_preview.last_message_preview,
       ${exactUtcTimestampSql(sql`t.last_activity_at`)} AS last_activity_at_exact
     FROM candidates

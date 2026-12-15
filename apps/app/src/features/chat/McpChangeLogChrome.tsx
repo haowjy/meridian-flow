@@ -13,16 +13,25 @@ import { DraftDock } from "./DraftDock";
 import { useDraftDock } from "./useDraftDock";
 
 export function McpChangeLogHeader({ clientLabel }: { clientLabel: string }) {
+  const hasNamedClient = clientLabel.trim().length > 0 && clientLabel !== "Local";
   return (
     <div className="shrink-0 border-b border-border-subtle bg-paper" data-mcp-changelog-header="">
       <ChatColumn>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-2 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
             <Plug className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            <Trans>External change log ({clientLabel})</Trans>
+            {hasNamedClient ? (
+              <Trans>Local edits · {clientLabel}</Trans>
+            ) : (
+              <Trans>Local edits</Trans>
+            )}
           </span>
           <span>
-            <Trans>Edits from {clientLabel} over MCP land here.</Trans>
+            {hasNamedClient ? (
+              <Trans>Changes from {clientLabel} land here.</Trans>
+            ) : (
+              <Trans>Changes from your local tool land here.</Trans>
+            )}
           </span>
         </div>
       </ChatColumn>

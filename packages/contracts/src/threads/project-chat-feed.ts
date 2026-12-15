@@ -40,6 +40,7 @@ export interface ProjectChatItem {
   lastActivityAt: string;
   chatState: ChatState;
   isFavorite: boolean;
+  isLocalChangeLog?: boolean;
   visibility?: ThreadVisibility;
   userId?: string;
   runningHelpers?: ProjectChatHelper[];

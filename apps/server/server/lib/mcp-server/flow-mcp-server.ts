@@ -655,15 +655,15 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     if (deps.devAuth.token && token === deps.devAuth.token && deps.devAuth.defaultExternalUserId) {
       const user = await deps.users.findByExternalId(deps.devAuth.defaultExternalUserId);
       if (!user) return plainUnauthorizedResponse();
-      return authorizeAccountGates(user.id, "Dev MCP");
+      return authorizeAccountGates(user.id, "Local");
     }
     if (!token.startsWith("dev:")) return null;
     const target = token.slice(4).trim();
     if (!target) return plainUnauthorizedResponse();
     const byExternal = await deps.users.findByExternalId(target);
-    if (byExternal) return authorizeAccountGates(byExternal.id, "Dev MCP");
+    if (byExternal) return authorizeAccountGates(byExternal.id, "Local");
     if (UUID_PATTERN.test(target)) {
-      return authorizeAccountGates(target as UserId, "Dev MCP");
+      return authorizeAccountGates(target as UserId, "Local");
     }
     return plainUnauthorizedResponse();
   }

@@ -57,7 +57,7 @@ export function deriveMcpClientLabel(clientId: unknown): string {
     if (clientId.startsWith("https://claude.ai/")) return "Claude Code";
     if (clientId.startsWith("https://chatgpt.com/")) return "Codex";
   }
-  return "External AI";
+  return "Local";
 }
 
 export function buildFlowMcpProtectedResourceMetadata(

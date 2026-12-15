@@ -465,6 +465,7 @@ type RowChat = {
   title: string | null;
   workId?: string | null;
   work?: { id: string } | null;
+  isLocalChangeLog?: boolean;
   visibility?: ThreadVisibility;
   userId?: string;
   chatState?: ChatState;
@@ -552,8 +553,14 @@ const ChatRow = memo(function ChatRow({
             trailing={
               chatState.toReview === 0 &&
               chatState.state === "your_turn" &&
-              !showSharedMark ? null : (
+              !showSharedMark &&
+              !chat.isLocalChangeLog ? null : (
                 <span className="inline-flex items-center gap-1.5">
+                  {chat.isLocalChangeLog ? (
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      <Trans>Local</Trans>
+                    </span>
+                  ) : null}
                   {showSharedMark ? (
                     <Users
                       role="img"
