@@ -38,6 +38,7 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
 import { FigureNodeView } from "../FigureNodeView";
@@ -57,10 +58,11 @@ import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboa
 import { commitLinkDraft, resolveLinkDraft } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
-import { exitFence, objectSelectedInDecorations } from "../objects";
+import { objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
+import { activeMarkRun, fencedBlockExitKeymap, inlineMarkArrow } from "./code-cursor";
 import { landSlice } from "./nesting";
 
 type RenderAttrs = Record<string, unknown>;
@@ -136,7 +138,56 @@ export const MeridianEm = Italic.extend({
 
 export const MeridianCode = Code.extend({
   name: "code",
+  priority: 250,
   excludes: documentMarks.code.excludes,
+
+  addKeyboardShortcuts() {
+    return {
+      ...this.parent?.(),
+      ArrowLeft: () => inlineMarkArrow(this.editor.state, this.editor.view, this.name, -1),
+      ArrowRight: () => inlineMarkArrow(this.editor.state, this.editor.view, this.name, 1),
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const markName = this.name;
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        key: new PluginKey("meridianCodeCursor"),
+        appendTransaction(transactions, oldState, newState) {
+          if (!transactions.some((tr) => tr.docChanged)) return null;
+          if (!oldState.selection.empty || !newState.selection.empty) return null;
+          if (!activeMarkRun(oldState, markName)) return null;
+          const { $from } = newState.selection;
+          if ($from.parentOffset !== 0 || $from.parent.content.size !== 0) return null;
+          const activeMarks = newState.storedMarks ?? $from.marks();
+          if (!activeMarks.some((m) => m.type.name === markName)) return null;
+          return newState.tr.setStoredMarks(activeMarks.filter((m) => m.type.name !== markName));
+        },
+        props: {
+          handleTextInput(view, from, to, text) {
+            if (text !== "`" || from !== to) return false;
+            const run = activeMarkRun(view.state, markName);
+            if (!run || from !== run.to) return false;
+            view.dispatch(
+              view.state.tr
+                .setSelection(TextSelection.create(view.state.doc, run.to))
+                .setStoredMarks([]),
+            );
+            return true;
+          },
+          decorations(state) {
+            const run = activeMarkRun(state, markName);
+            if (!run) return DecorationSet.empty;
+            return DecorationSet.create(state.doc, [
+              Decoration.inline(run.from, run.to, { "data-inline-code-active": "" }),
+            ]);
+          },
+        },
+      }),
+    ];
+  },
 });
 
 export const MeridianHardBreak = HardBreak.extend({
@@ -399,34 +450,13 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
   addKeyboardShortcuts() {
     return {
       ...this.parent?.(),
+      ...fencedBlockExitKeymap(this.name),
       Backspace: ({ editor }) => {
         const { empty, $anchor } = editor.state.selection;
         if (!empty || $anchor.parent.type !== this.type) return false;
         if ($anchor.pos !== 1 && $anchor.parent.textContent.length > 0) return false;
         if (!editor.schema.nodes.paragraph) return true;
         return editor.commands.setParagraph();
-      },
-      Enter: ({ editor }) => {
-        const { empty, $from } = editor.state.selection;
-        if (!empty || $from.parent.type !== this.type) return false;
-        const atEnd = $from.parentOffset === $from.parent.content.size;
-        if (!atEnd || !$from.parent.textContent.endsWith("\n\n")) return false;
-        return editor.commands.command(({ tr }) => {
-          if (!exitFence(tr)) return false;
-          tr.delete($from.pos - 2, $from.pos);
-          return true;
-        });
-      },
-      ArrowDown: ({ editor }) => {
-        const { empty, $from } = editor.state.selection;
-        if (!empty || $from.parent.type !== this.type) return false;
-        if ($from.parentOffset !== $from.parent.content.size) return false;
-        const after = editor.state.doc.nodeAt($from.after());
-        return editor.commands.command(({ tr }) => {
-          if (!after) return exitFence(tr);
-          tr.setSelection(Selection.near(tr.doc.resolve($from.after())));
-          return true;
-        });
       },
     };
   },

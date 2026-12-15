@@ -351,6 +351,20 @@ export function documentEndTransaction(state: EditorState): Transaction | null {
   return exitFence(transaction) ? transaction : null;
 }
 
+export function enterBeforeFence(tr: Transaction): boolean {
+  const { $head } = tr.selection;
+  const fence = $head.parent;
+  const above = $head.node(-1);
+  const before = $head.index(-1);
+  const paragraph = tr.doc.type.schema.nodes.paragraph;
+  if (!paragraph || !above.canReplaceWith(before, before, paragraph)) return false;
+  const line = paragraph.create();
+  const pos = $head.before();
+  tr.insert(pos, landAt([line], fence));
+  tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView();
+  return true;
+}
+
 export function exitFence(tr: Transaction): boolean {
   const { $head } = tr.selection;
   const fence = $head.parent;

@@ -502,6 +502,12 @@
   background-color: transparent;
 }
 
+/* Active inline `code` ring: shows when the caret is inside the mark vs stepped outside. */
+.meridian-editor .ProseMirror code:has([data-inline-code-active]) {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-focus) 25%, transparent);
+}
+
 /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
 .meridian-editor .ProseMirror [data-inline-comment] {
   display: inline-block;

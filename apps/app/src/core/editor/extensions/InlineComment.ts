@@ -7,6 +7,7 @@ import type { MarkSpec, Node as PMNode, ResolvedPos } from "@tiptap/pm/model";
 import { type EditorState, Plugin, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 import { pastSlop } from "../chrome";
+import { activeMarkRun, inlineMarkArrow } from "./code-cursor";
 import {
   findInlineCommentRun,
   getInlineCommentState,
@@ -33,15 +34,7 @@ function inProse(state: EditorState): boolean {
 function activeInlineCommentRun(state: EditorState): InlineCommentRun | null {
   // In Hidden mode the caret is always in prose, never inside a hidden comment.
   if (getInlineCommentState(state).display === "hidden") return null;
-  const { $from, $to, empty } = state.selection;
-  const run = findInlineCommentRun(state.doc, $from.pos);
-  if (!run || $to.pos > run.to) return null;
-  if (!empty) {
-    return $from.pos >= run.from && $to.pos <= run.to ? run : null;
-  }
-  if ($from.pos > run.from && $from.pos < run.to) return run;
-  const activeMarks = state.storedMarks ?? $from.marks();
-  return activeMarks.some((mark) => mark.type.name === "inline_comment") ? run : null;
+  return activeMarkRun(state, "inline_comment");
 }
 
 /** Walks past contiguous hidden inline comments in `direction`, returning the far edge or null. */
@@ -393,25 +386,12 @@ export const InlineComment = Mark.create({
         if (isHidden()) {
           return $from.parentOffset === 0 ? false : movePastHiddenInline(state, view, -1);
         }
-        const run = activeInlineCommentRun(state);
-        if (!run) return false;
-        // Stop at offset 0 inside the comment so Backspace can uncomment; a second ArrowLeft exits.
-        if ($from.pos === run.from + 1 && run.text !== EMPTY_INLINE_COMMENT_PLACEHOLDER) {
-          view.dispatch(
-            state.tr
-              .setSelection(TextSelection.create(state.doc, run.from))
-              .setStoredMarks([run.mark])
-              .setMeta(inlineCommentDisplayKey, { expand: run.from }),
-          );
-          return true;
-        }
-        if ($from.pos === run.from) {
-          view.dispatch(
-            state.tr.setSelection(TextSelection.create(state.doc, run.from)).setStoredMarks([]),
-          );
-          return true;
-        }
-        return false;
+        return inlineMarkArrow(state, view, this.name, -1, {
+          onExit: (tr, run) => {
+            tr.setMeta(inlineCommentDisplayKey, { collapse: run.from });
+          },
+          isPlaceholder: (run) => run.text === EMPTY_INLINE_COMMENT_PLACEHOLDER,
+        });
       },
 
       ArrowRight: () => {
@@ -423,16 +403,12 @@ export const InlineComment = Mark.create({
             ? false
             : movePastHiddenInline(state, view, 1);
         }
-        const run = activeInlineCommentRun(state);
-        if (!run || $from.pos !== run.to) return false;
-        // Exit the inclusive inline_comment mark so prose can be typed immediately after it.
-        view.dispatch(
-          state.tr
-            .setSelection(TextSelection.create(state.doc, run.to))
-            .setStoredMarks([])
-            .setMeta(inlineCommentDisplayKey, { collapse: run.from }),
-        );
-        return true;
+        return inlineMarkArrow(state, view, this.name, 1, {
+          onExit: (tr, run) => {
+            tr.setMeta(inlineCommentDisplayKey, { collapse: run.from });
+          },
+          isPlaceholder: (run) => run.text === EMPTY_INLINE_COMMENT_PLACEHOLDER,
+        });
       },
 
       Enter: exitAndCollapse,

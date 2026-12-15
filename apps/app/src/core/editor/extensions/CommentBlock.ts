@@ -6,6 +6,7 @@ import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { exitFence } from "../objects";
 import { CommentBlockNodeView } from "./CommentBlockNodeView";
+import { fencedBlockExitKeymap } from "./code-cursor";
 import {
   commentBlockOf,
   getInlineCommentState,
@@ -170,6 +171,12 @@ export const CommentBlock = Node.create({
       return true;
     };
 
+    const fenced = fencedBlockExitKeymap(this.name, {
+      onExit: (tr, blockPos) => {
+        tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
+      },
+    });
+
     return {
       Backspace: () => {
         const { $from, empty } = this.editor.state.selection;
@@ -196,7 +203,8 @@ export const CommentBlock = Node.create({
       "Mod-Delete": () => blockDeleteIntoHidden(1),
       ArrowLeft: () => jumpPastHiddenCommentBlocks(-1),
       ArrowRight: () => jumpPastHiddenCommentBlocks(1),
-      ArrowUp: () => {
+      ArrowUp: (ctx) => {
+        if (fenced.ArrowUp(ctx)) return true;
         const { state, view } = this.editor;
         const { empty, $from } = state.selection;
         if (!empty || isHidden() || $from.parent.type.name === this.name) return false;
@@ -206,53 +214,19 @@ export const CommentBlock = Node.create({
         view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.before() - 1)));
         return true;
       },
-      ArrowDown: () => {
+      ArrowDown: (ctx) => {
+        if (fenced.ArrowDown(ctx)) return true;
         const { state, view } = this.editor;
         const { empty, $from } = state.selection;
-        if (!empty) return false;
-        if ($from.parent.type.name === this.name) {
-          if ($from.parentOffset !== $from.parent.content.size) return false;
-          const blockPos = $from.before();
-          const after = state.doc.nodeAt($from.after());
-          const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-          if (!after) {
-            if (!exitFence(tr)) return false;
-          } else {
-            tr.setSelection(Selection.near(tr.doc.resolve($from.after()), 1));
-          }
-          view.dispatch(tr);
-          return true;
-        }
-        if (isHidden() || !view.endOfTextblock("down")) return false;
+        if (!empty || isHidden() || !view.endOfTextblock("down")) return false;
         const adj = adjacentBlock(1);
         if (!adj || adj.target.type.name !== this.name) return false;
         const nextPos = $from.after();
         view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, nextPos + 1)));
         return true;
       },
-      Enter: () => {
-        const { state, view } = this.editor;
-        const { empty, $from } = state.selection;
-        if (!empty || $from.parent.type.name !== this.name) return false;
-        if ($from.parentOffset !== $from.parent.content.size) return false;
-        if (!$from.parent.textContent.endsWith("\n\n")) return false;
-        const blockPos = $from.before();
-        const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        if (!exitFence(tr)) return false;
-        tr.delete($from.pos - 2, $from.pos);
-        view.dispatch(tr);
-        return true;
-      },
-      "Mod-Enter": () => {
-        const { state, view } = this.editor;
-        const { $from } = state.selection;
-        if ($from.parent.type.name !== this.name) return false;
-        const blockPos = $from.before();
-        const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        if (!exitFence(tr)) return false;
-        view.dispatch(tr);
-        return true;
-      },
+      Enter: fenced.Enter,
+      "Mod-Enter": fenced["Mod-Enter"],
       Escape: () => {
         const { state, view } = this.editor;
         const { $from } = state.selection;

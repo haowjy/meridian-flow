@@ -1,16 +1,11 @@
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER, markdownCodec } from "@meridian/markup";
 import { isBodyText } from "@meridian/prosemirror-schema";
 import type { Editor } from "@tiptap/core";
-import {
-  Fragment,
-  type Mark as PMMark,
-  type Node as PMNode,
-  type Schema,
-  Slice,
-} from "@tiptap/pm/model";
+import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { markdownClipboardSerializer } from "../markdown-paste";
+import { findMarkRun, type MarkRun } from "./code-cursor";
 
 // A comment's text is the Markdown source of what it hides, as it sits in the file: commenting a
 // passage writes its Markdown, uncommenting reads it back, so formatting, links and lists survive.
@@ -88,59 +83,10 @@ export function requestInlineCommentReveal(editor: Editor): void {
   inlineCommentStorage(editor)?.onReveal?.();
 }
 
-export type InlineCommentRun = {
-  from: number;
-  to: number;
-  text: string;
-  mark: PMMark;
-};
+export type InlineCommentRun = MarkRun;
 
 export function findInlineCommentRun(doc: PMNode, pos: number): InlineCommentRun | null {
-  const $pos = doc.resolve(pos);
-  if (!$pos.parent.isTextblock) return null;
-  const parentStart = $pos.start();
-  let runStart = -1;
-  let runEnd = -1;
-  let runText = "";
-  let runMark: PMMark | null = null;
-
-  const finish = (): InlineCommentRun | null => {
-    if (runStart !== -1 && runMark && pos >= runStart && pos <= runEnd) {
-      return { from: runStart, to: runEnd, text: runText, mark: runMark };
-    }
-    runStart = -1;
-    runEnd = -1;
-    runText = "";
-    runMark = null;
-    return null;
-  };
-
-  let offset = 0;
-  for (let i = 0; i < $pos.parent.childCount; i++) {
-    const child = $pos.parent.child(i);
-    const childFrom = parentStart + offset;
-    const childTo = childFrom + child.nodeSize;
-    offset += child.nodeSize;
-    const mark = child.isText
-      ? (child.marks.find((m) => m.type.name === "inline_comment") ?? null)
-      : null;
-    if (mark) {
-      if (runMark && !runMark.eq(mark)) {
-        const hit = finish();
-        if (hit) return hit;
-      }
-      if (runStart === -1) {
-        runStart = childFrom;
-        runMark = mark;
-      }
-      runEnd = childTo;
-      runText += child.text ?? "";
-    } else {
-      const hit = finish();
-      if (hit) return hit;
-    }
-  }
-  return finish();
+  return findMarkRun(doc, pos, "inline_comment");
 }
 
 function commentSource(view: EditorView, content: Fragment): string {
