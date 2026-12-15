@@ -6,16 +6,15 @@ import type {
   BashTaskToolResult,
 } from "@meridian/contracts/threads";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
+import type { PreExpiryWakeScheduler } from "../loop/lifecycle/pre-expiry-wake.js";
+import { systemUpdate } from "../loop/system-update.js";
 import type { ChatLease } from "./sandbox-host.js";
-import {
-  resolveCheckInDelayMs,
-  resolveSandboxTaskPolicy,
-  type SandboxTaskPolicy,
-} from "./task-policy.js";
+import { resolveSandboxTaskPolicy, type SandboxTaskPolicy } from "./task-policy.js";
 
 const OUTPUT_CAP_BYTES = 256 * 1024;
 const TAIL_MAX_CHARS = 4_000;
 const STOP_WAIT_MS = 5_000;
+const ABORT_WAIT_MS = 2_000;
 const MAX_RETAINED_COMPLETED_TASKS = 64;
 const encoder = new TextEncoder();
 
@@ -36,12 +35,16 @@ export class BoundedOutput {
       this.bytes += len;
       return;
     }
-    const remaining = OUTPUT_CAP_BYTES - this.bytes;
-    const slice = text.slice(0, remaining);
+    const slice = text.slice(0, OUTPUT_CAP_BYTES - this.bytes);
     this.chunks.push(slice);
     const sliceBytes = encoder.encode(slice).byteLength;
     this.bytes += sliceBytes;
     this.truncatedBytes += len - sliceBytes;
+  }
+
+  appendLine(text: string): void {
+    if (!text) return;
+    this.append(this.bytes > 0 ? `\n${text}` : text);
   }
 
   toString(): string {
@@ -103,6 +106,7 @@ export type StartSandboxTaskResult =
 
 export interface CreateSandboxTaskManagerOptions {
   policy?: Partial<SandboxTaskPolicy>;
+  preExpiryWake?: PreExpiryWakeScheduler;
   updateToolResultBlock?: (input: {
     threadId: ThreadId;
     turnId: TurnId;
@@ -115,8 +119,6 @@ export interface CreateSandboxTaskManagerOptions {
     text: string;
     idempotencyKey: string;
   }) => Promise<void>;
-  isThreadRunning?: (threadId: ThreadId) => Promise<boolean>;
-  resolveKvCacheTtlSeconds?: (threadId: ThreadId) => Promise<number | null>;
   now?: () => number;
   onError?: (
     error: unknown,
@@ -141,8 +143,6 @@ export interface SandboxTaskManager {
     auth: SandboxTaskAuth,
     monitor: boolean,
   ): Promise<BashTaskToolResult | null>;
-  listForThread(threadId: ThreadId, writerId: UserId): BashTaskToolResult[];
-  stopAllForWriter(writerId: UserId): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -159,9 +159,7 @@ interface TaskEntry {
   readonly stdoutBuf: BoundedOutput;
   readonly stderrBuf: BoundedOutput;
   readonly startedAtMs: number;
-  readonly startedAt: string;
   endedAtMs: number | null;
-  endedAt: string | undefined;
   lastOutputAtMs: number;
   status: BashTaskStatus;
   monitor: boolean;
@@ -172,7 +170,6 @@ interface TaskEntry {
   stoppedByUser: boolean;
   timedOut: boolean;
   runtimeTimer: ReturnType<typeof setTimeout> | null;
-  checkInTimer: ReturnType<typeof setTimeout> | null;
   streamFlushTimer: ReturnType<typeof setTimeout> | null;
   blockUpdateChain: Promise<void>;
   readonly donePromise: Promise<void>;
@@ -182,8 +179,7 @@ interface TaskEntry {
 function createTaskId(): string {
   const bytes = new Uint8Array(4);
   crypto.getRandomValues(bytes);
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  return `bg_${hex}`;
+  return `bg_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function unrefTimer(timer: ReturnType<typeof setTimeout>): void {
@@ -202,6 +198,78 @@ function isAbortError(error: unknown): boolean {
   );
 }
 
+function waitFor(
+  promise: Promise<unknown>,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<"done" | "timeout" | "aborted"> {
+  return new Promise((resolve) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const onAbort = () => finish("aborted");
+    const finish = (outcome: "done" | "timeout" | "aborted") => {
+      if (settled) return;
+      settled = true;
+      timer = clearTimer(timer);
+      signal?.removeEventListener("abort", onAbort);
+      resolve(outcome);
+    };
+
+    if (signal?.aborted) {
+      finish("aborted");
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+    timer = setTimeout(() => finish("timeout"), timeoutMs);
+    unrefTimer(timer);
+    void promise.then(
+      () => finish("done"),
+      () => finish("done"),
+    );
+  });
+}
+
+function formatCheckInSnippet(entry: TaskEntry, nowMs: number): string {
+  const elapsedSec = Math.max(0, Math.round((nowMs - entry.startedAtMs) / 1_000));
+  const silentSec = Math.max(0, Math.round((nowMs - entry.lastOutputAtMs) / 1_000));
+  const stdoutTail = entry.stdoutBuf.tail(1_500).trim();
+  const stderrTail = entry.stderrBuf.tail(1_500).trim();
+  const lines = [
+    `Background bash task ${entry.id} is still running (elapsed: ${elapsedSec}s, no new output for: ${silentSec}s).`,
+    `Command: ${entry.command}`,
+  ];
+  if (stdoutTail) lines.push(`Recent stdout:\n${stdoutTail}`);
+  if (stderrTail) lines.push(`Recent stderr:\n${stderrTail}`);
+  lines.push(
+    `Call \`bash_task\` with taskId "${entry.id}" to \`wait\`, \`stop\` (if stuck), or \`unmonitor\` (if it is a long-running server you do not need check-ins for).`,
+  );
+  return lines.join("\n");
+}
+
+function formatCompletionMessage(entry: TaskEntry): string {
+  const lines = [
+    `Background bash task ${entry.id} finished with status "${entry.status}"${entry.exitCode !== undefined ? ` (exit code ${entry.exitCode})` : ""}.`,
+    `Command: ${entry.command}`,
+  ];
+  if (entry.files.length > 0) {
+    const synced = entry.files
+      .map((file) =>
+        file.failed
+          ? `${file.path} (failed: ${file.failed})`
+          : file.from
+            ? `${file.change}: ${file.from} -> ${file.path}`
+            : `${file.change}: ${file.path}`,
+      )
+      .join(", ");
+    lines.push(`Synced files: ${synced}`);
+  }
+  const stdoutTail = entry.stdoutBuf.tail(2_000).trim();
+  const stderrTail = entry.stderrBuf.tail(2_000).trim();
+  if (stdoutTail) lines.push(`stdout tail:\n${stdoutTail}`);
+  if (stderrTail) lines.push(`stderr tail:\n${stderrTail}`);
+  return systemUpdate(lines.join("\n"));
+}
+
 export function createSandboxTaskManager(
   options: CreateSandboxTaskManagerOptions = {},
 ): SandboxTaskManager {
@@ -218,6 +286,53 @@ export function createSandboxTaskManager(
   ): void {
     options.onError?.(error, context);
   }
+
+  function clampWaitMs(waitMs?: number): number {
+    return Math.min(Math.max(1_000, waitMs ?? policy.detachAfterMs), policy.maxSyncWaitMs);
+  }
+
+  function clearEntryTimers(entry: TaskEntry): void {
+    entry.runtimeTimer = clearTimer(entry.runtimeTimer);
+    entry.streamFlushTimer = clearTimer(entry.streamFlushTimer);
+  }
+
+  function abortEntry(entry: TaskEntry): void {
+    entry.stoppedByUser = true;
+    clearEntryTimers(entry);
+    entry.abortController.abort();
+  }
+
+  function monitoredTasksForCheckIn(threadId: ThreadId): TaskEntry[] {
+    const result: TaskEntry[] = [];
+    for (const entry of tasks.values()) {
+      if (
+        entry.threadId === threadId &&
+        entry.detached &&
+        entry.status === "running" &&
+        entry.monitor &&
+        entry.checkIns < policy.maxCheckInsPerTask
+      ) {
+        result.push(entry);
+      }
+    }
+    return result;
+  }
+
+  const unregisterPreExpiryWake = options.preExpiryWake?.register({
+    name: "sandbox_tasks",
+    hasWork: (threadId) => !closed && monitoredTasksForCheckIn(threadId).length > 0,
+    collectUpdate: (threadId, nowMs) => {
+      if (closed) return null;
+      const eligible = monitoredTasksForCheckIn(threadId);
+      if (eligible.length === 0) return null;
+      const snippets: string[] = [];
+      for (const entry of eligible) {
+        entry.checkIns += 1;
+        snippets.push(formatCheckInSnippet(entry, nowMs));
+      }
+      return snippets.join("\n\n");
+    },
+  });
 
   async function withChatSyncLock<T>(chatId: ThreadId, fn: () => Promise<T>): Promise<T> {
     const prev = chatSyncLocks.get(chatId) ?? Promise.resolve();
@@ -240,8 +355,7 @@ export function createSandboxTaskManager(
 
   function authorize(taskId: string, auth: SandboxTaskAuth): TaskEntry | null {
     const entry = tasks.get(taskId);
-    if (!entry) return null;
-    if (entry.writerId !== auth.writerId) return null;
+    if (!entry || entry.writerId !== auth.writerId) return null;
     if (auth.threadId !== undefined && entry.threadId !== auth.threadId) return null;
     return entry;
   }
@@ -256,8 +370,8 @@ export function createSandboxTaskManager(
         id: entry.id,
         status: entry.status,
         monitor: entry.monitor,
-        startedAt: entry.startedAt,
-        ...(entry.endedAt ? { endedAt: entry.endedAt } : {}),
+        startedAt: new Date(entry.startedAtMs).toISOString(),
+        ...(entry.endedAtMs !== null ? { endedAt: new Date(entry.endedAtMs).toISOString() } : {}),
       },
     };
   }
@@ -314,122 +428,8 @@ export function createSandboxTaskManager(
       const oldest = completedOrder.shift();
       if (oldest) {
         const entry = tasks.get(oldest);
-        if (entry && entry.status !== "running") {
-          tasks.delete(oldest);
-        }
+        if (entry && entry.status !== "running") tasks.delete(oldest);
       }
-    }
-  }
-
-  function formatCheckInMessage(entry: TaskEntry): string {
-    const currentMs = now();
-    const elapsedSec = Math.max(0, Math.round((currentMs - entry.startedAtMs) / 1_000));
-    const silentSec = Math.max(0, Math.round((currentMs - entry.lastOutputAtMs) / 1_000));
-    const stdoutTail = entry.stdoutBuf.tail(1_500).trim();
-    const stderrTail = entry.stderrBuf.tail(1_500).trim();
-    const lines = [
-      "<system_update>",
-      `Background bash task ${entry.id} is still running (elapsed: ${elapsedSec}s, no new output for: ${silentSec}s).`,
-      `Command: ${entry.command}`,
-    ];
-    if (stdoutTail) lines.push(`Recent stdout:\n${stdoutTail}`);
-    if (stderrTail) lines.push(`Recent stderr:\n${stderrTail}`);
-    lines.push(
-      `Call \`bash_task\` with taskId "${entry.id}" to \`wait\`, \`stop\` (if stuck), or \`unmonitor\` (if it is a long-running server you do not need check-ins for).`,
-      "</system_update>",
-    );
-    return lines.join("\n");
-  }
-
-  function formatCompletionMessage(entry: TaskEntry): string {
-    const lines = [
-      "<system_update>",
-      `Background bash task ${entry.id} finished with status "${entry.status}"${entry.exitCode !== undefined ? ` (exit code ${entry.exitCode})` : ""}.`,
-      `Command: ${entry.command}`,
-    ];
-    if (entry.files.length > 0) {
-      const synced = entry.files
-        .map((file) =>
-          file.failed
-            ? `${file.path} (failed: ${file.failed})`
-            : file.from
-              ? `${file.change}: ${file.from} -> ${file.path}`
-              : `${file.change}: ${file.path}`,
-        )
-        .join(", ");
-      lines.push(`Synced files: ${synced}`);
-    }
-    const stdoutTail = entry.stdoutBuf.tail(2_000).trim();
-    const stderrTail = entry.stderrBuf.tail(2_000).trim();
-    if (stdoutTail) lines.push(`stdout tail:\n${stdoutTail}`);
-    if (stderrTail) lines.push(`stderr tail:\n${stderrTail}`);
-    lines.push("</system_update>");
-    return lines.join("\n");
-  }
-
-  async function scheduleCheckIn(entry: TaskEntry): Promise<void> {
-    entry.checkInTimer = clearTimer(entry.checkInTimer);
-    if (
-      closed ||
-      !entry.detached ||
-      entry.status !== "running" ||
-      !entry.monitor ||
-      entry.checkIns >= policy.maxCheckInsPerTask ||
-      !options.enqueueSystemUpdate
-    ) {
-      return;
-    }
-
-    let kvCacheTtlSeconds: number | null = null;
-    if (options.resolveKvCacheTtlSeconds) {
-      try {
-        kvCacheTtlSeconds = await options.resolveKvCacheTtlSeconds(entry.threadId);
-      } catch (error) {
-        reportError(error, {
-          taskId: entry.id,
-          threadId: entry.threadId,
-          phase: "resolve_kv_ttl",
-        });
-      }
-    }
-
-    if (closed || entry.status !== "running" || !entry.monitor) return;
-    const delayMs = resolveCheckInDelayMs(kvCacheTtlSeconds, policy);
-    const timer = setTimeout(() => {
-      entry.checkInTimer = null;
-      void runCheckIn(entry);
-    }, delayMs);
-    unrefTimer(timer);
-    entry.checkInTimer = timer;
-  }
-
-  async function runCheckIn(entry: TaskEntry): Promise<void> {
-    if (closed || entry.status !== "running" || !entry.monitor) return;
-    if (entry.checkIns >= policy.maxCheckInsPerTask) return;
-
-    try {
-      const running = options.isThreadRunning
-        ? await options.isThreadRunning(entry.threadId)
-        : false;
-      if (closed || entry.status !== "running" || !entry.monitor) return;
-      if (running) {
-        // Thread is already active; cache stays warm, so skip waking and re-arm timer.
-        await scheduleCheckIn(entry);
-        return;
-      }
-
-      entry.checkIns += 1;
-      await options.enqueueSystemUpdate?.({
-        threadId: entry.threadId,
-        text: formatCheckInMessage(entry),
-        idempotencyKey: `sandbox-task-checkin:${entry.id}:${entry.checkIns}`,
-      });
-    } catch (error) {
-      reportError(error, { taskId: entry.id, threadId: entry.threadId, phase: "check_in" });
-    }
-
-    if (!closed && entry.status === "running" && entry.monitor) {
-      await scheduleCheckIn(entry);
     }
   }
 
@@ -439,6 +439,70 @@ export function createSandboxTaskManager(
       if (task.threadId === threadId && task.status === "running") count += 1;
     }
     return count;
+  }
+
+  async function finalizeDetached(entry: TaskEntry, execPromise: Promise<void>): Promise<void> {
+    try {
+      await execPromise;
+      entry.endedAtMs = now();
+      if (entry.stoppedByUser) {
+        entry.status = "stopped";
+      } else if (entry.timedOut) {
+        entry.status = "timed_out";
+        entry.stderrBuf.appendLine(
+          `Task exceeded max runtime (${Math.round(policy.maxTaskRuntimeMs / 1_000)}s) and was stopped.`,
+        );
+      } else {
+        entry.status = entry.exitCode === 0 ? "completed" : "failed";
+      }
+
+      if (!closed) {
+        try {
+          const syncOutcome = await withChatSyncLock(entry.threadId, () => entry.syncOut());
+          entry.files = syncOutcome.files;
+          if (syncOutcome.stderrAppend) entry.stderrBuf.appendLine(syncOutcome.stderrAppend);
+        } catch (error) {
+          reportError(error, { taskId: entry.id, threadId: entry.threadId, phase: "sync_out" });
+          entry.stderrBuf.appendLine(
+            `Space sync failed after background task exit: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      }
+    } finally {
+      options.preExpiryWake?.sync(entry.threadId);
+      try {
+        await entry.lease.release();
+      } catch (error) {
+        reportError(error, { taskId: entry.id, threadId: entry.threadId, phase: "lease_release" });
+      }
+      completedOrder.push(entry.id);
+      pruneCompletedHistory();
+      if (!closed) await enqueueBlockUpdate(entry, true);
+      entry.doneResolve();
+      if (!closed && entry.monitor && entry.status !== "stopped" && options.enqueueSystemUpdate) {
+        try {
+          await options.enqueueSystemUpdate({
+            threadId: entry.threadId,
+            text: formatCompletionMessage(entry),
+            idempotencyKey: `sandbox-task-done:${entry.id}`,
+          });
+        } catch (error) {
+          reportError(error, {
+            taskId: entry.id,
+            threadId: entry.threadId,
+            phase: "completion_wake",
+          });
+        }
+      }
+    }
+  }
+
+  function detach(entry: TaskEntry, execPromise: Promise<void>): StartSandboxTaskResult {
+    entry.detached = true;
+    tasks.set(entry.id, entry);
+    void finalizeDetached(entry, execPromise);
+    options.preExpiryWake?.sync(entry.threadId);
+    return { ok: true, detached: true, output: buildBashResult(entry) };
   }
 
   return {
@@ -479,9 +543,7 @@ export function createSandboxTaskManager(
         stdoutBuf: new BoundedOutput(),
         stderrBuf: new BoundedOutput(),
         startedAtMs,
-        startedAt: new Date(startedAtMs).toISOString(),
         endedAtMs: null,
-        endedAt: undefined,
         lastOutputAtMs: startedAtMs,
         status: "running",
         monitor: input.monitor ?? true,
@@ -492,7 +554,6 @@ export function createSandboxTaskManager(
         stoppedByUser: false,
         timedOut: false,
         runtimeTimer: null,
-        checkInTimer: null,
         streamFlushTimer: null,
         blockUpdateChain: Promise.resolve(),
         donePromise,
@@ -509,16 +570,13 @@ export function createSandboxTaskManager(
       unrefTimer(runtimeTimer);
       entry.runtimeTimer = runtimeTimer;
 
-      // Start executing immediately in the background; race with syncWaitMs below.
+      // Start executing immediately; race with syncWaitMs below unless background=true.
       const execPromise = (async (): Promise<void> => {
         let code = 1;
         let sawExit = false;
         try {
           for await (const chunk of entry.lease.sandbox.exec(
-            {
-              command: input.execCommand,
-              timeoutSeconds: maxRuntimeSeconds,
-            },
+            { command: input.execCommand, timeoutSeconds: maxRuntimeSeconds },
             entry.abortController.signal,
           )) {
             if (chunk.type === "stdout") {
@@ -539,156 +597,22 @@ export function createSandboxTaskManager(
           if (entry.stoppedByUser || entry.timedOut || isAbortError(error)) {
             entry.exitCode = sawExit ? code : 143;
           } else {
-            const msg = error instanceof Error ? error.message : String(error);
-            entry.stderrBuf.append(entry.stderrBuf.toString() ? `\n${msg}` : msg);
+            entry.stderrBuf.appendLine(error instanceof Error ? error.message : String(error));
             entry.exitCode = sawExit ? code : 1;
           }
         } finally {
-          entry.runtimeTimer = clearTimer(entry.runtimeTimer);
-          entry.checkInTimer = clearTimer(entry.checkInTimer);
-          entry.streamFlushTimer = clearTimer(entry.streamFlushTimer);
+          clearEntryTimers(entry);
         }
       })();
 
-      async function finalizeDetached(): Promise<void> {
-        try {
-          await execPromise;
-          entry.endedAtMs = now();
-          entry.endedAt = new Date(entry.endedAtMs).toISOString();
-          if (entry.stoppedByUser) {
-            entry.status = "stopped";
-          } else if (entry.timedOut) {
-            entry.status = "timed_out";
-            const msg = `Task exceeded max runtime (${Math.round(policy.maxTaskRuntimeMs / 1_000)}s) and was stopped.`;
-            entry.stderrBuf.append(entry.stderrBuf.toString() ? `\n${msg}` : msg);
-          } else if (entry.exitCode === 0) {
-            entry.status = "completed";
-          } else {
-            entry.status = "failed";
-          }
+      if (input.background) return detach(entry, execPromise);
 
-          if (!closed) {
-            try {
-              const syncOutcome = await withChatSyncLock(entry.threadId, () => entry.syncOut());
-              entry.files = syncOutcome.files;
-              if (syncOutcome.stderrAppend) {
-                entry.stderrBuf.append(
-                  entry.stderrBuf.toString()
-                    ? `\n${syncOutcome.stderrAppend}`
-                    : syncOutcome.stderrAppend,
-                );
-              }
-            } catch (error) {
-              reportError(error, {
-                taskId: entry.id,
-                threadId: entry.threadId,
-                phase: "sync_out",
-              });
-              const msg = `Space sync failed after background task exit: ${error instanceof Error ? error.message : String(error)}`;
-              entry.stderrBuf.append(entry.stderrBuf.toString() ? `\n${msg}` : msg);
-            }
-          }
-        } finally {
-          try {
-            await entry.lease.release();
-          } catch (error) {
-            reportError(error, {
-              taskId: entry.id,
-              threadId: entry.threadId,
-              phase: "lease_release",
-            });
-          }
-          completedOrder.push(entry.id);
-          pruneCompletedHistory();
-          if (!closed) {
-            await enqueueBlockUpdate(entry, true);
-          }
-          entry.doneResolve();
-          if (
-            !closed &&
-            entry.monitor &&
-            entry.status !== "stopped" &&
-            options.enqueueSystemUpdate
-          ) {
-            try {
-              await options.enqueueSystemUpdate({
-                threadId: entry.threadId,
-                text: formatCompletionMessage(entry),
-                idempotencyKey: `sandbox-task-done:${entry.id}`,
-              });
-            } catch (error) {
-              reportError(error, {
-                taskId: entry.id,
-                threadId: entry.threadId,
-                phase: "completion_wake",
-              });
-            }
-          }
-        }
-      }
-
-      if (input.background) {
-        entry.detached = true;
-        tasks.set(entry.id, entry);
-        void finalizeDetached();
-        void scheduleCheckIn(entry);
-        return {
-          ok: true,
-          detached: true,
-          output: buildBashResult(entry),
-        };
-      }
-
-      const requestedWaitMs = input.syncWaitMs ?? policy.detachAfterMs;
-      const clampedWaitMs = Math.min(Math.max(1_000, requestedWaitMs), policy.maxSyncWaitMs);
-
-      type RaceOutcome = "completed" | "detach" | "aborted";
-      let detachTimer: ReturnType<typeof setTimeout> | null = null;
-      let onCallerAbort: (() => void) | null = null;
-
-      const raceOutcome = await new Promise<RaceOutcome>((resolve) => {
-        let settled = false;
-        const finish = (outcome: RaceOutcome) => {
-          if (settled) return;
-          settled = true;
-          detachTimer = clearTimer(detachTimer);
-          if (onCallerAbort && input.signal) {
-            input.signal.removeEventListener("abort", onCallerAbort);
-            onCallerAbort = null;
-          }
-          resolve(outcome);
-        };
-
-        if (input.signal?.aborted) {
-          finish("aborted");
-          return;
-        }
-
-        if (input.signal) {
-          onCallerAbort = () => finish("aborted");
-          input.signal.addEventListener("abort", onCallerAbort, { once: true });
-        }
-
-        detachTimer = setTimeout(() => {
-          detachTimer = null;
-          finish("detach");
-        }, clampedWaitMs);
-        unrefTimer(detachTimer);
-
-        void execPromise.then(() => finish("completed"));
-      });
+      const raceOutcome = await waitFor(execPromise, clampWaitMs(input.syncWaitMs), input.signal);
 
       if (raceOutcome === "aborted") {
-        entry.stoppedByUser = true;
-        entry.abortController.abort();
+        abortEntry(entry);
         try {
-          await Promise.race([
-            execPromise,
-            new Promise<void>((resolve) => {
-              const t = setTimeout(resolve, 2_000);
-              unrefTimer(t);
-            }),
-          ]);
+          await waitFor(execPromise, ABORT_WAIT_MS);
         } finally {
           await entry.lease.release();
           entry.doneResolve();
@@ -696,38 +620,23 @@ export function createSandboxTaskManager(
         return { ok: false, reason: "aborted", message: "bash was stopped." };
       }
 
-      if (raceOutcome === "detach") {
-        entry.detached = true;
-        tasks.set(entry.id, entry);
-        void finalizeDetached();
-        void scheduleCheckIn(entry);
-        return {
-          ok: true,
-          detached: true,
-          output: buildBashResult(entry),
-        };
-      }
+      if (raceOutcome === "timeout") return detach(entry, execPromise);
 
-      // Fast path: finished synchronously within clampedWaitMs.
+      // Fast path: finished synchronously within clampWaitMs.
       try {
         const syncOutcome = await withChatSyncLock(input.threadId, () =>
           input.syncOut(input.signal),
         );
-        if (syncOutcome.stderrAppend) {
-          entry.stderrBuf.append(
-            entry.stderrBuf.toString() ? `\n${syncOutcome.stderrAppend}` : syncOutcome.stderrAppend,
-          );
-        }
-        const output: BashResult = {
-          exitCode: entry.exitCode ?? 0,
-          stdout: entry.stdoutBuf.toString(),
-          stderr: entry.stderrBuf.toString(),
-          files: syncOutcome.files,
-        };
+        if (syncOutcome.stderrAppend) entry.stderrBuf.appendLine(syncOutcome.stderrAppend);
         return {
           ok: true,
           detached: false,
-          output,
+          output: {
+            exitCode: entry.exitCode ?? 0,
+            stdout: entry.stdoutBuf.toString(),
+            stderr: entry.stderrBuf.toString(),
+            files: syncOutcome.files,
+          },
           ...(syncOutcome.evidence ? { evidence: syncOutcome.evidence } : {}),
         };
       } finally {
@@ -749,35 +658,9 @@ export function createSandboxTaskManager(
     ): Promise<BashTaskToolResult | null> {
       const entry = authorize(taskId, auth);
       if (!entry) return null;
-      if (entry.status !== "running") return toSnapshot(entry);
-
-      const clampedWaitMs = Math.min(
-        Math.max(1_000, waitMs ?? policy.detachAfterMs),
-        policy.maxSyncWaitMs,
-      );
-
-      await new Promise<void>((resolve) => {
-        let settled = false;
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const onAbort = () => finish();
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          timer = clearTimer(timer);
-          signal?.removeEventListener("abort", onAbort);
-          resolve();
-        };
-
-        if (signal?.aborted) {
-          finish();
-          return;
-        }
-        signal?.addEventListener("abort", onAbort, { once: true });
-        timer = setTimeout(finish, clampedWaitMs);
-        unrefTimer(timer);
-        void entry.donePromise.then(finish);
-      });
-
+      if (entry.status === "running") {
+        await waitFor(entry.donePromise, clampWaitMs(waitMs), signal);
+      }
       return toSnapshot(entry);
     },
 
@@ -786,20 +669,9 @@ export function createSandboxTaskManager(
       if (!entry) return null;
       if (entry.status !== "running") return toSnapshot(entry);
 
-      entry.stoppedByUser = true;
-      entry.checkInTimer = clearTimer(entry.checkInTimer);
-      entry.runtimeTimer = clearTimer(entry.runtimeTimer);
-      entry.streamFlushTimer = clearTimer(entry.streamFlushTimer);
-      entry.abortController.abort();
-
-      await Promise.race([
-        entry.donePromise,
-        new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, STOP_WAIT_MS);
-          unrefTimer(timer);
-        }),
-      ]);
-
+      abortEntry(entry);
+      options.preExpiryWake?.sync(entry.threadId);
+      await waitFor(entry.donePromise, STOP_WAIT_MS);
       return toSnapshot(entry);
     },
 
@@ -812,11 +684,7 @@ export function createSandboxTaskManager(
       if (!entry) return null;
       if (entry.monitor !== monitor) {
         entry.monitor = monitor;
-        if (!monitor) {
-          entry.checkInTimer = clearTimer(entry.checkInTimer);
-        } else if (entry.status === "running") {
-          void scheduleCheckIn(entry);
-        }
+        options.preExpiryWake?.sync(entry.threadId);
         if (entry.detached && !closed) {
           await enqueueBlockUpdate(entry, entry.status !== "running");
         }
@@ -824,45 +692,20 @@ export function createSandboxTaskManager(
       return toSnapshot(entry);
     },
 
-    listForThread(threadId: ThreadId, writerId: UserId): BashTaskToolResult[] {
-      const list: BashTaskToolResult[] = [];
-      for (const entry of tasks.values()) {
-        if (entry.threadId === threadId && entry.writerId === writerId) {
-          list.push(toSnapshot(entry));
-        }
-      }
-      return list;
-    },
-
-    async stopAllForWriter(writerId: UserId): Promise<void> {
-      const running = [...tasks.values()].filter(
-        (entry) => entry.writerId === writerId && entry.status === "running",
-      );
-      await Promise.all(running.map((entry) => this.stop(entry.id, { writerId: entry.writerId })));
-    },
-
     async close(): Promise<void> {
       if (closed) return;
       closed = true;
+      unregisterPreExpiryWake?.();
       const running: TaskEntry[] = [];
       for (const entry of tasks.values()) {
-        entry.runtimeTimer = clearTimer(entry.runtimeTimer);
-        entry.checkInTimer = clearTimer(entry.checkInTimer);
-        entry.streamFlushTimer = clearTimer(entry.streamFlushTimer);
+        clearEntryTimers(entry);
         if (entry.status === "running") {
-          entry.stoppedByUser = true;
-          entry.abortController.abort();
+          abortEntry(entry);
           running.push(entry);
         }
       }
       if (running.length > 0) {
-        await Promise.race([
-          Promise.all(running.map((entry) => entry.donePromise)),
-          new Promise<void>((resolve) => {
-            const timer = setTimeout(resolve, STOP_WAIT_MS);
-            unrefTimer(timer);
-          }),
-        ]);
+        await waitFor(Promise.all(running.map((entry) => entry.donePromise)), STOP_WAIT_MS);
       }
       tasks.clear();
       completedOrder.length = 0;

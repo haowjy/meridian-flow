@@ -67,7 +67,7 @@ stateDiagram-v2
   executing --> scanning: fast command exits before detach
   state detached {
     [*] --> running: taskId returned; lease stays held; streamFlushIntervalMs -> block.updated
-    running --> running: check-in timer (KV-cache-aware; skipped if thread busy; maxCheckInsPerTask)
+    running --> running: PreExpiryWakeScheduler check-in (per-thread KV-cache-aware; coalesced; skipped if busy; maxCheckInsPerTask)
     running --> finishing: exit, stop, or maxTaskRuntimeMs timeout
     finishing --> [*]: serialized syncOut -> final block.updated -> release lease -> completion wake (if monitored & not stopped)
   }

@@ -7,7 +7,6 @@ import type { BashFileChange } from "@meridian/contracts/threads";
 import { normalizeMime, sniffMime } from "../../domains/file-intake/mime.js";
 import {
   type ChatLease,
-  createSandboxTaskManager,
   type SandboxTaskSyncOutcome,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
@@ -383,6 +382,26 @@ async function execNodeScript(
   return stdout;
 }
 
+async function execNodeScriptWithJson(
+  lease: ChatLease,
+  script: string,
+  payload: unknown,
+  overflowFilename: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const json = JSON.stringify(payload);
+  let arg = json;
+  if (json.length > INLINE_PAYLOAD_LIMIT) {
+    await lease.sandbox.writeFile(
+      `${chatDirFor(lease)}/${overflowFilename}`,
+      encoder.encode(json),
+      signal,
+    );
+    arg = "@file";
+  }
+  return execNodeScript(lease, script, arg, signal);
+}
+
 async function scanAfterExec(lease: ChatLease, signal?: AbortSignal): Promise<AfterExecScan> {
   const stdout = await execNodeScript(lease, AFTER_EXEC_SCAN_SCRIPT, undefined, signal);
   const parsed = JSON.parse(stdout || '{"tracked":{},"untracked":[]}') as {
@@ -574,17 +593,13 @@ async function pullSpaceIntoSandbox(
   const trackedToCheck = candidates.filter((c) => c.prev !== undefined).map((c) => c.relPath);
   const diskStats: Record<string, [number, string, string] | null> = {};
   if (trackedToCheck.length > 0) {
-    const checkPayload = JSON.stringify(trackedToCheck);
-    let checkArg = checkPayload;
-    if (checkPayload.length > INLINE_PAYLOAD_LIMIT) {
-      await lease.sandbox.writeFile(
-        `${chatDirFor(lease)}/.flow-stat-req.json`,
-        encoder.encode(checkPayload),
-        ctx.signal,
-      );
-      checkArg = "@file";
-    }
-    const raw = await execNodeScript(lease, STAT_CHECK_SCRIPT, checkArg, ctx.signal);
+    const raw = await execNodeScriptWithJson(
+      lease,
+      STAT_CHECK_SCRIPT,
+      trackedToCheck,
+      ".flow-stat-req.json",
+      ctx.signal,
+    );
     Object.assign(
       diskStats,
       JSON.parse(raw || "{}") as Record<string, [number, string, string] | null>,
@@ -680,24 +695,18 @@ async function pullSpaceIntoSandbox(
   }
 
   const active = [...new Set([chatId, ...lease.activeChatIds()])];
-  const payload = JSON.stringify({
-    active,
-    maxWorkspaces: MAX_CHAT_WORKSPACES,
-    written: writtenPaths,
-    removed: removedFromSpace,
-  });
-
-  let scriptArg = payload;
-  if (payload.length > INLINE_PAYLOAD_LIMIT) {
-    await lease.sandbox.writeFile(
-      `${chatDirFor(lease)}/.flow-pull-req.json`,
-      encoder.encode(payload),
-      ctx.signal,
-    );
-    scriptArg = "@file";
-  }
-
-  const statsJson = await execNodeScript(lease, PULL_FINALIZE_SCRIPT, scriptArg, ctx.signal);
+  const statsJson = await execNodeScriptWithJson(
+    lease,
+    PULL_FINALIZE_SCRIPT,
+    {
+      active,
+      maxWorkspaces: MAX_CHAT_WORKSPACES,
+      written: writtenPaths,
+      removed: removedFromSpace,
+    },
+    ".flow-pull-req.json",
+    ctx.signal,
+  );
   const rows = JSON.parse(statsJson || "[]") as [string, number, string, string][];
   for (const [relPath, size, mtimeNs, ino] of rows) {
     const entry = manifest.entries[relPath];
@@ -1008,13 +1017,15 @@ export async function runSandboxBash(
   input: RunSandboxBashInput,
 ) {
   const sandboxHost = deps.sandboxHost;
-  if (!sandboxHost) throw new Error("runSandboxBash requires sandboxHost");
+  const taskManager = deps.sandboxTaskManager;
+  if (!sandboxHost || !taskManager) {
+    throw new Error("runSandboxBash requires sandboxHost and sandboxTaskManager");
+  }
 
   const thread = call.context.resolution.thread;
   const writerId = thread.userId as UserId;
   const chatId = thread.id as ThreadId;
   const projectId = thread.projectId;
-  const taskManager = deps.sandboxTaskManager ?? createSandboxTaskManager();
 
   const lease = await sandboxHost.openChat(writerId, chatId, ctx.signal);
   const bases = new Map<string, Base>();

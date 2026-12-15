@@ -11,11 +11,13 @@ import {
   isToolStoppedResult,
   type JsonValue,
 } from "@meridian/contracts/protocol";
-import type {
-  BashResult,
-  BashTaskToolResult,
-  WebFetchResult,
-  WebSearchResult,
+import {
+  type BashResult,
+  type BashTaskToolResult,
+  isBashResult,
+  isBashTaskToolResult,
+  type WebFetchResult,
+  type WebSearchResult,
 } from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
 import { jsonrepair } from "jsonrepair";
@@ -544,13 +546,7 @@ export function webFetchFailed(tool: ToolView): boolean {
 }
 
 export function bashResult(value: JsonValue | null): BashResult | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return typeof value.exitCode === "number" &&
-    typeof value.stdout === "string" &&
-    typeof value.stderr === "string" &&
-    Array.isArray(value.files)
-    ? (value as unknown as BashResult)
-    : null;
+  return isBashResult(value) ? value : null;
 }
 
 /**
@@ -570,18 +566,7 @@ export function bashFailed(tool: ToolView): boolean {
 }
 
 export function bashTaskResult(value: JsonValue | null): BashTaskToolResult | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  return typeof value.taskId === "string" &&
-    typeof value.status === "string" &&
-    typeof value.monitor === "boolean" &&
-    typeof value.command === "string" &&
-    typeof value.elapsedMs === "number" &&
-    typeof value.silentMs === "number" &&
-    typeof value.stdoutTail === "string" &&
-    typeof value.stderrTail === "string" &&
-    Array.isArray(value.files)
-    ? (value as unknown as BashTaskToolResult)
-    : null;
+  return isBashTaskToolResult(value) ? value : null;
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

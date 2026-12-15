@@ -155,7 +155,12 @@ export function createBashHandler(deps: ToolWiringDeps) {
     const call = await resolveToolCall(deps, "bash", ctx);
     if (isToolError(call)) return call;
     const writerId = call.context.resolution.thread.userId as UserId;
-    if (deps.sandboxHost && deps.isSubscribed && (await deps.isSubscribed(writerId))) {
+    if (
+      deps.sandboxHost &&
+      deps.sandboxTaskManager &&
+      deps.isSubscribed &&
+      (await deps.isSubscribed(writerId))
+    ) {
       return runSandboxBash(deps, call, ctx, {
         command,
         ...(timeoutMs !== undefined ? { timeoutMs } : {}),

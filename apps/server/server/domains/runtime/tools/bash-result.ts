@@ -1,8 +1,9 @@
-import type {
-  BashFileChange,
-  BashResult,
-  BashTaskToolResult,
-  JsonValue,
+import {
+  type BashFileChange,
+  type BashResult,
+  isBashResult,
+  isBashTaskToolResult,
+  type JsonValue,
 } from "@meridian/contracts/threads";
 import { isInvalidArgumentsResult, renderInvalidArguments } from "./invalid-arguments.js";
 
@@ -32,18 +33,6 @@ function receipt(files: readonly BashFileChange[]): string[] {
   if (failed.length > 0)
     lines.push(`Not saved: ${failed.map((file) => `${file.path} (${file.failed})`).join("; ")}.`);
   return lines;
-}
-
-function isBashResult(value: JsonValue): value is JsonValue & BashResult {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    typeof value.stdout === "string" &&
-    typeof value.stderr === "string" &&
-    typeof value.exitCode === "number" &&
-    Array.isArray(value.files)
-  );
 }
 
 /** Renders a run, or the error a call that never ran returns (bad arguments, stopped). */
@@ -79,23 +68,6 @@ export function renderBashResult(value: JsonValue): string {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-function isBashTaskToolResult(value: JsonValue): value is JsonValue & BashTaskToolResult {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    typeof value.taskId === "string" &&
-    typeof value.status === "string" &&
-    typeof value.monitor === "boolean" &&
-    typeof value.command === "string" &&
-    typeof value.elapsedMs === "number" &&
-    typeof value.silentMs === "number" &&
-    typeof value.stdoutTail === "string" &&
-    typeof value.stderrTail === "string" &&
-    Array.isArray(value.files)
-  );
 }
 
 export function renderBashTaskResult(value: JsonValue): string {

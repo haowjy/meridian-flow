@@ -2,6 +2,10 @@ import type { ThreadId, TurnId, UserId } from "@meridian/contracts";
 import type { BashResult } from "@meridian/contracts/threads";
 import type { ExecChunk, Sandbox } from "@meridian-flow/runtime/sandbox";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createPreExpiryWakeScheduler,
+  type PreExpiryWakeScheduler,
+} from "../loop/lifecycle/pre-expiry-wake.js";
 import type { ChatLease } from "./sandbox-host.js";
 import { createSandboxTaskManager, type SandboxTaskManager } from "./task-manager.js";
 
@@ -110,9 +114,13 @@ function createFakeLease(sandbox: Sandbox): {
 
 describe("SandboxTaskManager", () => {
   const managers: SandboxTaskManager[] = [];
+  const schedulers: PreExpiryWakeScheduler[] = [];
 
   afterEach(async () => {
     vi.useRealTimers();
+    for (const scheduler of schedulers.splice(0)) {
+      scheduler.close();
+    }
     for (const manager of managers.splice(0)) {
       await manager.close();
     }
@@ -168,7 +176,6 @@ describe("SandboxTaskManager", () => {
       policy: {
         detachAfterMs: 1_000,
         streamFlushIntervalMs: 200,
-        checkInFallbackMs: 60_000,
       },
       updateToolResultBlock: async ({ result, terminal }) => {
         blockUpdates.push({ result, terminal });
@@ -230,12 +237,18 @@ describe("SandboxTaskManager", () => {
   it("suppresses check-ins and completion wakes when monitor is false or unmonitored, while still enforcing maxTaskRuntimeMs", async () => {
     vi.useFakeTimers();
     const wakes: string[] = [];
+    const preExpiryWake = createPreExpiryWakeScheduler({
+      policy: { minMs: 1_000, fallbackMs: 2_000 },
+      enqueueSystemUpdate: async ({ text }) => {
+        wakes.push(text);
+      },
+    });
+    schedulers.push(preExpiryWake);
     const manager = createSandboxTaskManager({
       policy: {
-        checkInMinMs: 1_000,
-        checkInFallbackMs: 2_000,
         maxTaskRuntimeMs: 5_000,
       },
+      preExpiryWake,
       enqueueSystemUpdate: async ({ text }) => {
         wakes.push(text);
       },
@@ -316,47 +329,68 @@ describe("SandboxTaskManager", () => {
     expect(wakes).toHaveLength(0);
   });
 
-  it("skips check-in wakes when thread is already running and stops after maxCheckInsPerTask", async () => {
+  it("coalesces check-ins via PreExpiryWakeScheduler, skips when running, and stops after maxCheckInsPerTask", async () => {
     vi.useFakeTimers();
     let threadBusy = true;
     const wakes: string[] = [];
+    const preExpiryWake = createPreExpiryWakeScheduler({
+      policy: { minMs: 1_000, fallbackMs: 1_000 },
+      isThreadRunning: async () => threadBusy,
+      enqueueSystemUpdate: async ({ text }) => {
+        wakes.push(text);
+      },
+    });
+    schedulers.push(preExpiryWake);
     const manager = createSandboxTaskManager({
       policy: {
-        checkInMinMs: 1_000,
-        checkInFallbackMs: 1_000,
         maxCheckInsPerTask: 2,
         maxTaskRuntimeMs: 60_000,
       },
-      isThreadRunning: async () => threadBusy,
+      preExpiryWake,
       enqueueSystemUpdate: async ({ text }) => {
         wakes.push(text);
       },
     });
     managers.push(manager);
 
-    const exec = createControllableExec();
-    const { lease } = createFakeLease(exec.sandbox);
-    const started = await manager.start({
+    const exec1 = createControllableExec();
+    const exec2 = createControllableExec();
+    const { lease: lease1 } = createFakeLease(exec1.sandbox);
+    const { lease: lease2 } = createFakeLease(exec2.sandbox);
+    const started1 = await manager.start({
       writerId: WRITER_A,
       threadId: THREAD_1,
       turnId: TURN_1,
-      toolCallId: "tc-checkin",
-      command: "long-job",
-      execCommand: "long-job",
-      lease,
+      toolCallId: "tc-checkin-1",
+      command: "long-job-1",
+      execCommand: "long-job-1",
+      lease: lease1,
       syncOut: async () => ({ files: [] }),
       background: true,
     });
-    expect(started.ok).toBe(true);
+    const started2 = await manager.start({
+      writerId: WRITER_A,
+      threadId: THREAD_1,
+      turnId: TURN_1,
+      toolCallId: "tc-checkin-2",
+      command: "long-job-2",
+      execCommand: "long-job-2",
+      lease: lease2,
+      syncOut: async () => ({ files: [] }),
+      background: true,
+    });
+    expect(started1.ok && started2.ok).toBe(true);
 
-    // While thread is busy, check-in timer fires but skips waking and does not burn budget.
+    // While thread is busy, pre-expiry timer fires but skips waking and does not burn budget.
     await vi.advanceTimersByTimeAsync(2_500);
     expect(wakes).toHaveLength(0);
 
-    // Once idle, fires exactly maxCheckInsPerTask (2) times and then stops.
+    // Once idle, both tasks coalesce into one <system_update> per wake tick, up to maxCheckInsPerTask (2).
     threadBusy = false;
     await vi.advanceTimersByTimeAsync(5_000);
     expect(wakes).toHaveLength(2);
+    expect(wakes[0]).toContain("long-job-1");
+    expect(wakes[0]).toContain("long-job-2");
     expect(wakes[0]).toContain("bash_task");
   });
 

@@ -183,6 +183,7 @@ import {
   createModelCall,
   createOrchestrator,
   createOrphanReportRepair,
+  createPreExpiryWakeScheduler,
   createPrefixCacheStateService,
   createReportPublisher,
   createRunStarter,
@@ -201,6 +202,7 @@ import {
   keepOpenInstructions,
   type ModelDiscovery,
   type ModelMaker,
+  type PreExpiryWakeScheduler,
   previewThreadSwap,
   type RunClaim,
   type RunStarter,
@@ -990,6 +992,7 @@ export async function createProductionApp(input: {
   const toolRegistry = createToolRegistry();
   let runner: TurnRunner;
   const runStarter = createRunStarter({ startDrain: (id) => runner.startDrain(id) }, eventSink);
+  let preExpiryWake: PreExpiryWakeScheduler | undefined;
   const publishThreadStatus = async (threadId: ThreadId) => {
     const [status, runningTurnId] = await Promise.all([
       statusReader.read(threadId),
@@ -1001,6 +1004,7 @@ export async function createProductionApp(input: {
       status,
       runningTurnId,
     });
+    if (status.kind === "asleep") preExpiryWake?.reset(threadId);
   };
   let publishReport:
     | ((childThreadId: ThreadId, executionTurnId: TurnId) => Promise<unknown>)
@@ -1056,40 +1060,64 @@ export async function createProductionApp(input: {
     },
   });
   const wakeIfRunnable = createWakeIfRunnable({ delivery, runStarter, shutdown });
+  const enqueueSystemMessage = async (input: {
+    threadId: ThreadId;
+    text: string;
+    idempotencyKey: string;
+    source: string;
+  }) => {
+    await delivery.withThreadLock(input.threadId, async (producer) => {
+      await producer.enqueue({
+        threadId: input.threadId,
+        intent: "message",
+        provenance: { kind: "system", source: input.source },
+        body: { kind: "text", text: input.text },
+        idempotencyKey: input.idempotencyKey,
+      });
+    });
+    await wakeIfRunnable(input.threadId);
+  };
+  preExpiryWake = createPreExpiryWakeScheduler({
+    enqueueSystemUpdate: enqueueSystemMessage,
+    async isThreadRunning(threadId) {
+      return (await runClaim.holder(threadId)) !== null;
+    },
+    async resolveKvCacheTtlSeconds(threadId) {
+      const thread = await threadRepos.threads.findById(threadId);
+      if (!thread) return null;
+      const modelId = await threadModelId({
+        thread,
+        agentRevisions,
+        agentCatalog,
+        gateway,
+      });
+      const model = modelInfo(gateway, modelId);
+      return cacheTtlSeconds(model?.promptCache, thread.kind);
+    },
+    onError(error, context) {
+      emitEvent(eventSink, {
+        level: "warn",
+        source: "runtime.loop",
+        name: "pre_expiry_wake.error",
+        correlation: { threadId: context.threadId },
+        payload: {
+          ...(context.contributor ? { contributor: context.contributor } : {}),
+          phase: context.phase,
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    },
+  });
   const sandboxTaskManager = sandbox
     ? createSandboxTaskManager({
         ...(sandbox.taskPolicy ? { policy: sandbox.taskPolicy } : {}),
+        preExpiryWake,
         updateToolResultBlock: createSandboxToolResultUpdater({
           repos: threadRepos,
           eventWriter: threadEventHub,
         }),
-        async enqueueSystemUpdate({ threadId, text, idempotencyKey }) {
-          await delivery.withThreadLock(threadId, async (producer) => {
-            await producer.enqueue({
-              threadId,
-              intent: "message",
-              provenance: { kind: "system", source: "sandbox_task" },
-              body: { kind: "text", text },
-              idempotencyKey,
-            });
-          });
-          await wakeIfRunnable(threadId);
-        },
-        async isThreadRunning(threadId) {
-          return (await runClaim.holder(threadId)) !== null;
-        },
-        async resolveKvCacheTtlSeconds(threadId) {
-          const thread = await threadRepos.threads.findById(threadId);
-          if (!thread) return null;
-          const modelId = await threadModelId({
-            thread,
-            agentRevisions,
-            agentCatalog,
-            gateway,
-          });
-          const model = modelInfo(gateway, modelId);
-          return cacheTtlSeconds(model?.promptCache, thread.kind);
-        },
+        enqueueSystemUpdate: ({ threadId, text, idempotencyKey }) =>
+          enqueueSystemMessage({ threadId, text, idempotencyKey, source: "sandbox_task" }),
         onError(error, context) {
           emitEvent(eventSink, {
             level: "warn",
@@ -1671,6 +1699,10 @@ export async function createProductionApp(input: {
             agentPresence.dispose();
             presence.dispose();
             await settleCleanups([
+              () => {
+                preExpiryWake?.close();
+                return Promise.resolve();
+              },
               () => sandboxTaskManager?.close() ?? Promise.resolve(),
               () => hostedHarness?.close() ?? Promise.resolve(),
               () => sandbox?.close() ?? Promise.resolve(),

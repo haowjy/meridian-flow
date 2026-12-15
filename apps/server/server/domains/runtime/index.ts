@@ -81,6 +81,16 @@ export { createCommandRecovery } from "./loop/lifecycle/command-recovery.js";
 export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/lifecycle/orphaned-placeholder.js";
 export {
+  type CreatePreExpiryWakeSchedulerOptions,
+  createPreExpiryWakeScheduler,
+  DEFAULT_PRE_EXPIRY_WAKE_POLICY,
+  type PreExpiryWakeContributor,
+  type PreExpiryWakePolicy,
+  type PreExpiryWakeScheduler,
+  resolvePreExpiryDelayMs,
+  resolvePreExpiryWakePolicy,
+} from "./loop/lifecycle/pre-expiry-wake.js";
+export {
   createRunSessions,
   type TurnRunner,
 } from "./loop/lifecycle/run-session.js";
@@ -179,7 +189,6 @@ export {
 } from "./sandbox/task-manager.js";
 export {
   DEFAULT_SANDBOX_TASK_POLICY,
-  resolveCheckInDelayMs,
   resolveSandboxTaskPolicy,
   type SandboxTaskPolicy,
 } from "./sandbox/task-policy.js";

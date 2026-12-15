@@ -320,12 +320,14 @@ export interface ThreadAvailabilityDetails {
 }
 
 export * from "./asks.js";
-export type {
-  BashFileChange,
-  BashResult,
-  BashTaskMeta,
-  BashTaskStatus,
-  BashTaskToolResult,
+export {
+  type BashFileChange,
+  type BashResult,
+  type BashTaskMeta,
+  type BashTaskStatus,
+  type BashTaskToolResult,
+  isBashResult,
+  isBashTaskToolResult,
 } from "./bash-result.js";
 export * from "./chat-state.js";
 export type {
