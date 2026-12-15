@@ -1,6 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { Search, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   dropdownGroupLabelClass,
@@ -66,11 +73,15 @@ export function PickerSearch({
   label: string;
   disabled?: boolean;
   onSubmit?: () => void;
-  /** When set, the search row appears only once the list exceeds MENU_SEARCH_THRESHOLD (or has a query). */
+  /** When set, the search row appears once the list exceeds MENU_SEARCH_THRESHOLD (or has a query). */
   count?: number;
   action?: ReactNode;
 }) {
-  if (count !== undefined && count <= MENU_SEARCH_THRESHOLD && !value) return null;
+  // Once shown, the row stays while the menu is open: a filtered or cleared list must not
+  // unmount the input that holds focus.
+  const shown = useRef(false);
+  if (count === undefined || count > MENU_SEARCH_THRESHOLD || value) shown.current = true;
+  if (!shown.current) return null;
   return (
     <div className="-mx-1.5 -mt-1.5 flex shrink-0 items-center gap-1 border-b border-border-subtle px-1.5 py-1">
       <div className="relative min-w-0 flex-1 text-muted-foreground">
@@ -132,6 +143,18 @@ export function PickerResults({
   children: ReactNode;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const revealed = useRef(false);
+  // A picker opens with its current row in view; rows may arrive after the list mounts.
+  useLayoutEffect(() => {
+    if (!scroller || revealed.current) return;
+    const current = scroller.querySelector<HTMLElement>("[aria-current]");
+    if (!current) return;
+    revealed.current = true;
+    const row = current.getBoundingClientRect();
+    const box = scroller.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom)
+      scroller.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+  });
   return (
     <div
       ref={setScroller}

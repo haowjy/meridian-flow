@@ -156,7 +156,6 @@ export function ThreadSwitcherPopover({
             currentRow ??
             content?.querySelector<HTMLElement>("[data-list-item]")
           )?.focus();
-          currentRow?.scrollIntoView({ block: "nearest" });
         }}
         onCloseAutoFocus={(event) => {
           if (focusHandoff.current) event.preventDefault();
@@ -170,7 +169,7 @@ export function ThreadSwitcherPopover({
             onChange={setQuery}
             count={searchCount}
             onSubmit={() => {
-              const first = feed.items[0];
+              const first = workGroups[0]?.items[0] ?? ungrouped[0];
               if (first) selectThread(first.id);
             }}
             label={t`Find a chat`}
