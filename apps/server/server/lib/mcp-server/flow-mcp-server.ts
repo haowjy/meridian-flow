@@ -629,7 +629,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     userId: UserId,
     clientId: string,
     clientLabel: string,
-    tokenIssuedAt: Date | null,
+    grantSid: string | null,
   ): Promise<Authorized | Response> {
     try {
       checkRateLimit(userId);
@@ -653,7 +653,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         userId,
         clientId,
         clientLabel,
-        tokenIssuedAt,
+        grantSid,
       });
       if (!access.allowed) {
         return oauthChallengeResponse(
@@ -714,7 +714,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       user.id,
       verified.token.clientId,
       verified.token.clientLabel,
-      verified.token.issuedAt,
+      verified.token.grantSid,
     );
   }
 

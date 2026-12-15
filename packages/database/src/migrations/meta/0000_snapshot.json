@@ -7475,6 +7475,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "grant_sid": {
+          "name": "grant_sid",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "connected_at": {
           "name": "connected_at",
           "type": "timestamp with time zone",

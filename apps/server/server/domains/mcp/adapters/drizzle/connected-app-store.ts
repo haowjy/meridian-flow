@@ -10,6 +10,8 @@ import type {
   VerifyConnectedAppAccessInput,
 } from "../../ports/connected-app-store.js";
 
+const LAST_USED_UPDATE_INTERVAL_MS = 60_000;
+
 type ConnectedAppRow = typeof connectedApps.$inferSelect;
 
 const toRecord = (row: ConnectedAppRow): ConnectedAppRecord => ({
@@ -50,7 +52,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
       userId,
       clientId,
       clientLabel,
-      tokenIssuedAt,
+      grantSid,
     }: VerifyConnectedAppAccessInput): Promise<{ allowed: boolean }> {
       const conn = currentDrizzleDb(db);
       const now = new Date();
@@ -63,6 +65,7 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
             userId,
             clientId,
             clientLabel,
+            grantSid,
             connectedAt: now,
             lastUsedAt: now,
             revokedAt: null,
@@ -75,30 +78,58 @@ export function createDrizzleConnectedAppStore({ db }: { db: Database }): Connec
       }
 
       if (existing.revokedAt !== null) {
-        if (tokenIssuedAt !== null && tokenIssuedAt.getTime() > existing.revokedAt.getTime()) {
-          await conn
+        if (grantSid !== null && grantSid !== existing.grantSid) {
+          // Guard on the observed revoked_at so a concurrent disconnect wins.
+          const reenabled = await conn
             .update(connectedApps)
             .set({
               revokedAt: null,
+              grantSid,
+              clientLabel,
               connectedAt: now,
               lastUsedAt: now,
-              clientLabel,
             })
-            .where(eq(connectedApps.id, existing.id));
-          return { allowed: true };
+            .where(
+              and(
+                eq(connectedApps.id, existing.id),
+                eq(connectedApps.revokedAt, existing.revokedAt),
+              ),
+            )
+            .returning({ id: connectedApps.id });
+          return { allowed: reenabled.length > 0 };
         }
         return { allowed: false };
       }
 
-      const updated = await conn
-        .update(connectedApps)
-        .set({
-          lastUsedAt: now,
-          ...(existing.clientLabel !== clientLabel ? { clientLabel } : {}),
-        })
-        .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
-        .returning({ id: connectedApps.id });
-      return { allowed: updated.length > 0 };
+      if (grantSid !== null && grantSid !== existing.grantSid) {
+        const updated = await conn
+          .update(connectedApps)
+          .set({
+            grantSid,
+            clientLabel,
+            lastUsedAt: now,
+          })
+          .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
+          .returning({ id: connectedApps.id });
+        return { allowed: updated.length > 0 };
+      }
+
+      if (
+        clientLabel !== existing.clientLabel ||
+        now.getTime() - existing.lastUsedAt.getTime() >= LAST_USED_UPDATE_INTERVAL_MS
+      ) {
+        const updated = await conn
+          .update(connectedApps)
+          .set({
+            lastUsedAt: now,
+            ...(existing.clientLabel !== clientLabel ? { clientLabel } : {}),
+          })
+          .where(and(eq(connectedApps.id, existing.id), isNull(connectedApps.revokedAt)))
+          .returning({ id: connectedApps.id });
+        return { allowed: updated.length > 0 };
+      }
+
+      return { allowed: true };
     },
 
     async revoke(userId: UserId, id: ConnectedAppId): Promise<boolean> {

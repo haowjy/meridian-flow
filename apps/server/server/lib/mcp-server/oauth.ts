@@ -20,7 +20,7 @@ export interface VerifiedWorkOsToken {
   externalUserId: string;
   clientId: string;
   clientLabel: string;
-  issuedAt: Date | null;
+  grantSid: string | null;
 }
 
 export function normalizeOrigin(raw: string | undefined): string | null {
@@ -139,14 +139,15 @@ export function createWorkOsJwtVerifier(config: FlowMcpOAuthConfig) {
         typeof payload.client_id === "string" && payload.client_id.trim().length > 0
           ? payload.client_id.trim()
           : "oauth:unknown";
-      const issuedAt = typeof payload.iat === "number" ? new Date(payload.iat * 1000) : null;
+      const grantSid =
+        typeof payload.sid === "string" && payload.sid.length > 0 ? payload.sid : null;
       return {
         ok: true,
         token: {
           externalUserId: payload.sub,
           clientId,
           clientLabel: deriveMcpClientLabel(payload.client_id),
-          issuedAt,
+          grantSid,
         },
       };
     } catch {

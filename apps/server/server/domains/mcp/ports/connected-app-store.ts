@@ -14,7 +14,7 @@ export interface VerifyConnectedAppAccessInput {
   userId: UserId;
   clientId: string;
   clientLabel: string;
-  tokenIssuedAt: Date | null;
+  grantSid: string | null;
 }
 
 export interface ConnectedAppStore {

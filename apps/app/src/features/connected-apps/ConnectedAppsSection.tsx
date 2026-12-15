@@ -105,7 +105,7 @@ export function ConnectedAppsSection() {
           <Trans>Connected apps</Trans>
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          <Trans>Apps on your computer that can read and edit your Spaces.</Trans>
+          <Trans>Apps that can read and edit your Spaces.</Trans>
         </p>
       </header>
 
