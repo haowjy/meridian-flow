@@ -8,12 +8,12 @@ import { cn } from "@/lib/utils";
 
 export type SegmentedTabOption<T extends string> = {
   value: T;
-  label?: ReactNode;
-  ariaLabel?: string;
-  icon?: LucideIcon;
   tooltip?: ReactNode;
   disabled?: boolean;
-};
+} & (
+  | { label: ReactNode; ariaLabel?: string; icon?: LucideIcon }
+  | { label?: undefined; ariaLabel: string; icon: LucideIcon }
+);
 
 type SegmentedTabsBaseProps<T extends string> = {
   label: string;
