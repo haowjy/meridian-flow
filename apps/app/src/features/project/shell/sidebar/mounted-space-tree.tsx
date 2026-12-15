@@ -102,7 +102,6 @@ export function useMountedSpaceChanges({
   activeDocumentId,
   onPicked,
   nested = false,
-  collapseBelow = "md",
   enabled = true,
 }: {
   projectId: string;
@@ -113,7 +112,6 @@ export function useMountedSpaceChanges({
   activeDocumentId: string | null;
   onPicked?: () => void;
   nested?: boolean;
-  collapseBelow?: "sm" | "md";
   enabled?: boolean;
 }): SpaceChangesView {
   const shownDraft = useShownDraft(projectId);
@@ -126,7 +124,7 @@ export function useMountedSpaceChanges({
     canApply: canApply && (listScope?.canApply ?? false),
     canDiscard: listScope?.canDiscard ?? false,
     nested,
-    collapseBelow,
+    collapseBelow: "md",
     enabled,
     isOpen: (file) =>
       file.documentId === activeDocumentId &&

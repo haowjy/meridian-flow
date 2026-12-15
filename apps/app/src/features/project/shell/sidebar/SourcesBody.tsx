@@ -202,7 +202,6 @@ function SpaceFilesSource({ drop }: { drop: SourceDrop }) {
     listFilter,
     canApply: changes.space?.canApply ?? false,
     canDiscard: changes.space?.canDiscard ?? false,
-    collapseBelow: "sm",
     enabled: view === "changes",
     isOpen: (file) =>
       file.documentId === activeDocumentId &&
@@ -294,7 +293,6 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     canApply: personalWritable,
     activeDocumentId: activePersonalDocumentId,
     onPicked,
-    collapseBelow: "md",
     enabled: view === "changes",
   });
   return (
