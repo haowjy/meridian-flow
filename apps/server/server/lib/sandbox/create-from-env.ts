@@ -30,13 +30,13 @@ const textEncoder = new TextEncoder();
 export interface SandboxEnvInput {
   NODE_ENV?: string;
   APP_ENV?: string;
-  FLOW_SANDBOX_BACKEND?: string;
-  FLOW_SANDBOX_LOCAL_ROOT?: string;
-  FLOW_SANDBOX_IMAGE?: string;
-  FLOW_SANDBOX_MILLICREDITS_PER_SECOND?: string;
-  FLOW_FLY_SPRITES_TOKEN?: string;
-  FLOW_FLY_SPRITES_BASE_URL?: string;
-  FLOW_FLY_SPRITES_PREFIX?: string;
+  SANDBOX_BACKEND?: string;
+  SANDBOX_LOCAL_ROOT?: string;
+  SANDBOX_IMAGE?: string;
+  SANDBOX_MILLICREDITS_PER_SECOND?: string;
+  FLY_SPRITES_TOKEN?: string;
+  FLY_SPRITES_BASE_URL?: string;
+  FLY_SPRITES_PREFIX?: string;
 }
 
 export interface CreateSandboxFromEnvDeps {
@@ -147,17 +147,16 @@ function selectBackend(
         source: "compose",
         name: "sandbox.local_backend_ignored_in_production",
         payload: {
-          message: "Ignoring FLOW_SANDBOX_BACKEND=local in production; sandbox is disabled",
+          message: "Ignoring SANDBOX_BACKEND=local in production; sandbox is disabled",
         },
       });
       return undefined;
     }
 
-    const ownedLocalSandboxRoot = !environment.FLOW_SANDBOX_LOCAL_ROOT
+    const ownedLocalSandboxRoot = !environment.SANDBOX_LOCAL_ROOT
       ? join(tmpdir(), `flow-sandboxes-${process.pid}`)
       : null;
-    const localSandboxRoot =
-      environment.FLOW_SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
+    const localSandboxRoot = environment.SANDBOX_LOCAL_ROOT || ownedLocalSandboxRoot || tmpdir();
     mkdirSync(localSandboxRoot, { recursive: true });
     const cleanupOwnedSandboxRoot = () => {
       if (!ownedLocalSandboxRoot) return;
@@ -169,7 +168,7 @@ function selectBackend(
 
     return {
       backend: createUnisolatedLocalBackend({ rootDir: localSandboxRoot }),
-      millicreditsPerSecond: parseRate(environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND, 0),
+      millicreditsPerSecond: parseRate(environment.SANDBOX_MILLICREDITS_PER_SECOND, 0),
       nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
       resolveExecPath: (sandbox, sandboxPath) =>
         localSandboxPath(localSandboxRoot, sandbox.id, sandboxPath),
@@ -189,7 +188,7 @@ function selectBackend(
         source: "compose",
         name: "sandbox.docker_backend_ignored_in_production",
         payload: {
-          message: "Ignoring FLOW_SANDBOX_BACKEND=docker in production; sandbox is disabled",
+          message: "Ignoring SANDBOX_BACKEND=docker in production; sandbox is disabled",
         },
       });
       return undefined;
@@ -200,28 +199,28 @@ function selectBackend(
         reuseByName: true,
         removeOnDestroy: false,
       }),
-      millicreditsPerSecond: parseRate(environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND, 0),
+      millicreditsPerSecond: parseRate(environment.SANDBOX_MILLICREDITS_PER_SECOND, 0),
       nameForWriter: (writerId) => `flow-sandbox-${writerId}`,
     };
   }
 
   if (backendKind === "fly") {
-    const token = environment.FLOW_FLY_SPRITES_TOKEN?.trim();
+    const token = environment.FLY_SPRITES_TOKEN?.trim();
     if (!token) {
       emitEvent(deps.eventSink, {
         level: "warn",
         source: "compose",
         name: "sandbox.fly_token_missing",
         payload: {
-          message: "FLOW_SANDBOX_BACKEND=fly requires FLOW_FLY_SPRITES_TOKEN; sandbox is disabled",
+          message: "SANDBOX_BACKEND=fly requires FLY_SPRITES_TOKEN; sandbox is disabled",
         },
       });
       return undefined;
     }
 
-    const baseUrl = environment.FLOW_FLY_SPRITES_BASE_URL?.trim() || undefined;
+    const baseUrl = environment.FLY_SPRITES_BASE_URL?.trim() || undefined;
     const rawPrefix =
-      environment.FLOW_FLY_SPRITES_PREFIX?.trim() || `flow-writer-${flyEnvTag(environment)}-`;
+      environment.FLY_SPRITES_PREFIX?.trim() || `flow-writer-${flyEnvTag(environment)}-`;
     const namePrefix = rawPrefix.endsWith("-") ? rawPrefix : `${rawPrefix}-`;
 
     return {
@@ -233,7 +232,7 @@ function selectBackend(
         namePrefix,
       }),
       millicreditsPerSecond: parseRate(
-        environment.FLOW_SANDBOX_MILLICREDITS_PER_SECOND,
+        environment.SANDBOX_MILLICREDITS_PER_SECOND,
         DEFAULT_FLY_MILLICREDITS_PER_SECOND,
       ),
       nameForWriter: (writerId) => writerId,
@@ -247,7 +246,7 @@ function selectBackend(
     name: "sandbox.unsupported_backend",
     payload: {
       backend: backendKind,
-      message: `FLOW_SANDBOX_BACKEND=${backendKind} is not supported; sandbox is disabled`,
+      message: `SANDBOX_BACKEND=${backendKind} is not supported; sandbox is disabled`,
     },
   });
   return undefined;
@@ -257,13 +256,13 @@ export function createSandboxFromEnv(
   environment: SandboxEnvInput,
   deps: CreateSandboxFromEnvDeps,
 ): ConfiguredSandbox | undefined {
-  const backendKind = environment.FLOW_SANDBOX_BACKEND?.trim();
+  const backendKind = environment.SANDBOX_BACKEND?.trim();
   if (!backendKind) return undefined;
 
   const selected = selectBackend(backendKind, environment, deps);
   if (!selected) return undefined;
 
-  const image = environment.FLOW_SANDBOX_IMAGE?.trim() || DEFAULT_SANDBOX_IMAGE;
+  const image = environment.SANDBOX_IMAGE?.trim() || DEFAULT_SANDBOX_IMAGE;
   const meter = createSandboxUsageMeter({
     debit: deps.debit,
     millicreditsPerSecond: selected.millicreditsPerSecond,
