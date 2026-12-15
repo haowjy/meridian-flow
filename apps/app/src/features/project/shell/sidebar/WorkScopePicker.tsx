@@ -152,14 +152,10 @@ export function WorkScopePicker({
                 }
               : undefined
           }
-          onManage={
-            canEditSpace
-              ? () => {
-                  changeOpen(false);
-                  onManage();
-                }
-              : undefined
-          }
+          onManage={() => {
+            changeOpen(false);
+            onManage();
+          }}
           searchRef={searchRef}
           focusRefs={{ selected: selectedRef, first: firstRef, retry: retryRef }}
         />

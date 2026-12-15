@@ -11,12 +11,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  dropdownMenuSeparatorClass,
-  dropdownRowVariants,
-} from "@/components/ui/dropdown-presentation";
+import { dropdownRowVariants } from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { DisclosureMark } from "@/components/ui/marks";
+import { PickerSeparator } from "@/components/ui/picker";
 import { cn } from "@/lib/utils";
 import { DraftChipFace, draftChipHitClass } from "./DraftChip";
 
@@ -173,11 +171,7 @@ export function WorkDraftRows({
   ));
   const create = onNewDraft ? (
     <>
-      {as === "menu" ? (
-        <DropdownMenuSeparator />
-      ) : (
-        <hr className={cn("border-0", dropdownMenuSeparatorClass)} />
-      )}
+      {as === "menu" ? <DropdownMenuSeparator /> : <PickerSeparator />}
       <Row onSelect={onNewDraft}>
         <NewDraftLabel />
       </Row>

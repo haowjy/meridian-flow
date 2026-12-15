@@ -65,6 +65,7 @@ export function PickerSearch({
   disabled,
   onSubmit,
   count,
+  hasMore,
   action,
 }: {
   ref?: Ref<HTMLInputElement>;
@@ -73,14 +74,16 @@ export function PickerSearch({
   label: string;
   disabled?: boolean;
   onSubmit?: () => void;
-  /** When set, the search row appears once the list exceeds MENU_SEARCH_THRESHOLD (or has a query). */
+  /** When set, the search row appears once the list exceeds MENU_SEARCH_THRESHOLD (or has more pages or a query). */
   count?: number;
+  hasMore?: boolean;
   action?: ReactNode;
 }) {
   // Once shown, the row stays while the menu is open: a filtered or cleared list must not
   // unmount the input that holds focus.
   const shown = useRef(false);
-  if (count === undefined || count > MENU_SEARCH_THRESHOLD || value) shown.current = true;
+  if (count === undefined || count > MENU_SEARCH_THRESHOLD || hasMore || value)
+    shown.current = true;
   if (!shown.current) return null;
   return (
     <div className="-mx-1.5 -mt-1.5 flex shrink-0 items-center gap-1 border-b border-border-subtle px-1.5 py-1">

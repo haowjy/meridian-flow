@@ -11,7 +11,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import {
-  MENU_SEARCH_THRESHOLD,
   Picker,
   PickerResults,
   PickerSearch,
@@ -74,8 +73,6 @@ export function ThreadSwitcherPopover({
       showGroupHeaders: groups.length + (noWork.length > 0 ? 1 : 0) > 1,
     };
   }, [feed.items]);
-
-  const searchCount = feed.hasNextPage ? MENU_SEARCH_THRESHOLD + 1 : feed.items.length;
 
   const changeOpen = (nextOpen: boolean) => {
     if (nextOpen) focusHandoff.current = false;
@@ -167,7 +164,8 @@ export function ThreadSwitcherPopover({
             ref={searchRef}
             value={query}
             onChange={setQuery}
-            count={searchCount}
+            count={feed.items.length}
+            hasMore={feed.hasNextPage}
             onSubmit={() => {
               const first = workGroups[0]?.items[0] ?? ungrouped[0];
               if (first) selectThread(first.id);

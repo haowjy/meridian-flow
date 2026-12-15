@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import {
   Dialog,
@@ -119,6 +120,7 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
   const [view, setView] = useState<View>({ kind: "list" });
   const [listTab, setListTab] = useState<WorksListTab>("active");
   const [creating, setCreating] = useState(false);
+  const { canEditSpace } = useSpaceRole(projectId);
   const deletion = useWorkDeletion(projectId);
   const createWork = useCreateWork(projectId);
   const scope = useWorkScope(projectId);
@@ -185,16 +187,22 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
               view={listTab}
               onViewChange={setListTab}
               onOpen={openWork}
-              onNew={() => {
-                deletion.dismissAll();
-                setCreating(true);
-              }}
+              onNew={
+                canEditSpace
+                  ? () => {
+                      deletion.dismissAll();
+                      setCreating(true);
+                    }
+                  : undefined
+              }
+              canEdit={canEditSpace}
               deletion={deletion}
             />
           ) : (
             <OpenedWork
               projectId={projectId}
               workId={view.workId}
+              canEdit={canEditSpace}
               deletion={deletion}
               onBack={toList}
               onShowWork={(workId) => {
@@ -231,12 +239,14 @@ function ManageWorksDialog({ projectId, onClose }: { projectId: string; onClose:
 function OpenedWork({
   projectId,
   workId,
+  canEdit,
   deletion,
   onBack,
   onShowWork,
 }: {
   projectId: string;
   workId: string;
+  canEdit: boolean;
   deletion: ReturnType<typeof useWorkDeletion>;
   onBack: () => void;
   onShowWork: (workId: string) => void;
@@ -251,6 +261,7 @@ function OpenedWork({
         key={work.id}
         projectId={projectId}
         work={work}
+        canEdit={canEdit}
         deletion={deletion}
         onDeleted={onBack}
         onShowWork={onShowWork}

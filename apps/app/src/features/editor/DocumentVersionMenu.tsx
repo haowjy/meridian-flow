@@ -10,7 +10,6 @@ import { useWorks } from "@/client/query/useWorks";
 import type { OpenDocument } from "@/client/stores";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
-import { nextDraftName } from "@/features/draft-review/draft-names";
 import { useWorkDraftMenu, workDraftVersions } from "@/features/draft-review/work-draft-menu";
 import { useHostDocumentPaint } from "@/features/project/DocumentReview";
 import { useShellTreeVersion } from "@/features/project/tree-version";
@@ -35,7 +34,16 @@ export function DocumentVersionMenu({
   const { works, nameOf } = useWorks(projectId);
   const shown = paint?.draft ?? null;
   const draftOnly = useDraftOnly(projectId, shown?.draftId ?? null)(documentId);
-  const workMenu = useWorkDraftMenu(projectId, shell, (draftId) => shown?.draftId === draftId);
+  const selectDraft = (draftId: string, itemKey: string) => {
+    setDocumentView(accountId, projectId, documentId, { pin: { draftId, itemKey } });
+    followToChip(documentId);
+  };
+  const workMenu = useWorkDraftMenu(
+    projectId,
+    shell,
+    (draftId) => shown?.draftId === draftId,
+    (id) => selectDraft(id, draftItemKey(id as DraftId, documentId as DocumentId)),
+  );
   if (!draftable) return null;
 
   const draftWork = (draft: string) => works?.find((candidate) => candidate.draftId === draft);
@@ -53,10 +61,6 @@ export function DocumentVersionMenu({
     });
   const scopeDraft = paint?.scopeDraftId ?? null;
 
-  const selectDraft = (draftId: string, itemKey: string) => {
-    setDocumentView(accountId, projectId, documentId, { pin: { draftId, itemKey } });
-    followToChip(documentId);
-  };
   const workEntries = workDraftVersions(
     shell?.workDrafts?.drafts ?? [],
     (draftId) => shown?.draftId === draftId,
@@ -102,7 +106,6 @@ export function DocumentVersionMenu({
       ? (draftName(shown.draftId, shownLabel) ?? t`Unnamed draft`)
       : null;
 
-  const workDraftsState = shell?.workDrafts;
   const currentDraftName =
     typeof workDraft?.name === "string"
       ? workDraft.name
@@ -124,14 +127,7 @@ export function DocumentVersionMenu({
               followToChip(documentId);
             }
       }
-      onNewDraft={
-        workDraftsState?.drafts
-          ? () => {
-              const id = workDraftsState.create(nextDraftName(workDraftsState.drafts ?? []));
-              if (id) selectDraft(id, draftItemKey(id as DraftId, documentId as DocumentId));
-            }
-          : undefined
-      }
+      onNewDraft={workMenu?.onNewDraft}
       onDeleteDraft={workDraft ? workMenu?.onDeleteDraft : undefined}
       touch={touch}
     />
