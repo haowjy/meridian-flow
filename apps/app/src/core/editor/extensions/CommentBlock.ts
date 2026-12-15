@@ -6,7 +6,12 @@ import { Plugin, Selection, TextSelection } from "@tiptap/pm/state";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { exitFence } from "../objects";
 import { CommentBlockNodeView } from "./CommentBlockNodeView";
-import { fencedBlockExitKeymap } from "./code-cursor";
+import {
+  extendSelectionIntoCommentBlock,
+  fencedBlockExitKeymap,
+  findAdjacentVisibleBlock,
+  stepAcrossBlockBoundary,
+} from "./code-cursor";
 import {
   commentBlockOf,
   getInlineCommentState,
@@ -120,8 +125,6 @@ export const CommentBlock = Node.create({
   },
 
   addKeyboardShortcuts() {
-    const isHidden = () => getInlineCommentState(this.editor.state).display === "hidden";
-
     const adjacentBlock = (direction: -1 | 1) => {
       const { $from } = this.editor.state.selection;
       if ($from.depth < 1) return null;
@@ -132,43 +135,15 @@ export const CommentBlock = Node.create({
       return { parent, index, target: parent.child(targetIndex) };
     };
 
-    const blockDeleteIntoHidden = (direction: -1 | 1): boolean => {
+    /** Blocks silent cross-type merges into/out of a `comment_block` (visible or hidden). */
+    const blockCrossCommentJoin = (direction: -1 | 1): boolean => {
       const { $from, empty } = this.editor.state.selection;
-      if (!empty || !isHidden()) return false;
+      if (!empty) return false;
       const atEdge =
         direction === -1
           ? $from.parentOffset === 0
           : $from.parentOffset === $from.parent.content.size;
       return atEdge && adjacentBlock(direction)?.target.type.name === this.name;
-    };
-
-    const jumpPastHiddenCommentBlocks = (direction: -1 | 1): boolean => {
-      if (!isHidden()) return false;
-      const { state, view } = this.editor;
-      const { $from, empty } = state.selection;
-      if (!empty || $from.depth < 1) return false;
-      if (direction === -1 && $from.parentOffset !== 0) return false;
-      if (direction === 1 && $from.parentOffset !== $from.parent.content.size) return false;
-      const adj = adjacentBlock(direction);
-      if (!adj || adj.target.type.name !== this.name) return false;
-
-      // Skip all contiguous hidden comment blocks to the next visible block, if any.
-      let pos = direction === -1 ? $from.before() : $from.after();
-      let idx = adj.index + direction;
-      while (idx >= 0 && idx < adj.parent.childCount) {
-        const sibling = adj.parent.child(idx);
-        if (sibling.type.name !== this.name) {
-          const targetPos = direction === -1 ? pos - 1 : pos + 1;
-          const clamped = Math.max(0, Math.min(state.doc.content.size, targetPos));
-          view.dispatch(
-            state.tr.setSelection(TextSelection.near(state.doc.resolve(clamped), direction)),
-          );
-          return true;
-        }
-        pos += direction * sibling.nodeSize;
-        idx += direction;
-      }
-      return true;
     };
 
     const fenced = fencedBlockExitKeymap(this.name, {
@@ -182,12 +157,12 @@ export const CommentBlock = Node.create({
         const { $from, empty } = this.editor.state.selection;
         if (!empty) return false;
         if ($from.parent.type.name === this.name && $from.parentOffset === 0) {
-          return uncommentBlock(this.editor, $from.before());
+          return uncommentBlock(this.editor, $from.before(), "start");
         }
-        return blockDeleteIntoHidden(-1);
+        return blockCrossCommentJoin(-1);
       },
-      "Alt-Backspace": () => blockDeleteIntoHidden(-1),
-      "Mod-Backspace": () => blockDeleteIntoHidden(-1),
+      "Alt-Backspace": () => blockCrossCommentJoin(-1),
+      "Mod-Backspace": () => blockCrossCommentJoin(-1),
       Delete: () => {
         const { $from, empty } = this.editor.state.selection;
         if (!empty) return false;
@@ -195,36 +170,28 @@ export const CommentBlock = Node.create({
           $from.parent.type.name === this.name &&
           $from.parentOffset === $from.parent.content.size
         ) {
-          return uncommentBlock(this.editor, $from.before());
+          return uncommentBlock(this.editor, $from.before(), "end");
         }
-        return blockDeleteIntoHidden(1);
+        return blockCrossCommentJoin(1);
       },
-      "Alt-Delete": () => blockDeleteIntoHidden(1),
-      "Mod-Delete": () => blockDeleteIntoHidden(1),
-      ArrowLeft: () => jumpPastHiddenCommentBlocks(-1),
-      ArrowRight: () => jumpPastHiddenCommentBlocks(1),
-      ArrowUp: (ctx) => {
-        if (fenced.ArrowUp(ctx)) return true;
-        const { state, view } = this.editor;
-        const { empty, $from } = state.selection;
-        if (!empty || isHidden() || $from.parent.type.name === this.name) return false;
-        if (!view.endOfTextblock("up")) return false;
-        const adj = adjacentBlock(-1);
-        if (!adj || adj.target.type.name !== this.name) return false;
-        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.before() - 1)));
-        return true;
-      },
-      ArrowDown: (ctx) => {
-        if (fenced.ArrowDown(ctx)) return true;
-        const { state, view } = this.editor;
-        const { empty, $from } = state.selection;
-        if (!empty || isHidden() || !view.endOfTextblock("down")) return false;
-        const adj = adjacentBlock(1);
-        if (!adj || adj.target.type.name !== this.name) return false;
-        const nextPos = $from.after();
-        view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, nextPos + 1)));
-        return true;
-      },
+      "Alt-Delete": () => blockCrossCommentJoin(1),
+      "Mod-Delete": () => blockCrossCommentJoin(1),
+      ArrowLeft: (ctx) =>
+        fenced.ArrowLeft(ctx) ||
+        stepAcrossBlockBoundary(this.editor.view, -1, false, { fromFenced: false }),
+      ArrowRight: (ctx) =>
+        fenced.ArrowRight(ctx) ||
+        stepAcrossBlockBoundary(this.editor.view, 1, false, { fromFenced: false }),
+      ArrowUp: (ctx) =>
+        fenced.ArrowUp(ctx) ||
+        stepAcrossBlockBoundary(this.editor.view, -1, true, { fromFenced: false }),
+      ArrowDown: (ctx) =>
+        fenced.ArrowDown(ctx) ||
+        stepAcrossBlockBoundary(this.editor.view, 1, true, { fromFenced: false }),
+      "Shift-ArrowLeft": () => extendSelectionIntoCommentBlock(this.editor.view, -1, false),
+      "Shift-ArrowRight": () => extendSelectionIntoCommentBlock(this.editor.view, 1, false),
+      "Shift-ArrowUp": () => extendSelectionIntoCommentBlock(this.editor.view, -1, true),
+      "Shift-ArrowDown": () => extendSelectionIntoCommentBlock(this.editor.view, 1, true),
       Enter: fenced.Enter,
       "Mod-Enter": fenced["Mod-Enter"],
       Escape: () => {
@@ -232,10 +199,12 @@ export const CommentBlock = Node.create({
         const { $from } = state.selection;
         if ($from.parent.type.name !== this.name) return false;
         const blockPos = $from.before();
-        const afterPos = $from.after();
+        const hiddenComments = getInlineCommentState(state).display === "hidden";
+        const target = findAdjacentVisibleBlock($from, 1, hiddenComments);
         const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: blockPos });
-        if (state.doc.nodeAt(afterPos)) {
-          tr.setSelection(Selection.near(state.doc.resolve(afterPos), 1));
+        if (target) {
+          const pos = target.node.isTextblock ? target.pos + 1 : target.pos;
+          tr.setSelection(Selection.near(state.doc.resolve(pos), 1));
         } else if (!exitFence(tr)) {
           return false;
         }

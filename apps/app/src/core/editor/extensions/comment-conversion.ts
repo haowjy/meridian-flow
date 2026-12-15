@@ -6,6 +6,7 @@ import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { markdownClipboardSerializer } from "../markdown-paste";
 import { findMarkRun, type MarkRun } from "./code-cursor";
+import { landAt } from "./nesting";
 
 // A comment's text is the Markdown source of what it hides, as it sits in the file: commenting a
 // passage writes its Markdown, uncommenting reads it back, so formatting, links and lists survive.
@@ -117,30 +118,40 @@ function uncommentedInline(schema: Schema, source: string): Fragment {
 }
 
 /** Replaces the inline comment mark range `[from, to]` with the prose its text describes. */
-export function uncommentInlineRange(editor: Editor, from: number, to: number): boolean {
+export function uncommentInlineRange(
+  editor: Editor,
+  from: number,
+  to: number,
+  caret: "start" | "end" = "start",
+): boolean {
   const { state } = editor;
   const raw = state.doc.textBetween(from, to, "");
   const prose = uncommentedInline(state.schema, raw);
   const tr = state.tr.replaceWith(from, to, prose);
-  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(from, tr.doc.content.size))));
+  const targetPos = caret === "end" ? from + prose.size : from;
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(targetPos, tr.doc.content.size))));
   tr.setStoredMarks([]);
   tr.setMeta(inlineCommentDisplayKey, { collapse: from });
   editor.view.dispatch(tr);
   return true;
 }
 
-/** Replaces the comment block at `pos` with the prose its text describes, caret at its start. */
-export function uncommentBlock(editor: Editor, pos: number): boolean {
+/** Replaces the comment block at `pos` with the prose its text describes, preserving nesting. */
+export function uncommentBlock(
+  editor: Editor,
+  pos: number,
+  caret: "start" | "end" = "start",
+): boolean {
   const { state } = editor;
   const comment = state.doc.nodeAt(pos);
   if (comment?.type.name !== "comment_block") return false;
-  const prose = uncommented(state.schema, comment.textContent);
-  const tr = state.tr.replaceWith(
-    pos,
-    pos + comment.nodeSize,
-    prose.length > 0 ? prose : state.schema.nodes.paragraph.create(),
-  );
-  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos + 1, tr.doc.content.size))));
+  const parsed = uncommented(state.schema, comment.textContent);
+  const blocks = parsed.length > 0 ? parsed : [state.schema.nodes.paragraph.create()];
+  const landed = landAt(blocks, comment);
+  const insertedSize = landed.reduce((sum, node) => sum + node.nodeSize, 0);
+  const tr = state.tr.replaceWith(pos, pos + comment.nodeSize, landed);
+  const targetPos = caret === "end" ? pos + insertedSize - 1 : pos + 1;
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(targetPos, tr.doc.content.size))));
   tr.setMeta(inlineCommentDisplayKey, { collapse: pos });
   editor.view.dispatch(tr);
   return true;

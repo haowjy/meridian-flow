@@ -38,7 +38,6 @@ import TableHeader from "@tiptap/extension-table-header";
 import TableRow from "@tiptap/extension-table-row";
 import { type Node as ProseMirrorNode, type ResolvedPos, Slice } from "@tiptap/pm/model";
 import { Plugin, PluginKey, Selection, TextSelection } from "@tiptap/pm/state";
-import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { CodeBlockNodeView } from "../CodeBlockNodeView";
 import { FigureNodeView } from "../FigureNodeView";
@@ -62,7 +61,13 @@ import { objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
-import { activeMarkRun, fencedBlockExitKeymap, inlineMarkArrow } from "./code-cursor";
+import {
+  activeCodeRun,
+  fencedBlockExitKeymap,
+  inlineCodeCursorArrow,
+  inlineCodeCursorDecorations,
+} from "./code-cursor";
+import { getInlineCommentState, inlineCommentDisplayKey } from "./comment-conversion";
 import { landSlice } from "./nesting";
 
 type RenderAttrs = Record<string, unknown>;
@@ -138,14 +143,26 @@ export const MeridianEm = Italic.extend({
 
 export const MeridianCode = Code.extend({
   name: "code",
+  // Runs ahead of AutoPairExtension and MarkdownAutoformatExtension so closing `` ` `` and
+  // unified two-step cursor movement own inline `code: true` boundaries cleanly.
   priority: 250,
   excludes: documentMarks.code.excludes,
 
   addKeyboardShortcuts() {
+    const step = (direction: -1 | 1) => {
+      const { state, view } = this.editor;
+      const hiddenComments = getInlineCommentState(state).display === "hidden";
+      return inlineCodeCursorArrow(state, view, direction, {
+        hiddenComments,
+        onExitComment: (tr, run) => {
+          tr.setMeta(inlineCommentDisplayKey, { collapse: run.from });
+        },
+      });
+    };
     return {
       ...this.parent?.(),
-      ArrowLeft: () => inlineMarkArrow(this.editor.state, this.editor.view, this.name, -1),
-      ArrowRight: () => inlineMarkArrow(this.editor.state, this.editor.view, this.name, 1),
+      ArrowLeft: () => step(-1),
+      ArrowRight: () => step(1),
     };
   },
 
@@ -158,18 +175,19 @@ export const MeridianCode = Code.extend({
         appendTransaction(transactions, oldState, newState) {
           if (!transactions.some((tr) => tr.docChanged)) return null;
           if (!oldState.selection.empty || !newState.selection.empty) return null;
-          if (!activeMarkRun(oldState, markName)) return null;
           const { $from } = newState.selection;
           if ($from.parentOffset !== 0 || $from.parent.content.size !== 0) return null;
           const activeMarks = newState.storedMarks ?? $from.marks();
           if (!activeMarks.some((m) => m.type.name === markName)) return null;
+          const prev = activeCodeRun(oldState, false);
+          if (!prev || prev.mark.type.name !== markName) return null;
           return newState.tr.setStoredMarks(activeMarks.filter((m) => m.type.name !== markName));
         },
         props: {
           handleTextInput(view, from, to, text) {
             if (text !== "`" || from !== to) return false;
-            const run = activeMarkRun(view.state, markName);
-            if (!run || from !== run.to) return false;
+            const run = activeCodeRun(view.state, false);
+            if (!run || run.mark.type.name !== markName || from !== run.to) return false;
             view.dispatch(
               view.state.tr
                 .setSelection(TextSelection.create(view.state.doc, run.to))
@@ -178,11 +196,8 @@ export const MeridianCode = Code.extend({
             return true;
           },
           decorations(state) {
-            const run = activeMarkRun(state, markName);
-            if (!run) return DecorationSet.empty;
-            return DecorationSet.create(state.doc, [
-              Decoration.inline(run.from, run.to, { "data-inline-code-active": "" }),
-            ]);
+            const hiddenComments = getInlineCommentState(state).display === "hidden";
+            return inlineCodeCursorDecorations(state, hiddenComments);
           },
         },
       }),

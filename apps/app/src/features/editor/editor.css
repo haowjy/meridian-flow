@@ -508,6 +508,40 @@
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-focus) 25%, transparent);
 }
 
+/* Boundary caret for two-step `code` / `inline_comment` entry & exit. */
+.meridian-editor .ProseMirror:focus:has(.meridian-boundary-caret, [data-caret-start]) {
+  caret-color: transparent;
+}
+
+.meridian-editor .ProseMirror .meridian-boundary-caret {
+  display: none;
+}
+
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret,
+.meridian-editor .ProseMirror:focus [data-caret-start]::before {
+  content: "";
+  display: inline-block;
+  width: 0;
+  height: 1.15em;
+  vertical-align: text-bottom;
+  border-left: 1.5px solid var(--color-foreground);
+  margin-left: -0.75px;
+  margin-right: -0.75px;
+  pointer-events: none;
+  animation: meridian-boundary-caret-blink 1.05s steps(1, end) infinite;
+}
+
+@keyframes meridian-boundary-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
 .meridian-editor .ProseMirror [data-inline-comment] {
   display: inline-block;

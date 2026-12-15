@@ -21,7 +21,9 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
       let selectionInside = false;
       if (typeof currentPos === "number") {
         const { from, to } = target.state.selection;
-        selectionInside = from >= currentPos + 1 && to <= currentPos + node.nodeSize - 1;
+        const innerStart = currentPos + 1;
+        const innerEnd = currentPos + node.nodeSize - 1;
+        selectionInside = to >= innerStart && from <= innerEnd;
       }
       return {
         isEditable: target.isEditable,
@@ -66,7 +68,9 @@ export function CommentBlockNodeView({ node, editor, getPos, selected }: NodeVie
     if (typeof currentPos !== "number") return;
     const { state } = editor;
     const { from, to } = state.selection;
-    const selectionInside = from >= currentPos + 1 && to <= currentPos + node.nodeSize - 1;
+    const innerStart = currentPos + 1;
+    const innerEnd = currentPos + node.nodeSize - 1;
+    const selectionInside = to >= innerStart && from <= innerEnd;
     const tr = state.tr.setMeta(inlineCommentDisplayKey, { collapse: currentPos });
     if (selectionInside) {
       const afterPos = currentPos + node.nodeSize;

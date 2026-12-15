@@ -351,32 +351,22 @@ export function documentEndTransaction(state: EditorState): Transaction | null {
   return exitFence(transaction) ? transaction : null;
 }
 
-export function enterBeforeFence(tr: Transaction): boolean {
+export function insertBesideFence(tr: Transaction, side: "before" | "after"): boolean {
   const { $head } = tr.selection;
   const fence = $head.parent;
   const above = $head.node(-1);
-  const before = $head.index(-1);
+  const index = side === "before" ? $head.index(-1) : $head.indexAfter(-1);
   const paragraph = tr.doc.type.schema.nodes.paragraph;
-  if (!paragraph || !above.canReplaceWith(before, before, paragraph)) return false;
+  if (!paragraph || !above.canReplaceWith(index, index, paragraph)) return false;
   const line = paragraph.create();
-  const pos = $head.before();
+  const pos = side === "before" ? $head.before() : $head.after();
   tr.insert(pos, landAt([line], fence));
   tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView();
   return true;
 }
 
 export function exitFence(tr: Transaction): boolean {
-  const { $head } = tr.selection;
-  const fence = $head.parent;
-  const above = $head.node(-1);
-  const after = $head.indexAfter(-1);
-  const paragraph = tr.doc.type.schema.nodes.paragraph;
-  if (!paragraph || !above.canReplaceWith(after, after, paragraph)) return false;
-  const line = paragraph.create();
-  const pos = $head.after();
-  tr.insert(pos, landAt([line], fence));
-  tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView();
-  return true;
+  return insertBesideFence(tr, "after");
 }
 
 /** prosemirror-gapcursor ships `GapCursor.valid` but does not declare it, so the reach into an undeclared static lives here and nowhere else. */
