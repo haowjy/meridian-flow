@@ -117,6 +117,8 @@ Only `index.ts` crosses into the editor UI.
 
 - Kind: module
 - Paths: `apps/app/src/core/prose-check`
+- Docs: [CONTEXT](../../apps/app/src/core/prose-check/.context/CONTEXT.md)
+- Machines: [local detector](../../apps/app/src/core/prose-check/.context/state-machines.md)
 
 ## documents
 

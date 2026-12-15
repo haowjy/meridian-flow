@@ -55,25 +55,27 @@ Measured on Apple M4 Pro (48 GB RAM):
 
 ## Uploading to the Model Host (Cloudflare R2)
 
-Artifacts are served from `https://models.meridian-flow.com/meld/v2-q4f16-r1/` on a public R2 bucket with CORS (`Access-Control-Allow-Origin: *`, `Access-Control-Expose-Headers: Content-Length, Content-Range, ETag`) and `Cross-Origin-Resource-Policy: cross-origin` configured on the bucket/custom domain.
+Artifacts are served from the `meridian-flow-models` R2 bucket, public at `https://models.meridian-flow.com/meld/<version>/` (for example, `v2-q4f16-r1`):
 
-`cf r2 objects put` has a 300 MB single-request limit, so upload `model.onnx_data` (~552 MB) through R2's S3-compatible endpoint (using credentials from `cf r2 temporary-credentials` or an R2 API token), and the smaller files with either `cf r2 objects put` or `aws s3 cp`:
+- **CORS** (`Access-Control-Allow-Origin: *`, `Access-Control-Expose-Headers: Content-Length, Content-Range, ETag`) is a bucket CORS policy on `meridian-flow-models`.
+- **`Cross-Origin-Resource-Policy: cross-origin`** and **`Cache-Control: public, max-age=31536000, immutable`** come from two response-header transform rules on the `meridian-flow.com` zone, not from object metadata.
+
+`cf r2 objects put` caps a single request at 300 MB, so `model.onnx_data` (~552 MB) requires an S3 multipart upload through R2's S3-compatible endpoint with a bucket-scoped R2 API token (smaller files can use either `aws s3 cp` or `cf r2 objects put`):
 
 ```bash
-# Example using R2's S3-compatible API (handles >300 MB multipart uploads)
-export AWS_ACCESS_KEY_ID=...
+# Upload all 4 artifacts via R2's S3-compatible endpoint (multipart for >300 MB)
+export AWS_ACCESS_KEY_ID=...     # bucket-scoped R2 API token
 export AWS_SECRET_ACCESS_KEY=...
 R2_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com"
 
 for f in model.onnx model.onnx_data tokenizer.json tokenizer_config.json; do
-  aws s3 cp "dist/v2-q4f16-r1/$f" "s3://<bucket>/meld/v2-q4f16-r1/$f" \
-    --endpoint-url "$R2_ENDPOINT" \
-    --cache-control "public, max-age=31536000, immutable"
+  aws s3 cp "dist/v2-q4f16-r1/$f" "s3://meridian-flow-models/meld/v2-q4f16-r1/$f" \
+    --endpoint-url "$R2_ENDPOINT"
 done
 ```
 
 For files under 300 MB (`model.onnx`, `tokenizer.json`, `tokenizer_config.json`), `cf r2 objects put` also works directly:
 
 ```bash
-cf r2 objects put "meld/v2-q4f16-r1/model.onnx" --bucket-name "<bucket>" --file dist/v2-q4f16-r1/model.onnx
+cf r2 objects put "meld/v2-q4f16-r1/model.onnx" --bucket-name "meridian-flow-models" --file dist/v2-q4f16-r1/model.onnx
 ```
