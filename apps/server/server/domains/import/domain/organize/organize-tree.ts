@@ -21,16 +21,30 @@ export type OrganizedTree = {
 
 function effectiveNode(node: PlannedNode, entries: ReadonlyMap<string, ImportEntry>): PlannedNode {
   const entry = entries.get(node.id);
-  if (node.kind !== "docx" || !entry) return node;
-  if (entry.reason === "kept_as_file")
-    return {
-      ...node,
-      kind: "binary",
-      filetype: "docx",
-      extension: "docx",
-      filename: `${node.name}.docx`,
-    };
-  return { ...node, kind: "note", filetype: "markdown" };
+  if (!entry) return node;
+  if (node.kind === "docx") {
+    if (entry.reason === "kept_as_file")
+      return {
+        ...node,
+        kind: "binary",
+        filetype: "docx",
+        extension: "docx",
+        filename: `${node.name}.docx`,
+      };
+    return { ...node, kind: "note", filetype: "markdown" };
+  }
+  if (node.kind === "epub") {
+    if (entry.reason === "kept_as_file")
+      return {
+        ...node,
+        kind: "binary",
+        filetype: "binary",
+        extension: "epub",
+        filename: `${node.name}.epub`,
+      };
+    return { ...node, kind: "folder", filetype: "markdown", extension: "", filename: node.name };
+  }
+  return node;
 }
 
 export async function buildOrganizedTree(input: {
@@ -56,8 +70,28 @@ export async function buildOrganizedTree(input: {
         destination: { folderUri: input.record.destinationUri },
         roots: input.record.roots,
         folders: input.entries.flatMap((entry) =>
-          entry.kind === "folder"
+          entry.kind === "folder" && !entry.selection.derivedFrom
             ? [{ rootId: entry.selection.rootId, path: entry.selection.path }]
+            : [],
+        ),
+        derivedFolders: input.entries.flatMap((entry) =>
+          entry.kind === "folder" &&
+          entry.selection.derivedFrom &&
+          entry.selection.derivedRole === "epub_folder" &&
+          entry.selection.derivedParentId !== undefined &&
+          entry.selection.derivedOrder !== undefined
+            ? [
+                {
+                  rootId: entry.selection.rootId,
+                  path: entry.selection.path,
+                  derivedFrom: entry.selection.derivedFrom,
+                  derivedRole: "epub_folder" as const,
+                  derivedParentId: entry.selection.derivedParentId,
+                  derivedOrder: entry.selection.derivedOrder,
+                  derivedName:
+                    entry.selection.derivedName ?? entry.selection.path.split("/").at(-1) ?? "",
+                },
+              ]
             : [],
         ),
         unreadable: input.entries.flatMap((entry) =>

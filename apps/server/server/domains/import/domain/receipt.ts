@@ -24,7 +24,7 @@ export interface FileReceipt {
   imageDimensions?: ImageDimensions | null;
   previewDimensions?: ImageDimensions | null;
   facts: {
-    kind: "note" | "code" | "docx" | "binary";
+    kind: "note" | "code" | "docx" | "epub" | "binary";
     filetype: Filetype;
     mimeType: string;
     name: string;
@@ -106,6 +106,7 @@ export async function prepareReceipts(
       sizeBytes: part.sizeBytes,
       keepHtmlAsFile: true,
       recognizeDocx: true,
+      recognizeEpub: true,
       onPreviewFailure: previewFailed,
     });
     if (!ingested.ok) {
@@ -122,6 +123,7 @@ export async function prepareReceipts(
     const result = ingested.value;
     const { keptAsFile, facts } = importFacts(filename, {
       docx: result.kind === "docx",
+      epub: result.kind === "epub",
       filetype: result.fileType,
       mimeType: result.mimeType,
       keptAsFile: result.keptAsFile,

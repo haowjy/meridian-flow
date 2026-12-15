@@ -13,6 +13,12 @@ export {
   type TrackedChangeSummary,
   threadDocxComments,
 } from "./docx/index.js";
+export {
+  type ConvertEpubOptions,
+  type ConvertedEpub,
+  convertEpub,
+  type EpubNode,
+} from "./epub/index.js";
 export { createHtmlToMarkdown } from "./html-markdown.js";
 export {
   type ImageDimensions,

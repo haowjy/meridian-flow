@@ -43,6 +43,7 @@ import {
   isNull,
   lte,
   notExists,
+  notInArray,
   or,
   type SQLWrapper,
   sql,
@@ -432,10 +433,29 @@ export function createDrizzleDocumentTrash(deps: {
 
   async function originalsOf(documentIds: readonly DocumentId[]): Promise<DocumentId[]> {
     if (documentIds.length === 0) return [];
+    const ids = [...documentIds];
+    const other = alias(documentOriginals, "other_document_originals");
     const rows = await currentDrizzleDb(deps.db)
-      .select({ originalDocumentId: documentOriginals.originalDocumentId })
+      .selectDistinct({ originalDocumentId: documentOriginals.originalDocumentId })
       .from(documentOriginals)
-      .where(inArray(documentOriginals.documentId, [...documentIds]));
+      .where(
+        and(
+          inArray(documentOriginals.documentId, ids),
+          notExists(
+            currentDrizzleDb(deps.db)
+              .select({ one: sql`1` })
+              .from(other)
+              .innerJoin(documents, eq(documents.id, other.documentId))
+              .where(
+                and(
+                  eq(other.originalDocumentId, documentOriginals.originalDocumentId),
+                  notInArray(other.documentId, ids),
+                  isNull(documents.contentPurgedAt),
+                ),
+              ),
+          ),
+        ),
+      );
     return rows.map(({ originalDocumentId }) => originalDocumentId);
   }
 
