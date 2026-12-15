@@ -7,7 +7,6 @@ export type SectionFold = { open: boolean; onToggle: (open: boolean) => void };
 
 export function ListSectionHeader({
   label,
-  heading,
   level = 3,
   title,
   fold,
@@ -17,7 +16,6 @@ export function ListSectionHeader({
   className,
 }: {
   label: string;
-  heading?: ReactNode;
   level?: 2 | 3;
   title?: string;
   fold?: SectionFold;
@@ -39,9 +37,9 @@ export function ListSectionHeader({
     >
       <Heading
         title={title}
-        aria-label={fold ? undefined : (title ?? (heading ? label : undefined))}
+        aria-label={fold ? undefined : title}
         className={cn(
-          "flex min-w-0 flex-1 items-center self-stretch overflow-hidden",
+          "flex min-w-0 flex-1 items-center self-stretch",
           !fold && "pr-1 pl-1.5",
           look,
         )}
@@ -61,7 +59,7 @@ export function ListSectionHeader({
             {fold.open ? null : foldedMark}
           </FoldToggle>
         ) : (
-          (heading ?? name)
+          name
         )}
       </Heading>
       {actions ? (

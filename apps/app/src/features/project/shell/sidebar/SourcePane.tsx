@@ -13,7 +13,6 @@ export type SourceDrop = {
 
 export function SourcePane({
   label,
-  heading,
   title,
   actions,
   search,
@@ -23,7 +22,6 @@ export function SourcePane({
   children,
 }: {
   label: string;
-  heading?: ReactNode;
   title?: string;
   actions?: ReactNode;
   search?: ReactNode;
@@ -36,13 +34,7 @@ export function SourcePane({
     <DropRegion state={drop?.dropState ?? "idle"} className="flex min-h-0 flex-1 flex-col">
       <div {...drop?.dropProps} className="flex min-h-0 flex-1 flex-col outline-none">
         {search ? <div className="shrink-0 px-2 pb-1">{search}</div> : null}
-        <ListSectionHeader
-          level={2}
-          label={label}
-          heading={heading}
-          title={title}
-          actions={actions}
-        />
+        <ListSectionHeader level={2} label={label} title={title} actions={actions} />
         {beforeList ? <div className="shrink-0">{beforeList}</div> : null}
         <SidebarScroll>{children}</SidebarScroll>
         {footer ? <div className="shrink-0">{footer}</div> : null}
