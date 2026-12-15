@@ -178,7 +178,7 @@ async function readConvertedSiblings(
   fragment: string | undefined,
   kind: "docx" | "epub",
 ): Promise<AgentEditResultV1 | null> {
-  const siblings = await deps.chatUploads?.docxSiblings(file.documentId);
+  const siblings = await deps.chatUploads?.convertedSiblings(file.documentId);
   if (!siblings?.markdown) return null;
   const mdRead = await call.context.port.read(siblings.markdown.uri);
   if (!mdRead.ok) return null;

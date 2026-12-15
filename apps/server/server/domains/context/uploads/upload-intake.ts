@@ -43,12 +43,12 @@ import {
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
 import type { ContextPort } from "../ports/context-port.js";
 import {
-  docxSiblingDocumentId,
-  docxSiblingIntakeId,
   formatDocxChatMarkdown,
   formatDocxCommentsMarkdown,
-  rewriteDocxImageLinks,
-} from "./docx-chat-siblings.js";
+  rewriteImageLinks,
+  siblingDocumentId,
+  siblingIntakeId,
+} from "./converted-siblings.js";
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
@@ -498,8 +498,8 @@ export function createUploadIntake(deps: {
             const preparedImages: PreparedSiblingImage[] = [];
             let imageStoreFailed = false;
             for (const [index, image] of extractedImages.entries()) {
-              const imgDocumentId = docxSiblingDocumentId(claimed.documentId, { image: index + 1 });
-              const imgIntakeId = docxSiblingIntakeId(claimed.intakeId, { image: index + 1 });
+              const imgDocumentId = siblingDocumentId(claimed.documentId, { image: index + 1 });
+              const imgIntakeId = siblingIntakeId(claimed.intakeId, { image: index + 1 });
               const imgObjectKey = `uploads/${projectId}/${imgDocumentId}`;
               const classified = await classifyUpload({
                 filename: image.name,
@@ -676,16 +676,16 @@ export function createUploadIntake(deps: {
                     hasTrackedChanges: preparedConversion.hasTrackedChanges,
                     imageRenames,
                   })
-                : rewriteDocxImageLinks(preparedConversion.markdown, imageRenames);
+                : rewriteImageLinks(preparedConversion.markdown, imageRenames);
             const mdSizeBytes = Buffer.byteLength(mdText, "utf8");
-            const mdDocumentId = docxSiblingDocumentId(claimed.documentId, "md");
+            const mdDocumentId = siblingDocumentId(claimed.documentId, "md");
             const mdFilename = `${primaryStem}.md`;
             const mdPath = await allocateChatPath(chat.chatId, mdFilename, mdDocumentId);
             const mdSibling = await deps.repository.insertFinalizedChatSibling({
               projectId,
               chatId: chat.chatId,
               actorUserId: raw.actorUserId,
-              intakeId: docxSiblingIntakeId(claimed.intakeId, "md"),
+              intakeId: siblingIntakeId(claimed.intakeId, "md"),
               documentId: mdDocumentId,
               filename: mdFilename,
               mimeType: "text/markdown",
@@ -715,7 +715,7 @@ export function createUploadIntake(deps: {
                 preparedConversion.comments,
               );
               const commentsSizeBytes = Buffer.byteLength(commentsText, "utf8");
-              const commentsDocumentId = docxSiblingDocumentId(claimed.documentId, "comments");
+              const commentsDocumentId = siblingDocumentId(claimed.documentId, "comments");
               const commentsFilename = `${primaryStem} comments.md`;
               const commentsPath = await allocateChatPath(
                 chat.chatId,
@@ -726,7 +726,7 @@ export function createUploadIntake(deps: {
                 projectId,
                 chatId: chat.chatId,
                 actorUserId: raw.actorUserId,
-                intakeId: docxSiblingIntakeId(claimed.intakeId, "comments"),
+                intakeId: siblingIntakeId(claimed.intakeId, "comments"),
                 documentId: commentsDocumentId,
                 filename: commentsFilename,
                 mimeType: "text/markdown",

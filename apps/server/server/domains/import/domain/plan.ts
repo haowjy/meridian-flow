@@ -224,7 +224,8 @@ export async function planSelection(
     }
 
     for (const entry of derivedEntries) {
-      const derivedFrom = entry.derivedFrom!;
+      const { derivedFrom } = entry;
+      if (!derivedFrom) continue;
       const filename =
         root.kind === "file" && !entry.path ? root.name : (entry.path.split("/").at(-1) ?? "");
       if (entry.derivedRole === "epub_chapter") {

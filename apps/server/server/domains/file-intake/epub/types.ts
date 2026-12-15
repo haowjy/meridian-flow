@@ -1,4 +1,4 @@
-import type { ExtractedImage } from "../docx/types.js";
+import type { ExtractedImage } from "../docx/types.ts";
 
 export type EpubNode =
   | {
@@ -23,4 +23,6 @@ export interface ConvertEpubOptions {
   imageFolder: string;
   imagePrefix?: string;
   fallbackTitle?: string;
+  /** Drop images instead of extracting them. */
+  textOnly?: boolean;
 }

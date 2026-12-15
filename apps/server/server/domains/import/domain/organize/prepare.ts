@@ -73,6 +73,15 @@ async function convertEpubWithAssetPrefix(
   throw new Error("No free asset prefix for the EPUB's images");
 }
 
+function epubStem(path: string, name: string): string {
+  return (
+    path
+      .split("/")
+      .at(-1)
+      ?.replace(/\.epub$/i, "") || name
+  );
+}
+
 function countEpubNodes(nodes: readonly EpubNode[]): number {
   let count = 0;
   for (const node of nodes) {
@@ -196,33 +205,58 @@ export async function prepareImportEntries(
       continue;
     }
 
-    if (entry.receipt.facts.kind === "docx") {
-      const converted = entry.convertedKey
-        ? stored.has(entry.convertedKey)
-        : entry.reason === "kept_as_file";
-      if (converted && !lostDerivedOf.has(entry.id)) continue;
+    const kind = entry.receipt.facts.kind;
+    if (kind !== "docx" && kind !== "epub") continue;
+    const converted =
+      entry.reason === "kept_as_file" ||
+      (kind === "docx"
+        ? entry.convertedKey !== null && stored.has(entry.convertedKey)
+        : input.entries.some(
+            (item) =>
+              item.selection.derivedFrom === entry.id &&
+              item.selection.derivedRole === "epub_chapter",
+          ));
+    if (converted && !lostDerivedOf.has(entry.id)) continue;
 
-      reconverted.push(entry.id);
-      const previous = derivedCount.get(entry.id) ?? 0;
-      for (const item of input.entries)
-        if (item.selection.derivedFrom === entry.id) taken.delete(item.selection.path);
-      const original = await deps.objects.get(entry.receipt.objectKey);
-      if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
-      let document: ConvertedDocx;
-      try {
-        document = await convertDocxWithAssetPrefix(
+    reconverted.push(entry.id);
+    const previous = derivedCount.get(entry.id) ?? 0;
+    for (const item of input.entries)
+      if (item.selection.derivedFrom === entry.id) taken.delete(item.selection.path);
+    const original = await deps.objects.get(entry.receipt.objectKey);
+    if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
+    let conversion:
+      | { kind: "docx"; document: ConvertedDocx }
+      | { kind: "epub"; book: ConvertedEpub };
+    let derivedTotal: number;
+    try {
+      if (kind === "docx") {
+        const document = await convertDocxWithAssetPrefix(
           original.value.bytes,
           entry.receipt.facts.name,
           taken,
         );
-        if (total - previous + document.images.length > IMPORT_ADMISSION.files)
-          throw new Error("Too many embedded images for this import");
-      } catch {
-        total -= previous;
-        patches.push({ id: entry.id, patch: { convertedKey: null, reason: "kept_as_file" } });
-        continue;
+        conversion = { kind, document };
+        derivedTotal = document.images.length;
+      } else {
+        const book = await convertEpubWithAssetPrefix(
+          original.value.bytes,
+          epubStem(entry.selection.path, entry.receipt.facts.name),
+          taken,
+        );
+        conversion = { kind, book };
+        derivedTotal = countEpubNodes(book.nodes) + book.images.length;
       }
-      total += document.images.length - previous;
+      if (total - previous + derivedTotal > IMPORT_ADMISSION.files)
+        throw new Error("Too many derived files for this import");
+    } catch {
+      total -= previous;
+      patches.push({ id: entry.id, patch: { convertedKey: null, reason: "kept_as_file" } });
+      continue;
+    }
+    total += derivedTotal - previous;
+
+    if (conversion.kind === "docx") {
+      const { document } = conversion;
       await storeDerivedImages(entry, document.images);
       const useOriginal = document.hasTrackedChanges && Boolean(input.hasActiveWork);
       const body = useOriginal ? document.markdownOriginal : document.markdownAccepted;
@@ -237,41 +271,8 @@ export async function prepareImportEntries(
       if (!markdown.ok) throw new Error(`Could not store converted import object ${key}`);
       createdKeys.push(key);
       patches.push({ id: entry.id, patch: { convertedKey: key, reason } });
-      continue;
-    }
-
-    if (entry.receipt.facts.kind === "epub") {
-      const hasDerivedChapters = input.entries.some(
-        (item) =>
-          item.selection.derivedFrom === entry.id && item.selection.derivedRole === "epub_chapter",
-      );
-      const converted = hasDerivedChapters || entry.reason === "kept_as_file";
-      if (converted && !lostDerivedOf.has(entry.id)) continue;
-
-      reconverted.push(entry.id);
-      const previous = derivedCount.get(entry.id) ?? 0;
-      for (const item of input.entries)
-        if (item.selection.derivedFrom === entry.id) taken.delete(item.selection.path);
-      const original = await deps.objects.get(entry.receipt.objectKey);
-      if (!original.ok) throw new Error(`Could not read import object ${entry.receipt.objectKey}`);
-      const stem =
-        entry.selection.path
-          .split("/")
-          .at(-1)
-          ?.replace(/\.epub$/i, "") || entry.receipt.facts.name;
-      let book: ConvertedEpub;
-      let derivedTotal: number;
-      try {
-        book = await convertEpubWithAssetPrefix(original.value.bytes, stem, taken);
-        derivedTotal = countEpubNodes(book.nodes) + book.images.length;
-        if (total - previous + derivedTotal > IMPORT_ADMISSION.files)
-          throw new Error("Too many chapters or embedded images for this import");
-      } catch {
-        total -= previous;
-        patches.push({ id: entry.id, patch: { convertedKey: null, reason: "kept_as_file" } });
-        continue;
-      }
-      total += derivedTotal - previous;
+    } else {
+      const { book } = conversion;
       await storeDerivedImages(entry, book.images);
 
       const emitNodes = async (
@@ -361,7 +362,7 @@ export async function prepareImportEntries(
       };
 
       await emitNodes(book.nodes, entry.id, "");
-      const bookTitle = book.title ?? stem;
+      const bookTitle = book.title ?? epubStem(entry.selection.path, entry.receipt.facts.name);
       const reason = entry.reason === "kept_as_file" ? null : entry.reason;
       patches.push({
         id: entry.id,

@@ -7,9 +7,9 @@ import rehypeRemark from "rehype-remark";
 import remarkGfm from "remark-gfm";
 import remarkStringify from "remark-stringify";
 import { unified } from "unified";
-import type { ExtractedImage } from "../docx/types.js";
-import { CONVERSION_LIMITS, ConversionRefused } from "../text/limits.js";
-import type { ConvertEpubOptions, ConvertedEpub, EpubNode } from "./types.js";
+import type { ExtractedImage } from "../docx/types.ts";
+import { CONVERSION_LIMITS, ConversionRefused, createTextBuilder } from "../text/limits.ts";
+import type { ConvertEpubOptions, ConvertedEpub, EpubNode } from "./types.ts";
 
 const { epub: LIMITS } = CONVERSION_LIMITS;
 const ENTITY_DECLARATION = /<!ENTITY/i;
@@ -34,8 +34,25 @@ const FONT_OBFUSCATION_ALGORITHMS = new Set([
 ]);
 
 const XML_PI_PREFIX = /^\s*<\?xml[\s\S]*?\?>\s*/i;
-const SELF_CLOSING_NON_VOID =
-  /<(a|span|div|p|section|h[1-6]|li|td|th|blockquote|aside)(\s[^>]*)?\/>/gi;
+// XHTML lets any element self-close; an HTML5 parser honours `/>` only on void elements, so a
+// `<title/>` or `<script src="…"/>` would swallow the rest of the file as raw text.
+const SELF_CLOSING_TAG = /<([a-z][\w:.-]*)((?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?)\/>/gi;
+const VOID_ELEMENTS = new Set([
+  "area",
+  "base",
+  "br",
+  "col",
+  "embed",
+  "hr",
+  "img",
+  "input",
+  "link",
+  "meta",
+  "param",
+  "source",
+  "track",
+  "wbr",
+]);
 const XML_ENCODING_RE = /<\?xml[^>]*encoding\s*=\s*["']([^"']+)["']/i;
 const META_CHARSET_RE = /<meta[^>]*charset\s*=\s*["']?([^"'\s;/>]+)/i;
 const NOISE_NAV_TYPES = new Set(["page-list", "landmarks"]);
@@ -276,9 +293,8 @@ function xmlText(data: Uint8Array): string {
 function normalizeXhtmlForHtml5(xhtml: string): string {
   return xhtml
     .replace(XML_PI_PREFIX, "")
-    .replace(
-      SELF_CLOSING_NON_VOID,
-      (_match, tag: string, attrs = "") => `<${tag}${attrs}></${tag}>`,
+    .replace(SELF_CLOSING_TAG, (match, tag: string, attrs: string) =>
+      VOID_ELEMENTS.has(tag.toLowerCase()) ? match : `<${tag}${attrs}></${tag}>`,
     );
 }
 
@@ -741,66 +757,67 @@ function collectAnchorOrder(body: HastNode): Map<string, number> {
   return order;
 }
 
-function sliceBodyByAnchorRange(
+/**
+ * Splits a body at its TOC anchors in one walk: each piece is keyed by the last boundary before
+ * it (0 before the first), and a wrapper that straddles a boundary is cloned onto both sides.
+ */
+function partitionBody(
   body: HastNode,
   anchorOrder: ReadonlyMap<string, number>,
-  startPos: number,
-  endPos: number | null,
-): HastNode[] {
-  if (startPos <= 0 && endPos === null) return body.children ?? [];
-  if (endPos !== null && endPos <= startPos) return [];
-
-  const hasBoundary = new WeakMap<HastNode, boolean>();
+  boundaries: ReadonlySet<number>,
+): Map<number, HastNode[]> {
+  const positionOf = (node: HastNode): number => {
+    const id = getElementId(node);
+    return id !== null ? (anchorOrder.get(id) ?? 0) : 0;
+  };
+  const isBoundary = (position: number) => position > 0 && boundaries.has(position);
+  const straddles = new WeakSet<HastNode>();
   const maxAnchor = new WeakMap<HastNode, number>();
   const annotate = (node: HastNode): number => {
-    const id = getElementId(node);
-    let max = id !== null ? (anchorOrder.get(id) ?? 0) : 0;
-    let crosses = false;
+    let max = positionOf(node);
     for (const child of node.children ?? []) {
       const childMax = annotate(child);
       if (childMax > max) max = childMax;
-      if (hasBoundary.get(child)) crosses = true;
-      const childId = getElementId(child);
-      const childPos = childId !== null ? (anchorOrder.get(childId) ?? 0) : 0;
-      if (childPos === startPos || (endPos !== null && childPos === endPos)) {
-        crosses = true;
-      }
+      if (straddles.has(child) || isBoundary(positionOf(child))) straddles.add(node);
     }
-    hasBoundary.set(node, crosses);
     maxAnchor.set(node, max);
     return max;
   };
   annotate(body);
 
+  const sorted = [...boundaries].filter((position) => position > 0).sort((a, b) => a - b);
   let currentPos = 0;
-  const visit = (node: HastNode): HastNode | null => {
-    const id = getElementId(node);
-    const nodePos = id !== null ? (anchorOrder.get(id) ?? 0) : 0;
-    if (nodePos > currentPos) currentPos = nodePos;
-
-    if (endPos !== null && currentPos >= endPos) return null;
-
-    if (hasBoundary.get(node)) {
-      const kept: HastNode[] = [];
-      for (const child of node.children ?? []) {
-        const res = visit(child);
-        if (res) kept.push(res);
-      }
-      return kept.length > 0 ? { ...node, children: kept } : null;
+  let segment = -1;
+  const segmentKey = (): number => {
+    while (segment + 1 < sorted.length && (sorted[segment + 1] ?? 0) <= currentPos) segment++;
+    return segment >= 0 ? (sorted[segment] ?? 0) : 0;
+  };
+  const visit = (node: HastNode): { key: number; node: HastNode }[] => {
+    currentPos = Math.max(currentPos, positionOf(node));
+    if (!straddles.has(node)) {
+      currentPos = Math.max(currentPos, maxAnchor.get(node) ?? 0);
+      return [{ key: segmentKey(), node }];
     }
-
-    const subMax = maxAnchor.get(node) ?? 0;
-    if (subMax > currentPos) currentPos = subMax;
-
-    return currentPos >= startPos && (endPos === null || currentPos < endPos) ? node : null;
+    const groups: { key: number; children: HastNode[] }[] = [];
+    for (const child of node.children ?? []) {
+      for (const piece of visit(child)) {
+        const last = groups.at(-1);
+        if (last?.key === piece.key) last.children.push(piece.node);
+        else groups.push({ key: piece.key, children: [piece.node] });
+      }
+    }
+    return groups.map(({ key, children }) => ({ key, node: { ...node, children } }));
   };
 
-  const result: HastNode[] = [];
+  const segments = new Map<number, HastNode[]>();
   for (const child of body.children ?? []) {
-    const res = visit(child);
-    if (res) result.push(res);
+    for (const { key, node } of visit(child)) {
+      const nodes = segments.get(key);
+      if (nodes) nodes.push(node);
+      else segments.set(key, [node]);
+    }
   }
-  return result;
+  return segments;
 }
 
 function findSvgImageHref(node: HastNode): string | null {
@@ -1017,26 +1034,27 @@ function isImageOnlyMarkdown(markdown: string): boolean {
 }
 
 function buildCombinedMarkdown(title: string | null, nodes: readonly EpubNode[]): string {
-  const parts: string[] = [];
-  if (title) parts.push(`# ${title}`);
+  const out = createTextBuilder();
+  if (title) out.add(`# ${title}`);
 
-  const append = (items: readonly EpubNode[], depth: number) => {
+  const append = (items: readonly EpubNode[], depth: number): boolean => {
     const hashes = "#".repeat(Math.min(depth, 6));
     for (const node of items) {
       if (node.kind === "folder") {
-        parts.push(`${hashes} ${node.title}`);
-        append(node.children, depth + 1);
+        if (!out.add(`${hashes} ${node.title}`) || !append(node.children, depth + 1)) return false;
       } else {
         const startsWithHeading = /^#{1,6}\s/.test(node.markdown);
-        parts.push(
-          startsWithHeading ? node.markdown : `${hashes} ${node.title}\n\n${node.markdown}`,
-        );
+        const piece = startsWithHeading
+          ? node.markdown
+          : `${hashes} ${node.title}\n\n${node.markdown}`;
+        if (!out.add(piece)) return false;
       }
     }
+    return true;
   };
 
   append(nodes, 2);
-  return parts.join("\n\n").trim();
+  return out.text();
 }
 
 export async function convertEpub(
@@ -1140,7 +1158,7 @@ export async function convertEpub(
   for (const tocPath of tocPaths) {
     if (spineIndexByPath.has(tocPath)) continue;
     const manifestItem = opf.manifestByPath.get(tocPath);
-    if (manifestItem && manifestItem.type && !CONTENT_TYPES.has(manifestItem.type)) continue;
+    if (manifestItem?.type && !CONTENT_TYPES.has(manifestItem.type)) continue;
     spineIndexByPath.set(tocPath, effectiveSpine.length);
     effectiveSpine.push({
       entryPath: tocPath,
@@ -1156,12 +1174,14 @@ export async function convertEpub(
   }
 
   const contentFiles = inflateText(bytes, neededContentPaths);
-  const images = createImageRegistry(
-    zipIndex,
-    opf.manifestByPath,
-    options.imageFolder,
-    options.imagePrefix ?? "",
-  );
+  const images: ImageRegistry = options.textOnly
+    ? { register: () => null, entries: () => [] }
+    : createImageRegistry(
+        zipIndex,
+        opf.manifestByPath,
+        options.imageFolder,
+        options.imagePrefix ?? "",
+      );
 
   type ParsedChapterFile = {
     body: HastNode;
@@ -1258,6 +1278,32 @@ export async function convertEpub(
     }
   }
 
+  const boundariesBySpine = new Map<number, Set<number>>();
+  for (const entry of flatEntries) {
+    const boundaries = boundariesBySpine.get(entry.spinePos) ?? new Set<number>();
+    boundaries.add(entry.anchorPos);
+    boundariesBySpine.set(entry.spinePos, boundaries);
+  }
+  const segmentsBySpine = new Map<number, Map<number, HastNode[]>>();
+  const renderFile = async (spinePos: number, from: number, to: number | null) => {
+    const spineEntry = effectiveSpine[spinePos];
+    const parsed = spineEntry ? getParsed(spineEntry.entryPath) : null;
+    if (!spineEntry || !parsed) return "";
+    let segments = segmentsBySpine.get(spinePos);
+    if (!segments) {
+      segments = partitionBody(
+        parsed.body,
+        parsed.anchorOrder,
+        boundariesBySpine.get(spinePos) ?? new Set(),
+      );
+      segmentsBySpine.set(spinePos, segments);
+    }
+    const picked = [...segments].flatMap(([key, nodes]) =>
+      key >= from && (to === null || key < to) ? nodes : [],
+    );
+    return renderHastToMarkdown(picked, spineEntry.entryPath, images);
+  };
+
   const renderSpan = async (
     startSpine: number,
     startAnchor: number,
@@ -1282,19 +1328,9 @@ export async function convertEpub(
       const spineEntry = effectiveSpine[k];
       if (!spineEntry) continue;
       if (k > startSpine && (!spineEntry.linear || spineEntry.isNav)) continue;
-
-      const parsed = getParsed(spineEntry.entryPath);
-      if (!parsed) continue;
-
       const sliceStart = k === startSpine ? startAnchor : 0;
       const sliceEnd = end !== null && k === end.spinePos ? end.anchorPos : null;
-      const hastNodes = sliceBodyByAnchorRange(
-        parsed.body,
-        parsed.anchorOrder,
-        sliceStart,
-        sliceEnd,
-      );
-      const md = await renderHastToMarkdown(hastNodes, spineEntry.entryPath, images);
+      const md = await renderFile(k, sliceStart, sliceEnd);
       if (hasReadableContent(md)) chunks.push(md);
     }
 
@@ -1334,22 +1370,20 @@ export async function convertEpub(
   const nodes: EpubNode[] = [];
 
   if (flatEntries.length > 0) {
-    // Emit leading linear front matter strictly before the first TOC entry.
-    const firstTocSpinePos = flatEntries[0]?.spinePos ?? 0;
-    for (let k = 0; k < firstTocSpinePos; k++) {
+    // Linear front matter before the first TOC entry, including the head of its own file.
+    const first = flatEntries[0];
+    for (let k = 0; first && k <= first.spinePos; k++) {
       const entry = effectiveSpine[k];
-      if (!entry || !entry.linear || entry.isNav) continue;
-      const parsed = getParsed(entry.entryPath);
-      if (!parsed) continue;
-      const markdown = await renderHastToMarkdown(
-        parsed.body.children ?? [],
-        entry.entryPath,
-        images,
-      );
+      if (!entry?.linear || entry.isNav) continue;
+      const head = k === first.spinePos;
+      if (head && first.anchorPos === 0) break;
+      const markdown = await renderFile(k, 0, head ? first.anchorPos : null);
       if (!hasReadableContent(markdown)) continue;
       const fallbackTitle =
         entry.isCover || isImageOnlyMarkdown(markdown) ? "Cover" : "Front Matter";
-      const inferredTitle = firstHeadingOf(markdown) ?? parsed.headTitle ?? fallbackTitle;
+      // A file's <title> names all of it, not the part before its first TOC anchor.
+      const headTitle = head ? null : getParsed(entry.entryPath)?.headTitle;
+      const inferredTitle = firstHeadingOf(markdown) ?? headTitle ?? fallbackTitle;
       nodes.push({
         kind: "chapter",
         title: sanitizeTitle(inferredTitle, fallbackTitle),
@@ -1366,17 +1400,12 @@ export async function convertEpub(
     for (const [index, entry] of effectiveSpine.entries()) {
       if (!includeNonLinear && !entry.linear) continue;
       if (!includeNav && entry.isNav) continue;
-      const parsed = getParsed(entry.entryPath);
-      if (!parsed) continue;
-      const markdown = await renderHastToMarkdown(
-        parsed.body.children ?? [],
-        entry.entryPath,
-        images,
-      );
+      const markdown = await renderFile(index, 0, null);
       if (!hasReadableContent(markdown)) continue;
       const fallbackTitle =
         entry.isCover || isImageOnlyMarkdown(markdown) ? "Cover" : `Part ${index + 1}`;
-      const inferredTitle = firstHeadingOf(markdown) ?? parsed.headTitle ?? fallbackTitle;
+      const inferredTitle =
+        firstHeadingOf(markdown) ?? getParsed(entry.entryPath)?.headTitle ?? fallbackTitle;
       nodes.push({
         kind: "chapter",
         title: sanitizeTitle(inferredTitle, fallbackTitle),

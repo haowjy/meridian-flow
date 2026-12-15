@@ -13,12 +13,7 @@ export {
   type TrackedChangeSummary,
   threadDocxComments,
 } from "./docx/index.js";
-export {
-  type ConvertEpubOptions,
-  type ConvertedEpub,
-  convertEpub,
-  type EpubNode,
-} from "./epub/index.js";
+export type { ConvertEpubOptions, ConvertedEpub, EpubNode } from "./epub/types.js";
 export { createHtmlToMarkdown } from "./html-markdown.js";
 export {
   type ImageDimensions,
@@ -35,4 +30,5 @@ export {
 } from "./ingest.js";
 export { normalizeMime, sniffMime } from "./mime.js";
 export { isPdfHeadReadable, PDF_HEAD_CHECK_BYTES } from "./pdf-check.js";
+export { convertEpub } from "./text/convert.js";
 export { CONVERSION_LIMITS } from "./text/limits.js";

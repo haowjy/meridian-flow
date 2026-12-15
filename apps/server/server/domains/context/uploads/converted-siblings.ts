@@ -1,32 +1,30 @@
 import { uuidV5 } from "../../../shared/model-edit-ids.js";
 import { type DocxComment, threadDocxComments } from "../../file-intake/index.js";
 
-const DOCX_SIBLING_NAMESPACE = "4d2d9c6e-8b5a-4f1e-9a3c-7e2b6d8f1c4a";
+// Stored sibling document ids derive from this value; changing it orphans existing siblings.
+const SIBLING_NAMESPACE = "4d2d9c6e-8b5a-4f1e-9a3c-7e2b6d8f1c4a";
 
-export type DocxSiblingKind = "md" | "comments" | { image: number };
+export type SiblingKind = "md" | "comments" | { image: number };
 
-function siblingSuffix(kind: DocxSiblingKind): string {
+function siblingSuffix(kind: SiblingKind): string {
   if (kind === "md") return "md";
   if (kind === "comments") return "comments";
   return `image:${kind.image}`;
 }
 
-export function docxSiblingIntakeId(primaryIntakeId: string, kind: DocxSiblingKind): string {
+export function siblingIntakeId(primaryIntakeId: string, kind: SiblingKind): string {
   return `${primaryIntakeId}:${siblingSuffix(kind)}`;
 }
 
-export function docxSiblingDocumentId(primaryDocumentId: string, kind: DocxSiblingKind): string {
-  return uuidV5(DOCX_SIBLING_NAMESPACE, `${primaryDocumentId}:${siblingSuffix(kind)}`);
+export function siblingDocumentId(primaryDocumentId: string, kind: SiblingKind): string {
+  return uuidV5(SIBLING_NAMESPACE, `${primaryDocumentId}:${siblingSuffix(kind)}`);
 }
 
 function formatLinkDestination(href: string): string {
   return /[\s()]/.test(href) ? `<${href}>` : href;
 }
 
-export function rewriteDocxImageLinks(
-  markdown: string,
-  renames: ReadonlyMap<string, string>,
-): string {
+export function rewriteImageLinks(markdown: string, renames: ReadonlyMap<string, string>): string {
   if (renames.size === 0) return markdown;
   let updated = markdown;
   for (const [original, allocated] of renames) {
@@ -44,7 +42,7 @@ export function formatDocxChatMarkdown(input: {
   hasTrackedChanges: boolean;
   imageRenames: ReadonlyMap<string, string>;
 }): string {
-  const body = rewriteDocxImageLinks(input.markdownAccepted, input.imageRenames);
+  const body = rewriteImageLinks(input.markdownAccepted, input.imageRenames);
   if (!input.hasTrackedChanges) return body;
   const note = `> Note: Tracked changes from ${input.primaryFilename} were accepted in this copy. The original .docx is attached beside it.`;
   return body.length > 0 ? `${note}\n\n${body}` : note;

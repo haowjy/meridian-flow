@@ -4,24 +4,24 @@ import { documents, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { chatUploadUri, loadChatUploadRows } from "../../tree/index.js";
-import { docxSiblingIntakeId } from "./docx-chat-siblings.js";
+import { siblingIntakeId } from "./converted-siblings.js";
 
-export interface DocxChatSiblingRef {
+export interface ConvertedSiblingRef {
   documentId: string;
   uri: string;
   path: string;
 }
 
-export interface DocxChatSiblings {
-  markdown: DocxChatSiblingRef | null;
-  comments: DocxChatSiblingRef | null;
+export interface ConvertedSiblings {
+  markdown: ConvertedSiblingRef | null;
+  comments: ConvertedSiblingRef | null;
 }
 
 export interface ChatUploads {
   byDocumentId(
     documentId: string,
   ): Promise<Awaited<ReturnType<typeof loadChatUploadRows>>[number] | null>;
-  docxSiblings(documentId: string): Promise<DocxChatSiblings | null>;
+  convertedSiblings(documentId: string): Promise<ConvertedSiblings | null>;
   list(projectId: string, chatId: string, viewerUserId: string): Promise<ChatUploadsResult>;
 }
 
@@ -31,13 +31,13 @@ export function createDrizzleChatUploads(db: Database): ChatUploads {
       const [row] = await loadChatUploadRows(db, { ids: [documentId] });
       return row && !row.hidden && !row.contentPurgedAt && !row.projectDeletedAt ? row : null;
     },
-    async docxSiblings(documentId) {
+    async convertedSiblings(documentId) {
       const [primary] = await loadChatUploadRows(db, { ids: [documentId] });
       if (!primary || primary.hidden || primary.contentPurgedAt || primary.projectDeletedAt) {
         return null;
       }
-      const mdIntakeId = docxSiblingIntakeId(primary.intakeId, "md");
-      const commentsIntakeId = docxSiblingIntakeId(primary.intakeId, "comments");
+      const mdIntakeId = siblingIntakeId(primary.intakeId, "md");
+      const commentsIntakeId = siblingIntakeId(primary.intakeId, "comments");
       const rows = await currentDrizzleDb(db)
         .select({
           intakeId: uploadIntakes.intakeId,
@@ -61,7 +61,7 @@ export function createDrizzleChatUploads(db: Database): ChatUploads {
             inArray(uploadIntakes.intakeId, [mdIntakeId, commentsIntakeId]),
           ),
         );
-      const refFor = (intakeId: string): DocxChatSiblingRef | null => {
+      const refFor = (intakeId: string): ConvertedSiblingRef | null => {
         const match = rows.find(
           (row) => row.intakeId === intakeId && row.path && !row.contentPurgedAt,
         );
