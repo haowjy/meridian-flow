@@ -6,6 +6,8 @@ import type { CheckBlock } from "@/core/prose-check";
 export type ExtractedBlock = CheckBlock & {
   /** 1-based index among all eligible prose paragraphs in the document. */
   paragraphNumber: number;
+  /** 1-based index among all top-level blocks in the document (matches the `read` tool's numbering). */
+  blockNumber: number;
   /** Start position of the paragraph node inside the ProseMirror doc. */
   pos: number;
   /** End position (`pos + node.nodeSize`) of the paragraph node inside the doc. */
@@ -60,12 +62,13 @@ function textOf(node: PMNode): NodeText {
 /** Eligible body paragraphs among the doc's direct children; only changed paragraphs are re-read. */
 export function extractEligibleBlocks(doc: PMNode): ExtractedBlock[] {
   const blocks: ExtractedBlock[] = [];
-  doc.forEach((node, offset) => {
+  doc.forEach((node, offset, index) => {
     if (!isEligibleProseParagraph(node)) return;
     const { text, offsets } = textOf(node);
     blocks.push({
       blockId: node.attrs.id as string,
       paragraphNumber: blocks.length + 1,
+      blockNumber: index + 1,
       pos: offset,
       endPos: offset + node.nodeSize,
       text,

@@ -378,6 +378,7 @@ export function useProseCheckController({
       paragraphs: [
         {
           paragraphNumber: block.paragraphNumber,
+          blockNumber: block.blockNumber,
           text: block.text,
           result: activePopover.result,
           focusFinding: activePopover.finding,
@@ -536,6 +537,7 @@ function ProseCheckBubblePanel({
       backend: documentCheck.backend,
       paragraphs: elevated.map((item) => ({
         paragraphNumber: item.block.paragraphNumber,
+        blockNumber: item.block.blockNumber,
         text: item.block.text,
         result: item.result,
       })),
