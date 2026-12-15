@@ -152,8 +152,8 @@ messages. Plain `tail` and `send`'s live output don't draw queued rows.
   `viewTranscript` directly over a snapshot, and prints that view model's rows (`you:`,
   `reply: 3 steps, read 2 docs`, `compaction:`, `queued:`), or `--json` as the
   versioned `chatView: 3` envelope with row identity, kind and items (`--full --json` adds
-  tool inputs, results and metadata, Work receipts, raw card content, report payloads, the
-  handoff brief, delivery bodies and writer occurrences; text mode summarizes and omits
+  tool inputs, results and metadata, Work receipts, raw card content, report payloads,
+  handoff seed metadata, delivery bodies and writer occurrences; text mode summarizes and omits
   them). Its `inputs` field says what the view was computed from: the snapshot only, with
   no local records, stand-ins, opening seed or live activity, inherited history omitted,
   and background report bodies not fetched. Card wording and failure
@@ -256,7 +256,7 @@ messages. Plain `tail` and `send`'s live output don't draw queued rows.
   printed request, no new snapshot; the server returns its stored decision with the
   handed-back content. Follow it with `./mf thread tail <thread> --until-idle`. The text comes
   back in this output, not in a browser's composer.
-- `cancel --turn <id>` (required) serves a handoff brief's Stop. Its complete envelope proves
+- `cancel --turn <id>` (required) cancels a specific running turn. Its complete envelope proves
   the server acknowledged cancellation or reported the target already finished, not that a
   reply was answered. Its `status` carries that acknowledgement. A missing target keeps exit 3.
 - `respond` exits 0 only after the journal records `meridian.interrupt`
@@ -643,7 +643,7 @@ time), and `--limit` (default 50). Compact output omits payloads; `--full`
 includes the sanitized records. JSON output includes dropped record/byte counts.
 Failures exit nonzero with a hint.
 
-A failed turn, a failed compaction or handoff brief, and a usage block each leave two
+A failed turn, a failed compaction, and a usage block each leave two
 records: `failure.recorded` when the server classifies it, and `failure.ended` when it
 stops applying. `./mf log --name failure.recorded` and `--name failure.ended` read them.
 Both carry `occurrenceId` (the failed turn's id, or `usage:<threadId>:<episode>`),
