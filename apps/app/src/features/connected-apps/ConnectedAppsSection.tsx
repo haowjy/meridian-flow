@@ -18,6 +18,7 @@ import { useConnectedApps, useDisconnectConnectedApp } from "@/client/query/useC
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { i18n } from "@/lib/i18n";
@@ -114,7 +115,15 @@ function formatConnectedDate(iso: string): string {
   }).format(date);
 }
 
-function CopyableBlock({ text, kind }: { text: string; kind: "code" | "prompt" }) {
+function CopyableSnippet({
+  text,
+  kind,
+  singleLine = false,
+}: {
+  text: string;
+  kind: "code" | "prompt";
+  singleLine?: boolean;
+}) {
   const [copiedText, setCopiedText] = useState<string | null>(null);
   const copyTimer = useRef<number | null>(null);
   const copied = copiedText === text;
@@ -141,47 +150,35 @@ function CopyableBlock({ text, kind }: { text: string; kind: "code" | "prompt" }
     }
   };
 
-  if (kind === "code") {
-    return (
-      <div className="flex items-start justify-between gap-3 rounded-md border border-border-subtle bg-ink-fill px-3 py-2.5">
-        <pre className="min-w-0 flex-1 overflow-x-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
-          <code>{text}</code>
-        </pre>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="shrink-0 bg-card"
-          onClick={() => void handleCopy()}
-        >
-          {copied ? (
-            <Check className="size-3.5" aria-hidden />
-          ) : (
-            <Copy className="size-3.5" aria-hidden />
-          )}
-          {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
-        </Button>
-      </div>
-    );
-  }
+  const copyLabel = copied ? t`Copied` : t`Copy`;
 
   return (
-    <div className="flex items-start justify-between gap-3">
-      <p className="min-w-0 flex-1 text-sm leading-relaxed text-foreground">{text}</p>
-      <Button
+    <div
+      className={`flex justify-between gap-2 rounded-md border border-border-subtle bg-ink-fill pr-1.5 pl-3 ${
+        singleLine ? "items-center py-1.5" : "items-start py-2.5"
+      }`}
+    >
+      {kind === "code" ? (
+        <pre
+          className={`min-w-0 flex-1 overflow-x-auto font-mono text-xs leading-5 text-foreground ${
+            singleLine ? "whitespace-nowrap" : "whitespace-pre-wrap break-words"
+          }`}
+        >
+          <code>{text}</code>
+        </pre>
+      ) : (
+        <p className="min-w-0 flex-1 text-sm leading-5 text-foreground">{text}</p>
+      )}
+      <IconButton
         type="button"
-        size="sm"
-        variant="outline"
-        className="shrink-0"
+        size="xs"
+        variant="quiet"
+        label={copyLabel}
+        className={singleLine ? "shrink-0" : "-mt-0.5 shrink-0"}
         onClick={() => void handleCopy()}
       >
-        {copied ? (
-          <Check className="size-3.5" aria-hidden />
-        ) : (
-          <Copy className="size-3.5" aria-hidden />
-        )}
-        {copied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
-      </Button>
+        {copied ? <Check className="text-jade-text" aria-hidden /> : <Copy aria-hidden />}
+      </IconButton>
     </div>
   );
 }
@@ -191,7 +188,7 @@ function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): 
     if (client === "claude-code") {
       return (
         <>
-          <CopyableBlock
+          <CopyableSnippet
             kind="prompt"
             text={`Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Install the Meridian Flow plugin, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`}
           />
@@ -204,7 +201,7 @@ function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): 
     if (client === "codex") {
       return (
         <>
-          <CopyableBlock
+          <CopyableSnippet
             kind="prompt"
             text={`Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`}
           />
@@ -224,13 +221,13 @@ function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): 
             <p className="mb-1.5 text-xs font-medium text-foreground">
               <Trans>Install the Meridian Flow plugin in Claude Code (recommended)</Trans>
             </p>
-            <CopyableBlock kind="code" text={CLAUDE_CODE_PLUGIN_COMMANDS} />
+            <CopyableSnippet kind="code" text={CLAUDE_CODE_PLUGIN_COMMANDS} />
           </div>
           <div>
             <p className="mb-1.5 text-xs font-medium text-muted-foreground">
               <Trans>Or add only the MCP server, from your terminal</Trans>
             </p>
-            <CopyableBlock
+            <CopyableSnippet
               kind="code"
               text={`claude mcp add --transport http meridian-flow ${mcpUrl}`}
             />
@@ -246,7 +243,7 @@ function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): 
     case "codex":
       return (
         <div className="space-y-2.5">
-          <CopyableBlock
+          <CopyableSnippet
             kind="code"
             text={[
               `codex mcp add meridian-flow --url ${mcpUrl}`,
@@ -264,7 +261,7 @@ function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): 
     case "claude":
       return (
         <div className="space-y-2">
-          <CopyableBlock kind="code" text={mcpUrl} />
+          <CopyableSnippet kind="code" text={mcpUrl} singleLine />
           <p className="text-xs text-muted-foreground">
             <Trans>Paste into Claude Settings → Connectors → Add custom connector.</Trans>
           </p>
@@ -273,7 +270,7 @@ function renderSetupBody(client: SetupClient, mode: SetupMode, mcpUrl: string): 
     case "other":
       return (
         <div className="space-y-2">
-          <CopyableBlock kind="code" text={mcpUrl} />
+          <CopyableSnippet kind="code" text={mcpUrl} singleLine />
           <p className="text-xs text-muted-foreground">
             <Trans>Streamable HTTP MCP endpoint with OAuth sign-in.</Trans>
           </p>
