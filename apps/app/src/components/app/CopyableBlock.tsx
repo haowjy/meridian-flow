@@ -50,7 +50,7 @@ export function CopyableBlock({
           ))}
         </code>
       )}
-      <div className="flex shrink-0 items-center gap-0.5">
+      <div className="flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-card shadow-float">
         {actions}
         <CopyIconButton text={text} label={copyLabel} />
       </div>
