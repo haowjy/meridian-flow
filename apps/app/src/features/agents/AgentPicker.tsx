@@ -69,7 +69,7 @@ type AgentPickerPanelProps = {
 };
 
 const PICKER_FOOTER_ACTION =
-  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:bg-ink-fill focus-visible:text-foreground focus-visible:outline-none";
 
 export function AgentPickerPanel({
   status,
@@ -304,8 +304,10 @@ export function AgentPickerPanel({
           aria-current={isCurrent || undefined}
           aria-describedby={unusable ? `agent-unusable-${agent.slug}` : undefined}
           className={cn(
-            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
-            isSelected ? "bg-ink-fill-strong font-medium" : "hover:bg-ink-fill",
+            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none",
+            isSelected
+              ? "bg-ink-fill-strong font-medium"
+              : "hover:bg-ink-fill focus-visible:bg-ink-fill",
           )}
           onClick={() => selectAgent(agent)}
           onKeyDown={(event) => {
@@ -823,12 +825,12 @@ function ModelChoices({
           aria-current={selected || undefined}
           aria-disabled={disabled || undefined}
           className={cn(
-            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
+            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none",
             disabled
               ? "pointer-events-none opacity-50"
               : selected
-                ? "cursor-pointer bg-ink-fill-strong"
-                : "cursor-pointer hover:bg-ink-fill",
+                ? "cursor-pointer bg-ink-fill-strong font-medium"
+                : "cursor-pointer hover:bg-ink-fill focus-visible:bg-ink-fill",
           )}
           onClick={() => {
             if (!disabled) onChoose(option.id);
@@ -933,7 +935,7 @@ function ModelChoices({
               type="button"
               aria-expanded={open}
               aria-describedby={open ? noteId : undefined}
-              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:bg-ink-fill focus-visible:text-foreground focus-visible:outline-none"
               onClick={() => {
                 const next = !open;
                 onExperimentalOpen(next);
