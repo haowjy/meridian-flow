@@ -434,23 +434,24 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       return { ok: false, message: unknownError };
     }
 
+    // A handle minted before the user joined a Space sharing its prefix must keep resolving, so
+    // try every matching Space (earliest first) instead of trusting the first match.
     const { all } = await listAccessibleSpaces(userId);
-    const matchedSpace = all.find((project) => compactSpaceId(project.id).startsWith(prefix));
-    if (!matchedSpace) {
-      return { ok: false, message: unknownError };
+    for (const space of all) {
+      if (!compactSpaceId(space.id).startsWith(prefix)) continue;
+      const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
+        space.id as ProjectId,
+        ref,
+      );
+      if (
+        candidate &&
+        candidate.userId === userId &&
+        readMcpChangeLog(candidate.metadata) !== null
+      ) {
+        return { ok: true, thread: candidate };
+      }
     }
-    const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
-      matchedSpace.id as ProjectId,
-      ref,
-    );
-    if (
-      !candidate ||
-      candidate.userId !== userId ||
-      readMcpChangeLog(candidate.metadata) === null
-    ) {
-      return { ok: false, message: unknownError };
-    }
-    return { ok: true, thread: candidate };
+    return { ok: false, message: unknownError };
   }
 
   async function createSessionThread(
@@ -705,24 +706,9 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       }
       const thread = resolvedChat.thread;
 
+      // resolveMcpChatHandle only matches Spaces the user is a member of right now, which is
+      // the "read" role, so a revoked membership already fails there.
       const projectId = thread.projectId as ProjectId;
-      try {
-        await requireSpaceRole({ projects: deps.projects }, projectId, auth.userId, "read");
-      } catch (error) {
-        if (error instanceof HTTPError && error.status === 403) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: "You do not have access to this Space.",
-              },
-            ],
-            isError: true,
-          };
-        }
-        throw error;
-      }
-
       const { agentSlug, tools } = await exposedTools(thread);
       if (!tools.has(name)) {
         return {

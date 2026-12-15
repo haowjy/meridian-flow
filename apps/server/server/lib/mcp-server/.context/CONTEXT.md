@@ -47,22 +47,18 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
   `space` tool (`command: "list" | "open"`) plus the flat core tools with a single required `chat`
   argument injected on each schema (stripped before `toolExecutor.executeTool`, along with any
   legacy `space` key, because strict Zod schemas reject unknown keys).
-- **Per-session isolation:** `space(command: "open")` resolves the Space, creates one primary
-  change-log thread tagged with `threads.metadata = { mcpChangeLog: { clientLabel } }`, and
-  returns `{ chat: "<spacePrefix>:<cN>", space, workspace }` (plain Space name string, zero 36-char
-  UUIDs) where `<spacePrefix>` is `spaceShortId` — the shortest unique lowercase hex prefix (`>= 4`
-  chars, hyphens stripped) of `project.id` among the user's accessible Spaces (`space(command:
-  "list")` uses the same `spaceShortId`). Accessible Spaces are sorted deterministically by
-  `(createdAt ASC, id ASC)`, so every other Space tool call requires `chat` (`<prefix>:<ref>`,
-  accepting any prefix length `>= 4` through full UUID and stripping a leading `@` on `<ref>`) and
-  resolves it by taking the earliest matching Space in `(createdAt ASC, id ASC)` order and calling
-  `findLiveByProjectRef` once (verifying `userId` and `readMcpChangeLog(metadata) !== null`). That
-  keeps older 4-char handles resolving cleanly to the earlier Space even if a newer Space shares
-  that 4-hex prefix, while new mints use 5+ chars. Missing, malformed, unknown, soft-deleted, or
-  non-MCP handles return a short teaching error pointing to `space(command: "open")`. Trash restore
-  can never collide because
-  `threads.ref` is permanent and never reused. Threads with `turn_count = 0` stay hidden from
-  primary chat listings until their first mutation (`visibleMcpChangeLogSql`).
+- **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
+  (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
+  `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
+  shortest lowercase hex prefix (4+ chars) of the Space id that no other accessible Space shares;
+  `space(command: "list")` shows the same ids, so no 36-char UUID reaches the model. Every other
+  Space tool requires `chat`. A Space the user joins later can share an older handle's prefix, so
+  resolution tries every accessible Space matching the prefix, earliest `(createdAt, id)` first,
+  and takes the first whose `cN` is a live MCP change log owned by the caller. Anything else gets
+  one teaching error pointing to `space(command: "open")`, which also keeps MCP out of normal
+  chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
+  gets its handle back. Threads with `turn_count = 0` stay out of chat listings until their first
+  mutation (`visibleMcpChangeLogSql`), so read-only sessions leave no trace in the sidebar.
 - **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
   `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64
   rows per room) and `forDocument` queries `thread_shown_links` directly by `(thread_id,

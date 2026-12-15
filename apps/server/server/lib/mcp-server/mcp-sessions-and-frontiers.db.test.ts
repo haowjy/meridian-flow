@@ -623,6 +623,17 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(lsCDisambig.isError).toBe(false);
     expect(lsCDisambig.text).not.toContain("OnlyInA");
 
+    // Joining an older Space that shares B's prefix must not break B's existing handle.
+    const spaceDId = "9d01f000-0000-4000-8000-000000000004" as ProjectId;
+    await app.projectRepo.create({ id: spaceDId, userId, title: "Space D" });
+    await db
+      .update(schema.projects)
+      .set({ createdAt: new Date(0) })
+      .where(eq(schema.projects.id, spaceDId));
+    const lsBAfterOlderJoin = await callMcpTool(app, userId, "ls", { chat: parsedOpenB.chat });
+    expect(lsBAfterOlderJoin.isError).toBe(false);
+    expect(lsBAfterOlderJoin.text).toContain("OnlyInB");
+
     // Viewer calling space(command: "open") receives clean 403 tool error
     const viewerId = randomUUID() as UserId;
     await db.insert(schema.users).values(conformanceUserValues(viewerId, `ext-${viewerId}`));
