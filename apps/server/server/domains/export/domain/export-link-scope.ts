@@ -103,7 +103,7 @@ export class ExportLinkScope implements DocumentLinkScope {
       );
     }
     if (attrs.ref) return this.spellLink({ href: attrs.src, ref: attrs.ref });
-    const address = resolveDocumentHref(attrs.src, "_");
+    const address = resolveDocumentHref(attrs.src, this.uris.get(this.holderId) ?? "/");
     return this.spell(
       address ? this.addresses.get(address.uri) : undefined,
       address?.suffix ?? "",

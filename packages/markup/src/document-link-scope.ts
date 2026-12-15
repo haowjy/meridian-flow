@@ -11,10 +11,8 @@ const NO_HOLDER: LinkHolder = { uri: null, projectId: "", view: { kind: "live" }
  * since it shows upload ids; every reader spells through a holder scope.
  */
 export const UNSCOPED_DOCUMENT_LINKS: DocumentLinkScope = {
-  spellLink: ({ href, ref }) =>
-    spellStoredLink({ href, ref }, NO_HOLDER, unresolved(ref), "holder"),
-  spellSource: ({ src, ref }) =>
-    spellStoredLink({ href: src, ref }, NO_HOLDER, unresolved(ref), "space-root"),
+  spellLink: ({ href, ref }) => spellStoredLink({ href, ref }, NO_HOLDER, unresolved(ref)),
+  spellSource: ({ src, ref }) => spellStoredLink({ href: src, ref }, NO_HOLDER, unresolved(ref)),
 };
 
 function unresolved(ref: string | null) {

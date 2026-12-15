@@ -16,6 +16,7 @@ export interface ApplySuccessResponseInput {
   editCount?: number;
   removedCount?: number;
   shifts?: NonNullable<import("./model-result.js").AgentEditModelPayload["write"]>["shifts"];
+  newAheadLinks?: readonly string[];
   documentEmpty?: boolean;
   copiedSources?: AgentEditCopy[];
 }
@@ -36,7 +37,7 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
     status: "success",
     revision: input.revision ?? null,
     model: {
-      ...(input.writeId || deletedHashes.length > 0
+      ...(input.writeId || deletedHashes.length > 0 || input.newAheadLinks?.length
         ? {
             write: {
               ...(input.writeId ? { id: input.writeId } : {}),
@@ -45,6 +46,7 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
               ...(input.removedCount ? { removedCount: input.removedCount } : {}),
               ...(input.shifts?.length ? { shifts: input.shifts } : {}),
               ...(deletedHashes.length > 0 ? { deletedHashes: [...deletedHashes] } : {}),
+              ...(input.newAheadLinks?.length ? { newAheadLinks: [...input.newAheadLinks] } : {}),
             },
           }
         : {}),

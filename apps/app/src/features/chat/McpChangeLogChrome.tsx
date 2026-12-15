@@ -5,6 +5,7 @@ import { GitFork, Plug } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import { AnchoredCards } from "./ChatCards";
 import { ChatColumn } from "./ChatColumn";
@@ -13,26 +14,36 @@ import { DraftDock } from "./DraftDock";
 import { useDraftDock } from "./useDraftDock";
 
 export function McpChangeLogHeader({ clientLabel }: { clientLabel: string }) {
+  const { open: openSettings } = useSettingsNavigation();
   const hasNamedClient = clientLabel.trim().length > 0 && clientLabel !== "Local";
   return (
     <div className="shrink-0 border-b border-border-subtle bg-paper" data-mcp-changelog-header="">
       <ChatColumn>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-2 text-xs text-muted-foreground">
-          <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-            <Plug className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-            {hasNamedClient ? (
-              <Trans>Local edits · {clientLabel}</Trans>
-            ) : (
-              <Trans>Local edits</Trans>
-            )}
-          </span>
-          <span>
-            {hasNamedClient ? (
-              <Trans>Changes from {clientLabel} land here.</Trans>
-            ) : (
-              <Trans>Changes from your local tool land here.</Trans>
-            )}
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+              <Plug className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              {hasNamedClient ? (
+                <Trans>Local edits · {clientLabel}</Trans>
+              ) : (
+                <Trans>Local edits</Trans>
+              )}
+            </span>
+            <span>
+              {hasNamedClient ? (
+                <Trans>Changes from {clientLabel} land here.</Trans>
+              ) : (
+                <Trans>Changes from your local tool land here.</Trans>
+              )}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="text-button shrink-0 text-xs"
+            onClick={() => openSettings("connected-apps")}
+          >
+            <Trans>Manage</Trans>
+          </button>
         </div>
       </ChatColumn>
     </div>

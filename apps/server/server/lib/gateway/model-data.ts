@@ -1,6 +1,6 @@
 import type { BuiltinAdapter, TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { z } from "zod";
-import { PROMPT_HINT_NAMES } from "../../domains/runtime/loop/prompt-hint-catalog.js";
+import { PROMPT_HINT_NAMES } from "../../domains/runtime/loop/prompt/prompt-hint-catalog.js";
 import modelDataJson from "./model-data.json" with { type: "json" };
 
 const provenance = {

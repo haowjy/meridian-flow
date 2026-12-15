@@ -22,7 +22,7 @@ import {
   type SkillFilesDeps,
   type SkillListEntry,
   visibleSkillNames,
-} from "../loop/skill-files.js";
+} from "../loop/prompt/skill-files.js";
 import { type InvalidArgumentIssue, invalidArgumentsResult } from "./invalid-arguments.js";
 import { modelToolSchema } from "./model-tool-schema.js";
 import type { ToolHandlerContext, ToolRegistration } from "./types.js";
@@ -51,7 +51,7 @@ export function createSkillToolRegistrations(deps: SkillFilesDeps): ToolRegistra
       definition: {
         type: "function",
         name: "skill",
-        description: "Load a skill listed under Available skills.",
+        description: "Load a skill listed under Skills.",
         inputSchema: modelToolSchema(SkillToolInputSchema),
       },
       input: SkillToolInputSchema,

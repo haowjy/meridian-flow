@@ -7,8 +7,8 @@ import {
   type FinalizedExecution,
   finalizeExecution,
   type TerminalCause,
-} from "../execution-finalizer.js";
-import { finalizeOrphanedTurns } from "../orphaned-placeholder.js";
+} from "../execution/execution-finalizer.js";
+import { finalizeOrphanedTurns } from "../lifecycle/orphaned-placeholder.js";
 import type { PersistenceDeps } from "../persistence.js";
 import type { Lease, RunClaim } from "../ports.js";
 import type { ThreadLock } from "../thread-lock.js";

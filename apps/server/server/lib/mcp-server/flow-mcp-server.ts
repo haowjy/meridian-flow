@@ -19,6 +19,7 @@ import {
   Server,
 } from "@modelcontextprotocol/server";
 import { HTTPError } from "nitro/h3";
+import { type ConnectedAppStore, DEFAULT_MCP_CLIENT_LABEL } from "../../domains/mcp/index.js";
 import type { EventSink } from "../../domains/observability/index.js";
 import type { AgentRevisionStore, BoundAgentCatalog } from "../../domains/packages/index.js";
 import {
@@ -47,9 +48,12 @@ import { limitUser } from "../rate-limit.js";
 import { createThreadForProject } from "../thread-creation.js";
 import {
   createWorkOsJwtVerifier,
+  extractMcpInitializeClientName,
   type FlowMcpOAuthConfig,
   flowMcpResourceMetadataUrl,
   protectedResourceMetadataHttpResponse,
+  resolveDevMcpClient,
+  resolveMcpClientLabel,
 } from "./oauth.js";
 import type { FlowMcpScope, FlowMcpTokens } from "./token.js";
 
@@ -171,6 +175,7 @@ export interface FlowMcpServerDeps {
   delivery: ExternalTurnDelivery;
   eventSink: EventSink;
   isSubscribed(userId: string): Promise<boolean>;
+  connectedApps: Pick<ConnectedAppStore, "verifyAndRecordAccess">;
   oauth?: FlowMcpOAuthConfig | null;
   devAuth?: FlowMcpDevAuthConfig;
   /** Optional rate-limit override (defaults to `limitUser("mcp", userId)`). */
@@ -370,7 +375,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         {
           projectId,
           userId,
-          title: clientLabel === "Local" ? "Local edits" : clientLabel,
+          title: clientLabel === DEFAULT_MCP_CLIENT_LABEL ? "Local edits" : clientLabel,
           agentSelection: defaultAgent.selection,
           overrides: NO_OVERRIDES,
           metadata: { mcpChangeLog: { clientLabel } },
@@ -625,7 +630,9 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
   async function authorizeAccountGates(
     userId: UserId,
-    clientLabel: string,
+    clientId: string,
+    clientLabel: string | null,
+    grantSid: string | null,
   ): Promise<Authorized | Response> {
     try {
       checkRateLimit(userId);
@@ -644,7 +651,18 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         "An active Meridian Flow subscription is required for Laptop MCP.",
       );
     }
-    return { kind: "account", userId, clientLabel };
+    const access = await deps.connectedApps.verifyAndRecordAccess({
+      userId,
+      clientId,
+      clientLabel,
+      grantSid,
+    });
+    if (!access.allowed) {
+      return oauthChallengeResponse(
+        "Access was disconnected in Meridian Flow. Reconnect to grant access again.",
+      );
+    }
+    return { kind: "account", userId, clientLabel: access.clientLabel };
   }
 
   async function authorizeDevToken(
@@ -652,20 +670,27 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     request: Request,
   ): Promise<Authorized | Response | null> {
     if (!deps.devAuth?.enabled || !devAuthAppliesToRequest(request)) return null;
+    let userId: UserId | null = null;
     if (deps.devAuth.token && token === deps.devAuth.token && deps.devAuth.defaultExternalUserId) {
       const user = await deps.users.findByExternalId(deps.devAuth.defaultExternalUserId);
       if (!user) return plainUnauthorizedResponse();
-      return authorizeAccountGates(user.id, "Local");
+      userId = user.id;
+    } else if (token.startsWith("dev:")) {
+      const target = token.slice(4).trim();
+      if (!target) return plainUnauthorizedResponse();
+      const byExternal = await deps.users.findByExternalId(target);
+      if (byExternal) {
+        userId = byExternal.id;
+      } else if (UUID_PATTERN.test(target)) {
+        userId = target as UserId;
+      } else {
+        return plainUnauthorizedResponse();
+      }
+    } else {
+      return null;
     }
-    if (!token.startsWith("dev:")) return null;
-    const target = token.slice(4).trim();
-    if (!target) return plainUnauthorizedResponse();
-    const byExternal = await deps.users.findByExternalId(target);
-    if (byExternal) return authorizeAccountGates(byExternal.id, "Local");
-    if (UUID_PATTERN.test(target)) {
-      return authorizeAccountGates(target as UserId, "Local");
-    }
-    return plainUnauthorizedResponse();
+    const devClient = resolveDevMcpClient(await extractMcpInitializeClientName(request));
+    return authorizeAccountGates(userId, devClient.clientId, devClient.clientLabel, null);
   }
 
   async function authorize(request: Request): Promise<Authorized | Response> {
@@ -693,7 +718,14 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         "No Meridian Flow account found for this sign-in. Sign in to Meridian Flow in your browser once, then reconnect.",
       );
     }
-    return authorizeAccountGates(user.id, verified.token.clientLabel);
+    const initializeClientName = await extractMcpInitializeClientName(request);
+    const clientLabel = resolveMcpClientLabel(verified.token.clientId, initializeClientName);
+    return authorizeAccountGates(
+      user.id,
+      verified.token.clientId,
+      clientLabel,
+      verified.token.grantSid,
+    );
   }
 
   return {

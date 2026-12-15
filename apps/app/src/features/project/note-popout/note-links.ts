@@ -93,7 +93,7 @@ export function buildResolvedNoteLinks(
   for (const item of serverNotes) serverByNoteId.set(item.noteId, item);
 
   // Live prose references from any currently open normal document override the server's
-  // `linkedFrom` for that document so Files badges, NotesPill, and Popout Home always agree.
+  // `linkedFrom` for that document so Files badges, SidebarNotesRow, and Popout Home always agree.
   const openPageNoteIds = new Map<string, Set<string>>();
   for (const [docId, page] of Object.entries(openPages)) {
     const set = new Set<string>();

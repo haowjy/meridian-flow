@@ -12,7 +12,6 @@ import {
   isNested,
 } from "@meridian/prosemirror-schema";
 import {
-  type Editor,
   getAttributesFromExtensions,
   getRenderedAttributes,
   isiOS,
@@ -57,10 +56,12 @@ import { clipboardLinkRef, LINK_KEPT_REF_ATTRIBUTE } from "../links/link-clipboa
 import { commitLinkDraft, resolveLinkDraft } from "../links/link-commands";
 import { mountedLinks } from "../links/link-storage";
 import { drawReferenceAnswer } from "../links/reference-node-view";
-import { exitFence, objectSelectedInDecorations } from "../objects";
+import { objectSelectedInDecorations } from "../objects";
 import { tableCellSelectionPlugin } from "../table-cell-selection";
 import { tableSweepPastePlugin } from "../table-sweep-paste";
 import { blockTypeInputRule, setBlockType } from "./block-type";
+import { activeCodeRun, fencedBlockKeymap } from "./code-cursor";
+import { getInlineCommentState } from "./comment-conversion";
 import { landSlice } from "./nesting";
 
 type RenderAttrs = Record<string, unknown>;
@@ -136,7 +137,56 @@ export const MeridianEm = Italic.extend({
 
 export const MeridianCode = Code.extend({
   name: "code",
+  // Runs ahead of CodeCursorExtension (180) and AutoPairExtension so clean edge unwrap and
+  // closing `` ` `` fire before shared boundary movement. `exitable: false` disables TipTap's
+  // space-inserting ArrowRight so CodeCursorExtension owns two-step exit cleanly.
+  priority: 250,
+  exitable: false,
   excludes: documentMarks.code.excludes,
+
+  addKeyboardShortcuts() {
+    const unwrapAtEdge = (edge: "start" | "end") => {
+      const { state, view } = this.editor;
+      const { $from, empty } = state.selection;
+      if (!empty) return false;
+      const run = activeCodeRun(state, false);
+      if (!run || run.mark.type.name !== this.name) return false;
+      const targetPos = edge === "start" ? run.from : run.to;
+      if ($from.pos !== targetPos) return false;
+      const tr = state.tr.removeMark(run.from, run.to, this.type);
+      tr.setSelection(TextSelection.create(tr.doc, targetPos)).setStoredMarks([]);
+      view.dispatch(tr);
+      return true;
+    };
+    return {
+      "Mod-e": () => this.editor.commands.toggleCode(),
+      Backspace: () => unwrapAtEdge("start"),
+      Delete: () => unwrapAtEdge("end"),
+    };
+  },
+
+  addProseMirrorPlugins() {
+    const markName = this.name;
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        key: new PluginKey("meridianCodeClose"),
+        props: {
+          handleTextInput(view, from, to, text) {
+            if (text !== "`" || from !== to) return false;
+            const run = activeCodeRun(view.state, false);
+            if (!run || run.mark.type.name !== markName || from !== run.to) return false;
+            view.dispatch(
+              view.state.tr
+                .setSelection(TextSelection.create(view.state.doc, run.to))
+                .setStoredMarks([]),
+            );
+            return true;
+          },
+        },
+      }),
+    ];
+  },
 });
 
 export const MeridianHardBreak = HardBreak.extend({
@@ -357,6 +407,9 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
   CodeBlockLowlightOptions & { plainView?: boolean }
 >({
   name: "code_block",
+  // Run after MarkdownAutoformatExtension (200) so Backspace reverts a just-opened fence, and
+  // ahead of CodeCursorExtension (180) so offset-0 Backspace / end Delete unwrap runs first.
+  priority: 190,
 
   addOptions() {
     const parent = this.parent?.();
@@ -399,35 +452,10 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend<
   addKeyboardShortcuts() {
     return {
       ...this.parent?.(),
-      Backspace: ({ editor }) => {
-        const { empty, $anchor } = editor.state.selection;
-        if (!empty || $anchor.parent.type !== this.type) return false;
-        if ($anchor.pos !== 1 && $anchor.parent.textContent.length > 0) return false;
-        if (!editor.schema.nodes.paragraph) return true;
-        return editor.commands.setParagraph();
-      },
-      Enter: ({ editor }) => {
-        const { empty, $from } = editor.state.selection;
-        if (!empty || $from.parent.type !== this.type) return false;
-        const atEnd = $from.parentOffset === $from.parent.content.size;
-        if (!atEnd || !$from.parent.textContent.endsWith("\n\n")) return false;
-        return editor.commands.command(({ tr }) => {
-          if (!exitFence(tr)) return false;
-          tr.delete($from.pos - 2, $from.pos);
-          return true;
-        });
-      },
-      ArrowDown: ({ editor }) => {
-        const { empty, $from } = editor.state.selection;
-        if (!empty || $from.parent.type !== this.type) return false;
-        if ($from.parentOffset !== $from.parent.content.size) return false;
-        const after = editor.state.doc.nodeAt($from.after());
-        return editor.commands.command(({ tr }) => {
-          if (!after) return exitFence(tr);
-          tr.setSelection(Selection.near(tr.doc.resolve($from.after())));
-          return true;
-        });
-      },
+      ...fencedBlockKeymap(this.name, {
+        isHidden: (state) => getInlineCommentState(state).display === "hidden",
+        unwrap: (editor) => editor.commands.setParagraph(),
+      }),
     };
   },
 

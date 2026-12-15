@@ -16,13 +16,13 @@ import {
   type ThreadRepositories,
 } from "../../threads/index.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
-import { recordEnded } from "../loop/failure-detection.js";
-import { historyReadableAt } from "../loop/history-tool-availability.js";
-import { createLocalTurn } from "../loop/local-turn.js";
+import { createLocalTurn } from "../loop/controls/local-turn.js";
+import { recordEnded } from "../loop/lifecycle/failure-detection.js";
+import { settleSummaryResponses } from "../loop/lifecycle/settle-summary-responses.js";
 import type { PersistenceDeps } from "../loop/persistence.js";
 import { persistAndAppendTurnStartEvents } from "../loop/persistence.js";
 import type { RunClaim, TurnCreditAdmission } from "../loop/ports.js";
-import { settleSummaryResponses } from "../loop/settle-summary-responses.js";
+import { historyReadableAt } from "../loop/prompt/history-tool-availability.js";
 import type { ThreadLock } from "../loop/thread-lock.js";
 import type { HandoffBriefStopper } from "../ports/handoff-briefs.js";
 import type { ToolRegistry } from "../tools/types.js";

@@ -7,6 +7,7 @@ export {
   type HolderLinkScope,
   qualifyWrittenHref,
   settledAheads,
+  spaceRootFallbackHolder,
   UNSPELLED_UPLOAD,
   type WrittenGrammar,
   writtenAddresses,

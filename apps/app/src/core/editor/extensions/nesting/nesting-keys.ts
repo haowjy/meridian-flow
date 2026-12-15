@@ -9,7 +9,7 @@ type Dispatch = ((tr: Transaction) => void) | undefined;
 
 function nestedBlockAt($from: ResolvedPos) {
   const block = $from.parent;
-  if (!block.isTextblock || !isNested(block.attrs.path)) return null;
+  if (!block.isTextblock || block.type.spec.code || !isNested(block.attrs.path)) return null;
   const sequence = selectedSequence(TextSelection.create($from.doc, $from.pos));
   return { block, pos: $from.before(), facts: sequence.facts[sequence.from], $from };
 }

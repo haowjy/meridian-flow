@@ -44,12 +44,12 @@
       "symbols": ["completeHandoffSeed"]
     },
     {
-      "file": "apps/server/server/domains/runtime/loop/orphaned-placeholder.ts",
+      "file": "apps/server/server/domains/runtime/loop/lifecycle/orphaned-placeholder.ts",
       "symbols": ["finalizeHandoffSeed"]
     }
   ],
   "approval": {
-    "fingerprint": "746b82c9902ffa62cf7cadf6c276a19b5b2dedbeb39ae921ff2eb00e9135c636",
+    "fingerprint": "b5a18fcf67027707347f29aaa2d5de707125c40d388ffa51bfc2986ca23a5fe3",
     "specFingerprint": "466b1b91a3e5925b527099d5dc500a035424fa1365486af68af1242f5b829953",
     "symbols": {
       "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.holdDestination": "8ca616b0cff6b39f686950ca04b16dfcf17f8b49affc8ade038d58729219aaaa",
@@ -59,7 +59,7 @@
       "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.retry": "d4f940e8cc45a350118bc1a8b9055b11323fd004035b71fba87b520a0a31ccba",
       "apps/server/server/domains/runtime/handoff/brief-service.ts#createHandoffBriefs.beginShutdown": "7631208dd4c3e352793d425d9c004291289bdf08d2f754c517c45712302300b1",
       "apps/server/server/domains/runtime/handoff/seed.ts#completeHandoffSeed": "3ee96b5789d4f38fcd2ed81e012342b8785c52cba60010a9d81b1b03b6456976",
-      "apps/server/server/domains/runtime/loop/orphaned-placeholder.ts#finalizeHandoffSeed": "cf5c1cc0d444d69a82343f53d4962a890d1f19dcafc3e782159208f7a4c65deb"
+      "apps/server/server/domains/runtime/loop/lifecycle/orphaned-placeholder.ts#finalizeHandoffSeed": "cf5c1cc0d444d69a82343f53d4962a890d1f19dcafc3e782159208f7a4c65deb"
     }
   }
 }

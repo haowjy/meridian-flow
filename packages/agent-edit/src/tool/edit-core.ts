@@ -1,3 +1,4 @@
+import { parseLinkRef } from "@meridian/contracts";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import {
   canRestoreDraftBlock,
@@ -785,6 +786,16 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     const echoProjected = copy.project();
     const shown = new Set(echoProjected.map((block) => block.key));
     const deletedKeys = deleted.filter((key) => !shown.has(key));
+    const newAheadLinks = [
+      ...new Set(
+        edit.assigner.minted
+          .filter((mint) => {
+            const parsed = parseLinkRef(mint.ref);
+            return parsed?.kind === "ahead" && !parsed.targetDocumentId;
+          })
+          .map((mint) => mint.address),
+      ),
+    ];
     const result = renderReceipt(
       view,
       edit.links.showing,
@@ -805,6 +816,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             ? (("edits" in plan ? plan.replacements : undefined) ?? command.edits.length)
             : undefined,
         copiedSources: edit.copiedSources,
+        ...(newAheadLinks.length > 0 ? { newAheadLinks } : {}),
       },
     );
     return withEvidence(edit.links, read, copy, docId, context, result, {

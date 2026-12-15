@@ -27,6 +27,7 @@ export function TitleEditSlot({
   rename,
   maxLength,
   fieldClassName,
+  wrapField,
   failureClassName = "left-0 w-max max-w-72",
   children,
 }: {
@@ -38,6 +39,7 @@ export function TitleEditSlot({
   rename: (title: string) => Promise<unknown>;
   maxLength?: number;
   fieldClassName?: string;
+  wrapField?: (field: ReactNode) => ReactNode;
   failureClassName?: string;
   children: (edit: {
     start: (initial: string) => void;
@@ -71,43 +73,45 @@ export function TitleEditSlot({
       triggerRef,
     });
   const { unchanged } = editing;
+  const field = (
+    <TabTitleField
+      initial={editing.initial}
+      unchanged={unchanged}
+      label={label}
+      maxLength={maxLength}
+      className={fieldClassName}
+      describedBy={refusal ? failureId : undefined}
+      invalid={refusal !== null}
+      focusOnMount={editing.focus}
+      onCommit={(next) => {
+        const commit = ++renames;
+        latestRename.set(titleKey, commit);
+        close();
+        rename(next)
+          .catch((cause: unknown) => {
+            if (latestRename.get(titleKey) !== commit) return;
+            const sentence = closed?.(cause) ?? null;
+            setRefusal(
+              cause instanceof DeviceRefusedError
+                ? null
+                : sentence === null
+                  ? { line: failure(cause) }
+                  : { closed: sentence },
+            );
+            setEditing(
+              (current) => current ?? { initial: next, unchanged, focus: focusIsIdle(triggerRef) },
+            );
+          })
+          .finally(() => {
+            if (latestRename.get(titleKey) === commit) latestRename.delete(titleKey);
+          });
+      }}
+      onCancel={close}
+    />
+  );
   return (
     <>
-      <TabTitleField
-        initial={editing.initial}
-        unchanged={unchanged}
-        label={label}
-        maxLength={maxLength}
-        className={fieldClassName}
-        describedBy={refusal ? failureId : undefined}
-        invalid={refusal !== null}
-        focusOnMount={editing.focus}
-        onCommit={(next) => {
-          const commit = ++renames;
-          latestRename.set(titleKey, commit);
-          close();
-          rename(next)
-            .catch((cause: unknown) => {
-              if (latestRename.get(titleKey) !== commit) return;
-              const sentence = closed?.(cause) ?? null;
-              setRefusal(
-                cause instanceof DeviceRefusedError
-                  ? null
-                  : sentence === null
-                    ? { line: failure(cause) }
-                    : { closed: sentence },
-              );
-              setEditing(
-                (current) =>
-                  current ?? { initial: next, unchanged, focus: focusIsIdle(triggerRef) },
-              );
-            })
-            .finally(() => {
-              if (latestRename.get(titleKey) === commit) latestRename.delete(titleKey);
-            });
-        }}
-        onCancel={close}
-      />
+      {wrapField ? wrapField(field) : field}
       {refusal && "closed" in refusal ? (
         <WorkClosedChip id={failureId} sentence={refusal.closed} />
       ) : null}

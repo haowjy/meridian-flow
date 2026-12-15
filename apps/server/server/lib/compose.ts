@@ -95,7 +95,9 @@ import {
   listOpenImports,
 } from "../domains/import/index.js";
 import {
+  type ConnectedAppStore,
   createDrizzleCallStore,
+  createDrizzleConnectedAppStore,
   createDrizzleConnectionStore,
   createMcpConnections,
   createTokenCipher,
@@ -212,9 +214,9 @@ import {
   type UserTurnAdmission,
   type WorkContextReader,
 } from "../domains/runtime/index.js";
-import { wakeOnContendedRelease } from "../domains/runtime/loop/contended-claim-wake.js";
-import { modelInfo, threadModelId } from "../domains/runtime/loop/turn-context-assembly.js";
-import { createWakeIfRunnable } from "../domains/runtime/loop/wake-if-runnable.js";
+import { wakeOnContendedRelease } from "../domains/runtime/loop/lifecycle/contended-claim-wake.js";
+import { createWakeIfRunnable } from "../domains/runtime/loop/lifecycle/wake-if-runnable.js";
+import { modelInfo, threadModelId } from "../domains/runtime/loop/prompt/turn-context-assembly.js";
 import type { ModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import { createModelRequestDebugStore } from "../domains/runtime/model-request-debug/index.js";
 import type { HandoffBriefStopper } from "../domains/runtime/ports/handoff-briefs.js";
@@ -377,6 +379,7 @@ export type AppServices = {
   providerCredentials: ProviderCredentialsService;
   modelAvailability: WriterModelAvailability;
   mcpConnections: McpConnections;
+  connectedApps: ConnectedAppStore;
   connections: ConnectionsPort;
   recentDocuments: RecentDocumentsRepository;
   orchestrator: RunTurnPort;
@@ -1144,6 +1147,7 @@ export async function createProductionApp(input: {
     eventSink,
   });
   const devAuthUser = resolveDevAuthUser(environment);
+  const connectedApps = createDrizzleConnectedAppStore({ db });
   const flowMcp = createFlowMcpServer({
     tokens: flowMcpTokens,
     users,
@@ -1158,6 +1162,7 @@ export async function createProductionApp(input: {
     delivery,
     eventSink,
     isSubscribed: billingUsage.isSubscribed,
+    connectedApps,
     oauth: resolveFlowMcpOAuthConfig(environment),
     devAuth: devAuthUser
       ? {
@@ -1539,6 +1544,7 @@ export async function createProductionApp(input: {
     providerCredentials,
     modelAvailability,
     mcpConnections,
+    connectedApps,
     connections,
     recentDocuments,
     orchestrator,

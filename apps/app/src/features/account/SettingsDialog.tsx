@@ -18,7 +18,14 @@ import { Trans } from "@lingui/react/macro";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import type { LucideIcon } from "lucide-react";
-import { CircleUserRound, CreditCard, KeyRound, Plug, SlidersHorizontal } from "lucide-react";
+import {
+  CircleUserRound,
+  CreditCard,
+  KeyRound,
+  Laptop,
+  Plug,
+  SlidersHorizontal,
+} from "lucide-react";
 import { type ReactNode, useCallback, useEffect } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import type { AccountPreference, SettingKey } from "@/client/account/useAccountSettings";
@@ -44,6 +51,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { ByoUsageList } from "@/features/billing/ByoUsageList";
 import { UsageCard } from "@/features/billing/UsageCard";
+import { ConnectedAppsSection } from "@/features/connected-apps/ConnectedAppsSection";
 import { ConnectionsSection } from "@/features/connections/ConnectionsSection";
 import { AiAccountsSection } from "@/features/providers/AiAccountsSection";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
@@ -89,6 +97,7 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   preferences: SlidersHorizontal,
   "ai-accounts": KeyRound,
   connections: Plug,
+  "connected-apps": Laptop,
   usage: CreditCard,
 };
 
@@ -102,6 +111,8 @@ function SectionLabel({ section }: { section: SettingsSection }) {
       return <Trans>AI accounts</Trans>;
     case "connections":
       return <Trans>Connections</Trans>;
+    case "connected-apps":
+      return <Trans>Connected apps</Trans>;
     case "usage":
       return <Trans>Credits</Trans>;
   }
@@ -120,6 +131,7 @@ const SECTION_CONTENT: Record<SettingsSection, (presentation: SectionPresentatio
   preferences: (presentation) => <PreferencesSection presentation={presentation} />,
   "ai-accounts": () => <AiAccountsSection />,
   connections: () => <ConnectionsSection />,
+  "connected-apps": () => <ConnectedAppsSection />,
   usage: () => <UsageSection />,
 };
 
@@ -228,9 +240,9 @@ function SectionLink({
       onClick={() => onSelect(section)}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm transition-colors",
+        "focus-ring flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left text-sm font-medium transition-colors",
         isActive
-          ? "bg-ink-fill-strong font-medium text-foreground"
+          ? "bg-ink-fill-strong text-foreground"
           : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
       )}
     >

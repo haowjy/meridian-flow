@@ -154,9 +154,7 @@ type PopoutState = {
   /** Active note document id, or `null` when the popout is showing its home tab. */
   activeId: string | null;
   recentIds: readonly string[];
-  /** Last note document id opened from each page; the page's pill names it. */
-  lastFromPage: Readonly<Record<string, string>>;
-  /** Single descriptor cache for every open, recent, or last-opened note. */
+  /** Single descriptor cache for every open or recent note. */
   known: Readonly<Record<string, PopoutNote>>;
   returnTo: string | null;
 };
@@ -166,7 +164,6 @@ const INITIAL_STATE: PopoutState = {
   openIds: [],
   activeId: null,
   recentIds: [],
-  lastFromPage: {},
   known: {},
   returnTo: null,
 };
@@ -191,8 +188,8 @@ export type NotePopoutContextValue = {
   recentNotes: readonly PopoutNote[];
   /** Live page snapshots registered by active editors, keyed by page document id. */
   pages: Readonly<Record<string, ActivePageNotes>>;
-  /** The last note opened from each page, by page document id; the page's pill names it. */
-  lastFromPage: Readonly<Record<string, PopoutNote>>;
+  /** Visible document on screen (main pane in Write mode, or side panel in Chat mode). */
+  visibleDocumentId: string | null;
   setMode: (mode: NotePopoutMode) => void;
   /** Un-minimizes the popout and brings its window forward when detached. */
   show: () => void;
@@ -211,7 +208,13 @@ type RegisterPageFn = (page: ActivePageNotes) => () => void;
 const NotePopoutContext = createContext<NotePopoutContextValue | null>(null);
 const NotePopoutRegisterContext = createContext<RegisterPageFn | null>(null);
 
-export function NotePopoutProvider({ children }: { children: ReactNode }) {
+export function NotePopoutProvider({
+  visibleDocumentId,
+  children,
+}: {
+  visibleDocumentId: string | null;
+  children: ReactNode;
+}) {
   const [state, setState] = useState<PopoutState>(INITIAL_STATE);
   const [pages, setPages] = useState<Readonly<Record<string, ActivePageNotes>>>({});
   const windowRef = useRef<Window | null>(null);
@@ -270,9 +273,6 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
         openIds,
         activeId: id,
         recentIds,
-        lastFromPage: note.from
-          ? { ...current.lastFromPage, [note.from]: id }
-          : current.lastFromPage,
         known: { ...current.known, [id]: merged },
         returnTo: note.from ?? current.returnTo,
       };
@@ -324,15 +324,6 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
     [state.known, state.recentIds],
   );
 
-  const lastFromPage = useMemo<Readonly<Record<string, PopoutNote>>>(() => {
-    const out: Record<string, PopoutNote> = {};
-    for (const [pageId, noteId] of Object.entries(state.lastFromPage)) {
-      const note = state.known[noteId];
-      if (note) out[pageId] = note;
-    }
-    return out;
-  }, [state.known, state.lastFromPage]);
-
   const value = useMemo<NotePopoutContextValue>(
     () => ({
       mode: state.mode,
@@ -341,7 +332,7 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
       activeId: state.activeId,
       recentNotes,
       pages,
-      lastFromPage,
+      visibleDocumentId,
       setMode,
       show,
       registerWindow,
@@ -359,7 +350,7 @@ export function NotePopoutProvider({ children }: { children: ReactNode }) {
       notes,
       recentNotes,
       pages,
-      lastFromPage,
+      visibleDocumentId,
       setMode,
       show,
       registerWindow,

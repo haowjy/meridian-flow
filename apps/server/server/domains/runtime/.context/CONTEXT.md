@@ -2,8 +2,8 @@
 
 ## Start here
 
-- [run ownership](../loop/orchestrator.ts)
-- [execution](../loop/execute-loop.ts)
+- [run ownership](../loop/lifecycle/orchestrator.ts)
+- [execution](../loop/execution/execute-loop.ts)
 - [turn admission](../admission/user-turn-admission.ts)
 - [delivery boundary](../loop/delivery/delivery-service.ts)
 

@@ -17,6 +17,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { cn } from "@/lib/utils";
 
 export function AttachSpaceDialog({
   projectId,
@@ -111,7 +112,10 @@ export function AttachSpaceDialog({
                       title={space.title}
                       current={chosen}
                       trailing={
-                        chosen ? <Check className="size-3.5 text-primary" aria-hidden /> : null
+                        <Check
+                          className={cn("size-3.5 text-primary", !chosen && "opacity-0")}
+                          aria-hidden
+                        />
                       }
                       onOpen={() => setSelectedId(space.id)}
                     />

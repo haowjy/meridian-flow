@@ -50,7 +50,7 @@ function rowFor(
   const written: WrittenLinkClass =
     occurrence.kind === "link"
       ? classifyWrittenLink(occurrence.href, holderUri)
-      : classifyWrittenSource(occurrence.href);
+      : classifyWrittenSource(occurrence.href, holderUri);
   if (occurrence.ref === null) {
     const asset = occurrence.kind === "link" ? null : ASSET.exec(occurrence.href);
     if (asset?.[1]) {

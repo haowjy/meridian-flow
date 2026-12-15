@@ -55,7 +55,7 @@ export function deriveComposerAttachments(doc: PMNode): AttachmentTileItem[] {
   doc.descendants((node) => {
     if (node.type.name !== "reference") return;
     const parsedRef = parseLinkRef(node.attrs.ref);
-    const resolved = resolveDocumentHref(String(node.attrs.href ?? ""), null);
+    const resolved = resolveDocumentHref(String(node.attrs.href ?? ""), "/");
     if (parsedRef?.kind !== "doc" || !resolved || !isFileAttachmentUri(resolved.uri)) return;
     const key = attachmentKeyForDocument(parsedRef.documentId);
     const existing = byKey.get(key);

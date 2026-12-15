@@ -168,7 +168,7 @@ function normalizePastedComposerSlice(
       changed = true;
       const href = String(node.attrs.href ?? "");
       const label = String(node.attrs.label ?? "");
-      const resolved = href ? resolveDocumentHref(href, null) : null;
+      const resolved = href ? resolveDocumentHref(href, "/") : null;
       const row = resolved ? catalog?.resolveUri?.(resolved.uri) : null;
       if (row) {
         const target = row.action.reference;

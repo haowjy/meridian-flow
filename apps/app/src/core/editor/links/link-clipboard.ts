@@ -120,7 +120,7 @@ function pictureMetadata(attrs: PMNode["attrs"], resolution: LinkAnswerCache) {
       address: upload ? storedHref({ kind: "document", uri: upload.uri }, "") : null,
     };
   }
-  const picture = pictureKeyOfNode(attrs);
+  const picture = pictureKeyOfNode(attrs, resolution.baseUri ?? "/");
   return picture ? linkMetadata(picture, resolution) : null;
 }
 
@@ -172,11 +172,11 @@ export function clipboardLinkScope(state: EditorState): DocumentLinkScope {
     spellSource: (attrs) => {
       const upload = uploadDocument(attrs.src, resolution);
       if (!upload && attrs.src.startsWith(UPLOAD_PREFIX)) return UNSPELLED_UPLOAD;
-      const picture = pictureKeyOfNode(attrs);
+      const picture = pictureKeyOfNode(attrs, resolution?.baseUri ?? "/");
       const entry = picture?.ref && resolution ? resolution.read(picture) : null;
       const known = upload ?? (entry?.state === "document" ? entry.document : null);
       const holder: LinkHolder = {
-        uri: resolution?.baseUri ?? null,
+        uri: "/",
         projectId: resolution?.assignment?.projectId ?? "",
         view: { kind: "live" },
       };
@@ -184,7 +184,6 @@ export function clipboardLinkScope(state: EditorState): DocumentLinkScope {
         { ref: attrs.ref, href: attrs.src },
         holder,
         sourceResolution(known, entry?.state === "gone", attrs.ref, holder.projectId),
-        "space-root",
       );
     },
   };

@@ -64,6 +64,7 @@ export interface AgentEditModelPayload {
     editCount?: number;
     removedCount?: number;
     shifts?: Array<{ first: number; last?: number; by: number }>;
+    newAheadLinks?: string[];
   };
   copied?: AgentEditCopy[] | AgentEditCopy;
   tree?: AgentEditTreeFacts;

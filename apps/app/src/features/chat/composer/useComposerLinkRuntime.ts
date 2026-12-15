@@ -57,12 +57,12 @@ export function useComposerLinkRuntime({
           workId: effectiveWorkId,
           rootThreadId: effectiveRootThreadId,
           chatThreadId: effectiveChatId,
-          baseUri: null,
+          baseUri: "/",
         },
         index,
         settlements,
       ),
-      { baseUri: null, projectId: effectiveProjectId },
+      { baseUri: "/", projectId: effectiveProjectId },
     );
     return () => queueMicrotask(unregister);
   }, [
@@ -86,7 +86,7 @@ export function useComposerLinkRuntime({
       }
       if (parsedRef?.kind === "doc") {
         const href = linkTargetHref(target);
-        const resolved = resolveDocumentHref(href, null);
+        const resolved = resolveDocumentHref(href, "/");
         onOpenReference()?.({
           documentId: parsedRef.documentId,
           uri: resolved?.uri ?? href,

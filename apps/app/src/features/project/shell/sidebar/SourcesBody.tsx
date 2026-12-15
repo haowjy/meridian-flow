@@ -62,6 +62,7 @@ import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
 import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
+import { SidebarNotesRow } from "../../note-popout/SidebarNotesRow";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
 import { useShellTreeVersion } from "../../tree-version";
@@ -817,6 +818,7 @@ export function SourcesBody({
           <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
+          <SidebarNotesRow projectId={projectId} />
           <div className="shrink-0 border-t border-border-subtle px-2 py-1">
             {foot.map((key) => (
               <FootSource

@@ -7,9 +7,10 @@
  * once. Hover reveals, selection makes persistent, and the ⋯ holds what the row
  * has no room for.
  *
- * Diagram and image rows are `OverlayIconRow`s. A code block gets the chip
- * cluster instead: same inside-corner physics, different shape,
- * because its language is a labeled control.
+ * Diagram and image rows are `OverlayIconRow`s. A code block uses
+ * `CodeBlockChips` as a floating pill tucked into its reserved top padding
+ * instead: same inside node-view ownership, so controls never cover line 1 or
+ * shift the code.
  *
  * **Nothing here names an object type.** Which objects this surface serves, what
  * their ⋯ offers, and which keys they answer are all reads of

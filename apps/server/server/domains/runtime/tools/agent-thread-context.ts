@@ -15,9 +15,9 @@ import {
   boundAgentIdentity,
 } from "../../packages/index.js";
 import type { ThreadRepository } from "../../threads/index.js";
-import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
+import { bindingNamesSkills } from "../loop/prompt/available-skills.js";
 import { deferredToolDefinition } from "./tool-registry.js";
 import type { ToolRegistry } from "./types.js";
 

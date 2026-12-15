@@ -147,10 +147,10 @@ function remappedAttrs(
     }
     return null;
   }
-  if (occurrence.kind !== "link") return null;
   const address = resolveDocumentHref(attrs.href, sourceHolderUri);
   if (!address) return null;
   if (address.kind === "folder") {
+    if (occurrence.kind !== "link") return null;
     const target = map.foldersAt.get(address.uri);
     return target
       ? folderAttrs(target, address.suffix, attrs.title)

@@ -9,6 +9,7 @@ Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](http
 - [list rows](src/components/ui/list-row.tsx)
 - [picker behavior](src/components/ui/picker.tsx)
 - [`IconButton`](src/components/ui/icon-button.tsx)
+- [`CopyableBlock`](src/components/app/CopyableBlock.tsx)
 - [`notifyFailure`](src/components/app/failure-toast.tsx)
 - [`EditorNoticePill`](src/features/editor/chrome/EditorNotice.tsx)
 - [`defaultErrorComponent`](src/router.tsx)
@@ -41,6 +42,11 @@ client contracts, stores and server-owned runtime behavior.
   [`Picker`](src/components/ui/picker.tsx), which owns its keys and ARIA; its rows are
   `<li><ListRow density="menu" /></li>`. A menu of actions
   stays a Radix `DropdownMenu`.
+- A value the writer copies out (a command, prompt, URL, one-time link) is a
+  [`CopyableBlock`](src/components/app/CopyableBlock.tsx); a lone Copy control is `CopyIconButton`
+  beside it. Both keep Copy a 24px icon on a 24px first line, so it never hangs across two lines,
+  and the text never runs under it. Chat code blocks and editor fences float their action pills
+  inside the top-right corner on hover and focus.
 - Icon-only controls use `IconButton`'s tooltip. A tooltip shouldn't overlap the
   content its button acts on, so the action row under a turn opens its tooltips below the row.
 
@@ -57,6 +63,11 @@ client contracts, stores and server-owned runtime behavior.
 - A row or menu shows only the actions that can succeed now; a fixed toolbar
   grays one instead, with the reason on hover. Feedback doesn't push content down
   ([copy and feedback][copy-and-feedback]).
+- Controls keep their size and position across interactions: hover, focus, active/selected states,
+  loading spinners, copy confirmations, and inline renames must not shift siblings or change
+  height or width (reserve borders with `transparent`, keep `font-medium` constant on auto-width
+  pills/tabs, overlay spinners or alternate labels in a shared `grid` cell, and wrap inline
+  renames in `ListRowField`).
 - A pill (`notifyFailure`, `EditorNoticePill`) or an inline notice is one short line naming the failure's category,
   one wording per category: "Couldn't <verb>" for the writer's action (save, open, create, copy,
   apply, discard, undo, redo, restore, import, upload, download, log out), "Sign-in expired",

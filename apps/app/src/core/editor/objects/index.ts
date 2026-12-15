@@ -1,4 +1,9 @@
 export {
+  FENCE_LANGUAGE_IDS,
+  fenceLanguageLabel,
+  PLAIN_LANGUAGE,
+} from "./code-languages";
+export {
   engageObject,
   type ObjectEngagement,
   type ObjectOpening,
@@ -13,8 +18,8 @@ export {
   caretHomeFromObjectTransaction,
   caretInsideNodeAt,
   caretInsideObjectTransaction,
-  exitFence,
   gapCursorFits,
+  insertBesideFence,
   type ObjectAt,
   objectBeside,
   opaqueObjectAround,

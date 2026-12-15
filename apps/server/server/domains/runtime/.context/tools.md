@@ -5,7 +5,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [tool registry](../tools/core-tools.ts)
-- [dispatch and results](../loop/tool-dispatch.ts)
+- [dispatch and results](../loop/execution/tool-dispatch.ts)
 - [permission inheritance](../loop/permissions/agent-chain.ts)
 - [document output](../tools/document-text.ts)
 

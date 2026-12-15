@@ -96,7 +96,6 @@ it("resolves and spells stored links by rule", () => {
     name: string;
     ref: string | null;
     href: string;
-    grammar?: "holder" | "space-root";
     holderUri?: string | null;
     kind: string;
     inDraft?: boolean;
@@ -278,19 +277,19 @@ it("resolves and spells stored links by rule", () => {
       address: "manuscript/book/ch2",
     },
     {
-      name: "image source spells space-root-relative",
+      name: "a Space-root holder spells a source rooted",
       ref: `doc:${U.picture}`,
       href: "/manuscript/assets/old-name.png",
-      grammar: "space-root",
+      holderUri: "/",
       kind: "document",
       spelled: "/manuscript/assets/gate.png",
       address: "manuscript/assets/gate.png",
     },
     {
-      name: "image source outside the manuscript spells the full URI",
+      name: "a Space-root holder spells a target outside the manuscript rooted",
       ref: `doc:${U.cast}`,
       href: "/kb/cast/Lin Feng",
-      grammar: "space-root",
+      holderUri: "/",
       kind: "document",
       spelled: "/kb/cast/Lin Feng",
       address: "kb/cast/Lin Feng",
@@ -305,7 +304,7 @@ it("resolves and spells stored links by rule", () => {
       expect.soft(resolution.inDraft, row.name).toBe(row.inDraft);
     expect.soft("settled" in resolution && resolution.settled, row.name).toBe(row.settled ?? false);
     expect
-      .soft(spellStoredLink(link, at, resolution, row.grammar ?? "holder"), row.name)
+      .soft(spellStoredLink(link, at, resolution), row.name)
       .toEqual({ href: row.spelled, address: row.address });
   }
 });
@@ -334,17 +333,18 @@ it("classifies written links and mints ahead addresses by grammar", () => {
       .soft(classifyWrittenLink(href, holderUri), `link ${href} in ${holderUri}`)
       .toEqual(expected);
 
-  const sources: [string, ReturnType<typeof classifyWrittenSource>][] = [
-    ["assets/gate.png", internal("assets/gate.png", "")],
-    ["assets/", { kind: "external" }],
-    ["/kb/maps/realm.png", internal("kb/maps/realm.png", "")],
-    ["../../escape.png", { kind: "external" }],
-    ["https://example.com/a.png", { kind: "external" }],
-    ["//cdn.example.com/map.png", { kind: "external" }],
-    ["assets/50%.png?v=50%", internal("assets/50%.png", "?v=50%")],
+  const sources: [string, string | null, ReturnType<typeof classifyWrittenSource>][] = [
+    ["assets/gate.png", "/", internal("assets/gate.png", "")],
+    ["../assets/gate.png", "chapters/ch1", internal("assets/gate.png", "")],
+    ["assets/", "/", { kind: "external" }],
+    ["/kb/maps/realm.png", "chapters/ch1", internal("kb/maps/realm.png", "")],
+    ["../../escape.png", "chapters/ch1", { kind: "external" }],
+    ["https://example.com/a.png", "chapters/ch1", { kind: "external" }],
+    ["//cdn.example.com/map.png", "chapters/ch1", { kind: "external" }],
+    ["assets/50%.png?v=50%", "/", internal("assets/50%.png", "?v=50%")],
   ];
-  for (const [src, expected] of sources)
-    expect.soft(classifyWrittenSource(src), `source ${src}`).toEqual(expected);
+  for (const [src, holderUri, expected] of sources)
+    expect.soft(classifyWrittenSource(src, holderUri), `source ${src}`).toEqual(expected);
 
   const minted: [string, "link" | "source", string | null][] = [
     ["manuscript/book/ch12", "link", "manuscript/book/ch12"],
@@ -439,24 +439,23 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     {
       written: "assets/map%23one.png",
       kind: "source",
-      address: "assets/map#one.png",
-      stored: "/assets/map%23one.png",
-      spelled: "/assets/map%23one.png",
+      address: "manuscript/book/assets/map#one.png",
+      stored: "/manuscript/book/assets/map%23one.png",
+      spelled: "assets/map%23one.png",
     },
     {
       written: "assets/100%25%2520.png?v=2#crop",
       kind: "source",
-      address: "assets/100%%20.png",
-      stored: "/assets/100%25%2520.png?v=2#crop",
-      spelled: "/assets/100%25%2520.png?v=2#crop",
+      address: "manuscript/book/assets/100%%20.png",
+      stored: "/manuscript/book/assets/100%25%2520.png?v=2#crop",
+      spelled: "assets/100%25%2520.png?v=2#crop",
     },
   ];
   for (const row of roundTrips) {
-    const grammar = row.kind === "link" ? "holder" : "space-root";
     const classified =
       row.kind === "link"
         ? classifyWrittenLink(row.written, holder.uri)
-        : classifyWrittenSource(row.written);
+        : classifyWrittenSource(row.written, holder.uri);
     if (classified.kind !== "internal") {
       expect.soft(classified.kind, row.written).toBe("internal");
       continue;
@@ -481,7 +480,7 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     const unsettled = resolveStoredLink(ahead, resolveStoredLinkAddress(ahead, holder.uri), empty);
     expect.soft(asked, `${row.written} looks up the exact address`).toEqual([row.address]);
     expect
-      .soft(spellStoredLink(ahead, holder, unsettled, grammar), `${row.written} ahead spelling`)
+      .soft(spellStoredLink(ahead, holder, unsettled), `${row.written} ahead spelling`)
       .toEqual({ href: row.spelled, address: row.address });
 
     const arrived = doc(U.sibling, row.address);
@@ -492,7 +491,7 @@ it("classifies written links and mints ahead addresses by grammar", () => {
       atAddress,
     );
     expect
-      .soft(spellStoredLink(ahead, holder, resolved, grammar), `${row.written} arrived spelling`)
+      .soft(spellStoredLink(ahead, holder, resolved), `${row.written} arrived spelling`)
       .toEqual({ href: row.spelled, address: row.address });
   }
 });
@@ -506,14 +505,10 @@ it("spells lineage links through their holder, without a chat-only spelling chan
   const resolution = { kind: "document", document: target, inDraft: false } as const;
   const link = { ref: `doc:${U.cast}`, href: "/.meridian/chats/c12/scratch/old#gate" };
   const ownScratch = { ...holder, uri: ".meridian/chats/c12/scratch/holder" };
-  expect(spellStoredLink(link, ownScratch, resolution, "holder").href).toBe("x#gate");
+  expect(spellStoredLink(link, ownScratch, resolution).href).toBe("x#gate");
   expect(
-    spellStoredLink(
-      { ref: null, href: "/.meridian/scratch/x" },
-      ownScratch,
-      { kind: "address" },
-      "holder",
-    ).href,
+    spellStoredLink({ ref: null, href: "/.meridian/scratch/x" }, ownScratch, { kind: "address" })
+      .href,
   ).toBe("/.meridian/scratch/x");
   for (const uri of [
     null,
@@ -521,7 +516,7 @@ it("spells lineage links through their holder, without a chat-only spelling chan
     ".meridian/works/w1/scratch/holder",
     "manuscript/holder",
   ])
-    expect(spellStoredLink(link, { ...holder, uri }, resolution, "holder").href).toBe(
+    expect(spellStoredLink(link, { ...holder, uri }, resolution).href).toBe(
       "/.meridian/chats/c12/scratch/x#gate",
     );
 });
@@ -534,7 +529,7 @@ it("canonicalizes historical ahead basenames without changing folders, suffixes 
     uri: "manuscript/book.md/Chapter 15",
     suffix: "?view=1#scene",
   });
-  expect(spellStoredLink(link, holder, resolution, "holder")).toEqual({
+  expect(spellStoredLink(link, holder, resolution)).toEqual({
     href: "../book.md/Chapter 15?view=1#scene",
     address: "manuscript/book.md/Chapter 15",
   });

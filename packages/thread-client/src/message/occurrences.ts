@@ -29,7 +29,7 @@ export function parseReferenceNodeAttrs(
   if (!attrs) return null;
   const href = typeof attrs.href === "string" ? attrs.href : "";
   const rawRef = typeof attrs.ref === "string" ? attrs.ref : "";
-  const resolved = href ? resolveDocumentHref(href, null) : null;
+  const resolved = href ? resolveDocumentHref(href, "/") : null;
   if (!rawRef || !resolved) return null;
   const label = typeof attrs.label === "string" && attrs.label ? attrs.label : resolved.uri;
   if (rawRef.startsWith("folder:")) {

@@ -17,6 +17,7 @@ import {
   type LinkOccurrence,
   occurrenceIdentity,
   qualifyWrittenHref,
+  spaceRootFallbackHolder,
   type WrittenGrammar,
   walkLinkOccurrences,
   writtenSourceTarget,
@@ -115,12 +116,12 @@ const GRAMMARS: Record<"link" | "source", Grammar> = {
     kind: "link",
   },
   source: {
-    address(href) {
-      return writtenSourceTarget(href);
+    address(href, holderUri) {
+      return writtenSourceTarget(href, holderUri);
     },
-    correspondenceKey(href) {
+    correspondenceKey(href, holderUri) {
       if (href === "") return "";
-      const target = writtenSourceTarget(href);
+      const target = writtenSourceTarget(href, holderUri);
       return target ? targetKey(target.kind, target.uri) : null;
     },
     acceptsRef: (ref) => parseLinkRef(ref)?.kind !== "folder",
@@ -361,8 +362,14 @@ function isAssetSrc(src: string): boolean {
 }
 
 function assetFor(scope: HolderLinkScope, src: string): string | null {
-  const target = writtenSourceTarget(src);
-  return target ? scope.assetFor(target.uri) : null;
+  const target = writtenSourceTarget(src, scope.holder.uri);
+  const direct = target ? scope.assetFor(target.uri) : null;
+  if (direct) return direct;
+  const fallbackRoot = spaceRootFallbackHolder(src, scope.holder.uri);
+  if (!fallbackRoot) return null;
+  const fallback = writtenSourceTarget(src, fallbackRoot);
+  if (!fallback || fallback.uri === target?.uri) return null;
+  return scope.assetFor(fallback.uri);
 }
 
 export interface WriteLinkAssigner {

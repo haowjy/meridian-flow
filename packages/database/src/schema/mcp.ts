@@ -1,5 +1,6 @@
 import type { ProjectId, ThreadId, UserId } from "@meridian/contracts";
 import type {
+  ConnectedAppId,
   McpConnectionId,
   McpConnectionSpec,
   McpConnectionStatus,
@@ -125,4 +126,23 @@ export const mcpCalls = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
   },
   (table) => [index("mcp_calls_thread_turn").on(table.threadId, table.turnId)],
+);
+
+export const connectedApps = pgTable(
+  "connected_apps",
+  {
+    id: idColumn<ConnectedAppId>(),
+    userId: uuid("user_id")
+      .$type<UserId>()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    clientLabel: text("client_label").notNull(),
+    activeSids: text("active_sids").array().notNull().default(sql`'{}'::text[]`),
+    revokedSids: text("revoked_sids").array().notNull().default(sql`'{}'::text[]`),
+    connectedAt: timestamp("connected_at", { withTimezone: true }).notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [uniqueIndex("connected_apps_user_client").on(table.userId, table.clientId)],
 );

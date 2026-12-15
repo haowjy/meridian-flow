@@ -75,15 +75,15 @@ export function CodeBlockNodeView(props: NodeViewProps) {
 
   return (
     <NodeViewWrapper
-      className={provider ? "meridian-diagram-block" : undefined}
+      className={provider ? "meridian-diagram-block" : "meridian-code-block"}
       data-language={String(props.node.attrs.language ?? "")}
     >
       {/* The content host. First child, unconditional, and never keyed off the
           selection: ProseMirror owns this text, and a node view that moved it
           would move the caret with it. `white-space: inherit` hands the wrap
-          decision back to the `<pre>`, whose CSS the chip cluster's Wrap lines
-          toggles; TipTap's own default (`pre-wrap`, inline) makes that control
-          a no-op. */}
+          decision back to the `<pre>`, whose CSS the code block menu's Wrap
+          lines toggles; TipTap's own default (`pre-wrap`, inline) makes that
+          control a no-op. */}
       <pre className={showSource ? undefined : "hidden"}>
         <NodeViewContent as={"code" as never} style={{ whiteSpace: "inherit" }} />
       </pre>

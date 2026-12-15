@@ -8,8 +8,8 @@ import {
   type ThreadRepositories,
 } from "../../threads/index.js";
 import type { DeliveryRecovery } from "../loop/delivery/runtime-delivery.js";
-import { finalizeExecution } from "../loop/execution-finalizer.js";
-import { finalizeOrphanedTurns } from "../loop/orphaned-placeholder.js";
+import { finalizeExecution } from "../loop/execution/execution-finalizer.js";
+import { finalizeOrphanedTurns } from "../loop/lifecycle/orphaned-placeholder.js";
 import type { InboxReader, RunClaim } from "../loop/ports.js";
 import type { ToolRegistry } from "../tools/types.js";
 import type { ReportPublisher } from "./report-publisher.js";
