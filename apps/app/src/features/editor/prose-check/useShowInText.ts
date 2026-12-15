@@ -25,7 +25,7 @@ function setShowInText(next: boolean): void {
 }
 
 /**
- * Device-level display preference for inline underlines and gutter scores,
+ * Device-level display preference for underlines on flagged phrases,
  * shared across tabs. Off by default so writers get pure paper until they opt in.
  */
 export function useShowInText(): [boolean, (next: boolean) => void] {

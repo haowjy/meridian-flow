@@ -1,81 +1,11 @@
-/* Prose check — ephemeral in-editor marks & leading-gutter scores.
-   Shown only when "Show in text" is on and never in Clean prose mode. */
-
-.meridian-editor .ProseMirror .prose-check-has-gutter {
-  position: relative;
-}
+/* Prose check — ephemeral in-editor marks: wavy underlines on flagged phrases,
+   like a spellchecker. Shown only when "Show in text" is on and never in Clean
+   prose mode; hovering or clicking one opens its finding card. */
 
 .meridian-editor .ProseMirror .prose-check-flash {
   border-radius: var(--radius-sm);
   background: color-mix(in oklab, var(--color-primary) 13%, transparent);
   transition: background-color 180ms ease-out;
-}
-
-/* Leading-gutter score: sits in the 22px clearance between the drag handle
-   (column left - 44px .. - 22px, see block-geometry.ts) and the text, so the
-   two never overlap. Left of the handle there is no room: the editor's left
-   padding is only 48px. The number carries no "%" so it ends 6px before the
-   text instead of reading as part of the first word; its label keeps the %. */
-.meridian-editor .ProseMirror .prose-check-gutter-score {
-  position: absolute;
-  left: -22px;
-  top: 3px;
-  z-index: 10;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 16px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-style: normal;
-  font-weight: 500;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  color: var(--color-muted-foreground);
-  cursor: pointer;
-  user-select: none;
-  transition: background-color var(--default-transition-duration) ease-out;
-}
-
-.meridian-editor .ProseMirror .prose-check-gutter-score:hover {
-  background: var(--color-ink-fill);
-}
-
-.meridian-editor .ProseMirror .prose-check-gutter-score:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
-}
-
-.meridian-editor .ProseMirror .prose-check-gutter-high {
-  color: var(--color-cinnabar);
-  font-weight: 600;
-}
-
-.meridian-editor .ProseMirror .prose-check-gutter-moderate {
-  color: var(--color-warning-ink);
-}
-
-.meridian-editor .ProseMirror .prose-check-gutter-queued {
-  cursor: default;
-  pointer-events: none;
-}
-
-.meridian-editor .ProseMirror .prose-check-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--color-border);
-}
-
-.meridian-editor .ProseMirror .prose-check-dot.is-active {
-  background: var(--color-primary);
-  animation: proseCheckPulse 1.2s ease-in-out infinite;
 }
 
 /* Inline MELD hotspot underlines — wavy underline only, never background fill
@@ -125,7 +55,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .meridian-editor .ProseMirror .prose-check-dot.is-active,
   .prose-check-pill-pulse {
     animation: none;
     opacity: 1;

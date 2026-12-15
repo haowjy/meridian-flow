@@ -83,6 +83,11 @@ Plain `ort.wasm.min.mjs` (`ort-wasm-simd-threaded.wasm`, 14.2 MB) includes the `
 - `canonicalHash` hashes `canonicalForMeld(rawText)`, and `canonicalHotspots` store UTF-16 `[start, end]` offsets in that canonical string (mapped back to raw block offsets via `canonToRaw` on read).
 - `ignoredKeys` (`"${start}:${end}"` in canonical coordinates) are preserved across cache overwrites in `putCachedScore()`. Identical paragraphs share one entry, so the key stays canonical; the finding id the editor sees is `"${blockId}/${key}"`, unique in the document, because the underline, its popover anchor and Ignore must address one paragraph.
 - Hotspots are projected through the current text's `canonToRaw` on every result, so a whitespace edit that keeps the hash re-places the underline; a combining mark after the span's end stays inside it.
+- Cached entries keep the hotspots they were scored with. A change to `extractMeldHotspots` reaches a cached paragraph only when its text changes or `modelVersion` is bumped, and a bump also re-downloads the model.
+
+## Marks in the text
+
+The underline is the only mark in the prose (owner's call, like a spellchecker: no score in the margin). Every paragraph at 50% or more must carry at least one, so `extractMeldHotspots` always returns its highest window even below the `floor`. A paragraph at 50% or more can clear the 0.5 logit floor in no 4-token window, because the pooled score averages the top `rho` tokens wherever they sit. The paragraph's score appears in the finding card that hovering or clicking an underline opens.
 
 ## Shipping a new model version
 

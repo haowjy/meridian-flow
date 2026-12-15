@@ -1,5 +1,5 @@
 import type { Editor } from "@tiptap/core";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -9,21 +9,17 @@ import {
 } from "@/core/editor/links";
 import { linkAtElement } from "@/core/editor/links/editor";
 import {
-  type AnchorRect,
   manuscriptOverlay,
-  type OverlayBox,
-  overlayViewport,
   useAnchorRect,
   useChromeSuppressed,
   useFadeHold,
+  useHintPosition,
 } from "@/features/editor/chrome";
 
 import { LinkPreviewCard } from "./LinkPreviewCard";
 import { useLinkResolution } from "./useLinkResolution";
 import { useLinkSurface } from "./useLinkSurface";
 
-const HINT_GAP_PX = 6;
-const HINT_MARGIN_PX = 8;
 const HOVER_CLOSE_DELAY_MS = 150;
 
 export function LinkHint({
@@ -134,7 +130,7 @@ export function LinkHint({
     };
   }, [pinned, element, activeHint, handleClose]);
 
-  if (!shown || !href || !rect || !overlay || typeof document === "undefined") return null;
+  if (!shown || !href || !position || !overlay || typeof document === "undefined") return null;
 
   return createPortal(
     <LinkPreviewCard
@@ -145,7 +141,7 @@ export function LinkHint({
       resolution={resolution}
       range={range}
       visible={visible}
-      style={position ?? { left: rect.left, top: rect.bottom + HINT_GAP_PX }}
+      style={position}
       onPointerEnter={() => {
         pointerInCardRef.current = true;
         cancelClose();
@@ -158,40 +154,4 @@ export function LinkHint({
     />,
     overlay,
   );
-}
-
-function useHintPosition(
-  hint: HTMLElement | null,
-  rect: AnchorRect | null,
-  overlay: HTMLElement | null,
-): { left: number; top: number } | null {
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!hint || !rect || !overlay) {
-      setPosition(null);
-      return;
-    }
-    const compute = () => {
-      const box = hint.getBoundingClientRect();
-      const seen: OverlayBox = overlayViewport(overlay);
-      const left = Math.max(
-        seen.left + HINT_MARGIN_PX,
-        Math.min(rect.left, seen.right - box.width - HINT_MARGIN_PX),
-      );
-      const below = rect.bottom + HINT_GAP_PX;
-      const fitsBelow = below + box.height + HINT_MARGIN_PX <= seen.bottom;
-      const above = rect.top - box.height - HINT_GAP_PX;
-      const top = fitsBelow ? below : Math.max(seen.top + HINT_MARGIN_PX, above);
-      setPosition((previous) =>
-        previous && previous.left === left && previous.top === top ? previous : { left, top },
-      );
-    };
-    compute();
-    const observer = new ResizeObserver(compute);
-    observer.observe(hint);
-    return () => observer.disconnect();
-  }, [hint, rect, overlay]);
-
-  return position;
 }

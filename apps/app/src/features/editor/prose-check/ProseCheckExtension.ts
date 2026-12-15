@@ -1,6 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import type { Node as PMNode } from "@tiptap/pm/model";
-import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
+import { type EditorState, Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { ParagraphCheckResult } from "@/core/prose-check";
 import {
@@ -28,34 +28,6 @@ const proseCheckPluginKey = new PluginKey<ProseCheckPluginState>("prose-check");
 const FLASH_DURATION_MS = 1_400;
 const flashTimers = new WeakMap<Editor, ReturnType<typeof setTimeout>>();
 
-function createGutterWidget(blockId: string, result: ParagraphCheckResult): HTMLElement {
-  if (result.status === "scoring" || result.status === "queued") {
-    const wrap = document.createElement("span");
-    wrap.className = "prose-check-gutter-score prose-check-gutter-queued";
-    wrap.contentEditable = "false";
-    wrap.setAttribute("aria-hidden", "true");
-    const dot = document.createElement("span");
-    dot.className = result.status === "scoring" ? "prose-check-dot is-active" : "prose-check-dot";
-    wrap.appendChild(dot);
-    return wrap;
-  }
-
-  const pct = Math.round((result.meld?.pAi ?? 0) * 100);
-  const band = result.meld?.band ?? "moderate";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.contentEditable = "false";
-  btn.className =
-    band === "high"
-      ? "prose-check-gutter-score prose-check-gutter-high"
-      : "prose-check-gutter-score prose-check-gutter-moderate";
-  btn.dataset.proseCheckGutter = blockId;
-  btn.setAttribute("aria-label", `${pct}% AI signal`);
-  btn.title = `${pct}% AI signal`;
-  btn.textContent = String(pct);
-  return btn;
-}
-
 type ExtractedBlock = ReturnType<typeof extractEligibleBlocks>[number];
 
 function blockDecorations(
@@ -66,41 +38,20 @@ function blockDecorations(
 ): Decoration[] {
   const showScored =
     result?.status === "scored" && result.meld !== undefined && result.meld.pAi >= 0.5;
-  const showPending = result?.status === "scoring" || result?.status === "queued";
   const decorations: Decoration[] = [];
 
-  if (showScored || showPending || isFlashed) {
-    const classes: string[] = [];
-    if (showScored || showPending) classes.push("prose-check-has-gutter");
-    if (isFlashed) classes.push("prose-check-flash");
+  if (isFlashed) {
     decorations.push(
       Decoration.node(
         block.pos,
         block.endPos,
-        {
-          class: classes.join(" "),
-          "data-prose-check-block": block.blockId,
-        },
+        { class: "prose-check-flash" },
         { blockId: block.blockId },
       ),
     );
   }
 
-  if (!result || (!showScored && !showPending)) return decorations;
-
-  const widgetKey = showScored
-    ? `g:${block.blockId}:${Math.round((result.meld?.pAi ?? 0) * 100)}`
-    : `g:${block.blockId}:${result.status}`;
-  decorations.push(
-    Decoration.widget(block.pos + 1, () => createGutterWidget(block.blockId, result), {
-      side: -1,
-      key: widgetKey,
-      ignoreSelection: true,
-      blockId: block.blockId,
-    }),
-  );
-
-  if (!showScored || !result.meld) return decorations;
+  if (!showScored || !result?.meld) return decorations;
   const bandClass =
     result.meld.band === "high" ? "prose-check-meld-high" : "prose-check-meld-moderate";
   for (const finding of result.findings) {
@@ -117,7 +68,7 @@ function blockDecorations(
             "data-prose-check-finding": finding.id,
             "data-prose-check-block": block.blockId,
           },
-          { blockId: block.blockId },
+          { blockId: block.blockId, findingId: finding.id },
         ),
       );
     }
@@ -267,6 +218,16 @@ export function attachProseCheckPlugin(editor: Editor): () => void {
       editor.unregisterPlugin(proseCheckPluginKey);
     }
   };
+}
+
+export type FindingRef = { blockId: string; findingId: string };
+
+/** The underlined finding the caret sits in, if any. */
+export function proseCheckFindingAt(state: EditorState): FindingRef | null {
+  const decorations = proseCheckPluginKey.getState(state)?.decorations;
+  const head = state.selection.head;
+  const [hit] = decorations?.find(head, head, (spec) => Boolean(spec.findingId)) ?? [];
+  return hit ? { blockId: hit.spec.blockId, findingId: hit.spec.findingId } : null;
 }
 
 /** Dispatches only when what the marks show changed; with Show in text off nothing is dispatched. */
