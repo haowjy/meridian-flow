@@ -1013,15 +1013,15 @@ function SourceTabs({
     />
   );
   return (
-    <div className="flex shrink-0 items-center px-2 py-1 coarse:px-1">
+    <div className="flex shrink-0 items-center gap-1 px-2 py-1 coarse:px-1">
       <div
         role="tablist"
         aria-label={t`Sidebar sections`}
         onKeyDown={keys.onKeyDown}
-        className="-m-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto p-1 coarse:gap-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-my-1 -ml-1 flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1 pl-1 coarse:gap-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tab("chat")}
-        <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border coarse:mx-0.5" />
+        <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
         {tabs.filter((key) => key !== "chat").map(tab)}
       </div>
       <TreeVersionChip projectId={projectId} />
@@ -1108,7 +1108,7 @@ function FootSource({
 }
 
 const TAB_BUTTON =
-  "focus-ring grid h-7 w-6 shrink-0 place-items-center rounded-md transition-colors coarse:size-11";
+  "focus-ring grid h-7 w-5.5 shrink-0 place-items-center rounded-md transition-colors coarse:h-11 coarse:w-9";
 
 function SourceTab({
   source,
