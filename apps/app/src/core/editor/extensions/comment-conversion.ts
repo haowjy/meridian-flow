@@ -1,16 +1,12 @@
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER, markdownCodec } from "@meridian/markup";
 import { isBodyText } from "@meridian/prosemirror-schema";
 import type { Editor } from "@tiptap/core";
-import {
-  Fragment,
-  type Mark as PMMark,
-  type Node as PMNode,
-  type Schema,
-  Slice,
-} from "@tiptap/pm/model";
+import { Fragment, type Node as PMNode, type Schema, Slice } from "@tiptap/pm/model";
 import { type EditorState, PluginKey, TextSelection } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { markdownClipboardSerializer } from "../markdown-paste";
+import { findMarkRun, leaveBlock, type MarkRun } from "./code-cursor";
+import { landAt } from "./nesting";
 
 // A comment's text is the Markdown source of what it hides, as it sits in the file: commenting a
 // passage writes its Markdown, uncommenting reads it back, so formatting, links and lists survive.
@@ -51,8 +47,8 @@ export function setInlineCommentDisplay(editor: Editor, display: InlineCommentDi
   if (display === "collapsed" || display === "hidden") {
     const { $from } = state.selection;
     if ($from.parent.type.name === "comment_block") {
-      const afterPos = Math.min($from.after(), state.doc.content.size);
-      tr.setSelection(TextSelection.near(state.doc.resolve(afterPos))).setStoredMarks([]);
+      leaveBlock(tr, $from, display === "hidden", true);
+      tr.setStoredMarks([]);
     } else {
       const run = findInlineCommentRun(state.doc, $from.pos);
       if (run) {
@@ -88,59 +84,8 @@ export function requestInlineCommentReveal(editor: Editor): void {
   inlineCommentStorage(editor)?.onReveal?.();
 }
 
-export type InlineCommentRun = {
-  from: number;
-  to: number;
-  text: string;
-  mark: PMMark;
-};
-
-export function findInlineCommentRun(doc: PMNode, pos: number): InlineCommentRun | null {
-  const $pos = doc.resolve(pos);
-  if (!$pos.parent.isTextblock) return null;
-  const parentStart = $pos.start();
-  let runStart = -1;
-  let runEnd = -1;
-  let runText = "";
-  let runMark: PMMark | null = null;
-
-  const finish = (): InlineCommentRun | null => {
-    if (runStart !== -1 && runMark && pos >= runStart && pos <= runEnd) {
-      return { from: runStart, to: runEnd, text: runText, mark: runMark };
-    }
-    runStart = -1;
-    runEnd = -1;
-    runText = "";
-    runMark = null;
-    return null;
-  };
-
-  let offset = 0;
-  for (let i = 0; i < $pos.parent.childCount; i++) {
-    const child = $pos.parent.child(i);
-    const childFrom = parentStart + offset;
-    const childTo = childFrom + child.nodeSize;
-    offset += child.nodeSize;
-    const mark = child.isText
-      ? (child.marks.find((m) => m.type.name === "inline_comment") ?? null)
-      : null;
-    if (mark) {
-      if (runMark && !runMark.eq(mark)) {
-        const hit = finish();
-        if (hit) return hit;
-      }
-      if (runStart === -1) {
-        runStart = childFrom;
-        runMark = mark;
-      }
-      runEnd = childTo;
-      runText += child.text ?? "";
-    } else {
-      const hit = finish();
-      if (hit) return hit;
-    }
-  }
-  return finish();
+export function findInlineCommentRun(doc: PMNode, pos: number): MarkRun | null {
+  return findMarkRun(doc, pos, "inline_comment");
 }
 
 function commentSource(view: EditorView, content: Fragment): string {
@@ -171,40 +116,69 @@ function uncommentedInline(schema: Schema, source: string): Fragment {
 }
 
 /** Replaces the inline comment mark range `[from, to]` with the prose its text describes. */
-export function uncommentInlineRange(editor: Editor, from: number, to: number): boolean {
+export function uncommentInlineRange(
+  editor: Editor,
+  from: number,
+  to: number,
+  caret: "start" | "end" = "start",
+): boolean {
   const { state } = editor;
   const raw = state.doc.textBetween(from, to, "");
   const prose = uncommentedInline(state.schema, raw);
   const tr = state.tr.replaceWith(from, to, prose);
-  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(from, tr.doc.content.size))));
+  const targetPos = caret === "end" ? from + prose.size : from;
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(targetPos, tr.doc.content.size))));
   tr.setStoredMarks([]);
   tr.setMeta(inlineCommentDisplayKey, { collapse: from });
   editor.view.dispatch(tr);
   return true;
 }
 
-/** Replaces the comment block at `pos` with the prose its text describes, caret at its start. */
-export function uncommentBlock(editor: Editor, pos: number): boolean {
+/** Replaces the comment block at `pos` with the prose its text describes, preserving nesting. */
+export function uncommentBlock(
+  editor: Editor,
+  pos: number,
+  caret: "start" | "end" = "start",
+): boolean {
   const { state } = editor;
   const comment = state.doc.nodeAt(pos);
   if (comment?.type.name !== "comment_block") return false;
-  const prose = uncommented(state.schema, comment.textContent);
-  const tr = state.tr.replaceWith(
-    pos,
-    pos + comment.nodeSize,
-    prose.length > 0 ? prose : state.schema.nodes.paragraph.create(),
-  );
-  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(pos + 1, tr.doc.content.size))));
+  const parsed = uncommented(state.schema, comment.textContent);
+  const blocks = parsed.length > 0 ? parsed : [state.schema.nodes.paragraph.create()];
+  const landed = landAt(blocks, comment);
+  const insertedSize = landed.reduce((sum, node) => sum + node.nodeSize, 0);
+  const tr = state.tr.replaceWith(pos, pos + comment.nodeSize, landed);
+  const targetPos = caret === "end" ? pos + insertedSize - 1 : pos + 1;
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(targetPos, tr.doc.content.size))));
   tr.setMeta(inlineCommentDisplayKey, { collapse: pos });
   editor.view.dispatch(tr);
   return true;
 }
 
-/** Turn into → Inline comment: uncomments a comment block/run, comments part of a paragraph inline, or comments whole blocks. */
-export function toggleComment(editor: Editor): boolean {
+function wrapInlineCommentRange(editor: Editor, from: number, to: number): boolean {
   const { state, view } = editor;
-  const { selection, schema } = state;
-  const { $from, $to } = selection;
+  const { schema } = state;
+  // Spaces at the selection's edges stay in the prose around the comment.
+  let start = from;
+  let end = to;
+  while (start < end && state.doc.textBetween(start, start + 1) === " ") start += 1;
+  while (end > start && state.doc.textBetween(end - 1, end) === " ") end -= 1;
+  const text = start < end ? commentSource(view, state.doc.slice(start, end).content) : "";
+  const mark = schema.marks.inline_comment.create({ syntax: "html" });
+  const value = text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER;
+  const tr = state.tr.replaceWith(start, end, schema.text(value, [mark]));
+  tr.setSelection(TextSelection.create(tr.doc, start + value.length));
+  tr.setStoredMarks([mark]);
+  tr.setMeta(inlineCommentDisplayKey, { expand: start });
+  view.dispatch(tr);
+  view.focus();
+  return true;
+}
+
+/** Toggles a `comment_block`: uncomments when inside one, otherwise wraps the block range as Markdown. */
+export function toggleCommentBlock(editor: Editor): boolean {
+  const { state, view } = editor;
+  const { $from, $to } = state.selection;
 
   if ($from.sameParent($to) && $from.parent.type.name === "comment_block") {
     const done = uncommentBlock(editor, $from.before());
@@ -212,36 +186,7 @@ export function toggleComment(editor: Editor): boolean {
     return done;
   }
 
-  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
-  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
-    const done = uncommentInlineRange(editor, inlineRun.from, inlineRun.to);
-    view.focus();
-    return done;
-  }
-
   requestInlineCommentReveal(editor);
-
-  const partOfParagraph =
-    !selection.empty &&
-    $from.sameParent($to) &&
-    $from.parent.type.name === "paragraph" &&
-    ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size);
-  if (partOfParagraph) {
-    // Spaces at the selection's edges stay in the prose around the comment.
-    let { from, to } = selection;
-    while (from < to && state.doc.textBetween(from, from + 1) === " ") from += 1;
-    while (to > from && state.doc.textBetween(to - 1, to) === " ") to -= 1;
-    const text = commentSource(view, state.doc.slice(from, to).content);
-    const mark = schema.marks.inline_comment.create({ syntax: "html" });
-    const value = text.length > 0 ? text : EMPTY_INLINE_COMMENT_PLACEHOLDER;
-    const tr = state.tr.replaceWith(from, to, schema.text(value, [mark]));
-    tr.setSelection(TextSelection.create(tr.doc, from + value.length));
-    tr.setStoredMarks([mark]);
-    tr.setMeta(inlineCommentDisplayKey, { expand: from });
-    view.dispatch(tr);
-    view.focus();
-    return true;
-  }
 
   const range = $from.blockRange($to);
   if (!range) return false;
@@ -257,4 +202,44 @@ export function toggleComment(editor: Editor): boolean {
   view.dispatch(tr);
   view.focus();
   return true;
+}
+
+/** Toggles an `inline_comment` mark: uncomments when inside one, serializes same-block selections, or delegates multi-block selections to `toggleCommentBlock`. */
+export function toggleInlineComment(editor: Editor): boolean {
+  const { state, view } = editor;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
+  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
+    const done = uncommentInlineRange(editor, inlineRun.from, inlineRun.to);
+    view.focus();
+    return done;
+  }
+
+  if (!$from.sameParent($to)) {
+    return toggleCommentBlock(editor);
+  }
+
+  requestInlineCommentReveal(editor);
+  return wrapInlineCommentRange(editor, selection.from, selection.to);
+}
+
+/** `Mod-/`: uncomments an existing comment, comments part of a paragraph inline, or comments whole blocks. */
+export function toggleComment(editor: Editor): boolean {
+  const { state } = editor;
+  const { selection } = state;
+  const { $from, $to } = selection;
+
+  const inlineRun = findInlineCommentRun(state.doc, $from.pos);
+  if (inlineRun && $to.pos <= inlineRun.to && $from.pos >= inlineRun.from) {
+    return toggleInlineComment(editor);
+  }
+
+  const partOfParagraph =
+    !selection.empty &&
+    $from.sameParent($to) &&
+    $from.parent.type.name === "paragraph" &&
+    ($from.parentOffset > 0 || $to.parentOffset < $from.parent.content.size);
+  return partOfParagraph ? toggleInlineComment(editor) : toggleCommentBlock(editor);
 }

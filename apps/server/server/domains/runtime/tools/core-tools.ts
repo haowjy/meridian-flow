@@ -166,7 +166,7 @@ const LsToolInputSchema = z.preprocess(
       path: z
         .string()
         .min(1)
-        .describe("Folder path, e.g. `/` or `manuscript/`; omit to list all available roots.")
+        .describe("Folder path, e.g. `chapters/`; omit to list all available roots.")
         .optional(),
       glob: z.string().min(1).describe("Only paths matching this glob.").optional(),
       verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),
@@ -197,7 +197,7 @@ const grepToolInputSchema = (view: DocumentView) =>
         path: z
           .string()
           .min(1)
-          .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
+          .describe("Path to search under, e.g. chapters/, characters/ or a document.")
           .optional(),
         glob: z
           .string()
@@ -440,7 +440,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "grep",
         description:
-          "Search document text and .context notes. Skips comments and other dot entries.",
+          "Search document text and .context notes. Skips .comments/ and other dot entries.",
         inputSchema: modelToolSchema(grepInput),
       },
       input: grepInput,
@@ -456,7 +456,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "comment",
         description:
-          "List writing and published comments. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
+          "List or manage margin writing comments (.comments/) and published comments — for review feedback, questions, or discussions to reply to and resolve. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
         inputSchema: modelToolSchema(CommentToolInputSchema),
       },
       input: CommentToolInputSchema,

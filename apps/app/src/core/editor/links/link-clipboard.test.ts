@@ -497,7 +497,13 @@ it("carries what a copied link names across the clipboard", async () => {
       row: "a source the catalog holds no upload at is assigned fresh",
       copied: { text: "![](art/old.png)" },
       into: pictureEditor("project-a", [{ documentId: UPLOAD, uri: "manuscript/art/new.png" }]),
-      pasted: [{ type: "image", src: "/art/old.png", ref: expect.stringMatching(/^ahead:/) }],
+      pasted: [
+        {
+          type: "image",
+          src: "/manuscript/vol-1/art/old.png",
+          ref: expect.stringMatching(/^ahead:/),
+        },
+      ],
     },
   ];
   try {

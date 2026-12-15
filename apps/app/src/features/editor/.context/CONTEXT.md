@@ -95,16 +95,13 @@ the writer to a file that doesn't exist in Live. On desktop, notes opened from
 panes open in the floating popout (not as tabs, and outside the editor margin),
 while left-sidebar clicks, Cmd/Ctrl-click background tabs, "Open in editor",
 and draft review targets use the panes (see
-[pane state machine](../../project/.context/pane-state-machine.md)). Every page's status pill always has a notes half, set apart by a divider: it names the last note opened from that page and brings the popout forward on it, or reads "Notes" and opens the popout on its home tab, whether minimized, behind, or detached. Its hover lists the page's linked notes and any other open notes, and dismisses on click. The popout's home tab lists the visible document's referenced notes followed by notes in its folder's `.context/`; New note creates in that folder's `.context/` (or top-level `.context/` for root/unfiled documents or when no document is on screen) without inserting a link into the chapter. The editor's scroll pane is its own stacking layer (`isolate` in
+[pane state machine](../../project/.context/pane-state-machine.md)). On desktop, the left sidebar footer hosts a dedicated Notepad row above Unfiled and Trash (owner's call: the popout is space-level, not attached to any single editor pane, and the editor's bottom-right status pill stays pure save-state + word count; naming the launcher "Notepad" distinguishes it from the Files tree's Notes collection). Clicking the Notepad row toggles the floating popout directly (minimizing when floating, bringing it forward when minimized or detached, or opening on its home tab when closed) with no hover menu. Because the row lives in the left sidebar, folding the left sidebar hides the launcher until the sidebar is reopened. The popout's home tab lists the visible document's referenced notes followed by notes in its folder's `.context/`; New note creates in that folder's `.context/` (or top-level `.context/` for root/unfiled documents or when no document is on screen) without inserting a link into the chapter. The editor's scroll pane is its own stacking layer (`isolate` in
 `EditorSurfaceFrame`): nothing inside it, whatever its z-index, can cover chrome
 outside it such as the status pill or the deleted-comment notice. Z-indexes inside
 the pane only order things within the pane. Margin panels size to their content
 and catch pointer events only where they draw, so the margin stays live editor
-surface. Minimize
-hides the popout and keeps its notes and current note; the notes live only in a
-page's pill, so with no document on screen nothing shows until one is (owner's
-call: notes belong with the editor, and a stand-in pill pinned to the window
-corner covered other panes' controls). Only the popout itself drops the word count
+surface. Minimize hides the popout and keeps its notes and current note; clicking
+the sidebar Notepad row restores it. Only the popout itself drops the word count
 (`DocumentPresentation.wordCount`), so a note never shows a pill inside it.
 
 ## Review and paint continuity

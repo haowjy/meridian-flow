@@ -162,7 +162,7 @@ function GoalEditor({
         flush();
         onBlur();
       }}
-      className={bodyText}
+      className={cn(bodyText, "coarse:min-h-11")}
     />
   );
 }

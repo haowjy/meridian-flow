@@ -2,6 +2,7 @@ import { Trans } from "@lingui/react/macro";
 import { ImageIcon, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { loadRemoteImage, useRemoteImageStatus } from "./remote-image";
 
 export function RemoteImagePlaceholder({ address, alt }: { address: string; alt: string }) {
@@ -28,10 +29,17 @@ export function RemoteImagePlaceholder({ address, alt }: { address: string; alt:
         variant="outline"
         size="xs"
         disabled={loading}
+        aria-busy={loading || undefined}
         onClick={() => void loadRemoteImage(address)}
       >
-        {loading ? <Loader2 className="animate-spin" aria-hidden /> : null}
-        <Trans>Load image</Trans>
+        <span className="inline-grid place-items-center">
+          <span className={cn("col-start-1 row-start-1", loading && "opacity-0")}>
+            <Trans>Load image</Trans>
+          </span>
+          {loading ? (
+            <Loader2 className="col-start-1 row-start-1 motion-safe:animate-spin" aria-hidden />
+          ) : null}
+        </span>
       </Button>
     </span>
   );

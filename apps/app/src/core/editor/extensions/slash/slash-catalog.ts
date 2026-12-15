@@ -12,6 +12,7 @@ export type SlashCommandId =
   | "table"
   | "diagram"
   | "code"
+  | "comment"
   | "image"
   | "property";
 

@@ -20,10 +20,9 @@ import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { ComputedModelCost } from "../costing/pricing.js";
 import type { CommandResolver } from "../ports/command-resolver.js";
 import type { ChatLease, SandboxHost } from "../sandbox/sandbox-host.js";
-import { formatInvokedSkills } from "./activated-skills.js";
 import { resolveThreadPreloadedSkills } from "./available-skills.js";
 import { formatFlowToolReceipt, toCanonicalTurns } from "./canonical-history.js";
-import { WORKSPACE_SYSTEM_INSTRUCTION } from "./composed-system-prompt.js";
+import { assembleComposedSystemPrompt } from "./composed-system-prompt.js";
 import { LostRunError } from "./delivery/runtime-delivery.js";
 import { createDeltaJournal } from "./delta-journal.js";
 import type { TerminalCause } from "./execution-finalizer.js";
@@ -88,14 +87,13 @@ async function deliverAgentPromptForClaude(input: {
     thread: input.thread,
     agentRevisions: input.agentRevisions,
   });
-  const appendSystemPrompt = [
-    input.agentContext.agentBody,
-    input.agentContext.appendPrompt,
-    input.agentContext.permissionGuidance,
-    WORKSPACE_SYSTEM_INSTRUCTION,
-    preloadedSkills.length > 0 ? formatInvokedSkills(preloadedSkills) : undefined,
-    FLOW_SPACE_TOOLS_NOTE,
-  ]
+  const composed = assembleComposedSystemPrompt({
+    basePrompt: input.agentContext.agentBody,
+    appendPrompt: input.agentContext.appendPrompt,
+    permissionGuidance: input.agentContext.permissionGuidance,
+    preloadedSkills,
+  });
+  const appendSystemPrompt = [composed, FLOW_SPACE_TOOLS_NOTE]
     .filter((section): section is string => Boolean(section && section.trim().length > 0))
     .join("\n\n");
   return { appendSystemPrompt };

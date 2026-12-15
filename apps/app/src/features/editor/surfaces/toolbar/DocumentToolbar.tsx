@@ -19,6 +19,7 @@ import {
   Link as LinkIcon,
   List,
   type LucideIcon,
+  MessageSquareDashed,
   Redo2,
   Undo2,
 } from "lucide-react";
@@ -66,6 +67,7 @@ import {
   textLevelStates,
   toggleBulletListBlock,
   toggleCodeBlockBlock,
+  toggleCommentBlockBlock,
   toggleTextMark,
   undoDocument,
 } from "./toolbar-commands";
@@ -90,6 +92,7 @@ const TOOLBAR_CONTROL_IDS: readonly ToolbarControlId[] = [
   "bold",
   "italic",
   "codeBlock",
+  "commentBlock",
   "bulletList",
   "link",
   "alignment",
@@ -291,6 +294,16 @@ export const DocumentToolbar = memo(function DocumentToolbar({
             <Code aria-hidden />
           </ToolbarControl>
         );
+      case "commentBlock":
+        return (
+          <ToolbarControl
+            id="commentBlock"
+            state={controls.commentBlock}
+            onPress={run(toggleCommentBlockBlock)}
+          >
+            <MessageSquareDashed aria-hidden />
+          </ToolbarControl>
+        );
       case "bulletList":
         return (
           <ToolbarControl
@@ -433,6 +446,18 @@ export const DocumentToolbar = memo(function DocumentToolbar({
             onSelect={run(toggleCodeBlockBlock)}
           >
             <Code aria-hidden />
+            {label}
+          </EditorMenuItem>
+        );
+      case "commentBlock":
+        return (
+          <EditorMenuItem
+            key={id}
+            selected={state.active}
+            blockedReason={blockedReason}
+            onSelect={run(toggleCommentBlockBlock)}
+          >
+            <MessageSquareDashed aria-hidden />
             {label}
           </EditorMenuItem>
         );

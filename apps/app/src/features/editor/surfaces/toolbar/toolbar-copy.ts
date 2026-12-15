@@ -24,6 +24,8 @@ export function toolbarControlLabel(control: ToolbarControlId): string {
       return t`Italic`;
     case "codeBlock":
       return t`Code block`;
+    case "commentBlock":
+      return t`Comment block`;
     case "bulletList":
       return t`Bulleted list`;
     case "link":
@@ -48,7 +50,7 @@ export function blockTypeLabel(id: BlockTypeId): string {
     case "codeBlock":
       return t`Code block`;
     case "commentBlock":
-      return t`Inline comment`;
+      return t`Comment block`;
     default: {
       const level = headingLevelOf(id);
       return t`Heading ${level}`;
@@ -60,6 +62,7 @@ function isBlockTypeControl(control: BlockedSubject): boolean {
   return (
     control === "heading" ||
     control === "codeBlock" ||
+    control === "commentBlock" ||
     control === "bulletList" ||
     control === "block-type"
   );

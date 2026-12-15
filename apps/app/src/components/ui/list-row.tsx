@@ -216,12 +216,12 @@ export function ListRowField({
   children,
 }: {
   depth?: number;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   children: ReactNode;
 }) {
   return (
     <div className={controlClassName("list")} style={{ paddingLeft: contentInset(depth) }}>
-      <IconSlot icon={icon} />
+      {icon ? <IconSlot icon={icon} /> : null}
       {children}
     </div>
   );

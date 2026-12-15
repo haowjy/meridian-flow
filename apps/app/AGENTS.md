@@ -63,6 +63,11 @@ client contracts, stores and server-owned runtime behavior.
 - A row or menu shows only the actions that can succeed now; a fixed toolbar
   grays one instead, with the reason on hover. Feedback doesn't push content down
   ([copy and feedback][copy-and-feedback]).
+- Controls keep their size and position across interactions: hover, focus, active/selected states,
+  loading spinners, copy confirmations, and inline renames must not shift siblings or change
+  height or width (reserve borders with `transparent`, keep `font-medium` constant on auto-width
+  pills/tabs, overlay spinners or alternate labels in a shared `grid` cell, and wrap inline
+  renames in `ListRowField`).
 - A pill (`notifyFailure`, `EditorNoticePill`) or an inline notice is one short line naming the failure's category,
   one wording per category: "Couldn't <verb>" for the writer's action (save, open, create, copy,
   apply, discard, undo, redo, restore, import, upload, download, log out), "Sign-in expired",

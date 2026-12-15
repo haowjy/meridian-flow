@@ -11,7 +11,11 @@ import {
   type ResolvedDocumentHref,
   resolveStoredLinkAddress,
 } from "@meridian/contracts";
-import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
+import {
+  isAddressRoot,
+  isReservedCommentPath,
+  parseToolAddress,
+} from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
@@ -62,6 +66,8 @@ export async function handleDocumentLinkResolveRequest(
     candidateId?: DocumentId;
   }> = [];
   let baseUri = request.baseUri;
+  const parsedBase = request.baseUri ? parseToolAddress(request.baseUri) : null;
+  const baseIsRoot = parsedBase !== null && isAddressRoot(parsedBase);
   let linkAddresses: Array<ResolvedDocumentHref | null> = [];
 
   await deps.linkScopes.within(
@@ -70,7 +76,8 @@ export async function handleDocumentLinkResolveRequest(
       viewer: { accountId: userId },
     },
     async () => {
-      const holderNamed = request.holderDocumentId !== undefined || request.baseUri !== null;
+      const holderNamed =
+        request.holderDocumentId !== undefined || (request.baseUri !== null && !baseIsRoot);
       const holder = holderNamed
         ? await deps.linkScopes.pinHolder({
             view,
@@ -152,7 +159,8 @@ export async function handleDocumentLinkResolveRequest(
         rootThreadId: request.rootThreadId,
         chatId: request.chatId,
         uri: target.uri,
-        previousLocations: baseUri === null && request.holderDocumentId === undefined,
+        previousLocations:
+          (baseUri === null || baseIsRoot) && request.holderDocumentId === undefined,
       });
       byHref.set(link.href, resolving);
     }

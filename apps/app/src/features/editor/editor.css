@@ -502,6 +502,65 @@
   background-color: transparent;
 }
 
+/* Active inline `code` ring: shows when the caret is inside the mark vs stepped outside. */
+.meridian-editor .ProseMirror code:has([data-inline-code-active]) {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-focus) 25%, transparent);
+}
+
+/* Boundary caret for two-step `code` / `inline_comment` entry & exit. */
+.meridian-editor .ProseMirror:focus:has(.meridian-boundary-caret, [data-caret-start]) {
+  caret-color: transparent;
+}
+
+.meridian-editor .ProseMirror .meridian-boundary-caret {
+  display: none;
+}
+
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret {
+  display: inline-block;
+  position: relative;
+  width: 0;
+  height: 0;
+  vertical-align: baseline;
+  pointer-events: none;
+}
+
+.meridian-editor .ProseMirror:focus [data-caret-start] {
+  position: relative;
+}
+
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret::after,
+.meridian-editor .ProseMirror:focus [data-caret-start]::before {
+  content: "";
+  position: absolute;
+  left: -0.75px;
+  width: 1.5px;
+  height: 1.15em;
+  background: var(--color-foreground);
+  pointer-events: none;
+  animation: meridian-boundary-caret-blink 1.05s steps(1, end) infinite;
+}
+
+.meridian-editor .ProseMirror:focus .meridian-boundary-caret::after {
+  bottom: -0.15em;
+}
+
+.meridian-editor .ProseMirror:focus [data-caret-start]::before {
+  top: 0;
+}
+
+@keyframes meridian-boundary-caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
 /* Inline Markdown comments (<!-- ... --> and %% ... %%): Direction 1 quiet collapsed pips & ghost strips. */
 .meridian-editor .ProseMirror [data-inline-comment] {
   display: inline-block;
@@ -584,14 +643,6 @@
   content: " %%";
 }
 
-.meridian-inline-comment-delim {
-  font-family: var(--font-mono);
-  font-size: 0.72em;
-  color: var(--color-inline-comment-delim);
-  user-select: none;
-  flex-shrink: 0;
-}
-
 .meridian-editor-shell[data-inline-comments="hidden"]
   .ProseMirror
   :is([data-inline-comment], .meridian-comment-block) {
@@ -600,14 +651,20 @@
 
 .meridian-comment-block {
   margin-block: 0.35rem 0.65rem;
+  --comment-open-delim: "<!-- ";
+  --comment-close-delim: " -->";
+}
+
+.meridian-comment-block[data-comment-syntax="obsidian"] {
+  --comment-open-delim: "%% ";
+  --comment-close-delim: " %%";
 }
 
 .meridian-comment-block-collapsed {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+  position: relative;
+  display: block;
   width: 100%;
-  padding: 0.28rem 0.625rem;
+  padding: 0.35rem 3.5rem 0.35rem 0.65rem;
   border: 0;
   border-left: 2px dashed var(--color-inline-comment-border);
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
@@ -615,7 +672,7 @@
   color: var(--color-inline-comment-ink);
   font-family: var(--font-sans);
   font-size: var(--text-sm);
-  line-height: var(--text-sm--line-height);
+  line-height: 1.6;
   text-align: left;
   cursor: pointer;
   transition: background-color var(--default-transition-duration) ease;
@@ -632,15 +689,26 @@
 }
 
 .meridian-comment-block-preview {
+  display: block;
   min-width: 0;
-  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.meridian-comment-block-preview::before {
+  content: var(--comment-open-delim);
+  font-family: var(--font-mono);
+  font-size: 0.78em;
+  color: var(--color-inline-comment-delim);
+  user-select: none;
+}
+
 .meridian-comment-block-lines {
-  flex-shrink: 0;
+  position: absolute;
+  top: 50%;
+  right: 0.65rem;
+  transform: translateY(-50%);
   font-size: var(--text-xs);
   color: var(--color-inline-comment-delim);
 }
@@ -651,7 +719,7 @@
   border-radius: 0 var(--radius-md) var(--radius-md) 0;
   background: color-mix(in oklab, var(--color-inline-comment-bg) 55%, transparent);
   color: var(--color-inline-comment-ink);
-  padding: 0.35rem 2rem 0.35rem 0.65rem;
+  padding: 0.35rem 3.5rem 0.35rem 0.65rem;
   transition:
     background-color var(--default-transition-duration) ease,
     border-color var(--default-transition-duration) ease;
@@ -701,8 +769,8 @@
   word-break: break-word;
 }
 
-.meridian-comment-block-live::before {
-  content: attr(data-open-delim);
+.meridian-comment-block-body > div::before {
+  content: var(--comment-open-delim);
   font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
@@ -710,8 +778,8 @@
   pointer-events: none;
 }
 
-.meridian-comment-block-live::after {
-  content: attr(data-close-delim);
+.meridian-comment-block-live:not([data-empty="true"]) .meridian-comment-block-body > div::after {
+  content: var(--comment-close-delim);
   font-family: var(--font-mono);
   font-size: 0.78em;
   color: var(--color-inline-comment-delim);
@@ -760,7 +828,7 @@
 
 .meridian-comment-block-body,
 .meridian-comment-block-body > div {
-  display: inline;
+  display: block;
   outline: none;
 }
 

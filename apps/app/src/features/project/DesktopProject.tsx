@@ -379,8 +379,11 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
       ),
     });
 
+  const visibleDocumentId =
+    mainTab?.documentId ?? (sideOpen ? (sideTab?.documentId ?? null) : null);
+
   return (
-    <NotePopoutProvider key={projectId}>
+    <NotePopoutProvider key={projectId} visibleDocumentId={visibleDocumentId}>
       <TreeCreationProvider expandSidebar={() => setSlotOpenHere("rail-l", true)}>
         <ProjectShell
           panels={panels}
@@ -389,13 +392,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
           onSetSlotOpen={setSlotOpenHere}
           sidebarOver={sidebarOver}
         />
-        <NotePopoutHost
-          projectId={projectId}
-          editorWorkId={props.editorWorkId}
-          visibleDocumentId={
-            mainTab?.documentId ?? (sideOpen ? (sideTab?.documentId ?? null) : null)
-          }
-        />
+        <NotePopoutHost projectId={projectId} editorWorkId={props.editorWorkId} />
       </TreeCreationProvider>
     </NotePopoutProvider>
   );

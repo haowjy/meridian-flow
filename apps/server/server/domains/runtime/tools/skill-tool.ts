@@ -51,7 +51,7 @@ export function createSkillToolRegistrations(deps: SkillFilesDeps): ToolRegistra
       definition: {
         type: "function",
         name: "skill",
-        description: "Load a skill listed under Available skills.",
+        description: "Load a skill listed under Skills.",
         inputSchema: modelToolSchema(SkillToolInputSchema),
       },
       input: SkillToolInputSchema,
