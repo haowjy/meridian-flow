@@ -13,12 +13,13 @@ import { useClock } from "@/hooks/use-clock";
 import { i18n } from "@/lib/i18n";
 import { formatRelativeTime } from "@/lib/relative-time";
 
-type SetupClient = "claude-code" | "codex" | "claude" | "other";
+type SetupClient = "claude-code" | "codex" | "antigravity" | "claude" | "other";
 type SetupMode = "prompt" | "manual";
 
 const SETUP_CLIENT_BY_LABEL: Readonly<Record<string, SetupClient>> = {
   "Claude Code": "claude-code",
   Codex: "codex",
+  Antigravity: "antigravity",
   Claude: "claude",
 };
 
@@ -47,7 +48,7 @@ type SetupStep = {
   note?: ReactNode;
 };
 
-const PROMPT_STEPS: Record<"claude-code" | "codex", SetupStep[]> = {
+const PROMPT_STEPS: Record<"claude-code" | "codex" | "antigravity", SetupStep[]> = {
   "claude-code": [
     {
       lead: <Trans>Paste this into Claude Code:</Trans>,
@@ -68,6 +69,16 @@ const PROMPT_STEPS: Record<"claude-code" | "codex", SetupStep[]> = {
         text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
       },
       note: <Trans>Codex adds Meridian Flow and opens your browser to approve access.</Trans>,
+    },
+  ],
+  antigravity: [
+    {
+      lead: <Trans>Paste this into Antigravity:</Trans>,
+      block: {
+        kind: "prose",
+        text: `Set up Meridian Flow in this coding agent using the guide at ${PLUGIN_INSTALL_GUIDE_URL}. Add the Meridian Flow MCP server, then start the Meridian Flow MCP sign-in so I can approve it in my browser.`,
+      },
+      note: <Trans>Antigravity adds Meridian Flow and opens your browser to approve access.</Trans>,
     },
   ],
 };
@@ -108,6 +119,18 @@ function manualSteps(client: SetupClient, mcpUrl: string): SetupStep[] {
             text: `codex mcp add meridian-flow --url ${mcpUrl}\ncodex mcp login meridian-flow`,
           },
           note: <Trans>Approve access in the browser window that opens. No API key to copy.</Trans>,
+        },
+      ];
+    case "antigravity":
+      return [
+        {
+          block: { text: mcpUrl },
+          note: (
+            <Trans>
+              Add this remote MCP server URL in Antigravity, then approve access in your browser. No
+              API key to copy.
+            </Trans>
+          ),
         },
       ];
     case "claude":
@@ -241,12 +264,14 @@ function ConnectAppPanel({ apps, now }: { apps: readonly ConnectedAppView[]; now
   const [mode, setMode] = useState<SetupMode>("prompt");
 
   const mcpUrl = typeof window !== "undefined" ? `${window.location.origin}/mcp` : "/mcp";
-  const promptClient = client === "claude-code" || client === "codex" ? client : null;
+  const promptClient =
+    client === "claude-code" || client === "codex" || client === "antigravity" ? client : null;
   const steps =
     promptClient && mode === "prompt" ? PROMPT_STEPS[promptClient] : manualSteps(client, mcpUrl);
   const setupClients: ReadonlyArray<{ id: SetupClient; label: string }> = [
     { id: "claude-code", label: "Claude Code" },
     { id: "codex", label: "Codex" },
+    { id: "antigravity", label: "Antigravity" },
     { id: "claude", label: "Claude" },
     { id: "other", label: t`Other` },
   ];

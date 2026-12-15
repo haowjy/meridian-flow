@@ -6,7 +6,7 @@ export type BrandKey =
   | "openai"
   | "deepseek"
   | "google"
-  | "cursor"
+  | "grok"
   | "opencode"
   | "windsurf"
   | "vscode";
@@ -15,10 +15,19 @@ const BRAND_BY_LABEL: Readonly<Record<string, BrandKey>> = {
   "Claude Code": "claude",
   Claude: "claude",
   Codex: "openai",
-  Cursor: "cursor",
+  Antigravity: "google",
+  "Gemini CLI": "google",
+  "Grok Build": "grok",
   OpenCode: "opencode",
   Windsurf: "windsurf",
   "VS Code": "vscode",
+};
+
+const BRAND_COLOR_CLASS: Partial<Readonly<Record<BrandKey, string>>> = {
+  claude: "text-brand-claude",
+  google: "text-brand-google",
+  deepseek: "text-brand-deepseek",
+  vscode: "text-brand-vscode",
 };
 
 type BrandGlyph = {
@@ -59,7 +68,7 @@ const GLYPHS: Readonly<Record<BrandKey, BrandGlyph>> = {
       },
     ],
   },
-  cursor: {
+  grok: {
     viewBox: "0 0 466.73 532.09",
     paths: [
       {
@@ -99,7 +108,7 @@ export function BrandMark({ brand, className }: { brand: BrandKey; className?: s
       aria-hidden="true"
       viewBox={glyph.viewBox}
       fill="currentColor"
-      className={cn("size-4 shrink-0", className)}
+      className={cn("size-4 shrink-0", BRAND_COLOR_CLASS[brand], className)}
     >
       {glyph.paths.map((path) => (
         <path key={path.d} d={path.d} opacity={path.opacity} fillRule={path.fillRule} />
