@@ -33,7 +33,7 @@ import {
   landingFaultSentence,
   type WorkTreeChanges,
 } from "@/features/draft-review/tree-groups";
-import { hasApply } from "@/features/draft-review/tree-line";
+import { folderChangeLine, hasApply } from "@/features/draft-review/tree-line";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
@@ -584,7 +584,7 @@ function FolderGroupRow({
             </span>
           </span>
         }
-        detail={folderSummary(folder)}
+        detail={folderChangeLine(change)}
         below={
           folder.fault ? (
             <div className="pl-1">
@@ -598,17 +598,4 @@ function FolderGroupRow({
       />
     </li>
   );
-}
-
-function folderSummary(folder: NonNullable<ChangeGroup<ReviewFileTarget>["folder"]>): string {
-  const { change } = folder;
-  const was = change.kind === "changed" ? change.was : null;
-  const moved = change.kind === "changed" ? change.moved : null;
-  const into = moved && moved !== "top" ? moved.into : null;
-  const movedLine = moved === "top" ? t`Moving to the top` : into ? t`Moving into ${into}` : null;
-  return change.kind === "new"
-    ? t`New`
-    : change.kind === "deleted"
-      ? t`Deleted`
-      : [was ? t`Was ${was}` : null, movedLine].filter(Boolean).join(". ");
 }

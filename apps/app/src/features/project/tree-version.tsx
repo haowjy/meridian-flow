@@ -57,8 +57,7 @@ export function changedWithAncestors(
   const result = new Set<string>();
   const addAncestors = (parentId: string | null) => {
     let current = parentId;
-    for (let hops = 0; current && current !== tree.root.entryId && hops < 1000; hops += 1) {
-      if (result.has(current)) break;
+    while (current && current !== tree.root.entryId && !result.has(current)) {
       result.add(current);
       current = tree.entry(current)?.parentId ?? null;
     }

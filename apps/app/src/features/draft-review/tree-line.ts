@@ -73,15 +73,18 @@ export function treeChangeTooltip({
     if (file.pending) return t`Edited`;
     return null;
   }
-  if (folder) {
-    if (folder.kind === "new") return t`New in this draft`;
-    if (folder.kind === "deleted") return t`Deleted`;
-    const into = folder.moved && folder.moved !== "top" ? folder.moved.into : null;
-    const movedLine =
-      folder.moved === "top" ? t`Moving to the top` : into ? t`Moving into ${into}` : null;
-    return [folder.was ? t`Was ${folder.was}` : null, movedLine].filter(Boolean).join(". ") || null;
-  }
+  if (folder)
+    return folder.kind === "new" ? t`New in this draft` : folderChangeLine(folder) || null;
   return null;
+}
+
+export function folderChangeLine(change: FolderChange): string {
+  if (change.kind === "new") return t`New`;
+  if (change.kind === "deleted") return t`Deleted`;
+  const into = change.moved && change.moved !== "top" ? change.moved.into : null;
+  const movedLine =
+    change.moved === "top" ? t`Moving to the top` : into ? t`Moving into ${into}` : null;
+  return [change.was ? t`Was ${change.was}` : null, movedLine].filter(Boolean).join(". ");
 }
 
 export type PendingTreeChange = {
