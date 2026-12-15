@@ -28,7 +28,7 @@ import { useTreeReveal } from "../../context/tree-reveal";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
-import { changedWithAncestors, shellChangeTooltip, useShellTreeVersion } from "../../tree-version";
+import { useTreeChangeMarks } from "../../tree-version";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
 import { type ChangesScope, listPendingCount, SourceViewToggle } from "./ChangesSource";
 import { useMountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
@@ -198,7 +198,6 @@ function AttachedSpaceMount({
     },
     [accountId, projectId, sourceKey],
   );
-  const shell = useShellTreeVersion();
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: mount.nodeId,
@@ -221,14 +220,7 @@ function AttachedSpaceMount({
   });
   const { tree: full, isComplete, isError } = mounted.treeState;
   const tree = useMemo(() => (full ? withoutHiddenEntries(full) : null), [full]);
-  const changed = useMemo(
-    () => (shell?.work ? changedWithAncestors(tree, shell.changed) : null),
-    [shell?.work, shell?.changed, tree],
-  );
-  const changeTooltip = useMemo(
-    () => (shell?.work ? (id: string) => shellChangeTooltip(shell, id) : undefined),
-    [shell],
-  );
+  const { changed, changeTooltip } = useTreeChangeMarks(tree);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;

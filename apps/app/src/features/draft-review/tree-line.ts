@@ -49,33 +49,27 @@ export function opensAsDocument(
   return item.pending || (item.isNew && !item.binary) || isTreeOnly(item);
 }
 
-export function treeChangeTooltip({
-  file,
-  folder,
-  showing,
-}: {
-  file?: Pick<DraftItem, "tree" | "contextLocation" | "documentName" | "isNew" | "pending"> | null;
-  folder?: FolderChange | null;
-  showing: "live" | "draft";
-}): string | null {
-  if (file) {
-    if (file.isNew) return t`New in this draft`;
-    const line = treeLineOf(file);
-    if (line?.kind === "delete") return t`Deleted`;
-    if (line?.kind === "rename") {
-      return showing === "live" ? t`Renaming to ${line.place}` : t`Was ${line.name}`;
-    }
-    if (line?.kind === "move") {
-      const from = file.tree?.movedFrom?.path.replace(/^\/+/, "");
-      return showing === "live" || !from ? t`Moving to ${line.place}` : t`Moved from ${from}`;
-    }
-    if (line?.kind === "reorder") return t`Changing position`;
-    if (file.pending) return t`Edited`;
-    return null;
+export function fileChangeTooltip(
+  file: Pick<DraftItem, "tree" | "contextLocation" | "documentName" | "isNew" | "pending">,
+  showing: "live" | "draft",
+): string | null {
+  if (file.isNew) return t`New in this draft`;
+  const line = treeLineOf(file);
+  if (line?.kind === "delete") return t`Deleted`;
+  if (line?.kind === "rename") {
+    return showing === "live" ? t`Renaming to ${line.place}` : t`Was ${line.name}`;
   }
-  if (folder)
-    return folder.kind === "new" ? t`New in this draft` : folderChangeLine(folder) || null;
+  if (line?.kind === "move") {
+    const from = file.tree?.movedFrom?.path.replace(/^\/+/, "");
+    return showing === "live" || !from ? t`Moving to ${line.place}` : t`Moved from ${from}`;
+  }
+  if (line?.kind === "reorder") return t`Changing position`;
+  if (file.pending) return t`Edited`;
   return null;
+}
+
+export function folderChangeTooltip(change: FolderChange): string | null {
+  return change.kind === "new" ? t`New in this draft` : folderChangeLine(change) || null;
 }
 
 export function folderChangeLine(change: FolderChange): string {

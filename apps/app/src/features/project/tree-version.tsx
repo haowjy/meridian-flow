@@ -34,45 +34,48 @@ import {
   type WorkTreeChanges,
   workTreeChanges,
 } from "@/features/draft-review/tree-groups";
-import { treeChangeTooltip } from "@/features/draft-review/tree-line";
+import { fileChangeTooltip, folderChangeTooltip } from "@/features/draft-review/tree-line";
 import { useScopeDraftOwner } from "./use-work-scope";
 
-export function shellChangeTooltip(
-  shell: Pick<ShellTreeVersion, "work" | "showing" | "draftOf" | "tree"> | null,
-  id: string,
-): string | null {
-  if (!shell?.work) return null;
-  const draft = shell.draftOf(id);
-  if (draft) return treeChangeTooltip({ file: draft.item, showing: shell.showing });
-  const folder = shell.tree ? folderChangeOf(shell.tree, id) : null;
-  if (folder) return treeChangeTooltip({ folder, showing: shell.showing });
-  return null;
+export type TreeChangeMarks = {
+  changed: ReadonlySet<string> | null;
+  changeTooltip: ((id: string) => string | null) | undefined;
+};
+
+const NO_CHANGE_MARKS: TreeChangeMarks = { changed: null, changeTooltip: undefined };
+
+export function useTreeChangeMarks(tree: TreeView | null, enabled = true): TreeChangeMarks {
+  const shell = useShellTreeVersion();
+  return useMemo(() => {
+    if (!enabled || !shell?.work) return NO_CHANGE_MARKS;
+    return {
+      changed: changedWithAncestors(tree, shell.changed),
+      changeTooltip: (id) => changeTooltip(shell, id),
+    };
+  }, [enabled, shell, tree]);
 }
 
-export function changedWithAncestors(
+function changeTooltip(shell: ShellTreeVersion, id: string): string | null {
+  const draft = shell.draftOf(id);
+  if (draft) return fileChangeTooltip(draft.item, shell.showing);
+  const folder = shell.tree ? folderChangeOf(shell.tree, id) : null;
+  return folder ? folderChangeTooltip(folder) : null;
+}
+
+function changedWithAncestors(
   tree: TreeView | null,
-  changed: ReadonlySet<string> | null,
+  changed: ReadonlySet<string>,
 ): ReadonlySet<string> | null {
-  if (!tree || !changed || changed.size === 0) return null;
+  if (!tree || changed.size === 0) return null;
   const result = new Set<string>();
-  const addAncestors = (parentId: string | null) => {
-    let current = parentId;
+  for (const id of changed) {
+    const entry = tree.findDocument(id) ?? tree.entry(id);
+    if (!entry) continue;
+    result.add(id);
+    let current = entry.parentId;
     while (current && current !== tree.root.entryId && !result.has(current)) {
       result.add(current);
       current = tree.entry(current)?.parentId ?? null;
-    }
-  };
-  for (const id of changed) {
-    const file = tree.findDocument(id);
-    if (file) {
-      result.add(id);
-      addAncestors(file.parentId);
-      continue;
-    }
-    const entry = tree.entry(id);
-    if (entry) {
-      result.add(id);
-      addAncestors(entry.parentId);
     }
   }
   return result.size > 0 ? result : null;

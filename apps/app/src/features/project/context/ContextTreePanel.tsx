@@ -36,7 +36,7 @@ import { useResolvedNoteLinks } from "../note-popout/note-links";
 import { useOpenCreatedDocument } from "../review-launch";
 import { SourceViewToggle } from "../shell/sidebar/ChangesSource";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
-import { changedWithAncestors, shellChangeTooltip, useShellTreeVersion } from "../tree-version";
+import { useShellTreeVersion, useTreeChangeMarks } from "../tree-version";
 import {
   type TreeEnv,
   type TreeNotesEnv,
@@ -139,16 +139,7 @@ export function useContextTree({
       : `editor:${scheme}:${scheme === "scratch" ? editorWorkId : "project"}`,
     folderIds,
   );
-  const shell = useShellTreeVersion();
-  const changed = useMemo(
-    () => (shell?.work && scheme === "space" ? changedWithAncestors(tree, shell.changed) : null),
-    [shell?.work, shell?.changed, scheme, tree],
-  );
-  const changeTooltip = useMemo(
-    () =>
-      shell?.work && scheme === "space" ? (id: string) => shellChangeTooltip(shell, id) : undefined,
-    [shell, scheme],
-  );
+  const { changed, changeTooltip } = useTreeChangeMarks(tree, scheme === "space");
   const [pendingOpen, setPendingOpen] = useState<{ id: string; live: boolean } | null>(null);
   const openWhenListed = useCallback((id: string, options?: { live?: true }) => {
     setPendingOpen({ id, live: options?.live === true });
