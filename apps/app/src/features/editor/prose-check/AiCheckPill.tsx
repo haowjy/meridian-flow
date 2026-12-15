@@ -54,6 +54,14 @@ function getPillPresentation(
     };
   }
 
+  // Not checking this view yet (the first cache lookup is in flight): nothing to report.
+  if (documentCheck.status.kind === "off") {
+    return {
+      dotClass: "bg-muted-foreground/55",
+      label: <Trans>AI check</Trans>,
+    };
+  }
+
   if (documentCheck.status.kind === "scanning") {
     const { done, total } = documentCheck.status;
     return {

@@ -3,11 +3,10 @@ import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
+import { MELD_DOWNLOAD_MB, toMegabytes } from "@/core/prose-check";
 import { useProseCheckDetector } from "./runtime-hooks";
 
-function formatMb(bytes: number): number {
-  return Math.max(0, Math.round(bytes / (1024 * 1024)));
-}
+const downloadMb = MELD_DOWNLOAD_MB;
 
 /**
  * Settings -> Preferences -> This device row for the browser-local AI detector.
@@ -58,9 +57,9 @@ export function LocalDetectorSettingsRow() {
       } else {
         subtitle =
           state.backend === "gpu" ? (
-            <Trans>Not downloaded (553 MB, runs on GPU)</Trans>
+            <Trans>Not downloaded ({downloadMb} MB, runs on GPU)</Trans>
           ) : (
-            <Trans>Not downloaded (553 MB, runs on CPU)</Trans>
+            <Trans>Not downloaded ({downloadMb} MB, runs on CPU)</Trans>
           );
         controls = (
           <Button size="sm" onClick={() => detector.download()}>
@@ -71,8 +70,8 @@ export function LocalDetectorSettingsRow() {
       break;
     }
     case "downloading": {
-      const receivedMb = formatMb(state.receivedBytes);
-      const totalMb = Math.max(1, formatMb(state.totalBytes));
+      const receivedMb = toMegabytes(state.receivedBytes);
+      const totalMb = Math.max(1, toMegabytes(state.totalBytes));
       progressPct = Math.min(
         100,
         Math.max(0, Math.round((state.receivedBytes / Math.max(1, state.totalBytes)) * 100)),
@@ -104,11 +103,11 @@ export function LocalDetectorSettingsRow() {
         );
       } else {
         subtitle = !state.enabled ? (
-          <Trans>Turned off (553 MB cached, 0 MB active)</Trans>
+          <Trans>Turned off ({downloadMb} MB cached, 0 MB active)</Trans>
         ) : state.backend === "gpu" ? (
-          <Trans>Ready on GPU (553 MB)</Trans>
+          <Trans>Ready on GPU ({downloadMb} MB)</Trans>
         ) : (
-          <Trans>Ready on CPU (553 MB)</Trans>
+          <Trans>Ready on CPU ({downloadMb} MB)</Trans>
         );
         controls = (
           <div className="flex items-center gap-2.5">

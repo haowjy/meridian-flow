@@ -5,38 +5,40 @@ export type MeldModelFileSpec = {
   readonly contentType: string;
 };
 
+const MELD_FILES: readonly MeldModelFileSpec[] = [
+  {
+    name: "model.onnx",
+    sizeBytes: 1_019_028,
+    sha256: "ab4032f8c642cedff2fe1d633dd3f33067f28cec2cbd4096916f6903af719189",
+    contentType: "application/octet-stream",
+  },
+  {
+    name: "model.onnx_data",
+    sizeBytes: 578_483_136,
+    sha256: "15613d5f2ca370980aa7815f5f5e08c2d5aebc71d58eb2e0c0415d4bdd15ae13",
+    contentType: "application/octet-stream",
+  },
+  {
+    name: "tokenizer.json",
+    sizeBytes: 3_583_228,
+    sha256: "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
+    contentType: "application/json",
+  },
+  {
+    name: "tokenizer_config.json",
+    sizeBytes: 380,
+    sha256: "fb54f027372062b2ca52282efb04d178a8b57167a00cd8f4e816515823a2c016",
+    contentType: "application/json",
+  },
+];
+
 export const MELD_MODEL_SPEC = {
   modelVersion: "v2-q4f16-r1",
   baseUrl: "https://models.meridian-flow.com/meld/v2-q4f16-r1/",
   ortVersion: "1.31.1",
   ortWasmBasePath: "/assets/ort-1.31.1/",
-  files: [
-    {
-      name: "model.onnx",
-      sizeBytes: 1_019_028,
-      sha256: "ab4032f8c642cedff2fe1d633dd3f33067f28cec2cbd4096916f6903af719189",
-      contentType: "application/octet-stream",
-    },
-    {
-      name: "model.onnx_data",
-      sizeBytes: 578_483_136,
-      sha256: "15613d5f2ca370980aa7815f5f5e08c2d5aebc71d58eb2e0c0415d4bdd15ae13",
-      contentType: "application/octet-stream",
-    },
-    {
-      name: "tokenizer.json",
-      sizeBytes: 3_583_228,
-      sha256: "6c8aaa9a542084f2457eab775d4eeb51f92a70c0fd9de28d5edb0ddec3c08d30",
-      contentType: "application/json",
-    },
-    {
-      name: "tokenizer_config.json",
-      sizeBytes: 380,
-      sha256: "fb54f027372062b2ca52282efb04d178a8b57167a00cd8f4e816515823a2c016",
-      contentType: "application/json",
-    },
-  ] as readonly MeldModelFileSpec[],
-  totalBytes: 1_019_028 + 578_483_136 + 3_583_228 + 380,
+  files: MELD_FILES,
+  totalBytes: MELD_FILES.reduce((sum, file) => sum + file.sizeBytes, 0),
   clsId: 50281,
   sepId: 50282,
   rho: 0.25,
@@ -68,3 +70,11 @@ export function resolveModelBaseUrl(): string {
   const raw = devOverride || MELD_MODEL_SPEC.baseUrl;
   return raw.endsWith("/") ? raw : `${raw}/`;
 }
+
+/** Decimal megabytes, as macOS reports storage; every size the writer sees uses this unit. */
+export function toMegabytes(bytes: number): number {
+  return Math.max(0, Math.round(bytes / 1_000_000));
+}
+
+/** The download size shown in copy, from the files themselves. */
+export const MELD_DOWNLOAD_MB = toMegabytes(MELD_MODEL_SPEC.totalBytes);

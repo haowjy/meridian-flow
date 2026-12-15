@@ -4,9 +4,17 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
-import type { DocumentCheck, LocalDetector, ParagraphCheckResult } from "@/core/prose-check";
+import {
+  type DocumentCheck,
+  type LocalDetector,
+  MELD_DOWNLOAD_MB,
+  type ParagraphCheckResult,
+  toMegabytes,
+} from "@/core/prose-check";
 import { cn } from "@/lib/utils";
 import type { ExtractedBlock } from "./extract-blocks";
+
+const downloadMb = MELD_DOWNLOAD_MB;
 
 export type ElevatedParagraphItem = {
   block: ExtractedBlock;
@@ -39,10 +47,6 @@ type AiCheckBubbleProps = {
 };
 
 const MAX_LIST_ROWS = 4;
-
-function formatMb(bytes: number): number {
-  return Math.max(0, Math.round(bytes / (1024 * 1024)));
-}
 
 export function AiCheckBubble({
   detector,
@@ -90,7 +94,9 @@ export function AiCheckBubble({
                 </div>
                 <div className="mt-0.5 text-[11px] text-muted-foreground">
                   {isStorage ? (
-                    <Trans>Free about 1.2 GB of space to download the 553 MB local detector.</Trans>
+                    <Trans>
+                      Free about 1.2 GB of space to download the {downloadMb} MB local detector.
+                    </Trans>
                   ) : (
                     <Trans>No partial files were kept on this device.</Trans>
                   )}
@@ -122,7 +128,7 @@ export function AiCheckBubble({
                 <Trans>Local detector</Trans>
               </div>
               <div className="mt-0.5 text-[11px] text-muted-foreground">
-                <Trans>553 MB once, stays on this device</Trans>
+                <Trans>{downloadMb} MB once, stays on this device</Trans>
               </div>
             </div>
             <Button size="xs" onClick={() => detector.download()}>
@@ -136,8 +142,8 @@ export function AiCheckBubble({
 
   // 2. Downloading
   if (state.kind === "downloading") {
-    const receivedMb = formatMb(state.receivedBytes);
-    const totalMb = Math.max(1, formatMb(state.totalBytes));
+    const receivedMb = toMegabytes(state.receivedBytes);
+    const totalMb = Math.max(1, toMegabytes(state.totalBytes));
     const pct = Math.min(
       100,
       Math.max(0, Math.round((state.receivedBytes / Math.max(1, state.totalBytes)) * 100)),
@@ -191,7 +197,7 @@ export function AiCheckBubble({
                 <Trans>Local detector turned off</Trans>
               </div>
               <div className="mt-0.5 text-[11px] text-muted-foreground">
-                <Trans>553 MB stays cached on this device (0 MB active memory).</Trans>
+                <Trans>{downloadMb} MB stays cached on this device (0 MB active memory).</Trans>
               </div>
             </div>
             <Button size="xs" onClick={() => detector.setEnabled(true)}>

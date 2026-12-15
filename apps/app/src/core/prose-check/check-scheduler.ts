@@ -36,6 +36,11 @@ type Backend = "gpu" | "cpu";
 type Prepared = { canonical: string; canonToRaw: number[]; textHash: string };
 
 /** The scheduler's record of one eligible block in the owned view. */
+/** Looked up, missed the cache and not being edited: only the worker can score it. */
+function awaitsWorker(block: Block | undefined): block is Block {
+  return Boolean(block?.prep && !block.stale && block.lookup === "done" && !block.score);
+}
+
 type Block = {
   blockId: string;
   rawText: string;
@@ -46,6 +51,8 @@ type Block = {
   lookup: "pending" | "loading" | "done";
   /** Canonical score for `prep.textHash` at the current `maxTokens`; findings are projected on read. */
   score: CachedScoreEntry | null;
+  /** The last score this paragraph had, kept through edits so Undo restores it at once. */
+  lastScore: CachedScoreEntry | null;
   result: ParagraphCheckResult;
 };
 
@@ -124,6 +131,7 @@ export class DocumentCheckScheduler {
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private wired = false;
   private dirty = false;
+  private lookupsInFlight = 0;
   private snapshot: DocumentCheck;
 
   constructor() {
@@ -307,6 +315,7 @@ export class DocumentCheckScheduler {
       stale: false,
       lookup: "done",
       score: null,
+      lastScore: prior?.score ?? prior?.lastScore ?? null,
       result: prior?.result ?? { blockId, status: "queued", findings: [] },
     };
     if (countProseWords(rawText) >= MELD_MODEL_SPEC.minProseWords) {
@@ -318,6 +327,12 @@ export class DocumentCheckScheduler {
         block.score = prior.score;
         block.lookup = prior.lookup;
         block.stale = prior.stale;
+      } else if (
+        block.lastScore?.key ===
+        buildScoreCacheKey(MELD_MODEL_SPEC.modelVersion, this.maxTokens, textHash)
+      ) {
+        // Back to text it was scored for (Undo): restore that score, no lookup.
+        block.score = block.lastScore;
       } else {
         block.lookup = "pending";
         block.stale = prior !== undefined && blockId === this.editedBlockId;
@@ -343,8 +358,13 @@ export class DocumentCheckScheduler {
     if (batch.length === 0) return;
     const generation = this.generation;
     const maxTokens = this.maxTokens;
+    this.lookupsInFlight++;
     void getCachedScores(batch.map((b) => b.key)).then((hits) => {
-      if (generation !== this.generation || maxTokens !== this.maxTokens) return;
+      this.lookupsInFlight--;
+      if (generation !== this.generation || maxTokens !== this.maxTokens) {
+        this.flush();
+        return;
+      }
       for (const { blockId, textHash, key } of batch) {
         const block = this.blocks.get(blockId);
         if (!block || block.prep?.textHash !== textHash || block.lookup !== "loading") continue;
@@ -361,8 +381,8 @@ export class DocumentCheckScheduler {
   private pump(): void {
     if (this.job || !this.seats.owner || !this.viewKey || !this.active || !this.backend) return;
     if (this.paused || this.mountHold || !isVisible()) return;
-    // CPU scoring competes with typing for cores; GPU keeps going.
-    if (this.typingHold && this.backend === "cpu") return;
+    // Either tier competes with typing: CPU for cores, GPU for the page's frames.
+    if (this.typingHold) return;
     const next = this.nextBlock();
     if (!next?.prep) return;
 
@@ -412,8 +432,7 @@ export class DocumentCheckScheduler {
   }
 
   private nextBlock(): Block | null {
-    const ready = (block: Block | undefined): block is Block =>
-      Boolean(block?.prep && !block.stale && block.lookup === "done" && !block.score);
+    const ready = awaitsWorker;
     const edited = this.editedBlockId ? this.blocks.get(this.editedBlockId) : undefined;
     if (ready(edited)) return edited;
 
@@ -475,7 +494,9 @@ export class DocumentCheckScheduler {
   }
 
   private flush(): void {
-    if (!this.dirty) return;
+    // A lookup takes milliseconds; publishing before it lands would flash
+    // "No flags" over a fully cached chapter.
+    if (!this.dirty || this.lookupsInFlight > 0) return;
     this.dirty = false;
     this.snapshot = this.computeSnapshot();
     for (const listener of this.listeners) listener();
@@ -487,18 +508,21 @@ export class DocumentCheckScheduler {
       return { ...base, status: { kind: "off" }, backend: null, results: new Map() };
     }
     const results = new Map<string, ParagraphCheckResult>();
+    // Progress counts only paragraphs waiting on the worker: a cache lookup or
+    // a paragraph being edited is not scoring, and shouldn't read as a scan.
     let total = 0;
-    let done = 0;
+    let waiting = 0;
     for (const id of this.order) {
       const block = this.blocks.get(id);
       if (!block) continue;
       results.set(id, block.result);
-      if (block.result.status === "too_short") continue;
+      if (!block.prep) continue;
       total++;
-      if (block.result.status === "scored") done++;
+      if (awaitsWorker(block)) waiting++;
     }
+    const done = total - waiting;
     const status: DocumentCheck["status"] =
-      total === 0 || done >= total
+      waiting === 0
         ? { kind: "done" }
         : this.paused
           ? { kind: "paused", done, total }

@@ -9,7 +9,7 @@ import type {
   LocalDetector,
   ParagraphCheckResult,
 } from "@/core/prose-check";
-import { DocumentCheckSeats } from "@/core/prose-check";
+import { DocumentCheckSeats, MELD_DOWNLOAD_MB } from "@/core/prose-check";
 
 export const DEV_FAKE_STORAGE_KEY = "flow:prose-check-fake";
 
@@ -39,7 +39,7 @@ type DevFakeStoreState = {
   ignored: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
-const TOTAL_BYTES = 553 * 1024 * 1024;
+const TOTAL_BYTES = MELD_DOWNLOAD_MB * 1_000_000;
 const MIN_WORDS = 40;
 
 function readInitialFakeEnabled(): boolean {
