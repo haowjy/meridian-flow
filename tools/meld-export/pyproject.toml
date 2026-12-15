@@ -1,0 +1,29 @@
+[project]
+name = "meld-export"
+version = "0.1.0"
+description = "Reproducible ONNX q4f16 export and verification for odeveloper/meld"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "huggingface-hub==2.7.0",
+  "numpy==2.5.5",
+  "onnx==1.23.2",
+  "onnx-ir==1.2.0",
+  "onnxconverter-common==1.16.0",
+  "onnxruntime==1.32.0",
+  "onnxscript==0.7.2",
+  "safetensors==0.8.0",
+  "tokenizers==0.23.3",
+  "torch==2.15.0",
+  "transformers==5.27.1",
+]
+
+[project.scripts]
+meld-export = "meld_export.cli:main"
+
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
