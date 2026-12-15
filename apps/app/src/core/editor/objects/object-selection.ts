@@ -43,7 +43,7 @@ export function selectedObject(state: EditorState): ObjectAt | null {
 export function objectBeside(
   state: EditorState,
   direction: 1 | -1,
-  vertical?: { atEdge?: boolean | (() => boolean) },
+  vertical?: { atEdge?: () => boolean },
 ): ObjectAt | null {
   const { selection } = state;
   if (!selection.empty) return null;
@@ -79,11 +79,7 @@ export function objectBeside(
 
   const atBlockEdge =
     direction === 1 ? $pos.parentOffset === $pos.parent.content.size : $pos.parentOffset === 0;
-  const edge =
-    typeof vertical?.atEdge === "function"
-      ? atBlockEdge || vertical.atEdge()
-      : (vertical?.atEdge ?? atBlockEdge);
-  return edge ? candidate : null;
+  return atBlockEdge || vertical?.atEdge?.() ? candidate : null;
 }
 
 function cellAcross($pos: ResolvedPos, depth: number, direction: 1 | -1): ObjectAt | null {

@@ -2,12 +2,13 @@
 import { EMPTY_INLINE_COMMENT_PLACEHOLDER } from "@meridian/markup";
 import type { Editor, JSONContent } from "@tiptap/core";
 import type { Mark as PMMark } from "@tiptap/pm/model";
-import { EditorState, Selection, TextSelection } from "@tiptap/pm/state";
-import type { Decoration } from "@tiptap/pm/view";
+import { EditorState, Selection, TextSelection, type Transaction } from "@tiptap/pm/state";
+import type { Decoration, EditorView } from "@tiptap/pm/view";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createStandaloneEditor, type StandaloneEditor } from "@/test-support/standalone-editor";
 import {
   activeCodeRun,
+  type CodeCursorExtensionOptions,
   graphemeStep,
   inlineCodeCursorArrow,
   inlineCodeCursorDecorations,
@@ -34,14 +35,6 @@ function setDoc(
 }
 
 function setCaret(editor: Editor, pos: number, marks: readonly PMMark[] | null = []): void {
-  const { selection, storedMarks } = editor.state;
-  if (
-    selection.empty &&
-    selection.from === pos &&
-    (marks === null || (marks.length === 0 && storedMarks !== null && storedMarks.length === 0))
-  ) {
-    return;
-  }
   const tr = editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos));
   if (marks !== null) tr.setStoredMarks(marks);
   editor.view.dispatch(tr);
@@ -54,9 +47,8 @@ function pressKey(editor: Editor, key: string, init: KeyboardEventInit = {}): bo
     cancelable: true,
     ...init,
   });
-  return Boolean(
-    editor.view.someProp("handleKeyDown", (fn) => fn(editor.view, event)) || event.defaultPrevented,
-  );
+  editor.view.dom.dispatchEvent(event);
+  return event.defaultPrevented;
 }
 
 function typeChar(editor: Editor, character: string): void {
@@ -69,35 +61,69 @@ function typeChar(editor: Editor, character: string): void {
 }
 
 /**
- * Simulates a real browser ArrowLeft / ArrowRight inside a single textblock:
- * first dispatches through the full TipTap/ProseMirror keymap stack; if unhandled,
- * falls back to native single-grapheme / inline-atom movement with `storedMarks = null`.
+ * The caret move a browser makes on ArrowLeft / ArrowRight when no keymap handles it: one
+ * grapheme or one inline atom, clearing stored marks.
  */
+function nativeHorizontalStep(state: EditorState, direction: -1 | 1): Transaction | null {
+  const { $from, empty } = state.selection;
+  if (!empty || !$from.parent.isTextblock) return null;
+  const node = direction === 1 ? $from.nodeAfter : $from.nodeBefore;
+  if (!node) return null;
+  const step = node.isText ? graphemeStep(node.text ?? "", direction) : node.nodeSize;
+  if (step <= 0) return null;
+  return state.tr.setSelection(TextSelection.create(state.doc, $from.pos + step * direction));
+}
+
+/**
+ * The browser/ProseMirror move into the adjacent block when no keymap handles an arrow at a
+ * block edge, so a missed hidden-comment guard still lands somewhere the test can see.
+ */
+function nativeBlockStep(state: EditorState, direction: -1 | 1): Transaction | null {
+  const { $from } = state.selection;
+  if (!$from.parent.isTextblock || $from.depth < 1) return null;
+  const boundary = direction === -1 ? $from.before() - 1 : $from.after() + 1;
+  if (boundary < 0 || boundary > state.doc.content.size) return null;
+  return state.tr.setSelection(Selection.near(state.doc.resolve(boundary), direction));
+}
+
+function dispatchNative(
+  view: Pick<EditorView, "dispatch">,
+  transaction: Transaction | null,
+): boolean {
+  if (!transaction) return false;
+  view.dispatch(transaction);
+  return true;
+}
+
+/** ArrowLeft / ArrowRight through the full keymap stack, then the browser's own move. */
 function stepHorizontalInParagraph(editor: Editor, direction: -1 | 1): boolean {
   const key = direction === 1 ? "ArrowRight" : "ArrowLeft";
   if (pressKey(editor, key)) return true;
+  return dispatchNative(editor.view, nativeHorizontalStep(editor.state, direction));
+}
 
-  const { state } = editor;
-  const { $from, empty } = state.selection;
-  if (!empty || !$from.parent.isTextblock) return false;
+/**
+ * An EditorView stand-in over a bare EditorState, for loops too large to run through jsdom.
+ * `endOfTextblock` is always true: callers place the caret at a textblock edge.
+ */
+function headlessView(initial: EditorState): EditorView {
+  let state = initial;
+  return {
+    get state() {
+      return state;
+    },
+    dispatch(tr: Transaction) {
+      state = state.apply(tr);
+    },
+    endOfTextblock: () => true,
+  } as unknown as EditorView;
+}
 
-  if (direction === 1) {
-    if ($from.pos >= $from.end()) return false;
-    const after = $from.nodeAfter;
-    if (!after) return false;
-    const step = after.isText ? graphemeStep(after.text ?? "", 1) : after.nodeSize;
-    if (step <= 0) return false;
-    editor.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.pos + step)));
-    return true;
-  }
-
-  if ($from.pos <= $from.start()) return false;
-  const before = $from.nodeBefore;
-  if (!before) return false;
-  const step = before.isText ? graphemeStep(before.text ?? "", -1) : before.nodeSize;
-  if (step <= 0) return false;
-  editor.view.dispatch(state.tr.setSelection(TextSelection.create(state.doc, $from.pos - step)));
-  return true;
+/** The options the app configures on CodeCursorExtension, read from the test editor. */
+function codeCursorOptions(editor: Editor): CodeCursorExtensionOptions {
+  const extension = editor.extensionManager.extensions.find((e) => e.name === "codeCursor");
+  if (!extension) throw new Error("codeCursor extension missing");
+  return extension.options as CodeCursorExtensionOptions;
 }
 
 /**
@@ -262,230 +288,122 @@ describe("code-cursor invariants", () => {
   });
 
   describe("1. inline two-step reversibility, progress, single boundary caret, and typing parity", () => {
-    function walkForward(segments: readonly InlineSegment[]): string[] {
-      const label = segments.map((s) => s.name).join(" + ");
+    // A walker that drives one textblock with ArrowLeft/ArrowRight: `step` returns false once the
+    // caret cannot move further in that direction.
+    type ParagraphWalker = {
+      readonly state: EditorState;
+      dispatch(tr: Transaction): void;
+      step(direction: -1 | 1): boolean;
+    };
+
+    function editorWalker(segments: readonly InlineSegment[]): ParagraphWalker {
       setDoc(editor, buildParagraph(segments), "collapsed");
-      const para = editor.state.doc.firstChild;
-      if (!para) throw new Error(`[${label}] missing paragraph`);
-      const startPos = 1;
-      const endPos = 1 + para.content.size;
-      setCaret(editor, startPos, []);
-
-      const stops: string[] = [stopSignature(editor.state)];
-      const seen = new Set<string>(stops);
-      const maxSteps = para.content.size * 4 + 8;
-
-      for (let step = 0; step < maxSteps; step++) {
-        const carets = countBoundaryCarets(editor.state);
-        expect(
-          carets.caretStart + carets.boundaryWidget,
-          `[${label}] >1 boundary caret at ${stops.at(-1)}: ${JSON.stringify(carets)}`,
-        ).toBeLessThanOrEqual(1);
-
-        const prevPos = editor.state.selection.from;
-        const prevSig = stops[stops.length - 1];
-        const moved = stepHorizontalInParagraph(editor, 1);
-        const nextPos = editor.state.selection.from;
-        const nextSig = stopSignature(editor.state);
-
-        if (!moved) {
-          expect(nextPos, `[${label}] stalled before end at ${prevSig}`).toBe(endPos);
-          expect(activeMarkId(editor.state), `[${label}] ended inside a mark at ${nextSig}`).toBe(
-            "plain",
-          );
-          break;
-        }
-
-        expect(
-          nextPos,
-          `[${label}] ArrowRight moved backward ${prevSig} -> ${nextSig}`,
-        ).toBeGreaterThanOrEqual(prevPos);
-        expect(nextSig, `[${label}] ArrowRight made no progress at ${prevSig}`).not.toBe(prevSig);
-        expect(seen.has(nextSig), `[${label}] ArrowRight looped to ${nextSig}`).toBe(false);
-        seen.add(nextSig);
-        stops.push(nextSig);
-      }
-
-      expect(editor.state.selection.from, `[${label}] did not reach paragraph end`).toBe(endPos);
-      return stops;
+      return {
+        get state() {
+          return editor.state;
+        },
+        dispatch: (tr) => editor.view.dispatch(tr),
+        step: (direction) => stepHorizontalInParagraph(editor, direction),
+      };
     }
 
-    function walkBackward(segments: readonly InlineSegment[], reuseDoc = false): string[] {
-      const label = segments.map((s) => s.name).join(" + ");
-      if (!reuseDoc) setDoc(editor, buildParagraph(segments), "collapsed");
-      const para = editor.state.doc.firstChild;
+    function walk(walker: ParagraphWalker, direction: -1 | 1, label: string): string[] {
+      const para = walker.state.doc.firstChild;
       if (!para) throw new Error(`[${label}] missing paragraph`);
       const startPos = 1;
       const endPos = 1 + para.content.size;
-      setCaret(editor, endPos, []);
+      const key = direction === 1 ? "ArrowRight" : "ArrowLeft";
+      const caretPos = (): number => walker.state.selection.from;
+      const { tr } = walker.state;
+      walker.dispatch(
+        tr
+          .setSelection(TextSelection.create(tr.doc, direction === 1 ? startPos : endPos))
+          .setStoredMarks([]),
+      );
 
-      const stops: string[] = [stopSignature(editor.state)];
+      const stops: string[] = [stopSignature(walker.state)];
       const seen = new Set<string>(stops);
       const maxSteps = para.content.size * 4 + 8;
 
       for (let step = 0; step < maxSteps; step++) {
-        const carets = countBoundaryCarets(editor.state);
+        const carets = countBoundaryCarets(walker.state);
         expect(
           carets.caretStart + carets.boundaryWidget,
-          `[${label}] >1 boundary caret (reverse) at ${stops.at(-1)}: ${JSON.stringify(carets)}`,
+          `[${label}] ${key}: >1 boundary caret at ${stops.at(-1)}: ${JSON.stringify(carets)}`,
         ).toBeLessThanOrEqual(1);
 
-        const prevPos = editor.state.selection.from;
+        const prevPos = caretPos();
         const prevSig = stops[stops.length - 1];
-        const moved = stepHorizontalInParagraph(editor, -1);
-        const nextPos = editor.state.selection.from;
-        const nextSig = stopSignature(editor.state);
+        const moved = walker.step(direction);
+        const nextSig = stopSignature(walker.state);
 
         if (!moved) {
-          expect(nextPos, `[${label}] ArrowLeft stalled before start at ${prevSig}`).toBe(startPos);
-          expect(
-            activeMarkId(editor.state),
-            `[${label}] ArrowLeft ended inside a mark at ${nextSig}`,
-          ).toBe("plain");
+          expect(caretPos(), `[${label}] ${key} stalled at ${prevSig}`).toBe(
+            direction === 1 ? endPos : startPos,
+          );
+          expect(activeMarkId(walker.state), `[${label}] ${key} ended inside a mark`).toBe("plain");
           break;
         }
 
         expect(
-          nextPos,
-          `[${label}] ArrowLeft moved forward ${prevSig} -> ${nextSig}`,
-        ).toBeLessThanOrEqual(prevPos);
-        expect(nextSig, `[${label}] ArrowLeft made no progress at ${prevSig}`).not.toBe(prevSig);
-        expect(seen.has(nextSig), `[${label}] ArrowLeft looped to ${nextSig}`).toBe(false);
+          (caretPos() - prevPos) * direction,
+          `[${label}] ${key} moved the wrong way ${prevSig} -> ${nextSig}`,
+        ).toBeGreaterThanOrEqual(0);
+        expect(nextSig, `[${label}] ${key} made no progress at ${prevSig}`).not.toBe(prevSig);
+        expect(seen.has(nextSig), `[${label}] ${key} looped to ${nextSig}`).toBe(false);
         seen.add(nextSig);
         stops.push(nextSig);
       }
 
-      expect(editor.state.selection.from, `[${label}] did not reach paragraph start`).toBe(
-        startPos,
+      expect(caretPos(), `[${label}] ${key} did not reach the paragraph edge`).toBe(
+        direction === 1 ? endPos : startPos,
       );
       return stops;
     }
 
+    function walkBothWays(walker: ParagraphWalker, label: string): void {
+      const forward = walk(walker, 1, label);
+      const backward = walk(walker, -1, label);
+      expect(backward.slice().reverse(), `[${label}] reverse mismatch`).toEqual(forward);
+    }
+
     it("all 49 inline pairs: ArrowRight and ArrowLeft are exact reverses with <=1 boundary caret", () => {
       for (const pair of allPairs(INLINE_SEGMENTS)) {
-        const label = pair.map((s) => s.name).join(" + ");
-        const forward = walkForward(pair);
-        const backward = walkBackward(pair, true);
-        expect(backward.slice().reverse(), `[${label}] reverse mismatch`).toEqual(forward);
+        walkBothWays(editorWalker(pair), pair.map((s) => s.name).join(" + "));
       }
     });
 
     it("all 343 inline triples: ArrowRight and ArrowLeft are exact reverses with <=1 boundary caret", () => {
-      // Full EditorView + DOM keymap dispatch is covered by the 49-pair test above; run the 343
-      // triples directly against EditorState with the same plugin stack to avoid 8,500+ jsdom DOM
-      // reconciliations while exercising the exact same state machine, appendTransaction, and
-      // decoration invariants.
+      // The pairs above go through the EditorView and its keymap; the triples step a bare
+      // EditorState with the same plugins, since jsdom DOM updates for every triple overrun the
+      // CI timeout.
       const inlineTemplate = EditorState.create({
         doc: editor.schema.nodeFromJSON({ type: "doc", content: [{ type: "paragraph" }] }),
         plugins: editor.state.plugins,
       });
-      const runStateWalk = (baseState: EditorState, direction: -1 | 1, label: string): string[] => {
-        const para = baseState.doc.firstChild;
-        if (!para) throw new Error(`[${label}] missing paragraph`);
-        const startPos = 1;
-        const endPos = 1 + para.content.size;
-        const initialPos = direction === 1 ? startPos : endPos;
-        let state = baseState.apply(
-          baseState.tr
-            .setSelection(TextSelection.create(baseState.doc, initialPos))
-            .setStoredMarks([]),
-        );
-        const headlessView = {
-          get state() {
-            return state;
-          },
-          dispatch(tr: EditorState["tr"]) {
-            state = state.apply(tr);
-          },
-        } as unknown as Editor["view"];
-
-        const stops: string[] = [stopSignature(state)];
-        const seen = new Set<string>(stops);
-        const maxSteps = para.content.size * 4 + 8;
-
-        for (let step = 0; step < maxSteps; step++) {
-          const carets = countBoundaryCarets(state);
-          expect(
-            carets.caretStart + carets.boundaryWidget,
-            `[${label}] >1 boundary caret (${direction === 1 ? "forward" : "reverse"}) at ${stops.at(-1)}: ${JSON.stringify(carets)}`,
-          ).toBeLessThanOrEqual(1);
-
-          const prevPos = state.selection.from;
-          const prevSig = stops[stops.length - 1];
-          let moved = inlineCodeCursorArrow(state, headlessView, direction, {
-            hiddenComments: false,
-          });
-          if (!moved) {
-            const { $from, empty } = state.selection;
-            if (empty && $from.parent.isTextblock) {
-              if (direction === 1 && $from.pos < $from.end() && $from.nodeAfter) {
-                const after = $from.nodeAfter;
-                const delta = after.isText ? graphemeStep(after.text ?? "", 1) : after.nodeSize;
-                if (delta > 0) {
-                  state = state.apply(
-                    state.tr.setSelection(TextSelection.create(state.doc, $from.pos + delta)),
-                  );
-                  moved = true;
-                }
-              } else if (direction === -1 && $from.pos > $from.start() && $from.nodeBefore) {
-                const before = $from.nodeBefore;
-                const delta = before.isText ? graphemeStep(before.text ?? "", -1) : before.nodeSize;
-                if (delta > 0) {
-                  state = state.apply(
-                    state.tr.setSelection(TextSelection.create(state.doc, $from.pos - delta)),
-                  );
-                  moved = true;
-                }
-              }
-            }
-          }
-          const nextPos = state.selection.from;
-          const nextSig = stopSignature(state);
-
-          if (!moved) {
-            const wantEnd = direction === 1 ? endPos : startPos;
-            expect(nextPos, `[${label}] stalled before edge at ${prevSig}`).toBe(wantEnd);
-            expect(activeMarkId(state), `[${label}] ended inside a mark at ${nextSig}`).toBe(
-              "plain",
-            );
-            break;
-          }
-
-          if (direction === 1) {
-            expect(
-              nextPos,
-              `[${label}] ArrowRight moved backward ${prevSig} -> ${nextSig}`,
-            ).toBeGreaterThanOrEqual(prevPos);
-          } else {
-            expect(
-              nextPos,
-              `[${label}] ArrowLeft moved forward ${prevSig} -> ${nextSig}`,
-            ).toBeLessThanOrEqual(prevPos);
-          }
-          expect(nextSig, `[${label}] made no progress at ${prevSig}`).not.toBe(prevSig);
-          expect(seen.has(nextSig), `[${label}] looped to ${nextSig}`).toBe(false);
-          seen.add(nextSig);
-          stops.push(nextSig);
-        }
-
-        expect(state.selection.from, `[${label}] did not reach paragraph edge`).toBe(
-          direction === 1 ? endPos : startPos,
-        );
-        return stops;
-      };
+      const { onExitComment } = codeCursorOptions(editor);
 
       for (const triple of allTriples(INLINE_SEGMENTS)) {
-        const label = triple.map((s) => s.name).join(" + ");
         const doc = editor.schema.nodeFromJSON({ type: "doc", content: buildParagraph(triple) });
-        const baseState = inlineTemplate.apply(
-          inlineTemplate.tr.replaceWith(0, inlineTemplate.doc.content.size, doc.content),
+        const view = headlessView(
+          inlineTemplate.apply(
+            inlineTemplate.tr.replaceWith(0, inlineTemplate.doc.content.size, doc.content),
+          ),
         );
-        const forward = runStateWalk(baseState, 1, label);
-        const backward = runStateWalk(baseState, -1, label);
-        expect(backward.slice().reverse(), `[${label}] reverse mismatch`).toEqual(forward);
+        const walker: ParagraphWalker = {
+          get state() {
+            return view.state;
+          },
+          dispatch: (tr) => view.dispatch(tr),
+          step: (direction) =>
+            inlineCodeCursorArrow(view.state, view, direction, {
+              hiddenComments: false,
+              onExitComment,
+            }) || dispatchNative(view, nativeHorizontalStep(view.state, direction)),
+        };
+        walkBothWays(walker, triple.map((s) => s.name).join(" + "));
       }
     });
-
     it("all 49 inline pairs: typing at every reachable stop lands with the exact mark activeCodeRun reports", () => {
       for (const pair of allPairs(INLINE_SEGMENTS)) {
         const label = pair.map((s) => s.name).join(" + ");
@@ -516,6 +434,9 @@ describe("code-cursor invariants", () => {
           const stop = reachable[stopIndex];
           setDoc(editor, content, "collapsed");
           setCaret(editor, stop.pos, stop.marks);
+          expect(stopSignature(editor.state), `[${label}] stop ${stopIndex} not restored`).toBe(
+            stop.sig,
+          );
           const expectedMark = activeMarkId(editor.state);
 
           typeChar(editor, "x");
@@ -759,6 +680,7 @@ describe("code-cursor invariants", () => {
       nested: false,
       node: {
         type: "code_block",
+        attrs: { language: "ts" },
         content: [{ type: "text", text: "code" }],
       },
     },
@@ -782,7 +704,7 @@ describe("code-cursor invariants", () => {
       nested: true,
       node: {
         type: "code_block",
-        attrs: { path: "-", kind: "bullet", marker: "item" },
+        attrs: { language: "ts", path: "-", kind: "bullet", marker: "item" },
         content: [{ type: "text", text: "ncode" }],
       },
     },
@@ -806,16 +728,7 @@ describe("code-cursor invariants", () => {
       direction: -1 | 1,
     ): void {
       if (pressKey(editor, key)) return;
-      // Native fallback when keymap returned false at a block edge: simulate ProseMirror/browser
-      // moving into the immediately adjacent block so any missed hidden-comment guard is caught.
-      const { state } = editor;
-      const { $from } = state.selection;
-      if (!$from.parent.isTextblock || $from.depth < 1) return;
-      const boundary = direction === -1 ? $from.before() - 1 : $from.after() + 1;
-      if (boundary < 0 || boundary > state.doc.content.size) return;
-      editor.view.dispatch(
-        state.tr.setSelection(Selection.near(state.doc.resolve(boundary), direction)),
-      );
+      dispatchNative(editor.view, nativeBlockStep(editor.state, direction));
     }
 
     it("hidden mode: no ArrowUp/Down/Left/Right from any visible block ever lands inside comment_block (all pairs & triples)", () => {
@@ -865,12 +778,11 @@ describe("code-cursor invariants", () => {
         }
       }
 
-      // Triples run against EditorState with the same plugin stack to avoid constructing hundreds
-      // of jsdom NodeViews while testing every 3-block hidden-comment transition.
-      const basePlugins = editor.state.plugins;
+      // Triples step a bare EditorState with the same plugins: building jsdom NodeViews for
+      // every triple overruns the CI timeout.
       const hiddenSeed = EditorState.create({
         doc: editor.schema.nodeFromJSON({ type: "doc", content: [{ type: "paragraph" }] }),
-        plugins: basePlugins,
+        plugins: editor.state.plugins,
       });
       const hiddenTemplate = hiddenSeed.apply(
         hiddenSeed.tr.setMeta(inlineCommentDisplayKey, { display: "hidden" }),
@@ -899,38 +811,19 @@ describe("code-cursor invariants", () => {
 
           for (const check of checks) {
             const caretPos = check.edge === "start" ? bp.pos + 1 : bp.pos + 1 + bp.size;
-            let state = baseState.apply(
-              baseState.tr.setSelection(TextSelection.create(baseState.doc, caretPos)),
+            const view = headlessView(
+              baseState.apply(
+                baseState.tr.setSelection(TextSelection.create(baseState.doc, caretPos)),
+              ),
             );
-            const headlessView = {
-              get state() {
-                return state;
-              },
-              dispatch(tr: EditorState["tr"]) {
-                state = state.apply(tr);
-              },
-              endOfTextblock() {
-                return true;
-              },
-            } as unknown as Editor["view"];
-
-            const handled = stepAcrossBlockBoundary(headlessView, check.dir, check.vertical, {
-              hiddenComments: true,
-            });
-            if (!handled) {
-              const { $from } = state.selection;
-              if ($from.parent.isTextblock && $from.depth >= 1) {
-                const boundary = check.dir === -1 ? $from.before() - 1 : $from.after() + 1;
-                if (boundary >= 0 && boundary <= state.doc.content.size) {
-                  state = state.apply(
-                    state.tr.setSelection(Selection.near(state.doc.resolve(boundary), check.dir)),
-                  );
-                }
-              }
+            if (
+              !stepAcrossBlockBoundary(view, check.dir, check.vertical, { hiddenComments: true })
+            ) {
+              dispatchNative(view, nativeBlockStep(view.state, check.dir));
             }
 
             expect(
-              state.selection.$from.parent.type.name,
+              view.state.selection.$from.parent.type.name,
               `[${label}] from block ${idx} (${blocks[idx].name}) ${check.key} landed in comment_block`,
             ).not.toBe("comment_block");
           }
