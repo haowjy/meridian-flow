@@ -1,8 +1,6 @@
-import { t } from "@lingui/core/macro";
 import type { ReferenceNodeInput } from "@meridian/thread-client";
-import { useQueryClient } from "@tanstack/react-query";
 import type { JSONContent } from "@tiptap/core";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { isThreadAwaitingCreation } from "@/client/chat-submissions";
 import {
@@ -14,22 +12,12 @@ import {
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { submitToThread } from "@/client/chat-submissions/owner";
-import { NO_SCOPE, readProjectScope, useLastShownChat } from "@/client/project-shell/store";
-import { HINT_BACKED_QUERY } from "@/client/query/AppQueryProvider";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
-import { agentCatalogQueryOptions } from "@/client/query/useAgentCatalog";
-import { projectThreadsQueryOptions } from "@/client/query/useProjectThreads";
-import { acquireWorksSnapshot } from "@/client/query/works-projection-acquisition";
+import { useLastShownChat } from "@/client/project-shell/store";
 import { useThreadActions } from "@/client/stores";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { useOptionalChatNavigation } from "@/features/project/routing/chat-navigation";
 import { useOptionalChatOnScreen, useOptionalPlace } from "@/features/project/side/SideView";
 import { sendProjectChat } from "./send-project-chat";
-import {
-  newestPrimaryThread,
-  resolveNewChatDefaults,
-  useNewChatDefaults,
-} from "./useNewChatDefaults";
+import { newestPrimaryThread, useNewChatDefaults } from "./useNewChatDefaults";
 
 export type FoldedMessageInput = {
   noteDoc?: JSONContent | null;
@@ -70,24 +58,37 @@ export type SendToOpenChatInput = {
   titleHint: string;
 };
 
-export type SendToOpenChatResult =
-  | { threadId: string; created: boolean; pending?: false }
-  | { threadId: null; created: false; pending: true };
+export type SendToOpenChatResult = {
+  threadId: string;
+  created: boolean;
+};
+
+type SendAttempt =
+  | { outcome: "sent"; result: SendToOpenChatResult }
+  | { outcome: "loading" }
+  | { outcome: "failed" };
+
+type PendingSend = {
+  input: SendToOpenChatInput;
+  accountId: string;
+  projectId: string;
+  resolve: (result: SendToOpenChatResult | null) => void;
+};
 
 export function useSendToOpenChat(projectId: string | null) {
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
-  const queryClient = useQueryClient();
   const threadActions = useThreadActions();
   const chatOnScreen = useOptionalChatOnScreen();
   const lastShownChatId = useLastShownChat(accountId, projectId ?? "");
   const place = useOptionalPlace();
   const chatNav = useOptionalChatNavigation();
   const defaults = useNewChatDefaults(projectId);
+  const pendingRef = useRef<PendingSend | null>(null);
 
-  const sendToOpenChat = useCallback(
-    ({ envelope, titleHint }: SendToOpenChatInput): SendToOpenChatResult | null => {
-      if (!projectId) return null;
+  const trySend = useCallback(
+    ({ envelope, titleHint }: SendToOpenChatInput): SendAttempt => {
+      if (!projectId || accountSignal.aborted) return { outcome: "failed" };
 
       const revealChat = (threadId: string) => {
         if (place?.({ kind: "chat", chatId: threadId }) !== "side") {
@@ -95,7 +96,7 @@ export function useSendToOpenChat(projectId: string | null) {
         }
       };
 
-      const { threads, threadsError, scope, works, agents, composerSetup, shell } = defaults;
+      const { threads, threadsError, scope, works, agents } = defaults;
       const candidateId = chatOnScreen ?? (lastShownChatId || null);
       const openThreadId =
         candidateId &&
@@ -112,10 +113,10 @@ export function useSendToOpenChat(projectId: string | null) {
             actions: threadActions,
           })
         ) {
-          return null;
+          return { outcome: "failed" };
         }
         revealChat(openThreadId);
-        return { threadId: openThreadId, created: false };
+        return { outcome: "sent", result: { threadId: openThreadId, created: false } };
       }
 
       if (defaults.ready && defaults.context && threads !== null) {
@@ -138,95 +139,16 @@ export function useSendToOpenChat(projectId: string | null) {
           threadActions,
           selectChat: revealChat,
         });
-        return result ? { threadId: result.threadId, created: true } : null;
+        return result
+          ? { outcome: "sent", result: { threadId: result.threadId, created: true } }
+          : { outcome: "failed" };
       }
 
-      const anyFailed = works.isError || agents.isError || threadsError;
-      if (anyFailed || defaults.unavailableChoice) {
-        return null;
-      }
-
-      // Lists are still loading: wait for the in-flight queries and deliver without flashing
-      // a false failure, surviving popover/bubble unmount.
-      void (async () => {
-        try {
-          const [resolvedThreads, resolvedWorks, resolvedAgentCatalog] = await Promise.all([
-            queryClient.ensureQueryData(projectThreadsQueryOptions(projectId)),
-            queryClient.ensureQueryData({
-              queryKey: projectQueryKeys.works(projectId),
-              queryFn: () => acquireWorksSnapshot(queryClient, projectId),
-              ...HINT_BACKED_QUERY,
-            }),
-            queryClient.ensureQueryData(
-              agentCatalogQueryOptions(accountId, accountSignal, projectId),
-            ),
-          ]);
-          if (accountSignal.aborted) return;
-
-          const storedScope = readProjectScope(accountId, projectId);
-          const knownScope =
-            storedScope !== NO_SCOPE && resolvedWorks.works.some((work) => work.id === storedScope);
-          const resolvedWorkId = knownScope ? storedScope : resolvedWorks.noWork.id;
-
-          const existingThreadId = newestPrimaryThread(resolvedThreads, resolvedWorkId)?.id ?? null;
-          if (existingThreadId) {
-            if (
-              submitToThread(accountId, existingThreadId, envelope, {
-                projectId,
-                actions: threadActions,
-              })
-            ) {
-              revealChat(existingThreadId);
-            } else {
-              notifyFailure({ key: "send-to-open-chat", title: t`Couldn't send message` });
-            }
-            return;
-          }
-
-          const resolved = resolveNewChatDefaults({
-            threads: resolvedThreads,
-            agents: resolvedAgentCatalog.agents,
-            agentsStatus: resolvedAgentCatalog.agents.length === 0 ? "empty" : "ready",
-            worksSnapshot: resolvedWorks,
-            worksStatus: resolvedWorks.works.length === 0 ? "empty" : "ready",
-            scopeWorkId: resolvedWorkId,
-            composerSetup,
-            shell,
-          });
-          if (!resolved.ready || !resolved.context) {
-            notifyFailure({ key: "send-to-open-chat", title: t`Couldn't send message` });
-            return;
-          }
-          const created = sendProjectChat({
-            accountId,
-            projectId,
-            text: envelope.text,
-            titleHint,
-            blocks: envelope.blocks,
-            references: envelope.references,
-            submissionId: envelope.submissionId,
-            draft: envelope.draft,
-            activatedSkillSlugs: envelope.activatedSkillSlugs,
-            agent: resolved.context.agent,
-            overrides: resolved.context.overrides,
-            workId: resolved.context.workId,
-            workAiWriteMode: resolved.context.workAiWriteMode,
-            workDraftId: resolved.context.workDraftId,
-            draftScope: { kind: "new-chat", id: projectId },
-            threadActions,
-            selectChat: revealChat,
-          });
-          if (!created) {
-            notifyFailure({ key: "send-to-open-chat", title: t`Couldn't send message` });
-          }
-        } catch {
-          if (!accountSignal.aborted) {
-            notifyFailure({ key: "send-to-open-chat", title: t`Couldn't send message` });
-          }
-        }
-      })();
-
-      return { threadId: null, created: false, pending: true };
+      if (threadsError || works.isError) return { outcome: "failed" };
+      if (threads === null || !defaults.worksReady) return { outcome: "loading" };
+      if (agents.isError || defaults.unavailableChoice) return { outcome: "failed" };
+      if (!defaults.agentsReady) return { outcome: "loading" };
+      return { outcome: "failed" };
     },
     [
       accountId,
@@ -237,9 +159,56 @@ export function useSendToOpenChat(projectId: string | null) {
       lastShownChatId,
       place,
       projectId,
-      queryClient,
       threadActions,
     ],
+  );
+
+  useEffect(() => {
+    const settlePending = () => {
+      const pending = pendingRef.current;
+      if (!pending) return;
+      if (
+        pending.accountId !== accountId ||
+        pending.projectId !== projectId ||
+        accountSignal.aborted
+      ) {
+        pendingRef.current = null;
+        pending.resolve(null);
+        return;
+      }
+      const attempt = trySend(pending.input);
+      if (attempt.outcome === "loading") return;
+      pendingRef.current = null;
+      pending.resolve(attempt.outcome === "sent" ? attempt.result : null);
+    };
+
+    settlePending();
+    accountSignal.addEventListener("abort", settlePending, { once: true });
+    return () => {
+      accountSignal.removeEventListener("abort", settlePending);
+    };
+  }, [accountId, accountSignal, projectId, trySend]);
+
+  useEffect(() => {
+    return () => {
+      const pending = pendingRef.current;
+      if (!pending) return;
+      pendingRef.current = null;
+      pending.resolve(null);
+    };
+  }, []);
+
+  const sendToOpenChat = useCallback(
+    (input: SendToOpenChatInput): Promise<SendToOpenChatResult | null> => {
+      if (pendingRef.current) return Promise.resolve(null);
+      const attempt = trySend(input);
+      if (attempt.outcome === "sent") return Promise.resolve(attempt.result);
+      if (attempt.outcome === "failed" || !projectId) return Promise.resolve(null);
+      return new Promise<SendToOpenChatResult | null>((resolve) => {
+        pendingRef.current = { input, accountId, projectId, resolve };
+      });
+    },
+    [accountId, projectId, trySend],
   );
 
   return sendToOpenChat;
