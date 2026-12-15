@@ -59,9 +59,9 @@ including a spawn. Switches do not move scratch pad files or rebake the prompt:
 a refresh takes effect when shown. Workspace details (Work, goal, status,
 write mode, scratch pad and upload paths, attached Spaces, and connections) are
 not in the static system prompt, so `system` and `tools` stay byte-identical
-across chats of one Agent on every provider; the static system prompt explains
-draft vs auto-apply and archived Work rules once. Instead, the rendered
-workspace block (`renderWorkspaceText`) is appended as a hidden `<system_update>`
+across chats of one Agent on every provider. Instead, the rendered
+workspace block (`renderWorkspaceText`) carries the active write-mode and
+archived-Work rules inline and is appended as a hidden `<system_update>`
 turn whenever the active branch has not been shown one since its last compaction
 (its first turn, a subagent's or fork's first turn, the first turn after
 compaction, or a branch edited before the last shown block) or the workspace
