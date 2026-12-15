@@ -139,11 +139,15 @@ export async function prepareImportEntries(
       const put = await deps.objects.put(key, image.bytes, facts.mimeType);
       if (!put.ok) throw new Error(`Could not store extracted import image ${key}`);
       createdKeys.push(key);
+      let unreadable = false;
       const preview = await saveImagePreview({
         objectStore: deps.objects,
         storageUrl: put.value.storageUrl,
         bytes: image.bytes,
-        onFailure: deps.previewFailed,
+        onFailure: (reason) => {
+          if (reason === "decode_failed") unreadable = true;
+          deps.previewFailed(reason);
+        },
       });
       images.push({
         id: importNodeId({
@@ -176,7 +180,7 @@ export async function prepareImportEntries(
           aliases: [],
         },
         state: "received",
-        reason: null,
+        reason: unreadable ? "file_unreadable" : null,
         changedAfterUpload: false,
         convertedKey: null,
       });

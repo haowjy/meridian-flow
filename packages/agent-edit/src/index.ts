@@ -54,6 +54,7 @@ export type {
   AgentEditBlockGroup,
   AgentEditBlockItem,
   AgentEditConcurrentListing,
+  AgentEditReadTruncation,
   AgentEditResultCommand,
   AgentEditResultV1,
 } from "./tool/model-result.js";

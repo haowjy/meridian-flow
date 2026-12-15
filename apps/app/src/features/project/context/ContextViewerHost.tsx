@@ -101,7 +101,7 @@ function ViewerContent({
       return binary ? (
         <ReadOnlyViewerFrame>
           <PdfViewer
-            url={binary.url}
+            url={binary.drawUrl}
             downloadUrl={documentDownloadUrl(document.documentId)}
             name={document.name}
             sizeBytes={binary.sizeBytes}

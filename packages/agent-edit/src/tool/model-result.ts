@@ -48,6 +48,14 @@ export interface AgentEditCopy {
   blocks?: number;
 }
 
+export interface AgentEditReadTruncation {
+  first: number;
+  last: number;
+  next: number;
+  end: number;
+  tokenLimit: number;
+}
+
 export interface AgentEditModelPayload {
   path?: string;
   destination?: "live" | "draft";
@@ -88,6 +96,7 @@ export interface AgentEditModelPayload {
     documentBlocks?: number;
     version?: "draft" | "live";
     draftWork?: string;
+    truncated?: AgentEditReadTruncation;
   };
   blocks?: AgentEditBlockGroup[];
   concurrent?: AgentEditConcurrentListing;

@@ -31,8 +31,8 @@ import {
 import { createLinkRequester } from "./link-requester";
 import {
   createLinkAnswerCache,
-  goneLinkDocumentId,
   type LinkKey,
+  linkAnswerFollowable,
   linkKeyOfAttrs,
 } from "./link-resolution";
 import {
@@ -68,8 +68,7 @@ export function followLinkFrom(
   }
   const surface = getLinkSurface(editor);
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
-  if (!surface || (answer?.state === "gone" && !goneLinkDocumentId(answer, key)))
-    return "unavailable";
+  if (!surface || !linkAnswerFollowable(answer, key)) return "unavailable";
   return followLink(
     { target: classifyLinkTarget(key.href), ref: key.ref, background: options?.background },
     surface.navigator,
@@ -140,9 +139,21 @@ export const LinkSurfaceExtension = Extension.create({
       });
       if (intent.action === "place-caret") return false;
 
+      const key = linkKeyOf(view, anchor);
+      if (button === 0 && !intent.background && resolution.read(key)?.state === "abandoned") {
+        if (surface.state.hint?.pinned && surface.state.hint.element === anchor) {
+          surface.dismissHint();
+        } else {
+          const target = classifyLinkTarget(key.href);
+          if (target) surface.showHint({ element: anchor, target, ref: key.ref, pinned: true });
+        }
+        restoreSelection(view, started?.selection);
+        return true;
+      }
+
       dismissedAnchor = anchor;
       surface.dismissHint();
-      const followed = followLinkFrom(editor, linkKeyOf(view, anchor), {
+      const followed = followLinkFrom(editor, key, {
         background: intent.background,
       });
       if (followed === "unavailable") return button === MIDDLE_BUTTON;
@@ -175,6 +186,7 @@ export const LinkSurfaceExtension = Extension.create({
                 return owner ? { owner, value: anchor } : null;
               },
               onSettle: (element) => {
+                if (surface.state.hint?.pinned) return;
                 if (element !== dismissedAnchor) dismissedAnchor = null;
                 if (element && element === dismissedAnchor) {
                   surface.showHint(null);

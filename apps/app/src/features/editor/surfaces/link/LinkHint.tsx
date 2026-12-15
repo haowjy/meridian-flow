@@ -111,8 +111,28 @@ export function LinkHint({
     cancelClose();
     pointerInCardRef.current = false;
     setHeldHint(null);
-    surface?.showHint(null);
+    surface?.dismissHint();
   }, [cancelClose, surface]);
+
+  const pinned = Boolean(activeHint?.pinned);
+  useEffect(() => {
+    if (!pinned || typeof document === "undefined") return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (element?.contains(target) || activeHint?.element.contains(target)) return;
+      handleClose();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") handleClose();
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [pinned, element, activeHint, handleClose]);
 
   if (!shown || !href || !rect || !overlay || typeof document === "undefined") return null;
 
@@ -132,7 +152,7 @@ export function LinkHint({
       }}
       onPointerLeave={() => {
         pointerInCardRef.current = false;
-        if (!latestHintRef.current) scheduleClose();
+        if (!latestHintRef.current && !pinned) scheduleClose();
       }}
       onClose={handleClose}
     />,

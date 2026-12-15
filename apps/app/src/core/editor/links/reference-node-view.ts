@@ -26,8 +26,11 @@ export function drawReferenceAnswer(
     const upload = uploadOf === null ? null : uploads.of(uploadOf);
     const entry = resolution.read(key);
 
+    const uploadKind =
+      upload?.kind ??
+      (entry?.state === "uploading" ? "uploading" : entry?.state === "abandoned" ? "failed" : null);
     draw(element, "data-link-detail", linkChipDetail(entry, upload));
-    draw(element, "data-link-upload", upload?.kind ?? null);
+    draw(element, "data-link-upload", uploadKind);
     element.style.setProperty(
       "--link-upload-progress",
       upload?.kind === "uploading" && upload.percent !== null ? `${upload.percent}%` : "0%",
@@ -50,17 +53,23 @@ export function drawReferenceAnswer(
       "aria-description",
       upload?.kind === "failed"
         ? upload.message || t`Upload failed`
-        : entry?.state === "gone"
-          ? t`No longer available`
-          : entry?.state === "missing"
-            ? t`Doesn't exist yet`
-            : inDraft,
+        : entry?.state === "abandoned"
+          ? t`This file never arrived`
+          : entry?.state === "uploading"
+            ? t`Uploading`
+            : entry?.state === "gone"
+              ? t`No longer available`
+              : entry?.state === "missing"
+                ? t`Doesn't exist yet`
+                : inDraft,
     );
     draw(element, "title", inDraft ?? (typeof link.title === "string" ? link.title : null));
     draw(
       element,
       "aria-disabled",
-      entry?.state === "gone" && !goneLinkDocumentId(entry, key) ? "true" : null,
+      (entry?.state === "gone" && !goneLinkDocumentId(entry, key)) || entry?.state === "uploading"
+        ? "true"
+        : null,
     );
   };
 

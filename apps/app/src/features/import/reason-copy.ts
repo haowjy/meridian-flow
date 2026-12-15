@@ -16,6 +16,8 @@ function failureSentence(reason: ImportEntryReason | null | undefined): string {
       return t`Kept as a file`;
     case "tracked_changes_accepted":
       return t`Tracked changes accepted`;
+    case "file_unreadable":
+      return t`Couldn't read this file. Kept as uploaded.`;
     case "changed_after_pick":
       return t`Changed`;
     case "upload_lost":

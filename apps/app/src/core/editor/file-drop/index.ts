@@ -1,7 +1,8 @@
 export {
   FileDropExtension,
   type FileDropHost,
+  fileDropHost,
   referenceDocumentId,
   registerFileDropHost,
 } from "./FileDropExtension";
-export { dropFiles, fileDropDoor } from "./file-drop-door";
+export { dropFiles, fileDropDoor, pickFileForUpload, replaceFileChip } from "./file-drop-door";

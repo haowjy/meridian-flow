@@ -28,4 +28,5 @@ export {
   ingestStoredObject,
 } from "./ingest.js";
 export { normalizeMime, sniffMime } from "./mime.js";
+export { isPdfHeadReadable, PDF_HEAD_CHECK_BYTES } from "./pdf-check.js";
 export { CONVERSION_LIMITS } from "./text/limits.js";

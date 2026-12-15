@@ -1,7 +1,7 @@
 import type { Filetype, UploadOwner } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
-import { and, eq, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { spaceAccessFor } from "../../../shared/space-membership.js";
 import { chatUploadUri, createTreeReader } from "../../tree/index.js";
@@ -186,6 +186,20 @@ export function createDrizzleUploadIntakeRepository(
         : null;
     },
     readByProject: (projectId, intakeId) => readReservation(db, projectId, intakeId),
+    async readManyByProject(projectId, intakeIds) {
+      if (intakeIds.length === 0) return [];
+      const rows = await currentDrizzleDb(db)
+        .select({ intake: uploadIntakes, chatRef: threads.ref })
+        .from(uploadIntakes)
+        .leftJoin(threads, chatRefJoin(uploadIntakes.ownerThreadId))
+        .where(
+          and(
+            eq(uploadIntakes.projectId, projectId as never),
+            inArray(uploadIntakes.intakeId, [...intakeIds]),
+          ),
+        );
+      return rows.map((row) => mapRow(row.intake, row.chatRef));
+    },
     async touch(projectId, intakeId, actorUserId) {
       const updated = await currentDrizzleDb(db)
         .update(uploadIntakes)

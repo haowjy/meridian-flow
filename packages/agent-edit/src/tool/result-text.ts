@@ -4,6 +4,7 @@ import type {
   AgentEditBlockItem,
   AgentEditConcurrentListing,
   AgentEditCopy,
+  AgentEditReadTruncation,
   AgentEditResultV1,
 } from "./model-result.js";
 
@@ -28,6 +29,8 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
   if (result.message && result.message !== sentence) sections.push(result.message);
   const body = bodyLines(view, groups, result.read?.format === "outline" ? "outline" : undefined);
   if (body.length > 0) sections.push(body.join("\n"));
+  if (result.read?.truncated)
+    sections.push(readTruncationFooter(result.read.truncated, result.read.documentBlocks));
   if (result.concurrent) {
     const lines = compact
       ? compactConcurrent(view, result.concurrent)
@@ -325,4 +328,14 @@ function bodyLines(
 
 function documentItems(groups: readonly AgentEditBlockGroup[]): AgentEditBlockItem[] {
   return groups.filter((group) => group.relation === "document").flatMap((group) => group.items);
+}
+
+function readTruncationFooter(truncated: AgentEditReadTruncation, documentBlocks?: number): string {
+  const shown =
+    truncated.first === truncated.last
+      ? `paragraph ${truncated.first}`
+      : `paragraphs ${truncated.first}–${truncated.last}`;
+  const total = documentBlocks !== undefined ? ` of ${documentBlocks.toLocaleString("en-US")}` : "";
+  const limit = truncated.tokenLimit.toLocaleString("en-US");
+  return `Showing ${shown}${total} (~${limit}-token limit). Read on with \`in: [${truncated.next}, ${truncated.end}]\`, or use \`format: "outline"\` to jump by heading.`;
 }

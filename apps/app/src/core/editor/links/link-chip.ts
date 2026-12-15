@@ -69,7 +69,8 @@ export function linkChip(
     };
   const holder = baseUri ? parseToolAddress(baseUri) : null;
   const icon = documentIcon(resolveHref(linkTargetHref(target), holder) ?? holder, null);
-  const reachesNothing = entry?.state === "missing" || entry?.state === "gone";
+  const reachesNothing =
+    entry?.state === "missing" || entry?.state === "gone" || entry?.state === "abandoned";
   return { state: reachesNothing ? "dashed" : "filled", icon };
 }
 
@@ -128,6 +129,8 @@ export function linkChipDetail(
     return upload.retryable ? t`Upload failed. Click to retry` : upload.message;
   if (upload?.kind === "uploading")
     return upload.percent === null ? t`Uploading` : t`Uploading ${upload.percent}%`;
+  if (entry?.state === "uploading") return t`Uploading`;
+  if (entry?.state === "abandoned") return t`Never arrived`;
   if (entry?.state !== "document") return null;
   const { file, title, unmounted, path } = entry.document;
   if (unmounted) return `${unmounted.title} / ${path}`;

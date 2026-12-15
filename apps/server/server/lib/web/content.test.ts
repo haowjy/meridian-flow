@@ -143,6 +143,7 @@ it("converts AVIF to WebP and projects the chat copy through the existing media 
       lookupDocument: async () => null,
       lookupUpload: async () => null,
       lookupDocuments: async () => [],
+      existingDocumentIds: async () => new Set(),
     },
     availability: {
       held: async () => null,
