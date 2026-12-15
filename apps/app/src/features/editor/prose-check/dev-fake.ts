@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { DEBUG_FEATURE_ALLOWED } from "@/core/debug-gate";
 import type {
   CheckBlock,
   DetectorState,
@@ -6,6 +7,8 @@ import type {
   LocalDetector,
   ParagraphCheckResult,
 } from "@/core/prose-check";
+
+export const DEV_FAKE_STORAGE_KEY = "flow:prose-check-fake";
 
 export type DevFakePreset =
   | "ready-gpu"
@@ -23,6 +26,7 @@ export type DevFakePreset =
   | "unsupported-cached";
 
 type DevFakeStoreState = {
+  enabled: boolean;
   preset: DevFakePreset;
   detector: DetectorState;
   scanMode: "done" | "scanning" | "paused";
@@ -35,11 +39,21 @@ type DevFakeStoreState = {
 const TOTAL_BYTES = 553 * 1024 * 1024;
 const MIN_WORDS = 40;
 
-function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
+function readInitialFakeEnabled(): boolean {
+  if (!DEBUG_FEATURE_ALLOWED || typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(DEV_FAKE_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function stateForPreset(preset: DevFakePreset, enabled: boolean): DevFakeStoreState {
   const ignored = new Map<string, Set<string>>();
   switch (preset) {
     case "ready-gpu":
       return {
+        enabled,
         preset,
         detector: { kind: "installed", backend: "gpu", enabled: true, runtime: "ready" },
         scanMode: "done",
@@ -50,6 +64,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "ready-no-flags":
       return {
+        enabled,
         preset,
         detector: { kind: "installed", backend: "gpu", enabled: true, runtime: "ready" },
         scanMode: "done",
@@ -60,6 +75,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "cpu-scanning":
       return {
+        enabled,
         preset,
         detector: { kind: "installed", backend: "cpu", enabled: true, runtime: "ready" },
         scanMode: "scanning",
@@ -70,6 +86,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "cpu-paused":
       return {
+        enabled,
         preset,
         detector: { kind: "installed", backend: "cpu", enabled: true, runtime: "ready" },
         scanMode: "paused",
@@ -80,6 +97,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "not-downloaded-gpu":
       return {
+        enabled,
         preset,
         detector: { kind: "not_downloaded", backend: "gpu" },
         scanMode: "done",
@@ -90,6 +108,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "not-downloaded-cpu":
       return {
+        enabled,
         preset,
         detector: { kind: "not_downloaded", backend: "cpu" },
         scanMode: "done",
@@ -100,6 +119,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "downloading":
       return {
+        enabled,
         preset,
         detector: {
           kind: "downloading",
@@ -115,6 +135,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "off":
       return {
+        enabled,
         preset,
         detector: { kind: "installed", backend: "gpu", enabled: false, runtime: "idle" },
         scanMode: "done",
@@ -125,6 +146,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "stopped":
       return {
+        enabled,
         preset,
         detector: { kind: "installed", backend: "gpu", enabled: true, runtime: "unavailable" },
         scanMode: "done",
@@ -135,6 +157,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "error-storage":
       return {
+        enabled,
         preset,
         detector: { kind: "not_downloaded", backend: "gpu", lastError: "storage" },
         scanMode: "done",
@@ -145,6 +168,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "error-network":
       return {
+        enabled,
         preset,
         detector: { kind: "not_downloaded", backend: "gpu", lastError: "network" },
         scanMode: "done",
@@ -155,6 +179,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "unsupported":
       return {
+        enabled,
         preset,
         detector: { kind: "unsupported", reason: "no_fast_compute", cached: false },
         scanMode: "done",
@@ -165,6 +190,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
       };
     case "unsupported-cached":
       return {
+        enabled,
         preset,
         detector: { kind: "unsupported", reason: "no_fast_compute", cached: true },
         scanMode: "done",
@@ -176,7 +202,7 @@ function stateForPreset(preset: DevFakePreset): DevFakeStoreState {
   }
 }
 
-let storeState: DevFakeStoreState = stateForPreset("ready-gpu");
+let storeState: DevFakeStoreState = stateForPreset("ready-gpu", readInitialFakeEnabled());
 const listeners = new Set<() => void>();
 let downloadTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -202,10 +228,41 @@ function clearDownloadTimer() {
   }
 }
 
-export function setDevFakePreset(preset: DevFakePreset) {
+export function setDevFakeEnabled(enabled: boolean, preset?: DevFakePreset) {
+  if (!DEBUG_FEATURE_ALLOWED) return;
   clearDownloadTimer();
-  storeState = stateForPreset(preset);
+  if (typeof window !== "undefined") {
+    try {
+      if (enabled) window.localStorage.setItem(DEV_FAKE_STORAGE_KEY, "1");
+      else window.localStorage.removeItem(DEV_FAKE_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  storeState = preset ? stateForPreset(preset, enabled) : { ...storeState, enabled };
   emit();
+}
+
+export function setDevFakePreset(preset: DevFakePreset) {
+  if (!DEBUG_FEATURE_ALLOWED) return;
+  clearDownloadTimer();
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(DEV_FAKE_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  storeState = stateForPreset(preset, true);
+  emit();
+}
+
+export function useDevFakeEnabled(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => storeState.enabled,
+    () => false,
+  );
 }
 
 function startFakeDownload() {
@@ -374,16 +431,22 @@ const FIXED_PROFILES: ReadonlyArray<{
   { pAi: 0.19, score: -1.45, band: "low" },
 ];
 
-if (typeof window !== "undefined") {
+if (DEBUG_FEATURE_ALLOWED && typeof window !== "undefined") {
   (
     window as unknown as {
       __flowProseCheckDev?: {
+        enable: (preset?: DevFakePreset) => void;
+        disable: () => void;
+        isEnabled: () => boolean;
         setPreset: (preset: DevFakePreset) => void;
         getPreset: () => DevFakePreset;
         presets: readonly DevFakePreset[];
       };
     }
   ).__flowProseCheckDev = {
+    enable: (preset) => setDevFakeEnabled(true, preset),
+    disable: () => setDevFakeEnabled(false),
+    isEnabled: () => storeState.enabled,
     setPreset: setDevFakePreset,
     getPreset: () => storeState.preset,
     presets: [
