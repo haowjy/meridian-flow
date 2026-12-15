@@ -106,7 +106,10 @@ auto-detach at `detachAfterMs` (configurable up to `maxSyncWaitMs`, or
 immediately with `background: true`) and return a `taskId` managed via
 `bash_task` (hidden from free-tier writers via `definitionForUser` returning
 `null`). Detached tasks keep their `ChatLease` held, stream throttled updates
-(`block.updated`) onto the originating `tool_result` block, register as a
+(`block.updated`) onto the originating `tool_result` block's `result` only
+(an output tail while running, the full capped output at the end; the
+model-facing `content` stays as first returned so earlier history never changes
+under the prompt cache; shutdown writes a final `stopped` update), register as a
 `PreExpiryWakeScheduler` contributor so check-ins share one per-thread
 KV-cache-TTL-aware timer and coalesce into one `<system_update>` (skipped while
 the thread is active and capped by `maxCheckInsPerTask`), and fire an immediate

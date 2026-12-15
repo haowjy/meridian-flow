@@ -557,12 +557,12 @@ export function bashFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
   const result = bashResult(tool.result);
   if (!result) return false;
-  if (result.task?.status === "running") return false;
-  if (result.task?.status === "failed" || result.task?.status === "timed_out") return true;
-  return (
-    (result.exitCode !== 0 && result.stderr.trim().length > 0) ||
-    result.files.some((file) => file.failed)
-  );
+  const status = result.task?.status;
+  if (status === "running") return false;
+  if (status === "timed_out" || result.files.some((file) => file.failed)) return true;
+  // The writer or the model asked for the stop, so its exit code and signal text are expected.
+  if (status === "stopped") return false;
+  return result.exitCode !== 0 && result.stderr.trim().length > 0;
 }
 
 export function bashTaskResult(value: JsonValue | null): BashTaskToolResult | null {

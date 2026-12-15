@@ -16,7 +16,9 @@ const TAIL_MAX_CHARS = 4_000;
 const STOP_WAIT_MS = 5_000;
 const ABORT_WAIT_MS = 2_000;
 const MAX_RETAINED_COMPLETED_TASKS = 64;
+const LIVE_TAIL_CHARS = 16_000;
 const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 
 export class BoundedOutput {
   private readonly chunks: string[] = [];
@@ -35,11 +37,13 @@ export class BoundedOutput {
       this.bytes += len;
       return;
     }
-    const slice = text.slice(0, OUTPUT_CAP_BYTES - this.bytes);
-    this.chunks.push(slice);
-    const sliceBytes = encoder.encode(slice).byteLength;
-    this.bytes += sliceBytes;
-    this.truncatedBytes += len - sliceBytes;
+    const bytes = encoder.encode(text);
+    let cut = OUTPUT_CAP_BYTES - this.bytes;
+    // Back up to a UTF-8 character boundary so the kept text never ends in half a character.
+    while (cut > 0 && ((bytes[cut] ?? 0) & 0xc0) === 0x80) cut -= 1;
+    this.chunks.push(decoder.decode(bytes.subarray(0, cut)));
+    this.bytes += cut;
+    this.truncatedBytes += len - cut;
   }
 
   appendLine(text: string): void {
@@ -56,7 +60,9 @@ export class BoundedOutput {
   tail(maxChars = TAIL_MAX_CHARS): string {
     const full = this.toString();
     if (full.length <= maxChars) return full;
-    return `...\n${full.slice(full.length - maxChars)}`;
+    let start = full.length - maxChars;
+    if (/[\udc00-\udfff]/.test(full[start] ?? "")) start += 1;
+    return `...\n${full.slice(start)}`;
   }
 }
 
@@ -360,11 +366,13 @@ export function createSandboxTaskManager(
     return entry;
   }
 
-  function buildBashResult(entry: TaskEntry): BashResult {
+  // A live update carries only the output tail: each one is a block write plus a journal event,
+  // so carrying the whole capped output would make every flush cost grow with the task's age.
+  function buildBashResult(entry: TaskEntry, live = false): BashResult {
     return {
       exitCode: entry.exitCode ?? 0,
-      stdout: entry.stdoutBuf.toString(),
-      stderr: entry.stderrBuf.toString(),
+      stdout: live ? entry.stdoutBuf.tail(LIVE_TAIL_CHARS) : entry.stdoutBuf.toString(),
+      stderr: live ? entry.stderrBuf.tail(LIVE_TAIL_CHARS) : entry.stderrBuf.toString(),
       files: entry.files,
       task: {
         id: entry.id,
@@ -394,7 +402,7 @@ export function createSandboxTaskManager(
 
   function enqueueBlockUpdate(entry: TaskEntry, terminal: boolean): Promise<void> {
     if (!options.updateToolResultBlock) return Promise.resolve();
-    const result = buildBashResult(entry);
+    const result = buildBashResult(entry, !terminal);
     entry.blockUpdateChain = entry.blockUpdateChain
       .then(() =>
         options.updateToolResultBlock?.({
@@ -477,7 +485,9 @@ export function createSandboxTaskManager(
       }
       completedOrder.push(entry.id);
       pruneCompletedHistory();
-      if (!closed) await enqueueBlockUpdate(entry, true);
+      // Written on shutdown too: a card left "running" would offer a Stop nothing can answer.
+      if (closed) entry.stderrBuf.appendLine("Stopped because the server restarted.");
+      await enqueueBlockUpdate(entry, true);
       entry.doneResolve();
       if (!closed && entry.monitor && entry.status !== "stopped" && options.enqueueSystemUpdate) {
         try {
@@ -685,8 +695,8 @@ export function createSandboxTaskManager(
       if (entry.monitor !== monitor) {
         entry.monitor = monitor;
         options.preExpiryWake?.sync(entry.threadId);
-        if (entry.detached && !closed) {
-          await enqueueBlockUpdate(entry, entry.status !== "running");
+        if (entry.detached && !closed && entry.status === "running") {
+          await enqueueBlockUpdate(entry, false);
         }
       }
       return toSnapshot(entry);

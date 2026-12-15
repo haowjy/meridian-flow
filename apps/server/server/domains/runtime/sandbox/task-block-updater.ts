@@ -2,7 +2,6 @@ import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { BashResult, JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { contentForBlockInput } from "../loop/block-helpers.js";
 import { type PersistenceDeps, persistAndAppendEvents } from "../loop/persistence.js";
-import { renderBashResult } from "../tools/bash-result.js";
 
 const TERMINAL_RETRY_DELAYS_MS = [50, 100, 200, 400, 800];
 
@@ -19,7 +18,31 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+type TargetBlock = { id: string; turnId: string; sequence: number; content: JsonObject };
+
 export function createSandboxToolResultUpdater(deps: PersistenceDeps) {
+  const targets = new Map<string, TargetBlock>();
+
+  async function findTarget(turnId: TurnId, toolCallId: string): Promise<TargetBlock | null> {
+    const cached = targets.get(toolCallId);
+    if (cached) return cached;
+    const blocks = await deps.repos.blocks.listByTurn(turnId);
+    const block = blocks.find(
+      (candidate) =>
+        candidate.blockType === "tool_result" &&
+        asRecord(candidate.content)?.toolCallId === toolCallId,
+    );
+    if (!block) return null;
+    const target = {
+      id: block.id,
+      turnId: block.turnId,
+      sequence: block.sequence,
+      content: (asRecord(block.content) ?? {}) as JsonObject,
+    };
+    targets.set(toolCallId, target);
+    return target;
+  }
+
   return async (input: {
     threadId: ThreadId;
     turnId: TurnId;
@@ -28,45 +51,35 @@ export function createSandboxToolResultUpdater(deps: PersistenceDeps) {
     terminal: boolean;
   }): Promise<void> => {
     const maxAttempts = input.terminal ? TERMINAL_RETRY_DELAYS_MS.length + 1 : 1;
-    let target = null;
+    let target: TargetBlock | null = null;
+    try {
+      for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+        target = await findTarget(input.turnId, input.toolCallId);
+        if (target) break;
+        const delay = TERMINAL_RETRY_DELAYS_MS[attempt];
+        if (delay !== undefined) await sleep(delay);
+      }
+      if (!target) return;
 
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      const blocks = await deps.repos.blocks.listByTurn(input.turnId);
-      target =
-        blocks.find((block) => {
-          if (block.blockType !== "tool_result") return false;
-          const record = asRecord(block.content);
-          return record?.toolCallId === input.toolCallId;
-        }) ?? null;
-      if (target) break;
-      const delay = TERMINAL_RETRY_DELAYS_MS[attempt];
-      if (delay !== undefined) await sleep(delay);
+      // Only `result` (what the chat card renders) changes. The model-facing `content` stays as
+      // the model first saw it: rewriting an earlier tool result would invalidate the prompt
+      // cache from that point on every later call. The model learns the outcome from the
+      // completion <system_update> or `bash_task`.
+      const block = contentForBlockInput({
+        id: target.id,
+        turnId: target.turnId,
+        blockType: "tool_result",
+        sequence: target.sequence,
+        content: { ...target.content, result: input.result as unknown as JsonValue },
+        status: "complete",
+      });
+
+      await persistAndAppendEvents(deps, input.threadId, async () => ({
+        result: null,
+        events: [{ type: "block.updated", block }],
+      }));
+    } finally {
+      if (input.terminal) targets.delete(input.toolCallId);
     }
-
-    if (!target) return;
-
-    const existing = asRecord(target.content) ?? {};
-    const resultJson = input.result as unknown as JsonValue;
-    const updatedContent: JsonObject = {
-      ...(existing as JsonObject),
-      toolCallId: input.toolCallId,
-      content: [{ type: "text", text: renderBashResult(resultJson) }],
-      result: resultJson,
-      isError: false,
-    };
-
-    const block = contentForBlockInput({
-      id: target.id,
-      turnId: target.turnId,
-      blockType: "tool_result",
-      sequence: target.sequence,
-      content: updatedContent,
-      status: "complete",
-    });
-
-    await persistAndAppendEvents(deps, input.threadId, async () => ({
-      result: null,
-      events: [{ type: "block.updated", block }],
-    }));
   };
 }
