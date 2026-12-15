@@ -7,14 +7,6 @@ export {
 export { AiCheckBubble } from "./AiCheckBubble";
 export { AiCheckPill } from "./AiCheckPill";
 export {
-  type FindingAskAiRequest,
-  openFindingAskAi,
-  type ProseCheckChatJoin,
-  registerProseCheckChatJoin,
-  type SendFindingsRequest,
-  sendFindingsToOpenChat,
-} from "./chat-join";
-export {
   type ExtractedBlock,
   extractEligibleBlocks,
   isEligibleProseParagraph,
