@@ -1289,7 +1289,7 @@ CREATE INDEX "threads_parent_created_active" ON "threads" USING btree ("parent_t
 CREATE INDEX "threads_lineage_derivations" ON "threads" USING btree ("root_thread_id") WHERE "threads"."origin_type" IN ('fork', 'handoff');--> statement-breakpoint
 CREATE INDEX "threads_draft" ON "threads" USING btree ("draft_id") WHERE "threads"."draft_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "threads_deleted_by_work_idx" ON "threads" USING btree ("deleted_by_work_id") WHERE "threads"."deleted_by_work_id" IS NOT NULL;--> statement-breakpoint
-CREATE UNIQUE INDEX "threads_mcp_session_active" ON "threads" USING btree ("created_by_user_id",("metadata"->'mcpChangeLog'->>'sessionKey')) WHERE "threads"."deleted_at" IS NULL AND "threads"."metadata"->'mcpChangeLog'->>'sessionKey' IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "threads_mcp_changelog_active" ON "threads" USING btree ("created_by_user_id","project_id") WHERE "threads"."deleted_at" IS NULL AND "threads"."metadata" ? 'mcpChangeLog';--> statement-breakpoint
 CREATE UNIQUE INDEX "turn_blocks_turn_sequence" ON "turn_blocks" USING btree ("turn_id","sequence");--> statement-breakpoint
 CREATE INDEX "turn_blocks_turn_type" ON "turn_blocks" USING btree ("turn_id","block_type");--> statement-breakpoint
 CREATE UNIQUE INDEX "turns_thread_position_unique" ON "turns" USING btree ("thread_id","position");--> statement-breakpoint

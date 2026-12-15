@@ -325,11 +325,12 @@ export function createDrizzleThreadRepository(
         );
       return row ? mapThread(row) : null;
     },
-    async findLiveMcpSession(userId: UserId, sessionKey: string) {
-      const [row] = await currentDrizzleDb(db)
+    async findLiveMcpChangeLogsByRef(userId: UserId, ref: string) {
+      const rows = await currentDrizzleDb(db)
         .select({
           ...threadColumns,
           workId: schema.threadWorks.workId,
+          spaceName: schema.projects.name,
         })
         .from(schema.threads)
         .innerJoin(schema.projects, eq(schema.threads.projectId, schema.projects.id))
@@ -337,13 +338,17 @@ export function createDrizzleThreadRepository(
         .where(
           and(
             eq(schema.threads.createdByUserId, userId),
+            eq(schema.threads.ref, ref),
             isNull(schema.threads.deletedAt),
             isNull(schema.projects.deletedAt),
-            sql`(${schema.threads.metadata}->'mcpChangeLog'->>'sessionKey') = ${sessionKey}`,
+            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
           ),
         )
-        .limit(1);
-      return row ? mapThread(row) : null;
+        .orderBy(asc(schema.projects.name), asc(schema.projects.id));
+      return rows.map((row) => ({
+        thread: mapThread(row),
+        spaceName: row.spaceName,
+      }));
     },
     async findByIdIncludingDeleted(id: ThreadId, actorUserId?: UserId) {
       const [row] = await currentDrizzleDb(db)

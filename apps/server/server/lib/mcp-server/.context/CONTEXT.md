@@ -41,20 +41,21 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
 ## Space addressing and external change log
 
 - **Hosted turns** keep the pinned chat's flat core tools (`resolveAgentThreadTurnContext`, minus
-  `ask_user`), with no `space` tool and no `space` / `session` arguments.
+  `ask_user`), with no `space` tool and no `chat` / `space` arguments.
 - **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) and server `instructions`
   telling the model to call `space(command: "open")` once at the start of a conversation: one
-  `space` tool (`command: "list" | "open"`) plus the flat core tools with a required `session`
-  argument injected on each schema and stripped (along with any legacy `space` key) before
+  `space` tool (`command: "list" | "open"`) plus the flat core tools with a required `chat`
+  argument and optional `space` disambiguator injected on each schema and stripped before
   `toolExecutor.executeTool` (strict Zod schemas reject unknown keys).
-- **Per-session isolation:** `space(command: "open")` resolves the Space, mints a fresh random
-  handle (`s_<12 chars>`), creates one primary change-log thread tagged with
-  `threads.metadata = { mcpChangeLog: { clientLabel, sessionKey } }`, and returns
-  `{ session, space, chat, workspace }`. Every other Space tool call requires `session` and looks
-  it up via `findLiveMcpSession(userId, session)` (backed by partial unique index
-  `threads_mcp_session_active`). Missing, unknown, or soft-deleted sessions return a short teaching
-  error pointing to `space(command: "open")`; Trash restore can never collide because each `open`
-  mints a new random handle. Threads with `turn_count = 0` stay hidden from primary chat listings
+- **Per-session isolation:** `space(command: "open")` resolves the Space, creates one primary
+  change-log thread tagged with `threads.metadata = { mcpChangeLog: { clientLabel } }`, and
+  returns `{ chat: thread.ref, space, workspace }`. Every other Space tool call requires `chat`
+  (stripping a leading `@`) and resolves it via `findLiveByProjectRef` (when `space` is passed,
+  verifying `userId` and `readMcpChangeLog(metadata) !== null`) or `findLiveMcpChangeLogsByRef`
+  (when `space` is omitted, returning a disambiguation error if >1 Space shares the same `cN`
+  handle). Missing, unknown, soft-deleted, or non-MCP handles return a short teaching error
+  pointing to `space(command: "open")`; Trash restore can never collide because `threads.ref` is
+  permanent and never reused. Threads with `turn_count = 0` stay hidden from primary chat listings
   until their first mutation (`visibleMcpChangeLogSql`).
 - **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
   `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64

@@ -225,13 +225,13 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       title: "MCP Session One",
     });
     expect(opened.isError).toBe(false);
-    const { session } = JSON.parse(opened.text) as { session: string };
+    const { chat } = JSON.parse(opened.text) as { chat: string };
 
     // Perform a pure read — still turn_count = 0
-    const lsRes = await callMcpTool(app, userId, "ls", { session });
+    const lsRes = await callMcpTool(app, userId, "ls", { chat });
     expect(lsRes.isError).toBe(false);
 
-    const mcpThread = await app.threadRepos.threads.findLiveMcpSession(userId, session);
+    const mcpThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, chat);
     expect(mcpThread).not.toBeNull();
     expect(mcpThread?.turnCount).toBe(0);
 
@@ -275,7 +275,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
     // First mutation on the MCP session increments turn_count and reveals it in all four queries
     const writeRes = await callMcpTool(app, userId, "write", {
-      session,
+      chat,
       path: "Chapter 1",
       content: "Opening line.",
     });
@@ -306,50 +306,95 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(byUserAfter.map((row) => row.id)).toContain(mcpThread!.id);
   });
 
-  it("2. requires session with teaching errors and isolates parallel sessions without cross-talk", async () => {
+  it("2. requires chat handle with teaching errors, rejects normal Flow chats, and isolates parallel sessions", async () => {
     const { userId, projectId } = await seedUserAndSpace();
+    const selection = await defaultAgentSelection(userId, projectId);
     const workA = await createWork(
       { works: app.workRepo },
       { projectId, createdByUserId: userId, name: "Work A" },
     );
 
-    // Missing session returns teaching error
+    // Create a normal in-app Flow chat (metadata IS NULL) to verify MCP rejects it
+    const normalChat = await createThreadForProject(
+      {
+        projects: app.projectRepo,
+        workRepo: app.workRepo,
+        threads: app.threadRepos.threads,
+        threadWorks: app.threadRepos.threadWorks,
+        transaction: app.threadRepos.transaction,
+        agentRevisions: app.agentRevisions,
+        agentCatalog: app.agentCatalog,
+        eventSink: app.eventSink,
+      },
+      {
+        projectId,
+        userId,
+        title: "In-app chat",
+        agentSelection: selection,
+        overrides: NO_OVERRIDES,
+      },
+    );
+    expect(normalChat.metadata).toBeNull();
+
+    // Missing chat handle returns teaching error
     const missingRes = await callMcpTool(app, userId, "ls", {});
     expect(missingRes.isError).toBe(true);
     expect(missingRes.text).toBe(
-      'Missing session. Call space(command: "open") first to open a Space and get a session handle, then pass it in the `session` argument.',
+      'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "c14"), then pass it in the `chat` argument.',
     );
 
-    // Unknown session returns teaching error
-    const unknownRes = await callMcpTool(app, userId, "ls", { session: "s_doesnotexist" });
+    // Unknown chat handle returns teaching error
+    const unknownRes = await callMcpTool(app, userId, "ls", { chat: "c999" });
     expect(unknownRes.isError).toBe(true);
     expect(unknownRes.text).toBe(
-      'Unknown or deleted session. Call space(command: "open") to open a Space and start a new session.',
+      'Unknown or deleted chat "c999". Call space(command: "open") to open a Space and start a new session.',
+    );
+
+    // Normal in-app Flow chat handle is rejected both without `space` and with `space`
+    const normalNoSpace = await callMcpTool(app, userId, "ls", { chat: normalChat.ref });
+    expect(normalNoSpace.isError).toBe(true);
+    expect(normalNoSpace.text).toBe(
+      `Unknown or deleted chat "${normalChat.ref}". Call space(command: "open") to open a Space and start a new session.`,
+    );
+    const normalWithSpace = await callMcpTool(app, userId, "ls", {
+      chat: normalChat.ref,
+      space: projectId,
+    });
+    expect(normalWithSpace.isError).toBe(true);
+    expect(normalWithSpace.text).toBe(
+      `Unknown or deleted chat "${normalChat.ref}". Call space(command: "open") to open a Space and start a new session.`,
     );
 
     const openA = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as {
-      session: string;
       chat: string;
+      space: { id: string; name: string };
       workspace: string;
+      session?: string;
     };
     const openB = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as {
-      session: string;
       chat: string;
+      space: { id: string; name: string };
       workspace: string;
+      session?: string;
     };
-    expect(openA.session).not.toBe(openB.session);
+    expect(openA.session).toBeUndefined();
+    expect(openB.session).toBeUndefined();
     expect(openA.chat).not.toBe(openB.chat);
     expect(openA.workspace).toContain("Write mode: auto-apply");
+
+    // Leading "@" on chat handle is stripped cleanly
+    const atPrefixRes = await callMcpTool(app, userId, "ls", { chat: `@${openA.chat}` });
+    expect(atPrefixRes.isError).toBe(false);
 
     // Mutate Session A: switch Work and write_mode to draft
     expect(
       (
         await callMcpTool(app, userId, "work", {
-          session: openA.session,
+          chat: openA.chat,
           command: "switch",
           work: workA.handle,
         })
@@ -358,7 +403,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(
       (
         await callMcpTool(app, userId, "work", {
-          session: openA.session,
+          chat: openA.chat,
           command: "write_mode",
           mode: "draft",
         })
@@ -367,38 +412,69 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
     // Session B stays on None + auto-apply
     const listB = await callMcpTool(app, userId, "work", {
-      session: openB.session,
+      chat: openB.chat,
       command: "list",
     });
     expect(listB.isError).toBe(false);
     expect(listB.text).toContain("Current Work: None · Write mode: auto-apply");
 
-    const threadA = await app.threadRepos.threads.findLiveMcpSession(userId, openA.session);
-    const threadB = await app.threadRepos.threads.findLiveMcpSession(userId, openB.session);
+    const threadA = await app.threadRepos.threads.findLiveByProjectRef(projectId, openA.chat);
+    const threadB = await app.threadRepos.threads.findLiveByProjectRef(projectId, openB.chat);
     expect(threadA).not.toBeNull();
     expect(threadB).not.toBeNull();
     expect(threadA!.id).not.toBe(threadB!.id);
   });
 
-  it("3. binds session to its Space in multi-Space accounts and returns clean 403 error for Viewers", async () => {
+  it("3. resolves unique chat handles across Spaces, disambiguates duplicate cN handles with space, and returns 403 for Viewers", async () => {
     const { userId, projectId: spaceAId } = await seedUserAndSpace("Space A");
-    await app.projectRepo.create({ userId, title: "Space B" });
+    const spaceB = await app.projectRepo.create({ userId, title: "Space B" });
 
-    const opened = await callMcpTool(app, userId, "space", { command: "open", space: "Space A" });
-    expect(opened.isError).toBe(false);
-    const { session } = JSON.parse(opened.text) as { session: string };
+    const openedA = await callMcpTool(app, userId, "space", { command: "open", space: "Space A" });
+    expect(openedA.isError).toBe(false);
+    const { chat: chatA } = JSON.parse(openedA.text) as { chat: string };
 
-    // Calling core tools with only `session` targets Space A (and harmlessly strips legacy `space`)
+    // When `chatA` (c1) exists only in Space A, omitting `space` resolves cleanly
     const writeA = await callMcpTool(app, userId, "write", {
-      session,
-      space: "Space A",
-      path: "InferredDoc",
+      chat: chatA,
+      path: "OnlyInA",
       content: "Hello Space A",
     });
     expect(writeA.isError).toBe(false);
-    const lsA = await callMcpTool(app, userId, "ls", { session });
+    const lsAUnique = await callMcpTool(app, userId, "ls", { chat: chatA });
+    expect(lsAUnique.isError).toBe(false);
+    expect(lsAUnique.text).toContain("OnlyInA");
+
+    // Open Space B -> also allocates c1; now omitting `space` returns a disambiguation error
+    const openedB = await callMcpTool(app, userId, "space", { command: "open", space: "Space B" });
+    expect(openedB.isError).toBe(false);
+    const { chat: chatB } = JSON.parse(openedB.text) as { chat: string };
+    expect(chatB).toBe(chatA);
+
+    const ambiguous = await callMcpTool(app, userId, "ls", { chat: chatA });
+    expect(ambiguous.isError).toBe(true);
+    expect(ambiguous.text).toContain(`Multiple Spaces have an active MCP chat "${chatA}":`);
+    expect(ambiguous.text).toContain(`Space A (id: ${spaceAId})`);
+    expect(ambiguous.text).toContain(`Space B (id: ${spaceB.id})`);
+    expect(ambiguous.text).toContain("Pass the `space` argument alongside `chat`.");
+
+    // Passing `space` disambiguates cleanly to each Space
+    const writeB = await callMcpTool(app, userId, "write", {
+      chat: chatB,
+      space: "Space B",
+      path: "OnlyInB",
+      content: "Hello Space B",
+    });
+    expect(writeB.isError).toBe(false);
+
+    const lsA = await callMcpTool(app, userId, "ls", { chat: chatA, space: "Space A" });
     expect(lsA.isError).toBe(false);
-    expect(lsA.text).toContain("InferredDoc");
+    expect(lsA.text).toContain("OnlyInA");
+    expect(lsA.text).not.toContain("OnlyInB");
+
+    const lsB = await callMcpTool(app, userId, "ls", { chat: chatB, space: "Space B" });
+    expect(lsB.isError).toBe(false);
+    expect(lsB.text).toContain("OnlyInB");
+    expect(lsB.text).not.toContain("OnlyInA");
 
     // Viewer calling space(command: "open") receives clean 403 tool error
     const viewerId = randomUUID() as UserId;
@@ -416,13 +492,13 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(viewerOpen.text).toBe("You need edit access to this Space to run MCP tools in it.");
   });
 
-  it("4. soft-deleting a session rejects old handle, allows opening a new session, and Trash restore re-enables old handle", async () => {
+  it("4. soft-deleting a chat rejects its handle, allows opening a new chat, and Trash restore re-enables the old handle", async () => {
     const { userId, projectId } = await seedUserAndSpace();
-    const { session: firstSession } = JSON.parse(
+    const { chat: firstChat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
-    ) as { session: string };
+    ) as { chat: string };
 
-    const firstThread = await app.threadRepos.threads.findLiveMcpSession(userId, firstSession);
+    const firstThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, firstChat);
     expect(firstThread).not.toBeNull();
 
     // Soft-delete the first thread
@@ -431,19 +507,19 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       { projectId, label: "test.thread.delete" },
     );
 
-    // Calling with the deleted session returns the unknown/deleted teaching error
-    const deletedCall = await callMcpTool(app, userId, "ls", { session: firstSession });
+    // Calling with the deleted chat returns the unknown/deleted teaching error
+    const deletedCall = await callMcpTool(app, userId, "ls", { chat: firstChat });
     expect(deletedCall.isError).toBe(true);
     expect(deletedCall.text).toBe(
-      'Unknown or deleted session. Call space(command: "open") to open a Space and start a new session.',
+      `Unknown or deleted chat "${firstChat}". Call space(command: "open") to open a Space and start a new session.`,
     );
 
-    // Opening a new session succeeds with a fresh handle and thread
-    const { session: secondSession } = JSON.parse(
+    // Opening a new session succeeds with a fresh permanent handle and thread
+    const { chat: secondChat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
-    ) as { session: string };
-    expect(secondSession).not.toBe(firstSession);
-    const secondThread = await app.threadRepos.threads.findLiveMcpSession(userId, secondSession);
+    ) as { chat: string };
+    expect(secondChat).not.toBe(firstChat);
+    const secondThread = await app.threadRepos.threads.findLiveByProjectRef(projectId, secondChat);
     expect(secondThread).not.toBeNull();
     expect(secondThread!.id).not.toBe(firstThread!.id);
 
@@ -454,10 +530,10 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     );
     expect(restored.deletedAt).toBeNull();
 
-    // Restored thread's old session handle works again cleanly
-    const restoredCall = await callMcpTool(app, userId, "ls", { session: firstSession });
+    // Restored thread's old handle works again cleanly
+    const restoredCall = await callMcpTool(app, userId, "ls", { chat: firstChat });
     expect(restoredCall.isError).toBe(false);
-    const foundFirst = await app.threadRepos.threads.findLiveMcpSession(userId, firstSession);
+    const foundFirst = await app.threadRepos.threads.findLiveByProjectRef(projectId, firstChat);
     expect(foundFirst?.id).toBe(firstThread!.id);
   });
 
@@ -467,13 +543,11 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const openA = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as {
-      session: string;
       chat: string;
     };
     const openB = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
     ) as {
-      session: string;
       chat: string;
     };
 
@@ -481,7 +555,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(
       (
         await callMcpTool(app, userId, "write", {
-          session: openA.session,
+          chat: openA.chat,
           path: "Target Note",
           content: "Details about the artifact.",
         })
@@ -491,7 +565,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(
       (
         await callMcpTool(app, userId, "write", {
-          session: openA.session,
+          chat: openA.chat,
           path: "Chapter 1",
           content: [
             "Paragraph one opening.",
@@ -507,7 +581,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
     // Session A reads Chapter 1 (records frontier + shown link)
     const readA = await callMcpTool(app, userId, "read", {
-      session: openA.session,
+      chat: openA.chat,
       path: "Chapter 1",
     });
     expect(readA.isError).toBe(false);
@@ -545,7 +619,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(para2Line).toBeDefined();
     const para2Body = para2Line!.replace(/^\d+:\s*/, "");
     const editA1 = await callMcpTool(app, userId, "edit", {
-      session: openA.session,
+      chat: openA.chat,
       path: "Chapter 1",
       edits: [
         {
@@ -566,20 +640,19 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     const linksAfter = await app.documentSync
       .modelEvidence()
       .forDocument(
-        (await app.threadRepos.threads.findLiveMcpSession(userId, openA.session))!.id,
+        (await app.threadRepos.threads.findLiveByProjectRef(projectId, openA.chat))!.id,
         chapterDocId!,
       );
     expect(linksAfter.length).toBeGreaterThan(0);
 
     // Session B reads and edits paragraph 4; Session A edits paragraph 1 without re-reading -> sees agent (cN) changed 4
     expect(
-      (await callMcpTool(app, userId, "read", { session: openB.session, path: "Chapter 1" }))
-        .isError,
+      (await callMcpTool(app, userId, "read", { chat: openB.chat, path: "Chapter 1" })).isError,
     ).toBe(false);
     expect(
       (
         await callMcpTool(app, userId, "edit", {
-          session: openB.session,
+          chat: openB.chat,
           path: "Chapter 1",
           edits: [{ oldText: "Paragraph four quiet.", newText: "Paragraph four loud." }],
         })
@@ -587,7 +660,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     ).toBe(false);
 
     const editA2 = await callMcpTool(app, userId, "edit", {
-      session: openA.session,
+      chat: openA.chat,
       path: "Chapter 1",
       edits: [{ oldText: "Paragraph one opening.", newText: "Paragraph one rewritten." }],
     });
@@ -595,7 +668,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(editA2.text).toContain(`agent (${openB.chat}) changed 4`);
 
     // Per-room 64-row cap: insert 70 rows for docA and 2 rows for docB on one MCP thread -> docB is not starved
-    const threadA = (await app.threadRepos.threads.findLiveMcpSession(userId, openA.session))!;
+    const threadA = (await app.threadRepos.threads.findLiveByProjectRef(projectId, openA.chat))!;
     const docAId = randomUUID() as DocumentId;
     const docBId = randomUUID() as DocumentId;
     const evidence = app.documentSync.modelEvidence();
@@ -650,14 +723,14 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
 
   it("6. keeps forks of an MCP thread strictly on logged turn lineage (no phantom unlogged read evidence)", async () => {
     const { userId, projectId } = await seedUserAndSpace();
-    const { session } = JSON.parse(
+    const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
-    ) as { session: string };
+    ) as { chat: string };
 
     expect(
       (
         await callMcpTool(app, userId, "write", {
-          session,
+          chat,
           path: "Lore",
           content: "Ancient history.",
         })
@@ -666,14 +739,14 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(
       (
         await callMcpTool(app, userId, "write", {
-          session,
+          chat,
           path: "Scene 1",
           content: "See [Lore](Lore) for context.",
         })
       ).isError,
     ).toBe(false);
 
-    const mcpThread = (await app.threadRepos.threads.findLiveMcpSession(userId, session))!;
+    const mcpThread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chat))!;
     const nodes = await db
       .select({ documentId: schema.documents.id, name: schema.treeNodes.name })
       .from(schema.treeNodes)
@@ -683,7 +756,7 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(sceneDocId).toBeDefined();
 
     // Pure read on Scene 1 stores an unlogged shown link with a synthetic turnId
-    const readRes = await callMcpTool(app, userId, "read", { session, path: "Scene 1" });
+    const readRes = await callMcpTool(app, userId, "read", { chat, path: "Scene 1" });
     expect(readRes.isError).toBe(false);
 
     const evidence = app.documentSync.modelEvidence();
@@ -734,18 +807,18 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
       { projectId, createdByUserId: userId, name: "Drafting Pass" },
     );
 
-    const { session } = JSON.parse(
+    const { chat } = JSON.parse(
       (await callMcpTool(app, userId, "space", { command: "open" })).text,
-    ) as { session: string };
+    ) as { chat: string };
 
     // Switch to work and set write_mode to draft
     expect(
-      (await callMcpTool(app, userId, "work", { session, command: "switch", work: work.handle }))
+      (await callMcpTool(app, userId, "work", { chat, command: "switch", work: work.handle }))
         .isError,
     ).toBe(false);
 
     const modeRes = await callMcpTool(app, userId, "work", {
-      session,
+      chat,
       command: "write_mode",
       mode: "draft",
     });
@@ -753,17 +826,17 @@ describe("external MCP per-session threads and observation frontiers (postgres)"
     expect(modeRes.text).toBe("AI write mode is now draft. Your next edit will use it.");
 
     // Thread's aiWriteMode is already drained to "draft" before the call returned
-    const thread = (await app.threadRepos.threads.findLiveMcpSession(userId, session))!;
+    const thread = (await app.threadRepos.threads.findLiveByProjectRef(projectId, chat))!;
     expect(thread.aiWriteMode).toBe("draft");
 
     // Immediate work list (active) shows current Work handle + Write mode: draft
-    const listActive = await callMcpTool(app, userId, "work", { session, command: "list" });
+    const listActive = await callMcpTool(app, userId, "work", { chat, command: "list" });
     expect(listActive.isError).toBe(false);
     expect(listActive.text).toContain(`Current Work: ${work.handle} · Write mode: draft`);
 
     // Immediate work list (archived: true) still resolves and reports the active current Work handle!
     const listArchived = await callMcpTool(app, userId, "work", {
-      session,
+      chat,
       command: "list",
       archived: true,
     });

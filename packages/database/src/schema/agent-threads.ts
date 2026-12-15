@@ -128,11 +128,9 @@ export const threads = pgTable(
     index("threads_deleted_by_work_idx")
       .on(table.deletedByWorkId)
       .where(sql`${table.deletedByWorkId} IS NOT NULL`),
-    uniqueIndex("threads_mcp_session_active")
-      .on(table.createdByUserId, sql`(${table.metadata}->'mcpChangeLog'->>'sessionKey')`)
-      .where(
-        sql`${table.deletedAt} IS NULL AND ${table.metadata}->'mcpChangeLog'->>'sessionKey' IS NOT NULL`,
-      ),
+    index("threads_mcp_changelog_active")
+      .on(table.createdByUserId, table.projectId)
+      .where(sql`${table.deletedAt} IS NULL AND ${table.metadata} ? 'mcpChangeLog'`),
     foreignKey({
       columns: [table.projectId, table.rootThreadId],
       foreignColumns: [table.projectId, table.id],

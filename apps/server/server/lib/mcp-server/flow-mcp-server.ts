@@ -1,10 +1,11 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { devAuthAppliesToRequest } from "@meridian/contracts/dev-auth";
 import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   isTerminalTurnStatus,
   mediaRefAddress,
   NO_OVERRIDES,
+  readMcpChangeLog,
   type Thread,
   type ToolContentPart,
 } from "@meridian/contracts/threads";
@@ -80,12 +81,12 @@ const BYTES_ONLY_WINDOW: LinkWindow = { startMs: 0, lengthSeconds: 0 };
 type McpContentBlock = CallToolResult["content"][number];
 
 const ACCOUNT_MCP_INSTRUCTIONS =
-  'Call space(command: "open") once at the start of a conversation to open a Meridian Flow Space and get a `session` handle, then pass `session` on every other Space tool call. To work in a second Space, call space(command: "open", space: "...") again for that Space.';
+  'Call space(command: "open") once at the start of a conversation to open a Meridian Flow Space and get a `chat` handle (e.g. "c14"), then pass `chat` on every other Space tool call. Pass `space` too only if the same handle exists in multiple Spaces.';
 
 const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   name: "space",
   description:
-    'List your Meridian Flow Spaces or open one to get a session handle. Call space(command: "open") before using other Space tools.',
+    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "c14"). Call space(command: "open") before using other Space tools.',
   inputSchema: {
     type: "object",
     properties: {
@@ -101,7 +102,7 @@ const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
       title: {
         type: "string",
         description:
-          "Optional short title for this session's thread in Flow (defaults to client label).",
+          'Short task label shown in Flow\'s sidebar (e.g. "Tighten Ch 3 dialogue"); defaults to client label.',
       },
     },
     required: ["command"],
@@ -120,7 +121,7 @@ function isReadOnlyToolCall(name: string, args: Record<string, unknown>): boolea
   return false;
 }
 
-function withSessionArgument(
+function withChatAndSpaceArguments(
   schema: Record<string, unknown>,
 ): ListToolsResult["tools"][number]["inputSchema"] {
   const properties =
@@ -129,16 +130,21 @@ function withSessionArgument(
     !Array.isArray(schema.properties)
       ? { ...(schema.properties as Record<string, unknown>) }
       : {};
-  properties.session = {
+  properties.chat = {
     type: "string",
-    description: 'Session handle returned by space(command: "open").',
+    description: 'Chat handle returned by space(command: "open") (e.g. "c14").',
+  };
+  properties.space = {
+    type: "string",
+    description:
+      "Space ID or exact name; only needed if the same chat handle exists in multiple Spaces.",
   };
   const existingRequired = Array.isArray(schema.required)
     ? schema.required.filter((entry): entry is string => typeof entry === "string")
     : [];
-  const required = existingRequired.includes("session")
+  const required = existingRequired.includes("chat")
     ? existingRequired
-    : [...existingRequired, "session"];
+    : [...existingRequired, "chat"];
   return {
     ...schema,
     properties,
@@ -364,7 +370,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     userId: UserId,
     projectId: ProjectId,
     clientLabel: string,
-    sessionKey: string,
     title?: string,
   ): Promise<Thread> {
     const catalog = await deps.agentCatalog.list(userId, { projectId });
@@ -401,7 +406,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         metadata: {
           mcpChangeLog: {
             clientLabel,
-            sessionKey,
           },
         },
       },
@@ -478,7 +482,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         .map(({ name, description, inputSchema }) => ({
           name,
           description,
-          inputSchema: withSessionArgument(inputSchema as Record<string, unknown>),
+          inputSchema: withChatAndSpaceArguments(inputSchema as Record<string, unknown>),
           ...(ALWAYS_READ_ONLY_TOOLS.has(name) ? { annotations: { readOnlyHint: true } } : {}),
         }));
       return {
@@ -529,16 +533,9 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
             };
           }
           const projectId = resolvedSpace.project.id;
-          const session = `s_${randomBytes(9).toString("base64url")}`;
           let thread: Thread;
           try {
-            thread = await createSessionThread(
-              auth.userId,
-              projectId,
-              auth.clientLabel,
-              session,
-              titleArg,
-            );
+            thread = await createSessionThread(auth.userId, projectId, auth.clientLabel, titleArg);
           } catch (error) {
             if (error instanceof HTTPError && error.status === 403) {
               return {
@@ -560,9 +557,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
                 type: "text",
                 text: JSON.stringify(
                   {
-                    session,
-                    space: { id: projectId, name: resolvedSpace.project.name },
                     chat: thread.ref,
+                    space: { id: projectId, name: resolvedSpace.project.name },
                     workspace,
                   },
                   null,
@@ -588,28 +584,73 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
       }
 
-      const sessionArg = typeof args.session === "string" ? args.session.trim() : "";
-      const { session: _strippedSession, space: _strippedSpace, ...toolArgs } = args;
+      const chatArg = typeof args.chat === "string" ? args.chat.trim().replace(/^@/, "") : "";
+      const spaceArg =
+        typeof args.space === "string" && args.space.trim().length > 0
+          ? args.space.trim()
+          : undefined;
+      const { chat: _strippedChat, space: _strippedSpace, ...toolArgs } = args;
 
-      if (!sessionArg) {
+      if (!chatArg) {
         return {
           content: [
             {
               type: "text",
-              text: 'Missing session. Call space(command: "open") first to open a Space and get a session handle, then pass it in the `session` argument.',
+              text: 'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "c14"), then pass it in the `chat` argument.',
             },
           ],
           isError: true,
         };
       }
 
-      const thread = await deps.threadRepos.threads.findLiveMcpSession(auth.userId, sessionArg);
+      let thread: Thread | null = null;
+      if (spaceArg) {
+        const resolvedSpace = await resolveSpaceForAccount(auth.userId, spaceArg);
+        if (!resolvedSpace.ok) {
+          return {
+            content: [{ type: "text", text: resolvedSpace.message }],
+            isError: true,
+          };
+        }
+        const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
+          resolvedSpace.project.id,
+          chatArg,
+        );
+        if (
+          candidate &&
+          candidate.userId === auth.userId &&
+          readMcpChangeLog(candidate.metadata) !== null
+        ) {
+          thread = candidate;
+        }
+      } else {
+        const matches = await deps.threadRepos.threads.findLiveMcpChangeLogsByRef(
+          auth.userId,
+          chatArg,
+        );
+        if (matches.length > 1) {
+          const list = matches
+            .map((match) => `- ${match.spaceName} (id: ${match.thread.projectId})`)
+            .join("\n");
+          return {
+            content: [
+              {
+                type: "text",
+                text: `Multiple Spaces have an active MCP chat "${chatArg}":\n${list}\nPass the \`space\` argument alongside \`chat\`.`,
+              },
+            ],
+            isError: true,
+          };
+        }
+        thread = matches[0]?.thread ?? null;
+      }
+
       if (!thread) {
         return {
           content: [
             {
               type: "text",
-              text: 'Unknown or deleted session. Call space(command: "open") to open a Space and start a new session.',
+              text: `Unknown or deleted chat "${chatArg}". Call space(command: "open") to open a Space and start a new session.`,
             },
           ],
           isError: true,
