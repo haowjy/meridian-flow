@@ -80,6 +80,7 @@ export interface BlockRepository {
   upsert(input: UpsertBlockInput): Promise<Block>;
   replaceExisting(input: UpsertBlockInput): Promise<Block | null>;
   findById(id: string): Promise<Block | null>;
+  listByIds(ids: readonly string[]): Promise<Block[]>;
   listByTurn(turnId: TurnId): Promise<Block[]>;
   listByTurnIds(turnIds: readonly TurnId[]): Promise<Block[]>;
   listToolBlocks(keys: readonly { turnId: TurnId; toolCallId: string }[]): Promise<Block[]>;
@@ -278,7 +279,6 @@ export interface ThreadRepository {
     | null
   >;
   findLiveByProjectRef(projectId: ProjectId, ref: string): Promise<Thread | null>;
-  findLiveMcpChangeLog(userId: UserId, projectId: ProjectId): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,

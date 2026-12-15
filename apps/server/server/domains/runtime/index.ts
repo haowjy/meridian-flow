@@ -78,6 +78,10 @@ export {
   beginPromptEpoch,
 } from "./loop/lifecycle/begin-prompt-epoch.js";
 export { createCommandRecovery } from "./loop/lifecycle/command-recovery.js";
+export {
+  createMcpFrontierLookups,
+  recordStoredResult,
+} from "./loop/lifecycle/frontier-recording.js";
 export { createOrchestrator } from "./loop/lifecycle/orchestrator.js";
 export { finalizeOrphanedTurns } from "./loop/lifecycle/orphaned-placeholder.js";
 export {

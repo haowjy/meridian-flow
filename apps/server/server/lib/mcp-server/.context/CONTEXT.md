@@ -41,20 +41,36 @@ draft/live placement as one from Flow's own loop. Don't give MCP its own tool co
 ## Space addressing and external change log
 
 - **Hosted turns** keep the pinned chat's flat core tools (`resolveAgentThreadTurnContext`, minus
-  `ask_user`), with no `space` tool and no `space` argument.
-- **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`): one `space` tool
-  (`command: "list"`) plus the flat core tools with an optional `space` argument injected on each
-  schema and stripped before `toolExecutor.executeTool` (strict Zod schemas reject unknown keys).
-  If `space` is omitted and the writer has one non-personal Space, Flow auto-picks it; otherwise
-  it returns a teaching error listing their Spaces.
-- Each `(userId, projectId)` pair uses one live external change-log thread tagged with
-  `threads.metadata = { mcpChangeLog: { clientLabel } }`, created lazily on first Space tool use.
-  Soft-deleting that thread in Flow causes the next MCP call to create a fresh change log.
+  `ask_user`), with no `space` tool and no `chat` argument.
+- **Account-wide callers** get a static `tools/list` (MCP `2026-07-28`) and server `instructions`
+  telling the model to call `space(command: "open")` once at the start of a conversation: one
+  `space` tool (`command: "list" | "open"`) plus the flat core tools with a single required `chat`
+  argument injected on each schema (stripped before `toolExecutor.executeTool`, along with any
+  legacy `space` key, because strict Zod schemas reject unknown keys).
+- **Per-session isolation:** `space(command: "open")` creates one primary change-log thread
+  (`threads.metadata = { mcpChangeLog: { clientLabel } }`) and returns
+  `{ chat: "<spacePrefix>:<cN>", space, workspace }`. `<spacePrefix>` is `spaceShortId`: the
+  shortest lowercase hex prefix (4+ chars) of the Space id that no other accessible Space shares;
+  `space(command: "list")` shows the same ids, so no 36-char UUID reaches the model. Every other
+  Space tool requires `chat`. A Space the user joins later can share an older handle's prefix, so
+  resolution tries every accessible Space matching the prefix, earliest `(createdAt, id)` first,
+  and takes the first whose `cN` is a live MCP change log owned by the caller. Anything else gets
+  one teaching error pointing to `space(command: "open")`, which also keeps MCP out of normal
+  chats and other users' threads. `threads.ref` is never reused, so a chat restored from Trash
+  gets its handle back. Threads with `turn_count = 0` stay out of chat listings until their first
+  mutation (`visibleMcpChangeLogSql`), so read-only sessions leave no trace in the sidebar.
+- **Thread-scoped evidence:** External MCP change-log threads have no branches or compaction, so
+  `createMcpFrontierLookups` reads `observation_frontiers` via `frontiersByThread` (capped at 64
+  rows per room) and `forDocument` queries `thread_shown_links` directly by `(thread_id,
+  document_id)`. Both pure reads and mutating calls persist `result.evidence` via
+  `recordStoredResult`. Forking an MCP thread drops `metadata`, so the fork reverts to strict
+  credited-block and `active_lineage` isolation.
 - Pure reads (`read`, `ls`, `grep`, `work list`/`show`, `comment list`/`read`) run through
   `toolExecutor.executeTool` with a synthetic UUID `turnId` without creating a turn row.
 - Mutating calls run through `delivery.runExternalTurn`, which holds `meridian:thread-run:<threadId>`
   (serializing parallel writes and keeping orphan repair off live calls), drains queued notices
-  and write-mode switches under `withThreadLock`, inserts a `pending` assistant turn
+  and write-mode switches under `withThreadLock` both pre-turn and post-turn (so `work write_mode`
+  takes effect immediately before returning), inserts a `pending` assistant turn
   (`runnerKind: "mcp"`), executes the tool, and settles `turn.created`, `tool_use` + `tool_result`
   (`responseId: null`), and `turn.completed` in an abort-independent `finally`.
 - When a writer Forks an assistant-first change log, `context-builder.ts` prepends a minimal

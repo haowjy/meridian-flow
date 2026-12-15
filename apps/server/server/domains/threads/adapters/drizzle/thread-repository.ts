@@ -52,6 +52,7 @@ import { NOOP_CHAT_HINT_PUBLISHER } from "./chat-hint-publisher.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapThread } from "./mappers.js";
 import { findPromptBakeById, insertPromptBake } from "./prompt-bake-repository.js";
+import { visibleMcpChangeLogSql } from "./visible-conversation-sql.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -324,28 +325,6 @@ export function createDrizzleThreadRepository(
         );
       return row ? mapThread(row) : null;
     },
-    async findLiveMcpChangeLog(userId: UserId, projectId: ProjectId) {
-      const [row] = await currentDrizzleDb(db)
-        .select({
-          ...threadColumns,
-          workId: schema.threadWorks.workId,
-        })
-        .from(schema.threads)
-        .innerJoin(schema.projects, eq(schema.threads.projectId, schema.projects.id))
-        .leftJoin(schema.threadWorks, primaryThreadWorksJoin())
-        .where(
-          and(
-            eq(schema.threads.createdByUserId, userId),
-            eq(schema.threads.projectId, projectId),
-            isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
-            sql`${schema.threads.metadata} ? 'mcpChangeLog'`,
-          ),
-        )
-        .orderBy(desc(schema.threads.createdAt))
-        .limit(1);
-      return row ? mapThread(row) : null;
-    },
     async findByIdIncludingDeleted(id: ThreadId, actorUserId?: UserId) {
       const [row] = await currentDrizzleDb(db)
         .select({
@@ -432,6 +411,10 @@ export function createDrizzleThreadRepository(
           and(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
+            visibleMcpChangeLogSql({
+              turnCount: schema.threads.turnCount,
+              metadata: schema.threads.metadata,
+            }),
             spaceAccessFor(userId),
           ),
         )
@@ -450,6 +433,10 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.projectId, projectId),
             eq(schema.threads.kind, "primary"),
             isNull(schema.threads.deletedAt),
+            visibleMcpChangeLogSql({
+              turnCount: schema.threads.turnCount,
+              metadata: schema.threads.metadata,
+            }),
             spaceAccessFor(actorUserId),
             or(
               eq(schema.threads.visibility, "space"),

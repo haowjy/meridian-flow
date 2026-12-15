@@ -1,7 +1,10 @@
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
+import { writeModeLine } from "../loop/prompt/work-context.js";
 import { formatUtc } from "./ls-result.js";
+
+type WriteMode = Parameters<typeof writeModeLine>[0];
 
 export interface ModelWork {
   handle: string | null;
@@ -36,23 +39,54 @@ const DONE: Record<string, (ref: string) => string> = {
   delete: (ref) => `Deleted ${ref}; restorable for 30 days.`,
 };
 
+function isAiWriteMode(value: JsonValue | undefined): value is WriteMode {
+  return value === "direct" || value === "draft";
+}
+
+function writeModeLabel(mode: WriteMode): string {
+  return mode === "draft" ? "draft" : "auto-apply";
+}
+
+function renderWorkList(works: ModelWork[], archived: boolean, verbose: boolean): string {
+  if (works.length === 0) return archived ? "No archived Works." : "No Works.";
+  return works.map((work) => workLines(work, verbose, LIST_GOAL_LENGTH)).join("\n");
+}
+
 export function renderWorkResult(value: JsonValue, input: JsonObject): string {
   const verbose = input.verbose === true;
   const command = typeof input.command === "string" ? input.command : "";
-  if (command === "list" && Array.isArray(value)) {
-    const works = value as unknown as ModelWork[];
-    if (works.length === 0) return input.archived === true ? "No archived Works." : "No Works.";
-    return works.map((work) => workLines(work, verbose, LIST_GOAL_LENGTH)).join("\n");
+  if (command === "list") {
+    if (Array.isArray(value)) {
+      return renderWorkList(value as unknown as ModelWork[], input.archived === true, verbose);
+    }
+    if (isObject(value) && Array.isArray(value.works)) {
+      const body = renderWorkList(
+        value.works as unknown as ModelWork[],
+        input.archived === true,
+        verbose,
+      );
+      const currentWorkHandle =
+        typeof value.currentWorkHandle === "string" ? value.currentWorkHandle : null;
+      const writeMode = isAiWriteMode(value.writeMode) ? value.writeMode : null;
+      const effectiveWriteMode = isAiWriteMode(value.effectiveWriteMode)
+        ? value.effectiveWriteMode
+        : writeMode;
+      if (!effectiveWriteMode) return body;
+      const pendingSuffix =
+        writeMode && effectiveWriteMode !== writeMode ? " (takes effect next reply)" : "";
+      const footer = `Current Work: ${currentWorkHandle ?? "None"} · ${writeModeLine(effectiveWriteMode)}${pendingSuffix}`;
+      return `${body}\n\n${footer}`;
+    }
   }
   if (command === "show" && isObject(value) && isObject(value.work)) {
     return renderShow(value as unknown as WorkShowResult, verbose);
   }
-  if (
-    command === "write_mode" &&
-    isObject(value) &&
-    (value.mode === "direct" || value.mode === "draft")
-  ) {
-    return `AI write mode will change to ${value.mode} from the next reply.`;
+  if (command === "write_mode" && isObject(value) && isAiWriteMode(value.mode)) {
+    const label = writeModeLabel(value.mode);
+    if (value.applies === "immediate") {
+      return `AI write mode is now ${label}. Your next edit will use it.`;
+    }
+    return `AI write mode will change to ${label} from the next reply.`;
   }
   if (
     command === "switch" &&

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { devAuthAppliesToRequest } from "@meridian/contracts/dev-auth";
-import type { ProjectId, TurnId, UserId } from "@meridian/contracts/runtime";
+import type { ProjectId, TurnBlockId, TurnId, UserId } from "@meridian/contracts/runtime";
 import {
   isTerminalTurnStatus,
   mediaRefAddress,
   NO_OVERRIDES,
+  readMcpChangeLog,
   type Thread,
   type ToolContentPart,
 } from "@meridian/contracts/threads";
@@ -30,6 +31,8 @@ import {
 } from "../../domains/projects/index.js";
 import {
   CORE_TOOL_NAMES,
+  createMcpFrontierLookups,
+  type DocumentEvidence,
   describeMedia,
   type ExternalTurnDelivery,
   INLINE_MEDIA_BYTES,
@@ -37,9 +40,11 @@ import {
   MediaResolutionError,
   type MediaResolverPort,
   type ResolvedMedia,
+  recordStoredResult,
   resolveAgentThreadTurnContext,
   type ToolExecutor,
   type ToolRegistry,
+  type WorkContextReader,
 } from "../../domains/runtime/index.js";
 import { requireThreadOwner } from "../../domains/threads/index.js";
 import type { ThreadRepositories } from "../../domains/threads/ports/index.js";
@@ -70,31 +75,67 @@ const ALWAYS_READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["read", "ls", "grep
 const READ_ONLY_WORK_COMMANDS: ReadonlySet<string> = new Set(["list", "show"]);
 const READ_ONLY_COMMENT_ACTIONS: ReadonlySet<string> = new Set(["list", "read"]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HEX_PREFIX_PATTERN = /^[0-9a-f]{4,32}$/;
 
 const BYTES_ONLY_WINDOW: LinkWindow = { startMs: 0, lengthSeconds: 0 };
 
 type McpContentBlock = CallToolResult["content"][number];
 
+const ACCOUNT_MCP_INSTRUCTIONS =
+  'Call space(command: "open") once at the start of a conversation to open a Meridian Flow Space and get a `chat` handle (e.g. "a3f2:c14"), then pass `chat` on every other Space tool call. To work in a second Space, call space(command: "open", space: "...") again for that Space.';
+
 const SPACE_TOOL_DEFINITION: ListToolsResult["tools"][number] = {
   name: "space",
   description:
-    "List your Meridian Flow Spaces. Pass a Space ID or exact name in the `space` argument of other tools (optional if you only have one Space).",
+    'List your Meridian Flow Spaces or open one to get a chat handle (e.g. "a3f2:c14"). Call space(command: "open") before using other Space tools.',
   inputSchema: {
     type: "object",
     properties: {
       command: {
         type: "string",
-        enum: ["list"],
-        description: 'Command to run ("list").',
+        enum: ["list", "open"],
+        description: 'Command to run ("list" or "open").',
+      },
+      space: {
+        type: "string",
+        description: 'Space ID or exact name for "open" (optional if you only have one Space).',
+      },
+      title: {
+        type: "string",
+        description:
+          'Short task label shown in Flow\'s sidebar (e.g. "Tighten Ch 3 dialogue"); defaults to client label.',
       },
     },
     required: ["command"],
     additionalProperties: false,
   },
-  annotations: {
-    readOnlyHint: true,
-  },
 };
+
+function compactSpaceId(id: string): string {
+  return id.replace(/-/g, "").toLowerCase();
+}
+
+export function spaceShortId(targetId: string, allSpaceIds: readonly string[]): string {
+  const target = compactSpaceId(targetId);
+  const others = allSpaceIds.map(compactSpaceId).filter((id) => id !== target);
+  let len = Math.min(4, target.length);
+  while (len < target.length) {
+    const candidate = target.slice(0, len);
+    if (!others.some((other) => other.startsWith(candidate))) {
+      return candidate;
+    }
+    len += 1;
+  }
+  return target;
+}
+
+export function formatMcpChatHandle(
+  projectId: string,
+  ref: string,
+  allUserProjectIds: readonly string[],
+): string {
+  return `${spaceShortId(projectId, allUserProjectIds)}:${ref}`;
+}
 
 function isReadOnlyToolCall(name: string, args: Record<string, unknown>): boolean {
   if (ALWAYS_READ_ONLY_TOOLS.has(name)) return true;
@@ -107,7 +148,7 @@ function isReadOnlyToolCall(name: string, args: Record<string, unknown>): boolea
   return false;
 }
 
-function withSpaceArgument(
+function withChatArgument(
   schema: Record<string, unknown>,
 ): ListToolsResult["tools"][number]["inputSchema"] {
   const properties =
@@ -116,13 +157,20 @@ function withSpaceArgument(
     !Array.isArray(schema.properties)
       ? { ...(schema.properties as Record<string, unknown>) }
       : {};
-  properties.space = {
+  properties.chat = {
     type: "string",
-    description: "Space ID or exact name; optional if you only have one Space.",
+    description: 'Chat handle returned by space(command: "open") (e.g. "a3f2:c14").',
   };
+  const existingRequired = Array.isArray(schema.required)
+    ? schema.required.filter((entry): entry is string => typeof entry === "string")
+    : [];
+  const required = existingRequired.includes("chat")
+    ? existingRequired
+    : [...existingRequired, "chat"];
   return {
     ...schema,
     properties,
+    required,
   } as ListToolsResult["tools"][number]["inputSchema"];
 }
 
@@ -167,6 +215,9 @@ export interface FlowMcpServerDeps {
   projects: ProjectRepository;
   workRepo: WorkRepository;
   threadRepos: Pick<ThreadRepositories, "threads" | "turns" | "threadWorks" | "transaction">;
+  blocks: Pick<ThreadRepositories["blocks"], "listByIds">;
+  documentEvidence: DocumentEvidence;
+  workContext: Pick<WorkContextReader, "renderWorkspace">;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
   toolRegistry: ToolRegistry;
@@ -199,7 +250,6 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   const resourceMetadataUrl = oauth ? flowMcpResourceMetadataUrl(oauth) : undefined;
   const verifyWorkOsJwt = oauth ? createWorkOsJwtVerifier(oauth) : null;
   const checkRateLimit = deps.checkRateLimit ?? ((userId: string) => limitUser("mcp", userId));
-  const pendingChangeLogs = new Map<string, Promise<Thread>>();
 
   function oauthChallengeResponse(message: string): Response {
     if (!resourceMetadataUrl) return plainUnauthorizedResponse();
@@ -267,7 +317,10 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   }
 
   async function listAccessibleSpaces(userId: UserId) {
-    const all = await deps.projects.listByUser(userId);
+    const raw = await deps.projects.listByUser(userId);
+    const all = [...raw].sort(
+      (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.id.localeCompare(b.id),
+    );
     const nonPersonal = all.filter((project) => !project.isPersonal);
     const visible = nonPersonal.length > 0 ? nonPersonal : all;
     return { all, visible };
@@ -275,9 +328,13 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
 
   function formatSpacesList(
     spaces: ReadonlyArray<{ id: string; name: string; role: string }>,
+    allProjectIds: readonly string[],
   ): string {
     return spaces
-      .map((space) => `- ${space.name} (id: ${space.id}, role: ${space.role})`)
+      .map(
+        (space) =>
+          `- ${space.name} (id: ${spaceShortId(space.id, allProjectIds)}, role: ${space.role})`,
+      )
       .join("\n");
   }
 
@@ -285,16 +342,22 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     userId: UserId,
     spaceArg: string | undefined,
   ): Promise<
-    | { ok: true; project: { id: ProjectId; name: string; role: string } }
+    | {
+        ok: true;
+        project: { id: ProjectId; name: string; role: string };
+        allProjectIds: string[];
+      }
     | { ok: false; message: string }
   > {
     const { all, visible } = await listAccessibleSpaces(userId);
+    const allProjectIds = all.map((project) => project.id);
     if (spaceArg) {
       const byId = all.find((project) => project.id === spaceArg);
       if (byId)
         return {
           ok: true,
           project: { id: byId.id as ProjectId, name: byId.name, role: byId.role },
+          allProjectIds,
         };
       const exactNameMatches = all.filter((project) => project.name === spaceArg);
       if (exactNameMatches.length === 1 && exactNameMatches[0]) {
@@ -302,13 +365,27 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         return {
           ok: true,
           project: { id: match.id as ProjectId, name: match.name, role: match.role },
+          allProjectIds,
         };
       }
       if (exactNameMatches.length > 1) {
         return {
           ok: false,
-          message: `Multiple Spaces are named "${spaceArg}". Pass the Space ID instead:\n${formatSpacesList(exactNameMatches)}`,
+          message: `Multiple Spaces are named "${spaceArg}". Pass the Space ID instead:\n${formatSpacesList(exactNameMatches, allProjectIds)}`,
         };
+      }
+      const normalizedPrefix = compactSpaceId(spaceArg);
+      if (HEX_PREFIX_PATTERN.test(normalizedPrefix)) {
+        const byPrefix = all.find((project) =>
+          compactSpaceId(project.id).startsWith(normalizedPrefix),
+        );
+        if (byPrefix) {
+          return {
+            ok: true,
+            project: { id: byPrefix.id as ProjectId, name: byPrefix.name, role: byPrefix.role },
+            allProjectIds,
+          };
+        }
       }
       if (visible.length === 0) {
         return {
@@ -318,7 +395,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       }
       return {
         ok: false,
-        message: `Space "${spaceArg}" not found. Available Spaces:\n${formatSpacesList(visible)}\nPass the Space ID or exact name in the \`space\` argument.`,
+        message: `Space "${spaceArg}" not found. Available Spaces:\n${formatSpacesList(visible, allProjectIds)}\nPass the Space ID or exact name in the \`space\` argument.`,
       };
     }
 
@@ -327,6 +404,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       return {
         ok: true,
         project: { id: only.id as ProjectId, name: only.name, role: only.role },
+        allProjectIds,
       };
     }
     if (visible.length === 0) {
@@ -334,62 +412,92 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     }
     return {
       ok: false,
-      message: `Multiple Spaces are available. Pass the \`space\` argument with a Space ID or exact name:\n${formatSpacesList(visible)}`,
+      message: `Multiple Spaces are available. Pass the \`space\` argument with a Space ID or exact name:\n${formatSpacesList(visible, allProjectIds)}`,
     };
   }
 
-  async function resolveOrCreateChangeLogThread(
+  async function resolveMcpChatHandle(
+    userId: UserId,
+    rawChat: string,
+  ): Promise<{ ok: true; thread: Thread } | { ok: false; message: string }> {
+    const unknownError =
+      'Unknown or deleted chat. Call space(command: "open") to open a Space and start a new session.';
+    const trimmed = rawChat.trim();
+    const parts = trimmed.split(":");
+    if (parts.length !== 2) {
+      return { ok: false, message: unknownError };
+    }
+    const [rawPrefix, rawRef] = parts as [string, string];
+    const prefix = compactSpaceId(rawPrefix.trim());
+    const ref = rawRef.trim().replace(/^@/, "");
+    if (!HEX_PREFIX_PATTERN.test(prefix) || ref.length === 0) {
+      return { ok: false, message: unknownError };
+    }
+
+    // A handle minted before the user joined a Space sharing its prefix must keep resolving, so
+    // try every matching Space (earliest first) instead of trusting the first match.
+    const { all } = await listAccessibleSpaces(userId);
+    for (const space of all) {
+      if (!compactSpaceId(space.id).startsWith(prefix)) continue;
+      const candidate = await deps.threadRepos.threads.findLiveByProjectRef(
+        space.id as ProjectId,
+        ref,
+      );
+      if (
+        candidate &&
+        candidate.userId === userId &&
+        readMcpChangeLog(candidate.metadata) !== null
+      ) {
+        return { ok: true, thread: candidate };
+      }
+    }
+    return { ok: false, message: unknownError };
+  }
+
+  async function createSessionThread(
     userId: UserId,
     projectId: ProjectId,
     clientLabel: string,
+    title?: string,
   ): Promise<Thread> {
-    const existing = await deps.threadRepos.threads.findLiveMcpChangeLog(userId, projectId);
-    if (existing) return existing;
-
-    const key = `${userId}:${projectId}`;
-    const inFlight = pendingChangeLogs.get(key);
-    if (inFlight) return inFlight;
-
-    const createPromise = (async () => {
-      const rechecked = await deps.threadRepos.threads.findLiveMcpChangeLog(userId, projectId);
-      if (rechecked) return rechecked;
-      const catalog = await deps.agentCatalog.list(userId, { projectId });
-      const defaultAgent =
-        catalog.agents.find((agent) => agent.slug === "general" && agent.selection) ??
-        catalog.agents.find((agent) => agent.selection);
-      if (!defaultAgent?.selection) {
-        throw new Error("No primary agent available for MCP change log");
-      }
-      return createThreadForProject(
-        {
-          projects: deps.projects,
-          workRepo: deps.workRepo,
-          threads: deps.threadRepos.threads,
-          threadWorks: deps.threadRepos.threadWorks,
-          transaction: deps.threadRepos.transaction,
-          agentRevisions: deps.agentRevisions,
-          agentCatalog: deps.agentCatalog,
-          eventSink: deps.eventSink,
-        },
-        {
-          projectId,
-          userId,
-          title: clientLabel === DEFAULT_MCP_CLIENT_LABEL ? "Local edits" : clientLabel,
-          agentSelection: defaultAgent.selection,
-          overrides: NO_OVERRIDES,
-          metadata: { mcpChangeLog: { clientLabel } },
-        },
-      );
-    })();
-
-    pendingChangeLogs.set(key, createPromise);
-    try {
-      return await createPromise;
-    } finally {
-      if (pendingChangeLogs.get(key) === createPromise) {
-        pendingChangeLogs.delete(key);
-      }
+    const catalog = await deps.agentCatalog.list(userId, { projectId });
+    const defaultAgent =
+      catalog.agents.find((agent) => agent.slug === "general" && agent.selection) ??
+      catalog.agents.find((agent) => agent.selection);
+    if (!defaultAgent?.selection) {
+      throw new Error("No primary agent available for MCP change log");
     }
+    const trimmedTitle = title?.trim();
+    const resolvedTitle =
+      trimmedTitle && trimmedTitle.length > 0
+        ? trimmedTitle
+        : clientLabel === DEFAULT_MCP_CLIENT_LABEL
+          ? "Local edits"
+          : clientLabel;
+    return createThreadForProject(
+      {
+        projects: deps.projects,
+        workRepo: deps.workRepo,
+        threads: deps.threadRepos.threads,
+        threadWorks: deps.threadRepos.threadWorks,
+        transaction: deps.threadRepos.transaction,
+        agentRevisions: deps.agentRevisions,
+        agentCatalog: deps.agentCatalog,
+        eventSink: deps.eventSink,
+      },
+      {
+        projectId,
+        userId,
+        title: resolvedTitle,
+        agentSelection: defaultAgent.selection,
+        overrides: NO_OVERRIDES,
+        metadata: {
+          mcpChangeLog: {
+            clientLabel,
+          },
+        },
+      },
+    );
   }
 
   function formatToolResultMeta(result: {
@@ -453,7 +561,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
   function serverForAccount(auth: Extract<Authorized, { kind: "account" }>): Server {
     const server = new Server(
       { name: "meridian-flow", version: "1.0.0" },
-      { capabilities: { tools: {} } },
+      { capabilities: { tools: {} }, instructions: ACCOUNT_MCP_INSTRUCTIONS },
     );
     server.setRequestHandler("tools/list", async (): Promise<ListToolsResult> => {
       const coreTools = deps.toolRegistry
@@ -462,7 +570,7 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         .map(({ name, description, inputSchema }) => ({
           name,
           description,
-          inputSchema: withSpaceArgument(inputSchema as Record<string, unknown>),
+          inputSchema: withChatArgument(inputSchema as Record<string, unknown>),
           ...(ALWAYS_READ_ONLY_TOOLS.has(name) ? { annotations: { readOnlyHint: true } } : {}),
         }));
       return {
@@ -474,31 +582,94 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
       const args = rawArgs as Record<string, unknown>;
 
       if (name === "space") {
-        if (args.command !== "list") {
+        if (args.command === "list") {
+          const { all, visible } = await listAccessibleSpaces(auth.userId);
+          const allProjectIds = all.map((project) => project.id);
           return {
-            content: [{ type: "text", text: 'Invalid command. Use space(command: "list").' }],
-            isError: true,
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  {
+                    spaces: visible.map((space) => ({
+                      id: spaceShortId(space.id, allProjectIds),
+                      name: space.name,
+                      role: space.role,
+                    })),
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+            isError: false,
           };
         }
-        const { visible } = await listAccessibleSpaces(auth.userId);
+        if (args.command === "open") {
+          const spaceArg =
+            typeof args.space === "string" && args.space.trim().length > 0
+              ? args.space.trim()
+              : undefined;
+          const titleArg =
+            typeof args.title === "string" && args.title.trim().length > 0
+              ? args.title.trim()
+              : undefined;
+          const resolvedSpace = await resolveSpaceForAccount(auth.userId, spaceArg);
+          if (!resolvedSpace.ok) {
+            return {
+              content: [{ type: "text", text: resolvedSpace.message }],
+              isError: true,
+            };
+          }
+          const projectId = resolvedSpace.project.id;
+          let thread: Thread;
+          try {
+            thread = await createSessionThread(auth.userId, projectId, auth.clientLabel, titleArg);
+          } catch (error) {
+            if (error instanceof HTTPError && error.status === 403) {
+              return {
+                content: [
+                  {
+                    type: "text",
+                    text: "You need edit access to this Space to run MCP tools in it.",
+                  },
+                ],
+                isError: true,
+              };
+            }
+            throw error;
+          }
+          if (!thread.ref) {
+            throw new Error(`MCP session thread missing ref: ${thread.id}`);
+          }
+          const chat = formatMcpChatHandle(projectId, thread.ref, resolvedSpace.allProjectIds);
+          const workspace = await deps.workContext.renderWorkspace({ threadId: thread.id });
+          return {
+            content: [
+              {
+                type: "text",
+                text: JSON.stringify(
+                  {
+                    chat,
+                    space: resolvedSpace.project.name,
+                    workspace,
+                  },
+                  null,
+                  2,
+                ),
+              },
+            ],
+            isError: false,
+          };
+        }
         return {
           content: [
             {
               type: "text",
-              text: JSON.stringify(
-                {
-                  spaces: visible.map((space) => ({
-                    id: space.id,
-                    name: space.name,
-                    role: space.role,
-                  })),
-                },
-                null,
-                2,
-              ),
+              text: 'Invalid command. Use space(command: "list") or space(command: "open").',
             },
           ],
-          isError: false,
+          isError: true,
         };
       }
 
@@ -506,40 +677,38 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
         return { content: [{ type: "text", text: `Tool not found: ${name}.` }], isError: true };
       }
 
-      const spaceArg =
-        typeof args.space === "string" && args.space.trim().length > 0
-          ? args.space.trim()
-          : undefined;
-      const { space: _strippedSpace, ...toolArgs } = args;
+      const chatArg = typeof args.chat === "string" ? args.chat.trim() : "";
+      const { chat: _strippedChat, space: _strippedSpace, ...toolArgs } = args;
 
-      const resolvedSpace = await resolveSpaceForAccount(auth.userId, spaceArg);
-      if (!resolvedSpace.ok) {
+      if (!chatArg) {
         return {
-          content: [{ type: "text", text: resolvedSpace.message }],
+          content: [
+            {
+              type: "text",
+              text: 'Missing chat handle. Call space(command: "open") first to open a Space and get a `chat` handle (e.g. "a3f2:c14"), then pass it in the `chat` argument.',
+            },
+          ],
           isError: true,
         };
       }
 
-      const projectId = resolvedSpace.project.id;
-      let thread: Thread;
-      try {
-        await requireSpaceRole({ projects: deps.projects }, projectId, auth.userId, "read");
-        thread = await resolveOrCreateChangeLogThread(auth.userId, projectId, auth.clientLabel);
-      } catch (error) {
-        if (error instanceof HTTPError && error.status === 403) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: "You need edit access to this Space to run MCP tools in it.",
-              },
-            ],
-            isError: true,
-          };
-        }
-        throw error;
+      const resolvedChat = await resolveMcpChatHandle(auth.userId, chatArg);
+      if (!resolvedChat.ok) {
+        return {
+          content: [
+            {
+              type: "text",
+              text: resolvedChat.message,
+            },
+          ],
+          isError: true,
+        };
       }
+      const thread = resolvedChat.thread;
 
+      // resolveMcpChatHandle only matches Spaces the user is a member of right now, which is
+      // the "read" role, so a revoked membership already fails there.
+      const projectId = thread.projectId as ProjectId;
       const { agentSlug, tools } = await exposedTools(thread);
       if (!tools.has(name)) {
         return {
@@ -559,8 +728,17 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
           ? claudeToolUseId
           : randomUUID();
 
-      const executeWithTurn = (turnId: TurnId) =>
-        deps.toolExecutor.executeTool(
+      const executeWithTurn = (turnId: TurnId) => {
+        const { frontiers, shownNames } = createMcpFrontierLookups(
+          {
+            documentEvidence: deps.documentEvidence,
+            eventSink: deps.eventSink,
+            blocks: deps.blocks,
+          },
+          thread.id,
+          turnId,
+        );
+        return deps.toolExecutor.executeTool(
           { id: callId, name, arguments: toolArgs },
           {
             threadId: thread.id,
@@ -568,21 +746,44 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
             responseIdentity: { modelResponseId: flowMcpResponseId(turnId) },
             commandOwner: { accountId: auth.userId, projectId },
             agentSlug,
+            frontiers,
+            shownNames,
+            writeModeApplies: "immediate",
             signal: ctx.mcpReq.signal,
           },
         );
+      };
 
-      const result = isReadOnlyToolCall(name, toolArgs)
-        ? await executeWithTurn(randomUUID() as TurnId)
-        : (
-            await deps.delivery.runExternalTurn({
-              threadId: thread.id,
-              toolCall: { id: callId, name, arguments: toolArgs },
-              metadata: { mcpClientLabel: auth.clientLabel },
-              signal: ctx.mcpReq.signal,
-              execute: ({ turn }) => executeWithTurn(turn.id),
-            })
-          ).result;
+      let result: Awaited<ReturnType<typeof executeWithTurn>>;
+      if (isReadOnlyToolCall(name, toolArgs)) {
+        const readTurnId = randomUUID() as TurnId;
+        result = await executeWithTurn(readTurnId);
+        if (result.evidence) {
+          await recordStoredResult(
+            { documentEvidence: deps.documentEvidence, eventSink: deps.eventSink },
+            { projectId, threadId: thread.id, turnId: readTurnId },
+            randomUUID() as TurnBlockId,
+            result.evidence,
+          );
+        }
+      } else {
+        const external = await deps.delivery.runExternalTurn({
+          threadId: thread.id,
+          toolCall: { id: callId, name, arguments: toolArgs },
+          metadata: { mcpClientLabel: auth.clientLabel },
+          signal: ctx.mcpReq.signal,
+          execute: ({ turn }) => executeWithTurn(turn.id),
+        });
+        result = external.result;
+        if (result.evidence) {
+          await recordStoredResult(
+            { documentEvidence: deps.documentEvidence, eventSink: deps.eventSink },
+            { projectId, threadId: thread.id, turnId: external.turn.id },
+            external.toolResultBlockId,
+            result.evidence,
+          );
+        }
+      }
 
       return {
         content: await Promise.all(
