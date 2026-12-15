@@ -7,6 +7,7 @@ export type SectionFold = { open: boolean; onToggle: (open: boolean) => void };
 
 export function ListSectionHeader({
   label,
+  heading,
   level = 3,
   title,
   fold,
@@ -16,6 +17,7 @@ export function ListSectionHeader({
   className,
 }: {
   label: string;
+  heading?: ReactNode;
   level?: 2 | 3;
   title?: string;
   fold?: SectionFold;
@@ -30,13 +32,16 @@ export function ListSectionHeader({
   return (
     <div
       {...headerProps}
-      className={cn("mx-2 flex min-h-7 shrink-0 items-center gap-1", className)}
+      className={cn(
+        "@container/section-header mx-2 flex min-h-7 shrink-0 items-center gap-1",
+        className,
+      )}
     >
       <Heading
         title={title}
-        aria-label={fold ? undefined : title}
+        aria-label={fold ? undefined : (title ?? (heading ? label : undefined))}
         className={cn(
-          "flex min-w-0 flex-1 items-center self-stretch",
+          "flex min-w-0 flex-1 items-center self-stretch overflow-hidden",
           !fold && "pr-1 pl-1.5",
           look,
         )}
@@ -56,10 +61,14 @@ export function ListSectionHeader({
             {fold.open ? null : foldedMark}
           </FoldToggle>
         ) : (
-          name
+          (heading ?? name)
         )}
       </Heading>
-      {actions ? <span className="flex shrink-0 items-center gap-1">{actions}</span> : null}
+      {actions ? (
+        <span className="flex shrink-0 items-center gap-1 @max-[220px]/section-header:gap-0">
+          {actions}
+        </span>
+      ) : null}
     </div>
   );
 }

@@ -1,12 +1,26 @@
 import { t } from "@lingui/core/macro";
 import { Check, Loader2, X } from "lucide-react";
-import { type MouseEventHandler, type ReactNode, useState } from "react";
+import { type MouseEventHandler, type ReactNode, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 type ReviewScope = "change" | "document" | "all";
 type ReviewDensity = "full" | "icon";
+type CollapseBelow = "sm" | "md";
+
+const COLLAPSE_BUTTON: Record<CollapseBelow, string> = {
+  sm: "@max-[288px]/section-header:w-6 @max-[288px]/section-header:px-0",
+  md: "@max-[324px]/section-header:w-6 @max-[324px]/section-header:px-0",
+};
+const COLLAPSE_ICON: Record<CollapseBelow, string> = {
+  sm: "hidden @max-[288px]/section-header:inline-flex",
+  md: "hidden @max-[324px]/section-header:inline-flex",
+};
+const COLLAPSE_WORD: Record<CollapseBelow, string> = {
+  sm: "@max-[288px]/section-header:hidden",
+  md: "@max-[324px]/section-header:hidden",
+};
 
 function reviewActionNames(
   action: "apply" | "discard",
@@ -28,6 +42,7 @@ type ReviewActionsProps = {
   words?: { discard?: string };
   named?: boolean;
   density: ReviewDensity;
+  collapseBelow?: CollapseBelow;
   row?: boolean;
   onDiscard?: MouseEventHandler<HTMLButtonElement>;
   onApply?: MouseEventHandler<HTMLButtonElement>;
@@ -44,6 +59,7 @@ export function ReviewActions({
   words,
   named = false,
   density,
+  collapseBelow,
   row = false,
   onDiscard,
   onApply,
@@ -71,6 +87,7 @@ export function ReviewActions({
       {onDiscard ? (
         <ReviewActionButton
           density={density}
+          collapseBelow={collapseBelow}
           {...names("discard")}
           icon={<X aria-hidden />}
           variant="quiet"
@@ -85,6 +102,7 @@ export function ReviewActions({
       {onApply ? (
         <ReviewActionButton
           density={density}
+          collapseBelow={collapseBelow}
           {...names("apply")}
           icon={applying ? <Loader2 aria-hidden className="animate-spin" /> : <Check aria-hidden />}
           busy={applying}
@@ -100,6 +118,7 @@ export function ReviewActions({
 
 function ReviewActionButton({
   density,
+  collapseBelow,
   word,
   name,
   icon,
@@ -110,6 +129,7 @@ function ReviewActionButton({
   onClick,
 }: {
   density: ReviewDensity;
+  collapseBelow?: CollapseBelow;
   word: string;
   name: string;
   icon: ReactNode;
@@ -120,14 +140,26 @@ function ReviewActionButton({
   onClick: MouseEventHandler<HTMLButtonElement>;
 }) {
   const iconOnly = density === "icon";
+  const responsive = !iconOnly && !touch && collapseBelow;
   const [tooltip, setTooltip] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
   return (
     <Tooltip
       open={tooltip}
-      onOpenChange={(open) => setTooltip(open && (iconOnly || name !== word))}
+      onOpenChange={(open) => {
+        if (!open) {
+          setTooltip(false);
+          return;
+        }
+        const collapsed = Boolean(
+          responsive && buttonRef.current && buttonRef.current.offsetWidth <= 32,
+        );
+        setTooltip(iconOnly || collapsed || name !== word);
+      }}
     >
       <TooltipTrigger asChild>
         <Button
+          ref={buttonRef}
           variant={variant === "row" ? "ghost" : variant}
           size="xs"
           aria-label={name}
@@ -137,12 +169,21 @@ function ReviewActionButton({
             variant === "row" && "text-jade-text",
             "coarse:min-w-11",
             iconOnly && "w-6 px-0",
+            responsive && COLLAPSE_BUTTON[responsive],
             touch && "h-11 min-w-11 px-4 text-sm [&_svg:not([class*='size-'])]:size-5",
             touch && iconOnly && "w-11",
           )}
         >
-          {busy || iconOnly ? icon : null}
-          {iconOnly ? null : word}
+          {busy || iconOnly ? (
+            icon
+          ) : responsive ? (
+            <span className={COLLAPSE_ICON[responsive]}>{icon}</span>
+          ) : null}
+          {iconOnly ? null : responsive ? (
+            <span className={COLLAPSE_WORD[responsive]}>{word}</span>
+          ) : (
+            word
+          )}
         </Button>
       </TooltipTrigger>
       <TooltipContent>{name}</TooltipContent>

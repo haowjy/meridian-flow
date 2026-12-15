@@ -1,15 +1,15 @@
 import { create } from "zustand";
 
-import type { TreeTab } from "@/client/project-shell/store";
+import type { SourceView, TreeTab } from "@/client/project-shell/store";
 
 type SidebarTabs = {
-  asked: { source: TreeTab } | null;
-  reveal: (source: TreeTab) => void;
+  asked: { source: TreeTab; view?: SourceView } | null;
+  reveal: (source: TreeTab, view?: SourceView) => void;
   settle: () => void;
 };
 
 export const useSidebarTabs = create<SidebarTabs>((set) => ({
   asked: null,
-  reveal: (source) => set({ asked: { source } }),
+  reveal: (source, view) => set({ asked: view ? { source, view } : { source } }),
   settle: () => set({ asked: null }),
 }));

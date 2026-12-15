@@ -973,8 +973,8 @@ function DirRow({
           frameProps={drop.dropProps}
           menu={interaction.menu}
           revealActions
+          tone={env.changed?.has(dir.entryId) ? "jade" : undefined}
           notice={env.notices.word(dir.entryId) ?? env.folderEnd?.(dir, isOpen)}
-          trailing={env.changed?.has(dir.entryId) ? <DraftChangeMark /> : null}
         />
       </EntryDestinationPicker>
     </>
@@ -1116,7 +1116,7 @@ function FileRow({
           ) : null
         }
         notice={env.notices.word(file.entryId)}
-        trailing={env.changed?.has(file.documentId) ? <DraftChangeMark /> : null}
+        tone={env.changed?.has(file.documentId) ? "jade" : undefined}
       />
     </EntryDestinationPicker>
   );
@@ -1296,19 +1296,9 @@ function StoredNoteRow({
         menu={interaction.menu}
         revealActions
         notice={env.notices.word(file.entryId)}
-        trailing={env.changed?.has(file.documentId) ? <DraftChangeMark /> : null}
+        tone={env.changed?.has(file.documentId) ? "jade" : undefined}
       />
     </EntryDestinationPicker>
-  );
-}
-
-function DraftChangeMark() {
-  return (
-    <span className="mx-1 size-1.5 shrink-0 rounded-full bg-primary">
-      <span className="sr-only">
-        <Trans>, changed in the draft</Trans>
-      </span>
-    </span>
   );
 }
 

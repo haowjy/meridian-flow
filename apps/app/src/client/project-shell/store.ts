@@ -217,6 +217,42 @@ export function useSidebarSection(accountId: string, projectId: string): Sidebar
   );
 }
 
+export type SourceView = "files" | "changes";
+
+export function readSourceView(
+  accountId: string,
+  projectId: string,
+  sourceKey: string,
+): SourceView {
+  return readRememberedId(`source-view:${sourceKey}`, accountId, projectId) === "changes"
+    ? "changes"
+    : "files";
+}
+
+export function writeSourceView(
+  accountId: string,
+  projectId: string,
+  sourceKey: string,
+  view: SourceView,
+): void {
+  if (readSourceView(accountId, projectId, sourceKey) === view) return;
+  writeRememberedId(
+    `source-view:${sourceKey}`,
+    accountId,
+    projectId,
+    view === "changes" ? view : null,
+  );
+  notify(accountId, projectId);
+}
+
+export function useSourceView(accountId: string, projectId: string, sourceKey: string): SourceView {
+  return useSyncExternalStore(
+    (listener) => subscribe(accountId, projectId, listener),
+    () => readSourceView(accountId, projectId, sourceKey),
+    () => "files",
+  );
+}
+
 export type ShownWorkDraft = { workId: string; draftId: string };
 
 function decodeWorkDraft(stored: string | null): ShownWorkDraft | null {

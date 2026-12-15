@@ -28,8 +28,39 @@ import {
   type TreeVersion,
   TreeVersionContext,
 } from "@/core/project-tree/tree-version";
+import type { TreeView } from "@/core/project-tree/tree-view";
 import { type WorkTreeChanges, workTreeChanges } from "@/features/draft-review/tree-groups";
 import { useScopeDraftOwner } from "./use-work-scope";
+
+export function changedWithAncestors(
+  tree: TreeView | null,
+  changed: ReadonlySet<string> | null,
+): ReadonlySet<string> | null {
+  if (!tree || !changed || changed.size === 0) return null;
+  const result = new Set<string>();
+  const addAncestors = (parentId: string | null) => {
+    let current = parentId;
+    for (let hops = 0; current && current !== tree.root.entryId && hops < 1000; hops += 1) {
+      if (result.has(current)) break;
+      result.add(current);
+      current = tree.entry(current)?.parentId ?? null;
+    }
+  };
+  for (const id of changed) {
+    const file = tree.findDocument(id);
+    if (file) {
+      result.add(id);
+      addAncestors(file.parentId);
+      continue;
+    }
+    const entry = tree.entry(id);
+    if (entry) {
+      result.add(id);
+      addAncestors(entry.parentId);
+    }
+  }
+  return result.size > 0 ? result : null;
+}
 
 export type ShellTreeVersion = {
   version: TreeVersion;
@@ -152,8 +183,13 @@ export function TreeVersionProvider({
     [draftIds, lists, commands, holdRevision],
   );
   const changed = useMemo(
-    () => new Set([...(rows ?? []).map((row) => row.documentId), ...(tree?.folders ?? [])]),
-    [rows, tree],
+    () =>
+      new Set([
+        ...(rows ?? []).map((row) => row.documentId),
+        ...(drafts.folderIds ?? []),
+        ...(tree?.folders ?? []),
+      ]),
+    [rows, drafts.folderIds, tree],
   );
   const offered = listedDraft !== null && (changeCount > 0 || workDrafts.drafts !== null);
   const choice = useTreeVersionChoice(accountId, projectId);
