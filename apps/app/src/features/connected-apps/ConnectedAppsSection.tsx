@@ -41,37 +41,40 @@ function setupContent(
     switch (client) {
       case "claude-code":
         return {
-          text: `Add Meridian Flow as a remote MCP server at ${mcpUrl} named meridian-flow (HTTP transport), then start sign-in so I can approve it in my browser.`,
+          text: `Run \`claude mcp add --transport http meridian-flow ${mcpUrl}\`, then tell me to run \`/mcp\` to sign in.`,
+          note: t`Paste into Claude Code, then run /mcp to approve access in your browser.`,
         };
       case "codex":
         return {
-          text: `Add Meridian Flow as an MCP server at ${mcpUrl} named meridian-flow, then start sign-in so I can approve it in my browser.`,
+          text: `Run \`codex mcp add meridian-flow --url ${mcpUrl}\` and \`codex mcp login meridian-flow\` so I can sign in in my browser.`,
+          note: t`Paste into Codex and approve access in the browser window that opens.`,
         };
       case "claude":
-        return {
-          text: `Add a custom connector in Claude Settings → Connectors using ${mcpUrl}, then sign in to approve access.`,
-        };
       case "other":
-        return {
-          text: `Connect to the remote MCP server at ${mcpUrl} using OAuth sign-in.`,
-        };
+        break;
     }
   }
 
   switch (client) {
     case "claude-code":
-      return { text: `claude mcp add --transport http meridian-flow ${mcpUrl}` };
+      return {
+        text: `claude mcp add --transport http meridian-flow ${mcpUrl}`,
+        note: t`Run in your terminal, then run /mcp in Claude Code to sign in.`,
+      };
     case "codex":
-      return { text: `codex mcp add meridian-flow --url ${mcpUrl}` };
+      return {
+        text: `codex mcp add meridian-flow --url ${mcpUrl} && codex mcp login meridian-flow`,
+        note: t`Run in your terminal and approve access in the browser window that opens.`,
+      };
     case "claude":
       return {
         text: mcpUrl,
-        note: t`Paste into Settings → Connectors → Add custom connector.`,
+        note: t`Paste into Claude Settings → Connectors → Add custom connector.`,
       };
     case "other":
       return {
         text: mcpUrl,
-        note: t`Streamable HTTP MCP endpoint with OAuth.`,
+        note: t`Streamable HTTP MCP endpoint with OAuth sign-in.`,
       };
   }
 }
@@ -193,7 +196,9 @@ function ConnectAppPanel() {
   }, []);
 
   const mcpUrl = typeof window !== "undefined" ? `${window.location.origin}/mcp` : "/mcp";
-  const content = setupContent(client, mode, mcpUrl);
+  const supportsPrompt = client === "claude-code" || client === "codex";
+  const effectiveMode: SetupMode = supportsPrompt ? mode : "manual";
+  const content = setupContent(client, effectiveMode, mcpUrl);
 
   const handleSelectClient = (next: SetupClient) => {
     setClient(next);
@@ -237,20 +242,22 @@ function ConnectAppPanel() {
             label: item.id === "other" ? t`Other` : item.label,
           }))}
         />
-        <SegmentedTabs
-          label={t`Setup method`}
-          value={mode}
-          onChange={handleSelectMode}
-          options={[
-            { value: "prompt", label: t`Prompt` },
-            { value: "manual", label: t`Manual` },
-          ]}
-        />
+        {supportsPrompt ? (
+          <SegmentedTabs
+            label={t`Setup method`}
+            value={mode}
+            onChange={handleSelectMode}
+            options={[
+              { value: "prompt", label: t`Prompt` },
+              { value: "manual", label: t`Manual` },
+            ]}
+          />
+        ) : null}
       </div>
 
       <div className="mt-3 rounded-lg border border-border bg-card p-3">
         <div className="flex items-start justify-between gap-3">
-          {mode === "manual" ? (
+          {effectiveMode === "manual" ? (
             <code className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-foreground">
               {content.text}
             </code>
