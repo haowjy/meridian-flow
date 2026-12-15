@@ -165,7 +165,7 @@ export function pickFileForUpload(onFile: (file: File) => void): void {
 
 export async function replaceFileChip(
   editor: Editor,
-  range: { from: number; to: number },
+  chip: { from: number; to: number; ref: string | null },
   file: File,
 ): Promise<void> {
   const host = fileDropHost(editor);
@@ -177,9 +177,10 @@ export async function replaceFileChip(
     refuse(editor, fileTooLargeMessage());
     return;
   }
-  const expected = editor.state.doc.resolve(range.from).nodeAfter;
-  if (expected?.type.name !== "reference") return;
-  const pin = anchorRange(editor.state, range);
+  // A peer may have edited while the file chooser was open: replace only the chip that was picked.
+  const expected = editor.state.doc.resolve(chip.from).nodeAfter;
+  if (expected?.type.name !== "reference" || expected.attrs.ref !== chip.ref) return;
+  const pin = anchorRange(editor.state, chip);
   const documentId = crypto.randomUUID();
   let name: string;
   try {

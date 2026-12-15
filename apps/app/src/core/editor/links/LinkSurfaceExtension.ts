@@ -31,8 +31,8 @@ import {
 import { createLinkRequester } from "./link-requester";
 import {
   createLinkAnswerCache,
-  goneLinkDocumentId,
   type LinkKey,
+  linkAnswerFollowable,
   linkKeyOfAttrs,
 } from "./link-resolution";
 import {
@@ -68,13 +68,7 @@ export function followLinkFrom(
   }
   const surface = getLinkSurface(editor);
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
-  if (
-    !surface ||
-    answer?.state === "uploading" ||
-    answer?.state === "abandoned" ||
-    (answer?.state === "gone" && !goneLinkDocumentId(answer, key))
-  )
-    return "unavailable";
+  if (!surface || !linkAnswerFollowable(answer, key)) return "unavailable";
   return followLink(
     { target: classifyLinkTarget(key.href), ref: key.ref, background: options?.background },
     surface.navigator,

@@ -7,9 +7,9 @@ import { fileDropHost, pickFileForUpload, replaceFileChip } from "@/core/editor/
 
 import {
   canFollowLink,
-  goneLinkDocumentId,
   type LinkMenuRequest,
   type LinkSurface,
+  linkAnswerFollowable,
   linkMenuRange,
   linkTargetLabel,
 } from "@/core/editor/links";
@@ -57,9 +57,7 @@ export function LinkMenu({
   const canReupload = isAbandoned && editor.isEditable && fileDropHost(editor) !== null;
   const followable =
     canFollowLink(menu.target, surface.navigator) &&
-    !isUploading &&
-    !isAbandoned &&
-    (resolution?.state !== "gone" || Boolean(goneLinkDocumentId(resolution, { ref: menu.ref })));
+    linkAnswerFollowable(resolution, { ref: menu.ref });
   const [clipboard, setClipboard] = useState<ClipboardAvailability>(() => clipboardAccess().write);
 
   const location =
@@ -88,10 +86,10 @@ export function LinkMenu({
       {canReupload ? (
         <EditorMenuItem
           onSelect={() => {
-            const range = linkMenuRange(menu);
+            const chip = { ...linkMenuRange(menu), ref: menu.ref };
             close();
             pickFileForUpload((file) => {
-              void replaceFileChip(editor, range, file);
+              void replaceFileChip(editor, chip, file);
             });
           }}
         >

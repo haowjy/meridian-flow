@@ -70,6 +70,15 @@ export function goneLinkDocumentId(
   return ref?.kind === "doc" ? ref.documentId : null;
 }
 
+/** Whether following the link can lead anywhere: an unfinished upload and an unretained gone target lead nowhere. */
+export function linkAnswerFollowable(
+  entry: LinkResolutionEntry | null,
+  link: Pick<LinkKey, "ref">,
+): boolean {
+  if (entry?.state === "uploading" || entry?.state === "abandoned") return false;
+  return entry?.state !== "gone" || goneLinkDocumentId(entry, link) !== null;
+}
+
 export type LinkQuestion = { ref: string | null; target: LinkTarget };
 
 export type LocalLinkAnswer =
@@ -180,9 +189,11 @@ export function createLinkAnswerCache(): LinkAnswerCache {
       const timer = setTimeout(() => {
         generation.rechecks.delete(key);
         if (generation !== current) return;
-        generation.answers.delete(key);
+        const shown = generation.answers.get(key);
         generation.failed.delete(key);
         ask(generation, key, request.question);
+        // Keep "uploading" on screen while the recheck is out, instead of flashing pending.
+        if (shown && generation.asking.has(key)) generation.answers.set(key, shown);
         pump(generation);
       }, UPLOAD_HEARTBEAT_MS);
       generation.rechecks.set(key, timer);

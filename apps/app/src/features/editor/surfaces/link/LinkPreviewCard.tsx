@@ -9,10 +9,10 @@ import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
 import { fileDropHost, pickFileForUpload, replaceFileChip } from "@/core/editor/file-drop";
 import {
   canFollowLink,
-  goneLinkDocumentId,
   type LinkRange,
   type LinkResolutionEntry,
   type LinkTarget,
+  linkAnswerFollowable,
   linkTargetHref,
   linkTargetLabel,
 } from "@/core/editor/links";
@@ -88,9 +88,7 @@ export function LinkPreviewCard({
 
   const followable =
     canFollowLink(target, surface?.navigator ?? null) &&
-    !isUploading &&
-    !isAbandoned &&
-    (!isGone || Boolean(goneLinkDocumentId(resolution, { ref: refValue })));
+    linkAnswerFollowable(resolution, { ref: refValue });
 
   const canMutate = editor.isEditable && range !== null;
   const canReupload = isAbandoned && canMutate && fileDropHost(editor) !== null;
@@ -131,7 +129,7 @@ export function LinkPreviewCard({
   const handleReupload = () => {
     if (!canReupload || !range) return;
     pickFileForUpload((file) => {
-      void replaceFileChip(editor, range, file);
+      void replaceFileChip(editor, { ...range, ref: refValue }, file);
       onClose?.();
     });
   };
@@ -158,7 +156,7 @@ export function LinkPreviewCard({
     event.preventDefault();
     event.stopPropagation();
     setDropActive(false);
-    void replaceFileChip(editor, range, file);
+    void replaceFileChip(editor, { ...range, ref: refValue }, file);
     onClose?.();
   };
 
