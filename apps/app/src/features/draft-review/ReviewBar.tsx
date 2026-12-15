@@ -49,9 +49,7 @@ export function ReviewBar() {
   const changed = live
     ? files.filter(
         (file) =>
-          file.item.pending &&
-          file.contextLocation &&
-          !isReservedCommentPath(file.contextLocation.path),
+          file.item.pending && file.openLocation && !isReservedCommentPath(file.openLocation.path),
       )
     : [];
   const here = changed.findIndex((file) => file.documentId === mode.documentId);
@@ -69,7 +67,7 @@ export function ReviewBar() {
     if (next >= 0 && next < rows.length) return mode.focus(rows[next].id);
     const from = here >= 0 ? here : direction === 1 ? -1 : changed.length;
     const file = changed.at((from + direction + changed.length) % changed.length);
-    if (!file?.contextLocation || file.documentId === mode.documentId) {
+    if (!file?.openLocation || file.documentId === mode.documentId) {
       if (rows.length > 0) mode.focus(rows[direction === 1 ? 0 : rows.length - 1].id);
       return;
     }
@@ -78,7 +76,7 @@ export function ReviewBar() {
       draftId: mode.draftId,
       documentId: file.documentId,
       itemKey: file.item.itemKey,
-      contextLocation: file.contextLocation,
+      contextLocation: file.openLocation,
       documentName: file.documentName ?? undefined,
       draftOnly: file.draftOnly,
       replace: true,

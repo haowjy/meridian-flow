@@ -34,7 +34,7 @@ import {
   type WorkTreeChanges,
   workTreeChanges,
 } from "@/features/draft-review/tree-groups";
-import { fileChangeTooltip, folderChangeTooltip } from "@/features/draft-review/tree-line";
+import { fileChangeLine, folderChangeTooltip } from "@/features/draft-review/tree-line";
 import { useScopeDraftOwner } from "./use-work-scope";
 
 export type TreeChangeMarks = {
@@ -57,7 +57,7 @@ export function useTreeChangeMarks(tree: TreeView | null, enabled = true): TreeC
 
 function changeTooltip(shell: ShellTreeVersion, id: string): string | null {
   const draft = shell.draftOf(id);
-  if (draft) return fileChangeTooltip(draft.item, shell.showing);
+  if (draft) return fileChangeLine(draft.item, shell.showing);
   const folder = shell.tree ? folderChangeOf(shell.tree, id) : null;
   return folder ? folderChangeTooltip(folder) : null;
 }
