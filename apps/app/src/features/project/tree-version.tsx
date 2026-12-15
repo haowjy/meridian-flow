@@ -29,8 +29,25 @@ import {
   TreeVersionContext,
 } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { type WorkTreeChanges, workTreeChanges } from "@/features/draft-review/tree-groups";
+import {
+  folderChangeOf,
+  type WorkTreeChanges,
+  workTreeChanges,
+} from "@/features/draft-review/tree-groups";
+import { treeChangeTooltip } from "@/features/draft-review/tree-line";
 import { useScopeDraftOwner } from "./use-work-scope";
+
+export function shellChangeTooltip(
+  shell: Pick<ShellTreeVersion, "work" | "showing" | "draftOf" | "tree"> | null,
+  id: string,
+): string | null {
+  if (!shell?.work) return null;
+  const draft = shell.draftOf(id);
+  if (draft) return treeChangeTooltip({ file: draft.item, showing: shell.showing });
+  const folder = shell.tree ? folderChangeOf(shell.tree, id) : null;
+  if (folder) return treeChangeTooltip({ folder, showing: shell.showing });
+  return null;
+}
 
 export function changedWithAncestors(
   tree: TreeView | null,

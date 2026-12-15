@@ -91,6 +91,7 @@ export type TreeEnv = {
   scheme: ProjectContextTreeScheme;
   activeDocumentId: string | null;
   changed?: ReadonlySet<string> | null;
+  changeTooltip?: (id: string) => string | null;
   meta?: (file: TreeFile) => ReactNode;
   crossedOut?: (file: TreeFile) => boolean;
   folderEnd?: (dir: TreeDirectory, open: boolean) => ReactNode;
@@ -974,6 +975,7 @@ function DirRow({
           menu={interaction.menu}
           revealActions
           tone={env.changed?.has(dir.entryId) ? "jade" : undefined}
+          tooltip={env.changeTooltip?.(dir.entryId) ?? undefined}
           notice={env.notices.word(dir.entryId) ?? env.folderEnd?.(dir, isOpen)}
         />
       </EntryDestinationPicker>
@@ -1117,6 +1119,7 @@ function FileRow({
         }
         notice={env.notices.word(file.entryId)}
         tone={env.changed?.has(file.documentId) ? "jade" : undefined}
+        tooltip={env.changeTooltip?.(file.documentId) ?? undefined}
       />
     </EntryDestinationPicker>
   );
@@ -1297,6 +1300,7 @@ function StoredNoteRow({
         revealActions
         notice={env.notices.word(file.entryId)}
         tone={env.changed?.has(file.documentId) ? "jade" : undefined}
+        tooltip={env.changeTooltip?.(file.documentId) ?? undefined}
       />
     </EntryDestinationPicker>
   );

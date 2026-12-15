@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { titleFromPath } from "@meridian/contracts";
 import type { DocumentDraftHint, DraftItem } from "@meridian/contracts/drafts";
 import { type DisplayLocation, describeMove } from "@/features/chat/document-display-name";
+import type { FolderChange } from "./tree-groups";
 
 export type TreeLine =
   | { kind: "rename" | "move" | "reorder"; name: string; place: string }
@@ -46,6 +47,41 @@ export function opensAsDocument(
   >,
 ): boolean {
   return item.pending || (item.isNew && !item.binary) || isTreeOnly(item);
+}
+
+export function treeChangeTooltip({
+  file,
+  folder,
+  showing,
+}: {
+  file?: Pick<DraftItem, "tree" | "contextLocation" | "documentName" | "isNew" | "pending"> | null;
+  folder?: FolderChange | null;
+  showing: "live" | "draft";
+}): string | null {
+  if (file) {
+    if (file.isNew) return t`New in this draft`;
+    const line = treeLineOf(file);
+    if (line?.kind === "delete") return t`Deleted`;
+    if (line?.kind === "rename") {
+      return showing === "live" ? t`Renaming to ${line.place}` : t`Was ${line.name}`;
+    }
+    if (line?.kind === "move") {
+      const from = file.tree?.movedFrom?.path.replace(/^\/+/, "");
+      return showing === "live" || !from ? t`Moving to ${line.place}` : t`Moved from ${from}`;
+    }
+    if (line?.kind === "reorder") return t`Changing position`;
+    if (file.pending) return t`Edited`;
+    return null;
+  }
+  if (folder) {
+    if (folder.kind === "new") return t`New in this draft`;
+    if (folder.kind === "deleted") return t`Deleted`;
+    const into = folder.moved && folder.moved !== "top" ? folder.moved.into : null;
+    const movedLine =
+      folder.moved === "top" ? t`Moving to the top` : into ? t`Moving into ${into}` : null;
+    return [folder.was ? t`Was ${folder.was}` : null, movedLine].filter(Boolean).join(". ") || null;
+  }
+  return null;
 }
 
 export type PendingTreeChange = {

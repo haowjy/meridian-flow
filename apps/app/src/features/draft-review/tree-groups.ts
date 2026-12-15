@@ -8,7 +8,7 @@ import {
   type TreeRecord,
 } from "@meridian/project-tree";
 
-type FolderChange =
+export type FolderChange =
   | { kind: "new" }
   | { kind: "deleted" }
   | { kind: "changed"; was: string | null; moved: { into: string } | "top" | null };
@@ -50,6 +50,13 @@ type ListChanges = {
 export function workTreeChanges({ live, work, pending }: ListChanges): WorkTreeChanges {
   const faults = landingFaults(work, pending);
   return { live, work, pending, faults, folders: changedFolders(live, work, pending, faults) };
+}
+
+export function folderChangeOf(tree: WorkTreeChanges, folderId: string): FolderChange | null {
+  if (!tree.folders.has(folderId)) return null;
+  const records = tree.pending.filter((record) => record.node === folderId);
+  if (records.length === 0) return null;
+  return folderChange(tree, records);
 }
 
 function folderChange(

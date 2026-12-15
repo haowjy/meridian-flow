@@ -28,7 +28,7 @@ import { useTreeReveal } from "../../context/tree-reveal";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { useTreeFeedback } from "../../context/use-tree-feedback";
-import { changedWithAncestors, useShellTreeVersion } from "../../tree-version";
+import { changedWithAncestors, shellChangeTooltip, useShellTreeVersion } from "../../tree-version";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
 import { type ChangesScope, listPendingCount, SourceViewToggle } from "./ChangesSource";
 import { useMountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
@@ -225,6 +225,10 @@ function AttachedSpaceMount({
     () => (shell?.work ? changedWithAncestors(tree, shell.changed) : null),
     [shell?.work, shell?.changed, tree],
   );
+  const changeTooltip = useMemo(
+    () => (shell?.work ? (id: string) => shellChangeTooltip(shell, id) : undefined),
+    [shell],
+  );
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -261,6 +265,7 @@ function AttachedSpaceMount({
             capabilities: MOUNTED_CAPABILITIES,
             activeDocumentId,
             changed,
+            changeTooltip,
             onSelectFile: (scheme, file) => {
               notices.end();
               onSelectFile(scheme, file);
@@ -272,7 +277,17 @@ function AttachedSpaceMount({
             toggleEntry,
           }
         : null,
-    [projectId, tree, activeDocumentId, changed, onSelectFile, notices, isExpanded, toggleEntry],
+    [
+      projectId,
+      tree,
+      activeDocumentId,
+      changed,
+      changeTooltip,
+      onSelectFile,
+      notices,
+      isExpanded,
+      toggleEntry,
+    ],
   );
 
   const dropTarget = useMemo<TreeDropTarget>(

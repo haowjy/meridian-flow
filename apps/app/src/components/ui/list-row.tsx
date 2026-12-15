@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { EntryName } from "./entry-name";
 import { role } from "./roles";
 import { RowContextMenu, type RowMenu, RowMenuButton } from "./row-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 type Density = "list" | "menu";
 
@@ -65,6 +66,7 @@ type ListRowProps = {
   gone?: boolean;
   dimmed?: boolean;
   tone?: "default" | "jade";
+  tooltip?: ReactNode;
   crossedOut?: boolean;
   depth?: number;
   ref?: Ref<HTMLButtonElement>;
@@ -101,6 +103,7 @@ export function ListRow({
   gone = false,
   dimmed = false,
   tone = "default",
+  tooltip,
   crossedOut = false,
   depth = 0,
   ref,
@@ -192,7 +195,14 @@ export function ListRow({
         pointed && !current && !selected && "bg-ink-fill",
       )}
     >
-      {control}
+      {tooltip ? (
+        <Tooltip>
+          <TooltipTrigger asChild>{control}</TooltipTrigger>
+          <TooltipContent side="right">{tooltip}</TooltipContent>
+        </Tooltip>
+      ) : (
+        control
+      )}
       {accessory}
       {notice}
       {actions || menu ? (
