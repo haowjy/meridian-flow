@@ -12,7 +12,6 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { ComposerFoldedAttrs } from "@/client/chat-submissions/composer-document";
-import { notifyFailure } from "@/components/app/failure-toast";
 import {
   type DocumentCheck,
   type DocumentCheckSeat,
@@ -519,9 +518,19 @@ function ProseCheckBubblePanel({
   onOpenSettings: () => void;
 }) {
   const sendToOpenChat = useSendToOpenChat(projectId);
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
 
-  const handleSendFindings = useCallback(() => {
-    if (elevated.length === 0 || !holderUri) return;
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const handleSendFindings = useCallback(async () => {
+    if (sending || elevated.length === 0 || !holderUri) return;
     const foldedTurn = formatPreliminaryCheckTurn({
       documentTitle,
       backend: documentCheck.backend,
@@ -542,12 +551,13 @@ function ProseCheckBubblePanel({
       text: foldedTurn.text,
     };
     const envelope = buildFoldedMessageEnvelope({ reference, folded });
-    const sent = sendToOpenChat({ envelope, titleHint: folded.summary });
+    setSendError(null);
+    setSending(true);
+    const sent = await sendToOpenChat({ envelope, titleHint: folded.summary });
+    if (!mountedRef.current) return;
+    setSending(false);
     if (!sent) {
-      notifyFailure({
-        key: "prose-check-send-findings",
-        title: t`Couldn't send message`,
-      });
+      setSendError(t`Couldn't send message`);
       return;
     }
     onSent();
@@ -559,6 +569,7 @@ function ProseCheckBubblePanel({
     holderUri,
     onSent,
     sendToOpenChat,
+    sending,
   ]);
 
   return (
@@ -572,7 +583,9 @@ function ProseCheckBubblePanel({
       showInText={showInText}
       onShowInTextChange={onShowInTextChange}
       onJumpToParagraph={onJumpToParagraph}
-      onSendFindings={handleSendFindings}
+      onSendFindings={() => void handleSendFindings()}
+      sendingFindings={sending}
+      sendFindingsError={sendError}
       onOpenSettings={onOpenSettings}
     />
   );

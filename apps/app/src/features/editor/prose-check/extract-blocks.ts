@@ -28,7 +28,7 @@ type NodeText = { text: string; offsets: readonly number[] };
 // by reference) comes from here instead of a re-walk.
 const nodeTexts = new WeakMap<PMNode, NodeText>();
 
-function isEligibleProseParagraph(node: PMNode): boolean {
+export function isEligibleProseParagraph(node: PMNode): boolean {
   return (
     node.type.name === "paragraph" &&
     node.attrs.level == null &&

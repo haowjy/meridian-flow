@@ -5,14 +5,13 @@ import type { Editor } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import type { DecorationSet } from "@tiptap/pm/view";
 import { EditorContent } from "@tiptap/react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Loader2 } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   type ComposerFoldedAttrs,
   composerDocHasContent,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { IconButton } from "@/components/ui/icon-button";
 import { getEditorChrome } from "@/core/editor/chrome";
 import { ComposerExpandButton, useComposerEditor } from "@/features/chat/composer";
@@ -171,7 +170,17 @@ function AskAiComposerBody({
   const placeholder =
     request.placeholder ?? (hasFolded ? t`Ask AI about this passage…` : t`Ask AI…`);
 
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
   const submitRef = useRef<() => void>(() => undefined);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const {
     editor: composerEditor,
@@ -192,49 +201,57 @@ function AskAiComposerBody({
     onSubmit: () => submitRef.current(),
   });
 
-  const handleSubmit = useCallback(() => {
+  useEffect(() => {
+    if (!composerEditor) return;
+    const clearError = () => setSendError(null);
+    composerEditor.on("update", clearError);
+    return () => {
+      composerEditor.off("update", clearError);
+    };
+  }, [composerEditor]);
+
+  const handleSubmit = useCallback(async () => {
+    if (sending) return;
     const noteDoc = snapshot().doc;
+    let payload: { envelope: ReturnType<typeof serializeComposerDraft>; titleHint: string };
     if (!request.folded) {
       if (!composerDocHasContent(noteDoc)) return;
       const envelope = serializeComposerDraft(noteDoc);
-      const sent = sendToOpenChat({ envelope, titleHint: envelope.text });
-      if (!sent) {
-        notifyFailure({
-          key: "ask-ai-send",
-          title: t`Couldn't send message`,
-        });
-        return;
-      }
-      onClose();
-      return;
-    }
-    const reference: ReferenceNodeInput = {
-      kind: "document",
-      documentId,
-      uri: holderUri,
-      label: docTitle,
-    };
-    const folded: ComposerFoldedAttrs = {
-      summary: clampFoldedSummary(request.folded.summary),
-      text: request.folded.text,
-    };
-    const envelope = buildFoldedMessageEnvelope({
-      noteDoc,
-      reference,
-      folded,
-    });
-    const sent = sendToOpenChat({ envelope, titleHint: folded.summary });
-    if (!sent) {
-      notifyFailure({
-        key: "ask-ai-send",
-        title: t`Couldn't send message`,
+      payload = { envelope, titleHint: envelope.text };
+    } else {
+      const reference: ReferenceNodeInput = {
+        kind: "document",
+        documentId,
+        uri: holderUri,
+        label: docTitle,
+      };
+      const folded: ComposerFoldedAttrs = {
+        summary: clampFoldedSummary(request.folded.summary),
+        text: request.folded.text,
+      };
+      const envelope = buildFoldedMessageEnvelope({
+        noteDoc,
+        reference,
+        folded,
       });
+      payload = { envelope, titleHint: folded.summary };
+    }
+
+    setSendError(null);
+    setSending(true);
+    const sent = await sendToOpenChat(payload);
+    if (!mountedRef.current) return;
+    setSending(false);
+    if (!sent) {
+      setSendError(t`Couldn't send message`);
       return;
     }
     onClose();
-  }, [docTitle, documentId, holderUri, onClose, request.folded, sendToOpenChat, snapshot]);
+  }, [docTitle, documentId, holderUri, onClose, request.folded, sendToOpenChat, sending, snapshot]);
 
-  submitRef.current = handleSubmit;
+  submitRef.current = () => {
+    void handleSubmit();
+  };
 
   const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -289,16 +306,26 @@ function AskAiComposerBody({
           <IconButton
             size="xs"
             variant="default"
-            label={t`Send`}
-            disabled={!hasFolded && editorEmpty}
+            label={sending ? t`Sending` : t`Send`}
+            disabled={sending || (!hasFolded && editorEmpty)}
+            aria-busy={sending || undefined}
             className="mt-auto mb-0.5"
             onMouseDown={(event) => event.preventDefault()}
-            onClick={handleSubmit}
+            onClick={() => void handleSubmit()}
           >
-            <ArrowUp className="size-3.5" aria-hidden />
+            {sending ? (
+              <Loader2 className="size-3.5 motion-safe:animate-spin" aria-hidden />
+            ) : (
+              <ArrowUp className="size-3.5" aria-hidden />
+            )}
           </IconButton>
         </div>
       </div>
+      {sendError ? (
+        <p role="alert" data-ask-ai-error="" className="px-0.5 text-xs text-destructive">
+          {sendError}
+        </p>
+      ) : null}
     </div>
   );
 }
