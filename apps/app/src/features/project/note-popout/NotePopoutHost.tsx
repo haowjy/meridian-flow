@@ -30,9 +30,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
 import { IconButton } from "@/components/ui/icon-button";
 import { PortalContainerProvider } from "@/components/ui/portal-container";
 import { draftTreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
@@ -614,9 +614,9 @@ export function NotePopoutHost({
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-52">
-                    <div className={dropdownGroupLabelClass}>
+                    <DropdownMenuLabel>
                       {activeNoteInfo.folder ? t`In ${activeNoteInfo.folder}` : t`In this space`}
-                    </div>
+                    </DropdownMenuLabel>
                     {activeNoteInfo.forDocs.length > 0 ? (
                       activeNoteInfo.forDocs.map((doc) => (
                         <DropdownMenuItem

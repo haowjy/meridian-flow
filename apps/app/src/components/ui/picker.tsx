@@ -1,10 +1,17 @@
+import { t } from "@lingui/core/macro";
+import { Search, X } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, type Ref, useState } from "react";
 
-import { dropdownGroupLabelClass } from "@/components/ui/dropdown-presentation";
+import {
+  dropdownGroupLabelClass,
+  dropdownMenuSeparatorClass,
+} from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
-import { SearchField } from "@/components/ui/search-field";
 import { ScrollContainerProvider } from "@/components/ui/virtual-list";
 import { cn } from "@/lib/utils";
+
+/** Menus show their search row once the list would scroll (~10 rows). */
+export const MENU_SEARCH_THRESHOLD = 10;
 
 export function Picker({
   label,
@@ -35,7 +42,7 @@ export function Picker({
       role="group"
       aria-label={label}
       aria-busy={busy}
-      className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
+      className="flex min-h-0 min-w-0 flex-1 flex-col gap-1.5"
       onKeyDown={handleKeyDown}
     >
       {children}
@@ -44,18 +51,75 @@ export function Picker({
 }
 
 export function PickerSearch({
+  ref,
+  value,
+  onChange,
+  label,
+  disabled,
+  onSubmit,
+  count,
   action,
-  ...props
-}: Omit<Parameters<typeof SearchField>[0], "listItem" | "className"> & {
+}: {
+  ref?: Ref<HTMLInputElement>;
+  value: string;
+  onChange: (value: string) => void;
+  label: string;
+  disabled?: boolean;
+  onSubmit?: () => void;
+  /** When set, the search row appears only once the list exceeds MENU_SEARCH_THRESHOLD (or has a query). */
+  count?: number;
   action?: ReactNode;
 }) {
-  if (!action) return <SearchField {...props} listItem className="shrink-0" />;
+  if (count !== undefined && count <= MENU_SEARCH_THRESHOLD && !value) return null;
   return (
-    <div className="flex shrink-0 items-center gap-2">
-      <SearchField {...props} listItem className="min-w-0 flex-1" />
+    <div className="-mx-1.5 -mt-1.5 flex shrink-0 items-center gap-1 border-b border-border-subtle px-1.5 py-1">
+      <div className="relative min-w-0 flex-1 text-muted-foreground">
+        <Search
+          className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <input
+          data-list-item
+          ref={ref}
+          type="search"
+          value={value}
+          disabled={disabled}
+          aria-label={label}
+          placeholder={label}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={
+            onSubmit
+              ? (event) => {
+                  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+                  event.preventDefault();
+                  onSubmit();
+                }
+              : undefined
+          }
+          className="h-8 w-full min-w-0 bg-transparent pr-7 pl-8 text-sm text-foreground placeholder:text-muted-foreground outline-none disabled:pointer-events-none disabled:opacity-50 coarse:h-11 coarse:pr-11 [&::-webkit-search-cancel-button]:appearance-none"
+        />
+        {value && !disabled ? (
+          <button
+            type="button"
+            aria-label={t`Clear search`}
+            title={t`Clear search`}
+            onClick={(event) => {
+              onChange("");
+              event.currentTarget.parentElement?.querySelector("input")?.focus();
+            }}
+            className="focus-ring absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:text-foreground coarse:right-0 coarse:size-11"
+          >
+            <X aria-hidden className="size-3.5" />
+          </button>
+        ) : null}
+      </div>
       {action}
     </div>
   );
+}
+
+export function PickerSeparator({ className }: { className?: string }) {
+  return <hr className={cn("border-0", dropdownMenuSeparatorClass, className)} />;
 }
 
 export function PickerResults({

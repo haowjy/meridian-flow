@@ -12,13 +12,16 @@ const dropdownRow = cva(
         false: null,
       },
       selected: {
-        true: "bg-ink-fill-strong hover:bg-ink-fill-strong focus-visible:bg-ink-fill-strong data-[highlighted]:bg-ink-fill-strong",
+        true: "bg-ink-fill-strong font-medium hover:bg-ink-fill-strong focus-visible:bg-ink-fill-strong data-[highlighted]:bg-ink-fill-strong",
         false: null,
       },
     },
     defaultVariants: { interactive: true, selected: false },
   },
 );
+
+export const dropdownCheckedRowClass =
+  "data-[state=checked]:bg-ink-fill-strong data-[state=checked]:font-medium";
 
 export function dropdownRowVariants(props?: Parameters<typeof dropdownRow>[0]): string {
   return cn(dropdownRow(props));
